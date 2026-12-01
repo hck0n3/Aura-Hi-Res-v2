@@ -425,6 +425,9 @@ val EnableSimpMusicKey = booleanPreferencesKey("enableSimpMusic")
 val EnableYouLyPlusKey = booleanPreferencesKey("enableYouLyPlus")
 val EnablePaxsenixKey = booleanPreferencesKey("enablePaxsenix")
 val UnisonLyricsEnabledKey = booleanPreferencesKey("unison_lyrics_enabled")
+val EnableLimusicKey = booleanPreferencesKey("enableLimusic")
+val EnableNeteaseKey = booleanPreferencesKey("enableNetease")
+val EnableQQMusicKey = booleanPreferencesKey("enableQQMusic")
 // RETIRED (owner 2026-10-20: "que la app pueda mostrar todo el contenido que es para mayores de edad, que no
 // haya nada que me oculte"; before: "nunca quiero que restrinjas a los usuarios el contenido explícito").
 // "Ocultar contenido explícito" no longer exists: no screen writes this key and the old stored value lives

@@ -2961,6 +2961,9 @@ siguiente escaneo; quien ya usa música local recibe uno automático 30 s despu�
 | YouLyPlus (hardcoded) — desc. «Proveedor multiservidor LyricsPlus (backend de la extensión YouLy+)» (hardcoded) | Ajustes > Contenido | ContentSettings.kt:1008 | conmutador | rara | siempre |
 | PaxSenix (hardcoded) — desc. «Letras sincronizadas con calidad Apple Music y precisión por sílaba» (hardcoded) | Ajustes > Contenido | ContentSettings.kt:1029 | conmutador | rara | siempre |
 | Unison (hardcoded) — desc. «Base de letras colaborativa (unison.boidu.dev); ultimo recurso, su catalogo aun es escaso» (hardcoded) | Ajustes > Contenido | ContentSettings.kt:1050 | conmutador | rara | siempre |
+| Limusic (hardcoded) — desc. «Letras palabra por palabra de Limusic (lyrics.limusic.app), buscadas por el vídeo» (hardcoded) | Ajustes > Contenido | ContentSettings.kt (tras Unison) | conmutador | rara | siempre |
+| Netease Cloud Music (hardcoded) — desc. «Letras sincronizadas de Netease Cloud Music (music.163.com)» (hardcoded) | Ajustes > Contenido | ContentSettings.kt (tras Limusic) | conmutador | rara | siempre |
+| QQ Music (hardcoded) — desc. «Letras sincronizadas de QQ Music (y.qq.com)» (hardcoded) | Ajustes > Contenido | ContentSettings.kt (tras Netease) | conmutador | rara | siempre |
 | Prioridad de proveedores de letras — desc. «Arrastra para reordenar qué proveedor se intenta primero» | Ajustes > Contenido | ContentSettings.kt:1071 | navegación (diálogo con lista arrastrable) | rara | siempre |
 | Romanización de letras | Ajustes > Contenido | ContentSettings.kt:1077 | navegación | rara | siempre |
 

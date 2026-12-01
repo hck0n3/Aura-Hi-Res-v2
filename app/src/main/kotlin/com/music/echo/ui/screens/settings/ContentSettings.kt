@@ -86,6 +86,9 @@ import iad1tya.echo.music.constants.EnableSimpMusicKey
 import iad1tya.echo.music.constants.EnableYouLyPlusKey
 import iad1tya.echo.music.constants.EnablePaxsenixKey
 import iad1tya.echo.music.constants.UnisonLyricsEnabledKey
+import iad1tya.echo.music.constants.EnableLimusicKey
+import iad1tya.echo.music.constants.EnableNeteaseKey
+import iad1tya.echo.music.constants.EnableQQMusicKey
 import iad1tya.echo.music.constants.HideVideoSongsKey
 import iad1tya.echo.music.constants.HideYoutubeShortsKey
 import iad1tya.echo.music.constants.LocalArtistNameExceptionsKey
@@ -224,6 +227,9 @@ fun ContentSettings(
     val (enableYouLyPlus, onEnableYouLyPlusChange) = rememberPreference(key = EnableYouLyPlusKey, defaultValue = true)
     val (enablePaxsenix, onEnablePaxsenixChange) = rememberPreference(key = EnablePaxsenixKey, defaultValue = true)
     val (enableUnison, onEnableUnisonChange) = rememberPreference(key = UnisonLyricsEnabledKey, defaultValue = true)
+    val (enableLimusic, onEnableLimusicChange) = rememberPreference(key = EnableLimusicKey, defaultValue = true)
+    val (enableNetease, onEnableNeteaseChange) = rememberPreference(key = EnableNeteaseKey, defaultValue = true)
+    val (enableQQMusic, onEnableQQMusicChange) = rememberPreference(key = EnableQQMusicKey, defaultValue = true)
     // SPOTIFY LYRICS (SimpMusic parity): opt-in, default OFF, login-gated.
     val (enableSpotifyLyrics, onEnableSpotifyLyricsChange) = rememberPreference(
         key = iad1tya.echo.music.constants.EnableSpotifyLyricsKey,
@@ -575,6 +581,9 @@ fun ContentSettings(
             "YouLyPlus".takeIf { enableYouLyPlus },
             "Paxsenix".takeIf { enablePaxsenix },
             "Unison".takeIf { enableUnison },
+            "Limusic".takeIf { enableLimusic },
+            "Netease".takeIf { enableNetease },
+            "QQMusic".takeIf { enableQQMusic },
             // Login-gated provider: only draggable when both the toggle and the sp_dc session exist.
             "Spotify".takeIf { enableSpotifyLyrics && spotifySession },
         )
@@ -1296,6 +1305,69 @@ fun ContentSettings(
                         )
                     },
                     onClick = { onEnableUnisonChange(!enableUnison) }
+                ),
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.lyrics),
+                    title = { Text("Limusic") },
+                    description = { Text("Letras palabra por palabra de Limusic (lyrics.limusic.app), buscadas por el vídeo") },
+                    trailingContent = {
+                        Switch(
+                            checked = enableLimusic,
+                            onCheckedChange = onEnableLimusicChange,
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (enableLimusic) R.drawable.check else R.drawable.close
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                                )
+                            }
+                        )
+                    },
+                    onClick = { onEnableLimusicChange(!enableLimusic) }
+                ),
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.lyrics),
+                    title = { Text("Netease Cloud Music") },
+                    description = { Text("Letras sincronizadas de Netease Cloud Music (music.163.com)") },
+                    trailingContent = {
+                        Switch(
+                            checked = enableNetease,
+                            onCheckedChange = onEnableNeteaseChange,
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (enableNetease) R.drawable.check else R.drawable.close
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                                )
+                            }
+                        )
+                    },
+                    onClick = { onEnableNeteaseChange(!enableNetease) }
+                ),
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.lyrics),
+                    title = { Text("QQ Music") },
+                    description = { Text("Letras sincronizadas de QQ Music (y.qq.com)") },
+                    trailingContent = {
+                        Switch(
+                            checked = enableQQMusic,
+                            onCheckedChange = onEnableQQMusicChange,
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (enableQQMusic) R.drawable.check else R.drawable.close
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                                )
+                            }
+                        )
+                    },
+                    onClick = { onEnableQQMusicChange(!enableQQMusic) }
                 ),
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.lyrics),

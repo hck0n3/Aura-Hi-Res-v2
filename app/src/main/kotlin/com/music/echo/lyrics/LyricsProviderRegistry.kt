@@ -17,6 +17,9 @@ object LyricsProviderRegistry {
         "YouTubeSubtitle" to YouTubeSubtitleLyricsProvider,
         "YouTubeMusic"    to YouTubeLyricsProvider,
         "Unison"          to UnisonLyricsProvider,
+        "Limusic"         to LimusicLyricsProvider,
+        "Netease"         to NeteaseLyricsProvider,
+        "QQMusic"         to QQMusicLyricsProvider,
     )
 
     val providerNames = providerMap.keys.toList()
@@ -25,7 +28,13 @@ object LyricsProviderRegistry {
 
     fun deserializeProviderOrder(orderString: String): List<String> {
         if (orderString.isBlank()) return getDefaultProviderOrder()
-        return orderString.split(",").map { it.trim() }.filter { it in providerNames }
+        val saved = orderString.split(",").map { it.trim() }.filter { it in providerNames }
+        // A provider added after the order was saved would otherwise never be asked. It goes in ahead of
+        // the saved order's last two entries, which LyricsHelper treats as its lazy last-resort tail.
+        val missing = getDefaultProviderOrder().filter { it !in saved }
+        if (missing.isEmpty()) return saved
+        val at = (saved.size - 2).coerceAtLeast(0)
+        return saved.take(at) + missing + saved.drop(at)
     }
 
     fun serializeProviderOrder(providers: List<String>): String =
@@ -46,6 +55,11 @@ object LyricsProviderRegistry {
         "Spotify",
         "YouTubeSubtitle",
         "YouTubeMusic",
+        // Limusic / Netease / QQ Music (owner 2026-12-01): added ahead of the lazy Paxsenix + Unison tail,
+        // so the tail stays the last two entries and only runs when everything else was empty.
+        "Limusic",
+        "Netease",
+        "QQMusic",
         // Paxsenix next-to-last: its public endpoint 403s / rate-limits often, so it is a
         // last-resort fallback tried only after the reliable providers.
         "Paxsenix",
@@ -81,6 +95,9 @@ object LyricsProviderRegistry {
         "YouTubeSubtitle" -> "Aura Hi-Res (subtítulos)"
         "YouTubeMusic"    -> "Aura Hi-Res"
         "Unison"          -> "Unison"
+        "Limusic"         -> "Limusic"
+        "Netease"         -> "Netease Cloud Music"
+        "QQMusic"         -> "QQ Music"
         else              -> name
     }
 }

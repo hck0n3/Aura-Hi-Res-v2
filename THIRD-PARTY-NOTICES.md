@@ -69,6 +69,21 @@ challenges by running the real player in a WebView; see `EjsNTransformSolver.kt`
 
 ---
 
+## Limusic lyrics providers — GPL-3.0
+
+| Path | Contents |
+| --- | --- |
+| `app/src/main/kotlin/com/music/echo/lyrics/LimusicLyricsProvider.kt` | Limusic Lyrics provider, adapted from `limusic_get` / `limusic_fetch` |
+| `app/src/main/kotlin/com/music/echo/lyrics/NeteaseLyricsProvider.kt` | Netease Cloud Music provider, adapted from `netease_get` |
+| `app/src/main/kotlin/com/music/echo/lyrics/QQMusicLyricsProvider.kt` | QQ Music provider, adapted from `qqmusic_get` |
+| `app/src/main/kotlin/com/music/echo/lyrics/LyricsSourceSupport.kt` | Duration matching, adapted from `best_by_duration` |
+
+Source: <https://github.com/SimoHypers/limusic> (GPL-3.0), `src-tauri/src/lyrics.rs` at commit `27e1360`,
+rewritten from Rust to Kotlin. Same licence as Aura, so this component **is** redistributable with the rest
+of the repository.
+
+---
+
 ## Engine availability is verifiable, not assumed
 
 Superpowered validates a licence key at runtime, and the agreement states service may be interrupted
