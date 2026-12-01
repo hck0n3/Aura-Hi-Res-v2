@@ -254,9 +254,9 @@ interface DatabaseDao {
 
     /**
      * «Tu biblioteca» on an artist's page. Owner 2026-12-01 (replaces row 673's «likes + his playlists»): «ahí solo quiero lo que
-     * yo le haya dado me gusta o lo que yo tengo descargado o exportado MP3». So: liked, downloaded, or a file on the phone; the
+     * yo le haya dado me gusta o lo que yo tengo descargado o exportado MP3». So: liked or downloaded; the
      * exported MP3s are added by [iad1tya.echo.music.utils.withExportedOfArtist]. Playlists, the `inLibrary` stamp and history
-     * no longer count. Same name bridging as [artistLibraryOrLikedSongs].
+     * and other device files no longer count. Same name bridging as [artistLibraryOrLikedSongs].
      */
     @Transaction
     @Query(
@@ -267,7 +267,6 @@ interface DatabaseDao {
         WHERE (
             song.liked = 1
             OR song.isDownloaded = 1
-            OR song.isLocal = 1
           )
           AND (
             song_artist_map.artistId = :artistId

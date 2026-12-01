@@ -225,7 +225,8 @@ class ReleaseRadarWorker(
         // only filtered the 50-item «What's new» feed, so their own releases were never scanned; now each is resolved to its Spotify
         // artist (exact name, cached) and its discography scanned too.
         val auraOnSpotify = resolveOnSpotify(bookmarked.map { it.name }, followedSpotify)
-        val scanArtists = (followedSpotify + auraOnSpotify).map { it to true }
+        // Aura subscriptions first: with more Spotify follows than MAX_ARTISTS_SCAN they would otherwise never be scanned.
+        val scanArtists = (auraOnSpotify + followedSpotify).map { it to true }
             .distinctBy { it.first.id }
             .filter { it.first.id.isNotBlank() }
             .take(MAX_ARTISTS_SCAN)

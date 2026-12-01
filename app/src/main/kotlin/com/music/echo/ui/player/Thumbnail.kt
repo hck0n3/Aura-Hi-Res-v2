@@ -510,29 +510,31 @@ fun Thumbnail(
     // Also skip animateScrollToItem after a swipe — re-animating the grid onto the same index caused the
     // post-swipe cover flicker the owner reported.
     var suppressCoverSettle by remember { mutableStateOf(false) }
-    var lastMediaIndex by remember { mutableIntStateOf(playerConnection.player.currentMediaItemIndex) }
-    var lastMediaId by remember { mutableStateOf(mediaMetadata?.id) }
-    var transitionDirection by remember { mutableIntStateOf(1) }
-
-    LaunchedEffect(playerConnection.player.currentMediaItemIndex, mediaMetadata?.id) {
-        val newIndex = playerConnection.player.currentMediaItemIndex
+    // Owner 2026-12-01: «cuando estoy en aleatorio y cambio las canciones, a veces va para adelante y se anima como si fuera
+    // atrás». The direction compared list indexes; with shuffle «next» is often a lower index. It now follows the play order
+    // (shuffle-aware, wrapping like repeat-all), and the index only when the jump is neither. Decided IN the composition that
+    // changes the song (plain holders, not state), so the AnimatedContent below starts with the right side — a LaunchedEffect
+    // ran one frame late and the first slide still used the previous direction.
+    val directionLast = remember { intArrayOf(playerConnection.player.currentMediaItemIndex, 1) } // [last index, direction]
+    val directionLastId = remember { arrayOf(mediaMetadata?.id) }
+    val transitionDirection = run {
         val newId = mediaMetadata?.id
-        if (newId != lastMediaId) {
-            // Owner 2026-12-01: «cuando estoy en aleatorio y cambio las canciones, a veces va para adelante y se anima como si
-            // fuera atrás». The direction compared list indexes; with shuffle «next» is often a lower index. It now follows
-            // the play order (shuffle-aware, wrapping like repeat-all), and the index only when the jump is neither.
+        if (newId != directionLastId[0]) {
             val p = playerConnection.player
             val tl = p.currentTimeline
-            transitionDirection = when {
-                tl.isEmpty || lastMediaIndex !in 0 until tl.windowCount -> if (newIndex >= lastMediaIndex) 1 else -1
-                tl.getNextWindowIndex(lastMediaIndex, Player.REPEAT_MODE_ALL, p.shuffleModeEnabled) == newIndex -> 1
-                tl.getPreviousWindowIndex(lastMediaIndex, Player.REPEAT_MODE_ALL, p.shuffleModeEnabled) == newIndex -> -1
+            val newIndex = p.currentMediaItemIndex
+            val lastIndex = directionLast[0]
+            directionLast[1] = when {
+                tl.isEmpty || lastIndex !in 0 until tl.windowCount -> if (newIndex >= lastIndex) 1 else -1
+                tl.getNextWindowIndex(lastIndex, Player.REPEAT_MODE_ALL, p.shuffleModeEnabled) == newIndex -> 1
+                tl.getPreviousWindowIndex(lastIndex, Player.REPEAT_MODE_ALL, p.shuffleModeEnabled) == newIndex -> -1
                 p.shuffleModeEnabled -> 1
-                else -> if (newIndex >= lastMediaIndex) 1 else -1
+                else -> if (newIndex >= lastIndex) 1 else -1
             }
-            lastMediaIndex = newIndex
-            lastMediaId = newId
+            directionLast[0] = newIndex
+            directionLastId[0] = newId
         }
+        directionLast[1]
     }
 
     

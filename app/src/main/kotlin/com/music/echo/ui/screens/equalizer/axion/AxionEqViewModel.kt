@@ -621,9 +621,10 @@ class AxionEqViewModel @Inject constructor(
     }
 
     fun applyPreset(preset: FactoryPreset) {
-        // Owner 2026-12-01: a preset that defines its Q and preamp («Aura Universal Pro») brings them too; the others keep
-        // the bands' Q and the user's preamp as before. Written before the gains so their single apply carries all of it.
-        preset.qs?.let { qs -> setGraphicQsAndTypes(qs, null) }
+        // Owner 2026-12-01: a preset sounds as defined — its own Q («Aura Universal Pro») or the standard one, and the positional
+        // filter shapes — so no preset inherits another's Q (after the Universal Pro migration every band had its Q). A preset
+        // with a preamp brings it; the others keep the user's. Written before the gains so their single apply carries all of it.
+        setGraphicQsAndTypes(preset.qs ?: FloatArray(n) { EqConstants.Q.toFloat() }, IntArray(n) { GRAPHIC_TYPE_AUTO })
         preset.preamp?.let { db ->
             _preamp.value = db.coerceIn(EqConstants.PREAMP_MIN, EqConstants.PREAMP_MAX)
             prefs.edit().putFloat("preampDb", _preamp.value).apply()
@@ -666,9 +667,9 @@ class AxionEqViewModel @Inject constructor(
      * Owner 2026-12-01: «en EQ por dispositivo que salgan los presets de ecualización que ya existen y los nuevos». A factory
      * preset assigned to an output is stored once as a non-custom profile (`factory_<NAME>`, outside the user's own list) so
      * MusicService.applyEqForCurrentOutput finds it by id like any profile. It carries no sound-effects snapshot: assigning a
-     * preset changes the EQ curve, never the Sound settings. Returns the id to assign.
+     * preset changes the EQ curve, never the Sound settings. [onSaved] gets the id to assign once it is stored.
      */
-    fun factoryProfileIdFor(preset: FactoryPreset): String {
+    fun factoryProfileIdFor(preset: FactoryPreset, onSaved: (String) -> Unit) {
         val id = factoryProfileId(preset)
         viewModelScope.launch {
             eqProfileRepository.saveProfile(
@@ -682,8 +683,9 @@ class AxionEqViewModel @Inject constructor(
                     isActive = false,
                 ),
             )
+            // Assigned only once the profile exists, so an output switch never looks up an id that is not stored yet.
+            onSaved(id)
         }
-        return id
     }
 
     fun saveCustomProfile(name: String) {

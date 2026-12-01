@@ -10,7 +10,7 @@ import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
-import io.ktor.client.request.userAgent
+import io.ktor.http.HttpHeaders
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.Parameters
 import kotlinx.serialization.json.Json
@@ -42,7 +42,7 @@ object NeteaseLyricsProvider : LyricsProvider {
         LyricsSourceSupport.fetch {
             // POST /api/search/get: the GET /api/search/get/web form answers an encrypted blob (limusic).
             val search = LyricsSourceSupport.client.post("https://music.163.com/api/search/get") {
-                userAgent(LyricsSourceSupport.USER_AGENT)
+                header(HttpHeaders.UserAgent, LyricsSourceSupport.USER_AGENT)
                 header("Referer", REFERER)
                 setBody(FormDataContent(Parameters.build {
                     append("s", "$title $artist")
@@ -53,7 +53,7 @@ object NeteaseLyricsProvider : LyricsProvider {
             }.bodyAsText()
             val songId = pickSongId(search, duration) ?: throw LyricsSourceMiss("No Netease match")
             val lyric = LyricsSourceSupport.client.get("https://music.163.com/api/song/lyric") {
-                userAgent(LyricsSourceSupport.USER_AGENT)
+                header(HttpHeaders.UserAgent, LyricsSourceSupport.USER_AGENT)
                 header("Referer", REFERER)
                 parameter("id", songId)
                 parameter("lv", 1)

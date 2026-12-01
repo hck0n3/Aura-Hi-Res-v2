@@ -55,8 +55,8 @@ object LyricsProviderRegistry {
         "Spotify",
         "YouTubeSubtitle",
         "YouTubeMusic",
-        // Limusic / Netease / QQ Music (owner 2026-12-01): added ahead of the lazy Paxsenix + Unison tail,
-        // so the tail stays the last two entries and only runs when everything else was empty.
+        // Limusic / Netease / QQ Music (owner 2026-12-01). Limusic is asked with the others; Netease and QQ Music,
+        // right before Paxsenix + Unison, join LyricsHelper's lazy tail and only run when everything else was empty.
         "Limusic",
         "Netease",
         "QQMusic",

@@ -155,10 +155,14 @@ constructor(
             // Cloudflare again), so the last TWO are lazy. They dispatch only when every provider
             // ahead of them returned empty, and are then started TOGETHER (below) so the tail still
             // runs concurrently — awaiting them one-by-one would otherwise serialize their timeouts.
+            // Owner 2026-12-01 added Netease and QQ Music (2-3 requests each, and the song's title and artist go to music.163.com
+            // and c.y.qq.com): when they sit right before the tail, as in the default order, they join it, so they are only asked
+            // when everything ahead found nothing (battery and network, rule 7). A custom order keeps the last two rule.
+            val trailingLastResort = providers.asReversed().takeWhile { it.name in LAST_RESORT_PROVIDERS }.size
             val lazyFromIndex = when {
                 providers.size <= 1 -> Int.MAX_VALUE          // nothing to demote
                 providers.size == 2 -> 1                       // only the last is a last resort
-                else -> providers.size - 2                     // last two are last resorts
+                else -> providers.size - maxOf(2, trailingLastResort).coerceAtMost(providers.size - 1)
             }
             val deferreds = providers.mapIndexed { index, provider ->
                 val startMode =
@@ -372,6 +376,9 @@ constructor(
         // Per-provider cap. Providers run concurrently, so this bounds a single hung provider
         // without stacking (the old sequential loop could wait this long for EACH provider).
         private const val PROVIDER_TIMEOUT_MS = 8_000L
+
+        /** Providers that, when they end the order, are only asked if everything ahead was empty (see the lazy tail). */
+        private val LAST_RESORT_PROVIDERS = setOf("Netease", "QQMusic", "Paxsenix", "Unison")
         // After the first non-blank (unsynced) result, how long we keep hunting for a SYNCED
         // upgrade before showing the fallback. Short so a plaintext-only song still appears fast;
         // long enough that a concurrent provider's synced result usually lands first.

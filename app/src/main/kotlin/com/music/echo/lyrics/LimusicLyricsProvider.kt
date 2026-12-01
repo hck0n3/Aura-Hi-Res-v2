@@ -7,7 +7,8 @@ import iad1tya.echo.music.utils.get
 import io.ktor.client.plugins.ClientRequestException
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
-import io.ktor.client.request.userAgent
+import io.ktor.client.request.header
+import io.ktor.http.HttpHeaders
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.withTimeoutOrNull
@@ -71,7 +72,7 @@ object LimusicLyricsProvider : LyricsProvider {
             val body = withTimeoutOrNull(TIMEOUT_MS) {
                 try {
                     LyricsSourceSupport.client.get("$BASE_URL/v1/lyrics/$id") {
-                        userAgent(LyricsSourceSupport.USER_AGENT)
+                        header(HttpHeaders.UserAgent, LyricsSourceSupport.USER_AGENT)
                         // The song's name lets Limusic answer with another upload's lyric; only with a
                         // length, or it could be any version.
                         if (duration > 0) {

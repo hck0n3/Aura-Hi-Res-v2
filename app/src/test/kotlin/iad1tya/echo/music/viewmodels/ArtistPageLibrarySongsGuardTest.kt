@@ -25,14 +25,13 @@ class ArtistPageLibrarySongsGuardTest {
     private fun query(dao: String, fn: String) = dao.substringBefore("fun $fn(").substringAfterLast("@Query(")
 
     @Test
-    fun `the artist page query keeps only likes, downloads, device files and exported MP3s`() {
+    fun `the artist page query keeps only likes, downloads and exported MP3s`() {
         // Owner 2026-12-01: «ahí solo quiero lo que yo le haya dado me gusta o lo que yo tengo descargado o exportado MP3».
         val q = query(main("db/DatabaseDao.kt"), "artistPageLibrarySongs")
         val where = q.substringAfter("WHERE").substringBefore("ORDER BY")
         assertTrue(where.contains("song.liked = 1"))
         assertTrue(where.contains("OR song.isDownloaded = 1"))
-        assertTrue(where.contains("OR song.isLocal = 1"))
-        for (gone in listOf("inLibrary IS NOT NULL", "playlist_song_map")) {
+        for (gone in listOf("inLibrary IS NOT NULL", "playlist_song_map", "song.isLocal")) {
             assertFalse("vuelve a contar $gone", where.contains(gone))
         }
         assertTrue(main("viewmodels/ArtistViewModel.kt").contains(".withExportedOfArtist(database, exportedIdsOnDevice, artistId, name)"))

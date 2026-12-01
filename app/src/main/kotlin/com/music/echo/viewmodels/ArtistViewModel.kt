@@ -208,7 +208,7 @@ class ArtistViewModel @Inject constructor(
         }
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
-    // «Tu biblioteca» on a YouTube artist's page (owner 2026-12-01): only liked, downloaded, device-file and exported-MP3
+    // «Tu biblioteca» on a YouTube artist's page (owner 2026-12-01): only liked, downloaded and exported-MP3
     // songs (DatabaseDao.artistPageLibrarySongs + withExportedOfArtist). [allLibrarySongs] stays the broad local catalogue on purpose:
     // it is what a local-files artist and the offline fallback (`showLocal`) list and play, where downloads and
     // device files must not disappear. Same explicit / video filters and order as [allLibrarySongs].

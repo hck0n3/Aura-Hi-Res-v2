@@ -2340,6 +2340,14 @@ class MusicService :
             }
             getSharedPreferences("echo_eq_prefs", Context.MODE_PRIVATE).edit().apply {
                 profile.bands.forEachIndexed { i, b -> putFloat("band24_$i", b.gain.toFloat()) }
+                // Owner 2026-12-01: a 10-band profile's Q and filter shapes too, or the EQ screen rebuilt the bands with the old
+                // ones the first time it was touched (Aura Universal Pro carries its own Q).
+                if (profile.bands.size == iad1tya.echo.music.eq.data.EqConstants.BAND_COUNT) {
+                    profile.bands.forEachIndexed { i, b ->
+                        putFloat("gq_$i", b.q.toFloat())
+                        putInt("gtype_$i", iad1tya.echo.music.ui.screens.equalizer.axion.graphicTypeCodeOf(i, b.filterType))
+                    }
+                }
                 putFloat("preampDb", profile.preamp.toFloat())
                 putBoolean("enabled", true)
             }.apply()

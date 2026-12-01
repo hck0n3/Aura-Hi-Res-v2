@@ -1279,7 +1279,7 @@ private fun EqOverlayDialog(
 @Composable
 private fun DeviceEqDialog(
     customProfiles: List<iad1tya.echo.music.eq.data.SavedEQProfile>,
-    onPickFactory: (FactoryPreset) -> String,
+    onPickFactory: (FactoryPreset, (String) -> Unit) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -1390,9 +1390,8 @@ private fun DeviceEqDialog(
                                         text = { Text(preset.displayName) },
                                         onClick = {
                                             ActionLog.tap(ActionId.EQ_DEVICE_PROFILE_PICK)
-                                            val id = onPickFactory(preset)
-                                            assignments[out.key] = id
-                                            store.assign(context, out.key, id)
+                                            assignments[out.key] = factoryProfileId(preset)
+                                            onPickFactory(preset) { id -> store.assign(context, out.key, id) }
                                             expanded = false
                                         },
                                     )

@@ -29,11 +29,14 @@ import iad1tya.echo.music.constants.LoudnessCompensationIntensityDefault
 import iad1tya.echo.music.constants.LoudnessCompensationIntensityKey
 import iad1tya.echo.music.constants.OutputDitherEnabledKey
 import iad1tya.echo.music.constants.SafeVolumeEnabledKey
+import iad1tya.echo.music.constants.SpatialAudioEnabledKey
+import iad1tya.echo.music.constants.SpatialAudioProfileKey
 import iad1tya.echo.music.constants.SpeakerBassProtectEnabledKey
 import iad1tya.echo.music.constants.StereoWidthKey
 import iad1tya.echo.music.constants.TidalSimulationEnabledKey
 import iad1tya.echo.music.constants.VirtualBassDefault
 import iad1tya.echo.music.constants.VirtualBassEnabledKey
+import iad1tya.echo.music.eq.audio.SpatialAudioProfile
 import iad1tya.echo.music.utils.dataStore
 import kotlinx.coroutines.flow.first
 
@@ -80,6 +83,12 @@ object SoundEffectsSnapshot {
             "fidelityMode" to bool(FidelityModeKey, false),
             "float32" to bool(Float32ProcessingEnabledKey, Float32ProcessingDefault),
             "outputDither" to bool(OutputDitherEnabledKey, true),
+            // The EQ screen's spatial audio switch and its profile (an enum, stored by position).
+            "spatialAudio" to bool(SpatialAudioEnabledKey, false),
+            "spatialProfile" to (
+                runCatching { SpatialAudioProfile.valueOf(p[SpatialAudioProfileKey] ?: "") }.getOrNull()
+                    ?: SpatialAudioProfile.WIDE_SURROUND
+                ).ordinal.toFloat(),
         )
     }
 
@@ -120,6 +129,8 @@ object SoundEffectsSnapshot {
             b("fidelityMode", FidelityModeKey)
             b("float32", Float32ProcessingEnabledKey)
             b("outputDither", OutputDitherEnabledKey)
+            b("spatialAudio", SpatialAudioEnabledKey)
+            e["spatialProfile"]?.let { SpatialAudioProfile.entries.getOrNull(it.toInt()) }?.let { p[SpatialAudioProfileKey] = it.name }
         }
     }
 }

@@ -7,7 +7,7 @@ import iad1tya.echo.music.utils.get
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
-import io.ktor.client.request.userAgent
+import io.ktor.http.HttpHeaders
 import io.ktor.client.statement.bodyAsText
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -41,7 +41,7 @@ object QQMusicLyricsProvider : LyricsProvider {
     ): Result<String> =
         LyricsSourceSupport.fetch {
             val found = LyricsSourceSupport.client.get("https://c.y.qq.com/splcloud/fcgi-bin/smartbox_new.fcg") {
-                userAgent(LyricsSourceSupport.USER_AGENT)
+                header(HttpHeaders.UserAgent, LyricsSourceSupport.USER_AGENT)
                 header("Referer", REFERER)
                 parameter("format", "json")
                 parameter("key", "$title $artist")
@@ -51,14 +51,14 @@ object QQMusicLyricsProvider : LyricsProvider {
             val detail = LyricsSourceSupport.client.get(
                 "https://c.y.qq.com/v8/fcg-bin/fcg_play_single_song.fcg?format=json&songmid=${mids.joinToString(",")}"
             ) {
-                userAgent(LyricsSourceSupport.USER_AGENT)
+                header(HttpHeaders.UserAgent, LyricsSourceSupport.USER_AGENT)
                 header("Referer", REFERER)
             }.bodyAsText()
             val mid = pickMid(detail, duration) ?: throw LyricsSourceMiss("No QQ Music match")
             val lyric = LyricsSourceSupport.client.get(
                 "https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg?songmid=$mid&format=json&nobase64=1"
             ) {
-                userAgent(LyricsSourceSupport.USER_AGENT)
+                header(HttpHeaders.UserAgent, LyricsSourceSupport.USER_AGENT)
                 header("Referer", REFERER)
             }.bodyAsText()
             lyricFrom(lyric) ?: throw LyricsSourceMiss("Lyrics unavailable")

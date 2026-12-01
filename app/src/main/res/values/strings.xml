@@ -163,7 +163,7 @@
     <string name="view_artist">View artist</string>
     <string name="go_to_playlist">Go to playlist</string>
     <string name="go_to_artist">Go to artist</string>
-    <string name="license_playback_blocked">Your trial has ended. Open Aura and enter your license to keep listening.</string>
+    <string name="license_playback_blocked">Aura needs an active license to play. Open Aura to start your trial, enter your license or renew it.</string>
     <string name="player_artists_some_subscribed">Subscribed to %1$d of %2$d</string>
     <string name="player_subscribe_confirm">Subscribe to %1$s?</string>
     <string name="view_album">View album</string>

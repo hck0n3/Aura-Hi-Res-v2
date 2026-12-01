@@ -120,8 +120,9 @@ class ReleaseRadarRetentionTest {
         assertTrue(worker.contains("const val AUTO_REFRESH_MIN_INTERVAL_MS = 6 * 60 * 60 * 1000L"))
         // Row 653: the type still comes from Spotify, also for a release reused from the table.
         assertEquals(2, Regex("""ReleaseRadarMatching\.releaseType\(hit\.album\.albumType, hit\.album\.totalTracks, hit\.album\.name\)""").findAll(worker).count())
-        // Row 366: only followed artists are scanned.
-        assertTrue(worker.contains("val scanArtists = followedSpotify.map { it to true }"))
+        // Row 366: only followed artists are scanned — owner 2026-12-01: the ones subscribed in Aura too, first.
+        assertTrue(worker.contains("val scanArtists = (auraOnSpotify + followedSpotify).map { it to true }"))
+        assertTrue(worker.contains("val auraOnSpotify = resolveOnSpotify(bookmarked.map { it.name }, followedSpotify)"))
     }
 
     /** Row 756: a token refresh that keeps failing must not freeze Novedades until every Spotify row ages out. */
@@ -160,9 +161,11 @@ class ReleaseRadarRetentionTest {
         val classic = kt("ui/screens/library/ReleaseRadarScreen.kt")
         assertTrue(classic.contains(".onVisibilityChanged { if (it) viewModel.markReleaseShown(item.playId) }"))
         assertTrue(classic.contains("DisposableEffect(Unit) { onDispose { viewModel.endRadarVisit() } }"))
-        // Row 571: the user's pull still runs the radar worker; entry stays behind the 6 h gate.
+        // Row 571: the user's pull runs the radar; entry stays behind the 6 h gate. Owner 2026-12-01: both run in the screen's
+        // scope (the WorkManager run was cancelled before finishing), not as a background job.
         val vm = kt("viewmodels/NovedadesViewModel.kt")
-        assertTrue(vm.contains("ReleaseRadarWorker.runNow(context)") && vm.contains("ReleaseRadarWorker.refreshIfStale(context)"))
+        assertTrue(vm.contains("ReleaseRadarWorker.runInForeground(context)"))
+        assertTrue(vm.contains("if (ReleaseRadarWorker.isStale(context)) refreshByUser() else refresh()"))
     }
 
     @Test
