@@ -96,20 +96,29 @@ constructor(
     val isRefreshing: StateFlow<Boolean> = _isRefreshing
 
     init {
-        refresh()
-        ReleaseRadarWorker.refreshIfStale(context)
+        // Owner 2026-12-01: the WorkManager run was cancelled before finishing (6 of 6 in the shared log), so a stale radar
+        // now refreshes in this screen's scope, like a pull.
+        if (ReleaseRadarWorker.isStale(context)) refreshByUser() else refresh()
         // Row 571 marked EVERY row seen on entry. Owner 2026-11-23 (row 675): `seen` now decides when a release leaves
         // the cumulative radar, so a release is marked seen only when its own card is shown (markReleaseShown).
     }
 
     /**
      * Pull-to-refresh, done BY THE USER: the feeds as before AND the radar itself (the classic radar screen had a refresh button that ran the radar
-     * worker; this tab only reloaded the YouTube feeds, so the followed-artists radar could not be refreshed by hand). The worker is
-     * unique-work with KEEP, so repeated pulls never stack; the automatic entry refresh stays behind its 6 h staleness gate.
+     * worker; this tab only reloaded the YouTube feeds, so the followed-artists radar could not be refreshed by hand). The pass runs in
+     * this scope (owner 2026-12-01), [_isRefreshing] keeps repeated pulls from stacking, and the entry refresh stays behind its 6 h gate.
      */
     fun refreshByUser() {
-        ReleaseRadarWorker.runNow(context)
-        refresh()
+        if (_isRefreshing.value) return
+        viewModelScope.launch {
+            _isRefreshing.value = true
+            try {
+                ReleaseRadarWorker.runInForeground(context)
+                withContext(Dispatchers.IO) { loadFeeds() }
+            } finally {
+                _isRefreshing.value = false
+            }
+        }
     }
 
     fun refresh() {

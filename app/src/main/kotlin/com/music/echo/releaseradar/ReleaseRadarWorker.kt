@@ -41,7 +41,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import timber.log.Timber
@@ -76,7 +78,7 @@ import java.util.concurrent.TimeUnit
  * which only exposes a release YEAR — so it keeps this year's releases as a best-effort drop.
  */
 class ReleaseRadarWorker(
-    private val context: Context,
+    context: Context,
     workerParams: WorkerParameters,
 ) : CoroutineWorker(context, workerParams) {
 
@@ -87,7 +89,19 @@ class ReleaseRadarWorker(
         fun database(): MusicDatabase
     }
 
-    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+    override suspend fun doWork(): Result = if (Pass(applicationContext).run()) Result.success() else Result.retry()
+
+    /**
+     * One radar pass, outside WorkManager so Novedades' pull-to-refresh can run it in the foreground (owner 2026-12-01:
+     * «que el radar se actualice siempre cada vez que le doy hacia abajo»). The shared log showed the WorkManager run
+     * cancelled before finishing on every try (6 of 6, «Job was cancelled», battery saver on), so [LAST_RUN_KEY] was never
+     * written and the list never changed. [PASS_LOCK] keeps the worker and a pull from writing the table at the same time.
+     */
+    class Pass(private val context: Context) {
+
+    suspend fun run(): Boolean = PASS_LOCK.withLock { runLocked() }
+
+    private suspend fun runLocked(): Boolean = withContext(Dispatchers.IO) {
         val database = EntryPointAccessors
             .fromApplication(context.applicationContext, ReleaseRadarEntryPoint::class.java)
             .database()
@@ -169,10 +183,12 @@ class ReleaseRadarWorker(
             // gate itself: a run that finished — even with no new drop — resets the 6h staleness clock.
             prefs.edit().putLong(LAST_RUN_KEY, System.currentTimeMillis()).apply()
 
-            Result.success()
+            true
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Timber.tag(TAG).e(e, "Release radar run failed")
-            Result.retry()
+            false
         }
     }
 
@@ -205,7 +221,11 @@ class ReleaseRadarWorker(
         // 2. Per-artist discography (exact `date.isoString`). Followed first, capped so a huge library
         //    doesn't fan out into hundreds of requests.
         // Owner (2026-10-13): only artists he FOLLOWS may appear — listened-only artists are not scanned.
-        val scanArtists = followedSpotify.map { it to true }
+        // Owner 2026-12-01: «todo lo que muestra el radar de novedades sea en base a mis suscripciones». Artists subscribed IN AURA
+        // only filtered the 50-item «What's new» feed, so their own releases were never scanned; now each is resolved to its Spotify
+        // artist (exact name, cached) and its discography scanned too.
+        val auraOnSpotify = resolveOnSpotify(bookmarked.map { it.name }, followedSpotify)
+        val scanArtists = (followedSpotify + auraOnSpotify).map { it to true }
             .distinctBy { it.first.id }
             .filter { it.first.id.isNotBlank() }
             .take(MAX_ARTISTS_SCAN)
@@ -314,6 +334,40 @@ class ReleaseRadarWorker(
         // discography scan is the PRIMARY source (see discogOk above); the feed is only supplementary,
         // so its success alone was never enough to justify wiping a good radar.
         return SpotifyGather(items = items, feedOk = feedResult.isSuccess && discogOk)
+    }
+
+    /**
+     * The Spotify artist of each name not already in [already], by exact normalized name. A name's answer (id, or none) is kept in
+     * [SPOTIFY_IDS_KEY] so a pass searches each subscribed artist once, not every run (battery, rule 7).
+     */
+    private suspend fun resolveOnSpotify(names: List<String>, already: List<SpotifyArtist>): List<SpotifyArtist> {
+        val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
+        val cache = java.util.concurrent.ConcurrentHashMap<String, String>()
+        prefs.getStringSet(SPOTIFY_IDS_KEY, null).orEmpty().forEach { entry ->
+            val tab = entry.indexOf('\t')
+            if (tab > 0) cache[entry.substring(0, tab)] = entry.substring(tab + 1)
+        }
+        val have = already.map { normalizeForMatch(it.name) }.toSet()
+        val wanted = names.map { it to normalizeForMatch(it) }
+            .filter { (_, key) -> key.isNotBlank() && key !in have }
+            .distinctBy { it.second }
+            .take(MAX_ARTISTS_SCAN)
+        val semaphore = Semaphore(MAX_CONCURRENCY)
+        val found = coroutineScope {
+            wanted.map { (name, key) ->
+                async {
+                    cache[key]?.let { id -> return@async id.takeIf { it.isNotBlank() }?.let { SpotifyArtist(id = it, name = name) } }
+                    semaphore.withPermit {
+                        val result = Spotify.search(name, types = listOf("artist"), limit = 5).getOrNull() ?: return@withPermit null
+                        val match = result.artists?.items.orEmpty().firstOrNull { normalizeForMatch(it.name) == key && it.id.isNotBlank() }
+                        cache[key] = match?.id.orEmpty()
+                        match
+                    }
+                }
+            }.awaitAll().filterNotNull()
+        }
+        prefs.edit().putStringSet(SPOTIFY_IDS_KEY, cache.map { (k, v) -> "$k\t$v" }.toSet()).apply()
+        return found
     }
 
     /** Pages the user's followed Spotify artists (bounded by [MAX_ARTISTS_SCAN]). */
@@ -568,6 +622,8 @@ class ReleaseRadarWorker(
         }
     }
 
+    }
+
     companion object {
         private const val TAG = "ReleaseRadarWorker"
         private const val WORK_NAME = "release_radar_weekly"
@@ -602,11 +658,19 @@ class ReleaseRadarWorker(
         /** Releases already searched on YouTube ("epochDay:dedupeKey", see [ReleaseRadarRetention.readLookups]). */
         private const val LOOKED_UP_KEY = "release_radar_looked_up"
 
+        /** Subscribed-in-Aura artist name (normalized) → Spotify artist id, "" when Spotify has none ([resolveOnSpotify]). */
+        private const val SPOTIFY_IDS_KEY = "release_radar_spotify_ids"
+
         /** The previous pass could not refresh the Spotify token ([ReleaseRadarRetention.skipFallbackOnTokenFailure]). */
         private const val SPOTIFY_TOKEN_FAILED_KEY = "release_radar_spotify_token_failed"
 
         /** Set once the radar has stored a release: an empty Novedades then says «Estás al día» (row 674). */
         private const val HAD_RELEASES_KEY = "release_radar_had_releases"
+
+        private val PASS_LOCK = Mutex()
+
+        /** Pull-to-refresh: one pass in the caller's coroutine (foreground), not a cancellable background job. */
+        suspend fun runInForeground(context: Context): Boolean = Pass(context.applicationContext).run()
 
         fun hadReleases(context: Context): Boolean =
             context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE).getBoolean(HAD_RELEASES_KEY, false)
@@ -687,15 +751,18 @@ class ReleaseRadarWorker(
          * Delegates to [runNow], whose [ExistingWorkPolicy.KEEP] coalesces with any in-flight run.
          */
         fun refreshIfStale(context: Context) {
+            if (isStale(context)) runNow(context)
+        }
+
+        /** Whether the last successful pass is older than [AUTO_REFRESH_MIN_INTERVAL_MS] (or never ran). */
+        fun isStale(context: Context): Boolean {
             val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
             // One-time (2026-10-13): rows stored before the radar became followed-only still hold artists the
             // user merely listened to. Forcing the staleness clock open rebuilds the table on the next entry.
             if (!prefs.getBoolean(FOLLOWED_ONLY_MIGRATED_KEY, false)) {
                 prefs.edit().putBoolean(FOLLOWED_ONLY_MIGRATED_KEY, true).putLong(LAST_RUN_KEY, 0L).apply()
             }
-            if (System.currentTimeMillis() - prefs.getLong(LAST_RUN_KEY, 0L) >= AUTO_REFRESH_MIN_INTERVAL_MS) {
-                runNow(context)
-            }
+            return System.currentTimeMillis() - prefs.getLong(LAST_RUN_KEY, 0L) >= AUTO_REFRESH_MIN_INTERVAL_MS
         }
 
         /**
