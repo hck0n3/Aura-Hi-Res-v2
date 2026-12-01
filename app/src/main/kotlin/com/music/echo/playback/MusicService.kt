@@ -7539,6 +7539,8 @@ class MusicService :
         currentPlayingMediaId = mediaItem?.mediaId
         val trackChanged = previousMediaId != mediaItem?.mediaId
         if (trackChanged) streamTierOpens.trackChanged(mediaItem?.mediaId)
+        // Owner 2026-12-01: a trial that ends during a listening session stops at the next song.
+        if (trackChanged && player.playWhenReady) refuseUnlicensedPlayback()
         // A stale offline refusal earns one re-prepare per item: a new item starts with its own.
         if (trackChanged) staleRejectionRetryId = null
         // Row 854: once another song starts with the «Sin conexión» sign on, it no longer says «esta canción sigue desde lo cargado».
@@ -8601,6 +8603,36 @@ class MusicService :
         swapLogDone("audio->video", swapLogPathValue)
     }
 
+    /**
+     * Pauses when [iad1tya.echo.music.license.LicenseManager.playbackBlocked]; true when it refused. The local answer can be
+     * stale (a subscriber who only used Android Auto for days has no fresh verification), so the license is checked once more
+     * online, the way the screen's gate does it: playback resumes if it is valid, and only otherwise the user is told why.
+     */
+    private fun refuseUnlicensedPlayback(): Boolean {
+        if (!iad1tya.echo.music.license.LicenseManager.playbackBlocked(this)) return false
+        Timber.tag(TAG).i("START_CAUSE=blocked_license")
+        player.pause()
+        if (licenseRecheckInFlight) return true
+        licenseRecheckInFlight = true
+        scope.launch {
+            try {
+                runCatching { iad1tya.echo.music.license.LicenseManager.evaluate(this@MusicService) }
+                if (iad1tya.echo.music.license.LicenseManager.playbackBlocked(this@MusicService)) {
+                    android.widget.Toast.makeText(this@MusicService, R.string.license_playback_blocked, android.widget.Toast.LENGTH_LONG).show()
+                } else {
+                    Timber.tag(TAG).i("LICENSE_RECHECK ok, resuming")
+                    player.play()
+                }
+            } finally {
+                licenseRecheckInFlight = false
+            }
+        }
+        return true
+    }
+
+    /** Main-thread only (set and cleared on [scope]'s Main dispatcher): one online recheck at a time. */
+    private var licenseRecheckInFlight = false
+
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
         updateBitPerfectPlayback() // row 902
         // Registry row 473: the other half of the pause trace (PLAY_TOGGLE in PlayerConnection says the tap arrived;
@@ -8614,6 +8646,9 @@ class MusicService :
             player.pause()
             return
         }
+        // Owner 2026-12-01: once the trial is over nothing plays — the notification, Bluetooth, Android Auto and the widgets
+        // reached this player without the screen's license gate. Local check, no network (LicenseManager.playbackBlocked).
+        if (playWhenReady && refuseUnlicensedPlayback()) return
         // While another of the user's devices is controlled from here, this player only holds its mirror: like the cast guard
         // above, nothing may start it locally unless the device-sync engine granted it (take-over, an order from that device).
         if (playWhenReady && !remoteRedirectBypass && !inListenRoom && iad1tya.echo.music.devicesync.RemotePlayback.blocksLocalStartNow()) {

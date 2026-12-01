@@ -29,6 +29,23 @@ object LicenseManager {
         prefs(context).getString(KEY_LAST_STATE, null)
             ?.let { runCatching { LicenseLogic.AppState.valueOf(it) }.getOrNull() }
 
+    /**
+     * Owner 2026-12-01: «cuando termina el periodo de prueba la app la sigue utilizando por medio de la barra de tareas; tiene
+     * que quedar inutilizable, y aunque la desinstalen y la vuelvan a instalar no funcione hasta que se ingrese una licencia».
+     * The gate only covered the screen; the playback surfaces (notification, Bluetooth, Android Auto, widgets) never asked.
+     * Local and cheap (one SharedPreferences read, no network), so the service can ask on every start: playback is refused
+     * unless the demo is running or the subscription is active (verified, or inside its offline grace) and was not last seen
+     * expired or blocked. A fresh install that never started a demo is refused too: only the gate can start it.
+     */
+    fun playbackBlocked(context: Context): Boolean {
+        if (!iad1tya.echo.music.BuildConfig.REQUIRE_SUBSCRIPTION) return false
+        val state = load(context)
+        val resolved = LicenseLogic.resolve(state, LicenseLogic.VerifyOutcome.UNVERIFIED, System.currentTimeMillis())
+        if (resolved != LicenseLogic.AppState.DEMO && resolved != LicenseLogic.AppState.SUBSCRIPTION_ACTIVE) return true
+        val last = lastResolvedState(context)
+        return last == LicenseLogic.AppState.SUBSCRIPTION_EXPIRED || last == LicenseLogic.AppState.DEVICE_BLOCKED
+    }
+
     private fun saveResolved(context: Context, s: LicenseLogic.AppState) {
         prefs(context).edit().putString(KEY_LAST_STATE, s.name).apply()
     }
