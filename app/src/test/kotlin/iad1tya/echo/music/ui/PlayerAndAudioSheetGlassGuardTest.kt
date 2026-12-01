@@ -26,7 +26,7 @@ class PlayerAndAudioSheetGlassGuardTest {
         assertTrue(s.contains("AuraGlassDivider(inset = 56.dp)"))
         assertFalse("ya no hay filas sueltas", s.contains("AuraMenuRow("))
         listOf(
-            "R.string.view_artist", "R.string.view_album", "R.string.equalizer", "\"Sonido\"", "R.string.details", "R.string.settings",
+            "R.string.go_to_artist", "R.string.view_album", "R.string.equalizer", "\"Sonido\"", "R.string.details", "R.string.settings",
             "R.string.shuffle", "R.string.repeat", "R.string.start_radio", "R.string.advanced", "R.string.sleep_timer", "R.string.refetch",
             "R.string.add_to_library", "R.string.add_to_playlist", "R.string.action_export", "R.string.set_as_ringtone",
             "R.string.go_to_podcast", "\"Vídeo\"", "R.string.audio_devices", "R.string.listen_together", "R.string.resync",

@@ -59,7 +59,7 @@ class PlayerMenuSubscribeGuardTest {
     @Test
     fun `the menu shows it right after Ver artista with the chip's texts and hiding rule`() {
         val menu = main("ui/newui/AuraPlayerMenu.kt")
-        val viewArtist = menu.indexOf("label = stringResource(R.string.view_artist),")
+        val viewArtist = menu.indexOf("label = stringResource(R.string.go_to_artist),")
         val subscribe = menu.indexOf("ActionLog.tap(ActionId.PMENU_SUBSCRIBE)")
         val viewAlbum = menu.indexOf("label = stringResource(R.string.view_album),")
         assertTrue("order: Ver artista, Suscribirme, Ver álbum", viewArtist in 0 until subscribe && subscribe < viewAlbum)

@@ -405,7 +405,7 @@ fun AuraPlayerMenu(
                     if (artists.isNotEmpty()) {
                         row(
                             icon = AuraIcons.Artist,
-                            label = stringResource(R.string.view_artist),
+                            label = stringResource(R.string.go_to_artist),
                             onClick = {
                                 ActionLog.tap(ActionId.PMENU_VIEW_ARTIST)
                                 if (artists.size == 1) {
