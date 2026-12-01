@@ -699,7 +699,8 @@ class AxionEqViewModel @Inject constructor(
                 isCustom = true,
                 isActive = true,
                 // Save the active effects + their levels alongside the EQ curve.
-                effects = iad1tya.echo.music.eq.data.SoundEffectsSnapshot.capture(context),
+                effects = iad1tya.echo.music.eq.data.SoundEffectsSnapshot.capture(context) +
+                    iad1tya.echo.music.playback.audio.ProfileFidelityField.capture(context),
             )
             eqProfileRepository.saveProfile(profile)
             eqProfileRepository.setActiveProfile(profile.id)
@@ -755,6 +756,7 @@ class AxionEqViewModel @Inject constructor(
         viewModelScope.launch {
             eqProfileRepository.setActiveProfile(profile.id)
             iad1tya.echo.music.eq.data.SoundEffectsSnapshot.apply(context, profile.effects)
+            iad1tya.echo.music.playback.audio.ProfileFidelityField.apply(context, profile.effects)
         }
     }
 

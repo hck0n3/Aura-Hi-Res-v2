@@ -40,6 +40,8 @@ class Float32ProcessingDefaultParityTest {
             val text = f.readText()
             // A key access `[...Float32ProcessingEnabledKey]` or a rememberPreference(…Key, …) call.
             Regex("""Float32ProcessingEnabledKey\s*(\]|,)""").findAll(text).forEach { m ->
+                // A one-shot write (`…Key] = false`, App.migrateUniversalProDefaults20261201) is not a read.
+                if (Regex("""^\]\s*=[^=]""").containsMatchIn(text.substring(m.range.last))) return@forEach
                 val window = text.substring(m.range.first, minOf(text.length, m.range.last + 220))
                 reads += "${f.name}: ${window.lineSequence().take(3).joinToString(" ").trim()}"
                 assertTrue(

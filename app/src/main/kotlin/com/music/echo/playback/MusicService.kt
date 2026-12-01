@@ -2360,6 +2360,7 @@ class MusicService :
             if (!fidelityModeHint) equalizerService.applyProfile(profile)
             runCatching {
                 iad1tya.echo.music.eq.data.SoundEffectsSnapshot.apply(this@MusicService, profile.effects)
+                iad1tya.echo.music.playback.audio.ProfileFidelityField.apply(this@MusicService, profile.effects)
             }
             applyDeviceAutoEq(key, afterDeviceProfile = true)
         }

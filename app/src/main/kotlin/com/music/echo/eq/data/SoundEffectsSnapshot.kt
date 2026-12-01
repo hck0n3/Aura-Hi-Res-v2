@@ -7,7 +7,6 @@ import iad1tya.echo.music.constants.AuraSignatureToneEnabledKey
 import iad1tya.echo.music.constants.AutoHeadroomEnabledKey
 import iad1tya.echo.music.constants.DeEsserDefault
 import iad1tya.echo.music.constants.DeEsserEnabledKey
-import iad1tya.echo.music.constants.FidelityModeKey
 import iad1tya.echo.music.constants.Float32ProcessingDefault
 import iad1tya.echo.music.constants.Float32ProcessingEnabledKey
 import iad1tya.echo.music.constants.GlueCompressorDefault
@@ -80,7 +79,6 @@ object SoundEffectsSnapshot {
             "smallSpeakerBass" to bool(VirtualBassEnabledKey, VirtualBassDefault),
             "soundStereoWidth" to flt(StereoWidthKey, 1f),
             "glueCompressor" to bool(GlueCompressorEnabledKey, GlueCompressorDefault),
-            "fidelityMode" to bool(FidelityModeKey, false),
             "float32" to bool(Float32ProcessingEnabledKey, Float32ProcessingDefault),
             "outputDither" to bool(OutputDitherEnabledKey, true),
             // The EQ screen's spatial audio switch and its profile (an enum, stored by position).
@@ -115,7 +113,8 @@ object SoundEffectsSnapshot {
             f("stereoWidth", JrStereoWidthKey)
             b("dialogueEnabled", JrDialogueEnabledKey)
             f("dialogueAmount", JrDialogueAmountKey)
-            // A profile saved before 2026-12-01 has none of these: its Sound settings are left as they are.
+            // A profile saved before 2026-12-01 has none of these: its Sound settings are left as they are. (One playback-side
+            // mode of the Sound screen is carried by the callers, from the playback package — row 902.)
             b("tidalSignature", TidalSimulationEnabledKey)
             b("deEsser", DeEsserEnabledKey)
             b("safeVolume", SafeVolumeEnabledKey)
@@ -126,7 +125,6 @@ object SoundEffectsSnapshot {
             b("smallSpeakerBass", VirtualBassEnabledKey)
             f("soundStereoWidth", StereoWidthKey)
             b("glueCompressor", GlueCompressorEnabledKey)
-            b("fidelityMode", FidelityModeKey)
             b("float32", Float32ProcessingEnabledKey)
             b("outputDither", OutputDitherEnabledKey)
             b("spatialAudio", SpatialAudioEnabledKey)

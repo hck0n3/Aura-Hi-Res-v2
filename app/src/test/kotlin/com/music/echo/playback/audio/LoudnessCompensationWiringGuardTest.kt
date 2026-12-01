@@ -35,10 +35,14 @@ class LoudnessCompensationWiringGuardTest {
         mainRoot.walkTopDown().filter { it.isFile && it.extension == "kt" && it.name != "PreferenceKeys.kt" }.forEach { f ->
             val text = f.readText()
             Regex("""LoudnessCompensationEnabledKey(\]|,)""").findAll(text).forEach { m ->
+                // Owner 2026-12-01: the one-shot write of App.migrateUniversalProDefaults20261201 is not a read.
+                if (Regex("""^\]\s*=[^=]""").containsMatchIn(text.substring(m.range.last))) return@forEach
                 val window = text.substring(m.range.first, minOf(text.length, m.range.last + 160))
                 assertTrue("${f.name}: $window", window.contains("LoudnessCompensationDefault"))
             }
             Regex("""LoudnessCompensationIntensityKey(\]|,)""").findAll(text).forEach { m ->
+                // Owner 2026-12-01: the one-shot write of App.migrateUniversalProDefaults20261201 is not a read.
+                if (Regex("""^\]\s*=[^=]""").containsMatchIn(text.substring(m.range.last))) return@forEach
                 val window = text.substring(m.range.first, minOf(text.length, m.range.last + 160))
                 assertTrue("${f.name}: $window", window.contains("LoudnessCompensationIntensityDefault"))
             }
