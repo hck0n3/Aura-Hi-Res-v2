@@ -786,6 +786,9 @@ class MainActivity : ComponentActivity() {
                 // Registry row 872: the new welcome's permissions step, after the terms and before the licence (both
                 // untouched). A pass-through for every install that predates the welcome (WelcomeFlow).
                 iad1tya.echo.music.ui.screens.welcome.WelcomePermissionsGate {
+                    // Owner 2026-12-01: a TV that cannot play yet asks for the phone's QR first (license + session + library).
+                    androidx.compose.runtime.CompositionLocalProvider(LocalSyncUtils provides syncUtils) {
+                    iad1tya.echo.music.ui.screens.settings.TvFirstRunSetupGate {
                     LicenseGate {
                         echomusicApp(
                             playerConnection = playerConnection,
@@ -793,6 +796,8 @@ class MainActivity : ComponentActivity() {
                             downloadUtil = downloadUtil,
                             syncUtils = syncUtils,
                         )
+                    }
+                    }
                     }
                 }
             }

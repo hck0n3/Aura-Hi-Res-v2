@@ -923,8 +923,12 @@
     <string name="tvlink_send_howto">En la TV, abre Ajustes ▸ Cuentas ▸ Iniciar sesión con el móvil; luego escanea su QR con la cámara de este móvil o escribe aquí su código.</string>
     <string name="tvlink_continue">Continuar</string>
     <string name="tvlink_checking">Comprobando el código…</string>
-    <string name="tvlink_confirm">«%1$s» quiere iniciar sesión con tu cuenta de Google. Envía la sesión solo si ese aparato es tuyo y lo tienes delante.</string>
-    <string name="tvlink_send">Enviar sesión</string>
+    <string name="tvlink_confirm">«%1$s» quiere configurarse con tu cuenta: tu sesión de Google, tu licencia de Aura y tu biblioteca. Hazlo solo si ese aparato es tuyo y lo tienes delante.</string>
+    <string name="tvlink_send">Configurar la TV</string>
+    <string name="tvlink_license_on">Licencia de Aura activada en esta TV</string>
+    <string name="tvlink_license_failed">No se pudo activar la licencia en esta TV; puedes introducirla a mano</string>
+    <string name="tvlink_setup_title">Configura Aura con tu móvil</string>
+    <string name="tvlink_setup_skip">Configurar sin el móvil</string>
     <string name="tvlink_sent">Sesión enviada a «%1$s».</string>
     <string name="tvlink_sent_later">Sesión lista para «%1$s»: la TV la recibe en cuanto se reconecte, antes de 2 minutos.</string>
     <string name="tvlink_err_no_link">Ninguna TV espera con ese código. Revísalo o muestra un código nuevo en la TV.</string>

@@ -14,7 +14,20 @@ class TvLinkHello(val device: String, val publicKey: ByteArray)
  * (`completeLogin` in ui/screens/LoginScreen.kt: InnerTubeCookieKey, VisitorDataKey, DataSyncIdKey) — plus the phone's model
  * so the TV can say where it came from. Only ever travels sealed ([TvLinkSeal]); never logged, never put in a backup.
  */
-data class TvLinkSession(val cookie: String, val visitorData: String, val dataSyncId: String, val fromDevice: String) {
+data class TvLinkSession(
+    val cookie: String,
+    val visitorData: String,
+    val dataSyncId: String,
+    val fromDevice: String,
+    /**
+     * Owner 2026-12-01: «que ese QR ya lleve autoconfigurado todo, más la licencia, para evitarle al usuario muchos pasos». The
+     * phone's Aura license key and purchase email, so the TV activates the same subscription (and, with key + email, joins the
+     * same library sync on its own). Empty when the phone has none. Optional fields of the same version: an older TV ignores
+     * them and only signs in; an older phone simply sends none.
+     */
+    val licenseKey: String = "",
+    val licenseEmail: String = "",
+) {
     override fun toString(): String = "TvLinkSession(<redacted>)"
 }
 
@@ -50,15 +63,27 @@ object TvLinkPayload {
             .put("visitorData", s.visitorData)
             .put("dataSyncId", s.dataSyncId)
             .put("from", deviceLabel(s.fromDevice))
+            .apply {
+                if (s.licenseKey.isNotBlank()) put("lk", s.licenseKey)
+                if (s.licenseEmail.isNotBlank()) put("le", s.licenseEmail)
+            }
             .toString()
             .toByteArray(Charsets.UTF_8)
 
-    /** Null unless it is a session of this version with a cookie in it. */
+    /** Null unless it is a session of this version with a cookie or a license key in it. */
     fun parseSession(bytes: ByteArray): TvLinkSession? = runCatching {
         val o = JSONObject(String(bytes, Charsets.UTF_8))
         if (o.optInt("v") != VERSION) return null
         val cookie = o.optString("cookie")
-        if (cookie.isBlank()) return null
-        TvLinkSession(cookie, o.optString("visitorData"), o.optString("dataSyncId"), deviceLabel(o.optString("from")))
+        val licenseKey = o.optString("lk").trim()
+        if (cookie.isBlank() && licenseKey.isBlank()) return null
+        TvLinkSession(
+            cookie,
+            o.optString("visitorData"),
+            o.optString("dataSyncId"),
+            deviceLabel(o.optString("from")),
+            licenseKey = licenseKey,
+            licenseEmail = o.optString("le").trim(),
+        )
     }.getOrNull()
 }

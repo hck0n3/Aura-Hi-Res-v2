@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -46,6 +47,8 @@ import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.DataSyncIdKey
 import iad1tya.echo.music.constants.InnerTubeCookieKey
 import iad1tya.echo.music.constants.VisitorDataKey
+import iad1tya.echo.music.license.LicenseManager
+import iad1tya.echo.music.license.LicenseStatus
 import iad1tya.echo.music.tvlink.TvLinkCode
 import iad1tya.echo.music.tvlink.TvLinkKeys
 import iad1tya.echo.music.tvlink.TvLinkRelay
@@ -56,6 +59,7 @@ import iad1tya.echo.music.ui.component.QrImage
 import iad1tya.echo.music.ui.screens.completeLogin
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.utils.DeviceForm
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.isLoggedCookie
 import iad1tya.echo.music.utils.rememberPreference
@@ -75,6 +79,25 @@ fun TvLinkReceiveScreen(
     navController: NavController,
     scrollBehavior: TopAppBarScrollBehavior,
 ) {
+    TvLinkScaffold(navController, scrollBehavior, stringResource(R.string.tvlink_receive_title)) {
+        TvLinkReceiveContent(
+            onSignedIn = {
+                // The completion also finishes after the user left on their own (it runs on the application scope): only
+                // navigate while this screen is still on top, as LoginScreen does.
+                if (navController.currentDestination?.route == "settings/accounts/tv_link_receive") navController.navigateUp()
+            },
+        )
+    }
+}
+
+/**
+ * The receiving half of row 907, shared by Ajustes ▸ Cuentas and the TV's first start ([TvFirstRunSetupGate]). Owner 2026-12-01:
+ * the session that arrives may also carry the phone's Aura license; it is activated FIRST through the same
+ * [LicenseManager.activateSubscription] the «Ya me suscribí» screen uses, then the Google session signs in as before. [onSignedIn]
+ * runs once everything that arrived was applied.
+ */
+@Composable
+fun androidx.compose.foundation.layout.ColumnScope.TvLinkReceiveContent(onSignedIn: () -> Unit) {
     val context = LocalContext.current
     val syncUtils = LocalSyncUtils.current
     // Not saved across a rotation on purpose: the key pair below lives only in memory, so a recreated screen shows a new code.
@@ -102,6 +125,22 @@ fun TvLinkReceiveScreen(
         if (importing || signInOk != null) return@LaunchedEffect
         importing = true
         receiver.stop()
+        if (session.licenseKey.isNotBlank()) {
+            val status = LicenseManager.activateSubscription(context, session.licenseKey, session.licenseEmail.ifBlank { null })
+            // The buyer's devices pair by the license (row 531), as LicenseGate tells device sync after an activation.
+            if (status == LicenseStatus.ACTIVE) iad1tya.echo.music.devicesync.DeviceSyncHub.pairingRefresh.value++
+            Toast.makeText(
+                context,
+                context.getString(if (status == LicenseStatus.ACTIVE) R.string.tvlink_license_on else R.string.tvlink_license_failed),
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+        if (session.cookie.isBlank()) {
+            importing = false
+            signInOk = true
+            onSignedIn()
+            return@LaunchedEffect
+        }
         val started = completeLogin(
             context,
             syncUtils,
@@ -113,9 +152,7 @@ fun TvLinkReceiveScreen(
             signInOk = ok
             if (ok) {
                 Toast.makeText(context, context.getString(R.string.tvlink_signed_in, session.fromDevice), Toast.LENGTH_LONG).show()
-                // The completion also finishes after the user left on their own (it runs on the application scope): only
-                // navigate while this screen is still on top, as LoginScreen does.
-                if (navController.currentDestination?.route == "settings/accounts/tv_link_receive") navController.navigateUp()
+                onSignedIn()
             }
         }
         // Another sign-in was still being validated, so this one never ran and onFinished never comes: say so and offer a new code.
@@ -125,44 +162,77 @@ fun TvLinkReceiveScreen(
         }
     }
 
-    TvLinkScaffold(navController, scrollBehavior, stringResource(R.string.tvlink_receive_title)) {
-        Text(stringResource(R.string.tvlink_receive_howto), style = MaterialTheme.typography.bodyMedium)
-        QrImage(text = TvLinkCode.link(code), size = 240.dp, modifier = Modifier.align(Alignment.CenterHorizontally))
-        Text(
-            TvLinkCode.pretty(code),
-            style = MaterialTheme.typography.headlineSmall,
-            fontFamily = FontFamily.Monospace,
-            modifier = Modifier.align(Alignment.CenterHorizontally),
-        )
-        val status = when {
-            signInOk == false -> stringResource(R.string.tvlink_sign_in_failed)
-            received != null -> stringResource(R.string.tvlink_signing_in, received.session.fromDevice)
-            else -> when (state) {
-                TvLinkRelay.Receiver.State.Connecting -> stringResource(R.string.tvlink_connecting)
-                is TvLinkRelay.Receiver.State.Waiting -> stringResource(R.string.tvlink_waiting)
-                TvLinkRelay.Receiver.State.Expired -> stringResource(R.string.tvlink_expired)
-                TvLinkRelay.Receiver.State.AlreadyUsed -> stringResource(R.string.tvlink_used)
-                TvLinkRelay.Receiver.State.Invalid -> stringResource(R.string.tvlink_sign_in_failed)
-                TvLinkRelay.Receiver.State.Disconnected -> stringResource(R.string.tvlink_disconnected)
-                is TvLinkRelay.Receiver.State.Received -> ""
-            }
+    Text(stringResource(R.string.tvlink_receive_howto), style = MaterialTheme.typography.bodyMedium)
+    QrImage(text = TvLinkCode.link(code), size = 240.dp, modifier = Modifier.align(Alignment.CenterHorizontally))
+    Text(
+        TvLinkCode.pretty(code),
+        style = MaterialTheme.typography.headlineSmall,
+        fontFamily = FontFamily.Monospace,
+        modifier = Modifier.align(Alignment.CenterHorizontally),
+    )
+    val status = when {
+        signInOk == false -> stringResource(R.string.tvlink_sign_in_failed)
+        received != null -> stringResource(R.string.tvlink_signing_in, received.session.fromDevice)
+        else -> when (state) {
+            TvLinkRelay.Receiver.State.Connecting -> stringResource(R.string.tvlink_connecting)
+            is TvLinkRelay.Receiver.State.Waiting -> stringResource(R.string.tvlink_waiting)
+            TvLinkRelay.Receiver.State.Expired -> stringResource(R.string.tvlink_expired)
+            TvLinkRelay.Receiver.State.AlreadyUsed -> stringResource(R.string.tvlink_used)
+            TvLinkRelay.Receiver.State.Invalid -> stringResource(R.string.tvlink_sign_in_failed)
+            TvLinkRelay.Receiver.State.Disconnected -> stringResource(R.string.tvlink_disconnected)
+            is TvLinkRelay.Receiver.State.Received -> ""
         }
-        Text(status, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-        val ended = signInOk == false || state is TvLinkRelay.Receiver.State.Expired ||
-            state is TvLinkRelay.Receiver.State.AlreadyUsed || state is TvLinkRelay.Receiver.State.Invalid
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (state is TvLinkRelay.Receiver.State.Disconnected) {
-                Button(onClick = { ActionLog.tap(ActionId.TVLINK_RECONNECT); receiver.start(code, device, keys) }) { Text(stringResource(R.string.tvlink_reconnect)) }
-            }
-            if (ended || state is TvLinkRelay.Receiver.State.Disconnected) {
-                OutlinedButton(onClick = { ActionLog.tap(ActionId.TVLINK_NEW_CODE); code = TvLinkCode.generate() }) { Text(stringResource(R.string.tvlink_new_code)) }
-            }
+    }
+    Text(status, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+    val ended = signInOk == false || state is TvLinkRelay.Receiver.State.Expired ||
+        state is TvLinkRelay.Receiver.State.AlreadyUsed || state is TvLinkRelay.Receiver.State.Invalid
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (state is TvLinkRelay.Receiver.State.Disconnected) {
+            Button(onClick = { ActionLog.tap(ActionId.TVLINK_RECONNECT); receiver.start(code, device, keys) }) { Text(stringResource(R.string.tvlink_reconnect)) }
         }
-        Text(
-            stringResource(R.string.tvlink_receive_privacy),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (ended || state is TvLinkRelay.Receiver.State.Disconnected) {
+            OutlinedButton(onClick = { ActionLog.tap(ActionId.TVLINK_NEW_CODE); code = TvLinkCode.generate() }) { Text(stringResource(R.string.tvlink_new_code)) }
+        }
+    }
+    Text(
+        stringResource(R.string.tvlink_receive_privacy),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+/**
+ * Owner 2026-12-01: «necesito que él pida el QR en la TV y que ese QR ya lleve autoconfigurado todo más la licencia, para evitarle al
+ * usuario muchos pasos, y luego de eso empiece con todo». On a TV that cannot play yet (no running demo, no active license), the
+ * first thing shown is the QR: scanned with the phone, it brings the license, the Google session and, with them, the library sync.
+ * «Configurar sin el móvil» falls through to the usual license screens (demo, key typed by hand). Everywhere else this is a
+ * pass-through.
+ */
+@Composable
+fun TvFirstRunSetupGate(content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    var done by rememberSaveable {
+        mutableStateOf(!DeviceForm.isTelevision(context) || !LicenseManager.playbackBlocked(context))
+    }
+    if (done) {
+        content()
+        return
+    }
+    // Outside the app's theme (it sits before the license gate, like the license screens, which set their own dark scheme).
+    MaterialTheme(colorScheme = androidx.compose.material3.darkColorScheme()) {
+    androidx.compose.material3.Surface(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                .padding(32.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(stringResource(R.string.tvlink_setup_title), style = MaterialTheme.typography.headlineMedium)
+            TvLinkReceiveContent(onSignedIn = { done = true })
+            OutlinedButton(onClick = { done = true }) { Text(stringResource(R.string.tvlink_setup_skip)) }
+        }
+    }
     }
 }
 
@@ -194,7 +264,9 @@ fun TvLinkSendScreen(
     var input by rememberSaveable(initialCode) { mutableStateOf(initialCode?.let(TvLinkCode::normalize)?.let(TvLinkCode::pretty).orEmpty()) }
     var phase by remember(initialCode) { mutableStateOf<SendPhase>(SendPhase.Idle) }
     val (cookie) = rememberPreference(InnerTubeCookieKey, "")
-    val signedIn = isLoggedCookie(cookie)
+    // Owner 2026-12-01: the QR also carries the Aura license, so a phone with a license and no Google session can set the TV up too.
+    val licenseKey = remember { LicenseManager.storedKey(context) }
+    val signedIn = isLoggedCookie(cookie) || licenseKey != null
 
     fun check() {
         val normalized = TvLinkCode.normalize(input) ?: return
@@ -242,10 +314,13 @@ fun TvLinkSendScreen(
                             scope.launch {
                                 val prefs = context.dataStore.data.first()
                                 val session = TvLinkSession(
-                                    cookie = prefs[InnerTubeCookieKey].orEmpty(),
+                                    // Only a signed-in Google session travels; without one the TV gets the license alone.
+                                    cookie = prefs[InnerTubeCookieKey].orEmpty().takeIf { isLoggedCookie(it) }.orEmpty(),
                                     visitorData = prefs[VisitorDataKey].orEmpty(),
                                     dataSyncId = prefs[DataSyncIdKey].orEmpty(),
                                     fromDevice = TvLinkRelay.thisDevice(),
+                                    licenseKey = LicenseManager.storedKey(context).orEmpty(),
+                                    licenseEmail = LicenseManager.purchaseIdentity(context)?.second.orEmpty(),
                                 )
                                 phase = when (val r = TvLinkRelay.send(p.code, p.tvKey, session)) {
                                     is TvLinkRelay.Outcome.Ok -> SendPhase.Sent(p.device, r.value)

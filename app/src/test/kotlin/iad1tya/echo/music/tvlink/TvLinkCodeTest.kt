@@ -109,4 +109,22 @@ class TvLinkCodeTest {
         assertFalse(s.toString().contains("secret"))
         assertArrayEquals(TvLinkPayload.session(s), TvLinkPayload.session(s.copy()))
     }
+
+    @Test
+    fun `the license travels with the session, and older payloads still parse`() {
+        // Owner 2026-12-01: the TV's QR configures everything, license included.
+        val s = TvLinkSession("SAPISID=x", "v", "d", "phone", licenseKey = "KEY-1", licenseEmail = "a@b.c")
+        val back = TvLinkPayload.parseSession(TvLinkPayload.session(s))!!
+        assertEquals("KEY-1", back.licenseKey)
+        assertEquals("a@b.c", back.licenseEmail)
+        assertFalse(s.toString().contains("KEY-1"))
+        // A phone with a license and no Google session.
+        val licenseOnly = TvLinkPayload.parseSession("""{"v":1,"cookie":"","lk":"KEY-2"}""".toByteArray())!!
+        assertEquals("", licenseOnly.cookie)
+        assertEquals("KEY-2", licenseOnly.licenseKey)
+        // An older phone sends neither field.
+        val old = TvLinkPayload.parseSession("""{"v":1,"cookie":"SAPISID=y","from":"p"}""".toByteArray())!!
+        assertEquals("", old.licenseKey)
+        assertFalse("no empty fields are written", String(TvLinkPayload.session(TvLinkSession("c", "", "", "p"))).contains("\"lk\""))
+    }
 }
