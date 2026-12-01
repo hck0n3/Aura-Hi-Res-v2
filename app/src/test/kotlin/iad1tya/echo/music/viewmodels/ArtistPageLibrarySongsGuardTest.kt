@@ -25,16 +25,17 @@ class ArtistPageLibrarySongsGuardTest {
     private fun query(dao: String, fn: String) = dao.substringBefore("fun $fn(").substringAfterLast("@Query(")
 
     @Test
-    fun `the artist page query keeps only likes and the user's own playlists`() {
+    fun `the artist page query keeps only likes, downloads, device files and exported MP3s`() {
+        // Owner 2026-12-01: «ahí solo quiero lo que yo le haya dado me gusta o lo que yo tengo descargado o exportado MP3».
         val q = query(main("db/DatabaseDao.kt"), "artistPageLibrarySongs")
         val where = q.substringAfter("WHERE").substringBefore("ORDER BY")
         assertTrue(where.contains("song.liked = 1"))
-        assertTrue(where.contains("playlist.bookmarkedAt IS NOT NULL OR playlist.browseId IS NULL OR playlist.isLocal = 1"))
-        assertTrue("la lista de recomendaciones no es del usuario", where.contains("playlist.id != 'AURA_AI_RECS'"))
-        assertTrue(main("reco/AutoRecoPlaylistWorker.kt").contains("const val PLAYLIST_ID = \"AURA_AI_RECS\""))
-        for (gone in listOf("inLibrary IS NOT NULL", "isDownloaded", "song.isLocal")) {
+        assertTrue(where.contains("OR song.isDownloaded = 1"))
+        assertTrue(where.contains("OR song.isLocal = 1"))
+        for (gone in listOf("inLibrary IS NOT NULL", "playlist_song_map")) {
             assertFalse("vuelve a contar $gone", where.contains(gone))
         }
+        assertTrue(main("viewmodels/ArtistViewModel.kt").contains(".withExportedOfArtist(database, exportedIdsOnDevice, artistId, name)"))
         // Same name bridging as before (YouTube channel id vs local LA######## row).
         assertTrue(where.contains("OR (:artistName != '' AND LOWER(artist.name) = LOWER(:artistName))"))
     }
@@ -76,6 +77,6 @@ class ArtistPageLibrarySongsGuardTest {
         assertTrue(nav.substringAfter("navArgument(\"ownLibrary\")").substringBefore("}").contains("defaultValue = false"))
         val vm = main("viewmodels/LibraryViewModels.kt").substringAfter("class ArtistSongsViewModel").substringBefore("class LibraryMixViewModel")
         assertTrue(vm.contains("private val ownLibrary = savedStateHandle.get<Boolean>(\"ownLibrary\") ?: false"))
-        assertTrue(vm.contains("(if (ownLibrary) database.artistPageLibrarySongs(artistId, name) else database.artistLibraryOrLikedSongs(artistId, name))"))
+        assertTrue(vm.contains("(if (ownLibrary) database.artistPageLibrarySongs(artistId, name).withExportedOfArtist(database, exportedIdsOnDevice, artistId, name) else database.artistLibraryOrLikedSongs(artistId, name))"))
     }
 }

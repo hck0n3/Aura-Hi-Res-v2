@@ -3,6 +3,9 @@ package iad1tya.echo.music.utils
 import android.content.Context
 import iad1tya.echo.music.constants.ExportedFileUrisKey
 import iad1tya.echo.music.constants.ExportedSongIdsKey
+import iad1tya.echo.music.db.DatabaseDao
+import iad1tya.echo.music.db.entities.Song
+import iad1tya.echo.music.db.getSongsByIdsFlowChunked
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -11,7 +14,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
@@ -72,3 +78,21 @@ internal const val EXPORTED_ON_DEVICE_KEEP_MS = 5_000L
  */
 fun exportedSongIdsOnDeviceIn(scope: CoroutineScope, context: Context): StateFlow<List<String>?> =
     exportedSongIdsOnDevice(context).stateIn(scope, SharingStarted.WhileSubscribed(EXPORTED_ON_DEVICE_KEEP_MS, 0L), null)
+
+/**
+ * Owner 2026-12-01: an artist's «Tu biblioteca» also lists the songs exported as MP3 whose file is still on the phone
+ * ([exportedIds]), matched to the artist by id or by the same name bridging the query uses. Order of this list is kept.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+fun Flow<List<Song>>.withExportedOfArtist(
+    dao: DatabaseDao,
+    exportedIds: Flow<List<String>?>,
+    artistId: String,
+    artistName: String,
+): Flow<List<Song>> =
+    combine(exportedIds.flatMapLatest { ids -> if (ids.isNullOrEmpty()) flowOf(emptyList()) else dao.getSongsByIdsFlowChunked(ids) }) { own, exported ->
+        val extra = exported.filter { s ->
+            s.artists.any { it.id == artistId || (artistName.isNotBlank() && it.name.equals(artistName, ignoreCase = true)) }
+        }
+        (own + extra).distinctBy { it.id }
+    }

@@ -253,11 +253,10 @@ interface DatabaseDao {
     fun artistLibraryOrLikedSongs(artistId: String, artistName: String): Flow<List<Song>>
 
     /**
-     * «Tu biblioteca» on a YouTube artist's page (owner 2026-11-23): only what the user chose himself — songs he
-     * liked and songs in HIS playlists (created here, or saved to the library). Unlike [artistLibraryOrLikedSongs]
-     * it ignores the YouTube-library / Spotify-import `inLibrary` stamp, downloads, device files, the rows of a
-     * playlist only opened (auto-saved without `bookmarkedAt`) and the app's own recommendations playlist
-     * (`AutoRecoPlaylistWorker.PLAYLIST_ID`). Same name bridging as [artistLibraryOrLikedSongs].
+     * «Tu biblioteca» on an artist's page. Owner 2026-12-01 (replaces row 673's «likes + his playlists»): «ahí solo quiero lo que
+     * yo le haya dado me gusta o lo que yo tengo descargado o exportado MP3». So: liked, downloaded, or a file on the phone; the
+     * exported MP3s are added by [iad1tya.echo.music.utils.withExportedOfArtist]. Playlists, the `inLibrary` stamp and history
+     * no longer count. Same name bridging as [artistLibraryOrLikedSongs].
      */
     @Transaction
     @Query(
@@ -267,13 +266,8 @@ interface DatabaseDao {
         JOIN artist ON artist.id = song_artist_map.artistId
         WHERE (
             song.liked = 1
-            OR EXISTS (
-                SELECT 1 FROM playlist_song_map
-                JOIN playlist ON playlist.id = playlist_song_map.playlistId
-                WHERE playlist_song_map.songId = song.id
-                  AND (playlist.bookmarkedAt IS NOT NULL OR playlist.browseId IS NULL OR playlist.isLocal = 1)
-                  AND playlist.id != 'AURA_AI_RECS'
-            )
+            OR song.isDownloaded = 1
+            OR song.isLocal = 1
           )
           AND (
             song_artist_map.artistId = :artistId
