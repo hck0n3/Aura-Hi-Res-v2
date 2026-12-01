@@ -63,6 +63,8 @@ fun AppNavigationRail(
     // Ajustes as its last destination. False = the classic rail exactly as it was.
     tvStyle: Boolean = false,
     onSettingsClick: (() -> Unit)? = null,
+    // Owner 2026-12-01 (TV): «tengo que desplazarme hasta lo último para acceder al reproductor». Null = no entry.
+    onNowPlayingClick: (() -> Unit)? = null,
 ) {
     val containerColor = if (pureBlack) Color.Black else MaterialTheme.colorScheme.surfaceContainer
     val haptics = LocalHapticFeedback.current
@@ -136,6 +138,28 @@ fun AppNavigationRail(
                 },
                 label = if (tvStyle) {
                     { RailLabel(stringResource(screen.titleId)) }
+                } else {
+                    null
+                },
+                alwaysShowLabel = tvStyle,
+            )
+            if (tvStyle) Spacer(Modifier.height(8.dp))
+        }
+
+        if (onNowPlayingClick != null) {
+            NavigationRailItem(
+                modifier = Modifier.tvFocusable(isTvOrCar, scaleFocused = 1f),
+                selected = false,
+                onClick = onNowPlayingClick,
+                icon = {
+                    Icon(
+                        painter = painterResource(R.drawable.music_note),
+                        contentDescription = stringResource(R.string.now_playing),
+                        modifier = Modifier.size(iconSize),
+                    )
+                },
+                label = if (tvStyle) {
+                    { RailLabel(stringResource(R.string.now_playing)) }
                 } else {
                     null
                 },

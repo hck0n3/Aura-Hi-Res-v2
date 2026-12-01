@@ -2863,6 +2863,15 @@ class MainActivity : ComponentActivity() {
                                     onSearchLongClick = onRailSearchLongClick,
                                     tvStyle = tvShell,
                                     onSettingsClick = if (tvShell) onRailSettingsClick else null,
+                                    // Owner 2026-12-01: on the TV the player is one press away from the rail, not at the end of every list.
+                                    onNowPlayingClick = if (tvShell && !playerBottomSheetState.isDismissed) {
+                                        {
+                                            Timber.tag("MainActivity").i("PLAYER_EXPAND tvRail route=%s", currentRoute)
+                                            playerBottomSheetState.expandSoft()
+                                        }
+                                    } else {
+                                        null
+                                    },
                                 )
                             }
                             // LEFT-side variant of the persistent now-playing panel (some Android-auto users
