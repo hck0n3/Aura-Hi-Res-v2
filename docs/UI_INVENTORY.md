@@ -2652,7 +2652,6 @@ Las cuatro pantallas donde viven los ajustes de letras se enlazan entre sí; **n
 | Deslizar la canción para quitarla de la lista de reproducción | Ajustes > Apariencia | AppearanceSettings.kt:1796 | conmutador | rara | siempre |
 | Escuchar juntos en la barra superior — desc. «Mostrar Escuchar juntos en la barra superior en lugar de en la barra de navegación» | Ajustes > Apariencia | AppearanceSettings.kt:1816 | conmutador | rara | siempre |
 | Tamaño de la celda de la cuadrícula | Ajustes > Apariencia | AppearanceSettings.kt:1837 | navegación (diálogo enum: Pequeño/Grande) | rara | siempre |
-| Densidad de pantalla | Ajustes > Apariencia | AppearanceSettings.kt:1850 | navegación (diálogo enum + reinicio) | rara | siempre |
 
 ### Grupo «Listas de reproducción automáticas»
 
@@ -2750,7 +2749,6 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/PlayerSettings.
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
 | ~~Calidad de sonido~~ — **ya no está en la pantalla**: sin selector; `AudioQualityKey` se fuerza a `OPUS` al abrirla. Su entrada del buscador de Ajustes sigue apuntando aquí (`SearchableSettings.kt:378`) | Ajustes > Reproductor | PlayerSettings.kt:92-105 | — | — | — |
-| Mostrar notificaciones de audio de respaldo (hardcoded) — desc. «Muestra una notificación cuando se baja a una calidad de transmisión inferior» (hardcoded) | Ajustes > Reproductor | PlayerSettings.kt:441 | conmutador | rara | siempre |
 | ~~Calidad de descarga~~ — **ya no está en la pantalla**: sin selector; `DownloadQualityKey` se fuerza a `YOUTUBE` al abrirla. Su entrada del buscador sigue apuntando aquí (`SearchableSettings.kt:379`) | Ajustes > Reproductor | PlayerSettings.kt:92-105 | — | — | — |
 | Transición suave — desc. «Transición suave entre canciones» (con insignia) | Ajustes > Reproductor | PlayerSettings.kt:462 | conmutador | ocasional | siempre; al activar muestra el diálogo «Función beta» (`PlayerSettings.kt:384`) |
 | Duración de la transición suave (slider en línea, 1–15 s) | Ajustes > Reproductor | PlayerSettings.kt:497 (slider 503) | acción secundaria (slider) | ocasional | solo si `crossfadeEnabled` |

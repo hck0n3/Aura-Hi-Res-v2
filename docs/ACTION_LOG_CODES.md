@@ -1613,10 +1613,6 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.SETAPP.LYRICS_LINE_SPACING_RESET` | «Restablecer» |
 | `UI.SETAPP.LYRICS_LINE_SPACING_CANCEL` | «Cancelar» |
 | `UI.SETAPP.LYRICS_LINE_SPACING_CONFIRM` | «Aceptar» |
-| `UI.SETAPP.RESTART_CANCEL` | «Cancelar» |
-| `UI.SETAPP.RESTART` | «Reiniciar» |
-| `UI.SETAPP.DENSITY_SCALE_CANCEL` | «Cancelar» |
-| `UI.SETAPP.DENSITY_PICK` | Elegir la densidad de pantalla |
 | `UI.SETAPP.SLIDER_OPTION_CANCEL` | «Cancelar» |
 | `UI.SETAPP.THEME` | «Tema» |
 | `UI.SETAPP.MINIPLAYER_BACKGROUND_STYLE` | «Estilo de fondo del minirreproductor» |
@@ -1637,7 +1633,6 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.SETAPP.DEVICE_FORM` | «Tipo de aparato» (abre la elección; lo elegido sale como UI.SET.CHOICE, fila 895) |
 | `UI.SETAPP.DEFAULT_LIB_CHIPS` | «Cambiar chip de biblioteca predeterminado» |
 | `UI.SETAPP.GRID_CELL_SIZE` | «Tamaño de la celda de la cuadrícula» |
-| `UI.SETAPP.DISPLAY_DENSITY` | «Densidad de pantalla» |
 | `UI.SETAPP.BACK` | Atrás (Apariencia) |
 
 ### Ajustes ▸ Copia de seguridad

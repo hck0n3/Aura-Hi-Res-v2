@@ -67,8 +67,6 @@ import iad1tya.echo.music.constants.CanvasThumbnailAnimationKey
 import iad1tya.echo.music.constants.ChipSortTypeKey
 import iad1tya.echo.music.constants.CropAlbumArtKey
 import iad1tya.echo.music.constants.DefaultOpenTabKey
-import iad1tya.echo.music.constants.DensityScale
-import iad1tya.echo.music.constants.DensityScaleKey
 import iad1tya.echo.music.constants.DynamicThemeKey
 import iad1tya.echo.music.constants.EnableHighRefreshRateKey
 import iad1tya.echo.music.constants.EnableLyricsThumbnailPlayPauseKey
@@ -281,22 +279,7 @@ fun AppearanceSettings(
         context.dataStore.data
             .map { it[iad1tya.echo.music.constants.SpotifySpDcKey].orEmpty().isNotBlank() }
     }.collectAsState(initial = false)
-    val sharedPreferences = remember { context.getSharedPreferences("echomusic_settings", Context.MODE_PRIVATE) }
-    val prefDensityScale = remember(sharedPreferences) {
-        sharedPreferences.getFloat("density_scale_factor", 1.0f)
-    }
-    val (densityScale, setDensityScale) = rememberPreference(DensityScaleKey, defaultValue = prefDensityScale)
-    var showRestartDialog by rememberSaveable { mutableStateOf(false) }
-    var showDensityScaleDialog by rememberSaveable { mutableStateOf(false) }
 
-    val onDensityScaleChange: (Float) -> Unit = { newScale ->
-        setDensityScale(newScale)
-        
-        sharedPreferences.edit {
-            putFloat("density_scale_factor", newScale)
-        }
-        showRestartDialog = true
-    }
 
     val (listenTogetherInTopBar, onListenTogetherInTopBarChange) = rememberPreference(
         ListenTogetherInTopBarKey,
@@ -748,85 +731,6 @@ fun AppearanceSettings(
                 }
             }
         )
-    }
-
-    if (showRestartDialog) {
-        DefaultDialog(
-            onDismiss = { showRestartDialog = false },
-            buttons = {
-                TextButton(
-                    onClick = { ActionLog.tap(ActionId.SETAPP_RESTART_CANCEL); showRestartDialog = false }
-                ) {
-                    Text(text = stringResource(android.R.string.cancel))
-                }
-                TextButton(
-                    onClick = {
-                        ActionLog.tap(ActionId.SETAPP_RESTART)
-                        showRestartDialog = false
-                        val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                        }
-                        context.startActivity(intent)
-                        iad1tya.echo.music.utils.AppLogger.flushBlocking()
-                        Runtime.getRuntime().exit(0)
-                    }
-                ) {
-                    Text(text = stringResource(R.string.restart))
-                }
-            }
-        ) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.restart_required),
-                    style = MaterialTheme.typography.titleLarge
-                )
-                Text(
-                    text = stringResource(R.string.density_restart_message),
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
-        }
-    }
-
-    if (showDensityScaleDialog) {
-        DefaultDialog(
-            onDismiss = { showDensityScaleDialog = false },
-            buttons = {
-                TextButton(
-                    onClick = { ActionLog.tap(ActionId.SETAPP_DENSITY_SCALE_CANCEL); showDensityScaleDialog = false }
-                ) {
-                    Text(text = stringResource(android.R.string.cancel))
-                }
-            }
-        ) {
-            Column {
-                DensityScale.entries.forEach { scale ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                ActionLog.tap(ActionId.SETAPP_DENSITY_PICK)
-                                onDensityScaleChange(scale.value)
-                                showDensityScaleDialog = false
-                            }
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = scale.label,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = if (densityScale == scale.value) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            }
-                        )
-                    }
-                }
-            }
-        }
     }
 
     if (showSliderOptionDialog) {
@@ -2116,14 +2020,8 @@ fun AppearanceSettings(
                     },
                     onClick = { ActionLog.tap(ActionId.SETAPP_GRID_CELL_SIZE); showGridSizeDialog = true }
                 ),
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.grid_view),
-                    title = { Text(stringResource(R.string.display_density)) },
-                    description = {
-                        Text(DensityScale.fromValue(densityScale).label)
-                    },
-                    onClick = { ActionLog.tap(ActionId.SETAPP_DISPLAY_DENSITY); showDensityScaleDialog = true }
-                )
+                // Owner 2026-12-01 («elimina todo lo que no está haciendo nada en las configuraciones»): «Densidad de
+                // pantalla» is gone — its value was saved and never read by anything, so it changed nothing.
             )
         )
 

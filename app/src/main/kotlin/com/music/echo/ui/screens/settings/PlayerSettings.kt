@@ -62,7 +62,6 @@ import iad1tya.echo.music.constants.RememberShuffleAndRepeatKey
 import iad1tya.echo.music.constants.ResumeOnBluetoothConnectKey
 import iad1tya.echo.music.constants.ShufflePlaylistFirstKey
 import iad1tya.echo.music.constants.SimilarContent
-import iad1tya.echo.music.constants.ShowAudioFallbackToastKey
 import iad1tya.echo.music.constants.SkipSilenceInstantKey
 import iad1tya.echo.music.constants.SkipSilenceKey
 import iad1tya.echo.music.constants.SponsorBlockEnabledKey
@@ -106,10 +105,6 @@ fun PlayerSettings(
         if (downloadQuality != DownloadQuality.YOUTUBE) onDownloadQualityChange(DownloadQuality.YOUTUBE)
     }
 
-    val (showAudioFallbackToast, onShowAudioFallbackToastChange) = rememberPreference(
-        ShowAudioFallbackToastKey,
-        defaultValue = true
-    )
     val (crossfadeEnabled, onCrossfadeEnabledChange) = rememberPreference(
         CrossfadeEnabledKey,
         defaultValue = false
@@ -494,27 +489,6 @@ fun PlayerSettings(
         Material3SettingsGroup(
             title = stringResource(R.string.player),
             items = buildList {
-                add(Material3SettingsItem(
-                    icon = painterResource(R.drawable.notification),
-                    title = { Text("Mostrar notificaciones de audio de respaldo") },
-                    description = {
-                        Text("Muestra una notificación cuando se baja a una calidad de transmisión inferior")
-                    },
-                    trailingContent = {
-                        Switch(
-                            checked = showAudioFallbackToast,
-                            onCheckedChange = onShowAudioFallbackToastChange,
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = androidx.compose.material3.MaterialTheme.colorScheme.primary,
-                                checkedTrackColor = androidx.compose.material3.MaterialTheme.colorScheme.primaryContainer,
-                                uncheckedThumbColor = androidx.compose.material3.MaterialTheme.colorScheme.outline,
-                                uncheckedTrackColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant
-                            )
-                        )
-                    },
-                    onClick = { onShowAudioFallbackToastChange(!showAudioFallbackToast) }
-                ))
-
                 add(Material3SettingsItem(
                     icon = painterResource(R.drawable.linear_scale),
                     title = { Text(stringResource(R.string.crossfade)) },
