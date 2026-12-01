@@ -153,6 +153,7 @@ fun AxionEqScreen(
     if (showDeviceDialog) {
         DeviceEqDialog(
             customProfiles = customProfiles,
+            onPickFactory = viewModel::factoryProfileIdFor,
             onDismiss = { showDeviceDialog = false },
         )
     }
@@ -317,7 +318,6 @@ fun AxionEqScreen(
                     customProfiles = customProfiles,
                     eqMode = eqMode,
                     peqBands = peqBands,
-                    onSaveClick = { showSaveDialog = true },
                     onManageClick = { showManageDialog = true },
                     onDeviceClick = { showDeviceDialog = true },
                     onAutoEqClick = onAutoEqClick,
@@ -339,6 +339,26 @@ fun AxionEqScreen(
                             }
                         }
                     },
+                )
+                // Room for the floating «Guardar» so it never covers the last row.
+                if (isDirty && enabled) Spacer(Modifier.height(72.dp))
+            }
+            // Owner 2026-12-01: «el botón de guardar ecualización lo quiero flotante, que cuando me desplace se mantenga en el
+            // mismo lugar, siempre y cuando tengan el ecualizador» — it was in the middle of the scrolling column, so saving a
+            // profile meant scrolling back to it. Same condition and action as before; now pinned to the bottom of the page.
+            AnimatedVisibility(
+                visible = isDirty && enabled,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(innerPadding)
+                    .padding(bottom = 16.dp),
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically(),
+            ) {
+                androidx.compose.material3.ExtendedFloatingActionButton(
+                    onClick = { ActionLog.tap(ActionId.EQ_PROFILE_SAVE); showSaveDialog = true },
+                    icon = { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    text = { Text(stringResource(R.string.eq_save), style = MaterialTheme.typography.labelLarge) },
                 )
             }
         }
@@ -750,7 +770,6 @@ private fun ColumnScope.EqMainContent(
     customProfiles: List<SavedEQProfile>,
     eqMode: EqMode,
     peqBands: List<ParametricEQBand>,
-    onSaveClick: () -> Unit,
     onManageClick: () -> Unit,
     onDeviceClick: () -> Unit,
     onAutoEqClick: () -> Unit,
@@ -1006,23 +1025,6 @@ private fun ColumnScope.EqMainContent(
         onPreview = { viewModel.previewBypass(it) },
     )
 
-    AnimatedVisibility(
-        visible = isDirty && enabled,
-        modifier = Modifier.align(Alignment.CenterHorizontally),
-        enter = expandVertically() + fadeIn(),
-        exit = shrinkVertically() + fadeOut(),
-    ) {
-        iad1tya.echo.music.ui.component.AuraOutlinedButton(
-            onClick = { ActionLog.tap(ActionId.EQ_PROFILE_SAVE); onSaveClick() },
-            shape = MaterialTheme.shapes.medium,
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-        ) {
-            Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.eq_save), style = MaterialTheme.typography.labelLarge)
-        }
-    }
-
     // ── Efectos sobre el ecualizador ──────────────────────────────────────────────────────────────
     // Both depend on the switch above (EqBypass.toneStages), which is why they live here and not in Sonido.
     val (tidalSimulation, onTidalSimulationChange) = rememberPreference(TidalSimulationEnabledKey, defaultValue = true)
@@ -1277,6 +1279,7 @@ private fun EqOverlayDialog(
 @Composable
 private fun DeviceEqDialog(
     customProfiles: List<iad1tya.echo.music.eq.data.SavedEQProfile>,
+    onPickFactory: (FactoryPreset) -> String,
     onDismiss: () -> Unit,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -1336,12 +1339,11 @@ private fun DeviceEqDialog(
                         },
                     )
                 }
-                if (customProfiles.isEmpty()) {
-                    Text("Primero guarda al menos un perfil de EQ.", style = MaterialTheme.typography.bodyMedium, color = ink)
-                }
                 outputs.forEach { out ->
                     var expanded by remember { mutableStateOf(false) }
-                    val selectedName = customProfiles.firstOrNull { it.id == assignments[out.key] }?.name ?: "Ninguno"
+                    val selectedName = customProfiles.firstOrNull { it.id == assignments[out.key] }?.name
+                        ?: FactoryPreset.entries.firstOrNull { factoryProfileId(it) == assignments[out.key] }?.displayName
+                        ?: "Ninguno"
                     Column {
                         Text(
                             out.name,
@@ -1352,7 +1354,6 @@ private fun DeviceEqDialog(
                         Box {
                             iad1tya.echo.music.ui.component.AuraOutlinedButton(
                                 onClick = { ActionLog.tap(ActionId.EQ_DEVICE_PROFILE_OPEN); expanded = true },
-                                enabled = customProfiles.isNotEmpty(),
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = MaterialTheme.shapes.small,
                             ) { Text(selectedName) }
@@ -1379,6 +1380,19 @@ private fun DeviceEqDialog(
                                             ActionLog.tap(ActionId.EQ_DEVICE_PROFILE_PICK)
                                             assignments[out.key] = p.id
                                             store.assign(context, out.key, p.id)
+                                            expanded = false
+                                        },
+                                    )
+                                }
+                                // Owner 2026-12-01: the factory presets too, after the user's own profiles.
+                                FactoryPreset.entries.forEach { preset ->
+                                    DropdownMenuItem(
+                                        text = { Text(preset.displayName) },
+                                        onClick = {
+                                            ActionLog.tap(ActionId.EQ_DEVICE_PROFILE_PICK)
+                                            val id = onPickFactory(preset)
+                                            assignments[out.key] = id
+                                            store.assign(context, out.key, id)
                                             expanded = false
                                         },
                                     )
@@ -1447,10 +1461,27 @@ private fun PreampCard(
                             .background(eqFftTrafficColor(fftPeak, accent)),
                     )
                 }
+                // Owner 2026-12-01: tap the value to type the preamp.
+                var typingPreamp by remember { mutableStateOf(false) }
+                if (typingPreamp) {
+                    EqValuesDialog(
+                        title = "Preamp",
+                        fields = listOf(
+                            EqNumberField("Preamp (dB)", preamp.toDouble(), EqConstants.PREAMP_MIN.toDouble(), EqConstants.PREAMP_MAX.toDouble(), 1),
+                        ),
+                        onDismiss = { typingPreamp = false },
+                        onConfirm = { (db) ->
+                            typingPreamp = false
+                            onPreampChange(db.toFloat())
+                            onCommit()
+                        },
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .clip(androidx.compose.foundation.shape.CircleShape)
                         .background(badgeColor.copy(alpha = if (enabled) 0.15f else 0.05f))
+                        .clickable(enabled = enabled) { typingPreamp = true }
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                 ) {
                     Text(
@@ -1873,7 +1904,8 @@ private fun BandEqCard(
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 // Coarse ±1 dB steps are audible at once; ±0.1 dB is for fine trimming.
                 // Audible steps: ±1 dB is subtle on a phone, ±3 dB is clearly heard.
-                listOf(-3f to "−3", -1f to "−1", 0f to "0", 1f to "+1", 3f to "+3").forEach { (step, label) ->
+                // Owner 2026-12-01 («siento que no tengo un control manual»): ±0.1 dB fine steps, as the comment above promised.
+                listOf(-3f to "−3", -1f to "−1", -0.1f to "−.1", 0f to "0", 0.1f to "+.1", 1f to "+1", 3f to "+3").forEach { (step, label) ->
                     iad1tya.echo.music.ui.component.AuraOutlinedButton(
                         onClick = {
                             ActionLog.tap(ActionId.EQ_BAND_GAIN_STEP)
@@ -1885,6 +1917,29 @@ private fun BandEqCard(
                         modifier = Modifier.weight(1f),
                     ) { Text(label, maxLines = 1) }
                 }
+            }
+            // Owner 2026-12-01: «quiero que cualquier control manual y del ecualizador yo pueda introducir manualmente los datos».
+            var typingBand by remember { mutableStateOf(false) }
+            iad1tya.echo.music.ui.component.AuraOutlinedButton(
+                onClick = { ActionLog.tap(ActionId.EQ_BAND); typingBand = true },
+                enabled = enabled,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Escribir ganancia y Q de ${EqConstants.FREQUENCY_LABELS[sel]}") }
+            if (typingBand) {
+                EqValuesDialog(
+                    title = "${EqConstants.FREQUENCY_LABELS[sel]} Hz",
+                    fields = listOf(
+                        EqNumberField("Ganancia (dB)", selGain.toDouble(), EqConstants.GAIN_MIN.toDouble(), EqConstants.GAIN_MAX.toDouble(), 1),
+                        EqNumberField("Q", selQ.toDouble(), PeqConstants.Q_MIN, PeqConstants.Q_MAX, 2),
+                    ),
+                    onDismiss = { typingBand = false },
+                    onConfirm = { (gain, q) ->
+                        typingBand = false
+                        onBandChange(sel, gain.toFloat())
+                        onBandQChange(sel, q.toFloat())
+                        onBandCommit()
+                    },
+                )
             }
             if (kotlin.math.abs(selGain) < 0.05f) {
                 // A 0 dB band is bypassed by the engine, so Q and filter type cannot be heard on it.
@@ -2255,6 +2310,30 @@ private fun PeqGraphEditor(
                     )
                 }
 
+                // Owner 2026-12-01: frequency, gain and Q typed by hand.
+                var typingPeq by remember { mutableStateOf(false) }
+                iad1tya.echo.music.ui.component.AuraOutlinedButton(
+                    onClick = { typingPeq = true },
+                    enabled = enabled,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Escribir frecuencia, ganancia y Q") }
+                if (typingPeq) {
+                    EqValuesDialog(
+                        title = "Banda ${selectedIndex + 1}",
+                        fields = listOf(
+                            EqNumberField("Frecuencia (Hz)", selected.frequency, PeqConstants.FREQ_MIN, PeqConstants.FREQ_MAX, 0),
+                            EqNumberField("Ganancia (dB)", selected.gain, PeqConstants.GAIN_MIN, PeqConstants.GAIN_MAX, 1),
+                            EqNumberField("Q", selected.q, PeqConstants.Q_MIN, PeqConstants.Q_MAX, 2),
+                        ),
+                        onDismiss = { typingPeq = false },
+                        onConfirm = { (freq, gain, q) ->
+                            typingPeq = false
+                            onBandChange(selectedIndex, freq, q, gain, null)
+                            onBandCommit()
+                        },
+                    )
+                }
+
                 // Ancho (Q) — the easiest way to set bandwidth.
                 Column {
                     Text(
@@ -2617,6 +2696,93 @@ private fun CustomPresetRow(
                     enabled = enabled,
                     label = { Text(profile.name) },
                 )
+            }
+        }
+    }
+}
+
+/** One typed value of [EqValuesDialog]: shown with [decimals] places, accepted only inside [min]..[max]. */
+private class EqNumberField(val label: String, val initial: Double, val min: Double, val max: Double, val decimals: Int)
+
+/**
+ * Owner 2026-12-01: «quiero que cualquier control manual y del ecualizador yo pueda introducir manualmente los datos». The
+ * values are typed (comma or dot), checked against each field's range, and handed back in [fields]' order. Same shell as
+ * [SavePresetDialog].
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EqValuesDialog(
+    title: String,
+    fields: List<EqNumberField>,
+    onDismiss: () -> Unit,
+    onConfirm: (List<Double>) -> Unit,
+) {
+    val texts = remember { fields.map { f -> mutableStateOf("%.${f.decimals}f".format(java.util.Locale.US, f.initial)) } }
+    val parsed = texts.mapIndexed { i, t ->
+        t.value.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it in fields[i].min..fields[i].max }
+    }
+    val skin = rememberAuraPanelSkin()
+    val ink = if (skin.enabled) skin.ink else MaterialTheme.colorScheme.onSurface
+    val accent = if (skin.enabled) skin.accent else MaterialTheme.colorScheme.primary
+    val blockShape = AbsoluteSmoothCornerShape(22.dp, 60)
+    val actionShape = AbsoluteSmoothCornerShape(18.dp, 60)
+
+    EqOverlayDialog(onDismiss = onDismiss) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(blockShape)
+                    .then(
+                        if (skin.enabled && skin.darkGround) Modifier.background(Color.Transparent)
+                        else Modifier.background(MaterialTheme.colorScheme.surfaceContainer),
+                    )
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = ink,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                fields.forEachIndexed { i, f ->
+                    OutlinedTextField(
+                        value = texts[i].value,
+                        onValueChange = { texts[i].value = it },
+                        label = { Text(f.label) },
+                        supportingText = { Text("%.${f.decimals}f … %.${f.decimals}f".format(f.min, f.max)) },
+                        isError = parsed[i] == null,
+                        singleLine = true,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.medium,
+                        textStyle = MaterialTheme.typography.bodyMedium,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = accent,
+                            unfocusedBorderColor = if (skin.enabled) skin.line else MaterialTheme.colorScheme.outlineVariant,
+                        ),
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
+                TextButton(onClick = onDismiss, shape = actionShape) {
+                    Text(text = stringResource(R.string.cancel))
+                }
+                iad1tya.echo.music.ui.component.AuraOutlinedButton(
+                    onClick = { if (parsed.all { it != null }) onConfirm(parsed.map { it!! }) },
+                    enabled = parsed.all { it != null },
+                    shape = actionShape,
+                ) {
+                    Text(text = stringResource(android.R.string.ok))
+                }
             }
         }
     }

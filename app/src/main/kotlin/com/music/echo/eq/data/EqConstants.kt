@@ -66,7 +66,15 @@ enum class EqBandType(val code: Int) {
  * 2026-10-08 (fila 357): the owner himself retired thirteen of them (see [RETIRED_PRESET_GAINS]) and made
  * "Aura Hi-Res v3" the default. Do not bring them back without his order.
  */
-enum class FactoryPreset(val displayName: String, val description: String, val gains: FloatArray) {
+enum class FactoryPreset(
+    val displayName: String,
+    val description: String,
+    val gains: FloatArray,
+    /** Per-band Q, when the preset defines it (owner 2026-12-01, «Aura Universal Pro»); null keeps the bands' own Q. */
+    val qs: FloatArray? = null,
+    /** Preamp in dB, when the preset defines it; null keeps the user's preamp. */
+    val preamp: Float? = null,
+) {
     FLAT("Bypass", "Sonido original sin alteraciones.", FloatArray(10) { 0f }),
 
     HARMAN_TARGET("Harman Target", "La curva perfecta de estudio. Sub-bajos presentes y agudos naturales.", floatArrayOf(4.5f, 3.5f, 1.0f, -0.5f, 0f, 0f, 1.5f, 2.5f, 1.0f, 0.5f)),
@@ -105,7 +113,18 @@ enum class FactoryPreset(val displayName: String, val description: String, val g
     // little body — at most ~2 dB of low shelf, NOTHING above 125 Hz, so no fixed treble boost sits on the 8-16 kHz
     // region where a lossy stream keeps its artefacts and sibilance. The factory sound of NEW installs only (seeded
     // once by App.applyAuraReferenciaSeedV1); "Aura Hi-Res v3" stays in the list. LAST entry, like v3 before it.
-    AURA_REFERENCIA("Aura Referencia", "Referencia neutra: un toque de cuerpo en los graves y ningún realce en los agudos. Voces limpias, detalle sin arena y sin cansar, también en streaming.", floatArrayOf(1.5f, 1.0f, 0.5f, 0f, 0f, 0f, 0f, 0f, 0f, 0f))
+    AURA_REFERENCIA("Aura Referencia", "Referencia neutra: un toque de cuerpo en los graves y ningún realce en los agudos. Voces limpias, detalle sin arena y sin cansar, también en streaming.", floatArrayOf(1.5f, 1.0f, 0.5f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)),
+
+    // Owner 2026-12-01: «Aura Universal Pro», exact values he dictated (gain | Q per band, preamp +2.0 dB), and the default for
+    // everyone (App.migrateUniversalProDefaults20261201). LAST entry, like v3 and Referencia before it; outside the 0.5 dB
+    // match tolerance of every other preset.
+    AURA_UNIVERSAL_PRO(
+        "Aura Universal Pro",
+        "Perfil universal todo terreno: graves profundos y controlados, medios limpios con voces naturales y agudos sedosos sin fatiga. Empuje extra de volumen y compatibilidad con cualquier dispositivo.",
+        floatArrayOf(2.0f, 2.0f, 0f, -1.0f, -1.0f, 0f, 1.0f, 1.0f, 0.8f, 2.0f),
+        qs = floatArrayOf(1.10f, 1.40f, 1.40f, 1.30f, 1.50f, 1.40f, 1.50f, 1.60f, 1.80f, 0.90f),
+        preamp = 2.0f,
+    ),
 }
 
 /**

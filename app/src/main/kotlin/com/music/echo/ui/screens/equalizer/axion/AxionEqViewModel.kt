@@ -41,6 +41,18 @@ fun buildEqBands(gainsDb: FloatArray, types: IntArray, qs: FloatArray? = null): 
         )
     }
 
+/** The code [buildEqBands] turns back into [type] at [index]: AUTO when it is the positional shape, so an untouched band stays AUTO. */
+fun graphicTypeCodeOf(index: Int, type: FilterType?): Int = when {
+    type == null || type == graphicFilterType(index, GRAPHIC_TYPE_AUTO) -> GRAPHIC_TYPE_AUTO
+    type == FilterType.PK -> GRAPHIC_TYPE_PEAK
+    type == FilterType.LSC -> GRAPHIC_TYPE_LOW_SHELF
+    type == FilterType.HSC -> GRAPHIC_TYPE_HIGH_SHELF
+    else -> GRAPHIC_TYPE_AUTO
+}
+
+/** The profile id a factory preset gets when it is assigned to an output (see AxionEqViewModel.factoryProfileIdFor). */
+fun factoryProfileId(preset: FactoryPreset): String = "factory_${preset.name}"
+
 /** Graphic band filter-type codes. AUTO keeps the positional shelf/peak/shelf layout the EQ always had. */
 const val GRAPHIC_TYPE_AUTO = 0
 const val GRAPHIC_TYPE_PEAK = 1
@@ -609,7 +621,28 @@ class AxionEqViewModel @Inject constructor(
     }
 
     fun applyPreset(preset: FactoryPreset) {
+        // Owner 2026-12-01: a preset that defines its Q and preamp («Aura Universal Pro») brings them too; the others keep
+        // the bands' Q and the user's preamp as before. Written before the gains so their single apply carries all of it.
+        preset.qs?.let { qs -> setGraphicQsAndTypes(qs, null) }
+        preset.preamp?.let { db ->
+            _preamp.value = db.coerceIn(EqConstants.PREAMP_MIN, EqConstants.PREAMP_MAX)
+            prefs.edit().putFloat("preampDb", _preamp.value).apply()
+        }
         setBandsGains(preset.gains.copyOf(), fromUser = true)
+    }
+
+    /** Sets (and persists) every graphic band's Q and, when given, its filter type code — no apply of its own. */
+    private fun setGraphicQsAndTypes(qs: FloatArray, types: IntArray?) {
+        _graphicQs.value = FloatArray(n) { i ->
+            qs.getOrElse(i) { EqConstants.Q.toFloat() }.coerceIn(PeqConstants.Q_MIN.toFloat(), PeqConstants.Q_MAX.toFloat())
+        }
+        if (types != null) _graphicTypes.value = IntArray(n) { i -> types.getOrElse(i) { GRAPHIC_TYPE_AUTO } }
+        prefs.edit().apply {
+            for (i in 0 until n) {
+                putFloat("gq_$i", _graphicQs.value[i])
+                if (types != null) putInt("gtype_$i", _graphicTypes.value[i])
+            }
+        }.apply()
     }
 
     fun reset() {
@@ -627,6 +660,30 @@ class AxionEqViewModel @Inject constructor(
             }
             .apply()
         setBandsGains(FloatArray(n) { 0f })
+    }
+
+    /**
+     * Owner 2026-12-01: «en EQ por dispositivo que salgan los presets de ecualización que ya existen y los nuevos». A factory
+     * preset assigned to an output is stored once as a non-custom profile (`factory_<NAME>`, outside the user's own list) so
+     * MusicService.applyEqForCurrentOutput finds it by id like any profile. It carries no sound-effects snapshot: assigning a
+     * preset changes the EQ curve, never the Sound settings. Returns the id to assign.
+     */
+    fun factoryProfileIdFor(preset: FactoryPreset): String {
+        val id = factoryProfileId(preset)
+        viewModelScope.launch {
+            eqProfileRepository.saveProfile(
+                SavedEQProfile(
+                    id = id,
+                    name = preset.displayName,
+                    deviceModel = "Equalizer",
+                    bands = buildEqBands(preset.gains, IntArray(n) { GRAPHIC_TYPE_AUTO }, preset.qs),
+                    preamp = (preset.preamp ?: EqConstants.DEFAULT_PREAMP_DB).toDouble(),
+                    isCustom = false,
+                    isActive = false,
+                ),
+            )
+        }
+        return id
     }
 
     fun saveCustomProfile(name: String) {
@@ -686,6 +743,11 @@ class AxionEqViewModel @Inject constructor(
             _eqMode.value = EqMode.GRAPHIC
             prefs.edit().putString("eq_mode", EqMode.GRAPHIC.name).apply()
             val gains = FloatArray(n) { i -> profile.bands.getOrNull(i)?.gain?.toFloat() ?: 0f }
+            // Owner 2026-12-01: the profile also brings back each band's Q and filter shape (only the gains came back).
+            setGraphicQsAndTypes(
+                FloatArray(n) { i -> profile.bands.getOrNull(i)?.q?.toFloat() ?: EqConstants.Q.toFloat() },
+                IntArray(n) { i -> graphicTypeCodeOf(i, profile.bands.getOrNull(i)?.filterType) },
+            )
             applyProfileBatch(gains, profile.preamp.toFloat())
         }
         viewModelScope.launch {

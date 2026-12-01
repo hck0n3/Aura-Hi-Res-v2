@@ -1383,6 +1383,9 @@ const val GlueCompressorDefault = false
 /** Row 799 (owner decision H16, 2026-11-24) — one-shot: [GlueCompressorEnabledKey] written OFF once, even if saved ON. */
 val GlueCompressorOff20261124AppliedKey = booleanPreferencesKey("glue_compressor_off_20261124_applied")
 
+/** Owner 2026-12-01 — one-shot: «Aura Universal Pro» + his Sound settings for everyone (App.migrateUniversalProDefaults20261201). */
+val UniversalProDefaults20261201AppliedKey = booleanPreferencesKey("universal_pro_defaults_20261201_applied")
+
 /** Mastering: TPDF dither + noise shaping on the 16-bit output. Default ON (inaudible, cleaner quiet passages). */
 val OutputDitherEnabledKey = booleanPreferencesKey("mastering_output_dither_enabled")
 

@@ -50,7 +50,9 @@ class AuraReferenciaPresetTest {
     fun `it selects its own chip and v3 stays in the list`() {
         assertEquals(ref, eqFactoryPresetMatch(ref.gains.copyOf()))
         assertEquals(FactoryPreset.AURA_HI_RES_V3, eqFactoryPresetMatch(FactoryPreset.AURA_HI_RES_V3.gains.copyOf()))
-        assertEquals("the new preset is the LAST entry", FactoryPreset.entries.last(), ref)
+        // Owner 2026-12-01: only «Aura Universal Pro» comes after it.
+        assertEquals("the new preset is the LAST entry before Universal Pro", FactoryPreset.entries.dropLast(1).last(), ref)
+        assertEquals(FactoryPreset.AURA_UNIVERSAL_PRO, FactoryPreset.entries.last())
         assertFalse(isRetiredPresetCurve(ref.gains.copyOf()))
     }
 

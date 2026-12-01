@@ -45,6 +45,8 @@ class DeEsserSwitchGuardTest {
             val text = f.readText()
             Regex("""DeEsserEnabledKey\s*(\]|,)""").findAll(text).forEach { m ->
                 val window = text.substring(m.range.first, minOf(text.length, m.range.last + 220))
+                // A write (`[DeEsserEnabledKey] = …`, the owner's 2026-12-01 one-shot ON) is not a read.
+                if (Regex("""^DeEsserEnabledKey\s*\]\s*=[^=]""").containsMatchIn(window)) return@forEach
                 reads += f.name
                 assertTrue(
                     "${f.name} reads DeEsserEnabledKey without DeEsserDefault: $window",
@@ -53,8 +55,8 @@ class DeEsserSwitchGuardTest {
             }
         }
         assertEquals(
-            "expected one read in MusicService (collector) and one in AxionEqScreen (switch), found: $reads",
-            listOf("AxionEqScreen.kt", "MusicService.kt"),
+            "expected one read in MusicService (collector), one in AxionEqScreen (switch) and one in the profile snapshot, found: $reads",
+            listOf("AxionEqScreen.kt", "MusicService.kt", "SoundEffectsSnapshot.kt"),
             reads.sorted(),
         )
     }

@@ -75,8 +75,10 @@ class GlueCompressorDefaultParityTest {
         File(repoRoot, "app/src/main/kotlin").walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { f ->
             write.findAll(f.readText()).forEach { writes += "${f.name}: ${it.value}" }
         }
-        assertEquals("se esperaba una sola escritura (App.kt), encontradas: $writes", 1, writes.size)
-        assertTrue(writes.single().startsWith("App.kt:"))
+        // Owner 2026-12-01 («compresor suave activado sí o sí, por default, para todos»): a second one-shot, ON, behind its own
+        // flag (App.migrateUniversalProDefaults20261201). Still only one-shot migrations write it.
+        assertEquals("se esperaban dos escrituras (App.kt), encontradas: $writes", 2, writes.size)
+        assertTrue(writes.all { it.startsWith("App.kt:") })
 
         val app = source("app/src/main/kotlin/com/music/echo/App.kt")
         val migration = app.substringAfter("private suspend fun migrateGlueCompressorOff20261124(")
@@ -86,6 +88,9 @@ class GlueCompressorDefaultParityTest {
         assertTrue("value and flag in one edit", migration.contains("it[iad1tya.echo.music.constants.GlueCompressorOff20261124AppliedKey] = true"))
         assertTrue("logged once, at INFO", migration.contains("Timber.i(\"GLUE_COMPRESSOR_OFF_ONCE was_on=%b\", wasOn)"))
         assertTrue("it runs at startup", app.contains("        migrateGlueCompressorOff20261124(settings)\n"))
+        val universal = app.substringAfter("private suspend fun migrateUniversalProDefaults20261201(").substringBefore("\n    }\n")
+        assertTrue(universal.contains("if (settings[iad1tya.echo.music.constants.UniversalProDefaults20261201AppliedKey] == true) return"))
+        assertTrue(universal.contains("p[iad1tya.echo.music.constants.GlueCompressorEnabledKey] = true"))
         val keys = source("app/src/main/kotlin/com/music/echo/constants/PreferenceKeys.kt")
         assertTrue(keys.contains("val GlueCompressorOff20261124AppliedKey = booleanPreferencesKey(\"glue_compressor_off_20261124_applied\")"))
     }

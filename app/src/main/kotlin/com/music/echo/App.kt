@@ -736,6 +736,9 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         }
 
         // SEPARATE (PackageManager component toggling; only acts when the removed Legacy Icon was enabled).
+        // Owner 2026-12-01: «Aura Universal Pro» + his Sound settings for everyone, once, after every older audio migration.
+        migrateUniversalProDefaults20261201(settings)
+
         migrateLegacyIcon(settings)
         val locale = Locale.getDefault()
         val languageTag = locale.language
@@ -1639,6 +1642,72 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         if (applied) {
             dataStore.edit { it[iad1tya.echo.music.constants.RetiredPresetsToV3AppliedKey] = true }
         }
+    }
+
+    /**
+     * Owner 2026-12-01, confirmed the same day («esto lo confirmo»: it overwrites everyone's EQ and Sound settings once):
+     * «crea un nuevo perfil de ecualizador de 10 bandas llamado Aura Universal Pro … estos ajustes de sonido sí o sí tienen que
+     * estar por default con el nuevo perfil, en la nueva actualización tiene que aplicarse para todos». Once, for every
+     * install (update, restore or fresh):
+     *  - EQ on, graphic mode, the Universal Pro gains + per-band Q, preamp +2.0 dB — in BOTH the DSP source of truth (profile
+     *    repo, id "echo_tuning" as [migrateAudioDefaultsV2] seeds it) and the `echo_eq_prefs` mirror the EQ screen reads;
+     *  - ON: Firma Tidal, De-esser, Volumen seguro, Proteger altavoz, Graves y agudos a volumen bajo at full intensity,
+     *    Graves para altavoces pequeños, Compresor suave;
+     *  - OFF («lo que no mencioné»): Headroom automático, Modo Fidelidad, 32 bits, Dither; Ancho estéreo back to neutral.
+     * An Auto-EQ correction stage is left as it is (it stacks on top). Stamped only on success, so a failure retries.
+     */
+    private suspend fun migrateUniversalProDefaults20261201(settings: androidx.datastore.preferences.core.Preferences) {
+        if (settings[iad1tya.echo.music.constants.UniversalProDefaults20261201AppliedKey] == true) return
+        val applied = runCatching {
+            val preset = iad1tya.echo.music.eq.data.FactoryPreset.AURA_UNIVERSAL_PRO
+            val qs = preset.qs!!
+            val preamp = preset.preamp!!
+            val types = IntArray(preset.gains.size) { iad1tya.echo.music.ui.screens.equalizer.axion.GRAPHIC_TYPE_AUTO }
+            val bands = iad1tya.echo.music.ui.screens.equalizer.axion.buildEqBands(preset.gains, types, qs)
+            val eqRepo = eqProfileRepository.get()
+            val previous = runCatching { eqRepo.getAllProfiles().firstOrNull { it.id == "echo_tuning" } }.getOrNull()
+            val profile = iad1tya.echo.music.eq.data.SavedEQProfile(
+                id = "echo_tuning",
+                name = previous?.name ?: "JR Tuning",
+                deviceModel = "Equalizer",
+                bands = bands,
+                autoBands = previous?.autoBands ?: emptyList(),
+                preamp = preamp.toDouble(),
+                isCustom = false,
+                isActive = true,
+            )
+            eqRepo.saveProfile(profile)
+            eqRepo.setUnsavedProfile(profile)
+            eqRepo.setActiveProfile(profile.id)
+            val eqPrefs = applicationContext.getSharedPreferences("echo_eq_prefs", Context.MODE_PRIVATE)
+            eqPrefs.edit().apply {
+                putBoolean("enabled", true)
+                putString("eq_mode", iad1tya.echo.music.eq.data.EqMode.GRAPHIC.name)
+                putFloat("preampDb", preamp)
+                preset.gains.forEachIndexed { i, g -> putFloat("band24_$i", g) }
+                qs.forEachIndexed { i, q -> putFloat("gq_$i", q) }
+                types.forEachIndexed { i, t -> putInt("gtype_$i", t) }
+            }.commit()
+            dataStore.edit { p ->
+                p[iad1tya.echo.music.constants.TidalSimulationEnabledKey] = true
+                p[iad1tya.echo.music.constants.DeEsserEnabledKey] = true
+                p[iad1tya.echo.music.constants.SafeVolumeEnabledKey] = true
+                p[iad1tya.echo.music.constants.SpeakerBassProtectEnabledKey] = true
+                p[iad1tya.echo.music.constants.LoudnessCompensationEnabledKey] = true
+                p[iad1tya.echo.music.constants.LoudnessCompensationIntensityKey] = 1f
+                p[iad1tya.echo.music.constants.VirtualBassEnabledKey] = true
+                p[iad1tya.echo.music.constants.GlueCompressorEnabledKey] = true
+                p[iad1tya.echo.music.constants.AutoHeadroomEnabledKey] = false
+                p[iad1tya.echo.music.constants.FidelityModeKey] = false
+                p[iad1tya.echo.music.constants.Float32ProcessingEnabledKey] = false
+                p[iad1tya.echo.music.constants.OutputDitherEnabledKey] = false
+                p[iad1tya.echo.music.constants.StereoWidthKey] = 1f
+                p[iad1tya.echo.music.constants.UniversalProDefaults20261201AppliedKey] = true
+            }
+            Timber.i("UNIVERSAL_PRO_DEFAULTS applied")
+            true
+        }.onFailure { reportException(it) }.getOrDefault(false)
+        if (!applied) Timber.w("UNIVERSAL_PRO_DEFAULTS not applied; retrying next start")
     }
 
     /**
