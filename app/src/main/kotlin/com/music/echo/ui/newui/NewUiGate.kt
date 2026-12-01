@@ -59,14 +59,10 @@ fun rememberNewUiEnabled(): Boolean {
  */
 @Composable
 fun NewUiGate(
-    classic: @Composable () -> Unit,
-    new: (@Composable () -> Unit)? = null,
+    new: @Composable () -> Unit,
 ) {
-    val enabled = rememberNewUiEnabled()
-    if (enabled && new != null) {
-        AuraPaletteSync()
-        new()
-    } else {
-        classic()
-    }
+    // Owner 2026-12-01: «borra la interfaz clásica completa». Aura is the only interface (row 350); the classic branch of
+    // every host is gone, so each screen renders its Aura version unconditionally.
+    AuraPaletteSync()
+    new()
 }
