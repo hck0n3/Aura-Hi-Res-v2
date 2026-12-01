@@ -25,10 +25,11 @@ internal const val AURA_LIBRARY_LIST_MAX_COLUMNS = 3
  * from the medium width, as many 400 dp columns as fit (two from 800 dp, three from 1200 dp). The GRID view is not decided
  * here: it keeps its own adaptive cells (`auraLibraryCellDp`).
  */
-internal fun auraLibraryListColumns(paneWidthDp: Float, compactHeight: Boolean): Int {
-    if (compactHeight || auraWidthClassOf(paneWidthDp) == AuraWidthClass.Compact) return 1
-    return (paneWidthDp / AURA_LIBRARY_LIST_MIN_COLUMN_DP).toInt().coerceIn(1, AURA_LIBRARY_LIST_MAX_COLUMNS)
-}
+@Suppress("UNUSED_PARAMETER")
+internal fun auraLibraryListColumns(paneWidthDp: Float, compactHeight: Boolean): Int =
+    // Owner 2026-12-01: «la interfaz plegable me gusta como estaba antes, en la versión 2.0.68, pero solo a la hora de explorar
+    // la música» — one column on every window, as in 2.0.68 (rows 875/876 are undone for browsing; Ajustes keeps its two panes).
+    1
 
 /** Share of the pane the header column takes on a detail page (plan: «~40 %»). */
 internal const val AURA_DETAIL_HEADER_FRACTION = 0.4f
@@ -48,8 +49,7 @@ internal const val AURA_DETAIL_BODY_MIN_DP = AURA_LIBRARY_LIST_MIN_COLUMN_DP
  * and room for both: the header at 40 % of the pane between 320 and 430 dp, and at least 400 dp left for the tracks —
  * from a 720 dp pane on (a medium pane where it fits, every expanded pane).
  */
-internal fun auraDetailHeaderWidthDp(paneWidthDp: Float, compactHeight: Boolean): Float? {
-    if (compactHeight || auraWidthClassOf(paneWidthDp) == AuraWidthClass.Compact) return null
-    val header = (paneWidthDp * AURA_DETAIL_HEADER_FRACTION).coerceIn(AURA_DETAIL_HEADER_MIN_DP, AURA_DETAIL_HEADER_MAX_DP)
-    return header.takeIf { paneWidthDp - header >= AURA_DETAIL_BODY_MIN_DP }
-}
+@Suppress("UNUSED_PARAMETER")
+internal fun auraDetailHeaderWidthDp(paneWidthDp: Float, compactHeight: Boolean): Float? =
+    // Owner 2026-12-01: back to the 2.0.68 detail pages — always the one-column page (see [auraLibraryListColumns]).
+    null
