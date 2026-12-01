@@ -1,33 +1,63 @@
-# Aura Hi-Res v2.0.69-beta21 — beta privada: voces sin eses que pican, cuerpo a volumen bajo y cada salida con su sonido
+# Aura Hi-Res v2.0.69-beta22 — beta privada: Aura Universal Pro, ecualizador manual de verdad, Novedades que se actualiza y QR para la TV
 
-Beta solo para probar, sobre la 2.0.69-beta20 (incluye todo lo de las betas anteriores; sus notas siguen valiendo y se juntarán en la versión estable). Es la segunda parte de la mejora de audio que pediste. Conserva tus datos, tu sesión y tus ajustes: mismo paquete y misma firma. Te llega por el actualizador solo con «Recibir versiones beta» encendido (Ajustes ▸ Actualizaciones).
+Beta solo para probar, sobre la 2.0.69-beta21 (incluye todo lo de las betas anteriores; sus notas siguen valiendo y se juntarán en la versión estable). Conserva tus datos, tu sesión y tus ajustes: mismo paquete y misma firma, salvo lo que pediste cambiar en el sonido (abajo). Te llega por el actualizador solo con «Recibir versiones beta» encendido (Ajustes ▸ Actualizaciones).
 
-## Voces más limpias
+## Sonido: Aura Universal Pro para todos
 
-- **El control de eses ahora es dinámico** (Ecualizador ▸ De-esser): solo actúa en el instante en que una «s» o una «z» pica, como mucho −6 dB y solo entre 5 y 9 kHz. Antes bajaba esa zona en cualquier canción fuerte y brillante, hubiera eses o no, y apagaba las voces. Sin eses no toca nada.
+- **Nuevo perfil «Aura Universal Pro»** con tus valores exactos: 10 bandas con su ganancia y su Q, preamp +2.0 dB y su descripción.
+- **Al instalar esta versión se aplica una sola vez:** ecualizador encendido con Aura Universal Pro; Firma Tidal, De-esser, Volumen seguro, Proteger altavoz, Graves y agudos a volumen bajo (al máximo), Graves para altavoces pequeños y Compresor suave encendidos; Headroom automático, Modo Fidelidad, 32 bits y Dither apagados; Ancho estéreo neutro. Después puedes cambiar lo que quieras.
 
-## Graves y agudos a volumen bajo
+## Ecualizador
 
-- **Nuevo interruptor «Graves y agudos a volumen bajo»** (Ajustes ▸ Sonido ▸ Volumen y protección, apagado de fábrica): a volumen bajo el oído pierde graves y algo de agudos. Esto los sube según el volumen de Android (hasta +8 dB de graves y +3 dB de agudos; nada al máximo), con un deslizador de intensidad. Se basa en la norma ISO 226; Aura no conoce el volumen real de tu amplificador o tu barra, por eso puedes ajustar la intensidad.
+- **El botón «Guardar» es flotante:** se queda abajo mientras te desplazas, cuando hay cambios y el ecualizador está encendido.
+- **Un perfil guarda todo:** curva, Q y tipo de cada banda, preamp, Firma Tidal, De-esser, audio espacial y todos los ajustes de Sonido. Lo mismo al exportar. Los perfiles viejos siguen funcionando.
+- **Escribe los valores a mano:** ganancia y Q de cada banda, el preamp (toca su número) y en modo paramétrico también la frecuencia. Botones finos de ±0,1 dB.
+- **EQ por dispositivo** muestra tus perfiles y también los presets de fábrica.
+- **Cada preset suena como está definido:** al elegirlo vuelve su propia Q (ya no hereda la del anterior).
 
-## Cada salida con su sonido
+## Novedades
 
-- **Un parlante o una barra Bluetooth ya no se trata como audífonos:** los efectos de audífonos (sonido espacial, crossfeed) solo se usan en audífonos.
-- **Nuevo «Graves para altavoces pequeños»** (Ajustes ▸ Sonido, apagado de fábrica; te lo sugiere cuando suena por el altavoz del teléfono): hace oír los graves que ese altavoz no puede dar, quitando los que no reproduce y añadiendo sus armónicos. Nunca actúa en audífonos, Bluetooth ni DAC.
+- **Deslizar hacia abajo ahora sí actualiza:** antes Android cancelaba la búsqueda en segundo plano antes de terminar (tu registro lo mostraba 6 de 6 veces), por eso veías lo mismo dos semanas. Ahora corre en la pantalla hasta acabar.
+- **Escanea también los artistas a los que estás suscrito en Aura**, primero que los de Spotify.
 
-## Comparar A/B al mismo volumen
+## Reproductor
 
-- **«Comparar A/B» en el ecualizador:** mantén presionado para oír la canción sin ecualizador ni efectos (B), **al mismo nivel** que tu sonido (A), para que no gane la que suena más fuerte. Así compruebas si tu ajuste mejora de verdad. No guarda nada.
+- **Una sola opción «Ir al artista»** y **«Suscribirme» siempre visible** debajo del título.
+- **Con aleatorio, la portada se desliza hacia el lado correcto** al pasar de canción.
 
-## Siempre
+## Biblioteca y migración
 
-- **El Modo Fidelidad sigue dejando el audio intacto** y todo lo nuevo deja margen para el limitador de pico real.
+- **«Tu biblioteca» del artista** muestra solo lo que te gusta, lo descargado y tus MP3 exportados.
+- **Amazon Music:** «Canciones que te gustan» ya no dice «0 canciones» (Amazon no da el total; el número real aparece al importar).
+
+## Letras
+
+- **Tres fuentes nuevas de limusic:** Limusic (palabra por palabra), Netease y QQ Music. Netease y QQ solo se consultan si ninguna otra encontró la letra.
+
+## TV
+
+- **Primer inicio con QR:** la TV sin licencia muestra un QR; escanéalo con el móvil, pulsa «Configurar la TV» y le pasa tu licencia, tu sesión y, con ellas, tu biblioteca. «Configurar sin el móvil» sigue disponible.
+- **«Reproduciendo» en la barra lateral de la TV** abre el reproductor sin bajar hasta el final.
+
+## Plegable
+
+- **Explorar música vuelve a ser como en la 2.0.68** (una columna). Ajustes sigue igual.
+
+## Licencia
+
+- **Terminada la prueba, nada suena:** ni desde la notificación, Bluetooth, Android Auto ni los widgets. Antes de bloquear se comprueba la licencia en línea, para no cortar a quien sí paga.
+
+## Limpieza
+
+- **Quitados dos ajustes que no hacían nada:** «Densidad de pantalla» y «Mostrar notificaciones de audio de respaldo».
+- **La interfaz clásica ya no tiene ninguna entrada** en el código de las pantallas (primer paso de su borrado).
 
 ## Para que lo pruebes y me cuentes
 
-- No pude probarlo en tu móvil.
-- Pon una canción con mucha voz y escucha las eses.
-- Baja el volumen con «Graves y agudos a volumen bajo» encendido: ¿sigue sonando llena?
-- Con el altavoz del teléfono, prueba «Graves para altavoces pequeños».
-- En el ecualizador, mantén presionado «Comparar A/B».
+- No pude probarlo en tu móvil ni en una TV.
+- Abre el ecualizador: comprueba que está Aura Universal Pro y que los ajustes de Sonido quedaron como pediste.
+- Guarda un perfil, cambia todo, vuelve a cargarlo: debe volver todo.
+- Desliza Novedades hacia abajo y espera a que termine.
+- Con aleatorio, pasa varias canciones adelante y atrás.
+- En la TV, desde cero, prueba el QR.
 - Si algo falla, manda el registro desde Ajustes ▸ Registros con la hora.
