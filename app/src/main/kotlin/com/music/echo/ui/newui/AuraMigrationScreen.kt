@@ -515,8 +515,12 @@ private fun AuraCollectionRow(
     val countLine = if (playlist.kind == CollectionKind.FOLLOWED_ARTISTS) {
         // Followed artists are counted in ARTISTS, not songs — "%d canciones" there would be a lie.
         stringResource(R.string.migrate_artist_count, playlist.trackCount)
-    } else {
+    } else if (playlist.trackCount > 0) {
         stringResource(R.string.migrate_tidal_track_count, playlist.trackCount)
+    } else {
+        // Owner 2026-12-01 («en Amazon, Canciones que te gustan dice 0, eso es mentira»): Amazon and Tidal give no total for
+        // the liked songs, so 0 means unknown — no count is shown, as the confirm step already does.
+        null
     }
     Column(
         modifier = modifier
@@ -561,11 +565,13 @@ private fun AuraCollectionRow(
                 }
             }
         }
-        Text(
-            text = countLine,
-            style = AuraType.RowSubtitle,
-            color = AuraPalette.OnGroundMuted,
-        )
+        if (countLine != null) {
+            Text(
+                text = countLine,
+                style = AuraType.RowSubtitle,
+                color = AuraPalette.OnGroundMuted,
+            )
+        }
         Text(
             // The classic screen's own mapping, imported rather than copied.
             text = stringResource(destinationRes(playlist.kind)),
