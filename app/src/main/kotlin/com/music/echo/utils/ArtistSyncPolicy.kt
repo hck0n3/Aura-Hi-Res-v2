@@ -43,6 +43,9 @@ object ArtistSyncPolicy {
          * See [PENDING_UNFOLLOW_TTL_DAYS].
          */
         STALE_INTENT,
+
+        /** Row 798: YouTube already confirmed this unsubscribe ([isConfirmedUnfollow]); it is never sent again. */
+        CONFIRMED,
     }
 
     /**
@@ -140,6 +143,7 @@ object ArtistSyncPolicy {
         artist.isLocal -> UnsubscribeRefusal.LOCAL_ARTIST
         artist.unfollowedByUserAt == null -> UnsubscribeRefusal.NO_RECORDED_INTENT
         artist.followedByUserAt != null -> UnsubscribeRefusal.REFOLLOWED
+        isConfirmedUnfollow(artist) -> UnsubscribeRefusal.CONFIRMED
         artist.ytmSyncedAt == null -> UnsubscribeRefusal.NOT_SUBSCRIBED
         // The DAO predicate cannot express this (it has no clock), so the policy is the authority —
         // exactly the split the three-layer design was built for. `flushPendingUnsubscribes` retires
@@ -147,6 +151,24 @@ object ArtistSyncPolicy {
         isStale(artist, now) -> UnsubscribeRefusal.STALE_INTENT
         else -> null
     }
+
+    /**
+     * Row 798 (owner decision H15): YouTube confirmed the unsubscribe of the CURRENT unfollow marker. Mirrors the
+     * SQL `unfollowConfirmedAt IS NOT NULL AND unfollowConfirmedAt >= unfollowedByUserAt`.
+     */
+    fun isConfirmedUnfollow(artist: ArtistEntity): Boolean {
+        val unfollowedAt = artist.unfollowedByUserAt ?: return false
+        val confirmedAt = artist.unfollowConfirmedAt ?: return false
+        return !confirmedAt.isBefore(unfollowedAt)
+    }
+
+    /**
+     * Row 798: the start of the 30-day hold of a CONFIRMED unfollow ([PENDING_UNFOLLOW_TTL_DAYS], the same 30 days).
+     * A confirmed unfollow newer than this keeps the artist unfollowed in Aura even if the account lists it again
+     * (YouTube's list can lag behind the unsubscribe), but the account is never touched; an older one, still
+     * listed, is a subscription the user made on YouTube and is read back as a follow.
+     */
+    fun confirmedUnfollowHoldSince(now: LocalDateTime): LocalDateTime = now.minusDays(PENDING_UNFOLLOW_TTL_DAYS)
 
     /** True when a queued unfollow has outlived [PENDING_UNFOLLOW_TTL_DAYS]. */
     fun isStale(artist: ArtistEntity, now: LocalDateTime = LocalDateTime.now()): Boolean {
@@ -182,13 +204,63 @@ object ArtistSyncPolicy {
      *     already carries a real [ArtistEntity.unfollowedByUserAt], in which case the queued unfollow
      *     is preserved so an unsubscribe that never reached YouTube (offline, expired cookie) is still
      *     retried instead of being silently lost.
+     *  3. Row 716: [aliasPendingUnfollow] — another spelling of the channel ([aliasIds]) carries the user's
+     *     unfollow ([hasPendingUnfollow]) — stops it from following this spelling: that would resurrect
+     *     «Suscrito» over an unfollow that has not reached the account yet.
      */
-    fun afterRemoteSubscriptionSeen(artist: ArtistEntity, now: LocalDateTime): ArtistEntity =
-        if (artist.unfollowedByUserAt != null) {
+    fun afterRemoteSubscriptionSeen(
+        artist: ArtistEntity,
+        now: LocalDateTime,
+        aliasPendingUnfollow: Boolean = false,
+    ): ArtistEntity =
+        // Row 798: a CONFIRMED unfollow is never re-armed as a pending unsubscribe. Inside its hold nothing changes;
+        // after it, the account listing the channel is the user's own re-subscription.
+        if (isConfirmedUnfollow(artist)) {
+            if (!artist.unfollowedByUserAt!!.isBefore(confirmedUnfollowHoldSince(now))) {
+                artist
+            } else {
+                artist.copy(
+                    followedByUserAt = artist.followedByUserAt ?: now,
+                    ytmSyncedAt = now,
+                    unfollowedByUserAt = null,
+                    unfollowConfirmedAt = null,
+                )
+            }
+        } else if (artist.unfollowedByUserAt != null) {
+            artist.copy(ytmSyncedAt = now)
+        } else if (artist.followedByUserAt == null && aliasPendingUnfollow) {
             artist.copy(ytmSyncedAt = now)
         } else {
             artist.copy(followedByUserAt = artist.followedByUserAt ?: now, ytmSyncedAt = now)
         }
+
+    /**
+     * Row 716: the user unfollowed this row, has not followed it again, and the account was last seen holding it
+     * (`ytmSyncedAt`) — the unfollow is still owed to the account, the same shape `DatabaseDao.artistsPendingUnsubscribe`
+     * reads. A confirmed unsubscribe clears `ytmSyncedAt` but keeps the marker (row 150(d)): that is no longer pending,
+     * and since row 798 it is marked as such ([isConfirmedUnfollow]).
+     */
+    fun hasPendingUnfollow(artist: ArtistEntity): Boolean =
+        artist.unfollowedByUserAt != null && artist.followedByUserAt == null && artist.ytmSyncedAt != null &&
+            !isConfirmedUnfollow(artist)
+
+    /**
+     * Row 716: the newest follow of ANOTHER stored spelling of [row]'s channel ([spellings] = the rows of [aliasIds])
+     * that is newer than [row]'s unfollow — the user followed the channel again after unfollowing it here — or null.
+     * An older follow (a beta whose menu toggled only its own row, an import) does not cancel the newer unfollow.
+     */
+    fun supersedingAliasFollow(row: ArtistEntity, spellings: List<ArtistEntity>): LocalDateTime? {
+        val unfollowedAt = row.unfollowedByUserAt ?: return null
+        return spellings.asSequence()
+            .filter { it.id != row.id }
+            .mapNotNull { it.followedByUserAt }
+            .filter { it.isAfter(unfollowedAt) }
+            .maxOrNull()
+    }
+
+    /** Row 716: another spelling of [id]'s channel, among the stored [rows] (by id), carries the user's pending unfollow. */
+    fun aliasHasPendingUnfollow(id: String, rows: Map<String, ArtistEntity>): Boolean =
+        aliasIds(id).any { it != id && rows[it]?.let(::hasPendingUnfollow) == true }
 
     /**
      * What one row must look like once an unsubscribe has been confirmed (or is provably impossible,
@@ -198,6 +270,18 @@ object ArtistSyncPolicy {
      */
     fun afterUnsubscribed(artist: ArtistEntity): ArtistEntity =
         artist.copy(ytmSyncedAt = null, unfollowedByUserAt = null)
+
+    /**
+     * Row 798: what one row looks like once YouTube CONFIRMED the unsubscribe that delivered the marker [deliveredAt] —
+     * what `DatabaseDao.confirmArtistUnsubscribed` really writes, for the live tap and the upload pass alike. The marker
+     * stays (row 150(d)) and is stamped as confirmed, so the read-back never re-arms it ([afterRemoteSubscriptionSeen]).
+     * A row followed again, or unfollowed again AFTER [deliveredAt], is left alone: that newer tap was not delivered.
+     */
+    fun afterConfirmedUnsubscribe(artist: ArtistEntity, deliveredAt: LocalDateTime): ArtistEntity {
+        val unfollowedAt = artist.unfollowedByUserAt
+        return if (artist.followedByUserAt != null || unfollowedAt == null || unfollowedAt.isAfter(deliveredAt)) artist
+        else artist.copy(ytmSyncedAt = null, unfollowConfirmedAt = unfollowedAt)
+    }
 
     /**
      * Whether the LIVE call [ArtistEntity.toggleLike] just made has HONOURED the queued unfollow, so
@@ -323,15 +407,12 @@ object ArtistSyncPolicy {
     // aparece que no estoy suscrito». The artist screens show ONLY the local `followedByUserAt`, which
     // is stamped by the library sync (a list read by exact id) and by taps. Anything that list did not
     // stamp for the id the page was opened under — a subscription made in the YouTube app after the last
-    // sync, a truncated walk, the same artist stored under another id — read "Suscribirse". The
-    // functions below are the pure part of the fix: ids that name the same artist, and when an
-    // `account-says-subscribed` answer may be written back to the row.
+    // sync, a truncated walk, the same artist stored under another id — read "Suscribirse". What is left
+    // of that fix is the ids that name the same artist; writing the page's answer back to the row was
+    // removed (row 700: it made follows the owner never did).
 
     /** Prefix YouTube Music puts in front of a channel id for the entries of the user's LIBRARY artists. */
     const val LIBRARY_ARTIST_PREFIX = "MPLA"
-
-    /** A tap on "Dejar de seguir" this recent may still be in flight; the account can lag behind it. */
-    const val RECENT_UNFOLLOW_GRACE_MINUTES = 10L
 
     /**
      * Every id under which the SAME channel can be stored or opened: `UC…` and `MPLAUC…`. Anything that
@@ -352,6 +433,46 @@ object ArtistSyncPolicy {
     fun channelKey(id: String): String {
         val bare = id.removePrefix(LIBRARY_ARTIST_PREFIX)
         return if (bare.startsWith("UC")) bare else id
+    }
+
+    /**
+     * Row 716: the key under which a row's account calls are ordered (`ArtistEntity.toggleLike`). Every spelling of
+     * a channel (`UC…`, `MPLAUC…`) shares the bare `UC…` of its OWN id — never a divergent `channelId` — so all the
+     * alias rows of one channel wait in ONE queue. Only a row whose id is not a channel falls back to its channelId.
+     */
+    fun accountCallKey(id: String, channelId: String?): String {
+        val own = channelKey(id)
+        if (own.startsWith("UC")) return own
+        return channelKey(channelId?.takeIf { it.isNotBlank() } ?: id)
+    }
+
+    /** Which stored rows one follow tap toggles, and whether the row of the tapped id must be created. */
+    data class FollowTapPlan(val toggle: List<ArtistEntity>, val insertFallback: Boolean)
+
+    /**
+     * Row 716: one follow tap over the stored [rows] of every spelling of [artistId] ([aliasIds]). Followed under
+     * any spelling -> unfollow every row that carries the follow. Otherwise -> follow EVERY stored spelling, so no
+     * alias row keeps an old unfollow marker next to the new follow (the next upload pass would honour that marker
+     * and unsubscribe the account while Aura reads «Suscrito»), and create the tapped id's row when it is missing.
+     * Null when [shownFollowed] is given and the stored state is no longer the one the button showed: the tap is
+     * dropped instead of toggling the other way.
+     *
+     * The tapped id's row goes LAST: the account-call queue sends the newest intent of a channel, so the call goes
+     * out with that row's channel id (the page's), as it did when only that row was toggled.
+     */
+    fun followTapPlan(
+        rows: List<ArtistEntity>,
+        artistId: String,
+        shownFollowed: Boolean?,
+        hasFallback: Boolean,
+    ): FollowTapPlan? {
+        val followed = rows.filter { it.followedByUserAt != null }
+        if (shownFollowed != null && followed.isNotEmpty() != shownFollowed) return null
+        if (followed.isNotEmpty()) return FollowTapPlan(followed.sortedBy { it.id == artistId }, insertFallback = false)
+        return FollowTapPlan(
+            rows.sortedBy { it.id == artistId },
+            insertFallback = hasFallback && rows.none { it.id == artistId },
+        )
     }
 
     /**
@@ -399,39 +520,8 @@ object ArtistSyncPolicy {
             .toList()
     }
 
-    /**
-     * The row to write when the account's own artist page says "subscribed", or null when the stored row
-     * must be left exactly as it is. [existing] is the stored row (null when there is none) and [fresh]
-     * the row to create in that case.
-     *
-     * It only ever moves a row TOWARDS "followed" and never the other way, so a stale or guest answer
-     * (which reads `false`) cannot cost anyone a follow. It refuses when the row carries a live pending
-     * unsubscribe ([mayUnsubscribe]) or an unfollow tapped a moment ago: in both the account is
-     * about to change and its answer is the stale one. Everything else with a recorded unfollow is
-     * overruled — the account is the newer evidence (the user subscribed again, on YouTube itself) and
-     * the queued unfollow can no longer be retried anyway (`artistsPendingUnsubscribe` needs
-     * `ytmSyncedAt`).
-     */
-    fun healFromRemoteSubscription(
-        existing: ArtistEntity?,
-        fresh: ArtistEntity,
-        now: LocalDateTime,
-    ): ArtistEntity? {
-        val base = existing ?: fresh
-        if (base.isLocal) return null
-        if (base.followedByUserAt != null) return null
-        if (existing != null && mayUnsubscribe(existing, now)) return null
-        val unfollowedAt = base.unfollowedByUserAt
-        if (unfollowedAt != null && unfollowedAt.isAfter(now.minusMinutes(RECENT_UNFOLLOW_GRACE_MINUTES))) {
-            return null
-        }
-        return base.copy(
-            bookmarkedAt = base.bookmarkedAt ?: now,
-            followedByUserAt = now,
-            ytmSyncedAt = now,
-            unfollowedByUserAt = null,
-        )
-    }
+    // TOMBSTONE (row 700): `healFromRemoteSubscription` is gone with its only caller, the artist page's
+    // read-back (row 487). A follow is written by a tap or by the library sync's read-back, never by a page.
 
     /**
      * Cuántos rechazos SEGUIDOS de YouTube bastan para abandonar la subida de suscripciones de esta

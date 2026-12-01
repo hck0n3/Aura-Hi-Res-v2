@@ -102,6 +102,7 @@ import iad1tya.echo.music.ui.component.NewActionGrid
 import iad1tya.echo.music.ui.component.VolumeSlider
 import iad1tya.echo.music.ui.utils.ExportFormat
 import iad1tya.echo.music.ui.utils.ExportFormatChooserDialog
+import iad1tya.echo.music.utils.isCloudMediaId
 import iad1tya.echo.music.utils.isLocalMediaId
 import iad1tya.echo.music.utils.lookupExportedFileUri
 import iad1tya.echo.music.utils.rememberPreference
@@ -111,6 +112,8 @@ import kotlinx.coroutines.launch
 import kotlin.math.log2
 import kotlin.math.pow
 import kotlin.math.round
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 
 @Composable
 fun PlayerMenu(
@@ -410,7 +413,8 @@ fun PlayerMenu(
                         text = stringResource(R.string.add_to_playlist),
                         onClick = { showChoosePlaylistDialog = true }
                     ),
-                    NewAction(
+                    // Row 893: a cloud song has no link to share and no file on the phone: no «Compartir» for it.
+                    if (!mediaMetadata.id.isCloudMediaId()) NewAction(
                         icon = {
                             Icon(
                                 painter = painterResource(R.drawable.share),
@@ -435,7 +439,7 @@ fun PlayerMenu(
                                 onDismiss()
                             }
                         }
-                    )
+                    ) else null
                 ),
                 columns = if (isListenTogetherGuest) 2 else 3,
                 modifier = Modifier.padding(bottom = 12.dp)
@@ -680,7 +684,7 @@ fun PlayerMenu(
             )
         }
 
-        if (enableExportAsMp3) {
+        if (enableExportAsMp3 && !mediaMetadata.id.isCloudMediaId()) {
             item { Spacer(modifier = Modifier.height(12.dp)) }
             item {
                 Material3MenuGroup(
@@ -931,6 +935,9 @@ fun TempoPitchDialog(onDismiss: () -> Unit) {
     }
     val listenTogetherManager = iad1tya.echo.music.LocalListenTogetherManager.current
     val isInRoom = listenTogetherManager?.isInRoom ?: false
+    // Row 902: «Modo Fidelidad» keeps tempo and pitch at 1.0, and in a room the pitch (MusicService resets any
+    // other value, FidelityMode.allowedPlaybackParameters); say so instead of offering controls that snap back.
+    val fidelityLocked = iad1tya.echo.music.ui.component.rememberFidelityModeOn()
     val skin = iad1tya.echo.music.ui.newui.rememberAuraPanelSkin()
     val premium = skin.enabled && skin.darkGround
 
@@ -946,6 +953,7 @@ fun TempoPitchDialog(onDismiss: () -> Unit) {
         dismissButton = {
             TextButton(
                 onClick = {
+                    ActionLog.tap(ActionId.TEMPO_RESET)
                     tempo = 1f
                     transposeValue = 0
                     updatePlaybackParameters()
@@ -956,36 +964,50 @@ fun TempoPitchDialog(onDismiss: () -> Unit) {
         },
         confirmButton = {
             TextButton(
-                onClick = onDismiss,
+                onClick = { ActionLog.tap(ActionId.TEMPO_CLOSE); onDismiss() },
             ) {
                 Text(stringResource(android.R.string.ok))
             }
         },
         text = {
             Column {
-                if (!isInRoom) {
+                if (fidelityLocked) {
+                    Text(
+                        text = stringResource(R.string.fidelity_mode_tempo_locked),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                } else {
+                    if (!isInRoom) {
+                        ValueAdjuster(
+                            icon = R.drawable.speed,
+                            currentValue = tempo,
+                            values = (0..35).map { round((0.25f + it * 0.05f) * 100) / 100 },
+                            onValueUpdate = {
+                                tempo = it
+                                updatePlaybackParameters()
+                            },
+                            valueText = { "x$it" },
+                            modifier = Modifier.padding(bottom = 12.dp),
+                        )
+                    } else {
+                        // Row 744: hidden in a room because every device plays at 1.0× there; say so instead of vanishing.
+                        Text(
+                            text = stringResource(R.string.listen_together_tempo_locked),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(bottom = 12.dp),
+                        )
+                    }
                     ValueAdjuster(
-                        icon = R.drawable.speed,
-                        currentValue = tempo,
-                        values = (0..35).map { round((0.25f + it * 0.05f) * 100) / 100 },
+                        icon = R.drawable.discover_tune,
+                        currentValue = transposeValue,
+                        values = (-12..12).toList(),
                         onValueUpdate = {
-                            tempo = it
+                            transposeValue = it
                             updatePlaybackParameters()
                         },
-                        valueText = { "x$it" },
-                        modifier = Modifier.padding(bottom = 12.dp),
+                        valueText = { "${if (it > 0) "+" else ""}$it" },
                     )
                 }
-                ValueAdjuster(
-                    icon = R.drawable.discover_tune,
-                    currentValue = transposeValue,
-                    values = (-12..12).toList(),
-                    onValueUpdate = {
-                        transposeValue = it
-                        updatePlaybackParameters()
-                    },
-                    valueText = { "${if (it > 0) "+" else ""}$it" },
-                )
             }
         },
     )
@@ -1087,7 +1109,7 @@ fun ListenTogetherDialog(
                     )
                     Spacer(modifier = Modifier.height(24.dp))
                     Button(
-                        onClick = onDismiss,
+                        onClick = { ActionLog.tap(ActionId.LTDLG_NOT_CONFIGURED_CLOSE); onDismiss() },
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary
                         )
@@ -1126,6 +1148,7 @@ fun ListenTogetherDialog(
     
     val waitingForApprovalText = stringResource(R.string.waiting_for_approval)
     val invalidRoomCodeText = stringResource(R.string.invalid_room_code)
+    val notAuraCodeText = stringResource(R.string.listen_together_not_aura_code)
     val joinRequestDeniedText = stringResource(R.string.join_request_denied)
     val connectionFailedText = stringResource(R.string.listen_together_connection_failed)
     val kickedFromRoomText = stringResource(R.string.listen_together_kicked_from_room)
@@ -1178,6 +1201,7 @@ fun ListenTogetherDialog(
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp)
                         .clickable {
+                            ActionLog.tap(ActionId.LTDLG_KICK)
                             selectedUserForMenu?.let {
                                 listenTogetherManager.kickUser(it, "Removed by host")
                             }
@@ -1224,6 +1248,7 @@ fun ListenTogetherDialog(
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp)
                         .clickable {
+                            ActionLog.tap(ActionId.LTDLG_BLOCK)
                             selectedUserForMenu?.let { userId ->
                                 selectedUsername?.let { username ->
                                     listenTogetherManager.blockUser(username)
@@ -1273,6 +1298,7 @@ fun ListenTogetherDialog(
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp)
                         .clickable {
+                            ActionLog.tap(ActionId.LTDLG_TRANSFER_HOST)
                             selectedUserForMenu?.let {
                                 listenTogetherManager.transferHost(it)
                             }
@@ -1335,6 +1361,7 @@ fun ListenTogetherDialog(
             val raw = room?.error
             if (raw != null) {
                 joinErrorMessage = when {
+                    raw == iad1tya.echo.music.listentogether.RoomCodes.NOT_AURA_CODE_ERROR -> notAuraCodeText
                     raw.contains("kicked", ignoreCase = true) -> kickedFromRoomText
                     raw.contains("declined", ignoreCase = true) -> joinRequestDeniedText
                     raw.contains("invalid", ignoreCase = true) -> invalidRoomCodeText
@@ -1473,7 +1500,7 @@ fun ListenTogetherDialog(
                     ) {
                         if (connectionState is ConnectionState.Disconnected || connectionState is ConnectionState.Failed) {
                             Button(
-                                onClick = { listenTogetherManager.connect() },
+                                onClick = { ActionLog.tap(ActionId.LTDLG_CONNECT); listenTogetherManager.connect() },
                                 modifier = Modifier.weight(1f),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = MaterialTheme.colorScheme.primary
@@ -1483,7 +1510,7 @@ fun ListenTogetherDialog(
                             }
                         } else {
                             Button(
-                                onClick = { listenTogetherManager.disconnect() },
+                                onClick = { ActionLog.tap(ActionId.LTDLG_DISCONNECT); listenTogetherManager.disconnect() },
                                 modifier = Modifier.weight(1f),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = MaterialTheme.colorScheme.primary
@@ -1496,7 +1523,7 @@ fun ListenTogetherDialog(
                             // socket, so this closes it WITHOUT clearing the session token and
                             // lets connect() replay it — the room resumes instead of being lost.
                             FilledTonalButton(
-                                onClick = { listenTogetherManager.forceReconnect() },
+                                onClick = { ActionLog.tap(ActionId.LTDLG_RECONNECT); listenTogetherManager.forceReconnect() },
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Text(stringResource(R.string.reconnect), fontWeight = FontWeight.SemiBold)
@@ -1569,6 +1596,7 @@ fun ListenTogetherDialog(
                                 ) {
                                     FilledTonalButton(
                                         onClick = {
+                                            ActionLog.tap(ActionId.LTDLG_COPY_LINK)
                                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                                             // Copy the BARE deep link, not the friendly invite
                                             // sentence: this button is labelled "copy link", so the
@@ -1594,6 +1622,7 @@ fun ListenTogetherDialog(
 
                                     FilledTonalButton(
                                         onClick = {
+                                            ActionLog.tap(ActionId.LTDLG_COPY_CODE)
                                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                                             val clip = android.content.ClipData.newPlainText("Room Code", room.roomCode)
                                             clipboard.setPrimaryClip(clip)
@@ -1647,6 +1676,7 @@ fun ListenTogetherDialog(
                                         .clickable(
                                             enabled = isHost && user.userId != selfUserId,
                                             onClick = {
+                                                ActionLog.tap(ActionId.LTDLG_MEMBER)
                                                 selectedUserForMenu = user.userId
                                                 selectedUsername = user.username
                                             }
@@ -1811,7 +1841,7 @@ fun ListenTogetherDialog(
                                 
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     IconButton(
-                                        onClick = { listenTogetherManager.approveJoin(request.userId) }
+                                        onClick = { ActionLog.tap(ActionId.LTDLG_REQUEST_APPROVE); listenTogetherManager.approveJoin(request.userId) }
                                     ) {
                                         Icon(
                                             painter = painterResource(R.drawable.check),
@@ -1821,7 +1851,7 @@ fun ListenTogetherDialog(
                                         )
                                     }
                                     IconButton(
-                                        onClick = { listenTogetherManager.rejectJoin(request.userId, "Rejected by host") }
+                                        onClick = { ActionLog.tap(ActionId.LTDLG_REQUEST_REJECT); listenTogetherManager.rejectJoin(request.userId, "Rejected by host") }
                                     ) {
                                         Icon(
                                             painter = painterResource(R.drawable.close),
@@ -1897,7 +1927,7 @@ fun ListenTogetherDialog(
 
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     IconButton(
-                                        onClick = { listenTogetherManager.approveSuggestion(suggestion.suggestionId) }
+                                        onClick = { ActionLog.tap(ActionId.LTDLG_SUGGESTION_APPROVE); listenTogetherManager.approveSuggestion(suggestion.suggestionId) }
                                     ) {
                                         Icon(
                                             painter = painterResource(R.drawable.check),
@@ -1907,7 +1937,7 @@ fun ListenTogetherDialog(
                                         )
                                     }
                                     IconButton(
-                                        onClick = { listenTogetherManager.rejectSuggestion(suggestion.suggestionId, "Rejected by host") }
+                                        onClick = { ActionLog.tap(ActionId.LTDLG_SUGGESTION_REJECT); listenTogetherManager.rejectSuggestion(suggestion.suggestionId, "Rejected by host") }
                                     ) {
                                         Icon(
                                             painter = painterResource(R.drawable.close),
@@ -1932,7 +1962,7 @@ fun ListenTogetherDialog(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         TextButton(
-                            onClick = onDismiss,
+                            onClick = { ActionLog.tap(ActionId.LTDLG_ROOM_CANCEL); onDismiss() },
                             modifier = Modifier.weight(1f)
                         ) {
                             Text(
@@ -1942,6 +1972,7 @@ fun ListenTogetherDialog(
                         }
                         Button(
                             onClick = {
+                                ActionLog.tap(ActionId.LTDLG_LEAVE)
                                 listenTogetherManager.leaveRoom()
                                 onDismiss()
                             },
@@ -1997,7 +2028,7 @@ fun ListenTogetherDialog(
                             },
                             trailingIcon = {
                                 if (usernameInput.isNotBlank()) {
-                                    IconButton(onClick = { usernameInput = "" }) {
+                                    IconButton(onClick = { ActionLog.tap(ActionId.LTDLG_NAME_CLEAR); usernameInput = "" }) {
                                         Icon(painterResource(R.drawable.close), null)
                                     }
                                 }
@@ -2023,7 +2054,15 @@ fun ListenTogetherDialog(
                         
                         OutlinedTextField(
                             value = roomCodeInput,
-                            onValueChange = { roomCodeInput = iad1tya.echo.music.listentogether.RoomCodes.normalize(it, auraRoomsMenu) },
+                            onValueChange = {
+                                // Row 818: a pasted Metrolist code would be cut to a wrong Aura one; say why and leave the field empty.
+                                if (iad1tya.echo.music.listentogether.RoomCodes.isSharedServerCode(it)) {
+                                    joinErrorMessage = notAuraCodeText
+                                    roomCodeInput = ""
+                                } else {
+                                    roomCodeInput = iad1tya.echo.music.listentogether.RoomCodes.normalize(it, auraRoomsMenu)
+                                }
+                            },
                             label = { Text(stringResource(R.string.room_code)) },
                             placeholder = { Text(iad1tya.echo.music.listentogether.RoomCodes.placeholder(auraRoomsMenu)) },
                             supportingText = {
@@ -2123,6 +2162,7 @@ fun ListenTogetherDialog(
                         
                         Button(
                             onClick = {
+                                ActionLog.tap(ActionId.LTDLG_CREATE)
                                 val username = usernameInput.takeIf { it.isNotBlank() } ?: savedUsername
                                 val finalUsername = username.trim()
                                 if (finalUsername.isNotBlank()) {
@@ -2156,6 +2196,7 @@ fun ListenTogetherDialog(
                         if (iad1tya.echo.music.listentogether.RoomCodes.isComplete(roomCodeInput, auraRoomsMenu)) {
                             Button(
                                 onClick = {
+                                    ActionLog.tap(ActionId.LTDLG_JOIN)
                                     val username = usernameInput.takeIf { it.isNotBlank() } ?: savedUsername
                                     val finalUsername = username.trim()
                                     if (finalUsername.isNotBlank()) {
@@ -2192,7 +2233,7 @@ fun ListenTogetherDialog(
                     }
                     
                     TextButton(
-                        onClick = onDismiss,
+                        onClick = { ActionLog.tap(ActionId.LTDLG_JOIN_CANCEL); onDismiss() },
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(

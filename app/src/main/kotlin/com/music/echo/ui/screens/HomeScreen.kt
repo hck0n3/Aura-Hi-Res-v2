@@ -190,6 +190,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import iad1tya.echo.music.viewmodels.DailyDiscoverItem
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 
 
 sealed class HomeSection(val id: String, val baseWeight: Int) {
@@ -498,7 +500,8 @@ fun CommunityPlaylistCard(
                         text = item.playlist.author?.name ?: "",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -515,7 +518,7 @@ fun CommunityPlaylistCard(
                             .fillMaxWidth()
                             .padding(vertical = 4.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .combinedClickable(onClick = { onSongClick(song) }),
+                            .combinedClickable(onClick = { ActionLog.tap(ActionId.HOMECOMM_SONG); onSongClick(song) }),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
@@ -554,6 +557,7 @@ fun CommunityPlaylistCard(
             ) {
                 IconButton(
                     onClick = {
+                        ActionLog.tap(ActionId.HOMECOMM_PLAY)
                         item.playlist.playEndpoint?.let {
                             playerConnection?.playQueue(YouTubeQueue(it))
                         }
@@ -572,6 +576,7 @@ fun CommunityPlaylistCard(
 
                 IconButton(
                     onClick = {
+                        ActionLog.tap(ActionId.HOMECOMM_RADIO)
                         item.playlist.radioEndpoint?.let {
                             playerConnection?.playQueue(YouTubeQueue(it))
                         }
@@ -590,6 +595,7 @@ fun CommunityPlaylistCard(
 
                 IconButton(
                     onClick = {
+                        ActionLog.tap(ActionId.HOMECOMM_SAVE)
                         // P35: run the bookmark save on the lifecycle-safe application scope
                         // (outlives composition) instead of the composition-bound rememberCoroutineScope,
                         // so scrolling the card off-screen can't cancel a half-finished song save.
@@ -1605,7 +1611,7 @@ fun HomeScreen(
                                         // Scale the hero item to the REAL panel width (split/wide aware),
                                         // clamped so phone stays ~250dp and the width is NEVER 0/negative — a
                                         // 0 or non-finite width makes the carousel render nothing.
-                                        maxItemWidth = (maxWidth * 0.5f).coerceIn(250.dp, 420.dp),
+                                        preferredItemWidth = (maxWidth * 0.5f).coerceIn(250.dp, 420.dp),
                                         itemSpacing = 8.dp,
                                         contentPadding = PaddingValues(horizontal = 16.dp),
                                         modifier = Modifier

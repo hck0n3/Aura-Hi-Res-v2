@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import iad1tya.echo.music.constants.FidelityModeKey
 import iad1tya.echo.music.eq.EqualizerService
 import iad1tya.echo.music.eq.data.EQProfileRepository
 import iad1tya.echo.music.eq.data.EqConstants
@@ -12,6 +13,7 @@ import iad1tya.echo.music.eq.data.FactoryPreset
 import iad1tya.echo.music.eq.data.FilterType
 import iad1tya.echo.music.eq.data.ParametricEQBand
 import iad1tya.echo.music.eq.data.SavedEQProfile
+import iad1tya.echo.music.utils.dataStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -131,6 +133,19 @@ class AxionEqViewModel @Inject constructor(
     private val prefs = context.getSharedPreferences("echo_eq_prefs", Context.MODE_PRIVATE)
     private val n = EqConstants.BAND_COUNT
 
+    /**
+     * Row 902: while «Modo Fidelidad» is on the service keeps the equalizer off, so nothing here reaches the
+     * engine (the edits are still saved and MusicService.applyFidelityMode applies them when the mode ends).
+     * Skipping the call also keeps EqualizerService from logging a line per slider event.
+     */
+    private val fidelityOn = context.dataStore.data.map { it[FidelityModeKey] ?: false }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    private fun applyUnlessFidelity(profile: SavedEQProfile) {
+        if (fidelityOn.value) return
+        equalizerService.applyProfile(profile)
+    }
+
     private val _enabled = MutableStateFlow(prefs.getBoolean("enabled", false))
     val enabled = _enabled.asStateFlow()
 
@@ -175,16 +190,97 @@ class AxionEqViewModel @Inject constructor(
      */
     fun reEnableAutoEq() {
         if (_autoEqBands.value.isEmpty()) return
+        rememberPreampBeforeAutoEq()
+        // The bands come back with the headroom AutoEq computed for them, not on top of whatever preamp was
+        // set while the stage was OFF. Bands stored before autoeq_preamp existed keep the current preamp.
+        if (prefs.contains("autoeq_preamp")) {
+            _preamp.value = prefs.getFloat("autoeq_preamp", _preamp.value)
+                .coerceIn(EqConstants.PREAMP_MIN, EqConstants.PREAMP_MAX)
+            prefs.edit().putFloat("preampDb", _preamp.value).apply()
+        }
         setAutoEqActive(true)
+        if (_enabled.value) applyToService()
+    }
+
+    /**
+     * Switch the Auto-EQ correction stage off WITHOUT forgetting its bands, so [reEnableAutoEq] brings the same
+     * profile back. Wired to the Auto-EQ screen's switch. Does NOT touch master [enabled] or the manual EQ.
+     */
+    fun disableAutoEq() {
+        restorePreampBeforeAutoEq()
+        setAutoEqActive(false)
         if (_enabled.value) applyToService()
     }
 
     /** Remove the Auto-EQ correction stage entirely (manual EQ is untouched). Wired to "Quitar Auto-EQ". */
     fun clearAutoEq() {
+        restorePreampBeforeAutoEq()
         _autoEqBands.value = emptyList()
         persistAutoEqBands()
         setAutoEqActive(false)
+        // Row 915: removed by hand — nothing a device's correction kept aside comes back, and while that headphone
+        // stays connected its correction does not return either (the owner mark stays until it disconnects).
+        iad1tya.echo.music.eq.autoeq.AutoEqDeviceCorrection.forgetDeviceOwnership(prefs, keepOwner = true)
         if (_enabled.value) applyToService()
+    }
+
+    /** Row 915: the automatic headroom setting, read by [AutoEqSafety.devicePreampDb] so the preamp is not cut twice. */
+    private val autoHeadroomOn = context.dataStore.data
+        .map { it[iad1tya.echo.music.constants.AutoHeadroomEnabledKey] ?: false }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /**
+     * Row 915: brings the Auto-EQ stage in line with the automatic correction assigned to [outputKey] — after the offer
+     * is accepted (switching the EQ on, as applying a profile by hand does), after «Quitar» or a new boost cap ([force]).
+     * Writes through [AutoEqDeviceCorrection.sync], the same plan MusicService runs on every output change, then plays
+     * the result like any other edit.
+     */
+    fun syncDeviceAutoEq(outputKey: String, force: Boolean = false, enableEq: Boolean = false) {
+        viewModelScope.launch {
+            // The offer host's instance is the Activity's (outside the NavHost): its manual curve was read once at app
+            // start. Take the saved one, or the preamp and the profile played below would bring back old manual bands.
+            reloadManualEqFromPrefs()
+            val stage = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                iad1tya.echo.music.eq.autoeq.AutoEqDeviceCorrection.sync(
+                    context, outputKey, allBands(), autoHeadroomOn.value, force,
+                )
+            } ?: return@launch
+            _autoEqBands.value = loadAutoEqBands()
+            _autoEqActive.value = stage.active
+            _preamp.value = stage.preampDb
+            if (enableEq && stage.active && !_enabled.value) {
+                _enabled.value = true
+                prefs.edit().putBoolean("enabled", true).apply()
+            }
+            if (_enabled.value) applyToService()
+        }
+    }
+
+    /** Row 915: the manual EQ (graphic and parametric) as `echo_eq_prefs` holds it now. */
+    private fun reloadManualEqFromPrefs() {
+        _bandGains.value = FloatArray(n) { prefs.getFloat("band24_$it", 0f) }
+        _bandTypes.value = IntArray(n) { prefs.getInt("type24_$it", 0) }
+        _graphicTypes.value = IntArray(n) { prefs.getInt("gtype_$it", GRAPHIC_TYPE_AUTO) }
+        _graphicQs.value = FloatArray(n) { prefs.getFloat("gq_$it", EqConstants.Q.toFloat()) }
+        _eqMode.value = runCatching { EqMode.valueOf(prefs.getString("eq_mode", "GRAPHIC")!!) }.getOrDefault(EqMode.GRAPHIC)
+        _peqBands.value = loadPeqBands()
+    }
+
+    /**
+     * Row 802 (owner 2026-11-24): the user's own preamp, saved when Auto-EQ goes from OFF to ON, so switching it OFF
+     * or removing it gives that level back instead of leaving the profile's headroom (−6.1 dB for an HD 650) and the
+     * music quieter. Changing profile while ON keeps the first saved value.
+     */
+    private fun rememberPreampBeforeAutoEq() {
+        if (!_autoEqActive.value) prefs.edit().putFloat("autoeq_preamp_before", _preamp.value).apply()
+    }
+
+    /** Puts back, once, the preamp [rememberPreampBeforeAutoEq] saved. Call while the stage is still ON. */
+    private fun restorePreampBeforeAutoEq() {
+        if (!_autoEqActive.value || !prefs.contains("autoeq_preamp_before")) return
+        _preamp.value = prefs.getFloat("autoeq_preamp_before", _preamp.value)
+            .coerceIn(EqConstants.PREAMP_MIN, EqConstants.PREAMP_MAX)
+        prefs.edit().putFloat("preampDb", _preamp.value).remove("autoeq_preamp_before").apply()
     }
 
     // Band gains in dB (new "band24_" keys; legacy 10-band "band_" keys are intentionally ignored).
@@ -212,7 +308,7 @@ class AxionEqViewModel @Inject constructor(
         arr[index] = q.coerceIn(PeqConstants.Q_MIN.toFloat(), PeqConstants.Q_MAX.toFloat())
         _graphicQs.value = arr
         _isDirty.value = true
-        if (_enabled.value) equalizerService.applyProfile(liveProfile())
+        if (_enabled.value) applyUnlessFidelity(liveProfile())
     }
 
     /** Filter type for a graphic band: AUTO / PEAK / LOW_SHELF / HIGH_SHELF. Persists + applies. */
@@ -224,7 +320,7 @@ class AxionEqViewModel @Inject constructor(
         prefs.edit().putInt("gtype_$index", arr[index]).apply()
         _isDirty.value = true
         // Apply at once like gain and Q do; commit() only re-applies later through the repository collector.
-        if (_enabled.value) equalizerService.applyProfile(liveProfile())
+        if (_enabled.value) applyUnlessFidelity(liveProfile())
         commit()
     }
 
@@ -268,6 +364,13 @@ class AxionEqViewModel @Inject constructor(
      */
     private val enabledSync = SharedPreferences.OnSharedPreferenceChangeListener { p, key ->
         if (key == null || key == "enabled") _enabled.value = p.getBoolean("enabled", false)
+        // The EQ screen and the Auto-EQ screen each own an instance (one per nav entry): the Auto-EQ state and
+        // the preamp one of them writes must reach the other, or its next edit re-sends a stale Auto-EQ stage.
+        if (key == null || key == "autoeq_active") _autoEqActive.value = p.getBoolean("autoeq_active", false)
+        if (key == null || key == "autoeq_bands") _autoEqBands.value = loadAutoEqBands()
+        if (key == null || key == "preampDb") {
+            _preamp.value = p.getFloat("preampDb", EqConstants.DEFAULT_PREAMP_DB)
+        }
     }
 
     init {
@@ -376,7 +479,7 @@ class AxionEqViewModel @Inject constructor(
         )
         _peqBands.value = list.toMutableList().also { it[index] = updated }
         _isDirty.value = true
-        if (_enabled.value) equalizerService.applyProfile(liveProfile())
+        if (_enabled.value) applyUnlessFidelity(liveProfile())
     }
 
     /** Append a sensible default PEQ band (max 8). Inserts at 1 kHz, flat, peak. */
@@ -426,6 +529,8 @@ class AxionEqViewModel @Inject constructor(
      */
     override fun onCleared() {
         super.onCleared()
+        // Row 921: leaving the screen ends «Comparar A/B» (the button's own release covers the normal case).
+        if (abRequested) equalizerService.setAbReference(false)
         runCatching { prefs.unregisterOnSharedPreferenceChangeListener(enabledSync) }
         if (_isDirty.value) {
             runCatching { commit() }
@@ -453,22 +558,33 @@ class AxionEqViewModel @Inject constructor(
      * re-apply), which stuttered the audio every time an AutoEq profile was selected. This batches it
      * into a single apply.
      */
-    fun applyProfileBatch(gains: FloatArray, preampDb: Float, isAutoEq: Boolean = false) {
+    fun applyProfileBatch(
+        gains: FloatArray,
+        preampDb: Float,
+        isAutoEq: Boolean = false,
+        autoBands: List<ParametricEQBand>? = null,
+    ) {
         val arr = FloatArray(n) { i ->
             gains.getOrElse(i) { 0f }.coerceIn(EqConstants.GAIN_MIN, EqConstants.GAIN_MAX)
         }
+        if (isAutoEq) rememberPreampBeforeAutoEq()
         _preamp.value = preampDb.coerceIn(EqConstants.PREAMP_MIN, EqConstants.PREAMP_MAX)
         _enabled.value = true
         if (isAutoEq) {
-            // Auto-EQ correction stage: store the projected curve as its OWN autoBands (24 PK bands at the
-            // ISO centers). The manual graphic/parametric EQ is left UNTOUCHED so it stacks on top.
-            _autoEqBands.value = buildEqBands(arr, IntArray(n) { 0 })
+            // Auto-EQ correction stage: store the profile's own PK/LSC/HSC filters ([autoBands]) as its OWN
+            // stage. The manual graphic/parametric EQ is left UNTOUCHED so it stacks on top. 48 = the 64 native
+            // slots (SuperpoweredBridge NUM_EQ_FILTERS) minus PeqConstants.MAX_BANDS manual bands.
+            _autoEqBands.value = (autoBands ?: buildEqBands(arr, IntArray(n) { 0 })).take(48)
             persistAutoEqBands()
             prefs.edit().apply {
                 putFloat("preampDb", _preamp.value)
+                putFloat("autoeq_preamp", _preamp.value)
                 putBoolean("enabled", true)
             }.apply()
             setAutoEqActive(true)
+            // Row 915: a profile picked by hand is the user's; leaving a headphone must not switch it off, and that
+            // headphone's correction must not come back over it while it stays connected.
+            iad1tya.echo.music.eq.autoeq.AutoEqDeviceCorrection.forgetDeviceOwnership(prefs)
         } else {
             // Loading a saved graphic profile: write the manual 10-band (EqConstants.BAND_COUNT) curve as before.
             _bandGains.value = arr
@@ -623,7 +739,7 @@ class AxionEqViewModel @Inject constructor(
                 isActive = true,
             )
             eqProfileRepository.setUnsavedProfile(profile)
-            equalizerService.applyProfile(profile)
+            applyUnlessFidelity(profile)
         }
     }
 
@@ -651,7 +767,7 @@ class AxionEqViewModel @Inject constructor(
         arr[index] = v
         _bandGains.value = arr
         _isDirty.value = true
-        if (_enabled.value) equalizerService.applyProfile(liveProfile())
+        if (_enabled.value) applyUnlessFidelity(liveProfile())
     }
 
     // ── In-engine verification (owner directive 2026-09-13: "funcionando a la perfección") ─────────────
@@ -717,30 +833,40 @@ class AxionEqViewModel @Inject constructor(
                 isCustom = false,
                 isActive = false,
             )
-            equalizerService.applyProfile(demo)
+            applyUnlessFidelity(demo)
             try {
                 kotlinx.coroutines.delay(5_000)
             } finally {
-                if (_enabled.value) equalizerService.applyProfile(liveProfile()) else equalizerService.disable()
+                if (_enabled.value) applyUnlessFidelity(liveProfile()) else equalizerService.disable()
             }
         }
     }
 
+    /** Row 921: the gain (dB) the level-matched reference B plays with while «Comparar A/B» is held; null = hearing A. */
+    private val _abReferenceGainDb = MutableStateFlow<Double?>(null)
+    val abReferenceGainDb = _abReferenceGainDb.asStateFlow()
+
     /**
-     * A/B listening: while [bypass] is true the DSP runs without the EQ (bands and preamp); releasing
-     * re-applies the current tuning. Nothing is persisted and the EQ switch is untouched.
+     * Row 921 — «Comparar A/B»: while [bypass] is true the engine plays the reference B (no bands, no equalizer
+     * effects) at A's level (EqualizerService.setAbReference); releasing plays the current tuning A again. Instant:
+     * the processor is not rebuilt and the coefficients glide. Nothing is persisted and the EQ switch is untouched.
+     * Never with the equalizer off or in «Modo Fidelidad» (everything is already bypassed there).
      */
     fun previewBypass(bypass: Boolean) {
-        if (!_enabled.value) return
-        if (bypass) equalizerService.disable() else equalizerService.applyProfile(liveProfile())
+        val on = bypass && _enabled.value && !fidelityOn.value
+        abRequested = on
+        _abReferenceGainDb.value = equalizerService.setAbReference(on)
     }
+
+    /** Row 921: whether this instance switched the reference on; [onCleared] ends it (leaving the screen). */
+    private var abRequested = false
 
     /** Live preamp drag (see [setBandGainLive]). */
     fun setPreampLive(db: Float) {
         val v = db.coerceIn(EqConstants.PREAMP_MIN, EqConstants.PREAMP_MAX)
         _preamp.value = v
         _isDirty.value = true
-        if (_enabled.value) equalizerService.applyProfile(liveProfile())
+        if (_enabled.value) applyUnlessFidelity(liveProfile())
     }
 
     /**
@@ -791,13 +917,13 @@ data class EqVerification(
     val peakOutDb: Float,
 ) {
     val responsePasses: Boolean get() = rows.isNotEmpty() && rows.all { it.passes }
-    /** The output never reaches full scale: limited to the -0.3 dBFS ceiling (small tolerance). */
+    /** The output never reaches full scale: its TRUE peak is limited to the -1 dBTP ceiling (row 911, small tolerance). */
     val headroomPasses: Boolean get() = engineReady && peakOutDb <= HEADROOM_LIMIT_DBFS
 
     companion object {
         const val SAMPLE_RATE = 48_000
         const val TOLERANCE_DB = 0.5
-        const val HEADROOM_LIMIT_DBFS = -0.2f
+        const val HEADROOM_LIMIT_DBFS = -0.8f
         val TEST_FREQUENCIES = doubleArrayOf(
             31.5, 45.0, 62.5, 90.0, 125.0, 180.0, 250.0, 355.0, 500.0, 710.0,
             1000.0, 1400.0, 2000.0, 2800.0, 4000.0, 5600.0, 8000.0, 11200.0, 16000.0,

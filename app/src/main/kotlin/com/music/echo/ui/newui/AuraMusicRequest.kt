@@ -46,7 +46,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -66,11 +65,20 @@ import iad1tya.echo.music.models.MediaMetadata
 import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.playlistimport.MusicRequestFocus
 import iad1tya.echo.music.playlistimport.MusicRequestHistory
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.viewmodels.AlternateOption
 import iad1tya.echo.music.viewmodels.LastMusicRequest
 import iad1tya.echo.music.viewmodels.MusicRequestUiState
 import iad1tya.echo.music.viewmodels.MusicRequestViewModel
+import iad1tya.echo.music.ui.utils.auraTvRing
+import iad1tya.echo.music.ui.utils.AuraTvFocusScope
+import iad1tya.echo.music.ui.utils.TvRowTrailingSlot
+import iad1tya.echo.music.ui.utils.rememberTvRowTrailingFocus
+import iad1tya.echo.music.ui.utils.tvRowTarget
+import iad1tya.echo.music.ui.utils.tvRowTrailingKeys
+import androidx.compose.ui.platform.LocalLayoutDirection
 
 /**
  * "Pedir música" en INICIO, con la forma que tiene en YouTube Music.
@@ -248,7 +256,10 @@ private fun AuraMusicRequestSheet(
             )
         },
     ) {
-        AuraMusicRequestSheetBody(state = state, last = last, onSave = onSave, onRemoveSong = onRemoveSong, onDismissLast = onDismissLast, onCancel = onCancel, onNeedAlternate = onNeedAlternate, onSaveAlternate = onSaveAlternate, contextForAlternate = contextForAlternate, onRequest = onRequest)
+        // Row 897: the sheet's controls draw the TV remote's ring (the in-window path above gets it from its host).
+        AuraTvFocusScope {
+            AuraMusicRequestSheetBody(state = state, last = last, onSave = onSave, onRemoveSong = onRemoveSong, onDismissLast = onDismissLast, onCancel = onCancel, onNeedAlternate = onNeedAlternate, onSaveAlternate = onSaveAlternate, contextForAlternate = contextForAlternate, onRequest = onRequest)
+        }
     }
 }
 
@@ -316,7 +327,7 @@ private fun AuraMusicRequestSheetBody(
     // barra de estado) y se desplaza por dentro; el relleno de abajo va DENTRO del desplazamiento, así que la última fila
     // se puede subir por encima del borde. El tope también es lo que hace seguro `verticalScroll` aquí: sin él, una
     // restricción de alto infinita lo rompería.
-    val maxBodyHeight = (LocalConfiguration.current.screenHeightDp * MUSIC_REQUEST_BODY_MAX_HEIGHT_FRACTION).dp
+    val maxBodyHeight = (auraWindowInfo().configHeightDp * MUSIC_REQUEST_BODY_MAX_HEIGHT_FRACTION).dp
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -369,7 +380,7 @@ private fun AuraMusicRequestSheetBody(
                     )
                 },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { send(prompt) }),
+                keyboardActions = KeyboardActions(onGo = { ActionLog.tap(ActionId.REQ_SEND_KEY); send(prompt) }),
                 shape = AuraShapes.Card,
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
@@ -383,12 +394,13 @@ private fun AuraMusicRequestSheetBody(
                 ),
                 modifier = Modifier
                     .weight(1f)
+                    .auraTvRing(AuraShapes.Card)
                     .focusRequester(focus),
             )
             AuraIconButton(
                 icon = AuraIcons.Mic,
                 contentDescription = stringResource(R.string.voice_search),
-                onClick = voice.launch,
+                onClick = { ActionLog.tap(ActionId.REQ_VOICE); voice.launch() },
                 size = 20.dp,
                 tint = if (voice.active) AuraPalette.Teal else AuraPalette.OnGroundFaint,
             )
@@ -399,13 +411,15 @@ private fun AuraMusicRequestSheetBody(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(44.dp)
+                    .auraTvRing(RoundedCornerShape(50), scaleFocused = 1.06f)
                     .clip(RoundedCornerShape(50))
                     .background(if (canSend) AuraPalette.Teal else AuraPalette.SurfaceFill)
                     .auraClickableInternal(
-                        onClick = { send(prompt) },
+                        onClick = { ActionLog.tap(ActionId.REQ_SEND); send(prompt) },
                         enabled = canSend,
                         contentDescription = stringResource(R.string.music_request_send),
-                    ),
+                    )
+                    .auraButtonName(stringResource(R.string.music_request_send)),
             ) {
                 if (working) {
                     CircularProgressIndicator(
@@ -476,9 +490,10 @@ private fun AuraMusicRequestSheetBody(
                         style = AuraType.MiniArtist,
                         color = AuraPalette.Teal,
                         modifier = Modifier
+                            .auraTvRing(AuraShapes.Pill)
                             .clip(AuraShapes.Pill)
                             .auraClickableInternal(
-                                onClick = { MusicRequestHistory.clear() },
+                                onClick = { ActionLog.tap(ActionId.REQ_HISTORY_CLEAR); MusicRequestHistory.clear() },
                                 contentDescription = stringResource(R.string.music_request_clear_history),
                             )
                             .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -493,6 +508,7 @@ private fun AuraMusicRequestSheetBody(
                             icon = R.drawable.history,
                             iconTint = AuraPalette.OnGroundMuted,
                             onClick = {
+                                ActionLog.tap(ActionId.REQ_HISTORY)
                                 prompt = text
                                 send(text)
                             },
@@ -502,11 +518,13 @@ private fun AuraMusicRequestSheetBody(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
                                         .size(32.dp)
+                                        .auraTvRing(RoundedCornerShape(50), scaleFocused = 1.06f)
                                         .clip(RoundedCornerShape(50))
                                         .auraClickableInternal(
-                                            onClick = { MusicRequestHistory.remove(text) },
+                                            onClick = { ActionLog.tap(ActionId.REQ_HISTORY_REMOVE); MusicRequestHistory.remove(text) },
                                             contentDescription = stringResource(R.string.music_request_remove_entry),
-                                        ),
+                                        )
+                                        .auraButtonName(stringResource(R.string.music_request_remove_entry)),
                                 ) {
                                     Icon(
                                         painter = painterResource(R.drawable.close),
@@ -553,6 +571,7 @@ private fun AuraMusicRequestSheetBody(
                         text = text,
                         selected = false,
                         onClick = {
+                            ActionLog.tap(ActionId.REQ_SUGGESTION)
                             prompt = text
                             send(text)
                         },
@@ -647,7 +666,7 @@ private fun AuraMusicRequestResultCard(
                 stringResource(R.string.music_request_size_big),
             ),
             selected = if (big) 1 else 0,
-            onSelect = { big = it == 1 },
+            onSelect = { ActionLog.tap(ActionId.REQ_SIZE); big = it == 1 },
         )
         androidx.compose.foundation.pager.HorizontalPager(
             state = pagerState,
@@ -751,11 +770,17 @@ private fun AuraRequestSongRow(
     onClick: () -> Unit,
     trailing: (@Composable () -> Unit)? = null,
 ) {
+    // Row 897: TV remote — ring on the row, and the ✕ in [trailing] reached by key (it sits inside the row's focus target).
+    val tvTrailing = if (trailing != null) rememberTvRowTrailingFocus() else null
+    val layoutDirection = LocalLayoutDirection.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier
             .fillMaxWidth()
+            .auraTvRing(RoundedCornerShape(10.dp))
+            .tvRowTrailingKeys(tvTrailing, layoutDirection)
+            .tvRowTarget(tvTrailing)
             .clip(RoundedCornerShape(10.dp))
             .auraClickableInternal(onClick = onClick, contentDescription = song.title)
             .padding(vertical = 4.dp),
@@ -784,7 +809,7 @@ private fun AuraRequestSongRow(
                 overflow = AuraDefaultOverflow,
             )
         }
-        trailing?.invoke()
+        if (trailing != null) TvRowTrailingSlot(tvTrailing, 10.dp, trailing)
     }
 }
 
@@ -822,11 +847,13 @@ private fun AuraMusicRequestOptionOne(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .size(32.dp)
+                        .auraTvRing(RoundedCornerShape(50), scaleFocused = 1.06f)
                         .clip(RoundedCornerShape(50))
                         .auraClickableInternal(
-                            onClick = onDismiss,
+                            onClick = { ActionLog.tap(ActionId.REQ_DISMISS); onDismiss() },
                             contentDescription = stringResource(R.string.close),
-                        ),
+                        )
+                        .auraButtonName(stringResource(R.string.close)),
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.close),
@@ -864,6 +891,7 @@ private fun AuraMusicRequestOptionOne(
                     song = song,
                     big = big,
                     onClick = {
+                        ActionLog.tap(ActionId.REQ_SONG)
                         // Desde esta canción, con la misma cola y el mismo contexto de la petición.
                         playerConnection?.playQueue(
                             ListQueue(
@@ -880,11 +908,13 @@ private fun AuraMusicRequestOptionOne(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
                                     .size(32.dp)
+                                    .auraTvRing(RoundedCornerShape(50), scaleFocused = 1.06f)
                                     .clip(RoundedCornerShape(50))
                                     .auraClickableInternal(
-                                        onClick = { onRemoveSong(song.id) },
+                                        onClick = { ActionLog.tap(ActionId.REQ_SONG_REMOVE); onRemoveSong(song.id) },
                                         contentDescription = stringResource(R.string.music_request_remove_from_save),
-                                    ),
+                                    )
+                                    .auraButtonName(stringResource(R.string.music_request_remove_from_save)),
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.close),
@@ -910,8 +940,9 @@ private fun AuraMusicRequestOptionOne(
                 style = AuraType.MiniArtist,
                 color = AuraPalette.Teal,
                 modifier = Modifier
+                    .auraTvRing(AuraShapes.Pill)
                     .clip(AuraShapes.Pill)
-                    .auraClickableInternal(onClick = { expanded = !expanded })
+                    .auraClickableInternal(onClick = { ActionLog.tap(ActionId.REQ_EDIT); expanded = !expanded })
                     .padding(horizontal = 4.dp, vertical = 6.dp),
             )
         }
@@ -946,7 +977,7 @@ private fun AuraMusicRequestOptionOne(
             else -> AuraChip(
                 text = stringResource(R.string.music_request_save),
                 selected = false,
-                onClick = onSave,
+                onClick = { ActionLog.tap(ActionId.REQ_SAVE); onSave() },
             )
         }
     }
@@ -978,6 +1009,7 @@ private fun AuraMusicRequestOptionTwo(
                         song = song,
                         big = big,
                         onClick = {
+                            ActionLog.tap(ActionId.REQ_ALT_SONG)
                             val contextId = contextForAlternate() ?: return@AuraRequestSongRow
                             playerConnection?.playQueue(
                                 ListQueue(
@@ -1002,6 +1034,7 @@ private fun AuraMusicRequestOptionTwo(
                         text = stringResource(R.string.music_request_play_option),
                         selected = true,
                         onClick = {
+                            ActionLog.tap(ActionId.REQ_ALT_PLAY)
                             val contextId = contextForAlternate() ?: return@AuraChip
                             playerConnection?.playQueue(
                                 ListQueue(
@@ -1019,7 +1052,7 @@ private fun AuraMusicRequestOptionTwo(
                             color = AuraPalette.Teal,
                         )
                     } else {
-                        AuraChip(text = stringResource(R.string.music_request_save), selected = false, onClick = onSave)
+                        AuraChip(text = stringResource(R.string.music_request_save), selected = false, onClick = { ActionLog.tap(ActionId.REQ_ALT_SAVE); onSave() })
                     }
                 }
             }

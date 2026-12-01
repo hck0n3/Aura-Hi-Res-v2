@@ -92,6 +92,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -140,6 +141,8 @@ import iad1tya.echo.music.ui.utils.tvFocusableItem
 import iad1tya.echo.music.constants.ExportedSongIdsKey
 import iad1tya.echo.music.constants.ExportedVideoIdsKey
 import iad1tya.echo.music.constants.HighPerformanceModeKey
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.ShareLinks
 import iad1tya.echo.music.utils.isLocalMediaId
 import iad1tya.echo.music.utils.lookupExportedFileUri
@@ -215,6 +218,8 @@ fun AuraQueue(
     onToggleLyrics: () -> Unit = {},
     /** Opens the full player menu (Más / Ajustes). Lives on the collapsed bar next to Letras. */
     onMore: () -> Unit = {},
+    /** The player's «Suscribirme» door, for the same menu opened from this sheet's header ⋮ (row 860). */
+    followDoor: PlayerFollowDoor? = null,
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -355,6 +360,7 @@ fun AuraQueue(
                     }
                 },
                 onDismiss = menuState::dismiss,
+                followDoor = followDoor,
             )
         }
     }
@@ -446,6 +452,9 @@ fun AuraQueue(
         val currentPlayingUid = remember(currentWindowIndex, queueWindows) {
             if (currentWindowIndex in queueWindows.indices) queueWindows[currentWindowIndex].uid else null
         }
+        LaunchedEffect(queueWindows) {
+            iad1tya.echo.music.ui.utils.QueueWindowKeys.retainOnly(queueWindows.map { it.uid })
+        }
 
         // Key-based index mapping instead of the classic "lazy index − headerItems" arithmetic: this list
         // interleaves section labels, so a fixed header count would be wrong. Keys are stable strings, so
@@ -473,6 +482,7 @@ fun AuraQueue(
         LaunchedEffect(reorderableState.isAnyItemDragging) {
             if (!reorderableState.isAnyItemDragging) {
                 dragInfo?.let { (from, to) ->
+                    ActionLog.tap(ActionId.QUEUE_MOVE)
                     val safeFrom = from.coerceIn(0, queueWindows.lastIndex.coerceAtLeast(0))
                     val safeTo = to.coerceIn(0, queueWindows.lastIndex.coerceAtLeast(0))
                     if (!playerConnection.player.shuffleModeEnabled) {
@@ -579,15 +589,22 @@ fun AuraQueue(
                             icon = AuraIcons.Shuffle,
                             contentDescription = stringResource(R.string.shuffle),
                             onClick = {
-                                if (shuffleModeEnabled) {
+                                ActionLog.tap(ActionId.QUEUE_SHUFFLE)
+                                if (isListenTogetherGuest) {
+                                    // Row 848: greyed for a guest, but a tap says why instead of doing nothing.
+                                    iad1tya.echo.music.listentogether.explainGuestShuffleLocked(context)
+                                } else if (shuffleModeEnabled) {
                                     playerConnection.player.shuffleModeEnabled = false
                                 } else {
                                     playerConnection.service.toggleShuffleOrReshuffle()
                                 }
                             },
-                            enabled = !isListenTogetherGuest,
                             size = 22.dp,
-                            tint = if (shuffleModeEnabled) AuraPalette.Teal else AuraPalette.OnGroundDisabled,
+                            tint = when {
+                                isListenTogetherGuest -> AuraPalette.OnGroundDisabled.copy(alpha = AuraPalette.OnGroundDisabled.alpha * 0.35f)
+                                shuffleModeEnabled -> AuraPalette.Teal
+                                else -> AuraPalette.OnGroundDisabled
+                            },
                         )
                         // 3-state, like the classic control. The render has no "repeat one" glyph, so that
                         // third state borrows the app's own `repeat_one` drawable rather than being invisible.
@@ -595,7 +612,7 @@ fun AuraQueue(
                             AuraPainterIconButton(
                                 painterId = R.drawable.repeat_one,
                                 contentDescription = stringResource(R.string.repeat),
-                                onClick = { playerConnection.player.toggleRepeatMode() },
+                                onClick = { ActionLog.tap(ActionId.QUEUE_REPEAT); playerConnection.player.toggleRepeatMode() },
                                 enabled = !isListenTogetherGuest,
                                 size = 22.dp,
                                 tint = AuraPalette.Teal,
@@ -604,7 +621,7 @@ fun AuraQueue(
                             AuraIconButton(
                                 icon = AuraIcons.Repeat,
                                 contentDescription = stringResource(R.string.repeat),
-                                onClick = { playerConnection.player.toggleRepeatMode() },
+                                onClick = { ActionLog.tap(ActionId.QUEUE_REPEAT); playerConnection.player.toggleRepeatMode() },
                                 enabled = !isListenTogetherGuest,
                                 size = 22.dp,
                                 tint = if (repeatMode == Player.REPEAT_MODE_ALL) AuraPalette.Teal
@@ -623,7 +640,7 @@ fun AuraQueue(
                         AuraIconButton(
                             icon = AuraIcons.More,
                             contentDescription = stringResource(R.string.more_options),
-                            onClick = openPlayerMenu,
+                            onClick = { ActionLog.tap(ActionId.QUEUE_MENU); openPlayerMenu() },
                             size = 22.dp,
                             tint = AuraPalette.OnGround,
                         )
@@ -653,7 +670,7 @@ fun AuraQueue(
                                     icon = if (liked) AuraIcons.HeartFilled else AuraIcons.Heart,
                                     contentDescription = if (liked) stringResource(R.string.action_remove_like)
                                     else stringResource(R.string.action_like),
-                                    onClick = playerConnection::toggleLike,
+                                    onClick = { ActionLog.tap(ActionId.QUEUE_LIKE); playerConnection.toggleLike() },
                                     size = 20.dp,
                                     tint = if (liked) AuraPalette.Teal else AuraPalette.OnGroundMuted,
                                 )
@@ -678,7 +695,14 @@ fun AuraQueue(
                             AuraChip(
                                 text = stringResource(titleRes),
                                 selected = selectedTab == index,
-                                onClick = { selectedTab = index },
+                                onClick = {
+                                    when (index) {
+                                        0 -> ActionLog.tap(ActionId.QUEUE_TAB_NEXT)
+                                        1 -> ActionLog.tap(ActionId.QUEUE_TAB_LYRICS)
+                                        else -> ActionLog.tap(ActionId.QUEUE_TAB_RELATED)
+                                    }
+                                    selectedTab = index
+                                },
                                 modifier = Modifier.tvFocusable(isTvOrCarTabs, AuraShapes.Pill),
                             )
                         }
@@ -712,7 +736,7 @@ fun AuraQueue(
                                 AuraPainterIconButton(
                                     painterId = R.drawable.close,
                                     contentDescription = stringResource(R.string.cd_exit_selection),
-                                    onClick = onExitSelectionMode,
+                                    onClick = { ActionLog.tap(ActionId.QUEUE_SELECT_EXIT); onExitSelectionMode() },
                                     size = 20.dp,
                                 )
                                 Text(
@@ -726,6 +750,7 @@ fun AuraQueue(
                                 Checkbox(
                                     checked = count == mutableQueueWindows.size && count > 0,
                                     onCheckedChange = {
+                                        ActionLog.tap(ActionId.QUEUE_SELECT_ALL)
                                         if (count == mutableQueueWindows.size) {
                                             selection.clear()
                                         } else {
@@ -744,6 +769,7 @@ fun AuraQueue(
                                     contentDescription = stringResource(R.string.more_options),
                                     enabled = count > 0,
                                     onClick = {
+                                        ActionLog.tap(ActionId.QUEUE_SELECT_MENU)
                                         menuState.show {
                                             SelectionMediaMetadataMenu(
                                                 songSelection = selectedSongs,
@@ -894,7 +920,17 @@ fun AuraQueue(
                                             ReorderableItem(state = reorderableState, key = auraSongKey(window)) {
                                                 val currentItem by rememberUpdatedState(window)
                                                 val isActive = window.uid == currentPlayingUid
-                                                val dismissBoxState = rememberSwipeToDismissBoxState(
+                                                var dismissRowWidthPx by remember { mutableIntStateOf(0) }
+                                                lateinit var dismissBoxState: androidx.compose.material3.SwipeToDismissBoxState
+                                                dismissBoxState = rememberSwipeToDismissBoxState(
+                                                    // A fast fling must not remove the song: only a swipe that reached the full width.
+                                                    confirmValueChange = { value ->
+                                                        value == SwipeToDismissBoxValue.Settled || (
+                                                            dismissRowWidthPx > 0 &&
+                                                                kotlin.math.abs(runCatching { dismissBoxState.requireOffset() }.getOrDefault(0f)) >=
+                                                                dismissRowWidthPx - 1f
+                                                            )
+                                                    },
                                                     positionalThreshold = { totalDistance -> totalDistance },
                                                 )
 
@@ -909,6 +945,7 @@ fun AuraQueue(
                                                             )
                                                     ) {
                                                         processedDismiss = true
+                                                        ActionLog.tap(ActionId.QUEUE_REMOVE)
                                                         playerConnection.player.removeMediaItem(currentItem.firstPeriodIndex)
                                                         dismissJob?.cancel()
                                                         dismissJob = coroutineScope.launch {
@@ -921,6 +958,7 @@ fun AuraQueue(
                                                                 duration = SnackbarDuration.Short,
                                                             )
                                                             if (snackbarResult == SnackbarResult.ActionPerformed) {
+                                                                ActionLog.tap(ActionId.QUEUE_REMOVE_UNDO)
                                                                 playerConnection.player.addMediaItem(currentItem.mediaItem)
                                                                 playerConnection.player.moveMediaItem(
                                                                     mutableQueueWindows.size,
@@ -998,6 +1036,7 @@ fun AuraQueue(
                                                                         size = 20.dp,
                                                                         tint = AuraPalette.OnGroundMuted,
                                                                         onClick = onClick@{
+                                                                            ActionLog.tap(ActionId.QUEUE_ITEM_MENU)
                                                                             val meta = window.mediaItem.metadata ?: return@onClick
                                                                             menuState.show {
                                                                                 QueueMenu(
@@ -1020,6 +1059,7 @@ fun AuraQueue(
                                                             }
                                                         },
                                                         onClick = {
+                                                            ActionLog.tap(ActionId.QUEUE_ITEM)
                                                             if (inSelectMode) {
                                                                 onCheckedChange(window.mediaItem.mediaId !in selection)
                                                             } else if (!isListenTogetherGuest) {
@@ -1037,6 +1077,7 @@ fun AuraQueue(
                                                             }
                                                         },
                                                         onLongClick = {
+                                                            ActionLog.tap(ActionId.QUEUE_ITEM_SELECT)
                                                             if (!inSelectMode) {
                                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                                 inSelectMode = true
@@ -1052,6 +1093,7 @@ fun AuraQueue(
                                                     SwipeToDismissBox(
                                                         state = dismissBoxState,
                                                         backgroundContent = {},
+                                                        modifier = Modifier.onSizeChanged { dismissRowWidthPx = it.width },
                                                     ) { row() }
                                                 }
                                             }
@@ -1144,7 +1186,7 @@ fun AuraQueue(
                         AuraIconButton(
                             icon = AuraIcons.Lyrics,
                             contentDescription = stringResource(R.string.queue_tab_lyrics),
-                            onClick = onToggleLyrics,
+                            onClick = { ActionLog.tap(ActionId.QUEUE_LYRICS); onToggleLyrics() },
                             size = 20.dp,
                             tint = if (showInlineLyrics) AuraPalette.Teal else AuraPalette.OnGroundMuted,
                         )
@@ -1222,7 +1264,7 @@ private fun AuraQueueBar(
             interactive = interactive,
             contentDescription = stringResource(R.string.cd_open_queue),
             active = false,
-            onClick = onOpenQueue,
+            onClick = { ActionLog.tap(ActionId.QBAR_QUEUE); onOpenQueue() },
             contentColor = contentColor,
             activeContainerColor = activeContainerColor,
             activeContentColor = activeContentColor,
@@ -1234,7 +1276,7 @@ private fun AuraQueueBar(
             interactive = interactive,
             contentDescription = stringResource(R.string.cd_audio_output),
             active = false,
-            onClick = onAudioOutput,
+            onClick = { ActionLog.tap(ActionId.QBAR_OUTPUT); onAudioOutput() },
             contentColor = contentColor,
             activeContainerColor = activeContainerColor,
             activeContentColor = activeContentColor,
@@ -1255,7 +1297,7 @@ private fun AuraQueueBar(
                 interactive = interactive,
                 contentDescription = stringResource(R.string.device_sync_sheet_title),
                 active = false,
-                onClick = onDevices,
+                onClick = { ActionLog.tap(ActionId.QBAR_DEVICES); onDevices() },
                 contentColor = contentColor,
                 activeContainerColor = activeContainerColor,
                 activeContentColor = activeContentColor,
@@ -1266,7 +1308,7 @@ private fun AuraQueueBar(
             interactive = interactive,
             contentDescription = stringResource(R.string.queue_tab_lyrics),
             active = showInlineLyrics,
-            onClick = onToggleLyrics,
+            onClick = { ActionLog.tap(ActionId.QBAR_LYRICS); onToggleLyrics() },
             contentColor = contentColor,
             activeContainerColor = activeContainerColor,
             activeContentColor = activeContentColor,
@@ -1277,7 +1319,7 @@ private fun AuraQueueBar(
             interactive = interactive,
                 contentDescription = stringResource(R.string.comments),
                 active = false,
-                onClick = onComments,
+                onClick = { ActionLog.tap(ActionId.QBAR_COMMENTS); onComments() },
                 contentColor = contentColor,
                 activeContainerColor = activeContainerColor,
                 activeContentColor = activeContentColor,
@@ -1303,7 +1345,7 @@ private fun AuraQueueBar(
             interactive = interactive,
             contentDescription = stringResource(R.string.more_options),
             active = false,
-            onClick = onMore,
+            onClick = { ActionLog.tap(ActionId.QBAR_MORE); onMore() },
             contentColor = contentColor,
             activeContainerColor = activeContainerColor,
             activeContentColor = activeContentColor,
@@ -1341,7 +1383,8 @@ private fun AuraBarButton(
             // Registry row 396: fires on lift even if the thumb rolled a few pixels (a plain clickable is cancelled by
             // the sheet's drag); off while the strip is invisible (`interactive`), like the clickable below.
             .then(if (enabled && interactive) Modifier.unstealableClick(onClick) else Modifier)
-            .clickable(enabled = enabled && interactive, onClickLabel = contentDescription, role = Role.Button, onClick = onClick),
+            .clickable(enabled = enabled && interactive, onClickLabel = contentDescription, role = Role.Button, onClick = onClick)
+            .auraButtonName(contentDescription),
     ) {
         content(if (enabled) tint else tint.copy(alpha = tint.alpha * 0.35f))
     }
@@ -1402,7 +1445,7 @@ private fun AuraQueueListHeader(
                     enabled = radioEnabled,
                     onClickLabel = stringResource(R.string.start_an_radio),
                     role = Role.Button,
-                    onClick = onStartRadio,
+                    onClick = { ActionLog.tap(ActionId.QUEUE_RADIO); onStartRadio() },
                 )
                 .padding(horizontal = 14.dp, vertical = 8.dp),
         ) {
@@ -1416,7 +1459,8 @@ private fun AuraQueueListHeader(
                 text = stringResource(R.string.start_an_radio),
                 style = AuraType.Chip,
                 color = if (radioEnabled) AuraPalette.OnGround else AuraPalette.OnGroundDisabled,
-                maxLines = 1,
+                maxLines = 2,
+                overflow = AuraDefaultOverflow,
             )
         }
     }
@@ -1482,6 +1526,7 @@ private fun AuraAutomixRow(
                     painterId = R.drawable.playlist_play,
                     contentDescription = stringResource(R.string.play_next),
                     onClick = {
+                        ActionLog.tap(ActionId.QUEUE_AUTOMIX_NEXT)
                         val at = poolPosition()
                         if (at >= 0) playerConnection.service.playNextAutomix(item, at)
                     },
@@ -1492,6 +1537,7 @@ private fun AuraAutomixRow(
                     icon = AuraIcons.Queue,
                     contentDescription = stringResource(R.string.add_to_queue),
                     onClick = {
+                        ActionLog.tap(ActionId.QUEUE_AUTOMIX_ADD)
                         val at = poolPosition()
                         if (at >= 0) playerConnection.service.addToQueueAutomix(item, at)
                     },
@@ -1504,14 +1550,17 @@ private fun AuraAutomixRow(
         // steer the room's queue. `playWhenReady` mirrors the queue row too — and is skipped while casting,
         // where playback belongs to the other device and `playNext` itself already declines to start it.
         onClick = {
+            ActionLog.tap(ActionId.QUEUE_AUTOMIX_ITEM)
             val at = if (isListenTogetherGuest) -1 else poolPosition()
-            if (at >= 0) {
+            // Review C3: with another device controlled from here, neither the pool nor the mirror is touched (the service says why).
+            if (at >= 0 && !playerConnection.service.refuseQueueEditInRemoteMode()) {
                 playerConnection.service.playNextAutomix(item, at)
                 playerConnection.player.seekToNext()
                 if (!isCasting) playerConnection.player.playWhenReady = true
             }
         },
         onLongClick = {
+            ActionLog.tap(ActionId.QUEUE_AUTOMIX_MENU)
             menuState.show {
                 QueueMenu(
                     mediaMetadata = metadata,
@@ -1577,7 +1626,8 @@ private fun AuraPainterIconButton(
                 onClickLabel = contentDescription,
                 role = Role.Button,
                 onClick = onClick,
-            ),
+            )
+            .auraButtonName(contentDescription),
     ) {
         Icon(
             painter = painterResource(painterId),
@@ -1602,7 +1652,8 @@ private const val AURA_QUEUE_LEADING_ITEMS = 2
  * key, the [ReorderableItem] key and the value the reorder callback maps back to a queue index — if the
  * three ever disagreed, a drag would move the wrong song.
  */
-private fun auraSongKey(window: Timeline.Window): String = "aura_queue_song_${window.uid.hashCode()}"
+private fun auraSongKey(window: Timeline.Window): String =
+    "aura_queue_song_${iad1tya.echo.music.ui.utils.QueueWindowKeys.keyOf(window.uid)}"
 
 private sealed interface AuraQueueEntry {
     /**
@@ -1792,8 +1843,8 @@ private fun buildAuraQueueEntries(
  * "Tocar una fila de la cola": jump to that song, or play/pause when it is already the current one.
  *
  * ONE implementation, called by the queue sheet's rows above AND by [AuraWideQueuePane], the wide
- * player's live queue column. The classic wide player keeps its own copy of this
- * (`LandscapeQueuePane`'s onClick, `ui/player/Player.kt:3575`) and that copy does **not** know about
+ * player's live queue column. The classic wide player (deleted in audit D-002) kept its own copy of this
+ * (`LandscapeQueuePane`'s onClick) and that copy did **not** know about
  * Cast — tapping a row there while casting seeks the local player. Sharing one function inside the new
  * UI means the wide column and the sheet cannot drift, and the column inherits the Cast branch.
  *
@@ -1830,6 +1881,7 @@ private fun auraJumpToQueueWindow(
             playerConnection.player.seekToDefaultPosition(window.firstPeriodIndex)
         }
     } else {
+        if (!playerConnection.player.playWhenReady) iad1tya.echo.music.devicesync.RemotePlayback.noteUserStart("queue_row")
         playerConnection.player.seekToDefaultPosition(window.firstPeriodIndex)
         playerConnection.player.playWhenReady = true
     }
@@ -1871,6 +1923,9 @@ internal fun AuraWideQueuePane(modifier: Modifier = Modifier) {
     val isTvOrCar = iad1tya.echo.music.ui.utils.rememberIsTvOrCar()
 
     val queueWindows by playerConnection.queueWindows.collectAsState()
+    LaunchedEffect(queueWindows) {
+        iad1tya.echo.music.ui.utils.QueueWindowKeys.retainOnly(queueWindows.map { it.uid })
+    }
     val currentWindowIndex by playerConnection.currentWindowIndex.collectAsState()
     val listQueueSize by playerConnection.listQueueSize.collectAsState()
     val isPlaying by playerConnection.isEffectivelyPlaying.collectAsState()
@@ -1973,6 +2028,7 @@ internal fun AuraWideQueuePane(modifier: Modifier = Modifier) {
                                 }
                             },
                             onClick = {
+                                ActionLog.tap(ActionId.QUEUE_WIDE_ITEM)
                                 // A Listen Together GUEST does not steer the room's playback — the same
                                 // guard the sheet's rows carry.
                                 if (!isListenTogetherGuest) {

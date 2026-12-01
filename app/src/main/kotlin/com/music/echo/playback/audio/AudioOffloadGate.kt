@@ -1,5 +1,7 @@
 package iad1tya.echo.music.playback.audio
 
+import iad1tya.echo.music.eq.audio.EqBypass
+
 /**
  * The decision "may this playback use the AudioTrack OFFLOAD path?", as a pure function.
  *
@@ -18,16 +20,18 @@ package iad1tya.echo.music.playback.audio
  * WHAT COUNTS AS "LIVE", verified against the native bridge (`SuperpoweredBridge.cpp`, `processAudio`)
  * rather than against the settings screen:
  *
- *  - The whole DSP block is skipped — pure memcpy passthrough — when
- *    `!runEq && !activeSafeVolumeEnabled && safeVolumeGainCurrent == 1.0f && !activeSpatialEnabled`.
+ *  - The whole DSP block (`runChain`) is skipped — pure memcpy passthrough — when the EQ is off,
+ *    Safe Volume is off and back at unity (`safeVolumeGainCurrent == 1.0f`), and spatial, the Tidal
+ *    signature, the glue compressor, speaker bass protection and stereo width are all inactive.
  *    That is the ONLY state in which playback is bit-identical, and it is precisely the state this
  *    gate opens on.
- *  - `runEq` is [Inputs.equalizerActive]. Note what rides inside it: the EQ bands, the preamp
- *    (`frontGain = activePreampMultiplier`, applied only inside the block), the DE-ESSER (nested
- *    inside the `runEq` branch), the -3 dBFS limiter and the 0.95 soft-clip knee. So a single "is an
- *    EQ profile applied" term already covers the preamp and the de-esser; there is no separate
- *    toggle for either, and a FLAT profile still enables the de-esser, which is why "profile present"
- *    (not "profile audibly non-flat") is the honest term.
+ *  - `runEq` is [Inputs.equalizerActive]. Note what rides on it: the EQ bands, the preamp
+ *    (`frontGain = activePreampMultiplier`, applied whenever the block runs; `disable()` sets it to
+ *    0 dB with the EQ off) and the DE-ESSER (nested inside the `runEq` branch). The true-peak limiter
+ *    (ceiling -1 dBTP, row 911) and the -0.1 dBFS hard clamp run whenever the block runs. So
+ *    a single "is an EQ profile applied" term already covers the preamp and the de-esser; there is no
+ *    separate toggle for either, and a FLAT profile still enables the de-esser, which is why "profile
+ *    present" (not "profile audibly non-flat") is the honest term.
  *  - Safe Volume is its own native stage plus the limiter, so it vetoes on its own.
  *  - Crossfade needs two live ExoPlayers, per-buffer gain ramps AND the sink-level PCM tap that the
  *    level-based segue reads — none of which exist on a stream that reaches the sink still encoded.
@@ -68,7 +72,11 @@ object AudioOffloadGate {
          * was applied from the EQ screen without touching any switch.
          */
         val equalizerActive: Boolean,
-        /** `SpatialAudioEnabledKey` (default OFF): live Superpowered HRTF / crossfeed / speaker-width stage. */
+        /**
+         * Spatial audio or the Tidal signature is LIVE. Both live inside the equalizer: with its master
+         * switch off `EqBypass.toneStages` publishes them in bypass, so the stored switches alone are not a
+         * veto — feed this through [eqToneStagesLive] (row 714).
+         */
         val spatialEnabled: Boolean = false,
         /**
          * El usuario está en una sala de Escuchar juntos.
@@ -82,6 +90,12 @@ object AudioOffloadGate {
          * UNA al entrar, y devuelve el offload al salir.
          */
         val listenTogetherActive: Boolean = false,
+        /**
+         * A mastering stage of Ajustes ▸ Sonido is on: glue compressor, phone-speaker bass protection or a
+         * stereo width other than 100 %. They process PCM whatever the equalizer switch says
+         * (`EqBypass` leaves them out on purpose), so each one vetoes on its own (row 714).
+         */
+        val masteringActive: Boolean = false,
     )
 
     /** Why offload is impossible right now, independently of the user's own switch. */
@@ -91,6 +105,7 @@ object AudioOffloadGate {
         EQUALIZER,
         SPATIAL,
         LISTEN_TOGETHER,
+        MASTERING,
     }
 
     /**
@@ -116,8 +131,27 @@ object AudioOffloadGate {
         // El último del orden a propósito: añadirlo antes cambiaría el motivo que ya se muestra hoy
         // para una configuración que no ha cambiado.
         inputs.listenTogetherActive -> BlockReason.LISTEN_TOGETHER
+        // Appended after the others for the same reason: an unchanged configuration keeps its reason.
+        inputs.masteringActive -> BlockReason.MASTERING
         else -> null
     }
+
+    /**
+     * Whether spatial audio / the Tidal signature actually reach the samples: the SAME policy the audio
+     * processor publishes ([EqBypass.toneStages]), so the gate cannot veto for a stage that is bypassed.
+     */
+    fun eqToneStagesLive(
+        equalizerActive: Boolean,
+        spatialEnabled: Boolean,
+        tidalSignatureEnabled: Boolean,
+    ): Boolean =
+        EqBypass.toneStages(
+            masterEqOn = equalizerActive,
+            spatialEnabled = spatialEnabled,
+            tidalSignatureEnabled = tidalSignatureEnabled,
+            // Not a term here: the de-esser only runs with the EQ active, which already vetoes (EQUALIZER).
+            deEsserEnabled = false,
+        ).let { it.spatial || it.tidalSignature }
 
     /** The final answer handed to the players: the user asked for it AND nothing needs the samples. */
     fun allowOffload(inputs: Inputs): Boolean =

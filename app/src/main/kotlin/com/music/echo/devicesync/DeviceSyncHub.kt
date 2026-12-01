@@ -59,6 +59,10 @@ object DeviceSyncHub {
 
     fun serverNow(): Long = System.currentTimeMillis() + serverOffsetMs
 
+    /** True once a `hello_ok` in THIS process carried the server's time: before that [serverNow] is the raw phone clock. */
+    @Volatile
+    var serverClockKnown: Boolean = false
+
     /**
      * True while the library (likes, dislikes, playlists) is kept equal between the user's devices through the Worker and the room
      * has answered once: YouTube's PULL syncs of likes and playlists stay out of the way then (row 536). Pushes of the user's own
@@ -80,6 +84,17 @@ object DeviceSyncHub {
     }
 
     val libraryStatus = MutableStateFlow<LibraryStatus>(LibraryStatus.Off)
+
+    /** Row 807: the removals the mass-deletion brake holds here, by key family (`lk`, `dk`, `pl`, `pm`, `ab`, `pn`) → how many. */
+    val heldRemovals = MutableStateFlow<Map<String, Int>>(emptyMap())
+
+    /**
+     * Row 807: one batch the brake just held ([token] grows by one each time), so the app offers «Revisar» once per batch. Row 901:
+     * [newHere] = removals of things this device has and the room never heard from it (a new pairing), told in their own words.
+     */
+    data class HeldTrip(val token: Int, val count: Int, val newHere: Boolean = false)
+
+    val heldTrip = MutableStateFlow<HeldTrip?>(null)
 
     /** How this device got paired: the screens say it in words. */
     enum class PairedBy { None, License, Code }
@@ -114,6 +129,9 @@ object DeviceSyncHub {
 
         /** «Sincronizar ahora» of the library: pull what changed, then push what is different here. */
         fun syncLibraryNow()
+
+        /** Row 807: «Aplicar» ([apply] = true) or «Descartar» the removals the brake holds ([heldRemovals]). */
+        fun resolveHeldRemovals(apply: Boolean)
     }
 
     @Volatile

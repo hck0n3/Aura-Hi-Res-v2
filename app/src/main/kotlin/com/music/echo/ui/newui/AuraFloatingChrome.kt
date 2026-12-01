@@ -33,7 +33,6 @@ import iad1tya.echo.music.utils.DeviceTier
 import iad1tya.echo.music.utils.PrefsBridge
 import iad1tya.echo.music.utils.isWindowBlurSupported
 import iad1tya.echo.music.utils.rememberPreference
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Dp
 
 /**
@@ -126,7 +125,10 @@ fun auraSheetMaxHeightDp(screenHeightDp: Int): Float = screenHeightDp * AuraShee
 /** El [AuraSheetMaxHeightFraction] de la altura de la ventana, en dp. */
 @Composable
 fun rememberAuraSheetMaxHeight(): Dp {
-    val screenHeightDp = LocalConfiguration.current.screenHeightDp
+    // Only the phone sheets use this cap, and it keeps Configuration's height as it always had: on older Android versions the
+    // window's own height can also count the system bars, so every phone sheet would grow (row 874). The wide caps read the
+    // window.
+    val screenHeightDp = auraWindowInfo().configHeightDp
     return remember(screenHeightDp) { auraSheetMaxHeightDp(screenHeightDp).dp }
 }
 

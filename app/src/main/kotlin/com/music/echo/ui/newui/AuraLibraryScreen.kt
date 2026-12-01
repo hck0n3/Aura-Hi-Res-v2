@@ -64,9 +64,13 @@ import iad1tya.echo.music.ui.component.CreatePlaylistDialog
 import iad1tya.echo.music.ui.component.TextFieldDialog
 import iad1tya.echo.music.ui.screens.DownloadedOnlyView
 import iad1tya.echo.music.ui.screens.library.LocalSongScreen
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.rememberEnumPreference
 import iad1tya.echo.music.utils.rememberOfflineState
 import iad1tya.echo.music.utils.rememberPreference
+import iad1tya.echo.music.ui.utils.auraTvRing
+import iad1tya.echo.music.ui.utils.tvFocusRestorer
 
 /**
  * # Biblioteca — "Interfaz nueva"
@@ -196,7 +200,9 @@ fun AuraLibraryScreen(navController: NavController) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 10.dp),
+                    .padding(top = 10.dp)
+                    // Row 897: the remote re-enters the chip it left (left/right walks the strip).
+                    .tvFocusRestorer(),
             ) {
                 items(auraLibraryChips(), key = { it.first.name }) { (chip, labelRes) ->
                     AuraChip(
@@ -223,7 +229,12 @@ fun AuraLibraryScreen(navController: NavController) {
                             onOpenFilter = { filterType = it },
                         )
                         LibraryFilter.PLAYLISTS ->
-                            AuraLibraryPlaylistsTab(navController, searchOpen, toggleSearch)
+                            AuraLibraryPlaylistsTab(
+                                navController,
+                                searchOpen,
+                                toggleSearch,
+                                onCreatePlaylist = { showCreatePlaylistDialog = true },
+                            )
 
                         LibraryFilter.SONGS ->
                             AuraLibrarySongsTab(navController, searchOpen, toggleSearch)
@@ -283,13 +294,14 @@ fun AuraLibraryScreen(navController: NavController) {
                         icon = AuraIcons.Plus,
                         label = null,
                         contentDescription = stringResource(R.string.create_playlist),
-                        onClick = { showImportMenu = true },
+                        onClick = { ActionLog.tap(ActionId.LIB_ADD_MENU); showImportMenu = true },
                     )
                     val importMenuItems: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.create_playlist), color = AuraPalette.OnGround) },
                                 leadingIcon = { AuraIconGlyph(AuraIcons.Plus, null, size = 20.dp, tint = AuraPalette.Teal) },
                                 onClick = {
+                                    ActionLog.tap(ActionId.LIB_CREATE_PLAYLIST)
                                     showImportMenu = false
                                     showCreatePlaylistDialog = true
                                 },
@@ -299,6 +311,7 @@ fun AuraLibraryScreen(navController: NavController) {
                                     text = { Text(stringResource(R.string.ai_playlist_title), color = AuraPalette.OnGround) },
                                     leadingIcon = { AuraIconGlyph(AuraIcons.Radio, null, size = 20.dp, tint = AuraPalette.Teal) },
                                     onClick = {
+                                        ActionLog.tap(ActionId.LIB_AI_PLAYLIST)
                                         showImportMenu = false
                                         showAiPlaylistDialog = true
                                     },
@@ -320,6 +333,7 @@ fun AuraLibraryScreen(navController: NavController) {
                                     )
                                 },
                                 onClick = {
+                                    ActionLog.tap(ActionId.LIB_IMPORT_SPOTIFY)
                                     showImportMenu = false
                                     showSpotifyImportDialog = true
                                 },
@@ -333,6 +347,7 @@ fun AuraLibraryScreen(navController: NavController) {
                                 },
                                 leadingIcon = { AuraIconGlyph(AuraIcons.Video, null, size = 20.dp, tint = AuraPalette.Teal) },
                                 onClick = {
+                                    ActionLog.tap(ActionId.LIB_IMPORT_YOUTUBE)
                                     showImportMenu = false
                                     showYoutubeImportDialog = true
                                 },
@@ -346,6 +361,7 @@ fun AuraLibraryScreen(navController: NavController) {
                                 },
                                 leadingIcon = { AuraIconGlyph(AuraIcons.Export, null, size = 20.dp, tint = AuraPalette.Teal) },
                                 onClick = {
+                                    ActionLog.tap(ActionId.LIB_MIGRATE)
                                     showImportMenu = false
                                     navController.navigate("migration")
                                 },
@@ -461,7 +477,7 @@ fun AuraLibraryScreen(navController: NavController) {
             allowSyncing = true,
             onPlaylistCreated = { playlistId ->
                 showCreatePlaylistDialog = false
-                navController.navigate("local_playlist/$playlistId")
+                navController.navigateOnce("local_playlist/$playlistId")
             },
         )
     }
@@ -471,7 +487,7 @@ fun AuraLibraryScreen(navController: NavController) {
             onDismiss = { showAiPlaylistDialog = false },
             onPlaylistCreated = { playlistId ->
                 showAiPlaylistDialog = false
-                navController.navigate("local_playlist/$playlistId")
+                navController.navigateOnce("local_playlist/$playlistId")
             },
             onOpenAiSettings = {
                 showAiPlaylistDialog = false
@@ -581,6 +597,7 @@ private fun AuraFab(
     // vuelve a intentar salvo que él lo pida: queda con la placa + haze de siempre.
     val shellHazeState = LocalShellHazeState.current
     val base = modifier
+        .auraTvRing(AuraShapes.Pill, scaleFocused = 1.06f)
         .height(52.dp)
         .clip(AuraShapes.Pill)
         .then(
@@ -603,7 +620,7 @@ private fun AuraFab(
         .auraClickableInternal(onClick = onClick, contentDescription = contentDescription)
 
     if (label == null) {
-        Box(base.size(52.dp), contentAlignment = Alignment.Center) {
+        Box(base.size(52.dp).auraButtonName(contentDescription), contentAlignment = Alignment.Center) {
             AuraIconGlyph(icon, null, size = 22.dp, tint = AuraPalette.Teal)
         }
     } else {

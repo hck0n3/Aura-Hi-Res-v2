@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -116,6 +115,8 @@ import iad1tya.echo.music.viewmodels.CachePlaylistViewModel
 import iad1tya.echo.music.viewmodels.TopPlaylistViewModel
 import java.time.LocalDateTime
 import java.util.Locale
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 
 /**
  * # Auto-colecciones — "Interfaz nueva"
@@ -181,6 +182,9 @@ internal fun AuraSongCollectionScaffold(
     extraItems: (LazyListScope.(isSearching: Boolean) -> Unit)? = null,
     /** Overrides the default "playlist is empty" copy (e.g. Exported videos CTA). */
     emptyText: String? = null,
+    /** P22A: the empty state's ONE next step — an action that already exists elsewhere (see [AuraEmpty]). */
+    emptyActionLabel: String? = null,
+    onEmptyAction: (() -> Unit)? = null,
     /** Use [R.plurals.n_video] in the header count (exported videos). */
     useVideoCount: Boolean = false,
     /** 16:9 header cover + full-width [AuraPosterCard] rows (exported videos). */
@@ -252,6 +256,8 @@ internal fun AuraSongCollectionScaffold(
     }
 
     val listState = rememberLazyListState()
+    // Row 876: in two columns the header has a list of its own (the hero's parallax follows it there).
+    val headerListState = rememberLazyListState()
     // Opens on the cover, never scrolled past it: Descargado puts its cards in the list before the songs (and the header)
     // arrive, and the header inserted above them would otherwise push the page down (see AuraOpenAtTop).
     AuraOpenAtTop(listState)
@@ -259,6 +265,11 @@ internal fun AuraSongCollectionScaffold(
     ScrollStateBusReporter { listState.isScrollInProgress }
     val pullRefreshState = rememberPullToRefreshState()
     val bloom = rememberAuraBloom(mediaMetadata?.id)
+    // Row 876 (plan, phase 1 item 4): a pane wide enough for two columns keeps the phone header (cover, title, buttons,
+    // «Acerca de») in a left column that stays in view; the extra cards, the sort bar and the songs scroll on their own in
+    // the right one. Only with songs and outside the search, as the header itself.
+    val headerWidth = rememberAuraDetailHeaderWidth()?.takeIf { songs?.isNotEmpty() == true && !isSearching }
+    val heroListState = if (headerWidth != null) headerListState else listState
 
     Box(
         modifier = modifier
@@ -287,8 +298,10 @@ internal fun AuraSongCollectionScaffold(
                         .padding(start = 44.dp),
                 )
             }
-            LazyColumn(
-            state = listState,
+            AuraDetailColumns(
+            headerWidth = headerWidth,
+            listState = listState,
+            headerListState = headerListState,
             contentPadding = if (isSearching) {
                 LocalPlayerAwareWindowInsets.current
                     .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
@@ -306,16 +319,18 @@ internal fun AuraSongCollectionScaffold(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxSize(),
-        ) {
+            header = header@{
             // Still loading: nothing is drawn, exactly as the classic screens do. Bound to a local so
             // every nested lambda below reads the same non-null list without a smart cast.
-            val list = songs ?: return@LazyColumn
+            val list = songs ?: return@header
 
             if (list.isEmpty() && !extraItemsPresent) {
                 item(key = "aura_coll_empty", contentType = "aura_coll_empty") {
                     AuraEmpty(
                         text = emptyText ?: stringResource(R.string.playlist_is_empty),
                         modifier = Modifier.animateItem(),
+                        actionLabel = emptyActionLabel,
+                        onAction = onEmptyAction,
                     )
                 }
             }
@@ -335,11 +350,14 @@ internal fun AuraSongCollectionScaffold(
                         onSearch = { isSearching = true },
                         useVideoCount = useVideoCount,
                         videoPosterLayout = videoPosterLayout,
-                        listState = listState,
+                        listState = heroListState,
                         modifier = Modifier.animateItem(),
                     )
                 }
             }
+            },
+        ) {
+            val list = songs ?: return@AuraDetailColumns
 
             extraItems?.invoke(this, isSearching)
 
@@ -408,8 +426,9 @@ internal fun AuraSongCollectionScaffold(
                         typeIcon = AuraIcons.Video,
                         typeLabel = videoLabel,
                         contentDescription = song.song.title,
-                        onClick = playFromFiltered,
+                        onClick = { ActionLog.tap(ActionId.COLL_VIDEO); playFromFiltered() },
                         onLongClick = {
+                            ActionLog.tap(ActionId.COLL_VIDEO_MENU)
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             if (inSelectMode) {
                                 onCheckedChange(!selected)
@@ -474,6 +493,7 @@ internal fun AuraSongCollectionScaffold(
                         genre = trackGenres.of(song.artists.map { it.name }),
                         showGenreColumn = showGenreColumn,
                         onClick = {
+                            ActionLog.tap(ActionId.COLL_SONG)
                             when {
                                 inSelectMode -> onCheckedChange(!selected)
                                 song.song.id == mediaMetadata?.id -> playerConnection.togglePlayPause()
@@ -488,6 +508,7 @@ internal fun AuraSongCollectionScaffold(
                             }
                         },
                         onLongClick = {
+                            ActionLog.tap(ActionId.COLL_SONG_SELECT)
                             if (!inSelectMode) {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 inSelectMode = true
@@ -519,7 +540,8 @@ internal fun AuraSongCollectionScaffold(
                 )
                 .align(Alignment.CenterEnd),
             scrollState = listState,
-            headerItems = 2,
+            // In two columns the header is in the other list: only the sort bar sits above the songs here.
+            headerItems = if (headerWidth != null) 1 else 2,
         )
 
         if (canRefresh) {
@@ -573,6 +595,7 @@ internal fun AuraSongCollectionScaffold(
                     contentDescription = stringResource(R.string.cd_selection_actions),
                     enabled = selection.isNotEmpty(),
                     onClick = {
+                        ActionLog.tap(ActionId.COLL_SELECTION_MENU)
                         menuState.show {
                             SelectionSongMenu(
                                 songSelection = filteredSongs.filter { it.id in selection },
@@ -759,6 +782,7 @@ internal fun AuraCollectionHeader(
                 icon = AuraIcons.Play,
                 label = stringResource(R.string.play),
                 onClick = {
+                    ActionLog.tap(ActionId.COLL_PLAY)
                     playerConnection.playQueue(
                         ListQueue(
                             title = queueTitle,
@@ -785,13 +809,13 @@ internal fun AuraCollectionHeader(
             AuraHeaderCircleButton(
                 icon = AuraIcons.Search,
                 contentDescription = stringResource(R.string.search),
-                onClick = onSearch,
+                onClick = { ActionLog.tap(ActionId.COLL_SEARCH); onSearch() },
                 modifier = Modifier.tvFocusable(isTvOrCar, scaleFocused = 1f),
             )
             AuraHeaderCircleButton(
                 icon = AuraIcons.More,
                 contentDescription = stringResource(R.string.cd_collection_more_options),
-                onClick = onMenu,
+                onClick = { ActionLog.tap(ActionId.COLL_MORE); onMenu() },
                 modifier = Modifier.tvFocusable(isTvOrCar, scaleFocused = 1f),
             )
         }
@@ -879,12 +903,13 @@ internal fun AuraExpandableText(
                 text = stringResource(if (expanded) R.string.show_less else R.string.show_more),
                 style = AuraType.Chip,
                 color = AuraPalette.Teal,
-                maxLines = 1,
+                maxLines = 2,
+                overflow = AuraDefaultOverflow,
                 modifier = Modifier
                     .padding(top = 4.dp)
                     .clip(AuraShapes.Pill)
                     .auraClickableInternal(
-                        onClick = { expanded = !expanded },
+                        onClick = { ActionLog.tap(ActionId.COLL_DESCRIPTION); expanded = !expanded },
                         contentDescription = null,
                     )
                     .padding(vertical = 8.dp, horizontal = 4.dp),
@@ -974,7 +999,8 @@ internal fun AuraHeaderCircleButton(
                 onClick = onClick,
                 enabled = enabled,
                 contentDescription = contentDescription,
-            ),
+            )
+            .auraButtonName(contentDescription),
         contentAlignment = Alignment.Center,
     ) {
         AuraIconGlyph(
@@ -1040,6 +1066,7 @@ internal fun AuraInlineSearchField(
                 icon = AuraIcons.Plus,
                 contentDescription = stringResource(R.string.search_clear_query),
                 onClick = {
+                    ActionLog.tap(ActionId.COLL_SEARCH_CLEAR)
                     onValueChange("")
                     onSearch()
                 },
@@ -1088,7 +1115,7 @@ internal fun <T : Enum<T>> AuraInlineSortControl(
                     .clip(AuraShapes.Pill)
                     .background(AuraPalette.SurfaceFill)
                     .auraClickableInternal(
-                        onClick = { expanded = true },
+                        onClick = { ActionLog.tap(ActionId.COLL_SORT_OPEN); expanded = true },
                         contentDescription = stringResource(R.string.cd_change_sort_order),
                     )
                     .padding(horizontal = 14.dp, vertical = 9.dp),
@@ -1321,11 +1348,12 @@ fun AuraTopPlaylistScreen(
                 )
             },
             buttons = {
-                TextButton(onClick = { showRemoveDownloadDialog = false }) {
+                TextButton(onClick = { ActionLog.tap(ActionId.COLL_REMOVE_DOWNLOAD_CANCEL); showRemoveDownloadDialog = false }) {
                     Text(text = stringResource(android.R.string.cancel))
                 }
                 TextButton(
                     onClick = {
+                        ActionLog.tap(ActionId.COLL_REMOVE_DOWNLOAD_CONFIRM)
                         showRemoveDownloadDialog = false
                         songs?.forEach { song ->
                             DownloadService.sendRemoveDownload(

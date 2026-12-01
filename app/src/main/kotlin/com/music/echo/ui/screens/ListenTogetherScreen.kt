@@ -94,6 +94,11 @@ import iad1tya.echo.music.ui.newui.AuraShapes
 import iad1tya.echo.music.ui.newui.AuraSpacing
 import iad1tya.echo.music.ui.newui.AuraType
 import iad1tya.echo.music.ui.newui.rememberAuraPanelSkin
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.ui.utils.rememberAuraTvFocus
+import iad1tya.echo.music.ui.utils.tvFocusRestorer
+import iad1tya.echo.music.ui.utils.tvFocusable
 import iad1tya.echo.music.utils.rememberPreference
 import kotlinx.coroutines.launch
 
@@ -145,6 +150,7 @@ fun ListenTogetherScreen(
 
     val kickedFromRoomText = stringResource(R.string.listen_together_kicked_from_room)
     val connectionFailedText = stringResource(R.string.listen_together_connection_failed)
+    val notAuraCodeText = stringResource(R.string.listen_together_not_aura_code)
 
     LaunchedEffect(savedUsername) {
         if (usernameInput.isBlank() && savedUsername.isNotBlank()) {
@@ -158,6 +164,7 @@ fun ListenTogetherScreen(
         val error = roomState?.error
         joinErrorMessage = error?.let { raw ->
             when {
+                raw == iad1tya.echo.music.listentogether.RoomCodes.NOT_AURA_CODE_ERROR -> notAuraCodeText
                 raw.contains("kicked", ignoreCase = true) -> kickedFromRoomText
                 else -> raw
             }
@@ -174,15 +181,18 @@ fun ListenTogetherScreen(
             username = memberForDialog.username,
             isBlocked = blockedUsernames.any { it.equals(memberForDialog.username, ignoreCase = true) },
             onKick = {
+                ActionLog.tap(ActionId.LT_KICK)
                 listenTogetherManager.kickUser(memberForDialog.userId, "Removed by host")
                 managing = null
             },
             onBlockAndKick = {
+                ActionLog.tap(ActionId.LT_BLOCK_KICK)
                 listenTogetherManager.blockUser(memberForDialog.username)
                 listenTogetherManager.kickUser(memberForDialog.userId, "Removed by host")
                 managing = null
             },
             onTransferOwnership = {
+                ActionLog.tap(ActionId.LT_TRANSFER_HOST)
                 listenTogetherManager.transferHost(memberForDialog.userId)
                 managing = null
             },
@@ -207,13 +217,16 @@ fun ListenTogetherScreen(
     // ONE flag read for the whole screen; every panel below takes it as a parameter.
     val skin = rememberAuraPanelSkin()
     val auraDark = skin.enabled && skin.darkGround
+    // Row 897: one TV-remote gate read for this panel (free inside the screen's AuraTvFocusScope).
+    val isTvOrCar = rememberAuraTvFocus()
 
     LazyColumn(
         state = lazyListState,
         modifier = Modifier
             .fillMaxSize()
             .background(if (auraDark) AuraPalette.Ground else MaterialTheme.colorScheme.background)
-            .imePadding(),
+            .imePadding()
+            .tvFocusRestorer(),
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
@@ -262,6 +275,7 @@ fun ListenTogetherScreen(
                         skin = skin,
                         currentUserId = room.selfUserId,
                         onUserClick = { clickedUserId ->
+                            ActionLog.tap(ActionId.LT_MEMBER)
                             if (isHost && clickedUserId != room.selfUserId) {
                                 managing = clickedUserId
                             }
@@ -274,8 +288,8 @@ fun ListenTogetherScreen(
                         PendingJoinRequestsSection(
                             requests = pendingJoinRequests,
                             skin = skin,
-                            onApprove = { listenTogetherManager.approveJoin(it) },
-                            onReject = { listenTogetherManager.rejectJoin(it, "Rejected by host") }
+                            onApprove = { ActionLog.tap(ActionId.LT_REQUEST_APPROVE); listenTogetherManager.approveJoin(it) },
+                            onReject = { ActionLog.tap(ActionId.LT_REQUEST_REJECT); listenTogetherManager.rejectJoin(it, "Rejected by host") }
                         )
                     }
                 }
@@ -285,16 +299,18 @@ fun ListenTogetherScreen(
                         PendingSuggestionsSection(
                             suggestions = pendingSuggestions,
                             skin = skin,
-                            onApprove = { listenTogetherManager.approveSuggestion(it) },
-                            onReject = { listenTogetherManager.rejectSuggestion(it, "Rejected by host") }
+                            onApprove = { ActionLog.tap(ActionId.LT_SUGGESTION_APPROVE); listenTogetherManager.approveSuggestion(it) },
+                            onReject = { ActionLog.tap(ActionId.LT_SUGGESTION_REJECT); listenTogetherManager.rejectSuggestion(it, "Rejected by host") }
                         )
                     }
                 }
 
                 item {
                     Button(
-                        onClick = { listenTogetherManager.leaveRoom() },
-                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { ActionLog.tap(ActionId.LT_LEAVE); listenTogetherManager.leaveRoom() },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .tvFocusable(isTvOrCar, if (skin.enabled) AuraShapes.Pill else RoundedCornerShape(16.dp), scaleFocused = 1f),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.error
                         ),
@@ -320,7 +336,7 @@ fun ListenTogetherScreen(
                 WaitingForApprovalCard(
                     code = roomState?.pendingJoinCode.orEmpty(),
                     skin = skin,
-                    onCancel = { listenTogetherManager.session.cancelJoin() }
+                    onCancel = { ActionLog.tap(ActionId.LT_JOIN_CANCEL); listenTogetherManager.session.cancelJoin() }
                 )
             }
         } else {
@@ -331,12 +347,18 @@ fun ListenTogetherScreen(
                     onUsernameChange = { usernameInput = it },
                     roomCodeInput = roomCodeInput,
                     onRoomCodeChange = { roomCodeInput = it },
+                    onSharedServerCode = {
+                        // Row 818: a pasted Metrolist code would be cut to a wrong Aura one; say why and leave the field empty.
+                        joinErrorMessage = notAuraCodeText
+                        roomCodeInput = ""
+                    },
                     savedUsername = savedUsername,
                     joinErrorMessage = joinErrorMessage,
                     isConnected = connectionState is ConnectionState.Connected,
                     waitingForApprovalText = stringResource(R.string.waiting_for_approval),
                     bringIntoViewRequester = bringIntoViewRequester,
                     onCreateRoom = {
+                        ActionLog.tap(ActionId.LT_CREATE)
                         val username = usernameInput.takeIf { it.isNotBlank() } ?: savedUsername
                         val finalUsername = username.trim()
                         if (finalUsername.isNotBlank()) {
@@ -348,6 +370,7 @@ fun ListenTogetherScreen(
                         }
                     },
                     onJoinRoom = {
+                        ActionLog.tap(ActionId.LT_JOIN)
                         val username = usernameInput.takeIf { it.isNotBlank() } ?: savedUsername
                         val finalUsername = username.trim()
                         if (finalUsername.isNotBlank()) {
@@ -369,7 +392,7 @@ fun ListenTogetherScreen(
 
         item {
             SettingsLinkCard(
-                onClick = { navController.navigate("settings/integrations/listen_together") }
+                onClick = { ActionLog.tap(ActionId.LT_SETTINGS); navController.navigate("settings/integrations/listen_together") }
             )
         }
 
@@ -426,7 +449,7 @@ fun ListenTogetherScreen(
             title = { Text(stringResource(R.string.listen_together)) },
             navigationIcon = {
                 IconButton(
-                    onClick = navController::navigateUp,
+                    onClick = { ActionLog.tap(ActionId.LT_BACK); navController.navigateUp() },
                     onLongClick = null
                 ) {
                     Icon(
@@ -438,17 +461,26 @@ fun ListenTogetherScreen(
             actions = {
                 when (val state = connectionState) {
                     is ConnectionState.Connected -> {
-                        TextButton(onClick = { listenTogetherManager.disconnect() }) {
+                        TextButton(
+                            onClick = { ActionLog.tap(ActionId.LT_DISCONNECT); listenTogetherManager.disconnect() },
+                            modifier = Modifier.tvFocusable(isTvOrCar),
+                        ) {
                             Text(stringResource(R.string.disconnect))
                         }
                     }
                     is ConnectionState.Failed -> {
-                        TextButton(onClick = { listenTogetherManager.connect() }) {
+                        TextButton(
+                            onClick = { ActionLog.tap(ActionId.LT_CONNECT); listenTogetherManager.connect() },
+                            modifier = Modifier.tvFocusable(isTvOrCar),
+                        ) {
                             Text(stringResource(R.string.connect))
                         }
                     }
                     is ConnectionState.Disconnected -> {
-                        TextButton(onClick = { listenTogetherManager.connect() }) {
+                        TextButton(
+                            onClick = { ActionLog.tap(ActionId.LT_CONNECT); listenTogetherManager.connect() },
+                            modifier = Modifier.tvFocusable(isTvOrCar),
+                        ) {
                             Text(stringResource(R.string.connect))
                         }
                     }
@@ -552,6 +584,8 @@ private fun RoomStatusCard(
     skin: AuraPanelSkin,
     context: Context
 ) {
+    // Row 897: one TV-remote gate read for this panel (free inside the screen's AuraTvFocusScope).
+    val isTvOrCar = rememberAuraTvFocus()
     AuraPanel(
         skin = skin,
         modifier = Modifier.fillMaxWidth(),
@@ -607,7 +641,9 @@ private fun RoomStatusCard(
                 ) {
                     FilledTonalButton(
                         shape = if (skin.enabled) AuraShapes.Pill else RoundedCornerShape(12.dp),
+                        modifier = Modifier.tvFocusable(isTvOrCar, if (skin.enabled) AuraShapes.Pill else RoundedCornerShape(12.dp)),
                         onClick = {
+                            ActionLog.tap(ActionId.LT_COPY_LINK)
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                             val clip = android.content.ClipData.newPlainText("Listen Together Link", inviteLink)
                             clipboard.setPrimaryClip(clip)
@@ -625,7 +661,9 @@ private fun RoomStatusCard(
 
                     FilledTonalButton(
                         shape = if (skin.enabled) AuraShapes.Pill else RoundedCornerShape(12.dp),
+                        modifier = Modifier.tvFocusable(isTvOrCar, if (skin.enabled) AuraShapes.Pill else RoundedCornerShape(12.dp)),
                         onClick = {
+                            ActionLog.tap(ActionId.LT_COPY_CODE)
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                             val clip = android.content.ClipData.newPlainText("Room Code", roomCode)
                             clipboard.setPrimaryClip(clip)
@@ -667,6 +705,8 @@ private fun ConnectedUsersSection(
     currentUserId: String,
     onUserClick: (String) -> Unit
 ) {
+    // Row 897: one TV-remote gate read for this panel (free inside the screen's AuraTvFocusScope).
+    val isTvOrCar = rememberAuraTvFocus()
     AuraPanel(
         skin = skin,
         modifier = Modifier.fillMaxWidth(),
@@ -710,7 +750,15 @@ private fun ConnectedUsersSection(
                                 if (skin.enabled) Modifier.sizeIn(minHeight = AuraSpacing.MinTouchTarget)
                                 else Modifier
                             )
-                            .then(if (clickable) Modifier.clickable { onUserClick(member.userId) } else Modifier)
+                            .then(
+                                if (clickable) {
+                                    Modifier
+                                        .tvFocusable(isTvOrCar, RoundedCornerShape(12.dp), scaleFocused = 1f)
+                                        .clickable { onUserClick(member.userId) }
+                                } else {
+                                    Modifier
+                                },
+                            )
                             .padding(horizontal = 4.dp, vertical = 8.dp)
                     ) {
                         AvatarBadge(
@@ -737,7 +785,8 @@ private fun ConnectedUsersSection(
                                         text = stringResource(R.string.listen_together_you_are_host),
                                         style = if (skin.enabled) AuraType.QualityBadge else MaterialTheme.typography.labelSmall,
                                         color = if (skin.enabled) skin.accent else MaterialTheme.colorScheme.primary,
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -819,6 +868,8 @@ private fun WaitingForApprovalCard(
     skin: AuraPanelSkin,
     onCancel: () -> Unit
 ) {
+    // Row 897: one TV-remote gate read for this panel (free inside the screen's AuraTvFocusScope).
+    val isTvOrCar = rememberAuraTvFocus()
     AuraPanel(
         skin = skin,
         modifier = Modifier.fillMaxWidth(),
@@ -855,7 +906,7 @@ private fun WaitingForApprovalCard(
                 textAlign = TextAlign.Center
             )
             Spacer(Modifier.height(4.dp))
-            TextButton(onClick = onCancel) {
+            TextButton(onClick = onCancel, modifier = Modifier.tvFocusable(isTvOrCar)) {
                 Text(stringResource(R.string.cancel_join))
             }
         }
@@ -869,6 +920,8 @@ private fun PendingJoinRequestsSection(
     onApprove: (String) -> Unit,
     onReject: (String) -> Unit
 ) {
+    // Row 897: one TV-remote gate read for this panel (free inside the screen's AuraTvFocusScope).
+    val isTvOrCar = rememberAuraTvFocus()
     AuraPanel(
         skin = skin,
         modifier = Modifier.fillMaxWidth(),
@@ -911,7 +964,7 @@ private fun PendingJoinRequestsSection(
                             color = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    MaterialIconButton(onClick = { onApprove(request.userId) }) {
+                    MaterialIconButton(onClick = { onApprove(request.userId) }, modifier = Modifier.tvFocusable(isTvOrCar, CircleShape)) {
                         Icon(
                             painter = painterResource(R.drawable.check),
                             contentDescription = stringResource(R.string.approve),
@@ -919,7 +972,7 @@ private fun PendingJoinRequestsSection(
                             modifier = Modifier.size(24.dp)
                         )
                     }
-                    MaterialIconButton(onClick = { onReject(request.userId) }) {
+                    MaterialIconButton(onClick = { onReject(request.userId) }, modifier = Modifier.tvFocusable(isTvOrCar, CircleShape)) {
                         Icon(
                             painter = painterResource(R.drawable.close),
                             contentDescription = stringResource(R.string.reject),
@@ -940,6 +993,8 @@ private fun PendingSuggestionsSection(
     onApprove: (String) -> Unit,
     onReject: (String) -> Unit
 ) {
+    // Row 897: one TV-remote gate read for this panel (free inside the screen's AuraTvFocusScope).
+    val isTvOrCar = rememberAuraTvFocus()
     AuraPanel(
         skin = skin,
         modifier = Modifier.fillMaxWidth(),
@@ -991,7 +1046,7 @@ private fun PendingSuggestionsSection(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    MaterialIconButton(onClick = { onApprove(suggestion.suggestionId) }) {
+                    MaterialIconButton(onClick = { onApprove(suggestion.suggestionId) }, modifier = Modifier.tvFocusable(isTvOrCar, CircleShape)) {
                         Icon(
                             painter = painterResource(R.drawable.check),
                             contentDescription = stringResource(R.string.approve),
@@ -999,7 +1054,7 @@ private fun PendingSuggestionsSection(
                             modifier = Modifier.size(24.dp)
                         )
                     }
-                    MaterialIconButton(onClick = { onReject(suggestion.suggestionId) }) {
+                    MaterialIconButton(onClick = { onReject(suggestion.suggestionId) }, modifier = Modifier.tvFocusable(isTvOrCar, CircleShape)) {
                         Icon(
                             painter = painterResource(R.drawable.close),
                             contentDescription = stringResource(R.string.reject),
@@ -1020,6 +1075,7 @@ private fun JoinCreateRoomSection(
     onUsernameChange: (String) -> Unit,
     roomCodeInput: String,
     onRoomCodeChange: (String) -> Unit,
+    onSharedServerCode: () -> Unit,
     savedUsername: String,
     joinErrorMessage: String?,
     isConnected: Boolean,
@@ -1029,6 +1085,8 @@ private fun JoinCreateRoomSection(
     onJoinRoom: () -> Unit,
     onFieldFocused: () -> Unit = {}
 ) {
+    // Row 897: one TV-remote gate read for this panel (free inside the screen's AuraTvFocusScope).
+    val isTvOrCar = rememberAuraTvFocus()
     var selectedTab by rememberSaveable { mutableStateOf(0) }
 
     // The SimpMusic input rules, applied at the edge so the protocol never has to reject:
@@ -1037,7 +1095,11 @@ private fun JoinCreateRoomSection(
     // Row 601: the code length follows the rooms in use (Aura's own rooms are 6 characters, the shared server's 8).
     val auraRooms by iad1tya.echo.music.utils.rememberPreference(iad1tya.echo.music.constants.ListenTogetherAuraRoomsKey, true)
     fun onRoomCodeChangeNormalized(value: String) =
-        onRoomCodeChange(iad1tya.echo.music.listentogether.RoomCodes.normalize(value, auraRooms))
+        if (iad1tya.echo.music.listentogether.RoomCodes.isSharedServerCode(value)) {
+            onSharedServerCode()
+        } else {
+            onRoomCodeChange(iad1tya.echo.music.listentogether.RoomCodes.normalize(value, auraRooms))
+        }
 
     AuraPanel(
         skin = skin,
@@ -1064,8 +1126,10 @@ private fun JoinCreateRoomSection(
                 horizontalArrangement = Arrangement.spacedBy(0.dp)
             ) {
                 Button(
-                    onClick = { selectedTab = 0 },
-                    modifier = Modifier.weight(1f),
+                    onClick = { ActionLog.tap(ActionId.LT_TAB_CREATE); selectedTab = 0 },
+                    modifier = Modifier
+                        .weight(1f)
+                        .tvFocusable(isTvOrCar, if (skin.enabled) AuraShapes.Pill else RoundedCornerShape(16.dp), scaleFocused = 1f),
                     shape = if (skin.enabled) AuraShapes.Pill else RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (selectedTab == 0) {
@@ -1089,8 +1153,10 @@ private fun JoinCreateRoomSection(
                     Text(stringResource(R.string.create_room), fontWeight = FontWeight.SemiBold)
                 }
                 Button(
-                    onClick = { selectedTab = 1 },
-                    modifier = Modifier.weight(1f),
+                    onClick = { ActionLog.tap(ActionId.LT_TAB_JOIN); selectedTab = 1 },
+                    modifier = Modifier
+                        .weight(1f)
+                        .tvFocusable(isTvOrCar, if (skin.enabled) AuraShapes.Pill else RoundedCornerShape(16.dp), scaleFocused = 1f),
                     shape = if (skin.enabled) AuraShapes.Pill else RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (selectedTab == 1) {
@@ -1130,7 +1196,7 @@ private fun JoinCreateRoomSection(
                 },
                 trailingIcon = {
                     if (usernameInput.isNotBlank()) {
-                        MaterialIconButton(onClick = { onUsernameChange("") }) {
+                        MaterialIconButton(onClick = { ActionLog.tap(ActionId.LT_NAME_CLEAR); onUsernameChange("") }, modifier = Modifier.tvFocusable(isTvOrCar, CircleShape)) {
                             Icon(painterResource(R.drawable.close), null)
                         }
                     }
@@ -1168,7 +1234,7 @@ private fun JoinCreateRoomSection(
                     },
                     trailingIcon = {
                         if (roomCodeInput.isNotBlank()) {
-                            MaterialIconButton(onClick = { onRoomCodeChange("") }) {
+                            MaterialIconButton(onClick = { ActionLog.tap(ActionId.LT_CODE_CLEAR); onRoomCodeChange("") }, modifier = Modifier.tvFocusable(isTvOrCar, CircleShape)) {
                                 Icon(painterResource(R.drawable.close), null)
                             }
                         }
@@ -1233,7 +1299,9 @@ private fun JoinCreateRoomSection(
             if (selectedTab == 0) {
                 Button(
                     onClick = onCreateRoom,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .tvFocusable(isTvOrCar, if (skin.enabled) AuraShapes.Pill else RoundedCornerShape(16.dp), scaleFocused = 1f),
                     enabled = canAct,
                     shape = if (skin.enabled) AuraShapes.Pill else RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
@@ -1253,7 +1321,9 @@ private fun JoinCreateRoomSection(
             } else {
                 Button(
                     onClick = onJoinRoom,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .tvFocusable(isTvOrCar, if (skin.enabled) AuraShapes.Pill else RoundedCornerShape(16.dp), scaleFocused = 1f),
                     enabled = canAct && hasRoomCode,
                     shape = if (skin.enabled) AuraShapes.Pill else RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
@@ -1311,6 +1381,8 @@ private fun UserActionDialog(
     onTransferOwnership: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    // Row 897: one TV-remote gate read for this panel (free inside the screen's AuraTvFocusScope).
+    val isTvOrCar = rememberAuraTvFocus()
     DefaultDialog(
         onDismiss = onDismiss,
         icon = {
@@ -1334,7 +1406,7 @@ private fun UserActionDialog(
             }
         },
         buttons = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = { ActionLog.tap(ActionId.LT_MEMBER_SHEET_CANCEL); onDismiss() }) {
                 Text(stringResource(android.R.string.cancel))
             }
         }
@@ -1345,6 +1417,7 @@ private fun UserActionDialog(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .tvFocusable(isTvOrCar, RoundedCornerShape(12.dp), scaleFocused = 1f)
                     .clickable(onClick = onKick),
                 shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.errorContainer
@@ -1383,6 +1456,7 @@ private fun UserActionDialog(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .tvFocusable(isTvOrCar, RoundedCornerShape(12.dp), scaleFocused = 1f)
                     .clickable(onClick = onBlockAndKick),
                 shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant
@@ -1416,6 +1490,7 @@ private fun UserActionDialog(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .tvFocusable(isTvOrCar, RoundedCornerShape(12.dp), scaleFocused = 1f)
                     .clickable(onClick = onTransferOwnership),
                 shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.primaryContainer

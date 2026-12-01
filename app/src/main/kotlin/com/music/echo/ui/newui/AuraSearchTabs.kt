@@ -71,6 +71,10 @@ import iad1tya.echo.music.utils.systemRegionCode
 import iad1tya.echo.music.viewmodels.ExploreViewModel
 import iad1tya.echo.music.viewmodels.MoodAndGenresViewModel
 import kotlin.math.max
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.ui.utils.auraTvRing
+import iad1tya.echo.music.ui.utils.tvFocusRestorer
 
 /**
  * # The three content tabs of the new Buscar
@@ -102,6 +106,7 @@ private fun AuraPillAction(
     Box(
         modifier = modifier
             .sizeIn(minHeight = AuraSpacing.MinTouchTarget)
+            .auraTvRing(AuraShapes.Pill)
             .clip(AuraShapes.Pill)
             .background(AuraPalette.SurfaceFill)
             .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill)
@@ -142,7 +147,7 @@ private fun AuraStateWithAction(
             maxLines = 4,
             overflow = AuraDefaultOverflow,
         )
-        AuraPillAction(label = actionLabel, onClick = onAction)
+        AuraPillAction(label = actionLabel, onClick = { ActionLog.tap(ActionId.SEARCHTAB_EMPTY_ACTION); onAction() })
     }
 }
 
@@ -208,7 +213,8 @@ fun AuraExploreTab(
     LazyColumn(
         state = listState,
         contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
-        modifier = Modifier.fillMaxSize(),
+        // Row 897: the remote comes back to the row it left.
+        modifier = Modifier.fillMaxSize().tvFocusRestorer(),
     ) {
         // KEYS BY POSITION, NOT BY CONTENT. The previous key was
         // "aura_explore_row_<section title>_<first entry's browseId>", and it CRASHED the app the moment
@@ -239,6 +245,7 @@ fun AuraExploreTab(
                         AuraGenreTile(
                             label = entry.title,
                             onClick = {
+                                ActionLog.tap(ActionId.SEARCHTAB_GENRE)
                                 navController.navigate(
                                     "youtube_browse/${entry.endpoint.browseId}?params=${entry.endpoint.params}",
                                 )
@@ -283,6 +290,7 @@ private fun AuraGenreTile(
     Box(
         modifier = modifier
             .sizeIn(minHeight = minHeight)
+            .auraTvRing(AuraShapes.Card)
             .clip(AuraShapes.Card)
             .background(AuraPalette.SurfaceFill)
             .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)
@@ -375,7 +383,7 @@ fun AuraTrendingTab(
         LazyColumn(
             state = listState,
             contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().tvFocusRestorer(),
         ) {
             if (isLoading && !isManualLoading && everythingEmpty) {
                 item(key = "aura_trending_loading", contentType = "aura_trending_loading") { AuraLoadingLine() }
@@ -392,7 +400,7 @@ fun AuraTrendingTab(
                         onTrack = { track ->
                             Toast.makeText(
                                 context,
-                                "Cargando ${track.title}...",
+                                context.getString(R.string.aura_trending_loading_item, track.title),
                                 Toast.LENGTH_SHORT,
                             ).show()
                             viewModel.playTrack(track, playerConnection)
@@ -412,7 +420,7 @@ fun AuraTrendingTab(
                         onTrack = { track ->
                             Toast.makeText(
                                 context,
-                                "Cargando ${track.title}...",
+                                context.getString(R.string.aura_trending_loading_item, track.title),
                                 Toast.LENGTH_SHORT,
                             ).show()
                             viewModel.playTrack(track, playerConnection)
@@ -431,7 +439,7 @@ fun AuraTrendingTab(
                         onAlbum = { album ->
                             Toast.makeText(
                                 context,
-                                "Cargando ${album.title}...",
+                                context.getString(R.string.aura_trending_loading_item, album.title),
                                 Toast.LENGTH_SHORT,
                             ).show()
                             viewModel.navigateToAlbum(album, navController)
@@ -449,7 +457,7 @@ fun AuraTrendingTab(
                         onArtist = { artist ->
                             Toast.makeText(
                                 context,
-                                "Cargando ${artist.name}...",
+                                context.getString(R.string.aura_trending_loading_item, artist.name),
                                 Toast.LENGTH_SHORT,
                             ).show()
                             viewModel.navigateToArtist(artist, navController)
@@ -523,7 +531,7 @@ private fun AuraTrackShelf(
     cardWidth: Dp = 130.dp,
 ) {
     Column(modifier) {
-        AuraSectionHeader(title = title, label = label, onClick = onMore)
+        AuraSectionHeader(title = title, label = label, onClick = { ActionLog.tap(ActionId.SEARCHTAB_TRACKS_MORE); onMore() })
         val (listState, fling) = rememberAuraShelfFlingBehavior()
         LazyRow(
             state = listState,
@@ -533,7 +541,9 @@ private fun AuraTrackShelf(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = AuraSpacing.SectionGap)
-                .passVerticalToParent(listState),
+                .passVerticalToParent(listState)
+                // Row 897: left/right walks the carousel and comes back to the card it left.
+                .tvFocusRestorer(),
         ) {
             items(tracks, key = { "${it.rank}_${it.title}_${it.artist}" }) { track ->
                 AuraCoverCard(
@@ -543,7 +553,7 @@ private fun AuraTrackShelf(
                     seed = track.videoId ?: (track.title + track.artist),
                     width = cardWidth,
                     ratio = ratio,
-                    onClick = { onTrack(track) },
+                    onClick = { ActionLog.tap(ActionId.SEARCHTAB_TRACK); onTrack(track) },
                     badge = { AuraRankBadge(track.rank, Modifier.align(Alignment.TopStart)) },
                     modifier = Modifier.animateItem(),
                 )
@@ -551,7 +561,7 @@ private fun AuraTrackShelf(
             item(key = "more", contentType = "more") {
                 AuraPillAction(
                     label = stringResource(R.string.trending_see_more),
-                    onClick = onMore,
+                    onClick = { ActionLog.tap(ActionId.SEARCHTAB_TRACKS_SEE_MORE); onMore() },
                     modifier = Modifier.padding(top = cardWidth / 2),
                 )
             }
@@ -569,7 +579,7 @@ private fun AuraAlbumShelf(
     cardWidth: Dp = 130.dp,
 ) {
     Column(modifier) {
-        AuraSectionHeader(title = title, onClick = onMore)
+        AuraSectionHeader(title = title, onClick = { ActionLog.tap(ActionId.SEARCHTAB_ALBUMS_MORE); onMore() })
         val (listState, fling) = rememberAuraShelfFlingBehavior()
         LazyRow(
             state = listState,
@@ -579,7 +589,9 @@ private fun AuraAlbumShelf(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = AuraSpacing.SectionGap)
-                .passVerticalToParent(listState),
+                .passVerticalToParent(listState)
+                // Row 897: left/right walks the carousel and comes back to the card it left.
+                .tvFocusRestorer(),
         ) {
             items(albums, key = { "${it.rank}_${it.title}" }) { album ->
                 AuraCoverCard(
@@ -588,7 +600,7 @@ private fun AuraAlbumShelf(
                     thumbnailUrl = album.thumbnailUrl,
                     seed = album.title + album.artist,
                     width = cardWidth,
-                    onClick = { onAlbum(album) },
+                    onClick = { ActionLog.tap(ActionId.SEARCHTAB_ALBUM); onAlbum(album) },
                     badge = { AuraRankBadge(album.rank, Modifier.align(Alignment.TopStart)) },
                     modifier = Modifier.animateItem(),
                 )
@@ -596,7 +608,7 @@ private fun AuraAlbumShelf(
             item(key = "more", contentType = "more") {
                 AuraPillAction(
                     label = stringResource(R.string.trending_see_more),
-                    onClick = onMore,
+                    onClick = { ActionLog.tap(ActionId.SEARCHTAB_ALBUMS_SEE_MORE); onMore() },
                     modifier = Modifier.padding(top = cardWidth / 2),
                 )
             }
@@ -623,7 +635,9 @@ private fun AuraArtistShelf(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = AuraSpacing.SectionGap)
-                .passVerticalToParent(listState),
+                .passVerticalToParent(listState)
+                // Row 897: left/right walks the carousel and comes back to the card it left.
+                .tvFocusRestorer(),
         ) {
             items(artists, key = { "${it.rank}_${it.name}" }) { artist ->
                 AuraCoverCard(
@@ -632,7 +646,7 @@ private fun AuraArtistShelf(
                     seed = artist.name,
                     width = cardWidth,
                     shape = CircleShape,
-                    onClick = { onArtist(artist) },
+                    onClick = { ActionLog.tap(ActionId.SEARCHTAB_ARTIST); onArtist(artist) },
                     badge = { AuraRankBadge(artist.rank, Modifier.align(Alignment.BottomEnd)) },
                     modifier = Modifier.animateItem(),
                 )
@@ -721,7 +735,7 @@ fun AuraNewAlbumsTab(
                         LocalPlayerAwareWindowInsets.current.asPaddingValues()
                             .calculateBottomPadding(),
                 ),
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().tvFocusRestorer(),
             ) {
                 items(
                     items = albums.distinctBy { it.id },
@@ -745,8 +759,9 @@ fun AuraNewAlbumsTab(
                             }
                         },
                         explicit = wideTabs && album.explicit,
-                        onClick = { navController.navigate("album/${album.id}") },
+                        onClick = { ActionLog.tap(ActionId.SEARCHTAB_NEW_ALBUM); navController.navigateOnce("album/${album.id}") },
                         onLongClick = {
+                            ActionLog.tap(ActionId.SEARCHTAB_NEW_ALBUM_MENU)
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             menuState.show {
                                 YouTubeAlbumMenu(

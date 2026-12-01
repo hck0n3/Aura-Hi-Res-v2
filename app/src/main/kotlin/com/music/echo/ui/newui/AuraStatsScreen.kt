@@ -50,6 +50,7 @@ import com.music.innertube.models.WatchEndpoint
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
+import iad1tya.echo.music.cloud.BestSourcePolicy
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.models.toMediaMetadata
 import iad1tya.echo.music.playback.queues.ListQueue
@@ -70,6 +71,8 @@ import iad1tya.echo.music.utils.joinByBullet
 import iad1tya.echo.music.utils.makeTimeString
 import iad1tya.echo.music.viewmodels.StatsViewModel
 import java.time.LocalDateTime
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 
 /**
  * # Estadísticas — "Interfaz nueva"
@@ -119,12 +122,15 @@ fun AuraStatsScreen(
     val mostPlayedArtists by viewModel.mostPlayedArtists.collectAsState()
     val mostPlayedAlbums by viewModel.mostPlayedAlbums.collectAsState()
     val firstEvent by viewModel.firstEvent.collectAsState()
+    val songsById = remember(mostPlayedSongs) { mostPlayedSongs.associateBy { it.id } }
 
     val totalPlayTime by viewModel.totalPlayTime.collectAsState()
     val allTimePlayTime by viewModel.allTimePlayTime.collectAsState()
     val uniqueSongsCount by viewModel.uniqueSongsCount.collectAsState()
     val uniqueArtistsCount by viewModel.uniqueArtistsCount.collectAsState()
     val uniqueAlbumsCount by viewModel.uniqueAlbumsCount.collectAsState()
+    // Row 909: «Tus hábitos» and the Resumen counts with one song / artist / album per act across the three sources.
+    val insights by viewModel.insights.collectAsState()
 
     var showHistorySheet by rememberSaveable { mutableStateOf(false) }
 
@@ -180,7 +186,7 @@ fun AuraStatsScreen(
                         AuraIconButton(
                             icon = AuraIcons.History,
                             contentDescription = stringResource(R.string.activity_history),
-                            onClick = { showHistorySheet = true },
+                            onClick = { ActionLog.tap(ActionId.STATS_HISTORY); showHistorySheet = true },
                             size = 20.dp,
                             tint = AuraPalette.OnGroundMuted,
                         )
@@ -204,6 +210,11 @@ fun AuraStatsScreen(
                 )
             }
 
+            // Row 910: «Tu año en Aura» and «Tu mes», right under the range selector.
+            item(key = "aura_stats_wrapped", contentType = "aura_stats_wrapped") {
+                AuraStatsWrappedEntries(navController = navController, modifier = Modifier.animateItem())
+            }
+
             item(key = "aura_stats_songs", contentType = "aura_stats_songs") {
                 Column(Modifier.animateItem()) {
                     AuraSectionHeader(title = "${mostPlayedSongsStats.size} $songsLabel")
@@ -214,9 +225,9 @@ fun AuraStatsScreen(
                                 key = { _, song -> song.id },
                             ) { index, song ->
                                 // The stats row and the full Song row are two projections of the same
-                                // query in the same order; `getOrNull` only guards the instant between
-                                // the two flows emitting, where the classic screen would have thrown.
-                                val original = mostPlayedSongs.getOrNull(index)
+                                // query; row 909 pairs them by id (one copy per song across sources), and a
+                                // missing Song only guards the instant between the two flows emitting.
+                                val original = songsById[song.id]
                                 AuraCoverCard(
                                     title = "${index + 1}. ${song.title}",
                                     subtitle = joinByBullet(
@@ -233,8 +244,18 @@ fun AuraStatsScreen(
                                     isActive = song.id == mediaMetadata?.id,
                                     isPlaying = isPlaying,
                                     onClick = {
+                                        ActionLog.tap(ActionId.STATS_SONG)
                                         if (song.id == mediaMetadata?.id) {
                                             playerConnection.togglePlayPause()
+                                        } else if (original != null && BestSourcePolicy.sourceOf(song.id) != BestSourcePolicy.Source.ONLINE) {
+                                            // Row 909: a phone or cloud song has no YouTube «next» to build a radio
+                                            // from; it plays itself, as from Biblioteca.
+                                            playerConnection.playQueue(
+                                                ListQueue(
+                                                    title = shuffleQueueTitle,
+                                                    items = listOf(original.toMediaMetadata().toMediaItem()),
+                                                ),
+                                            )
                                         } else {
                                             playerConnection.playQueue(
                                                 YouTubeQueue(
@@ -286,8 +307,9 @@ fun AuraStatsScreen(
                                     width = 128.dp,
                                     // Artists are round everywhere in this app, classic and new.
                                     shape = CircleShape,
-                                    onClick = { navController.navigate("artist/${artist.id}") },
+                                    onClick = { ActionLog.tap(ActionId.STATS_ARTIST); navController.navigateOnce("artist/${artist.id}") },
                                     onLongClick = {
+                                        ActionLog.tap(ActionId.STATS_ARTIST_MENU)
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         menuState.show {
                                             ArtistMenu(
@@ -326,8 +348,9 @@ fun AuraStatsScreen(
                                     width = 128.dp,
                                     isActive = album.id == mediaMetadata?.album?.id,
                                     isPlaying = isPlaying,
-                                    onClick = { navController.navigate("album/${album.id}") },
+                                    onClick = { ActionLog.tap(ActionId.STATS_ALBUM); navController.navigateOnce("album/${album.id}") },
                                     onLongClick = {
+                                        ActionLog.tap(ActionId.STATS_ALBUM_MENU)
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         menuState.show {
                                             AlbumMenu(
@@ -342,6 +365,12 @@ fun AuraStatsScreen(
                             }
                         }
                     }
+                }
+            }
+
+            insights?.let { summary ->
+                item(key = "aura_stats_habits", contentType = "aura_stats_habits") {
+                    AuraStatsHabits(summary = summary, modifier = Modifier.animateItem())
                 }
             }
         }
@@ -362,6 +391,7 @@ fun AuraStatsScreen(
                 AuraStatsShuffleButton(
                     contentDescription = shuffleQueueTitle,
                     onClick = {
+                        ActionLog.tap(ActionId.STATS_SHUFFLE)
                         playerConnection.playQueue(
                             ListQueue(
                                 title = context.getString(R.string.most_played_songs),
@@ -381,9 +411,9 @@ fun AuraStatsScreen(
                 onDismiss = { showHistorySheet = false },
                 totalPlayTimeMs = totalPlayTime,
                 allTimePlayTimeMs = allTimePlayTime,
-                uniqueSongs = uniqueSongsCount,
-                uniqueArtists = uniqueArtistsCount,
-                uniqueAlbums = uniqueAlbumsCount,
+                uniqueSongs = insights?.songs ?: uniqueSongsCount,
+                uniqueArtists = insights?.artists ?: uniqueArtistsCount,
+                uniqueAlbums = insights?.albums ?: uniqueAlbumsCount,
                 periodLabel = statsPeriodLabel(periodChips, indexChips),
             )
         }
@@ -439,8 +469,8 @@ private fun AuraStatsRangeSelector(
                     .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill)
                     .tvFocusable(isTvOrCar, AuraShapes.Pill, scaleFocused = 1f)
                     .auraClickableInternal(
-                        onClick = { expanded = true },
-                        contentDescription = "Cambiar el tipo de periodo",
+                        onClick = { ActionLog.tap(ActionId.STATS_PERIOD_OPEN); expanded = true },
+                        contentDescription = stringResource(R.string.cd_change_period_type),
                     )
                     .padding(horizontal = 14.dp, vertical = 9.dp),
             ) {
@@ -469,6 +499,7 @@ private fun AuraStatsRangeSelector(
                     DropdownMenuItem(
                         text = { Text(label, color = AuraPalette.OnGround) },
                         onClick = {
+                            ActionLog.tap(ActionId.STATS_PERIOD_PICK)
                             onOptionChange(mode)
                             expanded = false
                         },
@@ -492,7 +523,7 @@ private fun AuraStatsRangeSelector(
                 AuraChip(
                     text = label,
                     selected = value == selectedIndex,
-                    onClick = { onIndexChange(value) },
+                    onClick = { ActionLog.tap(ActionId.STATS_PERIOD_CHIP); onIndexChange(value) },
                     modifier = Modifier
                         .tvFocusable(isTvOrCar, AuraShapes.Pill, scaleFocused = 1f)
                         .animateItem(),
@@ -547,7 +578,8 @@ private fun AuraStatsShuffleButton(
                         .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill)
                 },
             )
-            .auraClickableInternal(onClick = onClick, contentDescription = contentDescription),
+            .auraClickableInternal(onClick = onClick, contentDescription = contentDescription)
+            .auraButtonName(contentDescription),
         contentAlignment = Alignment.Center,
     ) {
         AuraIconGlyph(

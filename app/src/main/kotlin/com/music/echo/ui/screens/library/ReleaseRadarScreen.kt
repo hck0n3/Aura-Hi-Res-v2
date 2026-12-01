@@ -25,6 +25,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -32,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -41,6 +43,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
 import com.music.innertube.YouTube
+import com.music.innertube.models.AlbumItem
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.ui.utils.tvFocusRestorer
@@ -48,11 +51,16 @@ import iad1tya.echo.music.R
 import iad1tya.echo.music.playback.queues.YouTubeAlbumRadio
 import iad1tya.echo.music.releaseradar.ReleaseRadarWorker
 import iad1tya.echo.music.ui.component.EmptyPlaceholder
+import iad1tya.echo.music.ui.newui.NovedadesShelves
+import iad1tya.echo.music.ui.newui.auraContentKind
+import iad1tya.echo.music.ui.newui.novedadesTypeLabel
 import iad1tya.echo.music.utils.reportException
 import iad1tya.echo.music.viewmodels.ReleaseRadarViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,7 +72,10 @@ fun ReleaseRadarScreen(
     val playerConnection = LocalPlayerConnection.current
     val coroutineScope = rememberCoroutineScope()
     val releases by viewModel.releases.collectAsState()
+    val caughtUp by viewModel.caughtUp.collectAsState()
     val lazyListState = rememberLazyListState()
+    // Rows 674/675: seen per release shown; a release seen and played meanwhile leaves on the next visit.
+    DisposableEffect(Unit) { onDispose { viewModel.endRadarVisit() } }
 
     // Auto-refresh on open is staleness-gated: ReleaseRadarViewModel.init calls
     // ReleaseRadarWorker.refreshIfStale, which only fires a fetch when the last successful run is older than
@@ -79,7 +90,7 @@ fun ReleaseRadarScreen(
             iad1tya.echo.music.ui.component.AuraTopAppBar(
                 title = { Text(stringResource(R.string.release_radar_title)) },
                 navigationIcon = {
-                    IconButton(onClick = { navController.navigateUp() }) {
+                    IconButton(onClick = { ActionLog.tap(ActionId.RADAR_BACK); navController.navigateUp() }) {
                         Icon(
                             painter = painterResource(R.drawable.arrow_back),
                             contentDescription = null,
@@ -89,6 +100,7 @@ fun ReleaseRadarScreen(
                 actions = {
                     IconButton(
                         onClick = {
+                            ActionLog.tap(ActionId.RADAR_REFRESH)
                             ReleaseRadarWorker.runNow(context)
                             Toast.makeText(
                                 context,
@@ -119,7 +131,7 @@ fun ReleaseRadarScreen(
                 item {
                     EmptyPlaceholder(
                         icon = R.drawable.new_release,
-                        text = stringResource(R.string.release_radar_empty),
+                        text = stringResource(if (caughtUp) R.string.novedades_caught_up else R.string.release_radar_empty),
                     )
                 }
             }
@@ -132,7 +144,10 @@ fun ReleaseRadarScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
+                        // Row 675: seen when the row is really on screen, not when the list precomposes it.
+                        .onVisibilityChanged { if (it) viewModel.markReleaseShown(item.playId) }
                         .clickable {
+                            ActionLog.tap(ActionId.RADAR_OPEN)
                             // Open EXACTLY this release by its OWN playId (the AlbumItem/browseId this row
                             // was built from) so the destination matches the cover shown on the row. Legacy
                             // rows can carry a blank playId — same guard as the play button below — so we
@@ -161,8 +176,22 @@ fun ReleaseRadarScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        // Rows 653/710: the same Sencillo/EP/Álbum the Novedades cards print for this row
+                        // (the stored radar type as the AlbumItem description, then auraContentKind).
+                        val typeLabel = novedadesTypeLabel(
+                            auraContentKind(
+                                AlbumItem(
+                                    browseId = item.playId,
+                                    playlistId = "",
+                                    title = item.title,
+                                    artists = null,
+                                    thumbnail = "",
+                                    description = NovedadesShelves.typeHint(item.type),
+                                ),
+                            ),
+                        )
                         Text(
-                            text = "${item.artist} · ${item.releaseDate.year}",
+                            text = listOfNotNull(typeLabel, item.artist, item.releaseDate.year.toString()).joinToString(" · "),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -178,6 +207,7 @@ fun ReleaseRadarScreen(
                     // HomeViewModel.getNewFromArtists) — no button for those.
                     if (item.playId.isNotBlank()) IconButton(
                         onClick = {
+                            ActionLog.tap(ActionId.RADAR_PLAY)
                             coroutineScope.launch(Dispatchers.IO) {
                                 YouTube.album(item.playId)
                                     .onSuccess { albumPage ->

@@ -6,6 +6,10 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- Registry row 864 (targetSdk 37, Android 17): traffic to a LAN address needs this runtime permission. Used by the
+         user's proxy when it is on the LAN (asked when it is saved or switched on, ContentSettings) and, in the gms build,
+         by the Cast video relay (asked when a TV is picked, CastButton). -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -163,6 +167,17 @@
                 <data android:host="pair" />
             </intent-filter>
 
+            <!-- Row 907: the TV's one-use sign-in QR opens «Iniciar sesión en la TV» on the phone (it sends nothing on its own). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="echomusic" />
+                <data android:host="tvlogin" />
+            </intent-filter>
+
             <!-- Tidal OAuth (PKCE) redirect for the playlist migration importer -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -231,9 +246,12 @@
                 <data android:pathPrefix="/" />
             </intent-filter>
 
-            <!-- Music links from other platforms (Spotify, Apple Music, Deezer, Tidal, SoundCloud, Amazon Music,
-                 song.link): MainActivity resolves them to YouTube Music (utils/ExternalMusicLinks.kt).
-                 No autoVerify — these domains are not ours; the user enables them in "Open by default". -->
+            <!-- song.link / album.link / odesli: always on, like YouTube and YouTube Music (row 676). The other
+                 platforms (Spotify, Apple Music, Deezer, Tidal, SoundCloud, Amazon Music) live in their own
+                 activity-alias below, DISABLED by default and switched on per service in Ajustes ▸ Contenido ▸
+                 Abrir enlaces (utils/OpenLinkServices.kt). MainActivity resolves them all to YouTube Music
+                 (utils/ExternalMusicLinks.kt). No autoVerify — these domains are not ours; the user enables
+                 them in "Open by default". -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
 
@@ -242,32 +260,9 @@
 
                 <data android:scheme="http" />
                 <data android:scheme="https" />
-                <data android:host="open.spotify.com" />
-                <data android:host="spotify.link" />
-                <data android:host="spotify.app.link" />
-                <data android:host="music.apple.com" />
-                <data android:host="geo.music.apple.com" />
-                <data android:host="deezer.com" />
-                <data android:host="www.deezer.com" />
-                <data android:host="link.deezer.com" />
-                <data android:host="deezer.page.link" />
-                <data android:host="tidal.com" />
-                <data android:host="listen.tidal.com" />
-                <data android:host="soundcloud.com" />
-                <data android:host="m.soundcloud.com" />
-                <data android:host="on.soundcloud.com" />
-                <data android:host="music.amazon.com" />
                 <data android:host="song.link" />
                 <data android:host="album.link" />
                 <data android:host="odesli.co" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-
-                <data android:scheme="spotify" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -289,10 +284,8 @@
 
                 <data android:mimeType="text/plain" />
             </intent-filter>
-
-            <meta-data
-                android:name="android.app.shortcuts"
-                android:resource="@xml/shortcuts" />
+            <!-- Launcher shortcuts are dynamic (utils/LauncherShortcuts.kt, registry 785): a static shortcuts.xml cannot follow
+                 the build's applicationId. -->
         </activity>
 
         <activity-alias
@@ -322,6 +315,128 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- Row 676: one alias per external music service, all DISABLED by default. Ajustes ▸ Contenido ▸
+             Abrir enlaces turns each one on with PackageManager.setComponentEnabledSetting. The names and
+             hosts must match utils/OpenLinkServices.kt (OpenLinkServicesTest pins both). -->
+        <activity-alias
+            android:name=".OpenLinksSpotifyAlias"
+            android:enabled="false"
+            android:exported="true"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+                <data android:host="open.spotify.com" />
+                <data android:host="spotify.link" />
+                <data android:host="spotify.app.link" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="spotify" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".OpenLinksAppleMusicAlias"
+            android:enabled="false"
+            android:exported="true"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+                <data android:host="music.apple.com" />
+                <data android:host="geo.music.apple.com" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".OpenLinksDeezerAlias"
+            android:enabled="false"
+            android:exported="true"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+                <data android:host="deezer.com" />
+                <data android:host="www.deezer.com" />
+                <data android:host="link.deezer.com" />
+                <data android:host="deezer.page.link" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".OpenLinksTidalAlias"
+            android:enabled="false"
+            android:exported="true"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+                <data android:host="tidal.com" />
+                <data android:host="listen.tidal.com" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".OpenLinksSoundCloudAlias"
+            android:enabled="false"
+            android:exported="true"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+                <data android:host="soundcloud.com" />
+                <data android:host="m.soundcloud.com" />
+                <data android:host="on.soundcloud.com" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".OpenLinksAmazonMusicAlias"
+            android:enabled="false"
+            android:exported="true"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+                <data android:host="music.amazon.com" />
             </intent-filter>
         </activity-alias>
 
@@ -355,6 +470,13 @@
 
         <activity
             android:name=".spotify.SpotifyLoginActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".migration.AmazonMusicLoginActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar"

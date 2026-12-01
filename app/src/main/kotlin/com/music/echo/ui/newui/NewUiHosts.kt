@@ -11,7 +11,6 @@ import iad1tya.echo.music.constants.PlayerBackgroundStyle
 import iad1tya.echo.music.models.MediaMetadata
 import iad1tya.echo.music.ui.component.BottomSheetState
 import iad1tya.echo.music.ui.menu.OldPlayerMenu
-import iad1tya.echo.music.ui.player.BottomSheetPlayer
 import iad1tya.echo.music.ui.player.Queue
 import iad1tya.echo.music.ui.screens.AlbumScreen
 import iad1tya.echo.music.ui.screens.HomeScreen
@@ -29,6 +28,7 @@ import iad1tya.echo.music.ui.screens.playlist.TopPlaylistScreen
 import iad1tya.echo.music.ui.screens.search.OnlineSearchResult
 import iad1tya.echo.music.ui.screens.search.SearchScreen
 import iad1tya.echo.music.ui.screens.settings.SettingsScreen
+import iad1tya.echo.music.ui.utils.AuraTvFocusScope
 
 /**
  * # The gated surfaces of the "Interfaz nueva" beta
@@ -75,24 +75,17 @@ fun BottomSheetPlayerHost(
     pureBlack: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    NewUiGate(
-        classic = {
-            BottomSheetPlayer(
-                state = state,
-                navController = navController,
-                modifier = modifier,
-                pureBlack = pureBlack,
-            )
-        },
-        new = {
-            AuraPlayer(
-                state = state,
-                navController = navController,
-                pureBlack = pureBlack,
-                modifier = modifier,
-            )
-        },
-    )
+    // D-002 (owner 2026-11-22): the classic BottomSheetPlayer is gone (SINGLE_UI made it unreachable). Both
+    // sides of the gate draw the Aura player; the gate stays so AuraPaletteSync keeps running ahead of it.
+    val player: @Composable () -> Unit = {
+        AuraPlayer(
+            state = state,
+            navController = navController,
+            pureBlack = pureBlack,
+            modifier = modifier,
+        )
+    }
+    NewUiGate(classic = player, new = player)
 }
 
 // ── 2. Menú del reproductor ───────────────────────────────────────────────────────────────────────
@@ -115,6 +108,7 @@ fun PlayerMenuHost(
     playerBottomSheetState: BottomSheetState,
     onShowDetailsDialog: () -> Unit,
     onDismiss: () -> Unit,
+    followDoor: PlayerFollowDoor? = null,
 ) {
     NewUiGate(
         classic = {
@@ -127,13 +121,17 @@ fun PlayerMenuHost(
             )
         },
         new = {
+            // Row 897: the menu's own rows draw the TV remote's focus ring (nothing on touch).
+            AuraTvFocusScope {
             AuraPlayerMenu(
                 mediaMetadata = mediaMetadata,
                 navController = navController,
                 playerBottomSheetState = playerBottomSheetState,
                 onShowDetailsDialog = onShowDetailsDialog,
                 onDismiss = onDismiss,
+                followDoor = followDoor,
             )
+            }
         },
     )
 }
@@ -160,6 +158,7 @@ fun QueueHost(
     playerBackground: PlayerBackgroundStyle = PlayerBackgroundStyle.DEFAULT,
     onToggleLyrics: () -> Unit = {},
     onMore: () -> Unit = {},
+    followDoor: PlayerFollowDoor? = null,
 ) {
     NewUiGate(
         classic = {
@@ -195,6 +194,7 @@ fun QueueHost(
                 playerBackground = playerBackground,
                 onToggleLyrics = onToggleLyrics,
                 onMore = onMore,
+                followDoor = followDoor,
             )
         },
     )
@@ -219,7 +219,7 @@ fun HomeScreenHost(
 fun NovedadesScreenHost(navController: NavController) {
     NewUiGate(
         classic = { AuraNovedadesScreen(navController) },
-        new = { AuraNovedadesScreen(navController) },
+        new = { AuraTvFocusScope { AuraNovedadesScreen(navController) } },
     )
 }
 
@@ -229,7 +229,7 @@ fun NovedadesScreenHost(navController: NavController) {
 fun LibraryScreenHost(navController: NavController) {
     NewUiGate(
         classic = { LibraryScreen(navController) },
-        new = { AuraLibraryScreen(navController) },
+        new = { AuraTvFocusScope { AuraLibraryScreen(navController) } },
     )
 }
 
@@ -267,7 +267,7 @@ fun SearchScreenHost(
 ) {
     NewUiGate(
         classic = { SearchScreen(navController = navController, pureBlack = pureBlack) },
-        new = { AuraSearchScreen(navController = navController, pureBlack = pureBlack) },
+        new = { AuraTvFocusScope { AuraSearchScreen(navController = navController, pureBlack = pureBlack) } },
     )
 }
 
@@ -283,7 +283,7 @@ fun SearchResultHost(
 ) {
     NewUiGate(
         classic = { OnlineSearchResult(navController) },
-        new = { AuraSearchResultScreen(navController = navController, pureBlack = pureBlack) },
+        new = { AuraTvFocusScope { AuraSearchResultScreen(navController = navController, pureBlack = pureBlack) } },
     )
 }
 
@@ -308,7 +308,7 @@ fun StatsScreenHost(navController: NavController) {
 fun MigrationScreenHost(navController: NavController) {
     NewUiGate(
         classic = { MigrationScreen(navController) },
-        new = { AuraMigrationScreen(navController) },
+        new = { AuraTvFocusScope { AuraMigrationScreen(navController) } },
     )
 }
 
@@ -316,7 +316,7 @@ fun MigrationScreenHost(navController: NavController) {
 fun MigrationTidalScreenHost(navController: NavController) {
     NewUiGate(
         classic = { MigrationTidalScreen(navController) },
-        new = { AuraMigrationTidalScreen(navController) },
+        new = { AuraTvFocusScope { AuraMigrationTidalScreen(navController) } },
     )
 }
 
@@ -324,7 +324,19 @@ fun MigrationTidalScreenHost(navController: NavController) {
 fun MigrationAppleScreenHost(navController: NavController) {
     NewUiGate(
         classic = { MigrationAppleScreen(navController) },
-        new = { AuraMigrationAppleScreen(navController) },
+        new = { AuraTvFocusScope { AuraMigrationAppleScreen(navController) } },
+    )
+}
+
+/**
+ * Amazon Music arrived after the classic skin was retired (SINGLE_UI), so it has no classic twin: both
+ * sides draw the same screen, and the gate is kept only for its palette sync.
+ */
+@Composable
+fun MigrationAmazonScreenHost(navController: NavController) {
+    NewUiGate(
+        classic = { AuraMigrationAmazonScreen(navController) },
+        new = { AuraTvFocusScope { AuraMigrationAmazonScreen(navController) } },
     )
 }
 

@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import kotlin.coroutines.CoroutineContext
@@ -79,6 +80,22 @@ data class ListenTogetherState(
     val queue: List<TrackInfo> = emptyList(),
     /** Non-empty while the room is held at the buffer barrier. */
     val waitingFor: List<String> = emptyList(),
+    /**
+     * Bumped by every `buffer_wait`: a second barrier (another seek) can arrive with the SAME waiting list while the first is still
+     * open, and each one needs its own answer.
+     */
+    val bufferWaitRevision: Int = 0,
+    /** The track the last `buffer_wait` named, or "" when it named none: what this device answers about. */
+    val bufferWaitTrackId: String = "",
+    /**
+     * True once the current barrier has been on screen for [BUFFER_WAIT_INDICATOR_MAX_MS]. In an old-style barrier (Metrolist, an older
+     * Aura server, an older host) no device pauses and the server does not hold the room's clock, so a long «Esperando a X» would
+     * announce a wait nobody hears; the indicator stays as long as it did when every device answered within 2 s. A synchronized start
+     * ([syncStart]) is a wait everyone hears, and its indicator never expires.
+     */
+    val bufferWaitIndicatorExpired: Boolean = false,
+    /** The synchronized start this device holds for (Aura's rooms, W2), or null: none announced — always null with older servers. */
+    val syncStart: SyncStart? = null,
     /** Server time the last transport command was captured at; 0 when unknown. */
     val lastActionServerTime: Long = 0L,
     /**
@@ -92,14 +109,27 @@ data class ListenTogetherState(
     val pendingJoinCode: String? = null,
     /** Set once and cleared by the UI, so a transient failure cannot wedge the screen. */
     val error: String? = null,
+    /** Bumped by every `reconnected`: the host republishes its state after it, since what it did while offline never reached the room. */
+    val reconnectRevision: Int = 0,
 ) {
     val inRoom: Boolean get() = roomCode != null
     val isConnected: Boolean get() = connection is ConnectionState.Connected
 
     /** Names, not ids — "Waiting for Long" is the only useful phrasing of the barrier. */
     val waitingForNames: List<String>
-        get() = waitingFor.mapNotNull { id -> members.firstOrNull { it.userId == id }?.username }
+        get() = if (bufferWaitIndicatorExpired) emptyList() else waitingFor.mapNotNull { id -> members.firstOrNull { it.userId == id }?.username }
 }
+
+/** How long the barrier indicator stays on screen: the 2 s within which every device used to answer before row 652. */
+internal const val BUFFER_WAIT_INDICATOR_MAX_MS = 2_000L
+
+/** The indicator of barrier [revision] expires, unless a newer barrier replaced it or it already ended. */
+internal fun ListenTogetherState.expireBufferWaitIndicator(revision: Int): ListenTogetherState =
+    if (bufferWaitRevision != revision || waitingFor.isEmpty()) {
+        this
+    } else {
+        copy(bufferWaitIndicatorExpired = true, members = members.map { it.copy(isBuffering = false) })
+    }
 
 /**
  * The room state machine.
@@ -123,7 +153,18 @@ class ListenTogetherSession(
     private val _state = MutableStateFlow(ListenTogetherState())
     val state: StateFlow<ListenTogetherState> = _state.asStateFlow()
 
+    private val _clockReadyCount = MutableStateFlow(0)
+
+    /** Bumped each time the server clock becomes usable (first pong of a socket): positions computed before it were uncorrected. */
+    val clockReadyCount: StateFlow<Int> = _clockReadyCount.asStateFlow()
+
     private var pump: Job? = null
+
+    /**
+     * True from a socket that sent `reconnect` with a stored token until the server's answer: `reconnected` (or any other room
+     * message) confirms the room, an error refuses it. Only touched from the event pump, one event at a time.
+     */
+    private var resumePending = false
 
     /**
      * A create/join that arrived with no live socket. The old client queued the very same thing as
@@ -162,12 +203,15 @@ class ListenTogetherSession(
     fun disconnect() {
         client.disconnect()
         tokenStore?.clear()
+        sentAnchor.set(null)
         _state.value = ListenTogetherState()
     }
 
     fun createRoom(username: String) =
         launch {
             pendingUsername = username.trim()
+            // Row 744: a new room, not the one a stored token would resume; a stale `reconnect` first on its socket would be refused.
+            if (!_state.value.inRoom) client.forgetSessionToken()
             if (client.isAuraRooms && !client.isConnected) client.roomTarget = ListenTogetherClient.RoomTarget.Create
             val sent = client.send(MessageTypes.CREATE_ROOM, CreateRoomPayload(username = pendingUsername))
             if (!sent) {
@@ -184,6 +228,13 @@ class ListenTogetherSession(
     ) = launch {
         pendingUsername = username.trim()
         val code = roomCode.trim().uppercase()
+        // Row 818 (owner decision B1): only Aura's rooms exist; a Metrolist code or an old invite link is refused here, clearly.
+        if (client.isAuraRooms && !RoomCodes.isAuraCode(code)) {
+            Timber.tag(TAG).i("Join refused: not an Aura room code (%d characters)", code.length)
+            _state.update { it.copy(pendingJoinCode = null, error = RoomCodes.NOT_AURA_CODE_ERROR) }
+            return@launch
+        }
+        if (!_state.value.inRoom) client.forgetSessionToken()
         _state.update { it.copy(pendingJoinCode = code, error = null) }
         if (client.isAuraRooms && !client.isConnected) client.roomTarget = ListenTogetherClient.RoomTarget.Join(code)
         val sent = client.send(MessageTypes.JOIN_ROOM, JoinRoomPayload(roomCode = code, username = pendingUsername))
@@ -236,6 +287,8 @@ class ListenTogetherSession(
         launch {
             client.send(MessageTypes.LEAVE_ROOM, LeaveRoomPayload())
             tokenStore?.clear()
+            // The room is over for this device: a later drop must not replay its token (row 744).
+            client.forgetSessionToken()
             if (client.isAuraRooms) {
                 // One socket per room: leaving ends it, and forgets the room so nothing tries to go back.
                 delay(300)
@@ -243,6 +296,7 @@ class ListenTogetherSession(
             }
             // The server sends nothing back for leave_room, so the local state is cleared here —
             // waiting for a confirmation that never arrives would leave the room UI on screen.
+            sentAnchor.set(null)
             _state.update {
                 it.copy(
                     roomCode = null,
@@ -251,7 +305,11 @@ class ListenTogetherSession(
                     joinRequests = emptyList(),
                     suggestions = emptyList(),
                     currentTrack = null,
+                    queue = emptyList(),
+                    position = 0L,
+                    lastActionServerTime = 0L,
                     waitingFor = emptyList(),
+                    syncStart = null,
                     connection = if (client.isAuraRooms) ConnectionState.Connected(AURA_ROOMS_VERSION) else it.connection,
                 )
             }
@@ -296,7 +354,8 @@ class ListenTogetherSession(
      * `capturedAtServerTime` is what lets a late-arriving PLAY still land on the right position:
      * the receiver advances [position] by however long the frame spent in flight, measured on the
      * SERVER's clock rather than its own. Sending 0 (an uncalibrated clock) is safe — the receiver
-     * treats it as "unknown" and uses the raw position.
+     * treats it as "unknown" and uses the raw position. It is taken here, when the command is issued next to the position it goes
+     * with, and the command then waits its turn in [outbox].
      */
     fun sendPlaybackAction(
         action: String,
@@ -305,14 +364,16 @@ class ListenTogetherSession(
         trackInfo: TrackInfo?,
         queue: List<TrackInfo> = emptyList(),
         queueTitle: String = "",
-    ) = launch {
-        client.send(
-            MessageTypes.PLAYBACK_ACTION,
+        /** Whether the host plays, for the commands that may start a synchronized start; sent to Aura's rooms only. */
+        hostPlaying: Boolean? = null,
+    ) {
+        outbox.offer(
             PlaybackActionPayload(
                 action = action,
                 trackId = trackId,
                 position = position,
                 trackInfo = trackInfo,
+                hostPlaying = hostPlaying?.takeIf { client.isAuraRooms },
                 // Carried on the SAME message as the track deliberately. Sent separately they are
                 // two independent sends with no ordering guarantee, and a queue arriving after the
                 // track means the guest has already committed to a one-track queue — it then plays
@@ -324,13 +385,35 @@ class ListenTogetherSession(
         )
     }
 
+    /** Atomic: two sends completing at once must not lose one update (each is computed from the previous anchor). */
+    private val sentAnchor = java.util.concurrent.atomic.AtomicReference<SentAnchor?>(null)
+
+    /** Every playback_action, track changes, play/pause, seeks and queues alike, goes out in the order it was issued (P2-5). */
+    private val outbox =
+        OrderedOutbox<PlaybackActionPayload>(this) { payload ->
+            val sent = client.send(MessageTypes.PLAYBACK_ACTION, payload)
+            if (sent) sentAnchor.updateAndGet { nextSentAnchor(it, payload.action, payload.position, payload.capturedAtServerTime) }
+        }
+
+    /**
+     * Where the host last told the room it was. Aura's server does not echo a host's own commands back to it (`broadcast(out, a.id)`
+     * in docs/worker/rooms), so this is the host's own record of the room's timeline — what [ListenTogetherPlaybackBridge] measures
+     * its drift against. Forgotten when the room is left.
+     */
+    val lastSentAnchor: SentAnchor? get() = sentAnchor.get()
+
+    /** Server wall time now, or null while the clock is not calibrated. */
+    fun serverNow(): Long? = client.serverNow()
+
+    /** Whether rooms go to Aura's own server rather than a Metrolist-compatible one: what the shared log says (row 797). */
+    val isAuraRooms: Boolean get() = client.isAuraRooms
+
     /** Publishes the whole queue. Host only; guests take the host's order verbatim. */
     fun sendQueue(
         tracks: List<TrackInfo>,
         queueTitle: String,
-    ) = launch {
-        client.send(
-            MessageTypes.PLAYBACK_ACTION,
+    ) {
+        outbox.offer(
             PlaybackActionPayload(
                 action = PlaybackActions.SYNC_QUEUE,
                 queue = tracks,
@@ -344,7 +427,8 @@ class ListenTogetherSession(
     fun positionAt(
         position: Long,
         isPlaying: Boolean,
-    ): Long = client.positionAt(position, _state.value.lastActionServerTime, isPlaying)
+        lastActionServerTime: Long = _state.value.lastActionServerTime,
+    ): Long = client.positionAt(position, lastActionServerTime, isPlaying)
 
     /**
      * Asks the server for the room's current state.
@@ -362,6 +446,10 @@ class ListenTogetherSession(
     fun reportBufferReady(trackId: String) =
         launch { client.send(MessageTypes.BUFFER_READY, BufferReadyPayload(trackId = trackId)) }
 
+    /** The bridge started (or let go of) [hold]: it no longer holds anyone. A newer hold that replaced it is left alone. */
+    fun markSyncStartStarted(hold: SyncStart) =
+        _state.update { s -> if (s.syncStart == hold) s.copy(syncStart = hold.copy(started = true)) else s }
+
     fun clearError() = _state.update { it.copy(error = null) }
 
     fun release() {
@@ -375,13 +463,16 @@ class ListenTogetherSession(
     private fun onEvent(event: ListenTogetherEvent) {
         when (event) {
             is ListenTogetherEvent.Connected -> {
+                resumePending = event.resumed
                 _state.update { it.copy(connection = ConnectionState.Connected(event.serverVersion)) }
                 flushQueuedRoomAction()
             }
 
-            is ListenTogetherEvent.ClockReady -> Unit
+            is ListenTogetherEvent.ClockReady -> _clockReadyCount.update { it + 1 }
 
-            is ListenTogetherEvent.Disconnected ->
+            is ListenTogetherEvent.Disconnected -> {
+                // Row 744: a client that gave up holds no token any more; the persisted one goes too, or every app start replays it.
+                if (!event.willRetry) tokenStore?.clear()
                 _state.update {
                     if (event.willRetry) {
                         it.copy(connection = ConnectionState.Connecting)
@@ -391,6 +482,9 @@ class ListenTogetherSession(
                         ListenTogetherState(connection = ConnectionState.Failed(event.reason ?: "Disconnected"))
                     }
                 }
+            }
+
+            is ListenTogetherEvent.ResumeRefused -> endRefusedResume(event.reason)
 
             is ListenTogetherEvent.Message -> onMessage(event.type, event.payload)
         }
@@ -400,7 +494,31 @@ class ListenTogetherSession(
         type: String,
         payload: Any?,
     ) {
+        // Anything but an error after a resume means the server still has us in the room.
+        if (type != MessageTypes.ERROR) resumePending = false
         when (type) {
+            MessageTypes.RECONNECTED -> {
+                // Row 744 (P1-8): the server took the stored token back. Its state is the room NOW: a guest re-applies it (the bridge
+                // follows this state), and the bumped revision makes a host republish what it did while it was offline.
+                val p = payload as? ReconnectedPayload ?: return
+                val room = p.state
+                _state.update {
+                    it.copy(
+                        roomCode = p.roomCode.ifBlank { room?.roomCode.orEmpty() }.ifBlank { null } ?: it.roomCode,
+                        selfUserId = p.userId.ifBlank { it.selfUserId },
+                        isHost = p.isHost,
+                        pendingJoinCode = null,
+                        members = room?.users?.takeIf { u -> u.isNotEmpty() }?.map { u -> u.toMember() } ?: it.members,
+                        currentTrack = room?.currentTrack ?: it.currentTrack,
+                        isPlaying = room?.isPlaying ?: it.isPlaying,
+                        position = room?.position ?: it.position,
+                        queue = room?.queue?.ifEmpty { null } ?: it.queue,
+                        lastActionServerTime = room?.lastUpdate?.takeIf { t -> t > 0L } ?: it.lastActionServerTime,
+                        reconnectRevision = it.reconnectRevision + 1,
+                    )
+                }
+            }
+
             MessageTypes.ROOM_CREATED -> {
                 val p = payload as? RoomCreatedPayload ?: return
                 tokenStore?.save(p.sessionToken, p.roomCode)
@@ -433,6 +551,7 @@ class ListenTogetherSession(
                         currentTrack = p.state?.currentTrack,
                         isPlaying = p.state?.isPlaying ?: false,
                         position = p.state?.position ?: 0L,
+                        lastActionServerTime = p.state?.lastUpdate?.takeIf { t -> t > 0L } ?: it.lastActionServerTime,
                     )
                 }
             }
@@ -507,16 +626,45 @@ class ListenTogetherSession(
 
             MessageTypes.BUFFER_WAIT -> {
                 val p = payload as? BufferWaitPayload ?: return
-                _state.update { s ->
-                    s.copy(
-                        waitingFor = p.waitingFor,
-                        members = s.members.map { it.copy(isBuffering = it.userId in p.waitingFor) },
-                    )
+                val next =
+                    _state.updateAndGet { s ->
+                        s.copy(
+                            waitingFor = p.waitingFor,
+                            bufferWaitRevision = s.bufferWaitRevision + 1,
+                            bufferWaitTrackId = p.trackId,
+                            bufferWaitIndicatorExpired = false,
+                            members = s.members.map { it.copy(isBuffering = it.userId in p.waitingFor) },
+                            syncStart = syncStartAfterBufferWait(p, s.bufferWaitRevision + 1),
+                        )
+                    }
+                launch {
+                    if (p.syncStart) {
+                        // Everyone really waits at this barrier, so «Esperando a X» stays until it ends; only a hold whose start time
+                        // never arrived is let go, and the device follows the room as before.
+                        delay(SYNC_START_HOLD_MAX_MS)
+                        _state.update { s ->
+                            val hold = s.syncStart
+                            val released =
+                                if (hold != null && hold.revision == next.bufferWaitRevision && hold.startAtServerTime == 0L) s.copy(syncStart = null) else s
+                            // The server ends every barrier within 10 s; still showing it now means its end never reached this device
+                            // (it was cut off and came back), so «Esperando a X» goes too.
+                            released.expireBufferWaitIndicator(next.bufferWaitRevision)
+                        }
+                    } else {
+                        delay(BUFFER_WAIT_INDICATOR_MAX_MS)
+                        _state.update { it.expireBufferWaitIndicator(next.bufferWaitRevision) }
+                    }
                 }
             }
 
             MessageTypes.BUFFER_COMPLETE ->
-                _state.update { s -> s.copy(waitingFor = emptyList(), members = s.members.map { it.copy(isBuffering = false) }) }
+                _state.update { s ->
+                    s.copy(
+                        waitingFor = emptyList(),
+                        members = s.members.map { it.copy(isBuffering = false) },
+                        syncStart = syncStartAfterBufferComplete(s.syncStart),
+                    )
+                }
 
             MessageTypes.SYNC_STATE -> {
                 val p = payload as? SyncStatePayload ?: return
@@ -525,6 +673,7 @@ class ListenTogetherSession(
                         currentTrack = p.currentTrack,
                         isPlaying = p.isPlaying,
                         position = p.position,
+                        lastActionServerTime = if (p.lastUpdate > 0L) p.lastUpdate else it.lastActionServerTime,
                         // Only replace the queue when the server actually sent one — sync_state
                         // with an empty queue means "nothing to say", not "the queue is empty".
                         queue = p.queue.ifEmpty { it.queue },
@@ -545,8 +694,14 @@ class ListenTogetherSession(
                             },
                         position = if (p.action == PlaybackActions.SYNC_QUEUE) it.position else p.position,
                         queue = p.queue.ifEmpty { it.queue },
-                        lastActionServerTime = p.capturedAtServerTime,
+                        lastActionServerTime = if (p.action == PlaybackActions.SYNC_QUEUE) it.lastActionServerTime else p.capturedAtServerTime,
+                        syncStart = syncStartAfterCommand(it.syncStart, p, it.bufferWaitRevision),
                     )
+                }
+                // The host's own commands are not echoed back to it, but this one is the room's: from now on the room's timeline is the
+                // start position at the start time, and that is what the host's drift is measured against.
+                if (p.action == PlaybackActions.PLAY && p.startAtServerTime > 0L && _state.value.isHost) {
+                    sentAnchor.set(SentAnchor(position = p.position, serverTime = p.startAtServerTime, playing = true))
                 }
             }
 
@@ -572,6 +727,11 @@ class ListenTogetherSession(
                 // alarming banner up for something the user cannot act on.
                 if (p.code != "rate_limited") {
                     Timber.tag(TAG).w("Server error %s: %s", p.code, p.message)
+                    if (resumePending) {
+                        // Row 744: the answer to the stored token's `reconnect` — the room is gone or the token expired.
+                        endRefusedResume(p.message.ifBlank { p.code })
+                        return
+                    }
                     // An error while waiting to be let in ends that wait — most often a bad code.
                     _state.update {
                         it.copy(pendingJoinCode = null, error = p.message.ifBlank { p.code })
@@ -582,6 +742,25 @@ class ListenTogetherSession(
     }
 
     /**
+     * Row 744: the server refused the stored token's resume. Forget the token (store and client), or every later drop and every app
+     * start would keep trying to go back to a room that refused us.
+     */
+    private fun endRefusedResume(error: String) {
+        resumePending = false
+        tokenStore?.clear()
+        client.forgetSessionToken()
+        sentAnchor.set(null)
+        val aura = client.isAuraRooms
+        // Aura's rooms are one socket per room: this one leads nowhere now.
+        if (aura) client.disconnect()
+        _state.value =
+            ListenTogetherState(
+                connection = if (aura) ConnectionState.Connected(AURA_ROOMS_VERSION) else _state.value.connection,
+                error = error,
+            )
+    }
+
+    /**
      * The name the user typed, kept so ROOM_CREATED can name the host.
      *
      * The server echoes the room code and user id back but not the username it was given, and the
@@ -589,6 +768,31 @@ class ListenTogetherSession(
      */
     private var pendingUsername: String = ""
 }
+
+/** A position the host published, the server time it was captured at (0 = clock not calibrated) and whether it was playing. */
+data class SentAnchor(
+    val position: Long,
+    val serverTime: Long,
+    val playing: Boolean,
+)
+
+/**
+ * The anchor after the host sends [action]. A track change counts as NOT playing until the PLAY that follows it (the shared server
+ * sets IsPlaying=false on every change_track); a seek keeps whether it was playing; queue updates move nothing.
+ */
+internal fun nextSentAnchor(
+    previous: SentAnchor?,
+    action: String,
+    position: Long,
+    serverTime: Long,
+): SentAnchor? =
+    when (action) {
+        PlaybackActions.PLAY -> SentAnchor(position, serverTime, playing = true)
+        PlaybackActions.PAUSE -> SentAnchor(position, serverTime, playing = false)
+        PlaybackActions.SEEK -> SentAnchor(position, serverTime, playing = previous?.playing ?: false)
+        PlaybackActions.CHANGE_TRACK -> SentAnchor(position, serverTime, playing = false)
+        else -> previous
+    }
 
 private fun UserInfo.toMember() =
     RoomMember(

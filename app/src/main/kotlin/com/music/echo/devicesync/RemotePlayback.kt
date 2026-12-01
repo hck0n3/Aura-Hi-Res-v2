@@ -27,6 +27,12 @@ object RemotePlayback {
     /** A playing remote must have spoken within this long (it heartbeats every 20 s); three missed beats and it is gone. */
     const val FRESH_MS = 70_000L
 
+    /**
+     * How long the remote stays shown while the link to the room is down. Covers the client's first reconnect (a 4 s backoff plus the
+     * handshake; on coming back to the app there is no backoff). Chosen for this fix, not measured; confirmed by the owner 2026-11-24 (H24).
+     */
+    const val LINK_DROP_HOLD_MS = 10_000L
+
     /** The device being shown and controlled, with its last published state; null = this device plays for itself. */
     val target = MutableStateFlow<NowState?>(null)
     val position = MutableStateFlow(0L)
@@ -134,6 +140,47 @@ object RemotePlayback {
         playing.value = true
         DeviceSyncHub.controller?.control(t.deviceId, "playitem", trackId = trackId)
         return true
+    }
+
+    /**
+     * Pure (row 809): the songs of one «Reproducir a continuación» / «Añadir a la cola» sent to the controlled device, in chunks of at
+     * most [size], in their own order. The receiver puts them back together ([QueueOrderAssembler]) and applies the order whole.
+     */
+    fun <T> queueChunks(items: List<T>, size: Int): List<List<T>> = items.chunked(size)
+
+    /**
+     * Pure (row 809): the receiver's side of [queueChunks]. Chunks applied one by one broke the order: on an empty or IDLE player the
+     * first chunk to arrive built a new queue and started on it. [offer] returns the whole order once chunk [index] of [count] is the
+     * last one, null before; a chunk out of turn (another order, a gap) drops what was gathered, so a broken order is never applied.
+     */
+    class QueueOrderAssembler<T> {
+        private var order: String? = null
+        private var expected = 0
+        private val gathered = mutableListOf<T>()
+
+        fun offer(order: String, index: Int, count: Int, items: List<T>): List<T>? {
+            if (count <= 1) {
+                reset()
+                return items
+            }
+            if (index == 0) {
+                reset()
+                this.order = order
+            } else if (order != this.order || index != expected) {
+                reset()
+                return null
+            }
+            gathered += items
+            expected = index + 1
+            if (expected < count) return null
+            return gathered.toList().also { reset() }
+        }
+
+        private fun reset() {
+            order = null
+            expected = 0
+            gathered.clear()
+        }
     }
 
     private fun sendForCurrentSong(command: String): Boolean {
@@ -259,6 +306,63 @@ object RemotePlayback {
     /** An order from another device that arrived this recently explains why this device just started playing: it is not a user's tap here. */
     const val COMMAND_GRACE_MS = 5_000L
 
+    @Volatile
+    private var localStartGrantedAt = 0L
+
+    /**
+     * This device has been told to play HERE (an order from another device, a take-over, a queue that could not be sent away): for
+     * [COMMAND_GRACE_MS] a local start is allowed even while another device is still shown.
+     */
+    fun grantLocalStart(nowMs: Long = System.currentTimeMillis()) {
+        localStartGrantedAt = nowMs
+    }
+
+    /**
+     * Pure (owner 2026-11-22: «la música que sonaba en el dispositivo 2 se pasó sola al 1, y Aura se abrió sola»): while another device is
+     * shown and controlled from here, this player only holds its mirror. Anything that starts it locally without a grant — Bluetooth
+     * resume, audio focus coming back, the network coming back, an error skip — is not a reason for the music to move here, the same
+     * way a cast session keeps the local player silent.
+     */
+    fun blocksLocalStart(remoteActive: Boolean, msSinceGrant: Long): Boolean =
+        remoteActive && msSinceGrant !in 0..COMMAND_GRACE_MS
+
+    fun blocksLocalStartNow(nowMs: Long = System.currentTimeMillis()): Boolean =
+        blocksLocalStart(active, nowMs - localStartGrantedAt)
+
+    /** True while a [grantLocalStart] is still fresh (a take-over or an order to play here is in flight). */
+    fun localStartGranted(nowMs: Long = System.currentTimeMillis()): Boolean =
+        !blocksLocalStart(remoteActive = true, msSinceGrant = nowMs - localStartGrantedAt)
+
+    /**
+     * Pure: is a player with this state actually sounding (or about to: buffering with play-when-ready)? The same test the engine
+     * uses for «this device plays». A player ENDED or IDLE with play-when-ready still set is NOT sounding — but a seek or a radio
+     * append makes it sound without play-when-ready ever changing. [playbackState] is media3's `Player.STATE_*` (1 idle, 4 ended).
+     */
+    fun sounding(playWhenReady: Boolean, playbackState: Int): Boolean =
+        playWhenReady && playbackState != 1 && playbackState != 4
+
+    /** Pure (review C1): the local player is about to SOUND (whatever moved it) while another device is shown, with no grant. */
+    fun blocksSounding(remoteActive: Boolean, msSinceGrant: Long, playWhenReady: Boolean, playbackState: Int): Boolean =
+        sounding(playWhenReady, playbackState) && blocksLocalStart(remoteActive, msSinceGrant)
+
+    fun blocksSoundingNow(playWhenReady: Boolean, playbackState: Int, nowMs: Long = System.currentTimeMillis()): Boolean =
+        blocksSounding(active, nowMs - localStartGrantedAt, playWhenReady, playbackState)
+
+    /** What an external PLAY (notification, lock screen, Bluetooth, watch, Android Auto) does. */
+    enum class ExternalPlay { LOCAL, REMOTE, IGNORE }
+
+    /**
+     * Pure. Without a remote it plays here as always. With one, the button the controller shows is THIS player's (paused), so a press
+     * is a play, and it goes to the device that really plays — except a PLAY from another app within [shieldMs] of an audio route
+     * connecting, which is the Bluetooth stack's reconnect echo (registry 422), not a person: it is dropped instead of starting
+     * the other device.
+     */
+    fun externalPlay(remoteActive: Boolean, fromOwnPackage: Boolean, sinceRouteConnectedMs: Long, shieldMs: Long): ExternalPlay = when {
+        !remoteActive -> ExternalPlay.LOCAL
+        !fromOwnPackage && sinceRouteConnectedMs in 0..shieldMs -> ExternalPlay.IGNORE
+        else -> ExternalPlay.REMOTE
+    }
+
     /**
      * Row 594 (owner 2026-10-31: «si está en remoto solo uno de los dos dispositivos debe mandar audio y obedecer al otro»): the device the
      * user just started playing on is the one that sounds. True when THIS device has just started playing by its own user's action while
@@ -274,10 +378,50 @@ object RemotePlayback {
         connected: Boolean,
         msSinceOrderHere: Long,
         serverNowMs: Long,
+        /**
+         * Owner 2026-11-22 («la música del dispositivo 2 se pasó sola al 1»): only a start the user asked for IN THIS APP moves the
+         * music here. A start nobody asked for (Bluetooth resume, focus or network coming back, an error skip, an external PLAY) no
+         * longer pauses the other device. Time since that in-app request ([noteUserStart]); out of [USER_START_WINDOW_MS] it does not count.
+         */
+        msSinceUserStart: Long,
     ): Boolean =
         localStartedNow && handoffEnabled && connected && remote != null &&
             remote.deviceId.isNotBlank() && remote.deviceId != thisDeviceId && remote.playing &&
-            serverNowMs - remote.atMs <= FRESH_MS && msSinceOrderHere > COMMAND_GRACE_MS
+            serverNowMs - remote.atMs <= FRESH_MS && msSinceOrderHere > COMMAND_GRACE_MS &&
+            msSinceUserStart in 0..USER_START_WINDOW_MS
+
+    /**
+     * How long an in-app request to play still explains the start that follows it: a list or a search result can take a few seconds
+     * to load before the player starts. Chosen for this fix, not measured; confirmed by the owner 2026-11-24 (H24).
+     */
+    const val USER_START_WINDOW_MS = 30_000L
+
+    @Volatile
+    private var userStartAt = 0L
+
+    /** An in-app tap that asks THIS device to play ([entry] names it in the shared log; no title, artist or id). */
+    fun noteUserStart(entry: String, nowMs: Long = System.currentTimeMillis()) {
+        userStartAt = nowMs
+        timber.log.Timber.tag("DeviceSync").i("START_CAUSE=tap entry=%s", entry)
+    }
+
+    /** Time since the last in-app request to play, used up by the start it explains (so a later automatic start does not reuse it). */
+    fun consumeUserStart(nowMs: Long = System.currentTimeMillis()): Long {
+        val at = userStartAt
+        userStartAt = 0L
+        return if (at <= 0L) Long.MAX_VALUE else nowMs - at
+    }
+
+    /**
+     * Pure (row 745): with a room that keeps one «now» per device, the remote shown is the other device that PLAYS (fresh report), the
+     * newest if several do; with none playing, the newest report of another device, as when the room kept a single one. Null when every
+     * report is this device's own.
+     */
+    fun pickRemote(states: Collection<NowState>, thisDeviceId: String, serverNowMs: Long): NowState? {
+        val others = states.filter { it.deviceId.isNotBlank() && it.deviceId != thisDeviceId }
+        return others.filter { it.playing && serverNowMs - it.atMs <= FRESH_MS }.maxByOrNull { it.atMs }
+            ?: others.maxByOrNull { it.atMs }
+    }
 
     /**
      * Pure: should THIS device show and control [remote]? Another device, that is playing and recently heard — or paused but just

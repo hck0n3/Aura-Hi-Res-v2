@@ -33,6 +33,10 @@ import iad1tya.echo.music.db.entities.Artist
 import iad1tya.echo.music.db.entities.ArtistEntity
 import iad1tya.echo.music.db.entities.Event
 import iad1tya.echo.music.db.entities.EventWithSong
+import iad1tya.echo.music.stats.StatsArtistFirstPlayRow
+import iad1tya.echo.music.stats.StatsPlayRow
+import iad1tya.echo.music.stats.StatsSongArtistRow
+import iad1tya.echo.music.stats.StatsSongRow
 import iad1tya.echo.music.db.entities.FormatEntity
 import iad1tya.echo.music.db.entities.LyricsEntity
 import iad1tya.echo.music.db.entities.PlayCountEntity
@@ -192,7 +196,8 @@ interface DatabaseDao {
     fun likedSongIds(): Flow<List<String>>
 
     @Transaction
-    @Query("SELECT song.* FROM song JOIN song_album_map ON song.id = song_album_map.songId WHERE song_album_map.albumId = :albumId")
+    // Row 879: in the album's own order (disc then track for local files), like the album screen.
+    @Query("SELECT song.* FROM song JOIN song_album_map ON song.id = song_album_map.songId WHERE song_album_map.albumId = :albumId ORDER BY song_album_map.`index`")
     fun albumSongs(albumId: String): Flow<List<Song>>
 
     @Transaction
@@ -246,6 +251,38 @@ interface DatabaseDao {
         """,
     )
     fun artistLibraryOrLikedSongs(artistId: String, artistName: String): Flow<List<Song>>
+
+    /**
+     * «Tu biblioteca» on a YouTube artist's page (owner 2026-11-23): only what the user chose himself — songs he
+     * liked and songs in HIS playlists (created here, or saved to the library). Unlike [artistLibraryOrLikedSongs]
+     * it ignores the YouTube-library / Spotify-import `inLibrary` stamp, downloads, device files, the rows of a
+     * playlist only opened (auto-saved without `bookmarkedAt`) and the app's own recommendations playlist
+     * (`AutoRecoPlaylistWorker.PLAYLIST_ID`). Same name bridging as [artistLibraryOrLikedSongs].
+     */
+    @Transaction
+    @Query(
+        """
+        SELECT DISTINCT song.* FROM song_artist_map
+        JOIN song ON song_artist_map.songId = song.id
+        JOIN artist ON artist.id = song_artist_map.artistId
+        WHERE (
+            song.liked = 1
+            OR EXISTS (
+                SELECT 1 FROM playlist_song_map
+                JOIN playlist ON playlist.id = playlist_song_map.playlistId
+                WHERE playlist_song_map.songId = song.id
+                  AND (playlist.bookmarkedAt IS NOT NULL OR playlist.browseId IS NULL OR playlist.isLocal = 1)
+                  AND playlist.id != 'AURA_AI_RECS'
+            )
+          )
+          AND (
+            song_artist_map.artistId = :artistId
+            OR (:artistName != '' AND LOWER(artist.name) = LOWER(:artistName))
+          )
+        ORDER BY COALESCE(song.inLibrary, song.likedDate)
+        """,
+    )
+    fun artistPageLibrarySongs(artistId: String, artistName: String): Flow<List<Song>>
 
     fun artistSongs(
         artistId: String,
@@ -565,6 +602,60 @@ interface DatabaseDao {
     """
     )
     fun getUniqueAlbumCountInRange(fromTimeStamp: Long, toTimeStamp: Long): Flow<Int>
+
+    // ── Registry rows 909-910: the plain reads behind Estadísticas «Tus hábitos» and «Tu año en Aura» (SELECT only).
+    // The range is [from, to) on the stored timestamp (local wall-clock time read as UTC); ListeningStats does the rest.
+
+    /** Changes whenever a listen is added or removed: the statistics recompute on THIS, never on a timer. */
+    @Query("SELECT COUNT(*) FROM event")
+    fun statsEventCount(): Flow<Int>
+
+    @Query("SELECT songId, timestamp, playTime FROM event WHERE timestamp >= :fromTimeStamp AND timestamp < :toTimeStamp")
+    suspend fun statsPlaysInRange(fromTimeStamp: Long, toTimeStamp: Long): List<StatsPlayRow>
+
+    @Query(
+        """
+        SELECT id, title, duration, albumId, albumName, thumbnailUrl
+        FROM song
+        WHERE id IN (SELECT DISTINCT songId FROM event WHERE timestamp >= :fromTimeStamp AND timestamp < :toTimeStamp)
+        """,
+    )
+    suspend fun statsSongsInRange(fromTimeStamp: Long, toTimeStamp: Long): List<StatsSongRow>
+
+    @Query(
+        """
+        SELECT song_artist_map.songId AS songId, artist.id AS artistId, artist.name AS name, song_artist_map.position AS position
+        FROM song_artist_map
+        JOIN artist ON artist.id = song_artist_map.artistId
+        WHERE song_artist_map.songId IN
+              (SELECT DISTINCT songId FROM event WHERE timestamp >= :fromTimeStamp AND timestamp < :toTimeStamp)
+        """,
+    )
+    suspend fun statsSongArtistsInRange(fromTimeStamp: Long, toTimeStamp: Long): List<StatsSongArtistRow>
+
+    /** Row 910: how many listens a period has, so Inicio offers «Tu año en Aura» only when there is a summary to show. */
+    @Query("SELECT COUNT(*) FROM event WHERE timestamp >= :fromTimeStamp AND timestamp < :toTimeStamp")
+    suspend fun statsPlayCountInRange(fromTimeStamp: Long, toTimeStamp: Long): Int
+
+    /** Row 910: the listening time of a period in ms, negatives as 0 (what `ListeningStats` adds), for the same Inicio check. */
+    @Query("SELECT COALESCE(SUM(MAX(playTime, 0)), 0) FROM event WHERE timestamp >= :fromTimeStamp AND timestamp < :toTimeStamp")
+    suspend fun statsPlayTimeInRange(fromTimeStamp: Long, toTimeStamp: Long): Long
+
+    /** Every day with a listen, ever, as epoch days of the stored (local wall-clock) time: «Racha actual» is not cut by the chips. */
+    @Query("SELECT DISTINCT timestamp / 86400000 FROM event")
+    suspend fun statsListeningEpochDays(): List<Long>
+
+    /** When each artist row was first played, ever (for «artistas nuevos»). */
+    @Query(
+        """
+        SELECT artist.id AS artistId, artist.name AS name, MIN(event.timestamp) AS firstPlayed
+        FROM event
+        JOIN song_artist_map ON song_artist_map.songId = event.songId
+        JOIN artist ON artist.id = song_artist_map.artistId
+        GROUP BY artist.id
+        """,
+    )
+    suspend fun statsArtistFirstPlays(): List<StatsArtistFirstPlayRow>
 
     @Transaction
     @SuppressWarnings(RoomWarnings.QUERY_MISMATCH)
@@ -1210,6 +1301,21 @@ interface DatabaseDao {
     fun playlistIdsContaining(songIds: List<String>): Flow<List<String>>
 
     /**
+     * Every playlist row that holds [songId], for the player's «Ir a la lista» (owner 2026-11-22). Unfiltered on purpose: which
+     * of them are the user's is decided in one tested place, `PlayerPlaylistRoute.isUsersPlaylist`. A Flow, so the chip follows
+     * an add or a removal while the player is open.
+     */
+    @Query(
+        """
+        SELECT DISTINCT playlist.* FROM playlist
+        INNER JOIN playlist_song_map ON playlist.id = playlist_song_map.playlistId
+        WHERE playlist_song_map.songId = :songId
+        ORDER BY playlist.name COLLATE NOCASE
+        """
+    )
+    fun playlistsContainingSong(songId: String): Flow<List<PlaylistEntity>>
+
+    /**
      * Row 505 (owner 2026-10-29): the NAMES of the library lists that hold [songId], for the download sheet — «esta canción ya
      * está descargada y está en estas listas». Only lists the user keeps (a removed list leaves a tombstone with a null
      * bookmark), alphabetical.
@@ -1374,6 +1480,10 @@ interface DatabaseDao {
     @Query("SELECT id FROM song WHERE isDownloaded = 1")
     fun downloadedSongIdsOnce(): List<String>
 
+    /** Row 855: the rows [downloadedSongs] lists, for the Inicio «Descargado» tile (not Media3's download index). */
+    @Query("SELECT COUNT(1) AS total, COALESCE(SUM(isVideo), 0) AS videos FROM song WHERE isDownloaded = 1")
+    fun downloadedSongCounts(): Flow<DownloadedSongCounts>
+
     @Transaction
     @Query("SELECT * FROM song WHERE isUploaded = 1 ORDER BY dateDownload")
     fun uploadedSongsByCreateDateAsc(): Flow<List<Song>>
@@ -1425,7 +1535,10 @@ interface DatabaseDao {
     }.map { it.reversed(descending) }
 
     @Transaction
-    @Query("SELECT * FROM song WHERE title LIKE '%' || :query || '%' AND (inLibrary IS NOT NULL OR liked = 1) LIMIT :previewSize")
+    @SuppressWarnings(RoomWarnings.QUERY_MISMATCH)
+    @Query(
+        "SELECT * FROM (SELECT * FROM (SELECT *, 0 AS searchRank, song.rowid AS searchRowId FROM song WHERE (inLibrary IS NOT NULL OR liked = 1 OR isLocal = 1) AND title LIKE '%' || :query || '%' ORDER BY song.rowid LIMIT :previewSize) UNION ALL SELECT * FROM (SELECT *, 1 AS searchRank, song.rowid AS searchRowId FROM song WHERE (inLibrary IS NOT NULL OR liked = 1 OR isLocal = 1) AND NOT (title LIKE '%' || :query || '%') AND EXISTS(SELECT 1 FROM song_artist_map JOIN artist ON artist.id = song_artist_map.artistId WHERE song_artist_map.songId = song.id AND artist.name LIKE '%' || :query || '%') ORDER BY song.rowid LIMIT :previewSize)) ORDER BY searchRank, searchRowId LIMIT :previewSize",
+    )
     fun searchSongs(
         query: String,
         previewSize: Int = Int.MAX_VALUE,
@@ -1434,7 +1547,7 @@ interface DatabaseDao {
     @Transaction
     @SuppressWarnings(RoomWarnings.QUERY_MISMATCH)
     @Query(
-        "SELECT *, (SELECT COUNT(1) FROM song_artist_map JOIN song ON song_artist_map.songId = song.id WHERE artistId = artist.id AND (song.inLibrary IS NOT NULL OR song.liked = 1)) AS songCount FROM artist WHERE name LIKE '%' || :query || '%' AND songCount > 0 LIMIT :previewSize",
+        "SELECT *, (SELECT COUNT(1) FROM song_artist_map JOIN song ON song_artist_map.songId = song.id WHERE artistId = artist.id AND (song.inLibrary IS NOT NULL OR song.liked = 1 OR song.isLocal = 1)) AS songCount FROM artist WHERE name LIKE '%' || :query || '%' AND songCount > 0 LIMIT :previewSize",
     )
     fun searchArtists(
         query: String,
@@ -1444,7 +1557,7 @@ interface DatabaseDao {
     @Transaction
     @SuppressWarnings(RoomWarnings.QUERY_MISMATCH)
     @Query(
-        "SELECT * FROM album WHERE title LIKE '%' || :query || '%' AND EXISTS(SELECT * FROM song WHERE song.albumId = album.id AND song.inLibrary IS NOT NULL) LIMIT :previewSize",
+        "SELECT * FROM album WHERE title LIKE '%' || :query || '%' AND EXISTS(SELECT * FROM song WHERE song.albumId = album.id AND (song.inLibrary IS NOT NULL OR song.isLocal = 1)) LIMIT :previewSize",
     )
     fun searchAlbums(
         query: String,
@@ -1752,6 +1865,7 @@ interface DatabaseDao {
         SELECT * FROM artist
         WHERE unfollowedByUserAt IS NOT NULL AND followedByUserAt IS NULL AND ytmSyncedAt IS NOT NULL
           AND isLocal = 0
+          AND (unfollowConfirmedAt IS NULL OR unfollowConfirmedAt < unfollowedByUserAt)
         LIMIT :limit
         """
     )
@@ -1798,6 +1912,7 @@ interface DatabaseDao {
         SELECT COUNT(*) FROM artist
         WHERE unfollowedByUserAt IS NOT NULL AND followedByUserAt IS NULL AND ytmSyncedAt IS NOT NULL
           AND isLocal = 0
+          AND (unfollowConfirmedAt IS NULL OR unfollowConfirmedAt < unfollowedByUserAt)
         """
     )
     suspend fun countPendingUnsubscribes(): Int
@@ -1816,10 +1931,13 @@ interface DatabaseDao {
      * Clear upstream subscription state once the LIVE call in [ArtistEntity.toggleLike] has carried out
      * the unsubscribe on YouTube. Keeps `unfollowedByUserAt` intact: it is the RETRY for an unsubscribe
      * that may not have landed, and registry #150(d) is the standing warning against clearing it here.
+     * Row 798: and stamps it as CONFIRMED (`unfollowConfirmedAt`), so the read-back never re-arms it into an
+     * unsubscribe of a subscription the user makes again on YouTube ([ArtistSyncPolicy.afterConfirmedUnsubscribe]).
+     * The upload pass confirms through this same function, keyed on the marker its call delivered.
      */
     @Query(
         """
-        UPDATE artist SET ytmSyncedAt = NULL
+        UPDATE artist SET ytmSyncedAt = NULL, unfollowConfirmedAt = unfollowedByUserAt
         WHERE id = :artistId
           AND followedByUserAt IS NULL
           AND unfollowedByUserAt IS NOT NULL
@@ -1845,32 +1963,124 @@ interface DatabaseDao {
      *    `ytmSyncedAt` — except on rows that already carry a genuine `unfollowedByUserAt`, where the
      *    queued unfollow is preserved so an unsubscribe that never reached YouTube (offline, expired
      *    cookie) is retried instead of being silently lost.
+     *  - Row 716: nor does it follow a spelling of the channel (`UC…` / `MPLAUC…`) while ANOTHER spelling
+     *    carries the user's unfollow still owed to the account (marker set, not re-followed, `ytmSyncedAt` set —
+     *    the predicate of [artistsPendingUnsubscribe]; a CONFIRMED unsubscribe clears `ytmSyncedAt` but keeps
+     *    the marker, and must not block the alias forever): the account still listing the channel is that
+     *    unfollow not having landed yet, and following the other spelling would resurrect «Suscrito» over it.
+     *    `ArtistSyncPolicy.afterRemoteSubscriptionSeen(…, aliasPendingUnfollow)` is the mirror.
+     *  - Row 798: a CONFIRMED unfollow (`unfollowConfirmedAt >= unfollowedByUserAt`) is never re-armed: `ytmSyncedAt`
+     *    is not stamped on it, so the upload pass can never unsubscribe a channel the user re-subscribed to on
+     *    YouTube. Newer than [holdSince] (`ArtistSyncPolicy.confirmedUnfollowHoldSince`, 30 days) the row stays as
+     *    it is; older, the listing is his own re-subscription and is read back as a follow.
      */
     @Query(
         """
         UPDATE artist SET
             followedByUserAt = CASE
+                WHEN unfollowConfirmedAt IS NOT NULL AND unfollowedByUserAt IS NOT NULL
+                  AND unfollowConfirmedAt >= unfollowedByUserAt AND unfollowedByUserAt >= :holdSince
+                  THEN followedByUserAt
+                WHEN unfollowConfirmedAt IS NOT NULL AND unfollowedByUserAt IS NOT NULL
+                  AND unfollowConfirmedAt >= unfollowedByUserAt
+                  THEN COALESCE(followedByUserAt, :now)
                 WHEN unfollowedByUserAt IS NOT NULL THEN followedByUserAt
+                WHEN followedByUserAt IS NULL AND EXISTS (
+                    SELECT 1 FROM artist AS spelling
+                    WHERE spelling.unfollowedByUserAt IS NOT NULL AND spelling.followedByUserAt IS NULL
+                      AND spelling.ytmSyncedAt IS NOT NULL
+                      AND (
+                        (substr(artist.id, 1, 2) = 'UC' AND spelling.id = 'MPLA' || artist.id)
+                        OR (substr(artist.id, 1, 6) = 'MPLAUC' AND spelling.id = substr(artist.id, 5))
+                      )
+                ) THEN NULL
                 ELSE COALESCE(followedByUserAt, :now)
             END,
-            ytmSyncedAt = :now
+            ytmSyncedAt = CASE
+                WHEN unfollowConfirmedAt IS NOT NULL AND unfollowedByUserAt IS NOT NULL
+                  AND unfollowConfirmedAt >= unfollowedByUserAt AND unfollowedByUserAt >= :holdSince
+                  THEN ytmSyncedAt
+                ELSE :now
+            END,
+            unfollowedByUserAt = CASE
+                WHEN unfollowConfirmedAt IS NOT NULL AND unfollowedByUserAt IS NOT NULL
+                  AND unfollowConfirmedAt >= unfollowedByUserAt AND unfollowedByUserAt < :holdSince
+                  THEN NULL
+                ELSE unfollowedByUserAt
+            END,
+            unfollowConfirmedAt = CASE
+                WHEN unfollowConfirmedAt IS NOT NULL AND unfollowedByUserAt IS NOT NULL
+                  AND unfollowConfirmedAt >= unfollowedByUserAt AND unfollowedByUserAt < :holdSince
+                  THEN NULL
+                ELSE unfollowConfirmedAt
+            END
         WHERE id IN (:ids)
         """
     )
-    suspend fun markArtistsSubscribedOnYtm(ids: List<String>, now: java.time.LocalDateTime)
+    suspend fun markArtistsSubscribedOnYtm(ids: List<String>, now: java.time.LocalDateTime, holdSince: java.time.LocalDateTime)
+
+    /**
+     * Row 716: the artist down-sync's metadata refresh, written column by column against the CURRENT row. It used
+     * to write back a whole copy read before the page's channel lookups, so an unfollow tapped in that window was
+     * overwritten (the follow came back, the marker that retries the unsubscribe was lost). The follow columns are
+     * never written here, and the bookmark rule reads the stored marker at write time.
+     */
+    @Query(
+        """
+        UPDATE artist SET
+            name = :name,
+            thumbnailUrl = :thumbnailUrl,
+            channelId = COALESCE(:channelId, channelId),
+            bookmarkedAt = CASE WHEN unfollowedByUserAt IS NOT NULL THEN NULL ELSE COALESCE(bookmarkedAt, :now) END,
+            lastUpdateTime = :now
+        WHERE id = :id
+        """
+    )
+    fun refreshSyncedArtistMetadata(
+        id: String,
+        name: String,
+        thumbnailUrl: String?,
+        channelId: String?,
+        now: java.time.LocalDateTime,
+    )
+
+    /**
+     * Row 716: remember a channel id resolved for an artist row without writing the rest of the row (the upload
+     * pass used to write a copy read before its network call over any tap made meanwhile).
+     */
+    @Query("UPDATE artist SET channelId = :channelId WHERE id = :id AND (channelId IS NULL OR channelId = '')")
+    suspend fun setArtistChannelIdIfMissing(id: String, channelId: String)
+
+    /**
+     * Row 716: retire the unfollow marker of a spelling whose channel the user followed again under another spelling
+     * at [supersededBy] — only when that follow is NEWER than this unfollow, and while this row is still not
+     * followed itself.
+     */
+    @Query(
+        """
+        UPDATE artist SET unfollowedByUserAt = NULL
+        WHERE id = :id AND followedByUserAt IS NULL AND unfollowedByUserAt < :supersededBy
+        """
+    )
+    suspend fun retireSupersededUnfollow(id: String, supersededBy: java.time.LocalDateTime)
 
     /**
      * Playlists that live only in Aura and should be created on the account ("las que ya tenga creadas
      * las asocie a mi cuenta"). A playlist that already has a browseId is already linked and is
      * EXCLUDED here — that is what makes re-running the upload unable to duplicate anything.
      * Excludes local-file playlists and the regenerated auto-recommendations playlist (a fixed-id row
-     * this app rewrites in the background; uploading it would churn the account).
+     * this app rewrites in the background; uploading it would churn the account). Row 833: also the
+     * Spotify «Liked Songs» mirror — those are likes, not a playlist the user asked to have on the account —
+     * and an EMPTY Spotify mirror, which uploadPlaylists never creates on the account: counted as pending it
+     * would keep the pass re-chaining itself forever (YtmSyncWorker) and the screen short of «todo listo».
      */
     @Query(
         """
         SELECT * FROM playlist
         WHERE browseId IS NULL AND bookmarkedAt IS NOT NULL AND isLocal = 0
-          AND isEditable = 1 AND id != 'AURA_AI_RECS'
+          AND isEditable = 1 AND id != 'AURA_AI_RECS' AND id != 'SPOTIFY_LIKED_SONGS'
+          AND NOT (substr(id, 1, 8) = 'SPOTIFY_'
+            AND NOT EXISTS (SELECT 1 FROM playlist_song_map WHERE playlist_song_map.playlistId = playlist.id))
         ORDER BY bookmarkedAt LIMIT :limit
         """
     )
@@ -1880,7 +2090,9 @@ interface DatabaseDao {
         """
         SELECT COUNT(*) FROM playlist
         WHERE browseId IS NULL AND bookmarkedAt IS NOT NULL AND isLocal = 0
-          AND isEditable = 1 AND id != 'AURA_AI_RECS'
+          AND isEditable = 1 AND id != 'AURA_AI_RECS' AND id != 'SPOTIFY_LIKED_SONGS'
+          AND NOT (substr(id, 1, 8) = 'SPOTIFY_'
+            AND NOT EXISTS (SELECT 1 FROM playlist_song_map WHERE playlist_song_map.playlistId = playlist.id))
         """
     )
     suspend fun countPlaylistsPendingUpload(): Int
@@ -2196,9 +2408,6 @@ interface DatabaseDao {
                 description = albumPage.description ?: album.description,
             ),
         )
-        if (artists?.size != albumPage.album.artists?.size) {
-            artists?.forEach(::delete)
-        }
         albumPage.songs
             .map(SongItem::toMediaMetadata)
             .onEach(::insert)
@@ -2313,6 +2522,18 @@ interface DatabaseDao {
     @Query("SELECT * FROM release_radar ORDER BY releaseDate DESC")
     fun releasesByDateDesc(): Flow<List<ReleaseRadarItem>>
 
+    /** The radar's type for the release that opens album [albumId] (`ReleaseRadarMatching.albumPageType`). */
+    @Query("SELECT type FROM release_radar WHERE playId = :albumId LIMIT 1")
+    fun releaseRadarTypeForAlbum(albumId: String): Flow<String?>
+
+    /** The album page found a single track: the Novedades card says «Sencillo» too. */
+    @Query("UPDATE release_radar SET type = 'single' WHERE playId = :albumId AND type != 'single'")
+    suspend fun markRadarReleaseSingle(albumId: String)
+
+    /** Row 726: YouTube's album-page type fills a radar row that has none (`Release`); a known type is never changed. */
+    @Query("UPDATE release_radar SET type = :type WHERE playId = :albumId AND type = 'Release'")
+    suspend fun fillRadarReleaseType(albumId: String, type: String)
+
     /** Releases first seen on/after [since] (the current Friday weekly-window start), newest first. */
     @Query("SELECT * FROM release_radar WHERE fetchedAt >= :since ORDER BY releaseDate DESC")
     fun releasesSince(since: LocalDateTime): Flow<List<ReleaseRadarItem>>
@@ -2327,8 +2548,42 @@ interface DatabaseDao {
     @Query("DELETE FROM release_radar")
     suspend fun clearReleases()
 
+    /** YouTube-fallback rows a Spotify row replaced (`ReleaseRadarRetention.upgradeYtRows`). */
+    @Query("DELETE FROM release_radar WHERE id IN (:ids)")
+    suspend fun deleteReleasesByIds(ids: List<String>)
+
     @Query("SELECT COUNT(*) FROM release_radar WHERE seen = 0")
     fun unseenReleaseCount(): Flow<Int>
+
+    /**
+     * Cumulative radar (owner 2026-11-23): a release leaves Novedades once it was SEEN there and at least one of its
+     * songs was PLAYED. A song belongs to the release when its album id (the song row, or the album page's
+     * song map) is the release's `playId` (the YouTube album browseId); a play is any `event` row — this device
+     * or one synced from another. Indexed lookups on a table of at most a few hundred rows.
+     */
+    @Query(
+        """
+        SELECT r.id FROM release_radar r
+        WHERE r.seen = 1 AND r.playId != ''
+          AND (
+            EXISTS (SELECT 1 FROM song s JOIN event e ON e.songId = s.id WHERE s.albumId = r.playId)
+            OR EXISTS (SELECT 1 FROM song_album_map m JOIN event e ON e.songId = m.songId WHERE m.albumId = r.playId)
+          )
+        """,
+    )
+    fun retiredReleaseIds(): Flow<List<String>>
+
+    /** Marks as seen only the releases whose card was really shown (see `ReleaseRadarFeed.markShown`). */
+    @Query("UPDATE release_radar SET seen = 1 WHERE seen = 0 AND playId IN (:playIds)")
+    suspend fun markReleasesSeen(playIds: List<String>)
+
+    /**
+     * Drops rows the radar can no longer fetch again, so a pruned release never comes back as new: exact-date
+     * rows older than the fetch window ([threshold]), year-only YouTube-fallback rows (pinned to 1 January) from
+     * before this year ([ytThreshold]). See `ReleaseRadarRetention`.
+     */
+    @Query("DELETE FROM release_radar WHERE (source = 'yt' AND releaseDate < :ytThreshold) OR (source != 'yt' AND releaseDate < :threshold)")
+    suspend fun pruneExpiredReleases(threshold: LocalDateTime, ytThreshold: LocalDateTime)
 
     @Upsert
     suspend fun upsertUpcomingReleases(items: List<UpcomingReleaseEntity>)
@@ -2470,11 +2725,24 @@ interface DatabaseDao {
     @Query("DELETE FROM album WHERE isLocal = 1 AND id NOT IN (SELECT DISTINCT albumId FROM song WHERE isLocal = 1 AND albumId IS NOT NULL)")
     fun pruneLocalAlbums()
 
-    @Query("DELETE FROM artist WHERE isLocal = 1 AND id NOT IN (SELECT DISTINCT song_artist_map.artistId FROM song_artist_map JOIN song ON song_artist_map.songId = song.id WHERE song.isLocal = 1)")
+    // Row 879: an album artist with no song of its own (a compilation's «Various Artists») stays while its album does.
+    @Query("DELETE FROM artist WHERE isLocal = 1 AND id NOT IN (SELECT DISTINCT song_artist_map.artistId FROM song_artist_map JOIN song ON song_artist_map.songId = song.id WHERE song.isLocal = 1) AND id NOT IN (SELECT DISTINCT album_artist_map.artistId FROM album_artist_map JOIN album ON album_artist_map.albumId = album.id WHERE album.isLocal = 1)")
     fun pruneLocalArtists()
+
+    /** Row 879: each local song's position in its album (disc then track), for Biblioteca ▸ Local sorted by album. */
+    @Query("SELECT song_album_map.* FROM song_album_map JOIN song ON song.id = song_album_map.songId WHERE song.isLocal = 1")
+    fun localSongAlbumMaps(): Flow<List<SongAlbumMap>>
+
+    /** Row 903: the album positions of two queue neighbours («no fade inside an album played in order»). */
+    @Query("SELECT * FROM song_album_map WHERE albumId = :albumId AND songId IN (:songIds)")
+    suspend fun songAlbumMapsIn(albumId: String, songIds: List<String>): List<SongAlbumMap>
 
     @Query("SELECT * FROM artist WHERE id IN (:ids)")
     suspend fun getArtistEntitiesByIds(ids: List<String>): List<ArtistEntity>
+
+    /** Blocking twin of [getArtistEntitiesByIds], for reads inside a running transaction (row 716). */
+    @Query("SELECT * FROM artist WHERE id IN (:ids)")
+    fun artistEntitiesByIdsInTransaction(ids: List<String>): List<ArtistEntity>
 
     @Query("SELECT * FROM album WHERE id IN (:ids)")
     suspend fun getAlbumEntitiesByIds(ids: List<String>): List<AlbumEntity>
@@ -2502,6 +2770,33 @@ interface DatabaseDao {
     @Query("DELETE FROM album_artist_map WHERE albumId IN (:albumIds)")
     fun deleteAlbumArtistMapsByAlbumIds(albumIds: List<String>)
 
+    // Row 882: a moved or renamed local file takes its playlist entries, history, play counts and lyrics from its old row
+    // (the new row must exist first: the foreign keys point at it) before the scan deletes the old one.
+    @Query("UPDATE playlist_song_map SET songId = :newId WHERE songId = :oldId")
+    fun moveLocalSongPlaylistEntries(oldId: String, newId: String)
+
+    @Query("UPDATE event SET songId = :newId WHERE songId = :oldId")
+    fun moveLocalSongEvents(oldId: String, newId: String)
+
+    @Query(
+        "UPDATE playCount SET song = :newId WHERE song = :oldId AND NOT EXISTS " +
+            "(SELECT 1 FROM playCount AS taken WHERE taken.song = :newId AND taken.year = playCount.year AND taken.month = playCount.month)",
+    )
+    fun moveLocalSongPlayCounts(oldId: String, newId: String)
+
+    @Query("UPDATE lyrics SET id = :newId WHERE id = :oldId AND NOT EXISTS (SELECT 1 FROM lyrics WHERE id = :newId)")
+    fun moveLocalSongLyrics(oldId: String, newId: String)
+
+    // Row 882 (review repair): which of these rows the user already used, so only an unused one takes a moved song's data.
+    @Query("SELECT DISTINCT songId FROM playlist_song_map WHERE songId IN (:songIds)")
+    fun localSongIdsInPlaylists(songIds: List<String>): List<String>
+
+    @Query("SELECT DISTINCT songId FROM event WHERE songId IN (:songIds)")
+    fun localSongIdsWithEvents(songIds: List<String>): List<String>
+
+    @Query("SELECT DISTINCT song FROM playCount WHERE song IN (:songIds)")
+    fun localSongIdsWithPlayCounts(songIds: List<String>): List<String>
+
     // ---- Library sync between the user's devices (registry row 536) ----------------------------------------------------------
     // The reads say what this device has; the writes apply what the others changed. Plain SQL on purpose: nothing here may go
     // through the paths that push to the YouTube account (a change that CAME from another device must not be sent back there).
@@ -2524,9 +2819,17 @@ interface DatabaseDao {
         WHERE p.bookmarkedAt IS NOT NULL AND p.isEditable = 1
           AND p.id NOT IN ('LP_LIKED', 'LP_DOWNLOADED', 'AURA_AI_RECS')
           AND s.isLocal = 0
+        ORDER BY m.playlistId, m.position, m.id
         """
     )
     suspend fun syncMemberRows(): List<SyncMemberRow>
+
+    /** Row 900: one playlist's entries in their order, to put them in the order another device gave them. */
+    @Query("SELECT * FROM playlist_song_map WHERE playlistId = :playlistId ORDER BY position, id")
+    suspend fun syncPlaylistMapRows(playlistId: String): List<PlaylistSongMap>
+
+    @Query("UPDATE playlist_song_map SET position = :position WHERE id = :id")
+    suspend fun syncSetMapPosition(id: Int, position: Int)
 
     /** Title, first artist and cover of songs, for the ones another device may never have seen. */
     @Query(
@@ -2582,6 +2885,15 @@ interface DatabaseDao {
     @Query("SELECT id FROM playlist WHERE id = :key OR browseId = :key LIMIT 1")
     suspend fun syncPlaylistIdFor(key: String): String?
 
+    /** Row 740: links a list to the YouTube playlist another device linked it to; never a list that has one, never a browseId already taken here. */
+    @Query(
+        """
+        UPDATE playlist SET browseId = :browseId
+        WHERE id = :id AND browseId IS NULL AND NOT EXISTS (SELECT 1 FROM playlist WHERE browseId = :browseId)
+        """
+    )
+    suspend fun syncLinkPlaylist(id: String, browseId: String)
+
     @Query("UPDATE playlist SET name = :name, lastUpdateTime = :at WHERE id = :id AND name != :name")
     suspend fun syncRenamePlaylist(id: String, name: String, at: java.time.LocalDateTime)
 
@@ -2597,6 +2909,41 @@ interface DatabaseDao {
 
     @Query("DELETE FROM playlist_song_map WHERE playlistId = :playlistId AND songId = :songId")
     suspend fun syncRemoveMember(playlistId: String, songId: String)
+
+    /** Registry 765: Listen Together durations stored in milliseconds. See `RoomDurationRepair`. */
+    @Query("UPDATE song SET duration = duration / 1000 WHERE duration >= :minSeconds AND isLocal = 0 AND isUploaded = 0")
+    suspend fun repairMillisecondDurations(minSeconds: Int): Int
+
+    /**
+     * Registry row 814 («Revisar suscripciones»): per artist row, the local evidence that the user listens to it —
+     * liked songs, songs in HIS playlists (same predicate as [artistPageLibrarySongs], row 673), songs in the library
+     * and plays in the history. Read once when the review screen opens. Local-file artists (`isLocal = 1`,
+     * `LocalSongScanner`) are kept: their evidence reaches a subscription through the exact-name bridge.
+     */
+    @Query(
+        """
+        SELECT artist.id AS artistId, artist.name AS artistName,
+               SUM(CASE WHEN song.liked = 1 THEN 1 ELSE 0 END) AS likedSongs,
+               SUM(CASE WHEN EXISTS (
+                       SELECT 1 FROM playlist_song_map
+                       JOIN playlist ON playlist.id = playlist_song_map.playlistId
+                       WHERE playlist_song_map.songId = song.id
+                         AND (playlist.bookmarkedAt IS NOT NULL OR playlist.browseId IS NULL OR playlist.isLocal = 1)
+                         AND playlist.id != 'AURA_AI_RECS'
+                   ) THEN 1 ELSE 0 END) AS playlistSongs,
+               SUM(CASE WHEN song.inLibrary IS NOT NULL THEN 1 ELSE 0 END) AS librarySongs,
+               SUM((SELECT COUNT(*) FROM event WHERE event.songId = song.id)) AS plays
+        FROM artist
+        JOIN song_artist_map ON song_artist_map.artistId = artist.id
+        JOIN song ON song.id = song_artist_map.songId
+        GROUP BY artist.id
+        """
+    )
+    suspend fun artistInterestRows(): List<iad1tya.echo.music.utils.ArtistInterestRow>
+
+    /** Row 813: the rows of one channel's spellings, re-emitted on every change (to see an unsubscribe confirmed). */
+    @Query("SELECT * FROM artist WHERE id IN (:ids)")
+    fun artistEntitiesByIdsFlow(ids: List<String>): Flow<List<ArtistEntity>>
 }
 
 /** One playlist as the library sync reads it. */

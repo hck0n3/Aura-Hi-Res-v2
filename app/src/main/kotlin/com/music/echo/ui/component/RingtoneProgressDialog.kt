@@ -9,6 +9,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import iad1tya.echo.music.R
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 
 @Composable
 fun RingtoneProgressDialog(
@@ -33,9 +35,9 @@ fun RingtoneProgressDialog(
         title = {
             Text(
                 if (isComplete) {
-                    if (isSuccess) "Success!" else "Failed"
+                    stringResource(if (isSuccess) R.string.ringtone_done else R.string.ringtone_failed)
                 } else {
-                    "Setting Ringtone..."
+                    stringResource(R.string.ringtone_setting)
                 },
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
@@ -71,24 +73,25 @@ fun RingtoneProgressDialog(
                     if (isSuccess && !appliedDirectly) {
                         // Ringtone saved but not applied (no WRITE_SETTINGS): offer the grant so the
                         // NEXT trim can apply directly, alongside the existing picker fallback.
-                        TextButton(onClick = onRequestWriteSettings) {
+                        TextButton(onClick = { ActionLog.tap(ActionId.RINGTONE_GRANT); onRequestWriteSettings() }) {
                             Text(stringResource(R.string.ringtone_grant_write_settings))
                         }
                     }
                     Button(
                         onClick = {
+                            ActionLog.tap(ActionId.RINGTONE_OPEN_SETTINGS)
                             if (isSuccess) onOpenSettings() else onDismiss()
                         },
                     ) {
-                        Text(if (isSuccess) "Open Settings" else "Close")
+                        Text(stringResource(if (isSuccess) R.string.ringtone_open_settings else R.string.close))
                     }
                 }
             }
         },
         dismissButton = {
             if (isComplete && isSuccess) {
-                TextButton(onClick = onDismiss) {
-                    Text("Cerrar")
+                TextButton(onClick = { ActionLog.tap(ActionId.RINGTONE_CLOSE); onDismiss() }) {
+                    Text(stringResource(R.string.close))
                 }
             }
         }

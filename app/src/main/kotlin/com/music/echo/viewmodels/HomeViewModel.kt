@@ -240,10 +240,14 @@ class HomeViewModel @Inject constructor(
                 context.dataStore.get(iad1tya.echo.music.constants.UseLastFmTasteKey, false) &&
                 context.dataStore.get(iad1tya.echo.music.constants.LastFMUsernameKey, "").isNotBlank()
             ) iad1tya.echo.music.reco.LastFmTasteSource.cached(context) else emptyMap()
+            val quickSkips = runCatching { iad1tya.echo.music.reco.QuickSkipLog.read(context) }.getOrDefault(emptyList())
+            val dislikedSongs = runCatching {
+                disliked.songs.toList().chunked(900).flatMap { database.getSongsByIds(it) }
+            }.getOrDefault(emptyList())
             // buildProfile is CPU-bound (genre/lane scans over events + library) — run it on Default (not the
             // IO dispatcher this is called on) to free IO threads, matching MusicService.tasteProfile().
             tasteProfile = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                iad1tya.echo.music.reco.AffinityEngine.buildProfile(events, disliked, artistGenres = genres, onboardingGenres = onboarding, librarySongs = library, followedArtists = followed, externalArtistWeights = lastfm)
+                iad1tya.echo.music.reco.AffinityEngine.buildProfile(events, disliked, artistGenres = genres, onboardingGenres = onboarding, librarySongs = library, followedArtists = followed, externalArtistWeights = lastfm, quickSkips = quickSkips, dislikedSongs = dislikedSongs)
             }
         }
         // Learn the real genres of your FOLLOWED artists too (not just played ones), so a followed artist's
@@ -289,7 +293,9 @@ class HomeViewModel @Inject constructor(
         val rnd = java.util.Random()
         // Precompute the key ONCE per item — rnd inside the comparator would be inconsistent between
         // comparisons and crash TimSort ("Comparison method violates its general contract").
-        val scored = map { it to (p.score(it) + rnd.nextDouble() * 0.08) }.sortedByDescending { it.second }
+        val scored = map {
+            it to (p.score(it) - p.softPenalty(it.id, it.artists.map { a -> a.id }, it.artists.map { a -> a.name }) + rnd.nextDouble() * 0.08)
+        }.sortedByDescending { it.second }
         // Diversity re-rank (MMR-lite): keep taste order but greedily spread artists so a shelf doesn't tunnel
         // into a single artist/genre (filter-bubble). Each already-placed artist adds a penalty to its next
         // song. O(n^2) — only worth it for shelf-sized lists; large lists keep the plain taste sort.
@@ -319,8 +325,10 @@ class HomeViewModel @Inject constructor(
     private fun tasteScoreYt(item: com.music.innertube.models.YTItem): Double {
         val p = tasteProfile ?: return 0.0
         return when (item) {
-            is com.music.innertube.models.SongItem -> p.scoreNames(item.artists.map { it.name }, item.title)
-            is com.music.innertube.models.AlbumItem -> p.scoreNames(item.artists?.map { it.name } ?: emptyList(), item.title)
+            is com.music.innertube.models.SongItem -> p.scoreNames(item.artists.map { it.name }, item.title) -
+                p.softPenalty(item.id, item.artists.map { it.id }, item.artists.map { it.name })
+            is com.music.innertube.models.AlbumItem -> p.scoreNames(item.artists?.map { it.name } ?: emptyList(), item.title) -
+                p.softPenalty(null, item.artists?.map { it.id } ?: emptyList(), item.artists?.map { it.name } ?: emptyList())
             else -> 0.0
         }
     }
@@ -1017,9 +1025,16 @@ class HomeViewModel @Inject constructor(
         // was redundant AND hid a valid drop whenever the last successful fetch landed outside the
         // current Friday window (once-per-install seed, or a Doze-deferred Friday worker) — the classic
         // "Release Radar always empty even though I follow artists" bug.
+        // Owner 2026-11-23 (row 674): the radar is cumulative; Home shows the same releases as Novedades (seen there
+        // and played = gone, older than 60 days = gone). Home does not mark anything seen: that is Novedades' card.
         val releases = runCatching {
-            database.releasesByDateDesc().first()
-        }.getOrDefault(emptyList())
+            iad1tya.echo.music.releaseradar.ReleaseRadarRetention.visible(
+                rows = database.releasesByDateDesc().first(),
+                retiredIds = database.retiredReleaseIds().first().toSet(),
+                shownThisVisit = emptySet(),
+                today = LocalDate.now(),
+            )
+        }.getOrNull() ?: return // A failed read keeps the shelf as it was.
         val albums = releases
             .sortedByDescending { it.releaseDate }
             .distinctBy { it.playId.ifBlank { it.id } }
@@ -1035,8 +1050,9 @@ class HomeViewModel @Inject constructor(
                 )
             }
             .take(20)
-        // Same empty-guard as every other shelf: a transient empty read must not wipe a populated shelf.
-        if (albums.isNotEmpty() || newFromArtists.value == null) newFromArtists.value = albums
+        // Row 674: with the cumulative radar an empty list is the goal (everything seen and played), not a transient
+        // failure — a successful read that leaves nothing hides the shelf. Only the failed read above keeps it.
+        newFromArtists.value = albums
     }
 
     
@@ -1372,26 +1388,27 @@ class HomeViewModel @Inject constructor(
 
     private val _isLoadingMore = MutableStateFlow(false)
     fun loadMoreYouTubeItems(continuation: String?) {
-        if (continuation == null || _isLoadingMore.value) return
+        if (continuation == null || homePage.value?.continuation != continuation) return
+        if (!_isLoadingMore.compareAndSet(expect = false, update = true)) return
 
         viewModelScope.launch(Dispatchers.IO) {
-            _isLoadingMore.value = true
-            val hideExplicit = context.dataStore.get(HideExplicitKey, false)
-            val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
-            val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, false)
-            val nextSections = YouTube.home(continuation).getOrNull() ?: run {
-                _isLoadingMore.value = false
-                return@launch
-            }
+            try {
+                val hideExplicit = context.dataStore.get(HideExplicitKey, false)
+                val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
+                val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, false)
+                val nextSections = YouTube.home(continuation).getOrNull() ?: return@launch
+                if (homePage.value?.continuation != continuation) return@launch
 
-            homePage.value = nextSections.copy(
-                chips = homePage.value?.chips,
-                sections = (homePage.value?.sections.orEmpty() + nextSections.sections).mapNotNull { section ->
-                    val filteredItems = section.items.filterExplicit(hideExplicit).filterVideoSongs(hideVideoSongs).filterYoutubeShorts(hideYoutubeShorts)
-                    if (filteredItems.isEmpty()) null else section.copy(items = filteredItems)
-                }
-            )
-            _isLoadingMore.value = false
+                homePage.value = nextSections.copy(
+                    chips = homePage.value?.chips,
+                    sections = (homePage.value?.sections.orEmpty() + nextSections.sections).mapNotNull { section ->
+                        val filteredItems = section.items.filterExplicit(hideExplicit).filterVideoSongs(hideVideoSongs).filterYoutubeShorts(hideYoutubeShorts)
+                        if (filteredItems.isEmpty()) null else section.copy(items = filteredItems)
+                    }
+                )
+            } finally {
+                _isLoadingMore.value = false
+            }
         }
     }
 

@@ -15,7 +15,6 @@ import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.audiofx.AudioEffect
-import android.media.audiofx.LoudnessEnhancer
 import android.net.ConnectivityManager
 import android.os.Binder
 import android.os.Build
@@ -158,7 +157,6 @@ import iad1tya.echo.music.eq.audio.effectiveLoudnessDb
 import iad1tya.echo.music.eq.audio.isPlayingLoudnessFrozen
 import iad1tya.echo.music.eq.audio.loudnessMakeupDb
 import iad1tya.echo.music.eq.audio.normalizationMultiplier
-import iad1tya.echo.music.eq.audio.safeVolumeGainWithEqPreamp
 import iad1tya.echo.music.eq.data.EQProfileRepository
 import iad1tya.echo.music.extensions.SilentHandler
 import iad1tya.echo.music.extensions.collect
@@ -314,7 +312,7 @@ internal fun MusicService.fadeInOnManualChange() {
             val stepTime = ManualFadeIn.RAMP_MS / ManualFadeIn.STEPS
             for (i in 1..ManualFadeIn.STEPS) {
                 if (!isActive) break
-                player.volume = target * ManualFadeIn.stepGain(i)
+                player.volume = target * ManualFadeIn.stepGain(i) * sleepFadeGain
                 delay(stepTime)
             }
         } finally {
@@ -328,7 +326,7 @@ internal fun MusicService.fadeInOnManualChange() {
                         isCurrentJob = manualFadeInJob === self,
                         muted = isMuted.value,
                         userVolume = playerVolume.value,
-                    )?.let { player.volume = it }
+                    )?.let { player.volume = it * sleepFadeGain }
                 }
             }
         }
@@ -385,7 +383,8 @@ internal fun MusicService.scheduleCrossfade() {
                 videoMode = _videoMode.value,
                 durationMs = player.duration,
                 crossfadeDurationMs = crossfadeDuration.toLong(),
-                gaplessBypass = crossfadeGapless && isNextItemGapless()
+                // Row 903: an album pair played in order is a deliberate gapless advance too.
+                gaplessBypass = (crossfadeGapless && isNextItemGapless()) || isAlbumInOrderPair()
             )
         } == true
         if (!keepPreload) {
@@ -425,6 +424,10 @@ internal fun MusicService.scheduleCrossfade() {
     if (_videoMode.value) return
     if (crossfadeGapless && isNextItemGapless()) {
         traceCrossfade("gapless-bypass", "same-album pair -> deliberate gapless advance (Ajustes)")
+        return
+    }
+    if (isAlbumInOrderPair()) {
+        traceCrossfade("album-in-order", "consecutive album tracks played in order -> gapless")
         return
     }
     if (!player.hasNextMediaItem() && player.repeatMode != REPEAT_MODE_ONE) {
@@ -521,6 +524,48 @@ internal fun MusicService.scheduleCrossfade() {
             startCrossfade()
         }
     }
+}
+
+/**
+ * Row 903 — «no fade inside an album played in order» (owner decision H17), the default for every crossfade:
+ * true when the current and the next queue items are consecutive tracks of the same album and the queue
+ * advances in order ([AlbumInOrder]). The album positions live in the database, so the first sight of a
+ * (current → next) pair answers `false` and looks them up ONCE, off the main thread (one indexed query per
+ * pair, i.e. per track — never per frame); a `true` verdict re-runs [scheduleCrossfade], which then drops the
+ * preload and skips the fade. Unknown positions (an album that was never saved) keep the crossfade as it is.
+ */
+internal fun MusicService.isAlbumInOrderPair(): Boolean {
+    if (player.shuffleModeEnabled || player.repeatMode == REPEAT_MODE_ONE) return false
+    val nextIndex = player.nextMediaItemIndex
+    if (nextIndex == C.INDEX_UNSET) return false
+    val current = player.currentMediaItem ?: return false
+    val next = runCatching { player.getMediaItemAt(nextIndex) }.getOrNull() ?: return false
+    val key = AlbumInOrder.pairKey(current.mediaId, next.mediaId) ?: return false
+    if (key == albumInOrderKey) return albumInOrderVerdict
+    albumInOrderKey = key
+    albumInOrderVerdict = false
+    albumInOrderJob?.cancel()
+    val albumId = current.metadata?.album?.id
+    if (albumId.isNullOrEmpty() || albumId != next.metadata?.album?.id) return false
+    val currentId = current.mediaId
+    val nextId = next.mediaId
+    albumInOrderJob = scope.launch {
+        val maps = withContext(Dispatchers.IO) {
+            runCatching { database.songAlbumMapsIn(albumId, listOf(currentId, nextId)) }.getOrNull()
+        } ?: return@launch
+        val verdict = AlbumInOrder.isInOrderPair(
+            currentAlbumId = albumId,
+            currentAlbumIndex = maps.firstOrNull { it.songId == currentId }?.index,
+            nextAlbumId = albumId,
+            nextAlbumIndex = maps.firstOrNull { it.songId == nextId }?.index,
+            shuffle = false, // re-checked live at the top of every call
+            repeatOne = false,
+        )
+        if (albumInOrderKey != key) return@launch
+        albumInOrderVerdict = verdict
+        if (verdict && !isCrossfading) scheduleCrossfade()
+    }
+    return false
 }
 
 internal fun MusicService.isNextItemGapless(): Boolean {
@@ -631,6 +676,7 @@ internal fun MusicService.onTailSilenceDetected() {
         traceCrossfade("gapless-bypass", "same-album pair -> deliberate gapless advance (Ajustes)")
         return
     }
+    if (isAlbumInOrderPair()) return // row 903
     if (!player.hasNextMediaItem() && player.repeatMode != REPEAT_MODE_ONE) return
     // LEARN this song's tail for the per-song memory (silent tier ONLY: its run start is the true end
     // of audible content; the quiet tier's run start is the START of a still-audible mastered fade-out
@@ -1049,7 +1095,10 @@ internal fun MusicService.performCrossfadeSwap() {
     // reader then falls back to the GLOBAL quality, the container guard compares that against a dbFormat
     // describing a fallback container, mismatches, and purges the playing track's cached bytes on every
     // re-open. With crossfade ON (the default here) every advance is a swap, so that was permanent.
+    val swapPreviousMediaId = currentPlayingMediaId
     currentPlayingMediaId = nextPlayer.currentMediaItem?.mediaId
+    // Registry 811: the swap skips onMediaItemTransition, so the stream tier exemption learns the song change here.
+    if (swapPreviousMediaId != currentPlayingMediaId) streamTierOpens.trackChanged(currentPlayingMediaId)
     // The UI's song identity ALSO only has two writers, and the other one lives in onEvents behind
     // TIMELINE_CHANGED/POSITION_DISCONTINUITY — neither fires for a swap, and the service listener is
     // attached to the incoming player only further down (after its own transition already happened).
@@ -1139,6 +1188,8 @@ internal fun MusicService.performCrossfadeSwap() {
     } catch (e: Exception) {
         timber.log.Timber.e(e, "Failed to swap player in MediaSession")
     }
+    // Row 723: external equalizers follow the incoming player's session; the outgoing one stays announced while it fades.
+    syncAudioEffectSessions()
 
     crossfadeJob = scope.launch {
         val configured = crossfadeDuration.toLong()
@@ -1168,11 +1219,11 @@ internal fun MusicService.performCrossfadeSwap() {
                 fadingPlayer?.volume ?: 1f
             }
         } catch (e: Exception) { 1f }
-        // Because LUFS Normalization is fixed and active, tracks play at roughly -14 LUFS,
-        // leaving massive natural headroom. Thus, two tracks summing during an equal-power crossfade
-        // will NEVER clip the Android mixer (they'll sum to ~-11 LUFS). We can safely remove the
-        // old volume dip hack and keep the multiplier at 1.0f for a perfectly transparent blend.
-        val xfHeadroom = 1f
+        // Row 912: two players at -1 dBTP each, summed by the Android mixer under an equal-power curve, can reach
+        // +2 dBTP and clip (loudness normalization keeps the AVERAGE level down, not the peaks). The overlap headroom
+        // (CrossfadeMath.overlapHeadroom) keeps the sum under 0 dBFS; it is 1 at both ends of the fade, so nothing steps.
+        // Each player is behind its true-peak limiter while Safe Volume runs its chain; otherwise assume full scale.
+        val xfPeak = if (safeVolumeEnabledHint) CrossfadeMath.LIMITED_PEAK_LINEAR else 1f
 
         try {
             // DUAL-CLOCK blend. The old single stepped loop had a `while (!player.isPlaying) delay`
@@ -1202,11 +1253,12 @@ internal fun MusicService.performCrossfadeSwap() {
                 val inP = (inElapsed / durIn.toFloat()).coerceAtMost(1f)
                 val fadeIn = crossfadeGains(curve, inP).first
                 val fadeOut = crossfadeGains(curve, outP).second
+                val xfHeadroom = CrossfadeMath.overlapHeadroom(fadeIn, fadeOut, xfPeak)
 
                 try {
                     // Both players smoothly fade without needing to dynamically duck their headroom
-                    player.volume = startVolume * fadeIn * xfHeadroom
-                    fp?.volume = startVolume * fadeOut * xfHeadroom
+                    player.volume = startVolume * fadeIn * xfHeadroom * sleepFadeGain
+                    fp?.volume = startVolume * fadeOut * xfHeadroom * sleepFadeGain
                 } catch (e: Exception) { break }
 
                 // Release the lyrics pin on AUDIBILITY, not on ramp progress. Without this the pin
@@ -1237,7 +1289,7 @@ internal fun MusicService.performCrossfadeSwap() {
             // throws from delay() and would otherwise skip the restore and leave the surviving player
             // silent for the rest of the session. Restore it to the user's real volume + tear down.
             runCatching {
-                player.volume = when {
+                player.volume = sleepFadeGain * when {
                     !playerVolumeInitialized -> startVolume
                     isMuted.value -> 0f
                     else -> playerVolume.value
@@ -1293,6 +1345,7 @@ internal fun MusicService.cleanupCrossfade() {
     }
     fadingPlayer?.release()
     fadingPlayer = null
+    syncAudioEffectSessions() // row 723: the released outgoing player's session is closed for external equalizers
     isCrossfading = false
     _isCrossfading.value = false // observation-only mirror for the UI; does not alter the swap
     // The fade committed: the incoming track is now the audible one, so the lyrics view stops following

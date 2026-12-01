@@ -39,6 +39,9 @@ import iad1tya.echo.music.db.entities.Playlist
 import iad1tya.echo.music.utils.LibraryPin
 import iad1tya.echo.music.utils.LibraryPinKind
 import java.time.ZoneId
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.ui.utils.auraTvRing
 
 /**
  * Biblioteca ▸ «Fijados» — the pieces of the redesigned hub (owner 2026-10-20): the lower part of Biblioteca shows ONLY what
@@ -240,6 +243,7 @@ private fun AuraLibraryShortcutTile(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         modifier = modifier
+            .auraTvRing(RoundedCornerShape(26.dp))
             .clip(RoundedCornerShape(26.dp))
             .background(AuraPalette.SurfaceFill)
             .border(1.dp, AuraPalette.SurfaceLine, RoundedCornerShape(26.dp))
@@ -311,6 +315,7 @@ internal fun AuraPinsHeader(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
+                    .auraTvRing(AuraShapes.Pill, scaleFocused = 1.06f)
                     .clip(AuraShapes.Pill)
                     .then(
                         if (editing) {
@@ -321,7 +326,7 @@ internal fun AuraPinsHeader(
                                 .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill)
                         },
                     )
-                    .auraClickableInternal(onClick = onToggleEdit, contentDescription = description)
+                    .auraClickableInternal(onClick = { ActionLog.tap(ActionId.LIBPIN_PINS_EDIT); onToggleEdit() }, contentDescription = description)
                     .padding(horizontal = 16.dp, vertical = 9.dp),
             ) {
                 if (editing) {
@@ -331,7 +336,8 @@ internal fun AuraPinsHeader(
                     text = label,
                     style = AuraType.Chip,
                     color = if (editing) AuraPalette.OnAccent else AuraPalette.OnGround,
-                    maxLines = 1,
+                    maxLines = 2,
+                    overflow = AuraDefaultOverflow,
                 )
             }
         }
@@ -455,17 +461,17 @@ private fun AuraLibraryJumpChips(
         AuraChip(
             text = stringResource(R.string.library_pins_filter_playlists),
             selected = false,
-            onClick = { onOpenFilter(LibraryFilter.PLAYLISTS) },
+            onClick = { ActionLog.tap(ActionId.LIBPIN_JUMP_PLAYLISTS); onOpenFilter(LibraryFilter.PLAYLISTS) },
         )
         AuraChip(
             text = stringResource(R.string.filter_albums),
             selected = false,
-            onClick = { onOpenFilter(LibraryFilter.ALBUMS) },
+            onClick = { ActionLog.tap(ActionId.LIBPIN_JUMP_ALBUMS); onOpenFilter(LibraryFilter.ALBUMS) },
         )
         AuraChip(
             text = stringResource(R.string.filter_artists),
             selected = false,
-            onClick = { onOpenFilter(LibraryFilter.ARTISTS) },
+            onClick = { ActionLog.tap(ActionId.LIBPIN_JUMP_ARTISTS); onOpenFilter(LibraryFilter.ARTISTS) },
         )
     }
 }

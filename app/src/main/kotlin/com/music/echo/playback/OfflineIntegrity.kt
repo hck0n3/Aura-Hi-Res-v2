@@ -49,8 +49,9 @@ internal object OfflineIntegrity {
 
     /**
      * Pure decision. [anyBytes] = ids with at least one cached span (a partial download); [indexState] = Media3's download
-     * state per id. A song is un-listed only when nothing at all is left AND Media3 has no record of it: a partial or a
-     * pending download is still "trying", and a flag flip is reversible anyway ([markDownloaded] restores it next start).
+     * state per id. A song is un-listed only when nothing at all is left AND Media3 is not working on it: no record, or a
+     * COMPLETED record whose bytes are gone (the update/restore phantom — listed forever, never plays offline). A partial
+     * or a pending download is still "trying", and a flag flip is reversible anyway ([markDownloaded] restores it next start).
      */
     fun plan(
         roomDownloaded: Set<String>,
@@ -59,8 +60,13 @@ internal object OfflineIntegrity {
         anyBytes: Set<String>,
     ): OfflinePlan {
         val mark = bytesComplete.filterTo(linkedSetOf()) { it !in roomDownloaded && indexState[it] !in PENDING }
+        // The COMPLETED-without-bytes rule needs proof the cache itself is readable: a download cache that failed to open
+        // reads as "no keys, no spans" for EVERY song while Media3's index still says COMPLETED — un-listing on that would
+        // empty "Descargadas" for a fault that the next start may not have. Some bytes on disk = the cache works.
+        val cacheReadable = anyBytes.isNotEmpty()
         val unmark = roomDownloaded.filterTo(linkedSetOf()) { id ->
-            id !in bytesComplete && id !in anyBytes && indexState[id] == null
+            id !in bytesComplete && id !in anyBytes &&
+                (indexState[id] == null || (cacheReadable && indexState[id] == Download.STATE_COMPLETED))
         }
         return OfflinePlan(markDownloaded = mark, unmarkDownloaded = unmark)
     }

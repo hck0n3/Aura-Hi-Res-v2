@@ -66,6 +66,20 @@ data class ArtistEntity(
      *  - followedByUserAt != null, ytmSyncedAt != null                             -> in sync, nothing to do
      */
     val unfollowedByUserAt: LocalDateTime? = null,
+    /**
+     * Row 798 (owner decision H15, 2026-11-24): YouTube CONFIRMED the unsubscribe asked for by the unfollow in
+     * [unfollowedByUserAt]. Holds that unfollow's own timestamp, so it only counts while it equals (or is newer
+     * than) the marker — a later unfollow tap is unconfirmed until its own call succeeds. Written ONLY after a
+     * successful unsubscribe call (`DatabaseDao.confirmArtistUnsubscribed`, from the live tap and from the upload
+     * pass, keyed on the marker that call delivered); a failed call leaves it null, and the marker keeps being the
+     * retry.
+     *
+     * Without it a confirmed unsubscribe and a failed one looked the same (marker kept, `ytmSyncedAt` null,
+     * row 150(d)), so when the user re-subscribed on YouTube itself within 30 days the read-back re-armed the
+     * marker and the upload pass undid his subscription (row 716). A confirmed one is never retried; see
+     * [iad1tya.echo.music.utils.ArtistSyncPolicy.isConfirmedUnfollow].
+     */
+    val unfollowConfirmedAt: LocalDateTime? = null,
 ) {
     val isYouTubeArtist: Boolean
         get() = id.startsWith("UC") || id.startsWith("FEmusic_library_privately_owned_artist")
@@ -103,12 +117,14 @@ data class ArtistEntity(
             bookmarkedAt = null,
             followedByUserAt = null,
             unfollowedByUserAt = if (isLocal) unfollowedByUserAt else LocalDateTime.now(),
+            // Row 798: a new unfollow is unconfirmed until its own call succeeds.
+            unfollowConfirmedAt = if (isLocal) unfollowConfirmedAt else null,
         )
     } else {
         // Re-following cancels any queued unsubscribe: the newest deliberate action wins.
         //
-        // `ytmSyncedAt` is dropped along with it, which is what makes a lost race REPAIRABLE. Each
-        // toggle fires its own unscoped coroutine below, so a fast unfollow/re-follow double-tap can
+        // `ytmSyncedAt` is dropped along with it, which is what makes a lost race REPAIRABLE. Calls now
+        // go out in tap order ([toggleLike], row 711), but before that a fast unfollow/re-follow could
         // land `subscribeChannel(false)` AFTER `subscribeChannel(true)`: YouTube ends up unsubscribed
         // while the row says followed. Keeping `ytmSyncedAt` would leave that row reading "in sync" —
         // `maySubscribe` false, `mayUnsubscribe` false — so nothing would ever notice, let alone fix
@@ -117,7 +133,7 @@ data class ArtistEntity(
         // restores it, and if it did not, the subscription read-back stamps `ytmSyncedAt` straight
         // back and the row costs one comparison. Self-healing in both directions.
         LocalDateTime.now().let {
-            copy(bookmarkedAt = it, followedByUserAt = it, ytmSyncedAt = null, unfollowedByUserAt = null)
+            copy(bookmarkedAt = it, followedByUserAt = it, ytmSyncedAt = null, unfollowedByUserAt = null, unfollowConfirmedAt = null)
         }
     }
 
@@ -157,23 +173,82 @@ data class ArtistEntity(
         onLiveUnsubscribeConfirmed: suspend (artistId: String, unfollowedAt: LocalDateTime) -> Unit,
     ) = localToggleLike().also { toggled ->
         CoroutineScope(Dispatchers.IO).launch {
-            // Single source of truth for "does this tap reach the account?" — see the doc there. A
-            // local-only artist has no YouTube channel behind it; everything else does.
-            if (!iad1tya.echo.music.utils.ArtistSyncPolicy.mustCallAccountLive(this@ArtistEntity)) {
-                return@launch
-            }
-            // `followedByUserAt` here is still the value BEFORE the toggle: null means the user just
-            // followed (subscribe = true), non-null means they just unfollowed (subscribe = false).
-            // It is the ONLY valid discriminator — `bookmarkedAt` used to be stamped wholesale by a
-            // removed bulk statement, which made this call fire in the wrong direction for artists the
-            // user had never deliberately followed.
-            val subscribing = followedByUserAt == null
-            val targetChannelId = channelId ?: YouTube.getChannelId(id)
+            if (followedByUserAt == null) iad1tya.echo.music.utils.AccountPush.onUserFollowedArtist(id)
+        }
+        // Single source of truth for "does this tap reach the account?" — see the doc there. A
+        // local-only artist has no YouTube channel behind it; everything else does.
+        if (!iad1tya.echo.music.utils.ArtistSyncPolicy.mustCallAccountLive(this)) return@also
+        // `followedByUserAt` here is still the value BEFORE the toggle: null means the user just
+        // followed (subscribe = true), non-null means they just unfollowed (subscribe = false).
+        // It is the ONLY valid discriminator — `bookmarkedAt` used to be stamped wholesale by a
+        // removed bulk statement, which made this call fire in the wrong direction for artists the
+        // user had never deliberately followed.
+        val subscribing = followedByUserAt == null
+        // Row 711: submitted HERE, synchronously, so two opposite taps reach the queue in tap order and
+        // the account ends with the last one (an unordered pair could leave it subscribed after an
+        // unfollow). `toggled` is the row we are about to persist, so its `unfollowedByUserAt` is the
+        // exact timestamp the write-back must not overshoot.
+        val queued = accountCalls.submit(
+            iad1tya.echo.music.utils.ArtistSyncPolicy.accountCallKey(id, channelId),
+            AccountCall(this, subscribing, toggled.unfollowedByUserAt, onLiveUnsubscribeConfirmed),
+        )
+        // Row 716: every tap reaches app.log, even one the queue coalesces away (no names or ids, regla 4).
+        timber.log.Timber.i("ARTIST_FOLLOW_TAP intent=%s queued=%d", if (subscribing) "follow" else "unfollow", queued)
+    }
+
+    /** One follow/unfollow tap on its way to the account ([toggleLike], row 711). */
+    private class AccountCall(
+        val artist: ArtistEntity,
+        val subscribing: Boolean,
+        val queuedAt: LocalDateTime?,
+        val onLiveUnsubscribeConfirmed: suspend (artistId: String, unfollowedAt: LocalDateTime) -> Unit,
+    )
+
+    /**
+     * Mark this artist as a deliberate follow without toggling anything. No production caller today; the
+     * follow-intent tests (ArtistSyncPolicyTest, ArtistUnfollowReachesAccountTest) pin its semantics.
+     */
+    fun markFollowedByUser(now: LocalDateTime = LocalDateTime.now()) = copy(
+        bookmarkedAt = bookmarkedAt ?: now,
+        followedByUserAt = followedByUserAt ?: now,
+        // A follow supersedes a queued unsubscribe; leaving the marker would make the reconciler
+        // undo the follow that just happened.
+        unfollowedByUserAt = null,
+        unfollowConfirmedAt = null,
+    )
+
+    companion object {
+        fun generateArtistId() = "LA" + RandomStringUtils.insecure().next(8, true, false)
+
+        /** Row 711: one account call per channel at a time; the last tap wins ([LatestIntentQueue]). */
+        private val accountCalls = iad1tya.echo.music.utils.LatestIntentQueue<AccountCall>(
+            scope = CoroutineScope(Dispatchers.IO),
+            effectOf = { it.subscribing },
+            send = ::sendToAccount,
+            settle = ::retireHonouredUnfollow,
+        )
+
+        /**
+         * Row 716 (rows 106/646): drop every follow/unfollow still waiting to reach the account. `App.forgetAccount`
+         * calls it — the one choke point for both sign-outs and every account switch — so an intent tapped for one
+         * account is never sent to the next.
+         */
+        fun dropPendingAccountCalls() = accountCalls.clear()
+
+        /**
+         * The live call for one tap. True only when YouTube accepted it. [stillCurrent] is false once the account
+         * was signed out or switched ([dropPendingAccountCalls]): asked again after the channel lookup, right
+         * before the account is written, so the intent never goes out with another account's cookie (row 716).
+         */
+        private suspend fun sendToAccount(call: AccountCall, stillCurrent: () -> Boolean): Boolean {
+            val subscribing = call.subscribing
+            val targetChannelId = call.artist.channelId ?: YouTube.getChannelId(call.artist.id)
+            if (!stillCurrent()) return false
             if (targetChannelId.isEmpty()) {
                 // The channel could not be resolved (typically offline): the unfollow is still queued on the
                 // row, but nothing would carry it out soon. Arm the network-constrained retry.
                 if (!subscribing) iad1tya.echo.music.utils.AccountPush.onLiveArtistUnsubscribe(confirmed = false)
-                return@launch
+                return false
             }
             // Owner report 2026-09-22 (unconfirmed by static reading): liking/disliking a SONG
             // appears to also subscribe its artist. This call site is the explicit follow button and
@@ -187,36 +262,23 @@ data class ArtistEntity(
             } else {
                 iad1tya.echo.music.utils.AccountPush.onLiveArtistUnsubscribe(confirmedByAccount)
             }
-
-            // The instruction has been carried out, so it stops being an instruction. `toggled` is the
-            // row we are about to persist, so its `unfollowedByUserAt` is the exact timestamp the
-            // write-back must not overshoot: if the user has already unfollowed AGAIN while this call
-            // was in flight, that newer marker is undelivered and must survive.
-            val queuedAt = toggled.unfollowedByUserAt
-            if (queuedAt != null &&
-                iad1tya.echo.music.utils.ArtistSyncPolicy
-                    .liveCallHonouredTheUnfollow(subscribing, confirmedByAccount)
-            ) {
-                // Never let a database problem escape into this unsupervised coroutine: there is no
-                // CoroutineExceptionHandler here, so a throw would reach the thread's uncaught handler.
-                runCatching { onLiveUnsubscribeConfirmed(id, queuedAt) }
-            }
-            // Otherwise best-effort only. If this never reached YouTube (offline, expired cookie,
-            // unknown channelId) the row still carries the pending state, and LibraryUploadSync
-            // retries it once the subscription read-back confirms the account holds it.
+            return confirmedByAccount
         }
-    }
 
-    /** Mark this artist as a deliberate follow without toggling anything (used by importers). */
-    fun markFollowedByUser(now: LocalDateTime = LocalDateTime.now()) = copy(
-        bookmarkedAt = bookmarkedAt ?: now,
-        followedByUserAt = followedByUserAt ?: now,
-        // A follow supersedes a queued unsubscribe; leaving the marker would make the reconciler
-        // undo the follow that just happened.
-        unfollowedByUserAt = null,
-    )
-
-    companion object {
-        fun generateArtistId() = "LA" + RandomStringUtils.insecure().next(8, true, false)
+        /**
+         * The account is confirmed to hold this tap's effect, so the instruction stops being an instruction
+         * (row 107). Called by the queue ONLY after a confirmed call: a failure must leave the marker in place,
+         * because it is the retry: a call that never reached YouTube (offline, expired cookie, unknown
+         * channelId) leaves the row with its pending state, which LibraryUploadSync retries.
+         */
+        private suspend fun retireHonouredUnfollow(call: AccountCall) {
+            val queuedAt = call.queuedAt ?: return
+            if (iad1tya.echo.music.utils.ArtistSyncPolicy
+                    .liveCallHonouredTheUnfollow(call.subscribing, confirmedByAccount = true)
+            ) {
+                // Never let a database problem escape into this unsupervised coroutine.
+                runCatching { call.onLiveUnsubscribeConfirmed(call.artist.id, queuedAt) }
+            }
+        }
     }
 }

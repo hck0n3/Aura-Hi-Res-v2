@@ -45,7 +45,7 @@ class PlaybackErrorClassifierTest {
     // DataSpec: every public DataSpec constructor needs an android.net.Uri (a stub on the plain JVM
     // unit-test source set), and the classifier only ever reads responseCode — the constructor chain
     // just stores the fields, so a null DataSpec is safe here.
-    private fun invalidResponseCode(code: Int): HttpDataSource.InvalidResponseCodeException {
+    private fun invalidResponseCode(code: Int, cause: java.io.IOException? = null): HttpDataSource.InvalidResponseCodeException {
         val ctor = HttpDataSource.InvalidResponseCodeException::class.java.getDeclaredConstructor(
             Int::class.javaPrimitiveType,
             String::class.java,
@@ -54,7 +54,7 @@ class PlaybackErrorClassifierTest {
             androidx.media3.datasource.DataSpec::class.java,
             ByteArray::class.java,
         )
-        return ctor.newInstance(code, "http $code", null, emptyMap<String, List<String>>(), null, ByteArray(0))
+        return ctor.newInstance(code, "http $code", cause, emptyMap<String, List<String>>(), null, ByteArray(0))
     }
 
     // ------------------------------------------------------- httpResponseCode
@@ -194,6 +194,162 @@ class PlaybackErrorClassifierTest {
                 playbackError(PlaybackException.ERROR_CODE_IO_UNSPECIFIED, cause = Exception("other")),
             ),
         )
+        // Deep, but still nothing network-shaped anywhere in the chain.
+        assertFalse(
+            PlaybackErrorClassifier.isNetworkRelatedError(
+                playbackError(
+                    PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+                    cause = java.io.IOException("loader", Exception("decoder", Exception("other"))),
+                ),
+            ),
+        )
+    }
+
+    /**
+     * The real shape of a resolver-side network failure (media3 1.11.1 bytecode: a non-IOException thrown in the
+     * loader becomes Loader.UnexpectedLoaderException, surfaced as ExoPlaybackException IO_UNSPECIFIED = 2000).
+     * The one-level check missed it and routed it to handleGenericIOError, which purged the song's bytes.
+     */
+    @Test
+    fun networkRelatedFoundDeepInTheLoaderWrapping() {
+        val resolver = playbackError(
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+            cause = java.net.UnknownHostException("host"),
+        )
+        val top = playbackError(PlaybackException.ERROR_CODE_IO_UNSPECIFIED, cause = java.io.IOException("Unexpected", resolver))
+        assertTrue(PlaybackErrorClassifier.isNetworkRelatedError(top))
+
+        val timeout = playbackError(
+            PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+            cause = java.io.IOException("Unexpected", playbackError(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT)),
+        )
+        assertTrue(PlaybackErrorClassifier.isNetworkRelatedError(timeout))
+
+        val socket = playbackError(
+            PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+            cause = java.io.IOException("Unexpected", Exception("wrap", java.net.SocketTimeoutException())),
+        )
+        assertTrue(PlaybackErrorClassifier.isNetworkRelatedError(socket))
+    }
+
+    @Test
+    fun deepNetworkCausesStillLoseToUrlShapedErrors() {
+        val top = playbackError(
+            PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+            cause = java.io.IOException("Unexpected", invalidResponseCode(403, cause = java.net.SocketTimeoutException())),
+        )
+        assertFalse(PlaybackErrorClassifier.isNetworkRelatedError(top))
+    }
+
+    /**
+     * The offline session's evidence is the CONNECTION failing, not "anything network-ish": a dead URL answering HTML
+     * (bad content type) or a generic player timeout twice must never switch the whole player to offline.
+     */
+    @Test
+    fun connectivityFailureIsOnlyTheConnectionItself() {
+        val deep = playbackError(
+            PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+            cause = java.io.IOException(
+                "Unexpected",
+                playbackError(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, cause = java.net.UnknownHostException("h")),
+            ),
+        )
+        assertTrue(PlaybackErrorClassifier.isConnectivityFailure(deep))
+        assertTrue(PlaybackErrorClassifier.isConnectivityFailure(playbackError(0, cause = java.net.NoRouteToHostException())))
+        assertTrue(PlaybackErrorClassifier.isConnectivityFailure(playbackError(0, cause = java.net.ConnectException("refused"))))
+        assertTrue(
+            "ENETUNREACH",
+            PlaybackErrorClassifier.isConnectivityFailure(
+                playbackError(0, cause = java.io.IOException("wrap", java.net.SocketException("connect failed: ENETUNREACH (Network is unreachable)"))),
+            ),
+        )
+
+        // Review 2026-11-23 (C3): the top-level codes go on almost any HTTP IOException, and one server's timeout happens
+        // with working internet — neither is proof the DEVICE is offline (they still take the bounded retry).
+        val bareCode = playbackError(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, cause = java.io.IOException("unexpected end of stream"))
+        assertTrue(PlaybackErrorClassifier.isNetworkRelatedError(bareCode))
+        assertFalse(PlaybackErrorClassifier.isConnectivityFailure(bareCode))
+        assertFalse(PlaybackErrorClassifier.isConnectivityFailure(playbackError(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT)))
+        val socketTimeout = playbackError(
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+            cause = java.io.IOException("wrap", java.net.SocketTimeoutException("timeout")),
+        )
+        assertTrue(PlaybackErrorClassifier.isNetworkRelatedError(socketTimeout))
+        assertFalse(PlaybackErrorClassifier.isConnectivityFailure(socketTimeout))
+        assertFalse("SSL", PlaybackErrorClassifier.isConnectivityFailure(playbackError(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, cause = javax.net.ssl.SSLHandshakeException("x"))))
+
+        val contentType = playbackError(PlaybackException.ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE)
+        assertTrue("still the bounded retry", PlaybackErrorClassifier.isNetworkRelatedError(contentType))
+        assertFalse(PlaybackErrorClassifier.isConnectivityFailure(contentType))
+        assertFalse(PlaybackErrorClassifier.isConnectivityFailure(playbackError(PlaybackException.ERROR_CODE_TIMEOUT)))
+        assertFalse(
+            PlaybackErrorClassifier.isConnectivityFailure(
+                playbackError(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, cause = invalidResponseCode(403)),
+            ),
+        )
+        assertFalse(PlaybackErrorClassifier.isConnectivityFailure(offlineRejection(OfflineRejectionException.Kind.NO_NETWORK)))
+    }
+
+    /**
+     * Review 2026-11-23 (3): with the network connected but no internet, every client fails and the resolver ends in its
+     * "all clients failed" dead end. When every failure was a connectivity cause it rides along as the cause, so the player
+     * sees a CONNECTIVITY failure (two-failure rule, then the offline queue) and not an unavailable song.
+     */
+    @Test
+    fun aNoStreamWhoseClientsAllLackedInternetIsAConnectivityFailure() {
+        val noInternet = YTPlayerUtils.StreamResolutionException("No hay ninguna fuente", cause = java.net.UnknownHostException("youtubei.googleapis.com"))
+        val mapped = playbackError(PlaybackErrorClassifier.ERROR_CODE_NO_STREAM, message = "No hay ninguna fuente", cause = noInternet)
+        val top = playbackError(PlaybackException.ERROR_CODE_IO_UNSPECIFIED, cause = java.io.IOException("Unexpected", mapped))
+        assertTrue(PlaybackErrorClassifier.isNoStreamError(top))
+        assertTrue(PlaybackErrorClassifier.isConnectivityFailure(top))
+        assertFalse("never marks the song unavailable", PlaybackErrorClassifier.isContentLevelNoStream(top))
+
+        val refused = YTPlayerUtils.StreamResolutionException("La canción tardó demasiado en resolverse")
+        val plain = playbackError(PlaybackException.ERROR_CODE_IO_UNSPECIFIED, cause = java.io.IOException("Unexpected", playbackError(PlaybackErrorClassifier.ERROR_CODE_NO_STREAM, cause = refused)))
+        assertTrue(PlaybackErrorClassifier.isNoStreamError(plain))
+        assertFalse("a YouTube-side dead end stays an unavailable song", PlaybackErrorClassifier.isConnectivityFailure(plain))
+    }
+
+    @Test
+    fun connectivityCauseWalksAnyThrowable() {
+        assertTrue(PlaybackErrorClassifier.isConnectivityCause(java.io.IOException("wrap", java.net.ConnectException())))
+        assertTrue(PlaybackErrorClassifier.isConnectivityCause(java.net.UnknownHostException("h")))
+        assertFalse(PlaybackErrorClassifier.isConnectivityCause(java.net.SocketTimeoutException()))
+        assertFalse(PlaybackErrorClassifier.isConnectivityCause(java.io.IOException("HTTP 403")))
+    }
+
+    // ------------------------------------------------------- offline rejection
+
+    private fun offlineRejection(kind: OfflineRejectionException.Kind): PlaybackException {
+        val resolver = playbackError(
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+            message = "Offline mode: this track is not fully downloaded.",
+            cause = OfflineRejectionException(kind),
+        )
+        return playbackError(PlaybackException.ERROR_CODE_IO_UNSPECIFIED, cause = java.io.IOException("Unexpected", resolver))
+    }
+
+    @Test
+    fun offlineRejectionIsItsOwnClassWithItsKind() {
+        for (kind in OfflineRejectionException.Kind.entries) {
+            val error = offlineRejection(kind)
+            assertTrue(PlaybackErrorClassifier.isOfflineRejection(error))
+            assertEquals(kind, PlaybackErrorClassifier.offlineRejectionKind(error))
+            assertFalse("never the bounded network retry", PlaybackErrorClassifier.isNetworkRelatedError(error))
+            assertFalse("never a dead song", PlaybackErrorClassifier.isNoStreamError(error))
+            assertFalse("never corruption", PlaybackErrorClassifier.isCacheOrStreamCorruptionError(error))
+            assertFalse(PlaybackErrorClassifier.isPageReloadError(error))
+        }
+    }
+
+    @Test
+    fun ordinaryNetworkErrorsAreNotOfflineRejections() {
+        assertFalse(
+            PlaybackErrorClassifier.isOfflineRejection(
+                playbackError(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, cause = java.net.ConnectException()),
+            ),
+        )
+        assertNull(PlaybackErrorClassifier.offlineRejectionKind(playbackError(PlaybackException.ERROR_CODE_IO_UNSPECIFIED)))
     }
 
     // --------------------------------------------------------------- no stream

@@ -79,6 +79,9 @@ import iad1tya.echo.music.viewmodels.OnlineSearchSuggestionViewModel
 import iad1tya.echo.music.viewmodels.PlayerOnlineSearchViewModel
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.ui.utils.tvFocusRestorer
 
 /**
  * Player quick-search: same sources as Buscar (biblioteca ↔ YouTube Music), full YTM summary results.
@@ -145,7 +148,9 @@ fun AuraPlayerQuickSearchContent(
     // Defer IME/focus until after the frost sheet finishes expanding — focusing on the first
     // frame races ModalBottomSheet.show() and causes the open animation to hitch then resume.
     LaunchedEffect(browseTop) {
-        if (browseTop is QuickSearchBrowse.Search) {
+        // Row 825: only an empty field opens the keyboard. Coming back from an album / artist / playlist to the
+        // results of a typed search re-ran this and the keyboard came up again over the results.
+        if (browseTop is QuickSearchBrowse.Search && query.text.isEmpty()) {
             kotlinx.coroutines.delay(280)
             runCatching { focusRequester.requestFocus() }
         }
@@ -165,6 +170,8 @@ fun AuraPlayerQuickSearchContent(
         browseStack = browseStack + dest
     }
 
+    // Row 825: no extra «back hides the keyboard» handler here. The soft keyboard takes the back press itself while it
+    // is up, so such a handler could only fire during the hide animation and would swallow the next back press.
     BackHandler(onBack = { popBrowse() })
 
     // The embedded menus navigate ("Ver álbum", "Ver artista") and then call their onDismiss, which in the detail half has
@@ -557,7 +564,7 @@ private fun QuickSearchBrowsePane(
             AuraIconButton(
                 icon = AuraIcons.ChevronRight,
                 contentDescription = stringResource(R.string.back_button_desc),
-                onClick = onBack,
+                onClick = { ActionLog.tap(ActionId.QSEARCH_BACK); onBack() },
                 tint = AuraPalette.OnGround,
                 modifier = Modifier.graphicsLayer { rotationZ = 180f },
             )
@@ -593,7 +600,7 @@ private fun QuickSearchBrowsePane(
                 )
             }
             else -> {
-                LazyColumn(modifier = Modifier.fillMaxSize()) {
+                LazyColumn(modifier = Modifier.fillMaxSize().tvFocusRestorer()) {
                     sections.forEach { (sectionTitle, items) ->
                         val filtered = items.filterNot {
                             hideVideoSongs && it is SongItem && it.isVideoSong
@@ -623,8 +630,8 @@ private fun QuickSearchBrowsePane(
                                 item = item,
                                 isActive = active,
                                 isPlaying = isPlaying,
-                                onClick = click,
-                                onLongClick = longClick,
+                                onClick = { ActionLog.tap(ActionId.QSEARCH_RESULT); click() },
+                                onLongClick = { ActionLog.tap(ActionId.QSEARCH_RESULT_MENU); longClick() },
                                 onMenuClick = { onItemMenu(item) },
                             )
                         }
@@ -668,7 +675,7 @@ private fun PlayerOnlineSuggestionPanel(
         }
     }
 
-    LazyColumn(state = lazyListState, modifier = modifier) {
+    LazyColumn(state = lazyListState, modifier = modifier.tvFocusRestorer()) {
         if (viewState.history.isNotEmpty()) {
             item(key = "pq_history_header", contentType = "pq_history_header") {
                 AuraSearchHistoryHeader(onClearAll = onClearHistory)
@@ -679,7 +686,7 @@ private fun PlayerOnlineSuggestionPanel(
                     fromHistory = true,
                     first = index == 0,
                     last = index == viewState.history.lastIndex,
-                    onClick = { onRunSearch(history.query) },
+                    onClick = { ActionLog.tap(ActionId.QSEARCH_HISTORY); onRunSearch(history.query) },
                     onDelete = { onDeleteHistory(history) },
                     onFill = { onFillQuery(history.query) },
                 )
@@ -696,7 +703,7 @@ private fun PlayerOnlineSuggestionPanel(
                     fromHistory = false,
                     first = index == 0,
                     last = index == viewState.suggestions.lastIndex,
-                    onClick = { onRunSearch(suggestion) },
+                    onClick = { ActionLog.tap(ActionId.QSEARCH_SUGGESTION); onRunSearch(suggestion) },
                     onDelete = null,
                     onFill = { onFillQuery(suggestion) },
                 )
@@ -727,8 +734,8 @@ private fun PlayerOnlineSuggestionPanel(
                         selected = selectedKey == "yt:${item.id}",
                         isActive = active,
                         isPlaying = isPlaying,
-                        onClick = click,
-                        onLongClick = { onItemMenu(item) },
+                        onClick = { ActionLog.tap(ActionId.QSEARCH_RESULT); click() },
+                        onLongClick = { ActionLog.tap(ActionId.QSEARCH_RESULT_MENU); onItemMenu(item) },
                         modifier = Modifier.padding(horizontal = AuraSpacing.Gutter - 8.dp),
                     )
                 } else {
@@ -736,8 +743,8 @@ private fun PlayerOnlineSuggestionPanel(
                         item = item,
                         isActive = active,
                         isPlaying = isPlaying,
-                        onClick = click,
-                        onLongClick = { onItemMenu(item) },
+                        onClick = { ActionLog.tap(ActionId.QSEARCH_RESULT); click() },
+                        onLongClick = { ActionLog.tap(ActionId.QSEARCH_RESULT_MENU); onItemMenu(item) },
                         onMenuClick = { onItemMenu(item) },
                     )
                 }
@@ -785,7 +792,7 @@ private fun PlayerOnlineSummaryResults(
 ) {
     val lazyListState = rememberLazyListState()
 
-    LazyColumn(state = lazyListState, modifier = modifier) {
+    LazyColumn(state = lazyListState, modifier = modifier.tvFocusRestorer()) {
         if (loading && summaryPage == null) {
             item(key = "pq_loading", contentType = "pq_loading") {
                 Column(
@@ -839,8 +846,8 @@ private fun PlayerOnlineSummaryResults(
                             selected = selectedKey == "yt:${item.id}",
                             isActive = active,
                             isPlaying = isPlaying,
-                            onClick = click,
-                            onLongClick = longClick,
+                            onClick = { ActionLog.tap(ActionId.QSEARCH_RESULT); click() },
+                            onLongClick = { ActionLog.tap(ActionId.QSEARCH_RESULT_MENU); longClick() },
                             modifier = Modifier.padding(horizontal = AuraSpacing.Gutter - 8.dp),
                         )
                     } else {
@@ -848,8 +855,8 @@ private fun PlayerOnlineSummaryResults(
                             item = item,
                             isActive = active,
                             isPlaying = isPlaying,
-                            onClick = click,
-                            onLongClick = longClick,
+                            onClick = { ActionLog.tap(ActionId.QSEARCH_RESULT); click() },
+                            onLongClick = { ActionLog.tap(ActionId.QSEARCH_RESULT_MENU); longClick() },
                             onMenuClick = { onItemMenu(item) },
                         )
                     }
@@ -929,26 +936,26 @@ internal fun AuraPlayerQuickSearchSongMenu(
         AuraMenuRow(
             icon = AuraIcons.Play,
             label = stringResource(R.string.play),
-            onClick = onPlayNow,
+            onClick = { ActionLog.tap(ActionId.QSEARCH_SONG_PLAY); onPlayNow() },
         )
 
         if (!isGuest) {
             AuraMenuRow(
                 icon = AuraIcons.SkipNext,
                 label = stringResource(R.string.play_next),
-                onClick = onPlayNext,
+                onClick = { ActionLog.tap(ActionId.QSEARCH_SONG_PLAY_NEXT); onPlayNext() },
             )
             AuraMenuRow(
                 icon = AuraIcons.Queue,
                 label = stringResource(R.string.add_to_queue),
-                onClick = onAddToQueue,
+                onClick = { ActionLog.tap(ActionId.QSEARCH_SONG_ADD_TO_QUEUE); onAddToQueue() },
             )
         }
 
         AuraMenuRow(
             icon = AuraIcons.PlaylistAdd,
             label = stringResource(R.string.add_to_playlist),
-            onClick = onAddToPlaylist,
+            onClick = { ActionLog.tap(ActionId.QSEARCH_SONG_ADD_TO_PLAYLIST); onAddToPlaylist() },
         )
 
         Spacer(Modifier.height(12.dp))

@@ -20,6 +20,14 @@ import com.music.innertube.models.IpVersion
 val DataSaverEnabledKey = booleanPreferencesKey("dataSaverEnabled")
 // First-run artist onboarding (pick >=3 favourite artists) completed.
 val OnboardingArtistsDoneKey = booleanPreferencesKey("onboardingArtistsDone")
+// Registry rows 871/872 (plan phase 2): the new welcome. Its permissions step was finished (Continuar), and the
+// whole welcome reached «Listo». Fresh keys: an install that predates the welcome never has them and is told
+// apart by ui/screens/welcome/WelcomeFlow.isExistingUser, never by seeding these.
+val WelcomePermissionsDoneKey = booleanPreferencesKey("welcome_v2_permissions_done")
+val WelcomeDoneKey = booleanPreferencesKey("welcome_v2_done")
+// The notifications card of that step was left without the permission (Ahora no, a system denial, or just Continuar):
+// MainActivity.onStart then never shows its bare request on top of that answer.
+val WelcomeNotificationsDeclinedKey = booleanPreferencesKey("welcome_v2_notifications_declined")
 // Last release tag the weekly update-check worker already notified about (notify once per version).
 val LastUpdateNotifiedTagKey = stringPreferencesKey("lastUpdateNotifiedTag")
 // Home shows ONLY taste-based suggestions (followed artists / history / favourites + YouTube's
@@ -66,8 +74,9 @@ val SpotifyAutoSyncSourceIdsKey = stringPreferencesKey("spotifyAutoSyncSourceIds
 // biblioteca propia.
 val SpotifyLinkedPlaylistIdsKey = stringPreferencesKey("spotifyLinkedPlaylistIds")
 // Scheduled YouTube Music sync: how often to re-sync everything (days; 0 = off).
-// Default for a missing key is [iad1tya.echo.music.utils.YtmAutoSyncWorker.DEFAULT_FREQ_DAYS] (3):
-// the whole library mirrors the account in the background without a daily battery hit.
+// Row 678: written explicitly once per install by [GoogleSyncDefaultsV1AppliedKey] (fresh install 0).
+// A missing key still reads [iad1tya.echo.music.utils.YtmAutoSyncWorker.DEFAULT_FREQ_DAYS] (3), the
+// value every install ran on before that write.
 val YtmAutoSyncFreqDaysKey = intPreferencesKey("ytmAutoSyncFreqDays")
 // Last time a YouTube Music full sync actually completed (epoch millis; 0 = never). Surfaced in the sync
 // screen so a scheduled sync that silently no-ops (e.g. an expired session) is visible, not a placebo.
@@ -85,11 +94,10 @@ val YtmLastSyncKey = longPreferencesKey("ytmLastSyncEpochMs")
 val YtmUploadSyncKey = booleanPreferencesKey("ytmUploadSync")
 // One-time (V1, FRESH key — a set flag or a versionCode bump alone will not re-run a migration) that
 // decides the value of [YtmUploadSyncKey] exactly once, on the first launch that sees it:
-//   - FRESH install (firstInstallTime == lastUpdateTime): ON. This is the owner's explicit request —
+//   - FRESH install (firstInstallTime == lastUpdateTime): OFF since row 678 (owner 2026-11-23: Google
+//     account sync off by default for new installs). It used to be ON, by the owner's earlier request
 //     "que ahora las playlist que haga no pregunte si las quiero sincronizar con youtube music, que
-//     eso ya lo haga por default" — and it is honest for someone setting the app up now: the sync
-//     screen is right there, it is the first thing a new user configures, and nothing has been
-//     uploaded behind their back yet.
+//     eso ya lo haga por default"; installs that already got that ON keep it.
 //   - RESTORED install (a device-to-device transfer, a cloud backup, `adb restore`): OFF, same as an
 //     update. `firstInstallTime == lastUpdateTime` is TRUE here too — the APK really is the first one
 //     on the new phone — so this used to be misread as FRESH and switched account writes ON for
@@ -101,6 +109,11 @@ val YtmUploadSyncKey = booleanPreferencesKey("ytmUploadSync")
 // Both cases end with an explicit stored value, so the owner keeps his default and no existing
 // customer is enrolled into remote writes by the act of updating.
 val YtmUploadOptInV1AppliedKey = booleanPreferencesKey("ytm_upload_opt_in_v1_applied")
+// Row 678 (owner 2026-11-23): one-time, FRESH key. Writes an EXPLICIT [YtmSyncKey] and
+// [YtmAutoSyncFreqDaysKey] once per install: a fresh install gets download sync OFF and no automatic
+// sync (0); every other install gets the value it was already running on (true / 3 days) where it had
+// never been written, so nobody's behaviour changes silently. A value the user chose is never touched.
+val GoogleSyncDefaultsV1AppliedKey = booleanPreferencesKey("google_sync_defaults_v1_applied")
 // Set once [iad1tya.echo.music.utils.InstallOrigin] has been established for this install and any
 // restore clean-up has run. It lives in the DataStore ON PURPOSE: the backup rules exclude
 // `datastore/settings.preferences_pb`, so a database restored onto another phone arrives WITHOUT this
@@ -112,6 +125,18 @@ val YtmUploadLastCompletedKey = longPreferencesKey("ytmUploadLastCompletedEpochM
 // Persisted snapshot of the upload progress report (compact JSON), so the sync screen shows accurate
 // "ya sincronizadas / sincronizando" counts across app restarts instead of only per session.
 val YtmUploadProgressKey = stringPreferencesKey("ytmUploadProgress")
+// Artist ids an import (Spotify, Tidal/Deezer migration) followed only in Aura. The upload never
+// subscribes them: the first set waits for the user to confirm on the sync screen, the second holds
+// the ones the user chose to keep in Aura only.
+val ImportFollowsAwaitingConfirmKey = stringSetPreferencesKey("import_follows_awaiting_confirm")
+val ImportFollowsLocalOnlyKey = stringSetPreferencesKey("import_follows_local_only")
+// One-time: the follows already pending before the sets existed were moved into the awaiting set.
+val ImportFollowsPendingHeldV1Key = booleanPreferencesKey("import_follows_pending_held_v1")
+// Registry row 905: the artist ids an import (Spotify, Tidal/Deezer migration) itself followed in Aura. The awaiting set
+// above also holds what the one-time move put there (onboarding picks, follows made signed out, a restore's follows), so
+// only this record says «an import wrote it». A follow tap takes the id out; a full restore clears it (the rows it
+// described are gone).
+val ImportFollowsWrittenByImportKey = stringSetPreferencesKey("import_follows_written_by_import")
 // Saved/pinned podcast shows (JSON array of {id,title,author,artworkUrl,feedUrl}).
 val PinnedPodcastsKey = stringPreferencesKey("pinnedPodcasts")
 // Region (2-letter) the user picked for the podcast charts (persisted across sessions).
@@ -365,6 +390,9 @@ val GridItemsSizeKey = stringPreferencesKey("gridItemSize")
 val SliderStyleKey = stringPreferencesKey("sliderStyle")
 val SquigglySliderKey = booleanPreferencesKey("squigglySlider")
 val GlobalHapticsKey = booleanPreferencesKey("globalHaptics")
+// Registry row 806 (owner decision H2): the ~100 ms tick while dragging. A NEW key, default OFF: GlobalHapticsKey keeps
+// the tap haptics and its stored value; nobody had a saved scroll choice to override.
+val ScrollHapticsKey = booleanPreferencesKey("scrollHaptics")
 val SwipeToSongKey = booleanPreferencesKey("SwipeToSong")
 val SwipeToRemoveSongKey = booleanPreferencesKey("SwipeToRemoveSong")
 val UseNewPlayerDesignKey= booleanPreferencesKey("useNewPlayerDesign")
@@ -477,6 +505,16 @@ val AudioNormalizationKey = booleanPreferencesKey("audioNormalization")
 // loud tracks don't blast at full native level. Does not break Hi-Res output.
 val SafeVolumeEnabledKey = booleanPreferencesKey("safeVolume")
 val TidalSimulationEnabledKey = booleanPreferencesKey("tidalSimulation")
+
+/**
+ * Row 793: the dynamic de-esser's own switch (equalizer ▸ Efectos). Default ON, so an update changes
+ * nothing. MusicService (hint + collector) and AxionEqScreen (the switch) MUST read [DeEsserDefault].
+ * Guarded by `DeEsserSwitchGuardTest`.
+ */
+val DeEsserEnabledKey = booleanPreferencesKey("eq_de_esser_enabled")
+
+/** The ONE default of [DeEsserEnabledKey]. */
+const val DeEsserDefault = true
 val AutoLoadMoreKey = booleanPreferencesKey("autoLoadMore")
 val DisableLoadMoreWhenRepeatAllKey = booleanPreferencesKey("disableLoadMoreWhenRepeatAll")
 val AutoDownloadOnLikeKey = booleanPreferencesKey("autoDownloadOnLike")
@@ -515,6 +553,15 @@ val ExportedVideoIdsKey = stringPreferencesKey("exportedVideoIds")
  * Used to share / reopen the file the user exported (not the YouTube stream).
  */
 val ExportedFileUrisKey = stringPreferencesKey("exportedFileUris")
+/**
+ * Row 694: how many entries [ExportedSongIdsKey], [ExportedVideoIdsKey] and [ExportedFileUrisKey] keep. AudioExportService
+ * stores them newest first; LocalSongScanner puts the device videos it finds for the first time BEHIND the listed
+ * entries, so a scan never pushes an export out (row 777). Past the cap the
+ * OLDEST export silently leaves «Exportadas» and stops playing offline (its uri is gone), so it was raised from 1000.
+ * Cost, all in the settings DataStore that every edit rewrites: ~12 B per id and ~175 B per SAF uri entry, i.e. about
+ * 1 MB only for someone who really has 5000 exported files (tens of GB of MP3s); nothing for everybody else.
+ */
+const val ExportedEntriesCap = 5_000
 /** Set of deleted playlist browseIds so remote sync does not re-import them */
 val SuppressedPlaylistIdsKey = stringPreferencesKey("suppressedPlaylistIds")
 val EnableExportAsMp3Key = booleanPreferencesKey("enableExportAsMp3")
@@ -562,8 +609,13 @@ val EnableGoogleCastKey = booleanPreferencesKey("enableGoogleCast")
 
 val ListenTogetherServerUrlKey = stringPreferencesKey("listenTogetherServerUrl")
 val ListenTogetherUsernameKey = stringPreferencesKey("listenTogetherUsername")
-/** Use Aura's own rooms (aura-rooms Worker, only between Aura users) instead of the Metrolist-compatible server. Default OFF. */
+/**
+ * Use Aura's own rooms (aura-rooms Worker, only between Aura users). Row 818 (owner decision B1): always true now — the client no
+ * longer reads it, a stored `false` is rewritten once ([ListenTogetherAuraOnlyAppliedKey]) and the screens read it for the code length.
+ */
 val ListenTogetherAuraRoomsKey = booleanPreferencesKey("listenTogetherAuraRooms")
+/** Row 818: the one-time rewrite of [ListenTogetherAuraRoomsKey] to true has run. */
+val ListenTogetherAuraOnlyAppliedKey = booleanPreferencesKey("listen_together_aura_only_applied")
 val ListenTogetherAutoApprovalKey = booleanPreferencesKey("listenTogetherAutoApproval")
 val ListenTogetherSyncVolumeKey = booleanPreferencesKey("listenTogetherSyncVolume")
 val ListenTogetherSmartResyncKey = booleanPreferencesKey("listenTogetherSmartResync")
@@ -624,6 +676,12 @@ val LocalSongsMinDurationSecondsKey = intPreferencesKey("local_songs_min_duratio
 val LocalSongsExcludedFoldersKey = stringSetPreferencesKey("local_songs_excluded_folders")
 /** When non-empty, the local scanner imports ONLY tracks under these folders (MediaStore relative paths). */
 val LocalSongsIncludedFoldersKey = stringSetPreferencesKey("local_songs_included_folders")
+/** Row 881: the SAF tree uris of those folders (read permission persisted), walked for the audio MediaStore does not index. */
+val LocalSongsIncludedTreeUrisKey = stringSetPreferencesKey("local_songs_included_tree_uris")
+// Row 880: the artist separators switched on (LocalArtistSeparator.key; absent = the defaults) and the user's names that
+// are one act and never split. Read by every local scan.
+val LocalArtistSeparatorsKey = stringSetPreferencesKey("local_artist_separators")
+val LocalArtistNameExceptionsKey = stringSetPreferencesKey("local_artist_name_exceptions")
 val LocalSongsSortTypeKey = stringPreferencesKey("local_songs_sort_type")
 val LocalSongsSortDescendingKey = booleanPreferencesKey("local_songs_sort_descending")
 
@@ -896,6 +954,8 @@ val OpenRouterApiKey = stringPreferencesKey("openRouterApiKey")
 val AiProviderKey = stringPreferencesKey("aiProvider")
 val OpenRouterBaseUrlKey = stringPreferencesKey("openRouterBaseUrl")
 val OpenRouterModelKey = stringPreferencesKey("openRouterModel")
+/** Model used while [OpenRouterModelKey] is unset; one value for the screens and the background worker (registry 765). */
+const val DefaultOpenRouterModel = "google/gemini-2.5-flash-lite"
 val TranslateModeKey = stringPreferencesKey("translateMode")
 val TranslateLanguageKey = stringPreferencesKey("translateLanguage")
 val DeeplApiKey = stringPreferencesKey("deeplApiKey")
@@ -966,15 +1026,6 @@ val AccountEmailKey = stringPreferencesKey("accountEmail")
 val AccountChannelHandleKey = stringPreferencesKey("accountChannelHandle")
 val UseLoginForBrowse = booleanPreferencesKey("useLoginForBrowse")
 val LastOpenedVersionCodeKey = intPreferencesKey("lastOpenedVersionCode")
-
-// One-time: whether the proactive background-reliability prompt (battery exemption + autostart) was already
-// offered on an aggressive OEM (MIUI/HyperOS/ColorOS/etc.), so we don't nag. See BackgroundReliability.
-val BatteryReliabilityPromptShownKey = booleanPreferencesKey("batteryReliabilityPromptShown")
-
-// Epoch ms of the newest OEM playback-kill (ScreenOffCPU / OneKeyClean / …) we already surfaced in the
-// reliability dialog. Re-prompt when ExitReasonReporter finds a NEWER kill — exemption alone does not
-// stop HyperOS ScreenOffCPUCheckKill.
-val BatteryReliabilityOemKillPromptTsKey = longPreferencesKey("batteryReliabilityOemKillPromptTs")
 
 val LanguageCodeToName =
     mapOf(
@@ -1223,6 +1274,10 @@ val EqFftMeterEnabledKey = booleanPreferencesKey("eq_fft_meter_enabled")
 // video decode capped to 1280p, next-song preload off, video mode disabled, smaller buffers/image cache) while
 // AUDIO fidelity (EQ/Safe Volume/normalization) is untouched. Auto-enabled on first launch on LOW-tier / TV / car.
 val HighPerformanceModeKey = booleanPreferencesKey("high_performance_mode")
+// Registry row 898 (plan phase 7): the performance class picked in Ajustes ▸ Rendimiento (PerformanceClassChoice name;
+// absent = AUTO), and the class the one-time seed used (absent = the seed has not run on this install yet).
+val PerformanceClassChoiceKey = stringPreferencesKey("performance_class_choice")
+val PerformanceClassSeededKey = stringPreferencesKey("performance_class_seeded_v1")
 // One-tap "Improve low quality": declipper + HF regeneration for low-bitrate/distorted tracks. Off by default.
 val AudioEnhanceEnabledKey = booleanPreferencesKey("audio_enhance_low_quality")
 val PreloadNextSongEnabledKey = booleanPreferencesKey("preload_next_song_enabled")
@@ -1302,14 +1357,31 @@ val AuraHiResV2Curve20260913AppliedKey = booleanPreferencesKey("aura_hires_v2_cu
 /** Fila 357 — one-shot: an EQ still on a preset the owner retired (2026-10-08) moves to "Aura Hi-Res v3". */
 val RetiredPresetsToV3AppliedKey = booleanPreferencesKey("retired_presets_to_v3_20261008_applied")
 
+/**
+ * Row 912 — one-shot: a FRESH install (never an update or a restore) starts on «Aura Referencia» instead of the
+ * seeded "Aura Hi-Res v3". Stamped on every install the first time it runs, so it never acts later.
+ */
+val AuraReferenciaSeedV1AppliedKey = booleanPreferencesKey("aura_referencia_seed_v1_applied")
+
 /** One-shot (owner directive 2026-09-13): crossfade 8 s + EQ preamp +2.2 dB for everyone on this update. */
 val AudioDefaults20260913AppliedKey = booleanPreferencesKey("audio_defaults_20260913_applied")
 
 /** One-shot (owner directive 2026-09-25): EQ preamp +2.5 dB, enabled, for everyone on this update. */
 val PreampDefault25DbAppliedKey = booleanPreferencesKey("preamp_default_25db_applied")
 
-/** Mastering: gentle 2:1 glue compressor before the limiter. Default OFF (user opt-in). */
+/**
+ * Mastering: gentle 2:1 glue compressor before the limiter. Default OFF (user opt-in). MusicService (the
+ * hint, the mastering collector and the offload gate) and SoundSettings (the switch) MUST all read
+ * [GlueCompressorDefault]: two literals that drift apart make the switch lie (the row 325 lesson).
+ * Guarded by `GlueCompressorDefaultParityTest`.
+ */
 val GlueCompressorEnabledKey = booleanPreferencesKey("mastering_glue_compressor_enabled")
+
+/** The ONE default of [GlueCompressorEnabledKey]. */
+const val GlueCompressorDefault = false
+
+/** Row 799 (owner decision H16, 2026-11-24) — one-shot: [GlueCompressorEnabledKey] written OFF once, even if saved ON. */
+val GlueCompressorOff20261124AppliedKey = booleanPreferencesKey("glue_compressor_off_20261124_applied")
 
 /** Mastering: TPDF dither + noise shaping on the 16-bit output. Default ON (inaudible, cleaner quiet passages). */
 val OutputDitherEnabledKey = booleanPreferencesKey("mastering_output_dither_enabled")
@@ -1320,6 +1392,15 @@ val OutputDitherEnabledKey = booleanPreferencesKey("mastering_output_dither_enab
  * [SoundProtectionsOff20261006AppliedKey] for the one-time reset that applies it to existing installs.
  */
 val SpeakerBassProtectEnabledKey = booleanPreferencesKey("mastering_speaker_bass_protect_enabled")
+
+/**
+ * Row 920: «Graves para altavoces pequeños» — psychoacoustic bass (cpp/superpowered/AuraVirtualBass.h), only while the
+ * PHONE SPEAKER is the output. New key, default OFF: MusicService and the switch both read [VirtualBassDefault].
+ */
+val VirtualBassEnabledKey = booleanPreferencesKey("mastering_virtual_bass_enabled")
+
+/** The ONE default of [VirtualBassEnabledKey]. */
+const val VirtualBassDefault = false
 
 /**
  * Plan A3: run the EQ chain and the AudioTrack in 32-bit float ALSO for 16-bit decoder output (the
@@ -1352,3 +1433,32 @@ val ShareUseSongLinkKey = booleanPreferencesKey("share_use_song_link")
 
 // One-shot first-run prompt asking to make Aura the default app for YouTube Music / music links.
 val OpenLinksPromptShownKey = booleanPreferencesKey("open_links_default_prompt_shown")
+
+// One-shot (registry 765): Listen Together durations stored in milliseconds were repaired (RoomDurationRepair).
+val RoomDurationRepairDoneKey = booleanPreferencesKey("room_duration_repair_done")
+
+// Registry row 841: account lists (AccountReadLists) whose last read did not reach the end; the sync screen says «lista incompleta».
+val YtmAccountReadsIncompleteKey = stringSetPreferencesKey("ytm_account_reads_incomplete")
+
+// Registry row 895 (plan, phase 6.1): «Tipo de aparato» (DeviceFormChoice by name). Absent = AUTO, today's detection.
+val DeviceFormChoiceKey = stringPreferencesKey("device_form_choice")
+
+// Registry row 902 (owner decision H17): «Modo Fidelidad» — bypasses the DSP chain from the playback side so
+// the samples reach the sink untouched, and asks for bit-perfect USB output on Android 14+. Default OFF.
+val FidelityModeKey = booleanPreferencesKey("fidelity_mode")
+
+// Registry row 910: the year whose «Tu año en Aura» card the user hid on Inicio (0 = none). Next December's year shows again.
+val WrappedHomeDismissedYearKey = intPreferencesKey("wrapped_home_dismissed_year")
+
+// Registry row 918: «Graves y agudos a volumen bajo» (Ajustes ▸ Sonido) — ISO 226 loudness compensation that follows the
+// system music volume. Default OFF. MusicService (collector, offload gate) and SoundSettings (switch) read the same constants.
+val LoudnessCompensationEnabledKey = booleanPreferencesKey("loudness_compensation_enabled")
+
+/** The ONE default of [LoudnessCompensationEnabledKey]. */
+const val LoudnessCompensationDefault = false
+
+// Its intensity, 0..1: 1 = the full ISO 226 difference (capped at +8 dB bass / +3 dB treble).
+val LoudnessCompensationIntensityKey = floatPreferencesKey("loudness_compensation_intensity")
+
+/** The ONE default of [LoudnessCompensationIntensityKey]. */
+const val LoudnessCompensationIntensityDefault = 1f

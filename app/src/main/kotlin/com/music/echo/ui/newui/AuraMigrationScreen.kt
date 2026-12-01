@@ -64,14 +64,17 @@ import androidx.navigation.NavController
 import com.aura.migration.model.CollectionKind
 import com.aura.migration.model.SourcePlaylist
 import com.aura.migration.model.YtmCandidate
+import com.aura.migration.source.amazon.AmazonMusicWeb
 import com.aura.migration.source.apple.AppleMusicGuide
 import iad1tya.echo.music.BuildConfig
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.TidalClientIdKey
+import iad1tya.echo.music.migration.AmazonMusicLoginActivity
 import iad1tya.echo.music.migration.TidalAuthCallbackBus
 import iad1tya.echo.music.ui.component.DefaultDialog
+import iad1tya.echo.music.ui.screens.migration.AmazonAuthUiState
 import iad1tya.echo.music.ui.screens.migration.AmbiguousItem
 import iad1tya.echo.music.ui.screens.migration.MigrationPhase
 import iad1tya.echo.music.ui.screens.migration.MigrationUiState
@@ -82,6 +85,11 @@ import iad1tya.echo.music.ui.screens.migration.openAuthUrl
 import iad1tya.echo.music.ui.screens.migration.openExternal
 import iad1tya.echo.music.utils.rememberPreference
 import java.util.Locale
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.ui.utils.auraTvRing
+import iad1tya.echo.music.ui.utils.tvFocusRestorer
+import iad1tya.echo.music.ui.utils.tvInitialFocus
 
 /**
  * # Migrar lista — "Interfaz nueva"
@@ -225,7 +233,8 @@ fun AuraMigrationScreen(
                 )
             } else {
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
+                    // Row 897: the remote lands on the first choice when the screen opens and comes back to the one it left.
+                    modifier = Modifier.fillMaxSize().tvInitialFocus().tvFocusRestorer(),
                     contentPadding = PaddingValues(
                         start = AuraSpacing.Gutter,
                         end = AuraSpacing.Gutter,
@@ -241,6 +250,7 @@ fun AuraMigrationScreen(
                             onDeezer = { deezerInput = ""; showDeezerDialog = true },
                             onTidal = { navController.navigate("migration/tidal") },
                             onApple = { navController.navigate("migration/apple") },
+                            onAmazon = { navController.navigate("migration/amazon") },
                             onYouTubeLogin = { navController.navigate("login") },
                         )
 
@@ -262,7 +272,7 @@ fun AuraMigrationScreen(
                             state = state,
                             onReview = { showReview = true },
                             onOpenLibrary = {
-                                state.localPlaylistId?.let { navController.navigate("local_playlist/$it") }
+                                state.localPlaylistId?.let { navController.navigateOnce("local_playlist/$it") }
                             },
                             onMigrateAnother = { viewModel.reset() },
                             onSaveFailuresCsv = {
@@ -310,13 +320,14 @@ fun AuraMigrationScreen(
                 TextButton(
                     enabled = deezerInput.isNotBlank(),
                     onClick = {
+                        ActionLog.tap(ActionId.MIG_DEEZER_CONTINUE)
                         viewModel.prepareDeezerImport(deezerInput.trim())
                         showDeezerDialog = false
                     },
                 ) { Text(stringResource(R.string.migrate_continue)) }
             },
             dismissButton = {
-                TextButton(onClick = { showDeezerDialog = false }) {
+                TextButton(onClick = { ActionLog.tap(ActionId.MIG_DEEZER_CANCEL); showDeezerDialog = false }) {
                     Text(stringResource(android.R.string.cancel))
                 }
             },
@@ -329,7 +340,7 @@ fun AuraMigrationScreen(
                 onDismiss = { viewModel.dismissError() },
                 title = { Text(stringResource(R.string.migrate_error_title)) },
                 buttons = {
-                    TextButton(onClick = { viewModel.dismissError() }) {
+                    TextButton(onClick = { ActionLog.tap(ActionId.MIG_ERROR_OK); viewModel.dismissError() }) {
                         Text(stringResource(android.R.string.ok))
                     }
                 },
@@ -352,6 +363,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.auraPickerContent(
     onDeezer: () -> Unit,
     onTidal: () -> Unit,
     onApple: () -> Unit,
+    onAmazon: () -> Unit,
     onYouTubeLogin: () -> Unit,
 ) {
     // HARD GATE, carried over unchanged: the migrated playlist is CREATED in the user's YouTube Music
@@ -368,7 +380,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.auraPickerContent(
         item(key = "aura_migrate_yt_login", contentType = "aura_migrate_yt_login") {
             AuraActionButton(
                 text = stringResource(R.string.migrate_youtube_login),
-                onClick = onYouTubeLogin,
+                onClick = { ActionLog.tap(ActionId.MIG_YOUTUBE_LOGIN); onYouTubeLogin() },
                 modifier = Modifier
                     .fillMaxWidth()
                     .animateItem(),
@@ -395,25 +407,31 @@ private fun androidx.compose.foundation.lazy.LazyListScope.auraPickerContent(
                 icon = AuraIcons.Download,
                 title = stringResource(R.string.migrate_source_file),
                 description = stringResource(R.string.migrate_source_file_desc),
-                onClick = onFile,
+                onClick = { ActionLog.tap(ActionId.MIG_SOURCE_FILE); onFile() },
             )
             AuraSourceRow(
                 icon = AuraIcons.Share,
                 title = stringResource(R.string.migrate_source_deezer),
                 description = stringResource(R.string.migrate_source_deezer_desc),
-                onClick = onDeezer,
+                onClick = { ActionLog.tap(ActionId.MIG_SOURCE_DEEZER); onDeezer() },
             )
             AuraSourceRow(
                 icon = AuraIcons.Library,
                 title = stringResource(R.string.migrate_source_tidal),
                 description = stringResource(R.string.migrate_source_tidal_desc),
-                onClick = onTidal,
+                onClick = { ActionLog.tap(ActionId.MIG_SOURCE_TIDAL); onTidal() },
             )
             AuraSourceRow(
                 icon = AuraIcons.Album,
                 title = stringResource(R.string.migrate_source_apple),
                 description = stringResource(R.string.migrate_source_apple_desc),
-                onClick = onApple,
+                onClick = { ActionLog.tap(ActionId.MIG_SOURCE_APPLE); onApple() },
+            )
+            AuraSourceRow(
+                icon = AuraIcons.Music,
+                title = stringResource(R.string.migrate_source_amazon),
+                description = stringResource(R.string.migrate_source_amazon_desc),
+                onClick = { ActionLog.tap(ActionId.MIG_SOURCE_AMAZON); onAmazon() },
             )
         }
     }
@@ -465,7 +483,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.auraCollectionContent
         items(state.collection, key = { "${it.origin}_${it.kind}_${it.id}" }) { playlist ->
             AuraCollectionRow(
                 playlist = playlist,
-                onClick = { onPick(playlist) },
+                onClick = { ActionLog.tap(ActionId.MIG_PICK_PLAYLIST); onPick(playlist) },
                 modifier = Modifier.animateItem(),
             )
         }
@@ -474,7 +492,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.auraCollectionContent
     item(key = "aura_migrate_collection_back", contentType = "aura_migrate_collection_back") {
         AuraLinkButton(
             text = stringResource(R.string.migrate_collection_back),
-            onClick = onBack,
+            onClick = { ActionLog.tap(ActionId.MIG_BACK_TO_SOURCES); onBack() },
             modifier = Modifier
                 .fillMaxWidth()
                 .animateItem(),
@@ -503,6 +521,7 @@ private fun AuraCollectionRow(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .auraTvRing(AuraShapes.Card)
             .clip(AuraShapes.Card)
             .background(if (isLibrary) AuraPalette.NowPlayingFill else AuraPalette.SurfaceFill)
             .border(
@@ -613,12 +632,12 @@ private fun androidx.compose.foundation.lazy.LazyListScope.auraConfirmContent(
             ) {
                 AuraQuietButton(
                     text = stringResource(android.R.string.cancel),
-                    onClick = onCancel,
+                    onClick = { ActionLog.tap(ActionId.MIG_LIBRARY_CANCEL); onCancel() },
                     modifier = Modifier.weight(1f),
                 )
                 AuraActionButton(
                     text = stringResource(R.string.migrate_continue),
-                    onClick = onContinue,
+                    onClick = { ActionLog.tap(ActionId.MIG_LIBRARY_CONTINUE); onContinue() },
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -737,7 +756,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.auraDoneContent(
         item(key = "aura_migrate_review_cta", contentType = "aura_migrate_review_cta") {
             AuraActionButton(
                 text = stringResource(R.string.migrate_review_ambiguous, state.ambiguousPending),
-                onClick = onReview,
+                onClick = { ActionLog.tap(ActionId.MIG_REVIEW_AMBIGUOUS); onReview() },
                 modifier = Modifier
                     .fillMaxWidth()
                     .animateItem(),
@@ -748,7 +767,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.auraDoneContent(
         item(key = "aura_migrate_export_csv", contentType = "aura_migrate_export_csv") {
             AuraQuietButton(
                 text = stringResource(R.string.migrate_export_failures_csv),
-                onClick = onSaveFailuresCsv,
+                onClick = { ActionLog.tap(ActionId.MIG_EXPORT_FAILURES); onSaveFailuresCsv() },
                 modifier = Modifier
                     .fillMaxWidth()
                     .animateItem(),
@@ -757,7 +776,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.auraDoneContent(
         item(key = "aura_migrate_share_csv", contentType = "aura_migrate_share_csv") {
             AuraLinkButton(
                 text = stringResource(R.string.spotify_import_share_failures_csv),
-                onClick = onShareFailuresCsv,
+                onClick = { ActionLog.tap(ActionId.MIG_SHARE_FAILURES); onShareFailuresCsv() },
                 modifier = Modifier
                     .fillMaxWidth()
                     .animateItem(),
@@ -768,7 +787,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.auraDoneContent(
         item(key = "aura_migrate_open_library", contentType = "aura_migrate_open_library") {
             AuraQuietButton(
                 text = stringResource(R.string.migrate_open_in_library),
-                onClick = onOpenLibrary,
+                onClick = { ActionLog.tap(ActionId.MIG_OPEN_LIBRARY); onOpenLibrary() },
                 modifier = Modifier
                     .fillMaxWidth()
                     .animateItem(),
@@ -778,7 +797,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.auraDoneContent(
     item(key = "aura_migrate_another", contentType = "aura_migrate_another") {
         AuraLinkButton(
             text = stringResource(R.string.migrate_another),
-            onClick = onMigrateAnother,
+            onClick = { ActionLog.tap(ActionId.MIG_ANOTHER); onMigrateAnother() },
             modifier = Modifier
                 .fillMaxWidth()
                 .animateItem(),
@@ -806,7 +825,8 @@ private fun AuraAmbiguousReview(
         LazyColumn(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                .tvFocusRestorer(),
             contentPadding = PaddingValues(
                 start = AuraSpacing.Gutter,
                 end = AuraSpacing.Gutter,
@@ -846,7 +866,7 @@ private fun AuraAmbiguousReview(
             AuraDivider()
             AuraActionButton(
                 text = stringResource(R.string.migrate_review_add),
-                onClick = onApply,
+                onClick = { ActionLog.tap(ActionId.MIG_REVIEW_ADD); onApply() },
                 enabled = anyChosen && !state.appendingResolved,
                 loading = state.appendingResolved,
                 modifier = Modifier
@@ -880,7 +900,7 @@ private fun AuraAmbiguousCard(
             AuraCandidateRow(
                 candidate = candidate,
                 selected = item.chosenVideoId == candidate.videoId,
-                onClick = { onChoose(candidate.videoId) },
+                onClick = { ActionLog.tap(ActionId.MIG_REVIEW_CHOOSE); onChoose(candidate.videoId) },
             )
         }
         AuraLinkButton(
@@ -889,7 +909,7 @@ private fun AuraAmbiguousCard(
             } else {
                 stringResource(R.string.migrate_review_skip)
             },
-            onClick = onSkip,
+            onClick = { ActionLog.tap(ActionId.MIG_REVIEW_SKIP); onSkip() },
             modifier = Modifier.align(Alignment.End),
         )
     }
@@ -911,6 +931,7 @@ private fun AuraCandidateRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
             .fillMaxWidth()
+            .auraTvRing(AuraShapes.Highlight)
             .clip(AuraShapes.Highlight)
             .background(if (selected) AuraPalette.NowPlayingFill else Color.Transparent)
             .border(
@@ -1100,6 +1121,7 @@ fun AuraMigrationTidalScreen(navController: NavController) {
                             AuraQuietButton(
                                 text = stringResource(R.string.migrate_tidal_open_dashboard),
                                 onClick = {
+                                    ActionLog.tap(ActionId.MIG_TIDAL_DASHBOARD)
                                     openExternal(context, "https://developer.tidal.com/dashboard")
                                 },
                                 modifier = Modifier.weight(1f),
@@ -1107,6 +1129,7 @@ fun AuraMigrationTidalScreen(navController: NavController) {
                             AuraActionButton(
                                 text = stringResource(R.string.migrate_tidal_save),
                                 onClick = {
+                                    ActionLog.tap(ActionId.MIG_TIDAL_CLIENT_SAVE)
                                     setSavedClientId(clientIdField.trim())
                                     showClientIdEditor = false
                                 },
@@ -1128,7 +1151,7 @@ fun AuraMigrationTidalScreen(navController: NavController) {
                         )
                         AuraLinkButton(
                             text = stringResource(R.string.migrate_tidal_clientid_change),
-                            onClick = { showClientIdEditor = true },
+                            onClick = { ActionLog.tap(ActionId.MIG_TIDAL_CLIENT_CHANGE); showClientIdEditor = true },
                         )
                     }
                 }
@@ -1149,7 +1172,7 @@ fun AuraMigrationTidalScreen(navController: NavController) {
                             )
                             AuraActionButton(
                                 text = stringResource(R.string.migrate_tidal_login),
-                                onClick = { viewModel.beginTidalLogin() },
+                                onClick = { ActionLog.tap(ActionId.MIG_TIDAL_LOGIN); viewModel.beginTidalLogin() },
                                 enabled = !tidalState.loggingIn,
                                 loading = tidalState.loggingIn,
                                 modifier = Modifier.fillMaxWidth(),
@@ -1173,7 +1196,7 @@ fun AuraMigrationTidalScreen(navController: NavController) {
                             action = {
                                 AuraLinkButton(
                                     text = stringResource(android.R.string.ok),
-                                    onClick = { viewModel.dismissTidalError() },
+                                    onClick = { ActionLog.tap(ActionId.MIG_TIDAL_ERROR_OK); viewModel.dismissTidalError() },
                                 )
                             },
                         )
@@ -1214,7 +1237,7 @@ private fun AuraTidalConnectedCard(
             )
             AuraLinkButton(
                 text = stringResource(R.string.migrate_tidal_logout),
-                onClick = onLogout,
+                onClick = { ActionLog.tap(ActionId.MIG_TIDAL_LOGOUT); onLogout() },
             )
         }
 
@@ -1230,11 +1253,11 @@ private fun AuraTidalConnectedCard(
                 state.collection.forEach { playlist ->
                     // TidalSource returns the user's LIBRARY (favourites / saved albums / followed
                     // artists) alongside real playlists, and the row is what makes that visible.
-                    AuraCollectionRow(playlist = playlist, onClick = { onPickPlaylist(playlist) })
+                    AuraCollectionRow(playlist = playlist, onClick = { ActionLog.tap(ActionId.MIG_TIDAL_PICK); onPickPlaylist(playlist) })
                 }
                 AuraLinkButton(
                     text = stringResource(R.string.migrate_tidal_reload),
-                    onClick = onReload,
+                    onClick = { ActionLog.tap(ActionId.MIG_TIDAL_RELOAD); onReload() },
                 )
             }
 
@@ -1246,7 +1269,7 @@ private fun AuraTidalConnectedCard(
                 )
                 AuraLinkButton(
                     text = stringResource(R.string.migrate_tidal_reload),
-                    onClick = onReload,
+                    onClick = { ActionLog.tap(ActionId.MIG_TIDAL_RELOAD); onReload() },
                 )
             }
         }
@@ -1267,7 +1290,7 @@ private fun AuraTidalConnectedCard(
         )
         AuraActionButton(
             text = stringResource(R.string.migrate_tidal_import),
-            onClick = onImportUrl,
+            onClick = { ActionLog.tap(ActionId.MIG_TIDAL_IMPORT_URL); onImportUrl() },
             enabled = urlField.isNotBlank(),
             modifier = Modifier.fillMaxWidth(),
         )
@@ -1368,7 +1391,7 @@ fun AuraMigrationAppleScreen(navController: NavController) {
 
                 AuraActionButton(
                     text = stringResource(R.string.migrate_apple_open_privacy),
-                    onClick = { openExternal(context, AppleMusicGuide.PRIVACY_URL) },
+                    onClick = { ActionLog.tap(ActionId.MIG_APPLE_PRIVACY); openExternal(context, AppleMusicGuide.PRIVACY_URL) },
                     modifier = Modifier.fillMaxWidth(),
                 )
 
@@ -1392,6 +1415,225 @@ fun AuraMigrationAppleScreen(navController: NavController) {
                     }
                 }
             }
+        }
+    }
+}
+
+// ── 4. Amazon Music ───────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Amazon Music — sign in inside the app ([AmazonMusicLoginActivity]), then pick from the library (liked
+ * songs + own playlists). Read only. Same shape as the Tidal screen: the ViewModel is scoped to the
+ * "migration" back-stack entry, so a picked collection lands in the SAME confirm/progress/result
+ * machinery once this screen hands back to the picker.
+ */
+@Composable
+fun AuraMigrationAmazonScreen(navController: NavController) {
+    val context = LocalContext.current
+    val migrationEntry = remember(navController) { navController.getBackStackEntry("migration") }
+    val viewModel: MigrationViewModel = hiltViewModel(migrationEntry)
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val amazonState by viewModel.amazonState.collectAsStateWithLifecycle()
+
+    var storeHost by rememberSaveable { mutableStateOf(AmazonMusicWeb.storeForCountry(Locale.getDefault().country)) }
+    var showStorePicker by remember { mutableStateOf(false) }
+
+    val loginLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) viewModel.refreshAmazonAuth()
+    }
+
+    // Re-derive the sign-in from the encrypted vault whenever the screen is shown.
+    LaunchedEffect(Unit) { viewModel.refreshAmazonAuth() }
+
+    // A picked collection moves the shared state to CONFIRM; hand off to the picker.
+    LaunchedEffect(uiState.phase) {
+        if (uiState.phase == MigrationPhase.CONFIRM) navController.navigateUp()
+    }
+
+    // HALLAZGO-049: live artwork seed, same as the other migration screens.
+    val amazonPlayerConnection = LocalPlayerConnection.current
+    val amazonMediaMetadata by amazonPlayerConnection?.mediaMetadata?.collectAsState()
+        ?: remember { mutableStateOf(null) }
+    val bloom = rememberAuraBloom(amazonMediaMetadata?.id)
+    val insets = LocalPlayerAwareWindowInsets.current
+    val bottomClearance = insets
+        .only(WindowInsetsSides.Bottom)
+        .asPaddingValues()
+        .calculateBottomPadding()
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .auraScreenBackground(bloom, intensity = 0.32f),
+    ) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(insets.only(WindowInsetsSides.Horizontal))
+                .padding(top = auraStatusBarPadding()),
+        ) {
+            AuraDetailHeader(
+                title = stringResource(R.string.migrate_source_amazon),
+                onBack = navController::navigateUp,
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(
+                        start = AuraSpacing.Gutter,
+                        end = AuraSpacing.Gutter,
+                        top = 10.dp,
+                        bottom = bottomClearance + 48.dp,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.migrate_amazon_intro),
+                    style = AuraType.RowSubtitle,
+                    color = AuraPalette.OnGroundMuted,
+                )
+
+                if (!amazonState.authenticated) {
+                    AuraCardSurface {
+                        Text(
+                            text = stringResource(R.string.migrate_amazon_login_title),
+                            style = AuraType.CalloutTitle,
+                            color = AuraPalette.OnGround,
+                        )
+                        Text(
+                            text = stringResource(R.string.migrate_amazon_login_desc),
+                            style = AuraType.RowSubtitle,
+                            color = AuraPalette.OnGroundMuted,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.migrate_amazon_store, storeHost),
+                                style = AuraType.RowSubtitle,
+                                color = AuraPalette.OnGroundMuted,
+                                modifier = Modifier.weight(1f),
+                            )
+                            AuraLinkButton(
+                                text = stringResource(R.string.migrate_amazon_store_change),
+                                onClick = { ActionLog.tap(ActionId.MIG_AMAZON_STORE); showStorePicker = true },
+                            )
+                        }
+                        AuraActionButton(
+                            text = stringResource(R.string.migrate_amazon_login),
+                            onClick = {
+                                ActionLog.tap(ActionId.MIG_AMAZON_LOGIN)
+                                loginLauncher.launch(AmazonMusicLoginActivity.intent(context, storeHost))
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                } else {
+                    AuraAmazonConnectedCard(
+                        state = amazonState,
+                        onPickPlaylist = { viewModel.prepareAmazonPlaylist(it) },
+                        onReload = { viewModel.loadAmazonCollection() },
+                        onLogout = { viewModel.logoutAmazon() },
+                    )
+                }
+
+                amazonState.error?.let { message ->
+                    AuraNoticeCard(
+                        text = message,
+                        action = {
+                            AuraLinkButton(
+                                text = stringResource(android.R.string.ok),
+                                onClick = { ActionLog.tap(ActionId.MIG_AMAZON_ERROR_OK); viewModel.dismissAmazonError() },
+                            )
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    if (showStorePicker) {
+        iad1tya.echo.music.ui.component.AuraAlertDialog(
+            onDismissRequest = { showStorePicker = false },
+            title = { Text(stringResource(R.string.migrate_amazon_store_title)) },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    AmazonMusicWeb.MUSIC_HOSTS.forEach { host ->
+                        TextButton(
+                            onClick = {
+                                ActionLog.tap(ActionId.MIG_AMAZON_STORE_PICK)
+                                storeHost = host
+                                showStorePicker = false
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(host) }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { ActionLog.tap(ActionId.MIG_AMAZON_STORE_CANCEL); showStorePicker = false }) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun AuraAmazonConnectedCard(
+    state: AmazonAuthUiState,
+    onPickPlaylist: (SourcePlaylist) -> Unit,
+    onReload: () -> Unit,
+    onLogout: () -> Unit,
+) {
+    AuraCardSurface {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.migrate_amazon_connected),
+                    style = AuraType.CalloutTitle,
+                    color = AuraPalette.Teal,
+                )
+                state.musicHost?.let { host ->
+                    Text(
+                        text = stringResource(R.string.migrate_amazon_store, host),
+                        style = AuraType.RowSubtitle,
+                        color = AuraPalette.OnGroundMuted,
+                    )
+                }
+            }
+            AuraLinkButton(
+                text = stringResource(R.string.migrate_amazon_logout),
+                onClick = { ActionLog.tap(ActionId.MIG_AMAZON_LOGOUT); onLogout() },
+            )
+        }
+
+        Text(
+            text = stringResource(R.string.migrate_amazon_pick_title),
+            style = AuraType.CalloutTitle,
+            color = AuraPalette.OnGround,
+        )
+        if (state.collectionLoading) {
+            AuraLoadingLine(stringResource(R.string.migrate_amazon_loading))
+        } else {
+            // Liked songs carry the library badge: they become «Me gusta», not a new playlist.
+            state.collection.forEach { playlist ->
+                AuraCollectionRow(
+                    playlist = playlist,
+                    onClick = { ActionLog.tap(ActionId.MIG_AMAZON_PICK); onPickPlaylist(playlist) },
+                )
+            }
+            AuraLinkButton(
+                text = stringResource(R.string.migrate_amazon_reload),
+                onClick = { ActionLog.tap(ActionId.MIG_AMAZON_RELOAD); onReload() },
+            )
         }
     }
 }
@@ -1422,6 +1664,7 @@ private fun AuraSourceRow(
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         modifier = modifier
             .fillMaxWidth()
+            .auraTvRing(AuraShapes.Card)
             .clip(AuraShapes.Card)
             .background(AuraPalette.SurfaceFill)
             .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)
@@ -1589,6 +1832,7 @@ private fun AuraActionButton(
     Box(
         modifier = modifier
             .sizeIn(minHeight = 52.dp)
+            .auraTvRing(AuraShapes.Card)
             .clip(AuraShapes.Card)
             .background(
                 if (enabled) AuraPalette.Teal else AuraPalette.Teal.copy(alpha = 0.28f),
@@ -1630,6 +1874,7 @@ private fun AuraQuietButton(
     Box(
         modifier = modifier
             .sizeIn(minHeight = 52.dp)
+            .auraTvRing(AuraShapes.Card)
             .clip(AuraShapes.Card)
             .background(AuraPalette.SurfaceFill)
             .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)
@@ -1662,6 +1907,7 @@ private fun AuraLinkButton(
     Box(
         modifier = modifier
             .sizeIn(minHeight = AuraSpacing.MinTouchTarget)
+            .auraTvRing(AuraShapes.Pill)
             .clip(AuraShapes.Pill)
             .auraClickableInternal(
                 onClick = onClick,
@@ -1701,6 +1947,8 @@ private fun AuraInputField(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                // The ring lights while the field inside holds the remote's focus.
+                .auraTvRing(AuraShapes.Card)
                 .clip(AuraShapes.Card)
                 .background(AuraPalette.SurfaceFill)
                 .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)

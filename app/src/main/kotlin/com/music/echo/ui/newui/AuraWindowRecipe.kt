@@ -32,7 +32,6 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import iad1tya.echo.music.ui.utils.isWideLayoutWindow
@@ -61,12 +60,16 @@ import iad1tya.echo.music.utils.rememberLeanMode
  * constants. This file only decides the SHAPE, the EDGE, the SHADOW, the SIZE and the MOTION of the card.
  */
 
-/** Is the current window big enough for the wide floating-window recipe? Same rule as the wide shell. */
+/**
+ * Is the current window big enough for the wide floating-window recipe? Same rule AND same reading of the window as the wide
+ * shell (`rememberIsWideShell`): the window's own size (registry row 874). Until then this read `Configuration`, so at a
+ * rounding of the threshold a floating window could be a card while the shell around it was still the phone's, or the reverse.
+ */
 @Composable
 fun rememberAuraWideWindows(): Boolean {
-    val configuration = LocalConfiguration.current
-    val width = configuration.screenWidthDp
-    val height = configuration.screenHeightDp
+    val window = auraWindowInfo()
+    val width = window.widthDp
+    val height = window.heightDp
     return remember(width, height) { isWideLayoutWindow(width.toFloat(), height.toFloat()) }
 }
 

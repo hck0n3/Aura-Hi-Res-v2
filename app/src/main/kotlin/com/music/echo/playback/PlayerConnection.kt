@@ -298,7 +298,21 @@ class PlayerConnection(
     val waitingForNetworkConnection = service.waitingForNetworkConnection
     
     
-    var shouldBlockPlaybackChanges: (() -> Boolean)? = null
+    var shouldBlockPlaybackChanges: (() -> Boolean)? = {
+        runCatching { service.listenTogetherManager.shouldBlockPlaybackChanges() }.getOrDefault(false).also { blocked ->
+            if (blocked) {
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    runCatching {
+                        android.widget.Toast.makeText(
+                            service,
+                            iad1tya.echo.music.R.string.listen_together_guest_queue_locked,
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }
+            }
+        }
+    }
 
     // `allowInternalSync` used to sit here as an escape hatch for the Listen Together bridge, which
     // reached the player THROUGH this class. The bridge now talks to MusicService's player directly
@@ -362,6 +376,7 @@ class PlayerConnection(
             Timber.tag(TAG).w("playQueue called before player ready; delegating to service")
         }
         try {
+            if (!player.playWhenReady) iad1tya.echo.music.devicesync.RemotePlayback.noteUserStart("queue")
             service.playQueue(queue)
         } catch (e: Exception) {
             Timber.tag(TAG).e(e, "Error in playQueue")
@@ -563,6 +578,7 @@ class PlayerConnection(
                     castHandler.play()
                 }
             } else {
+                if (!player.playWhenReady) iad1tya.echo.music.devicesync.RemotePlayback.noteUserStart("toggle")
                 player.togglePlayPause()
             }
         } catch (e: Exception) {
@@ -578,6 +594,7 @@ class PlayerConnection(
             if (castHandler?.isCasting?.value == true) {
                 castHandler.play()
             } else {
+                if (!player.playWhenReady) iad1tya.echo.music.devicesync.RemotePlayback.noteUserStart("play")
                 if (player.playbackState == Player.STATE_IDLE) {
                     player.prepare()
                 }
@@ -627,6 +644,7 @@ class PlayerConnection(
                 return
             }
             if (player.hasNextMediaItem()) {
+                if (!player.playWhenReady) iad1tya.echo.music.devicesync.RemotePlayback.noteUserStart("next")
                 player.seekToNext()
                 if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
                     player.prepare()
@@ -688,6 +706,7 @@ class PlayerConnection(
 
             
             
+            if (!player.playWhenReady) iad1tya.echo.music.devicesync.RemotePlayback.noteUserStart("previous")
             if (player.currentPosition > 3000 || !player.hasPreviousMediaItem()) {
                 player.seekTo(0)
                 if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {

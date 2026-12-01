@@ -33,6 +33,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -130,6 +131,8 @@ import iad1tya.echo.music.constants.LyricsScrollKey
 import iad1tya.echo.music.constants.HideStatusBarOnFullscreenKey
 import iad1tya.echo.music.constants.MiniPlayerBackgroundStyleKey
 import iad1tya.echo.music.constants.ShowCommentButtonKey
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -145,6 +148,10 @@ fun AppearanceSettings(
     val (globalHaptics, onGlobalHapticsChange) = rememberPreference(
         iad1tya.echo.music.constants.GlobalHapticsKey,
         defaultValue = true
+    )
+    val (scrollHaptics, onScrollHapticsChange) = rememberPreference(
+        iad1tya.echo.music.constants.ScrollHapticsKey,
+        defaultValue = false
     )
     val (enableHighRefreshRate, onEnableHighRefreshRateChange) = rememberPreference(
         iad1tya.echo.music.constants.EnableHighRefreshRateKey,
@@ -196,6 +203,12 @@ fun AppearanceSettings(
         DefaultOpenTabKey,
         defaultValue = NavigationTab.HOME
     )
+    // Registry row 895: «Tipo de aparato». AUTO (the default) keeps the detection; the root reads the same key.
+    val (deviceFormChoice, onDeviceFormChoiceChange) = rememberEnumPreference(
+        iad1tya.echo.music.constants.DeviceFormChoiceKey,
+        defaultValue = iad1tya.echo.music.utils.DeviceFormChoice.AUTO
+    )
+    val detectedDeviceForm = iad1tya.echo.music.ui.utils.LocalDeviceForm.current?.detected
     val (playerButtonsStyle, onPlayerButtonsStyleChange) = rememberEnumPreference(
         PlayerButtonsStyleKey,
         defaultValue = PlayerButtonsStyle.DEFAULT
@@ -451,6 +464,7 @@ fun AppearanceSettings(
             buttons = {
                 TextButton(
                     onClick = { 
+                        ActionLog.tap(ActionId.SETAPP_LYRICS_TEXT_SIZE_RESET)
                         tempTextSize = 24f
                     }
                 ) {
@@ -461,6 +475,7 @@ fun AppearanceSettings(
                 
                 TextButton(
                     onClick = { 
+                        ActionLog.tap(ActionId.SETAPP_LYRICS_TEXT_SIZE_CANCEL)
                         tempTextSize = lyricsTextSize
                         showLyricsTextSizeDialog = false 
                     }
@@ -469,6 +484,7 @@ fun AppearanceSettings(
                 }
                 TextButton(
                     onClick = { 
+                        ActionLog.tap(ActionId.SETAPP_LYRICS_TEXT_SIZE_CONFIRM)
                         onLyricsTextSizeChange(tempTextSize)
                         showLyricsTextSizeDialog = false 
                     }
@@ -515,6 +531,7 @@ fun AppearanceSettings(
             buttons = {
                 TextButton(
                     onClick = { 
+                        ActionLog.tap(ActionId.SETAPP_LYRICS_LINE_SPACING_RESET)
                         tempLineSpacing = 1.3f
                     }
                 ) {
@@ -525,6 +542,7 @@ fun AppearanceSettings(
                 
                 TextButton(
                     onClick = { 
+                        ActionLog.tap(ActionId.SETAPP_LYRICS_LINE_SPACING_CANCEL)
                         tempLineSpacing = lyricsLineSpacing
                         showLyricsLineSpacingDialog = false 
                     }
@@ -533,6 +551,7 @@ fun AppearanceSettings(
                 }
                 TextButton(
                     onClick = { 
+                        ActionLog.tap(ActionId.SETAPP_LYRICS_LINE_SPACING_CONFIRM)
                         onLyricsLineSpacingChange(tempLineSpacing)
                         showLyricsLineSpacingDialog = false 
                     }
@@ -663,6 +682,24 @@ fun AppearanceSettings(
         )
     }
 
+    var showDeviceFormDialog by rememberSaveable {
+        mutableStateOf(false)
+    }
+
+    if (showDeviceFormDialog) {
+        EnumDialog(
+            onDismiss = { showDeviceFormDialog = false },
+            onSelect = {
+                onDeviceFormChoiceChange(it)
+                showDeviceFormDialog = false
+            },
+            title = stringResource(R.string.device_form_title),
+            current = deviceFormChoice,
+            values = iad1tya.echo.music.utils.DeviceFormChoice.entries,
+            valueText = { deviceFormChoiceText(it, detectedDeviceForm) },
+        )
+    }
+
     var showDefaultChipDialog by rememberSaveable {
         mutableStateOf(false)
     }
@@ -718,17 +755,19 @@ fun AppearanceSettings(
             onDismiss = { showRestartDialog = false },
             buttons = {
                 TextButton(
-                    onClick = { showRestartDialog = false }
+                    onClick = { ActionLog.tap(ActionId.SETAPP_RESTART_CANCEL); showRestartDialog = false }
                 ) {
                     Text(text = stringResource(android.R.string.cancel))
                 }
                 TextButton(
                     onClick = {
+                        ActionLog.tap(ActionId.SETAPP_RESTART)
                         showRestartDialog = false
                         val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
                         }
                         context.startActivity(intent)
+                        iad1tya.echo.music.utils.AppLogger.flushBlocking()
                         Runtime.getRuntime().exit(0)
                     }
                 ) {
@@ -756,7 +795,7 @@ fun AppearanceSettings(
             onDismiss = { showDensityScaleDialog = false },
             buttons = {
                 TextButton(
-                    onClick = { showDensityScaleDialog = false }
+                    onClick = { ActionLog.tap(ActionId.SETAPP_DENSITY_SCALE_CANCEL); showDensityScaleDialog = false }
                 ) {
                     Text(text = stringResource(android.R.string.cancel))
                 }
@@ -768,6 +807,7 @@ fun AppearanceSettings(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable {
+                                ActionLog.tap(ActionId.SETAPP_DENSITY_PICK)
                                 onDensityScaleChange(scale.value)
                                 showDensityScaleDialog = false
                             }
@@ -793,7 +833,7 @@ fun AppearanceSettings(
         DefaultDialog(
             buttons = {
                 TextButton(
-                    onClick = { showSliderOptionDialog = false }
+                    onClick = { ActionLog.tap(ActionId.SETAPP_SLIDER_OPTION_CANCEL); showSliderOptionDialog = false }
                 ) {
                     Text(text = stringResource(android.R.string.cancel))
                 }
@@ -915,10 +955,9 @@ fun AppearanceSettings(
                             .padding(12.dp)
                     ) {
                         val sliderValue = 0.65f
+                        val slimPreviewState = remember { SliderState(sliderValue, trackRange = 0f..1f) }
                         Slider(
-                            value = sliderValue,
-                            valueRange = 0f..1f,
-                                    
+                            state = slimPreviewState,
                             onValueChange = {  },
                             thumb = { Spacer(modifier = Modifier.size(0.dp)) },
                             track = { sliderState ->
@@ -1038,7 +1077,7 @@ fun AppearanceSettings(
                         icon = painterResource(R.drawable.palette),
                         title = { Text(stringResource(R.string.theme)) },
                         description = { Text(stringResource(R.string.theme_desc)) },
-                        onClick = { navController.navigate("settings/appearance/theme") }
+                        onClick = { ActionLog.tap(ActionId.SETAPP_THEME); navController.navigate("settings/appearance/theme") }
                     )
                 )
                 add(
@@ -1085,6 +1124,32 @@ fun AppearanceSettings(
                             )
                         },
                         onClick = { onGlobalHapticsChange(!globalHaptics) }
+                    )
+                )
+                // Row 806 (owner decision H2): the scroll tick, OFF by default; it rides on the haptics switch above.
+                add(
+                    Material3SettingsItem(
+                        icon = painterResource(R.drawable.vibration),
+                        title = { Text(stringResource(R.string.scroll_haptics)) },
+                        description = { Text(stringResource(R.string.scroll_haptics_desc)) },
+                        enabled = globalHaptics,
+                        trailingContent = {
+                            Switch(
+                                checked = scrollHaptics,
+                                onCheckedChange = onScrollHapticsChange,
+                                enabled = globalHaptics,
+                                thumbContent = {
+                                    Icon(
+                                        painter = painterResource(
+                                            id = if (scrollHaptics) R.drawable.check else R.drawable.close
+                                        ),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(SwitchDefaults.IconSize)
+                                    )
+                                }
+                            )
+                        },
+                        onClick = { onScrollHapticsChange(!scrollHaptics) }
                     )
                 )
 
@@ -1160,7 +1225,7 @@ fun AppearanceSettings(
                                 }
                             }
                         },
-                        onClick = { showMiniPlayerBackgroundDialog = true }
+                        onClick = { ActionLog.tap(ActionId.SETAPP_MINIPLAYER_BACKGROUND_STYLE); showMiniPlayerBackgroundDialog = true }
                     )
                 )
             }
@@ -1296,6 +1361,7 @@ fun AppearanceSettings(
                         }
                     },
                     onClick = {
+                        ActionLog.tap(ActionId.SETAPP_PLAYER_BACKGROUND_STYLE)
                         showPlayerBackgroundDialog = true
                     }
                 ),
@@ -1365,6 +1431,7 @@ fun AppearanceSettings(
                     },
                     enabled = true,
                     onClick = {
+                        ActionLog.tap(ActionId.SETAPP_LIQUID_GLASS)
                         navController.navigate(LIQUID_GLASS_ROUTE)
                     }
                 ),
@@ -1400,7 +1467,7 @@ fun AppearanceSettings(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     },
-                    onClick = { showThumbnailCornerRadiusDialog = true }
+                    onClick = { ActionLog.tap(ActionId.SETAPP_THUMBNAIL_CORNER_RADIUS); showThumbnailCornerRadiusDialog = true }
                 ),
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.crop),
@@ -1435,7 +1502,7 @@ fun AppearanceSettings(
                             }
                         )
                     },
-                    onClick = { showPlayerButtonsStyleDialog = true }
+                    onClick = { ActionLog.tap(ActionId.SETAPP_PLAYER_BUTTONS_STYLE); showPlayerButtonsStyleDialog = true }
                 ),
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.sliders),
@@ -1451,7 +1518,7 @@ fun AppearanceSettings(
                             }
                         )
                     },
-                    onClick = { showSliderOptionDialog = true }
+                    onClick = { ActionLog.tap(ActionId.SETAPP_PLAYER_SLIDER_STYLE); showSliderOptionDialog = true }
                 ),
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.swipe),
@@ -1619,7 +1686,7 @@ fun AppearanceSettings(
                             )
                         )
                     },
-                    onClick = { showSensitivityDialog = true }
+                    onClick = { ActionLog.tap(ActionId.SETAPP_SWIPE_SENSITIVITY); showSensitivityDialog = true }
                 ) else null
             )
         )
@@ -1635,6 +1702,7 @@ fun AppearanceSettings(
                 buttons = {
                     TextButton(
                         onClick = {
+                            ActionLog.tap(ActionId.SETAPP_SENSITIVITY_RESET)
                             tempSensitivity = 0.73f
                         }
                     ) {
@@ -1645,6 +1713,7 @@ fun AppearanceSettings(
 
                     TextButton(
                         onClick = {
+                            ActionLog.tap(ActionId.SETAPP_SENSITIVITY_CANCEL)
                             tempSensitivity = swipeSensitivity
                             showSensitivityDialog = false
                         }
@@ -1653,6 +1722,7 @@ fun AppearanceSettings(
                     }
                     TextButton(
                         onClick = {
+                            ActionLog.tap(ActionId.SETAPP_SENSITIVITY_CONFIRM)
                             onSwipeSensitivityChange(tempSensitivity)
                             showSensitivityDialog = false
                         }
@@ -1719,7 +1789,7 @@ fun AppearanceSettings(
                             }
                         )
                     },
-                    onClick = { showLyricsPositionDialog = true }
+                    onClick = { ActionLog.tap(ActionId.SETAPP_LYRICS_TEXT_POSITION); showLyricsPositionDialog = true }
                 ),
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.lyrics),
@@ -1740,7 +1810,7 @@ fun AppearanceSettings(
                             }
                         )
                     },
-                    onClick = { showLyricsAnimationStyleDialog = true }
+                    onClick = { ActionLog.tap(ActionId.SETAPP_LYRICS_ANIMATION_STYLE); showLyricsAnimationStyleDialog = true }
                 ),
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.lyrics),
@@ -1811,13 +1881,13 @@ fun AppearanceSettings(
                     icon = painterResource(R.drawable.lyrics),
                     title = { Text(stringResource(R.string.lyrics_text_size)) },
                     description = { Text("${lyricsTextSize.roundToInt()} sp") },
-                    onClick = { showLyricsTextSizeDialog = true }
+                    onClick = { ActionLog.tap(ActionId.SETAPP_LYRICS_TEXT_SIZE); showLyricsTextSizeDialog = true }
                 ),
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.lyrics),
                     title = { Text(stringResource(R.string.lyrics_line_spacing)) },
                     description = { Text("${String.format("%.1f", lyricsLineSpacing)}x") },
-                    onClick = { showLyricsLineSpacingDialog = true }
+                    onClick = { ActionLog.tap(ActionId.SETAPP_LYRICS_LINE_SPACING); showLyricsLineSpacingDialog = true }
                 ),
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.lyrics),
@@ -1927,6 +1997,11 @@ fun AppearanceSettings(
 
         Spacer(modifier = Modifier.height(27.dp))
 
+        // P22D: links to the other three places lyrics settings live (nothing moved).
+        LyricsSettingsLinks(navController, LyricsSettingsPlace.APPEARANCE)
+
+        Spacer(modifier = Modifier.height(27.dp))
+
         Material3SettingsGroup(
             title = stringResource(R.string.misc),
             items = listOf(
@@ -1942,7 +2017,13 @@ fun AppearanceSettings(
                             }
                         )
                     },
-                    onClick = { showDefaultOpenTabDialog = true }
+                    onClick = { ActionLog.tap(ActionId.SETAPP_DEFAULT_OPEN_TAB); showDefaultOpenTabDialog = true }
+                ),
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.nav_bar),
+                    title = { Text(stringResource(R.string.device_form_title)) },
+                    description = { Text(deviceFormChoiceText(deviceFormChoice, detectedDeviceForm)) },
+                    onClick = { ActionLog.tap(ActionId.SETAPP_DEVICE_FORM); showDeviceFormDialog = true }
                 ),
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.tab),
@@ -1959,7 +2040,7 @@ fun AppearanceSettings(
                             }
                         )
                     },
-                    onClick = { showDefaultChipDialog = true }
+                    onClick = { ActionLog.tap(ActionId.SETAPP_DEFAULT_LIB_CHIPS); showDefaultChipDialog = true }
                 ),
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.swipe),
@@ -2033,7 +2114,7 @@ fun AppearanceSettings(
                             }
                         )
                     },
-                    onClick = { showGridSizeDialog = true }
+                    onClick = { ActionLog.tap(ActionId.SETAPP_GRID_CELL_SIZE); showGridSizeDialog = true }
                 ),
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.grid_view),
@@ -2041,7 +2122,7 @@ fun AppearanceSettings(
                     description = {
                         Text(DensityScale.fromValue(densityScale).label)
                     },
-                    onClick = { showDensityScaleDialog = true }
+                    onClick = { ActionLog.tap(ActionId.SETAPP_DISPLAY_DENSITY); showDensityScaleDialog = true }
                 )
             )
         )
@@ -2180,7 +2261,7 @@ fun AppearanceSettings(
         title = { Text(stringResource(R.string.appearance)) },
         navigationIcon = {
             IconButton(
-                onClick = navController::navigateUp,
+                onClick = { ActionLog.tap(ActionId.SETAPP_BACK); navController.navigateUp() },
                 onLongClick = null,
             ) {
                 Icon(
@@ -2208,4 +2289,31 @@ enum class LyricsPosition {
     LEFT,
     CENTER,
     RIGHT,
+}
+
+/** «Automático (ahora: Tablet)» or the form chosen by hand (registry row 895). */
+@Composable
+private fun deviceFormChoiceText(
+    choice: iad1tya.echo.music.utils.DeviceFormChoice,
+    detected: iad1tya.echo.music.utils.DeviceFormFactor?,
+): String = when (choice) {
+    iad1tya.echo.music.utils.DeviceFormChoice.AUTO ->
+        if (detected == null) {
+            stringResource(R.string.device_form_auto)
+        } else {
+            stringResource(R.string.device_form_auto_now, deviceFormFactorText(detected))
+        }
+    iad1tya.echo.music.utils.DeviceFormChoice.PHONE -> stringResource(R.string.device_form_phone)
+    iad1tya.echo.music.utils.DeviceFormChoice.TABLET -> stringResource(R.string.device_form_tablet)
+    iad1tya.echo.music.utils.DeviceFormChoice.FOLDABLE -> stringResource(R.string.device_form_foldable)
+    iad1tya.echo.music.utils.DeviceFormChoice.TV -> stringResource(R.string.device_form_tv)
+}
+
+@Composable
+private fun deviceFormFactorText(form: iad1tya.echo.music.utils.DeviceFormFactor): String = when (form) {
+    iad1tya.echo.music.utils.DeviceFormFactor.PHONE -> stringResource(R.string.device_form_phone)
+    iad1tya.echo.music.utils.DeviceFormFactor.TABLET -> stringResource(R.string.device_form_tablet)
+    iad1tya.echo.music.utils.DeviceFormFactor.FOLDABLE -> stringResource(R.string.device_form_foldable)
+    iad1tya.echo.music.utils.DeviceFormFactor.TV -> stringResource(R.string.device_form_tv)
+    iad1tya.echo.music.utils.DeviceFormFactor.CAR -> stringResource(R.string.device_form_car)
 }

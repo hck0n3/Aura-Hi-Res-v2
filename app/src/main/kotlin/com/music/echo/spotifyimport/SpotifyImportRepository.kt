@@ -9,9 +9,11 @@ package iad1tya.echo.music.spotifyimport
 
 import android.content.Context
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -22,7 +24,11 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import iad1tya.echo.music.R
 import iad1tya.echo.music.utils.ImportFailureRow
+import iad1tya.echo.music.utils.ImportFollowsAccounts
 import iad1tya.echo.music.utils.ImportFailuresCsv
+import iad1tya.echo.music.constants.AccountEmailKey
+import iad1tya.echo.music.constants.ImportFollowsAwaitingConfirmKey
+import iad1tya.echo.music.constants.ImportFollowsWrittenByImportKey
 import iad1tya.echo.music.constants.SpotifyAccessTokenExpiresAtKey
 import iad1tya.echo.music.constants.SpotifyAccessTokenKey
 import iad1tya.echo.music.constants.SpotifyAccountAvatarUrlKey
@@ -340,7 +346,25 @@ class SpotifyImportRepository @Inject constructor(
                     onProgress = onProgress,
                 )
 
-                mirrorPlaylist(source, batch.matched.map { it.metadata })
+                if (source is SpotifyImportSource.LikedSongs) {
+                    // Row 832: only songs NEW in Spotify since the last pass are marked as liked.
+                    val matched = batch.matched.map {
+                        SpotifyLikedImportLedger.trackKey(tracks[it.index].id, it.metadata.id) to it.metadata.id
+                    }
+                    val tag = SpotifyLikedImportLedger.tagOf(Spotify.me().getOrNull()?.id)
+                    val previous = tag?.let { context.dataStore.data.first()[SpotifyLikedImportLedger.keyOf(it)] }
+                    val mirrorSongIds = database.playlistSongIdsInOrder(source.localPlaylistId).toHashSet()
+                    mirrorPlaylist(
+                        source,
+                        batch.matched.map { it.metadata },
+                        likedIds = SpotifyLikedImportLedger.toMark(matched, previous, mirrorSongIds),
+                    )
+                    if (tag != null) {
+                        context.dataStore.edit { it[SpotifyLikedImportLedger.keyOf(tag)] = SpotifyLikedImportLedger.next(previous, matched) }
+                    }
+                } else {
+                    mirrorPlaylist(source, batch.matched.map { it.metadata })
+                }
                 summaries += SpotifyImportSourceSummaryUi(
                     title = source.title,
                     // Fetched (post null/blank filter) count we actually tried to match.
@@ -398,15 +422,18 @@ class SpotifyImportRepository @Inject constructor(
             }
 
             // NOTE: the removed bulk follow (`followArtistsWithContent`) used to run here and also
-            // subscribe every SONG artist from imported playlists/albums — not user intent. The real
-            // Spotify "followed artists" list is stamped with `followedByUserAt` below (~line 999);
-            // that path is unchanged (registry #154).
+            // subscribe every SONG artist from imported playlists/albums — not user intent (registry #154).
+            // The real Spotify "followed artists" list is followed in Aura only, in
+            // matchAndFollowArtistDetailed: the import never subscribes the account, and each newly
+            // followed artist waits in ImportFollowsAwaitingConfirmKey until the user picks «Suscribir»
+            // or «Solo en Aura» on the sync screen (registry #646).
 
-            // Mirror the freshly-imported likes + library to YouTube Music (when signed in), so the
-            // Spotify import also lands in the user's YT Music library. Fire-and-forget (sync queue).
+            // Mirror the freshly-imported library to YouTube Music (when signed in), so the Spotify import
+            // also lands in the user's YT Music library. Fire-and-forget (sync queue). Row 832: no
+            // syncLikedSongs() here — it likeVideo()d every local like without reading YtmUploadSyncKey;
+            // the upload pass enqueued below pushes likes and respects that switch.
             if (com.music.innertube.YouTube.cookie != null) {
                 runCatching {
-                    syncUtils.syncLikedSongs()
                     syncUtils.syncLibrarySongs()
                 }
                 // "Todas las playlists que importe de otra cuenta ya me queden en mi cuenta de YouTube
@@ -669,7 +696,7 @@ class SpotifyImportRepository @Inject constructor(
                     semaphore.withPermit {
                         val result =
                             try {
-                                matchTrack(track, index)
+                                matchTrack(track, index, strict = true)
                             } catch (error: CancellationException) {
                                 throw error
                             } catch (error: Throwable) {
@@ -777,6 +804,7 @@ class SpotifyImportRepository @Inject constructor(
     private suspend fun matchTrack(
         track: SpotifyTrack,
         index: Int,
+        strict: Boolean = false,
     ): MatchResult {
         // Local Spotify files have no YouTube counterpart; skip without searching.
         if (track.isLocal) {
@@ -784,7 +812,7 @@ class SpotifyImportRepository @Inject constructor(
         }
 
         val primaryQuery = SpotifyMapper.buildSearchQuery(track)
-        val primary = searchAndScore(track, index, primaryQuery)
+        val primary = searchAndScore(track, index, primaryQuery, strict = strict)
         if (primary is MatchResult.Success) return primary
         if (primary is MatchResult.Failure &&
             primary.reason != SpotifyImportFailureReason.LOW_SCORE &&
@@ -795,7 +823,7 @@ class SpotifyImportRepository @Inject constructor(
 
         val alternateQuery = SpotifyMapper.buildAlternateSearchQuery(track)
         val alternate = if (alternateQuery != primaryQuery) {
-            searchAndScore(track, index, alternateQuery)
+            searchAndScore(track, index, alternateQuery, strict = strict)
         } else {
             primary
         }
@@ -805,7 +833,7 @@ class SpotifyImportRepository @Inject constructor(
         // real match as a Video (lyric videos, unusual distribution) — FILTER_SONG never surfaces it
         // as a candidate, but a manual search (no type filter) does find it. Only tried once both
         // song attempts already failed, so this never widens what a confident song match accepts.
-        val video = searchAndScore(track, index, primaryQuery, filter = YouTube.SearchFilter.FILTER_VIDEO)
+        val video = searchAndScore(track, index, primaryQuery, filter = YouTube.SearchFilter.FILTER_VIDEO, strict = strict)
         return if (video is MatchResult.Success) video else alternate
     }
 
@@ -814,6 +842,7 @@ class SpotifyImportRepository @Inject constructor(
         index: Int,
         query: String,
         filter: YouTube.SearchFilter = YouTube.SearchFilter.FILTER_SONG,
+        strict: Boolean = false,
     ): MatchResult {
         val searchResult = searchWithRateLimitBackoff {
             YouTube.search(
@@ -833,6 +862,30 @@ class SpotifyImportRepository @Inject constructor(
         val candidates = searchResult.items
             .filterIsInstance<SongItem>()
             .distinctBy { it.id }
+
+        // Row 832: the import (library sync) only takes the song the track really is — strict migration Scorer, see
+        // SpotifyTrackMatcher. Row 846: external links too; the lenient score below is only reached with strict = false.
+        if (strict && candidates.isNotEmpty()) {
+            val picked = SpotifyTrackMatcher.pick(
+                com.aura.migration.model.SourceTrack(
+                    title = track.name,
+                    artists = track.artists.map { it.name },
+                    album = track.album?.name?.takeIf { it.isNotBlank() },
+                    durationMs = track.durationMs.takeIf { it > 0 }?.toLong(),
+                ),
+                candidates.map { candidate ->
+                    candidate to com.aura.migration.model.YtmCandidate(
+                        videoId = candidate.id,
+                        title = candidate.title,
+                        artists = candidate.artists.map { it.name },
+                        album = candidate.album?.name,
+                        durationMs = candidate.duration?.let { it * 1_000L },
+                        isSong = filter == YouTube.SearchFilter.FILTER_SONG,
+                    )
+                },
+            ) ?: return MatchResult.Failure(SpotifyImportFailureReason.LOW_SCORE)
+            return MatchResult.Success(MatchedTrack(index = index, metadata = picked.toMediaMetadata()))
+        }
 
         // Pure-CPU scoring — safe to run in parallel across tracks, so no mutex. maxByOrNull
         // returns the best (highest-scoring) candidate; the MIN_MATCH_SCORE floor below rejects
@@ -866,8 +919,9 @@ class SpotifyImportRepository @Inject constructor(
 
     /**
      * Finds the YouTube Music song for each track described by an external link (Spotify, Deezer, Apple
-     * Music, Tidal…), with the same scored matching the Spotify import uses. Order is kept; a track with no
-     * trustworthy match is null. At most [limit] tracks are matched.
+     * Music, Tidal…), with the same strict matching the Spotify import uses (registry row 846: SpotifyTrackMatcher, so
+     * RecordingMatcher's same-recording rules). Order is kept; a track with no trustworthy match is null. At most [limit]
+     * tracks are matched.
      */
     suspend fun matchExternalTracks(tracks: List<SpotifyTrack>, limit: Int = 100): List<MediaMetadata?> =
         coroutineScope {
@@ -876,7 +930,7 @@ class SpotifyImportRepository @Inject constructor(
                 async {
                     semaphore.withPermit {
                         try {
-                            matchTrack(track, index)
+                            matchTrack(track, index, strict = true)
                         } catch (error: CancellationException) {
                             throw error
                         } catch (error: Throwable) {
@@ -932,9 +986,10 @@ class SpotifyImportRepository @Inject constructor(
     // ── Followed artists ────────────────────────────────────────────────
 
     /**
-     * Imports the user's followed Spotify artists: for each one, finds the best
-     * matching YouTube Music artist, bookmarks it locally and subscribes the
-     * channel on YouTube. Reports progress per artist and returns a summary where
+     * Imports the user's followed Spotify artists: for each one, finds the
+     * matching YouTube Music artist and follows it in Aura only (the account is
+     * subscribed later, and only once the user confirms it — registry #646).
+     * Reports progress per artist and returns a summary where
      * "imported" = successfully matched + bookmarked artists.
      */
     private suspend fun importFollowedArtists(
@@ -967,44 +1022,76 @@ class SpotifyImportRepository @Inject constructor(
         val completed = AtomicInteger(0)
         val imported = AtomicInteger(0)
         val failures = java.util.Collections.synchronizedList(ArrayList<SpotifyImportFailureUi>())
-        coroutineScope {
-            val semaphore = Semaphore(MAX_CONCURRENT_MATCHES)
-            artists.map { artist ->
-                async {
-                    semaphore.withPermit {
-                        val followResult =
-                            try {
-                                matchAndFollowArtistDetailed(artist)
-                            } catch (error: CancellationException) {
-                                throw error
-                            } catch (error: Throwable) {
-                                reportException(error)
-                                ItemMatchOutcome.Failure(SpotifyImportFailureReason.SEARCH_ERROR)
+        // Row 830: an artist the user removed on YouTube comes back unfollowed in Aura (ArtistSyncPolicy.followsGoneFromAccount clears
+        // the follow without an unfollow marker), and every pass used to follow it again. Each Google account keeps the Spotify ids a
+        // pass already handled; one of those is followed again only when no row for it is stored (matchAndFollowArtistDetailed).
+        val prefs = context.dataStore.data.first()
+        val importedKey = spotifyImportedArtistIdsKey(SpotifyExactImportPolicy.accountTag(ImportFollowsAccounts.tagOf(prefs[AccountEmailKey])))
+        val alreadyImported = prefs[importedKey].orEmpty()
+        val handled = java.util.Collections.synchronizedList(ArrayList<String>())
+        timber.log.Timber.i(
+            "ARTIST_IMPORT_PASS listed=%d new=%d",
+            artists.size,
+            artists.count { SpotifyExactImportPolicy.isNewSinceLastPass(it.id, alreadyImported) },
+        )
+        try {
+            coroutineScope {
+                val semaphore = Semaphore(MAX_CONCURRENT_MATCHES)
+                artists.map { artist ->
+                    async {
+                        semaphore.withPermit {
+                            val followResult =
+                                try {
+                                    matchAndFollowArtistDetailed(
+                                        artist,
+                                        handledEarlier = !SpotifyExactImportPolicy.isNewSinceLastPass(artist.id, alreadyImported),
+                                    )
+                                } catch (error: CancellationException) {
+                                    throw error
+                                } catch (error: Throwable) {
+                                    reportException(error)
+                                    ItemMatchOutcome.Failure(SpotifyImportFailureReason.SEARCH_ERROR)
+                                }
+                            when (followResult) {
+                                is ItemMatchOutcome.Success -> {
+                                    imported.incrementAndGet()
+                                    handled += artist.id
+                                }
+                                is ItemMatchOutcome.Failure -> failures += SpotifyImportFailureUi(
+                                    title = artist.name,
+                                    artists = artist.name,
+                                    album = "",
+                                    spotifyId = artist.id,
+                                    reason = followResult.reason,
+                                )
                             }
-                        when (followResult) {
-                            is ItemMatchOutcome.Success -> imported.incrementAndGet()
-                            is ItemMatchOutcome.Failure -> failures += SpotifyImportFailureUi(
-                                title = artist.name,
-                                artists = artist.name,
-                                album = "",
-                                spotifyId = artist.id,
-                                reason = followResult.reason,
+                            val completedCount = completed.incrementAndGet()
+                            onProgress(
+                                SpotifyImportProgressUi(
+                                    sourceTitle = source.title,
+                                    completedSources = sourceIndex,
+                                    totalSources = sourceCount,
+                                    matchedTracks = completedCount,
+                                    totalTracks = artists.size,
+                                    percent = progressPercent(sourceIndex, sourceCount, completedCount, artists.size),
+                                ),
                             )
                         }
-                        val completedCount = completed.incrementAndGet()
-                        onProgress(
-                            SpotifyImportProgressUi(
-                                sourceTitle = source.title,
-                                completedSources = sourceIndex,
-                                totalSources = sourceCount,
-                                matchedTracks = completedCount,
-                                totalTracks = artists.size,
-                                percent = progressPercent(sourceIndex, sourceCount, completedCount, artists.size),
-                            ),
+                    }
+                }.awaitAll()
+            }
+        } finally {
+            withContext(NonCancellable) {
+                runCatching {
+                    context.dataStore.edit {
+                        it[importedKey] = SpotifyExactImportPolicy.importedAfterPass(
+                            previous = it[importedKey].orEmpty(),
+                            listedNow = artists.map { artist -> artist.id },
+                            handledNow = handled.toList(),
                         )
                     }
-                }
-            }.awaitAll()
+                }.onFailure(::reportException)
+            }
         }
 
         onProgress(
@@ -1052,12 +1139,12 @@ class SpotifyImportRepository @Inject constructor(
     }
 
     /**
-     * Searches YouTube Music for [spotifyArtist], picks the first result whose
-     * name likely matches, then upserts it as a bookmarked [ArtistEntity] and
-     * subscribes the channel on YouTube. Success when the artist was matched
-     * and bookmarked locally (the YouTube subscribe is best-effort).
+     * Searches YouTube Music for [spotifyArtist], takes the ONE channel whose
+     * normalized name is identical (none if two channels share it), then upserts it as a followed [ArtistEntity].
+     * The YouTube subscribe is left to the library upload pass. Success when the
+     * artist was matched and followed locally, or the user had unfollowed it, or [handledEarlier] and a row for it is still stored.
      */
-    private suspend fun matchAndFollowArtistDetailed(spotifyArtist: SpotifyArtist): ItemMatchOutcome {
+    private suspend fun matchAndFollowArtistDetailed(spotifyArtist: SpotifyArtist, handledEarlier: Boolean): ItemMatchOutcome {
         val searchResult = searchWithRateLimitBackoff {
             YouTube.search(
                 query = spotifyArtist.name,
@@ -1072,9 +1159,16 @@ class SpotifyImportRepository @Inject constructor(
             }
         }
 
-        val match = searchResult.items
+        val name = ArtistNameMatching.normalize(spotifyArtist.name)
+        val exactMatches = searchResult.items
             .filterIsInstance<ArtistItem>()
-            .firstOrNull { ArtistNameMatching.isLikelyMatch(spotifyArtist.name, it.title) }
+            .filter { name.isNotEmpty() && name == ArtistNameMatching.normalize(it.title) }
+        // Row 830: two different channels with exactly this name are namesakes — following the first one followed a stranger.
+        // Not followed; it goes to the failures list like an artist that was not found.
+        if (SpotifyExactImportPolicy.isAmbiguousArtist(exactMatches.map { it.id })) {
+            return ItemMatchOutcome.Failure(SpotifyImportFailureReason.LOW_SCORE)
+        }
+        val match = exactMatches.firstOrNull()
             ?: return ItemMatchOutcome.Failure(SpotifyImportFailureReason.NO_CANDIDATES)
 
         // Resolve the real channel id the same way SyncUtils does: search-result
@@ -1094,6 +1188,20 @@ class SpotifyImportRepository @Inject constructor(
             }
         val thumbnail = match.thumbnail
         val existing = database.artist(match.id).first()?.artist
+        if (existing?.unfollowedByUserAt != null) return ItemMatchOutcome.Success
+        // Row 830: the user's unfollow can sit on another spelling of this channel (UC… / MPLAUC…, row 716); any of them keeps it.
+        val spellings = SpotifyExactImportPolicy.storedSpellings(match.id, channelId)
+        if (database.getArtistEntitiesByIds(spellings).any { it.unfollowedByUserAt != null }) return ItemMatchOutcome.Success
+        // Row 830: an artist an earlier pass handled is followed again only when no row for any spelling survives (a backup from
+        // before the import was restored); a stored row that is not followed is the user's removal, and it stays removed.
+        if (handledEarlier && (existing != null || database.getArtistEntitiesByIds(spellings).isNotEmpty())) return ItemMatchOutcome.Success
+        // Recorded before the follow is written, so the upload pass never sees the follow without it.
+        if (existing?.followedByUserAt == null) {
+            context.dataStore.edit {
+                it[ImportFollowsAwaitingConfirmKey] = it[ImportFollowsAwaitingConfirmKey].orEmpty() + match.id
+                it[ImportFollowsWrittenByImportKey] = it[ImportFollowsWrittenByImportKey].orEmpty() + match.id
+            }
+        }
 
         database.withTransaction {
             val now = LocalDateTime.now()
@@ -1106,9 +1214,10 @@ class SpotifyImportRepository @Inject constructor(
                         channelId = channelId,
                         bookmarkedAt = now,
                         // DELIBERATE follow: this artist came from Spotify's "followed artists" list,
-                        // which the user explicitly selected as an import source. Only rows carrying
-                        // followedByUserAt are ever subscribed on the real YouTube account —
-                        // followArtistsWithContent's blanket bookmarks never are.
+                        // which the user explicitly selected as an import source. This writes the follow
+                        // in Aura only; the import never subscribes the account. The upload pass skips it
+                        // while it sits in ImportFollowsAwaitingConfirmKey (above) and subscribes it only
+                        // if the user picks «Suscribir» on the sync screen (registry #646).
                         followedByUserAt = now,
                     ),
                 )
@@ -1120,37 +1229,17 @@ class SpotifyImportRepository @Inject constructor(
                         channelId = channelId,
                         bookmarkedAt = existing.bookmarkedAt ?: now,
                         followedByUserAt = existing.followedByUserAt ?: now,
-                        // A fresh follow supersedes any queued unsubscribe for this artist.
-                        unfollowedByUserAt = null,
                         lastUpdateTime = now,
                     ),
                 )
             }
         }
 
-        if (channelId.isNotEmpty()) {
-            // Owner report 2026-09-22 (unconfirmed by static reading): liking/disliking a song
-            // appears to also subscribe its artist. This is the explicit Spotify-import follow path,
-            // not that flow — timestamp only (regla 4), for correlating against a like/dislike log
-            // line if the report reproduces during an import.
-            timber.log.Timber.i("ARTIST_SUBSCRIBE_IMPORT")
-            runCatching { YouTube.subscribeChannel(channelId, true) }
-                .onSuccess {
-                    // Confirmed on the account — record it so the library upload sync treats this
-                    // artist as already synced and never re-subscribes it.
-                    runCatching {
-                        database.withTransaction {
-                            getArtistById(match.id)?.let { row ->
-                                update(row.copy(ytmSyncedAt = LocalDateTime.now()))
-                            }
-                        }
-                    }
-                }
-                .onFailure { error ->
-                    if (error is CancellationException) throw error
-                    reportException(error)
-                }
-        }
+        // A follow written in Aura only by the Spotify import — never an account subscribe (registry
+        // #646). heldForConfirm=true when this import followed the artist for the first time, so it
+        // waits for the user's choice on the sync screen. No name or id (AGENTS rule 4): the timestamp
+        // is what correlates it with an «I was subscribed to an artist I never followed» report.
+        timber.log.Timber.i("ARTIST_IMPORT_LOCAL_FOLLOW heldForConfirm=${existing?.followedByUserAt == null}")
 
         return ItemMatchOutcome.Success
     }
@@ -1262,7 +1351,7 @@ class SpotifyImportRepository @Inject constructor(
     }
 
     /**
-     * Searches YouTube Music for [spotifyAlbum] (album + artist), picks the first close title match,
+     * Searches YouTube Music for [spotifyAlbum] (album + artist), picks the first result with the same title and artist,
      * and upserts it as a bookmarked [AlbumEntity] so it appears under Favorite Albums.
      */
     private suspend fun matchAndBookmarkAlbumDetailed(spotifyAlbum: SpotifyAlbum): ItemMatchOutcome {
@@ -1287,8 +1376,13 @@ class SpotifyImportRepository @Inject constructor(
         val match = searchResult.items
             .filterIsInstance<AlbumItem>()
             .firstOrNull { item ->
-                item.title.contains(spotifyAlbum.name, ignoreCase = true) ||
-                    spotifyAlbum.name.contains(item.title, ignoreCase = true)
+                // Row 830: equal normalized title AND one of the same artists; a «contains» title alone saved other artists' albums.
+                SpotifyExactImportPolicy.isSameAlbum(
+                    spotifyTitle = spotifyAlbum.name,
+                    spotifyArtists = spotifyAlbum.artists.map { it.name },
+                    youTubeTitle = item.title,
+                    youTubeArtists = item.artists.orEmpty().map { it.name },
+                )
             } ?: return ItemMatchOutcome.Failure(SpotifyImportFailureReason.NO_CANDIDATES)
 
         val existing = database.album(match.id).first()?.album
@@ -1325,9 +1419,12 @@ class SpotifyImportRepository @Inject constructor(
     private suspend fun mirrorPlaylist(
         source: SpotifyImportSource,
         tracks: List<MediaMetadata>,
+        likedIds: Set<String> = emptySet(),
     ) {
         database.withTransaction {
             val existing = getPlaylistById(source.localPlaylistId)
+            // Row 833: an empty source (or one where nothing matched) never creates a new, empty playlist.
+            if (existing == null && tracks.isEmpty()) return@withTransaction
             val now = LocalDateTime.now()
             val entity =
                 existing?.playlist?.copy(
@@ -1352,10 +1449,10 @@ class SpotifyImportRepository @Inject constructor(
             }
 
             val libraryNow = LocalDateTime.now()
-            // Spotify "Liked Songs" → mark each matched track as liked so they land in the app's
-            // Liked Songs (not only in a mirror playlist).
-            val markLiked = source is SpotifyImportSource.LikedSongs
+            // Spotify "Liked Songs" → mark each NEW matched track ([likedIds], row 832) as liked so it lands
+            // in the app's Liked Songs (not only in a mirror playlist).
             tracks.forEach { metadata ->
+                val markLiked = metadata.id in likedIds
                 // Read once: branch on existence to avoid a redundant SELECT per song.
                 val existing = getSongByIdBlocking(metadata.id)?.song
                 if (existing == null) {
@@ -1510,6 +1607,9 @@ private fun parseSpotifyPlaylistId(input: String): String? {
     return null
 }
 
+/** Row 830: the Spotify artist ids the «Artistas que sigues» import already handled, per Google account. */
+internal fun spotifyImportedArtistIdsKey(accountTag: String) = stringSetPreferencesKey("spotify_imported_artist_ids@$accountTag")
+
 sealed interface SpotifyImportSource {
     val id: String
     val title: String
@@ -1545,8 +1645,8 @@ sealed interface SpotifyImportSource {
 
     /**
      * The artists the user follows on Spotify. Imported by matching each one to a
-     * YouTube Music artist channel, then bookmarking it locally and subscribing on
-     * YouTube. [trackCount] carries the number of followed artists (reused by the
+     * YouTube Music artist channel and following it in Aura only (the account is
+     * subscribed only once the user confirms it). [trackCount] carries the number of followed artists (reused by the
      * generic progress/summary UI as the item total). [localPlaylistId] is unused
      * for this source — followed artists are not mirrored into a playlist.
      */

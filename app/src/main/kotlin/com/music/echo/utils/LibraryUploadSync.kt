@@ -6,10 +6,15 @@ import com.music.innertube.YouTube
 import com.music.innertube.models.AlbumItem
 import com.music.innertube.models.ArtistItem
 import com.music.innertube.models.PlaylistItem
+import com.music.innertube.utils.FULL_READ_MAX_PAGES
 import com.music.innertube.utils.completed
 import com.music.innertube.utils.parseCookieString
 import dagger.hilt.android.qualifiers.ApplicationContext
+import iad1tya.echo.music.constants.ImportFollowsAwaitingConfirmKey
+import iad1tya.echo.music.constants.ImportFollowsLocalOnlyKey
+import iad1tya.echo.music.constants.ImportFollowsPendingHeldV1Key
 import iad1tya.echo.music.constants.InnerTubeCookieKey
+import iad1tya.echo.music.constants.YtmAccountReadsIncompleteKey
 import iad1tya.echo.music.constants.YtmUploadLastCompletedKey
 import iad1tya.echo.music.constants.YtmUploadProgressKey
 import iad1tya.echo.music.constants.YtmUploadSyncKey
@@ -48,6 +53,11 @@ data class UploadCategoryProgress(
      * report a completion it never verified.
      */
     val verified: Boolean = false,
+    /**
+     * Registry row 841: this pass's own read of the account list stopped before its end, so [synced] is a minimum. Kept here and
+     * not only in YtmAccountReadsIncompleteKey: a later down sync that reads the list whole clears that key, but not these numbers.
+     */
+    val readCutShort: Boolean = false,
 ) {
     val total: Int get() = synced + pending
     val isComplete: Boolean get() = verified && pending == 0
@@ -85,6 +95,9 @@ data class LibraryUploadProgress(
 
     val totalPending: Int
         get() = playlists.pending + artists.pending + likedSongs.pending + likedAlbums.pending
+
+    val anyReadCutShort: Boolean
+        get() = playlists.readCutShort || artists.readCutShort || likedSongs.readCutShort || likedAlbums.readCutShort
 }
 
 /**
@@ -141,6 +154,12 @@ class LibraryUploadSync @Inject constructor(
 
         /** Fila #317 — last reconciled song-list fingerprint per Spotify mirror (see reconcileSpotifyMirrors). */
         private const val SPOTIFY_MIRROR_PREFS = "spotify_mirror_ytm_reconcile"
+
+        /** Row 833 — in [SPOTIFY_MIRROR_PREFS]: the browseId Aura itself created for a Spotify mirror (key + local playlist id). */
+        private const val SPOTIFY_MIRROR_CREATED_PREFIX = "created@"
+
+        /** Row 833 — in [SPOTIFY_MIRROR_PREFS]: the mirror fingerprint last left untouched as not Aura's copy (no re-read until it changes). */
+        private const val SPOTIFY_MIRROR_SKIPPED_PREFIX = "skipped@"
 
         /** Gentle throttle between writes (rate limits + battery). */
         private const val REQUEST_DELAY_MS = 200L
@@ -222,6 +241,65 @@ class LibraryUploadSync @Inject constructor(
         context.dataStore.data.map { it[YtmUploadSyncKey] ?: false }.first()
     }.getOrDefault(false)
 
+    /**
+     * Artists an import followed in Aura only, which the subscribe step must skip: the ones awaiting the
+     * user's «Suscribir» / «Solo en Aura» choice ([ImportFollowsAwaitingConfirmKey]) plus the ones kept in
+     * Aura only ([ImportFollowsLocalOnlyKey]). An import never subscribes the account itself (registry #646).
+     * The first call on a device ([ImportFollowsPendingHeldV1Key] unset) also moves every follow that was
+     * already pending into the awaiting set. Ids the user has since unfollowed, or that the account already
+     * has, are dropped from both sets, and a local-only id whose follow is gone is dropped from that set.
+     * Null when the preferences or the pending follows cannot be read: the subscribe step then holds
+     * every follow back.
+     */
+    suspend fun importFollowsHeldBack(): Set<String>? = withContext(Dispatchers.IO) {
+        // Row 808 (H13): the two lists are those of the account signed in now.
+        ImportFollowsAccounts.adopt(context)
+        var prefs =runCatching { context.dataStore.data.first() }.getOrNull() ?: return@withContext null
+        if (prefs[ImportFollowsPendingHeldV1Key] != true) {
+            val pendingIds = runCatching { database.artistsPendingSubscribe(Int.MAX_VALUE).map { it.id } }
+                .getOrNull() ?: return@withContext null
+            prefs = runCatching {
+                context.dataStore.edit {
+                    if (it[ImportFollowsPendingHeldV1Key] != true) {
+                        it[ImportFollowsAwaitingConfirmKey] = it[ImportFollowsAwaitingConfirmKey].orEmpty() + pendingIds
+                        it[ImportFollowsPendingHeldV1Key] = true
+                    }
+                }
+            }.getOrNull() ?: return@withContext null
+        }
+        val held = prefs[ImportFollowsAwaitingConfirmKey].orEmpty() + prefs[ImportFollowsLocalOnlyKey].orEmpty()
+        val settled = held.filterTo(HashSet()) { id ->
+            runCatching { database.getArtistById(id) }.getOrNull()
+                ?.let { it.unfollowedByUserAt != null || it.ytmSyncedAt != null } == true
+        }
+        // Only the local-only set: an import writes an awaiting id before its follow row exists.
+        val localOnlyStale = prefs[ImportFollowsLocalOnlyKey].orEmpty().filterTo(HashSet()) { id ->
+            runCatching { database.getArtistById(id) }.getOrElse { return@filterTo false }?.followedByUserAt == null
+        }
+        if (settled.isNotEmpty() || localOnlyStale.isNotEmpty()) {
+            runCatching {
+                context.dataStore.edit {
+                    it[ImportFollowsAwaitingConfirmKey] = it[ImportFollowsAwaitingConfirmKey].orEmpty() - settled
+                    it[ImportFollowsLocalOnlyKey] = it[ImportFollowsLocalOnlyKey].orEmpty() - settled - localOnlyStale
+                }
+            }
+        }
+        held - settled
+    }
+
+    /**
+     * Registry row 841: records whether the last read of the account [list] ([AccountReadLists]) reached its end, so the
+     * sync screen says «al menos N · lista incompleta» instead of a number that looks exact. Called by every read of those
+     * lists (the sync pulls in SyncUtils and this pass); a read that failed outright records nothing.
+     */
+    suspend fun noteAccountRead(list: String, complete: Boolean) {
+        runCatching {
+            context.dataStore.edit {
+                it[YtmAccountReadsIncompleteKey] = AccountReadLists.afterRead(it[YtmAccountReadsIncompleteKey].orEmpty(), list, complete)
+            }
+        }.onFailure { if (it is CancellationException) throw it else Timber.w(it, "Could not record an account read") }
+    }
+
     // ---- the pass ------------------------------------------------------------------------------
 
     /**
@@ -235,6 +313,9 @@ class LibraryUploadSync @Inject constructor(
             val followsTotal = database.countDeliberateFollows()
             val followsSynced = database.countFollowsSyncedToYtm()
             val pendingUnsubs = database.countPendingUnsubscribes()
+            val held = importFollowsHeldBack().orEmpty()
+            val heldPending = if (held.isEmpty()) 0
+            else database.artistsPendingSubscribe(Int.MAX_VALUE).count { it.id in held }
             // Playlists and artists are `verified` straight from the database: a playlist row with a
             // browseId IS linked to the account, and an artist row with ytmSyncedAt IS subscribed —
             // both are only ever written after the account confirmed it. No network needed.
@@ -246,7 +327,7 @@ class LibraryUploadSync @Inject constructor(
                     synced = followsSynced,
                     // A pending unfollow is work left to do too, so the report is not "todo listo"
                     // while an unsubscribe is still queued.
-                    pending = (followsTotal - followsSynced).coerceAtLeast(0) + pendingUnsubs,
+                    pending = (followsTotal - followsSynced - heldPending).coerceAtLeast(0) + pendingUnsubs,
                     verified = true,
                 ),
             )
@@ -283,7 +364,7 @@ class LibraryUploadSync @Inject constructor(
         if (!isLoggedIn()) {
             // Not an error and not a crash: the work simply stays queued in the DB until the user
             // signs in, and the report says why nothing is moving.
-            stop("Inicia sesión en YouTube Music para sincronizar tu biblioteca")
+            stop("Inicia sesión con tu cuenta de Google para sincronizar tu biblioteca")
             return false
         }
         if (!context.isInternetConnected()) {
@@ -344,7 +425,7 @@ class LibraryUploadSync @Inject constructor(
             _progress.value = _progress.value.copy(
                 running = false,
                 requestsLastRun = requestBudget,
-                stoppedReason = "La sincronización con YouTube Music está desactivada",
+                stoppedReason = "La sincronización con tu cuenta de Google está desactivada",
             )
             persistProgress()
             return false
@@ -358,11 +439,13 @@ class LibraryUploadSync @Inject constructor(
             // Un rechazo en cadena de la cuenta NO es un fallo de la pasada, pero sí es un motivo para
             // no encadenar la siguiente: [YtmSyncWorker.runUploadPass] para en cuanto hay razón.
             stoppedReason = if (subscribeRejectedByAccount) {
-                "YouTube no está aceptando más suscripciones ahora mismo; se reintentará más tarde"
+                "Tu cuenta de Google no está aceptando más suscripciones ahora mismo; se reintentará más tarde"
             } else {
                 null
             },
-            moreWorkPending = !done,
+            // Row 840 (rule 7): a pass that wrote nothing would only repeat itself (e.g. a list read cut short again), so
+            // YtmSyncWorker chains no continuation for it; the next sync the user or the cadence starts picks it up.
+            moreWorkPending = !done && requestBudget > 0,
             lastCompletedEpochMs = if (done) System.currentTimeMillis()
             else _progress.value.lastCompletedEpochMs,
         )
@@ -401,8 +484,9 @@ class LibraryUploadSync @Inject constructor(
      * idempotent: anything already there is stamped as synced and never sent again.
      */
     private suspend fun fetchRemoteSubscriptionIds(): Set<String> {
-        val page = runCatching { YouTube.library("FEmusic_library_corpus_artists").completed() }
+        val page = runCatching { YouTube.library("FEmusic_library_corpus_artists").completed(maxRequests = FULL_READ_MAX_PAGES) }
             .getOrNull()?.getOrNull() ?: return emptySet()
+        noteAccountRead(AccountReadLists.ARTISTS, page.continuation == null)
         val ids = page.items.filterIsInstance<ArtistItem>().map { it.id }
         if (ids.isNotEmpty()) {
             // Backfill for the v39->v40 columns: an artist the account is genuinely subscribed to IS a
@@ -415,7 +499,10 @@ class LibraryUploadSync @Inject constructor(
             // later in the SAME pass. It now cannot produce that shape at all (see
             // DatabaseDao.markArtistsSubscribedOnYtm / ArtistSyncPolicy.afterRemoteSubscriptionSeen).
             runCatching {
-                ids.chunked(500).forEach { database.markArtistsSubscribedOnYtm(it, LocalDateTime.now()) }
+                val now = LocalDateTime.now()
+                ids.chunked(500).forEach {
+                    database.markArtistsSubscribedOnYtm(it, now, ArtistSyncPolicy.confirmedUnfollowHoldSince(now))
+                }
             }.onFailure { Timber.w(it, "Could not backfill subscribed artists") }
         }
         return ids.toSet()
@@ -430,11 +517,16 @@ class LibraryUploadSync @Inject constructor(
 
     private suspend fun uploadArtistSubscriptions(remoteIds: Set<String>) {
         _progress.value = _progress.value.copy(artists = _progress.value.artists.copy(running = true))
-        val pending = runCatching { database.artistsPendingSubscribe(MAX_SUBSCRIBES_PER_RUN) }
+        val candidates = runCatching { database.artistsPendingSubscribe(Int.MAX_VALUE) }
             .getOrNull().orEmpty()
             // Same in-Kotlin re-check as the unsubscribe path: the DAO query and the policy must agree
             // before anything is written to someone's account, in either direction.
             .filter { ArtistSyncPolicy.maySubscribe(it) }
+        // Read after the rows: an import records the id before it writes the follow.
+        val held = importFollowsHeldBack()
+        val pending = candidates
+            .filter { held != null && it.id !in held }
+            .take(MAX_SUBSCRIBES_PER_RUN)
             // Belt and braces on top of the DB filter: never re-subscribe something the account
             // already has (it would still be a wasted write even though YouTube is idempotent).
             .filterNot { it.id in remoteIds }
@@ -468,10 +560,15 @@ class LibraryUploadSync @Inject constructor(
                     continue
                 }
                 if (artist.channelId.isNullOrBlank()) {
-                    // Remember the resolved channel id so the next pass doesn't pay for it again.
-                    runCatching { database.update(artist.copy(channelId = channelId)) }
+                    // Remember the resolved channel id so the next pass doesn't pay for it again. Row 716: that
+                    // column only — writing the copy read before the lookup would overwrite a tap made meanwhile.
+                    runCatching { database.setArtistChannelIdIfMissing(artist.id, channelId) }
                 }
                 if (!spend()) break
+                // Row 716: re-read right before the call. An unfollow tapped during the lookup or the delay above
+                // wins: the stale copy is not subscribed.
+                val current = database.getArtistEntitiesByIds(listOf(artist.id)).firstOrNull()
+                if (current == null || !ArtistSyncPolicy.maySubscribe(current)) continue
                 // Owner report 2026-09-22 (unconfirmed by static reading): liking/disliking a song
                 // appears to also subscribe its artist. This is the bulk background sync path, not a
                 // direct user tap — a timestamp here (no ids/titles, regla 4) is what would show
@@ -576,8 +673,9 @@ class LibraryUploadSync @Inject constructor(
                     channelId = YouTube.getChannelId(artist.id)
                         .takeIf { it.isNotEmpty() }
                         ?.also { resolved ->
-                            // Remember it so the next pass doesn't pay for the lookup again.
-                            runCatching { database.update(artist.copy(channelId = resolved)) }
+                            // Remember it so the next pass doesn't pay for the lookup again. Row 716: that column
+                            // only — the copy read before the lookup would overwrite a re-follow made meanwhile.
+                            runCatching { database.setArtistChannelIdIfMissing(artist.id, resolved) }
                         }
                 }
                 if (channelId.isNullOrBlank()) {
@@ -591,9 +689,30 @@ class LibraryUploadSync @Inject constructor(
                     continue
                 }
                 if (!spend()) break
+                // Row 716: re-read right before the call. A re-follow tapped during the lookup or the delay above
+                // wins, and a channel the user followed again LATER under another spelling (UC… / MPLAUC…) is not
+                // unsubscribed while Aura reads «Suscrito»: that spelling's stale marker is retired instead. An
+                // older follow of the other spelling does not cancel this newer unfollow: it is sent.
+                val current = database.getArtistEntitiesByIds(listOf(artist.id)).firstOrNull()
+                if (current == null || ArtistSyncPolicy.refuseUnsubscribe(current, LocalDateTime.now()) != null) continue
+                val deliveredAt = current.unfollowedByUserAt ?: continue
+                val newerFollow = ArtistSyncPolicy.supersedingAliasFollow(
+                    current,
+                    database.getArtistEntitiesByIds(ArtistSyncPolicy.aliasIds(artist.id)),
+                )
+                if (newerFollow != null) {
+                    runCatching { database.retireSupersededUnfollow(artist.id, newerFollow) }
+                    Timber.i("UPLOAD_SYNC unfollow superseded by a newer follow of the same channel; marker retired")
+                    continue
+                }
                 Timber.i("ARTIST_SUBSCRIBE_SYNC subscribing=false")
                 YouTube.subscribeChannel(channelId, false)
-                    .onSuccess { cleared.add(artist.id); unsubscribed++ }
+                    .onSuccess {
+                        unsubscribed++
+                        // Row 798: confirmed right away and only for the marker this call delivered, like the live tap;
+                        // an unfollow tapped again meanwhile stays unconfirmed, so it is still retried.
+                        runCatching { database.confirmArtistUnsubscribed(artist.id, deliveredAt) }
+                    }
                     .onFailure { Timber.w(it, "UPLOAD_SYNC unsubscribe failed") }
             } catch (e: CancellationException) {
                 throw e
@@ -604,11 +723,11 @@ class LibraryUploadSync @Inject constructor(
         if (cleared.isNotEmpty()) {
             runCatching { database.clearArtistsSyncedToYtm(cleared) }
         }
-        // `cleared` also carries rows retired without a network call (stale intent, no channel to
-        // unsubscribe from), so count the real ones separately rather than overstating what was sent.
+        // `cleared` carries only rows retired without a network call (stale intent, no channel to unsubscribe
+        // from); the ones YouTube accepted were confirmed one by one above.
         Timber.d(
             "LibraryUploadSync: unsubscribed from $unsubscribed artists " +
-                "(${cleared.size - unsubscribed} markers retired without contacting YouTube)",
+                "(${cleared.size} markers retired without contacting YouTube)",
         )
     }
 
@@ -621,6 +740,11 @@ class LibraryUploadSync @Inject constructor(
         val pending = runCatching { database.playlistsPendingUpload(MAX_PLAYLISTS_PER_RUN) }
             .getOrNull().orEmpty()
         if (pending.isEmpty()) {
+            // Row 841: while the devices own the library the saved-playlists pull does not run (SyncUtils, row 536) and this
+            // pass reads nothing, so an earlier «lista incompleta» for playlists would never clear.
+            if (iad1tya.echo.music.devicesync.DeviceSyncHub.libraryOwnedByDevices) {
+                noteAccountRead(AccountReadLists.PLAYLISTS, complete = true)
+            }
             _progress.value = _progress.value.copy(playlists = _progress.value.playlists.copy(running = false))
             return
         }
@@ -629,10 +753,15 @@ class LibraryUploadSync @Inject constructor(
         // LINKED to it instead of being created again — this is what stops the backfill from filling
         // the account with duplicates when the same library was migrated on another device.
         val remoteByName = HashMap<String, PlaylistItem>()
-        runCatching { YouTube.library("FEmusic_liked_playlists").completed() }
-            .getOrNull()?.getOrNull()?.items?.filterIsInstance<PlaylistItem>()
+        val remotePage = runCatching { YouTube.library("FEmusic_liked_playlists").completed(maxRequests = FULL_READ_MAX_PAGES) }
+            .getOrNull()?.getOrNull()
+        remotePage?.items?.filterIsInstance<PlaylistItem>()
             ?.filterNot { it.id == "LM" || it.id == "SE" }
             ?.forEach { remoteByName.putIfAbsent(normalizeName(it.title), it) }
+        // Row 840: without the account's WHOLE list a same-name playlist past the cut looks absent, and creating one would
+        // put a duplicate on the account. Only linking happens then; creating waits for a read that reaches the end.
+        val remoteListComplete = remotePage != null && remotePage.continuation == null
+        if (remotePage != null) noteAccountRead(AccountReadLists.PLAYLISTS, remoteListComplete)
 
         // browseIds already claimed locally must never be handed to a second local playlist.
         val claimed = runCatching {
@@ -644,6 +773,8 @@ class LibraryUploadSync @Inject constructor(
             try {
                 val songIds = runCatching { database.playlistSongIdsInOrder(playlist.id) }
                     .getOrNull().orEmpty()
+                // Row 833: a Spotify source that came back empty (or matched nothing) never becomes an empty account playlist.
+                if (songIds.isEmpty() && playlist.id.startsWith("SPOTIFY_")) continue
                 if (songIds.size > MAX_PLAYLIST_SONGS_ATOMIC) {
                     Timber.w(
                         "LibraryUploadSync: a playlist has ${songIds.size} songs " +
@@ -652,8 +783,10 @@ class LibraryUploadSync @Inject constructor(
                     continue
                 }
 
+                // Row 833: a Spotify mirror is never linked by NAME to a playlist already on the account (it may be the user's
+                // own, which reconcileSpotifyMirrors would then fill and trim to Spotify's content): it always gets its own.
                 val match = remoteByName[normalizeName(playlist.name)]
-                    ?.takeIf { it.isEditable && it.id !in claimed }
+                    ?.takeIf { !playlist.id.startsWith("SPOTIFY_") && it.isEditable && it.id !in claimed }
                 if (match != null) {
                     // Already on the account under the same name (e.g. the same library was migrated
                     // on another device): LINK instead of creating a second copy. That is the whole
@@ -670,6 +803,8 @@ class LibraryUploadSync @Inject constructor(
                     continue
                 }
 
+                if (!remoteListComplete && !playlist.id.startsWith("SPOTIFY_")) continue
+
                 // Atomic-or-nothing: only create it if this pass can also carry ALL of its songs.
                 // A created-but-half-filled playlist is exactly the state a later down-sync could use
                 // to truncate the local copy.
@@ -685,6 +820,12 @@ class LibraryUploadSync @Inject constructor(
                     ?.takeIf { it.isNotBlank() }
                     ?: continue
 
+                // Row 833: marked as Aura's own copy BEFORE the link is stored, so a process death in between can never
+                // leave a linked mirror without its marker (a marker for a browseId the row never got is inert).
+                if (playlist.id.startsWith("SPOTIFY_")) {
+                    context.getSharedPreferences(SPOTIFY_MIRROR_PREFS, Context.MODE_PRIVATE).edit()
+                        .putString(SPOTIFY_MIRROR_CREATED_PREFIX + playlist.id, browseId).commit()
+                }
                 // Persist the link IMMEDIATELY, before pushing songs. If the process is killed here the
                 // playlist is already associated, so the next pass tops it up instead of creating a
                 // second copy — never a duplicate.
@@ -726,7 +867,10 @@ class LibraryUploadSync @Inject constructor(
     private suspend fun reconcileSpotifyMirrors() {
         if (!budgetLeft()) return
         val mirrors = runCatching { database.playlistsWithBrowseIdBlocking() }.getOrNull().orEmpty()
-            .filter { it.playlist.id.startsWith("SPOTIFY_") && it.playlist.browseId != null }
+            // Row 833: never the «Liked Songs» mirror (likes, not a playlist), even if an older version created it upstream.
+            .filter {
+                it.playlist.id.startsWith("SPOTIFY_") && it.playlist.id != "SPOTIFY_LIKED_SONGS" && it.playlist.browseId != null
+            }
         if (mirrors.isEmpty()) return
         val prefs = context.getSharedPreferences(SPOTIFY_MIRROR_PREFS, Context.MODE_PRIVATE)
         for (mirror in mirrors) {
@@ -738,14 +882,36 @@ class LibraryUploadSync @Inject constructor(
                 if (localIds.isEmpty()) continue
                 val fingerprint = "$browseId|${localIds.size}|${localIds.joinToString(",").hashCode()}"
                 if (prefs.getString(playlistId, null) == fingerprint) continue
+                if (prefs.getString(SPOTIFY_MIRROR_SKIPPED_PREFIX + playlistId, null) == fingerprint) continue
 
-                val remote = runCatching { YouTube.playlist(browseId).completed() }
-                    .getOrNull()?.getOrNull()?.songs
+                val remote = runCatching { YouTube.playlist(browseId).completed(maxRequests = FULL_READ_MAX_PAGES) }
+                    .getOrNull()?.getOrNull()
+                    // Row 840: a read cut short would re-add what it did not reach; wait for a whole one.
+                    ?.takeIf { it.songsContinuation == null }?.songs
                     ?: run {
                         Timber.w("LibraryUploadSync: could not read a remote playlist; Spotify mirror left for next pass")
                         continue
                     }
                 val localSet = localIds.toHashSet()
+                // Row 833: only Aura's own copy of this Spotify source is kept in step (songs added AND removed). One from before
+                // the created@ marker is adopted once when it can only be that copy; anything else may be the user's own playlist
+                // that an older version linked by name, and is left untouched.
+                val createdMarker = prefs.getString(SPOTIFY_MIRROR_CREATED_PREFIX + playlistId, null)
+                val aurasCopy = SpotifyMirrorOwnership.isAurasCopy(
+                    browseId = browseId,
+                    createdMarker = createdMarker,
+                    storedFingerprint = prefs.getString(playlistId, null),
+                    remoteIds = remote.map { it.id },
+                    localIds = localSet,
+                )
+                if (!aurasCopy) {
+                    Timber.i("SPOTIFY_MIRROR reconcile skipped: account playlist not known to be Aura's copy")
+                    prefs.edit().putString(SPOTIFY_MIRROR_SKIPPED_PREFIX + playlistId, fingerprint).apply()
+                    continue
+                }
+                if (createdMarker != browseId) {
+                    prefs.edit().putString(SPOTIFY_MIRROR_CREATED_PREFIX + playlistId, browseId).commit()
+                }
                 val remoteIds = remote.mapTo(HashSet()) { it.id }
                 val missing = localIds.filterNot { it in remoteIds }.distinct()
                 val shrunkTooMuch = localIds.size < remote.size / 2
@@ -802,8 +968,11 @@ class LibraryUploadSync @Inject constructor(
         name: String,
         localSongIds: List<String>,
     ): Boolean {
-        val remoteIds = runCatching { YouTube.playlist(browseId).completed() }
-            .getOrNull()?.getOrNull()?.songs?.map { it.id }?.toSet()
+        val remoteIds = runCatching { YouTube.playlist(browseId).completed(maxRequests = FULL_READ_MAX_PAGES) }
+            .getOrNull()?.getOrNull()
+            // Row 840: a read cut short would re-add what it did not reach; not linking until a whole one.
+            ?.takeIf { it.songsContinuation == null }
+            ?.songs?.map { it.id }?.toSet()
             ?: run {
                 Timber.w("LibraryUploadSync: could not read a remote playlist; not linking the local one yet")
                 return false
@@ -826,6 +995,19 @@ class LibraryUploadSync @Inject constructor(
 
     private suspend fun uploadLikedSongs() {
         if (!budgetLeft()) return
+        // Row 834: while the library is kept between devices the account's likes are not read down (SyncUtils, row 536), so an
+        // unlike made on YouTube is still liked here, and «missing on the account» below would like it again. Nothing left
+        // to do here this pass: verified with nothing pending, so the worker does not chain continuations for it.
+        if (iad1tya.echo.music.devicesync.DeviceSyncHub.libraryOwnedByDevices) {
+            Timber.i("LIB_SYNC YouTube like upload skipped (library synced between devices)")
+            // Row 841: no read of this list runs while the devices own the library, so an earlier «lista incompleta» would never clear.
+            noteAccountRead(AccountReadLists.LIKED_SONGS, complete = true)
+            _progress.value = _progress.value.copy(likedSongs = _progress.value.likedSongs.copy(readCutShort = false))
+            _progress.value = _progress.value.copy(
+                likedSongs = _progress.value.likedSongs.copy(pending = 0, running = false, verified = true),
+            )
+            return
+        }
         _progress.value = _progress.value.copy(likedSongs = _progress.value.likedSongs.copy(running = true))
 
         val localLiked = runCatching { database.likedSongIdsSyncable() }.getOrNull().orEmpty()
@@ -838,12 +1020,24 @@ class LibraryUploadSync @Inject constructor(
             return
         }
 
-        val remoteIds = runCatching { YouTube.playlist("LM").completed() }
-            .getOrNull()?.getOrNull()?.songs?.map { it.id }?.toSet()
-        if (remoteIds == null) {
+        val remotePage = runCatching { YouTube.playlist("LM").completed(maxRequests = FULL_READ_MAX_PAGES) }
+            .getOrNull()?.getOrNull()
+        if (remotePage == null) {
             // Could not read the account's favourites. Treat that as "unknown", never as "nothing is
             // synced" — reporting 0/N here would be a lie and would re-send every like.
             _progress.value = _progress.value.copy(likedSongs = _progress.value.likedSongs.copy(running = false))
+            return
+        }
+        val remoteIds = remotePage.songs.map { it.id }.toSet()
+        noteAccountRead(AccountReadLists.LIKED_SONGS, remotePage.songsContinuation == null)
+        if (remotePage.songsContinuation != null) {
+            // Row 840: a read cut short. What it reached is synced (a lower bound); the rest is unknown, not missing, so
+            // nothing is sent and the category stays unverified instead of reporting a number that looks exact.
+            _progress.value = _progress.value.copy(
+                likedSongs = UploadCategoryProgress(
+                    synced = localLiked.count { it in remoteIds }, pending = 0, running = false, verified = false, readCutShort = true,
+                ),
+            )
             return
         }
 
@@ -870,6 +1064,19 @@ class LibraryUploadSync @Inject constructor(
 
     private suspend fun uploadLikedAlbums() {
         if (!budgetLeft()) return
+        // Rows 834/835: the same skip as uploadLikedSongs. While the devices own the library the account's albums are not read
+        // down (SyncUtils, row 536), so an album unsaved on YouTube would be saved again, and an album another device saved
+        // (syncSetAlbumSaved) would be saved to this device's account.
+        if (iad1tya.echo.music.devicesync.DeviceSyncHub.libraryOwnedByDevices) {
+            Timber.i("LIB_SYNC YouTube album upload skipped (library synced between devices)")
+            // Row 841: no read of this list runs while the devices own the library, so an earlier «lista incompleta» would never clear.
+            noteAccountRead(AccountReadLists.LIKED_ALBUMS, complete = true)
+            _progress.value = _progress.value.copy(likedAlbums = _progress.value.likedAlbums.copy(readCutShort = false))
+            _progress.value = _progress.value.copy(
+                likedAlbums = _progress.value.likedAlbums.copy(pending = 0, running = false, verified = true),
+            )
+            return
+        }
         _progress.value = _progress.value.copy(likedAlbums = _progress.value.likedAlbums.copy(running = true))
 
         val localAlbums = runCatching { database.likedAlbumsSyncable() }.getOrNull().orEmpty()
@@ -883,12 +1090,14 @@ class LibraryUploadSync @Inject constructor(
             return
         }
 
-        val remote = runCatching { YouTube.library("FEmusic_liked_albums").completed() }
-            .getOrNull()?.getOrNull()?.items?.filterIsInstance<AlbumItem>()
-        if (remote == null) {
+        val remotePage = runCatching { YouTube.library("FEmusic_liked_albums").completed(maxRequests = FULL_READ_MAX_PAGES) }
+            .getOrNull()?.getOrNull()
+        if (remotePage == null) {
             _progress.value = _progress.value.copy(likedAlbums = _progress.value.likedAlbums.copy(running = false))
             return
         }
+        val remote = remotePage.items.filterIsInstance<AlbumItem>()
+        noteAccountRead(AccountReadLists.LIKED_ALBUMS, remotePage.continuation == null)
         // Match on BOTH ids: the local row keys albums by browseId while the like itself is applied to
         // the album's audio playlistId, and the two are not interchangeable.
         val remoteIds = HashSet<String>(remote.size * 2)
@@ -896,6 +1105,15 @@ class LibraryUploadSync @Inject constructor(
 
         val missing = localAlbums.filterNot { album ->
             album.id in remoteIds || album.playlistId?.let { it in remoteIds } == true
+        }
+        if (remotePage.continuation != null) {
+            // Row 840: same as the likes: a read cut short sends nothing and reports only what it reached, unverified.
+            _progress.value = _progress.value.copy(
+                likedAlbums = UploadCategoryProgress(
+                    synced = localAlbums.size - missing.size, pending = 0, running = false, verified = false, readCutShort = true,
+                ),
+            )
+            return
         }
         var pushed = 0
         for (album in missing) {

@@ -11,9 +11,10 @@ import iad1tya.echo.music.R
 // resources the fork's settings screens actually reference, so every entry compiles and routes to a
 // real, registered screen.
 //
-// NOTE: the upstream "scroll-to-highlight the exact row" refinement is intentionally NOT ported here
-// -- it would require editing every destination settings screen (out of scope), so a result navigates
-// to its parent screen instead of the individual row.
+// JUMP KEY (P22D): a result opens its screen scrolled to the row and flashes it. The key that finds the
+// row is the entry's TITLE -- the same string the destination renders -- so the GHOST-ENTRY RULE below is
+// also what makes the jump land. See ui/utils/SettingsSearchJump.kt; a title not on screen degrades to
+// opening the screen at the top.
 // GHOST-ENTRY RULE (0.6.14x anti-placebo pass): a row here is a PROMISE that the text is visible on
 // the destination screen. If a control is deleted, its row MUST go too, or the user searches it, finds
 // it, navigates -- and it is not there. Removed on that basis: last_fm_send_likes (the switch is
@@ -113,7 +114,7 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
 
     val all = listOf(
             // --- Cuentas / fork-only screens (hardcoded labels; these screens use literal titles) ---
-            Triple("YouTube Music", "Cuentas", "settings/accounts"),
+            Triple("Cuenta de Google", "Cuentas", "settings/accounts"),
             Triple("Spotify", "Cuentas", "settings/accounts"),
             Triple("Iniciar sesión", "Cuentas", "settings/accounts"),
             Triple("Cerrar sesión", "Cuentas", "settings/accounts"),
@@ -134,15 +135,30 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple(stringResource(R.string.set_listenbrainz_token), "Scrobbling", "settings/lastfm"),
             // --- Sonido / Rendimiento extras (these screens use hardcoded Spanish titles) ---
             Triple("Auto-EQ (por auricular)", "Ecualizador", "settings/sound/autoeq"),
-            Triple("Volumen seguro", "Sonido y ecualización", "settings/sound"),
+            Triple(stringResource(R.string.sound_safe_volume_title), "Sonido y ecualización", "settings/sound"),
+            Triple(stringResource(R.string.sound_safe_volume_desc), "Sonido y ecualización", "settings/sound"),
+            Triple(stringResource(R.string.sound_glue_compressor_title), "Sonido y ecualización", "settings/sound"),
+            Triple(stringResource(R.string.sound_glue_compressor_desc), "Sonido y ecualización", "settings/sound"),
+            // Row 902: «Modo Fidelidad».
+            Triple(stringResource(R.string.fidelity_mode_title), "Sonido y ecualización", "settings/sound"),
+            Triple(stringResource(R.string.fidelity_mode_desc), "Sonido y ecualización", "settings/sound"),
+            // Row 920: «Graves para altavoces pequeños».
+            Triple(stringResource(R.string.sound_virtual_bass_title), "Sonido y ecualización", "settings/sound"),
             // Fila 358: the Tidal switch now lives only inside the equalizer.
-            Triple("Firma de sonido Tidal", "Ecualizador", "settings/equalizer"),
+            Triple(stringResource(R.string.eq_tidal_signature_title), "Ecualizador", "settings/equalizer"),
+            // Row 793: the de-esser's own switch, next to the Tidal one.
+            Triple(stringResource(R.string.eq_de_esser_title), "Ecualizador", "settings/equalizer"),
+            Triple(stringResource(R.string.eq_de_esser_desc), "Ecualizador", "settings/equalizer"),
+            // Row 918: «Graves y agudos a volumen bajo».
+            Triple(stringResource(R.string.loudness_comp_title), "Sonido y ecualización", "settings/sound"),
+            Triple(stringResource(R.string.loudness_comp_desc), "Sonido y ecualización", "settings/sound"),
             Triple("Modo alto rendimiento", "Rendimiento", "settings/performance"),
             Triple("Vista dividida estilo Spotify", "Rendimiento", "settings/performance"),
             Triple("Mostrar el panel del reproductor", "Rendimiento", "settings/performance"),
             Triple("Panel del reproductor a la izquierda", "Rendimiento", "settings/performance"),
             // --- Apariencia (settings/appearance) : 99 ---
             Triple(stringResource(R.string.global_haptics), "Apariencia", "settings/appearance"),
+            Triple(stringResource(R.string.scroll_haptics), "Apariencia", "settings/appearance"),
             Triple(stringResource(R.string.lyrics_text_position), "Apariencia", "settings/appearance"),
             Triple(stringResource(R.string.left), "Apariencia", "settings/appearance"),
             Triple(stringResource(R.string.center), "Apariencia", "settings/appearance"),
@@ -173,6 +189,7 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple(stringResource(R.string.liquid_glass), "Apariencia", "settings/appearance/liquidglass"),
             Triple(stringResource(R.string.miniplayer_background_style), "Apariencia", "settings/appearance"),
             Triple(stringResource(R.string.default_open_tab), "Apariencia", "settings/appearance"),
+            Triple(stringResource(R.string.device_form_title), "Apariencia", "settings/appearance"),
             Triple(stringResource(R.string.home), "Apariencia", "settings/appearance"),
             Triple(stringResource(R.string.search), "Apariencia", "settings/appearance"),
             Triple(stringResource(R.string.filter_library), "Apariencia", "settings/appearance"),
@@ -298,6 +315,11 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple(stringResource(R.string.show_artist_video_desc), "Contenido", "settings/content"),
             Triple(stringResource(R.string.show_artist_background_video), "Contenido", "settings/content"),
             Triple(stringResource(R.string.show_artist_background_video_desc), "Contenido", "settings/content"),
+            // Registry row 880: Ajustes ▸ Contenido ▸ Música local.
+            Triple(stringResource(R.string.local_artist_separators), "Contenido", "settings/content"),
+            Triple(stringResource(R.string.local_artist_separators_desc), "Contenido", "settings/content"),
+            Triple(stringResource(R.string.local_artist_exceptions), "Contenido", "settings/content"),
+            Triple(stringResource(R.string.local_artist_exceptions_desc), "Contenido", "settings/content"),
             Triple(stringResource(R.string.proxy), "Contenido", "settings/content"),
             Triple(stringResource(R.string.enable_proxy), "Contenido", "settings/content"),
             Triple(stringResource(R.string.lyrics), "Contenido", "settings/content"),
@@ -310,9 +332,19 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple(stringResource(R.string.lyrics_romanization), "Contenido", "settings/content"),
             Triple(stringResource(R.string.randomize_home_order), "Contenido", "settings/content"),
             Triple(stringResource(R.string.randomize_home_order_desc), "Contenido", "settings/content"),
+            // Registry 811 (owner H6a): the «Ocultos» row of Inicio y descubrimiento.
+            Triple(stringResource(R.string.hidden_items_title), "Contenido", "settings/content"),
+            Triple(stringResource(R.string.hidden_items_desc), "Contenido", "settings/content"),
+            // Registry row 871: favourite artists and genres (they left the welcome).
+            Triple(stringResource(R.string.content_favorite_artists), "Contenido", "settings/content"),
+            Triple(stringResource(R.string.content_favorite_artists_desc), "Contenido", "settings/content"),
+            Triple(stringResource(R.string.content_favorite_genres), "Contenido", "settings/content"),
+            Triple(stringResource(R.string.content_favorite_genres_desc), "Contenido", "settings/content"),
             Triple(stringResource(R.string.misc), "Contenido", "settings/content"),
             Triple(stringResource(R.string.open_links_title), "Contenido", "settings/content"),
             Triple(stringResource(R.string.open_links_summary), "Contenido", "settings/content"),
+            Triple(stringResource(R.string.open_links_youtube_title), "Contenido", "settings/content"),
+            Triple(stringResource(R.string.open_links_songlink_title), "Contenido", "settings/content"),
             Triple(stringResource(R.string.logs_heading), "Contenido", "settings/content"),
             Triple(stringResource(R.string.playback_logs), "Contenido", "settings/content"),
             Triple(stringResource(R.string.playback_logs_desc), "Contenido", "settings/content"),
@@ -370,15 +402,16 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple(stringResource(R.string.ai_setup_guide), "Traducción de letras IA", "settings/ai"),
             Triple("Recomendado para ti (IA)", "Traducción de letras IA", "settings/ai"),
             Triple("Refrescar ahora", "Traducción de letras IA", "settings/ai"),
-            // --- Reproductor (settings/player) : 51 ---
+            // --- Reproductor (settings/player) : 49 ---
             Triple("Ahorro de datos", "Reproductor", "settings/player"),
             Triple("Modo ahorro de datos", "Reproductor", "settings/player"),
+            // Registry 811 (owner H6b): streaming quality per network, in the same «Ahorro de datos» group.
+            Triple(stringResource(R.string.stream_quality_wifi), "Reproductor", "settings/player"),
+            Triple(stringResource(R.string.stream_quality_mobile), "Reproductor", "settings/player"),
             Triple(stringResource(R.string.audio_quality), "Reproductor", "settings/player"),
             Triple(stringResource(R.string.download_quality_title), "Reproductor", "settings/player"),
             Triple(stringResource(R.string.crossfade_beta_title), "Reproductor", "settings/player"),
             Triple(stringResource(R.string.crossfade_beta_message), "Reproductor", "settings/player"),
-            Triple(stringResource(R.string.enable_lossless_audio), "Reproductor", "settings/player"),
-            Triple(stringResource(R.string.lossless_audio_warning), "Reproductor", "settings/player"),
             Triple(stringResource(R.string.player), "Reproductor", "settings/player"),
             Triple(stringResource(R.string.crossfade), "Reproductor", "settings/player"),
             Triple(stringResource(R.string.crossfade_desc), "Reproductor", "settings/player"),
@@ -470,7 +503,14 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple(stringResource(R.string.misc), "Privacidad", "settings/privacy"),
             Triple(stringResource(R.string.disable_screenshot), "Privacidad", "settings/privacy"),
             Triple(stringResource(R.string.disable_screenshot_desc), "Privacidad", "settings/privacy"),
+            Triple(stringResource(R.string.privacy_policy_title), "Privacidad", "settings/privacy"),
+            Triple(stringResource(R.string.privacy_policy_entry_desc), "Privacidad", "settings/privacy"),
             // --- Copia y restauracion (settings/backup_restore) : 2 ---
+            // Registry row 908: «Copia automática» and its two rows, on the main view of the screen.
+            Triple(stringResource(R.string.auto_backup_title), stringResource(R.string.backup_restore), "settings/backup_restore"),
+            Triple(stringResource(R.string.auto_backup_desc), stringResource(R.string.backup_restore), "settings/backup_restore"),
+            Triple(stringResource(R.string.auto_backup_frequency), stringResource(R.string.backup_restore), "settings/backup_restore"),
+            Triple(stringResource(R.string.auto_backup_folder), stringResource(R.string.backup_restore), "settings/backup_restore"),
             // --- Acerca de (settings/about) : 1 ---
             Triple(stringResource(R.string.feedback_title), "Reportar y sugerir", "settings/feedback"),
             Triple(stringResource(R.string.feedback_kind_bug), "Reportar y sugerir", "settings/feedback"),
@@ -506,7 +546,6 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple(stringResource(R.string.listen_together_blocked_users), "Ajustes de Escuchar juntos", "settings/integrations/listen_together"),
             Triple(stringResource(R.string.listen_together_blocked_users_count), "Ajustes de Escuchar juntos", "settings/integrations/listen_together"),
             Triple(stringResource(R.string.listen_together_no_blocked_users), "Ajustes de Escuchar juntos", "settings/integrations/listen_together"),
-            Triple(stringResource(R.string.listen_together_server_url), "Ajustes de Escuchar juntos", "settings/integrations/listen_together"),
             Triple(stringResource(R.string.listen_together_cannot_edit_username_in_room), "Ajustes de Escuchar juntos", "settings/integrations/listen_together"),
             Triple(stringResource(R.string.listen_together_auto_approval), "Ajustes de Escuchar juntos", "settings/integrations/listen_together"),
             Triple(stringResource(R.string.listen_together_auto_approval_desc), "Ajustes de Escuchar juntos", "settings/integrations/listen_together"),
@@ -519,13 +558,11 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple(stringResource(R.string.listen_together), "Ajustes de Escuchar juntos", "settings/integrations/listen_together"),
             Triple(stringResource(R.string.listen_together_logs), "Ajustes de Escuchar juntos", "settings/integrations/listen_together"),
             Triple(stringResource(R.string.copy), "Ajustes de Escuchar juntos", "settings/integrations/listen_together"),
-            Triple(stringResource(R.string.listen_together_choose_server), "Ajustes de Escuchar juntos", "settings/integrations/listen_together"),
-            Triple(stringResource(R.string.listen_together_custom_server), "Ajustes de Escuchar juntos", "settings/integrations/listen_together"),
-            Triple(stringResource(R.string.listen_together_use_custom_server), "Ajustes de Escuchar juntos", "settings/integrations/listen_together"),
             Triple(stringResource(R.string.unblock), "Ajustes de Escuchar juntos", "settings/integrations/listen_together"),
             Triple(stringResource(R.string.logs_delete_all), "Registros", "settings/logs"),
             // --- Beta 9 completeness pass: every visible row of these screens is searchable ---
             Triple(stringResource(R.string.global_haptics_desc), "Apariencia", "settings/appearance"),
+            Triple(stringResource(R.string.scroll_haptics_desc), "Apariencia", "settings/appearance"),
             Triple(stringResource(R.string.apple_music_inspired), "Apariencia", "settings/appearance"),
             Triple(stringResource(R.string.hide_player_volume), "Apariencia", "settings/appearance"),
             Triple(stringResource(R.string.hide_player_volume_desc), "Apariencia", "settings/appearance"),
@@ -564,9 +601,14 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple(stringResource(R.string.share_song_link_summary), "Contenido", "settings/content"),
             Triple(stringResource(R.string.immersive_canvas_on_rotate), "Rendimiento", "settings/performance"),
             Triple(stringResource(R.string.immersive_canvas_on_rotate_desc), "Rendimiento", "settings/performance"),
+            Triple(stringResource(R.string.perf_class_choice_title), "Rendimiento", "settings/performance"),
             Triple(stringResource(R.string.send_playback_metrics_title), "Scrobbling", "settings/lastfm"),
             Triple(stringResource(R.string.send_playback_metrics_description), "Scrobbling", "settings/lastfm"),
             Triple(stringResource(R.string.cipher_applied_configs), "Descifrado de reproducción", "settings/youtube_decryption"),
+            // Row 858: the screen's own title and heading (YtmSyncScreen.kt). Its Ajustes row «Estado y programación de la
+            // sincronización» is NOT repeated here: Ajustes already lists its own rows as results (INDEX-ECHO RULE).
+            Triple("Sincronizar desde tu cuenta de Google", "Sincronización con la cuenta", "settings/ytm_sync"),
+            Triple("Sincronización automática", "Sincronización con la cuenta", "settings/ytm_sync"),
             Triple(stringResource(R.string.ytm_upload_toggle_title), "Sincronización con la cuenta", "settings/ytm_sync"),
             Triple(stringResource(R.string.ytm_upload_run_now), "Sincronización con la cuenta", "settings/ytm_sync"),
             Triple(stringResource(R.string.ytm_upload_run_now_desc), "Sincronización con la cuenta", "settings/ytm_sync"),
@@ -584,12 +626,41 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple(stringResource(R.string.device_sync_battery_desc), "Sincronizar dispositivos", "settings/device_sync"),
             Triple(stringResource(R.string.device_sync_paired_title), "Sincronizar dispositivos", "settings/device_sync"),
             Triple(stringResource(R.string.device_sync_lib_title), "Sincronizar dispositivos", "settings/device_sync"),
+            Triple(stringResource(R.string.device_sync_held_title), "Sincronizar dispositivos", "settings/device_sync/held"),
             Triple(stringResource(R.string.device_sync_code_create), "Sincronizar dispositivos", "settings/device_sync"),
             Triple(stringResource(R.string.device_sync_code_enter), "Sincronizar dispositivos", "settings/device_sync"),
             Triple(stringResource(R.string.device_sync_code_remove), "Sincronizar dispositivos", "settings/device_sync"),
             Triple(stringResource(R.string.device_sync_name), "Sincronizar dispositivos", "settings/device_sync"),
-            Triple(stringResource(R.string.listen_together_aura_rooms), "Ajustes de Escuchar juntos", "settings/integrations/listen_together"),
-            Triple(stringResource(R.string.listen_together_aura_rooms_desc), "Ajustes de Escuchar juntos", "settings/integrations/listen_together"),
+            // --- Letras (P22D): the four places lyrics settings live. LyricsSettingsLinks shows all four
+            // labels on each of the four screens, so each label is on screen at the route it is indexed
+            // under, and searching "letras" returns the four places; each jumps to that block. ---
+            Triple(stringResource(R.string.lyrics_link_appearance), "Más ajustes de letras", "settings/appearance"),
+            Triple(stringResource(R.string.lyrics_link_sources), "Más ajustes de letras", "settings/content"),
+            Triple(stringResource(R.string.lyrics_link_romanization), "Más ajustes de letras", "settings/content/romanization"),
+            Triple(stringResource(R.string.lyrics_link_ai), "Más ajustes de letras", "settings/ai"),
+            Triple(stringResource(R.string.lyrics_more_settings), "Apariencia", "settings/appearance"),
+            Triple(stringResource(R.string.lyrics_more_settings), "Contenido", "settings/content"),
+            Triple(stringResource(R.string.lyrics_more_settings), "Romanización", "settings/content/romanization"),
+            Triple(stringResource(R.string.lyrics_more_settings), "Traducción de letras IA", "settings/ai"),
+            // Registry row 813: «Revisar suscripciones», a row of Ajustes ▸ Cuentas (shown only while signed in).
+            Triple(stringResource(R.string.sub_cleanup_title), "Cuentas", "settings/accounts"),
+            Triple(stringResource(R.string.sub_cleanup_desc), "Cuentas", "settings/accounts"),
+            // Registry row 906: «Tu gusto», a row of Ajustes ▸ Traducción de letras con IA.
+            Triple(stringResource(R.string.taste_title), "Traducción de letras IA", "settings/ai"),
+            Triple(stringResource(R.string.taste_entry_desc), "Traducción de letras IA", "settings/ai"),
+            // Registry row 907: «Iniciar sesión con el móvil» (TV or no session) and «Iniciar sesión en la TV» (signed in), rows of Cuentas.
+            Triple(stringResource(R.string.tvlink_receive_title), "Cuentas", "settings/accounts"),
+            Triple(stringResource(R.string.tvlink_receive_desc), "Cuentas", "settings/accounts"),
+            Triple(stringResource(R.string.tvlink_send_title), "Cuentas", "settings/accounts"),
+            Triple(stringResource(R.string.tvlink_send_desc), "Cuentas", "settings/accounts"),
+            // Registry row 890: the rows of «Nube (OneDrive y Dropbox)». Its title is the Ajustes index row itself
+            // (Cuentas y sincronización), so it is not echoed here (INDEX-ECHO RULE).
+            Triple(stringResource(R.string.cloud_connect_onedrive), stringResource(R.string.cloud_title), "settings/cloud"),
+            Triple(stringResource(R.string.cloud_connect_dropbox), stringResource(R.string.cloud_title), "settings/cloud"),
+            Triple(stringResource(R.string.cloud_intro), stringResource(R.string.cloud_title), "settings/cloud"),
+            // Registry row 891: the music rows of the same page (shown once an account is connected).
+            Triple(stringResource(R.string.cloud_choose_folders), stringResource(R.string.cloud_title), "settings/cloud"),
+            Triple(stringResource(R.string.cloud_index_now), stringResource(R.string.cloud_title), "settings/cloud"),
     )
 
     // Flag OFF: the exact list above, same content, same order. Nothing below runs.

@@ -10,15 +10,10 @@ import iad1tya.echo.music.spotifyimport.SpotifyImportRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.longOrNull
 import java.net.HttpURLConnection
 import java.net.URL
 import timber.log.Timber
@@ -48,20 +43,7 @@ object ExternalMusicLinks {
 
         /** Only a name is known (page title): search YouTube Music for it. */
         data class Query(override val kind: Kind, val text: String) : Resolved
-
-        /**
-         * Ronda 9 (dueño): "verifica si hay algo mejor". Odesli/song.link (la misma empresa detrás
-         * de los links que Aura ya reconoce como `song.link`) mantiene su PROPIA base pública y
-         * gratuita de equivalencias entre plataformas — es justo su función. Cuando tiene el
-         * equivalente de YouTube Music para el link que se abrió, es un id EXACTO por catálogo, no
-         * una búsqueda de texto adivinada — máxima confianza posible, se reproduce directo.
-         */
-        data class DirectVideo(val videoId: String) : Resolved {
-            override val kind = Kind.TRACK
-        }
     }
-
-    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     private val SHORT_HOSTS = setOf("spotify.link", "spotify.app.link", "link.deezer.com", "deezer.page.link", "on.soundcloud.com")
 
@@ -125,29 +107,22 @@ object ExternalMusicLinks {
             if (expandedHost != host) {
                 Timber.tag(TAG).i("EXTERNAL_LINK short-link host=%s expanded_to=%s", host, expandedHost)
             }
-            // Odesli PRIMERO — ver el KDoc de [Resolved.DirectVideo]. Solo produce un id cuando su
-            // propio catálogo ya conecta este link con YouTube Music; si no lo tiene (lanzamiento
-            // reciente que todavía no indexó, o esa plataforma en particular), sigue null y cae al
-            // scraping+búsqueda de siempre — nunca peor que antes, y cuando SÍ lo tiene, mucho mejor.
-            val direct = odesliYouTubeMusicId(uri)
-            val resolved = if (direct != null) {
-                Resolved.DirectVideo(direct)
-            } else {
-                when {
-                    uri.scheme == "spotify" -> {
-                        val parts = uri.schemeSpecificPart.split(":")
-                        spotify(context, Uri.parse("https://open.spotify.com/${parts.getOrNull(0)}/${parts.getOrNull(1)}"))
-                    }
-                    expandedHost == "open.spotify.com" -> spotify(context, uri)
-                    expandedHost.endsWith("deezer.com") -> deezer(uri)
-                    expandedHost.endsWith("apple.com") -> apple(uri)
-                    expandedHost.endsWith("tidal.com") -> tidal(uri)
-                    else -> pageQuery(uri, kindFromPath(uri))
+            // Registry row 846: Odesli's keyless public API answers 401 PUBLIC_API_ACCESS_DEPRECATED (checked 2026-11-24), so it
+            // is no longer asked; each service's own public catalog gives the exact title, artist and duration instead.
+            val resolved = when (ExternalCatalog.sourceOf(uri.scheme, expandedHost)) {
+                ExternalCatalog.Source.SPOTIFY -> if (uri.scheme == "spotify") {
+                    val parts = uri.schemeSpecificPart.split(":")
+                    spotify(context, Uri.parse("https://open.spotify.com/${parts.getOrNull(0)}/${parts.getOrNull(1)}"))
+                } else {
+                    spotify(context, uri)
                 }
+                ExternalCatalog.Source.DEEZER -> deezer(uri)
+                ExternalCatalog.Source.APPLE_MUSIC -> apple(uri)
+                ExternalCatalog.Source.TIDAL -> tidal(uri)
+                ExternalCatalog.Source.PAGE -> pageQuery(uri, kindFromPath(uri))
             }
             val outcome = when (resolved) {
                 null -> "null"
-                is Resolved.DirectVideo -> "odesli_direct"
                 is Resolved.Tracks -> "tracks(kind=${resolved.kind}, count=${resolved.tracks.size})"
                 is Resolved.Query -> "query(kind=${resolved.kind})"
             }
@@ -161,27 +136,6 @@ object ExternalMusicLinks {
             null
         }
     }
-
-    /**
-     * Consulta la API pública y sin clave de Odesli (api.song.link — la misma empresa detrás de
-     * `song.link`/`odesli.co`) por la equivalencia REAL de este link en YouTube Music, si su propio
-     * catálogo ya la conoce. Solo funciona cuando la URL de YouTube Music trae `?v=<id>` (una
-     * canción de verdad, no un álbum/playlist — YouTube Music no tiene una URL de "reproducir álbum
-     * directo" equivalente), así que esto se autolimita al caso donde de verdad hay máxima
-     * confianza: si no la trae, se cae al scraping+búsqueda de siempre, tal cual antes.
-     */
-    private fun odesliYouTubeMusicId(uri: Uri): String? = runCatching {
-        val apiUrl = "https://api.song.link/v1-alpha.1/links?url=" +
-            java.net.URLEncoder.encode(uri.toString(), "UTF-8")
-        // Timeout corto (regla de batería/latencia — AGENTS.md #7): esto es un intento EXTRA antes
-        // del camino de siempre, así que si Odesli está lento o no responde, la espera no se duplica
-        // — cae al scraping+búsqueda de siempre casi de inmediato.
-        val body = fetch(apiUrl, timeoutMs = 5_000)
-        val byPlatform = json.parseToJsonElement(body).jsonObject["linksByPlatform"] as? JsonObject
-        val ytMusic = byPlatform?.get("youtubeMusic") as? JsonObject ?: byPlatform?.get("youtube") as? JsonObject
-        val ytUrl = ytMusic?.str("url") ?: return@runCatching null
-        Uri.parse(ytUrl).getQueryParameter("v")?.takeIf { it.isNotBlank() }
-    }.getOrNull()
 
     // ── Platforms ────────────────────────────────────────────────────────────────────────────────
 
@@ -209,7 +163,7 @@ object ExternalMusicLinks {
                 // unchanged when the separator isn't there, which used to hand the entire
                 // description (garbage) to the matcher as an "artist" and sink its score below
                 // MIN_MATCH_SCORE — reading as "no encontrado" for a song that really is on YTM.
-                // Empty is the safe fallback: the search still runs on the title alone.
+                // Registry row 846: no artist goes to the title search (Resolved.Query); the strict matcher never accepts it.
                 val artist = meta(html, "og:description")
                     ?.let { desc ->
                         when {
@@ -221,6 +175,12 @@ object ExternalMusicLinks {
                     ?.trim()
                     ?.takeIf { it.isNotBlank() && it.length <= 100 }
                     .orEmpty()
+                // Registry row 846: the page gives no duration, so the strict matcher loses its duration band. Spotify's own search,
+                // kept only for the result whose id IS the shared track, gives the duration, every artist and the album.
+                spotifyTrackById(repository, id, "$title $artist".trim())?.let { exact ->
+                    return Resolved.Tracks(Kind.TRACK, exact.name, exact.artists.joinToString(" ") { it.name }, listOf(exact))
+                }
+                if (artist.isEmpty()) return Resolved.Query(Kind.TRACK, title)
                 Resolved.Tracks(Kind.TRACK, title, artist, listOf(track(id, title, artist)))
             }
             "album" -> {
@@ -247,31 +207,44 @@ object ExternalMusicLinks {
         }
     }
 
+    /** The shared Spotify track itself (same id) from Spotify's search with the read token; null when it is not among the results. */
+    private suspend fun spotifyTrackById(repository: SpotifyImportRepository, id: String, query: String): SpotifyTrack? = try {
+        // No longer than one page fetch (fetch's 12 s): a rate-limited search (Retry-After waits) must not hold the link back.
+        withTimeoutOrNull(12_000L) {
+            if (!repository.ensureSpotifyReadToken()) {
+                null
+            } else {
+                Spotify.search(query).getOrNull()?.tracks?.items
+                    ?.firstOrNull { it.id == id && it.name.isNotBlank() && it.artists.any { artist -> artist.name.isNotBlank() } }
+            }
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
+
     private fun deezer(uri: Uri): Resolved? {
         val segments = uri.pathSegments.filterNot { it.length == 2 } // language prefix: /es/track/…
-        val type = segments.getOrNull(0)
+        val type = segments.getOrNull(0)?.takeIf { it in setOf("track", "album", "playlist") }
+            ?: return pageQuery(uri, kindFromPath(uri))
         val id = segments.getOrNull(1)?.takeIf { it.all(Char::isDigit) } ?: return pageQuery(uri, kindFromPath(uri))
-        if (type !in setOf("track", "album", "playlist")) return pageQuery(uri, kindFromPath(uri))
-        val root = json.parseToJsonElement(fetch("https://api.deezer.com/$type/$id")).jsonObject
-        if (root["error"] != null) return pageQuery(uri, kindFromPath(uri))
-        fun JsonObject.toTrack(albumName: String?) = track(
-            id = "dz_${str("id")}",
-            title = str("title").orEmpty(),
-            artist = (this["artist"] as? JsonObject)?.str("name").orEmpty(),
-            durationMs = ((this["duration"]?.jsonPrimitive?.longOrNull ?: 0L) * 1000).toInt(),
-            album = albumName ?: (this["album"] as? JsonObject)?.str("title"),
-        )
+        val root = ExternalCatalog.deezerObject(fetch(ExternalCatalog.deezerItemUrl(type, id)))
+            ?: return pageQuery(uri, kindFromPath(uri))
         return when (type) {
             "track" -> {
-                val t = root.toTrack(null)
-                Resolved.Tracks(Kind.TRACK, t.name, t.artists.firstOrNull()?.name.orEmpty(), listOf(t))
+                val t = ExternalCatalog.deezerTrack(root, null) ?: return pageQuery(uri, Kind.TRACK)
+                Resolved.Tracks(Kind.TRACK, t.title, t.artist, listOf(t.toSpotifyTrack()))
             }
             else -> {
                 val title = root.str("title").orEmpty()
-                val data = (root["tracks"] as? JsonObject)?.get("data") as? JsonArray
-                val tracks = data.orEmpty().mapNotNull { (it as? JsonObject)?.toTrack(if (type == "album") title else null) }
+                val albumName = if (type == "album") title else null
+                // A page that fails ends the list there; with nothing read, the list embedded in the answer above is used.
+                val tracks = ExternalCatalog.deezerAllTracks(albumName) { index ->
+                    runCatching { ExternalCatalog.deezerObject(fetch(ExternalCatalog.deezerTracksUrl(type, id, index))) }.getOrNull()
+                }.ifEmpty { ExternalCatalog.deezerEmbeddedTracks(root, albumName) }
                 val artist = (root["artist"] as? JsonObject)?.str("name").orEmpty()
-                Resolved.Tracks(if (type == "album") Kind.ALBUM else Kind.PLAYLIST, title, artist, tracks)
+                Resolved.Tracks(if (type == "album") Kind.ALBUM else Kind.PLAYLIST, title, artist, tracks.map { it.toSpotifyTrack() })
             }
         }
     }
@@ -282,36 +255,17 @@ object ExternalMusicLinks {
         val type = segments.firstOrNull { it in setOf("album", "song", "playlist", "music-video") }
         val trackId = uri.getQueryParameter("i")
         val lastId = segments.lastOrNull()
-        fun lookup(id: String, entity: String?): List<JsonObject> {
-            val url = "https://itunes.apple.com/lookup?id=$id&country=$country" + (entity?.let { "&entity=$it" } ?: "")
-            val results = json.parseToJsonElement(fetch(url)).jsonObject["results"]?.jsonArray.orEmpty()
-            return results.mapNotNull { it as? JsonObject }
-        }
-        fun JsonObject.toTrack() = track(
-            id = "am_${str("trackId")}",
-            title = str("trackName").orEmpty(),
-            artist = str("artistName").orEmpty(),
-            durationMs = (this["trackTimeMillis"]?.jsonPrimitive?.longOrNull ?: 0L).toInt(),
-            album = str("collectionName"),
-        )
+        fun lookup(id: String, withSongs: Boolean) =
+            ExternalCatalog.itunesResults(fetch(ExternalCatalog.itunesLookupUrl(id, country, withSongs)))
         return when {
             trackId != null || type == "song" -> {
-                val song = lookup(trackId ?: lastId ?: return null, null).firstOrNull { it.str("wrapperType") == "track" }
+                val t = ExternalCatalog.itunesSong(lookup(trackId ?: lastId ?: return null, withSongs = false))
                     ?: return pageQuery(uri, Kind.TRACK)
-                val t = song.toTrack()
-                Resolved.Tracks(Kind.TRACK, t.name, t.artists.firstOrNull()?.name.orEmpty(), listOf(t))
+                Resolved.Tracks(Kind.TRACK, t.title, t.artist, listOf(t.toSpotifyTrack()))
             }
             type == "album" && lastId != null -> {
-                val results = lookup(lastId, "song")
-                val collection = results.firstOrNull { it.str("wrapperType") == "collection" }
-                val tracks = results.filter { it.str("wrapperType") == "track" }
-                    .sortedWith(compareBy({ it["discNumber"]?.jsonPrimitive?.intOrNull ?: 1 }, { it["trackNumber"]?.jsonPrimitive?.intOrNull ?: 0 }))
-                    .map { it.toTrack() }
-                if (collection == null) {
-                    pageQuery(uri, Kind.ALBUM)
-                } else {
-                    Resolved.Tracks(Kind.ALBUM, collection.str("collectionName").orEmpty(), collection.str("artistName").orEmpty(), tracks)
-                }
+                val album = ExternalCatalog.itunesAlbum(lookup(lastId, withSongs = true)) ?: return pageQuery(uri, Kind.ALBUM)
+                Resolved.Tracks(Kind.ALBUM, album.title, album.artist, album.tracks.map { it.toSpotifyTrack() })
             }
             else -> pageQuery(uri, kindFromPath(uri))
         }
@@ -329,6 +283,7 @@ object ExternalMusicLinks {
         // og:title: "Artist - Title"
         val artist = title.substringBefore(" - ", "")
         val name = title.substringAfter(" - ")
+        if (artist.isBlank()) return Resolved.Query(Kind.TRACK, name)
         return Resolved.Tracks(Kind.TRACK, name, artist, listOf(track("td_${uri.lastPathSegment}", name, artist)))
     }
 
@@ -382,6 +337,8 @@ object ExternalMusicLinks {
             else -> Kind.TRACK
         }
     }
+
+    private fun ExternalCatalog.Track.toSpotifyTrack() = track(id, title, artist, durationMs, album)
 
     private fun track(id: String, title: String, artist: String, durationMs: Int = 0, album: String? = null) = SpotifyTrack(
         id = id,

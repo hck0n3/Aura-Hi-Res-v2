@@ -67,6 +67,7 @@ import iad1tya.echo.music.LocalDownloadUtil
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.LocalSyncUtils
 import iad1tya.echo.music.R
+import iad1tya.echo.music.applicationScope
 import iad1tya.echo.music.constants.ListItemHeight
 import iad1tya.echo.music.constants.ListThumbnailSize
 import iad1tya.echo.music.extensions.toMediaItem
@@ -87,6 +88,9 @@ import iad1tya.echo.music.utils.refetchSongAudio
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
+import iad1tya.echo.music.utils.isCloudMediaId
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 
 @Composable
 fun QueueMenu(
@@ -172,6 +176,7 @@ fun QueueMenu(
                     modifier = Modifier
                         .height(ListItemHeight)
                         .clickable {
+                            ActionLog.tap(ActionId.QMENU_ARTIST_PICK)
                             if (artist.id != null) {
                                 navController.navigate("artist/${artist.id}")
                             } else {
@@ -220,6 +225,7 @@ fun QueueMenu(
             MenuLikeButton(
                 liked = librarySong?.song?.liked == true,
                 onClick = {
+                    ActionLog.tap(ActionId.QMENU_LIBRARY_TOGGLE)
                     coroutineScope.launch(Dispatchers.IO) {
                         database.transaction {
                             if (librarySong == null) {
@@ -254,7 +260,7 @@ fun QueueMenu(
         
         item {
             NewActionGrid(
-                actions = listOf(
+                actions = listOfNotNull(
                     NewAction(
                         icon = {
                             Icon(
@@ -265,6 +271,7 @@ fun QueueMenu(
                         },
                         text = stringResource(R.string.start_radio),
                         onClick = {
+                            ActionLog.tap(ActionId.QMENU_START_RADIO)
                             onDismiss()
                             playerConnection.playQueue(
                                 YouTubeQueue.radio(mediaMetadata)
@@ -280,9 +287,10 @@ fun QueueMenu(
                             )
                         },
                         text = stringResource(R.string.add_to_playlist),
-                        onClick = { showChoosePlaylistDialog = true }
+                        onClick = { ActionLog.tap(ActionId.QMENU_ADD_TO_PLAYLIST); showChoosePlaylistDialog = true }
                     ),
-                    NewAction(
+                    // Row 893: a cloud song has no link to share and no file on the phone: no «Compartir» for it.
+                    if (!mediaMetadata.id.isCloudMediaId()) NewAction(
                         icon = {
                             Icon(
                                 painter = painterResource(R.drawable.share),
@@ -292,6 +300,7 @@ fun QueueMenu(
                         },
                         text = stringResource(R.string.share),
                         onClick = {
+                            ActionLog.tap(ActionId.QMENU_SHARE)
                             // Row 520: link / MP3 / video, asked every time.
                             onDismiss()
                             iad1tya.echo.music.ui.newui.ShareChoiceState.open(
@@ -305,7 +314,7 @@ fun QueueMenu(
                                 ),
                             )
                         }
-                    )
+                    ) else null
                 ),
                 modifier = Modifier.padding(bottom = 12.dp)
             )
@@ -314,7 +323,7 @@ fun QueueMenu(
         
         item {
             Material3MenuGroup(
-                items = listOf(
+                items = listOfNotNull(
                     Material3MenuItemData(
                         title = { Text(text = stringResource(R.string.play_next)) },
                         icon = {
@@ -324,6 +333,7 @@ fun QueueMenu(
                             )
                         },
                         onClick = {
+                            ActionLog.tap(ActionId.QMENU_PLAY_NEXT)
                             onDismiss()
                             librarySong?.let {
                                 playerConnection.playNext(it.toMediaItem())
@@ -341,6 +351,7 @@ fun QueueMenu(
                             )
                         },
                         onClick = {
+                            ActionLog.tap(ActionId.QMENU_ADD_TO_QUEUE)
                             onDismiss()
                             librarySong?.let {
                                 playerConnection.addToQueue(it.toMediaItem())
@@ -348,7 +359,39 @@ fun QueueMenu(
                                 playerConnection.addToQueue(mediaMetadata.toMediaItem())
                             }
                         }
-                    )
+                    ),
+                    // Row 861: the online menu's «Menos de esto» (YouTubeSongMenu, rows 721/803/852), same store edit and
+                    // same «Deshacer»; YouTube catalogue songs only. The song stays in the queue and stays liked.
+                    if (iad1tya.echo.music.dislike.SoftDislikeUndoRule.isYouTubeCatalogueSong(mediaMetadata.id, librarySong?.song?.takeIf { it.id == mediaMetadata.id }?.isLocal == true)) {
+                        Material3MenuItemData(
+                            title = { Text(text = "Menos de esto") },
+                            description = { Text(text = "Se recomendará menos parecido a esto") },
+                            icon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.thumb_down),
+                                    contentDescription = null,
+                                )
+                            },
+                            onClick = {
+                                ActionLog.tap(ActionId.QMENU_LESS_LIKE_THIS)
+                                val primary = artists.firstOrNull()
+                                val artistKey = iad1tya.echo.music.reco.SoftDislikeRank.artistKey(
+                                    iad1tya.echo.music.dislike.SoftDislikeUndoRule.youTubeArtistId(primary?.id),
+                                    primary?.name,
+                                )
+                                val artistName = primary?.name
+                                val songId = mediaMetadata.id
+                                context.applicationScope.launch {
+                                    val store = iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(context)
+                                    val before = store.snapshot()
+                                    store
+                                        .softDislikeSongAndArtist(songId, artistKey)
+                                    iad1tya.echo.music.dislike.SoftDislikeUndo.offer(before, songId, artistKey, artistName)
+                                }
+                                onDismiss()
+                            }
+                        )
+                    } else null
                 )
             )
         }
@@ -373,6 +416,7 @@ fun QueueMenu(
                                     )
                                 },
                                 onClick = {
+                                    ActionLog.tap(ActionId.QMENU_REMOVE_DOWNLOAD)
                                     DownloadService.sendRemoveDownload(
                                         context,
                                         ExoDownloadService::class.java,
@@ -393,6 +437,7 @@ fun QueueMenu(
                                     )
                                 },
                                 onClick = {
+                                    ActionLog.tap(ActionId.QMENU_CANCEL_DOWNLOAD)
                                     DownloadService.sendRemoveDownload(
                                         context,
                                         ExoDownloadService::class.java,
@@ -414,6 +459,7 @@ fun QueueMenu(
                                     )
                                 },
                                 onClick = {
+                                    ActionLog.tap(ActionId.QMENU_DOWNLOAD)
                                     database.transaction {
                                         insert(mediaMetadata)
                                     }
@@ -463,6 +509,7 @@ fun QueueMenu(
                                     )
                                 },
                                 onClick = {
+                                    ActionLog.tap(ActionId.QMENU_VIEW_ARTIST)
                                     if (mediaMetadata.artists.size == 1) {
                                         val resolvedArtistId = artists[0].id
                                         if (resolvedArtistId != null) {
@@ -499,6 +546,7 @@ fun QueueMenu(
                                     )
                                 },
                                 onClick = {
+                                    ActionLog.tap(ActionId.QMENU_VIEW_ALBUM)
                                     navController.navigate("album/${album.id}")
                                     playerBottomSheetState.collapseAfterNavigate()
                                     onDismiss()
@@ -527,6 +575,7 @@ fun QueueMenu(
                                 )
                             },
                             onClick = {
+                                ActionLog.tap(ActionId.QMENU_REFETCH)
                                 refetchIconDegree -= 360
                                 // Metadata alone leaves the OLD audio in place — drop the cached stream too.
                                 // Runs even when this track isn't in the library (the update below can't).
@@ -566,6 +615,7 @@ fun QueueMenu(
                                 )
                             },
                             onClick = {
+                                ActionLog.tap(ActionId.QMENU_DETAILS)
                                 onShowDetailsDialog()
                                 onDismiss()
                             }

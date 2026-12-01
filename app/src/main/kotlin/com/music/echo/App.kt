@@ -120,6 +120,10 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
     @Inject
     lateinit var syncUtils: SyncUtils
 
+    // Row 881: dagger.Lazy so member injection does not build the scanner (and the database) on the main thread.
+    @Inject
+    lateinit var localLibraryAutoScan: dagger.Lazy<iad1tya.echo.music.localmedia.LocalLibraryAutoScan>
+
     override fun onCreate() {
         super.onCreate()
 
@@ -247,7 +251,10 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
             var attempt = 0
             while (true) {
                 val failure = runCatching {
-                    applicationContext.dataStore.data.collect { iad1tya.echo.music.utils.PrefsBridge.publish(it) }
+                    applicationContext.dataStore.data.collect {
+                        iad1tya.echo.music.utils.PrefsBridge.publish(it)
+                        resetImageLoaderIfLeanWasStale()
+                    }
                 }.exceptionOrNull() ?: break
                 if (failure is kotlinx.coroutines.CancellationException) throw failure
                 attempt++
@@ -351,6 +358,9 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
                 .catch { reportException(it) }
                 .collect { updateSongCacheSizeMirror(this@App, it) }
         }
+
+        // Row 881: the local library follows MediaStore changes (event-driven, debounced; only for local-music users).
+        applicationScope.launch(Dispatchers.IO) { runCatching { localLibraryAutoScan.get().ensureStarted() } }
     }
 
     /**
@@ -445,6 +455,14 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
      */
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
+        // The process may be killed next: get the buffered log lines to disk now (registry row 731).
+        if (level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
+            level == android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND ||
+            level == android.content.ComponentCallbacks2.TRIM_MEMORY_MODERATE ||
+            level == android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE
+        ) {
+            iad1tya.echo.music.utils.AppLogger.flush()
+        }
         if (level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
             level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
             level == android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND
@@ -458,7 +476,8 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
             // WHILE the system is already critical — which invites the very kill we are avoiding. So a
             // capable device HALVES the cache; only a LOW-tier one clears it outright.
             val constrained =
-                iad1tya.echo.music.utils.DeviceCapabilities.tier(this) == iad1tya.echo.music.utils.DeviceTier.LOW
+                iad1tya.echo.music.utils.DeviceCapabilities.tier(this) == iad1tya.echo.music.utils.DeviceTier.LOW ||
+                    iad1tya.echo.music.utils.LeanMode.isOn()
             runCatching {
                 val cache = SingletonImageLoader.get(this).memoryCache
                 when {
@@ -567,6 +586,7 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
             settings[iad1tya.echo.music.constants.AddToPlaylistLastUpdatedDefaultV1AppliedKey] != true ||
             settings[iad1tya.echo.music.constants.ThemeAccentRepairV1AppliedKey] != true ||
             settings[iad1tya.echo.music.constants.PlayerBgHomeLookV1AppliedKey] != true ||
+            settings[iad1tya.echo.music.constants.PerformanceClassSeededKey] == null ||
             // Row 350: a classic-UI user is moved to Aura (the only interface) on the next start.
             (iad1tya.echo.music.ui.newui.SINGLE_UI &&
                 settings[iad1tya.echo.music.constants.NewUiEnabledKey] != true)
@@ -605,6 +625,8 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
                     applySingleUiV1(p)
                     // AFTER every seed (a fresh install seeds APPLE_MUSIC above): the Inicio look.
                     applyPlayerBgHomeLookV1(p, settings)
+                    // Row 898: LAST and reading `p`, so the one-time tier seeds above count as already written.
+                    applyPerformanceClassSeedV1(p)
                 }
             }.onFailure { reportException(it) }
         }
@@ -645,6 +667,8 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         // SEPARATE, LAST WORD on the crossfade length: fila 362 (owner 2026-10-09) — 6 s for everyone, once,
         // after every older writer (8 s directives) so none of them can undo it.
         migrateCrossfade6s20261009(settings)
+        // SEPARATE: row 799 (owner decision H16, 2026-11-24) — the glue compressor OFF once, even if saved ON.
+        migrateGlueCompressorOff20261124(settings)
 
         // Establish, at most ONCE per install, where this data came from — and clean up after a
         // platform restore before anything is allowed to act on the restored rows. Must run before
@@ -666,10 +690,18 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
                     untrustRestoredArtistMarkers()
                 }
                 runCatching {
-                    dataStore.edit { it[iad1tya.echo.music.constants.InstallOriginResolvedV1Key] = true }
+                    dataStore.edit {
+                        it[iad1tya.echo.music.constants.InstallOriginResolvedV1Key] = true
+                        // Row 678: in the SAME transaction as the flag. Written later, a process death in between
+                        // would make the next start classify this install as UPDATED and turn sync ON for a fresh one.
+                        applyGoogleSyncDefaultsV1(it, origin == iad1tya.echo.music.utils.InstallOrigin.FRESH)
+                    }
                 }.onFailure { reportException(it) }
             }
         }
+
+        // Row 912: a fresh install starts on «Aura Referencia» instead of the v3 seed written above, once.
+        applyAuraReferenciaSeedV1(settings, installOrigin == iad1tya.echo.music.utils.InstallOrigin.FRESH)
 
         // Batch B — pure-DataStore migrations that MUST run AFTER migrateAudioDefaultsV2 (Safe Volume forced ON
         // wins over it). Both are two-phase in the original; in one transaction value+flag are written atomically,
@@ -692,6 +724,14 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
                     applyLyricsAppleDefaultFor104(p, settings)
                     applyLibraryUploadOptInV1(p, settings, freshInstall)
                 }
+            }.onFailure { reportException(it) }
+        }
+        // Row 678: before tryAutoSync below, which reads these values. Already done above on the launch that
+        // classifies the install; this covers installs classified on an earlier launch (they get the old defaults).
+        if (settings[iad1tya.echo.music.constants.GoogleSyncDefaultsV1AppliedKey] != true) {
+            val freshInstall = installOrigin == iad1tya.echo.music.utils.InstallOrigin.FRESH
+            runCatching {
+                dataStore.edit { p -> applyGoogleSyncDefaultsV1(p, freshInstall) }
             }.onFailure { reportException(it) }
         }
 
@@ -735,6 +775,16 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
             try {
                 settings[ProxyUrlKey]?.let {
                     YouTube.proxy = Proxy(type, it.toInetSocketAddress())
+                    // Registry row 864: on Android 17 a LAN proxy without ACCESS_LOCAL_NETWORK fails every request, as if
+                    // offline. Own launch: the check may resolve DNS. No address in the log (rule 4).
+                    applicationScope.launch(Dispatchers.IO) {
+                        if (iad1tya.echo.music.playback.LocalNetworkAccess.proxyNeedsPermission(this@App, it)) {
+                            Timber.w("PROXY_LAN_BLOCKED local network permission not granted")
+                            iad1tya.echo.music.playback.ActionNotices.postWhenShown(
+                                iad1tya.echo.music.playback.ActionNotices.Kind.LAN_PROXY_NEEDS_PERMISSION,
+                            ) { iad1tya.echo.music.playback.LocalNetworkAccess.proxyNeedsPermission(this@App, it) }
+                        }
+                    }
                 }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
@@ -765,6 +815,9 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         // never written = the login completion got cancelled before it enqueued the library syncs
         // (the exact state the owner's v2.0.11 log showed). Heal it once at cold start; after the
         // first completed sync the stamp is > 0 and this is a no-op forever.
+        // Row 678: deliberately NOT gated on the download-sync switch. It only finishes the one-off pull the user
+        // triggered by signing in (LoginScreen runs it whatever the switch says), so a fresh install whose login pull
+        // was cancelled still gets its library; once the stamp is > 0 it never runs again.
         if (shouldRecoverLibrarySyncOnStart(isLoggedCookie(settings[InnerTubeCookieKey]), syncUtils.lastLikedSyncTimeMs())) {
             Timber.d("Cold start: logged-in account never synced its library, enqueueing recovery syncs (HALLAZGO-061)")
             syncUtils.syncLibraryAfterLogin()
@@ -1208,7 +1261,7 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
                 deviceModel = "Equalizer",
                 bands = bands,
                 autoBands = emptyList(),
-                preamp = 2.2,
+                preamp = iad1tya.echo.music.eq.data.EqConstants.DEFAULT_PREAMP_DB.toDouble(),
                 isCustom = false,
                 isActive = true,
             )
@@ -1219,7 +1272,7 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
             // EQ-screen UI mirror so the enabled toggle / sliders / preamp reflect the seeded Aura Hi-Res v2 tuning.
             val ed = eqPrefs.edit()
             ed.putBoolean("enabled", true)
-            ed.putFloat("preampDb", 2.2f)
+            ed.putFloat("preampDb", iad1tya.echo.music.eq.data.EqConstants.DEFAULT_PREAMP_DB)
             gains.forEachIndexed { i, g -> ed.putFloat("band24_$i", g) }
             ed.apply()
             true
@@ -1484,6 +1537,23 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
     }
 
     /**
+     * One-time (row 799, owner decision H16 2026-11-24): the glue compressor's default became OFF in row 712, but a
+     * read default does nothing for an install that SAVED it ON, so it is written OFF exactly once. Afterwards the
+     * switch in Ajustes ▸ Sonido is the user's again.
+     */
+    private suspend fun migrateGlueCompressorOff20261124(settings: androidx.datastore.preferences.core.Preferences) {
+        if (settings[iad1tya.echo.music.constants.GlueCompressorOff20261124AppliedKey] == true) return
+        val wasOn = settings[iad1tya.echo.music.constants.GlueCompressorEnabledKey] ?: iad1tya.echo.music.constants.GlueCompressorDefault
+        runCatching {
+            dataStore.edit {
+                it[iad1tya.echo.music.constants.GlueCompressorEnabledKey] = false
+                it[iad1tya.echo.music.constants.GlueCompressorOff20261124AppliedKey] = true
+            }
+            Timber.i("GLUE_COMPRESSOR_OFF_ONCE was_on=%b", wasOn)
+        }.onFailure { reportException(it) }
+    }
+
+    /**
      * One-time (owner directive 2026-09-13): the "Aura Hi-Res v2" house curve changed. Anyone whose live
      * EQ is STILL exactly the previous v2 curve (the seed or a tap on its chip) moves to the new curve, in
      * BOTH the DSP source of truth (profile repo) and the `echo_eq_prefs` mirror the EQ screen reads. Any
@@ -1568,6 +1638,54 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         }.onFailure { reportException(it) }.getOrDefault(false)
         if (applied) {
             dataStore.edit { it[iad1tya.echo.music.constants.RetiredPresetsToV3AppliedKey] = true }
+        }
+    }
+
+    /**
+     * Row 912 (owner request 2026-11-27, plan point 2 of docs/plan/AUDIO_INVESTIGACION_2026-11-27.md): a FRESH install
+     * starts on «Aura Referencia». Only an EQ that is still exactly the "Aura Hi-Res v3" curve [migrateAudioDefaultsV2]
+     * seeded moments earlier moves, in BOTH the DSP source of truth (profile repo) and the `echo_eq_prefs` mirror; the
+     * preamp and the on/off switch are not touched. An update or a restore only gets the flag stamped, so nobody who
+     * already has the app hears a different sound. On a fresh install the flag is stamped only on success.
+     */
+    private suspend fun applyAuraReferenciaSeedV1(
+        settings: androidx.datastore.preferences.core.Preferences,
+        freshInstall: Boolean,
+    ) {
+        if (settings[iad1tya.echo.music.constants.AuraReferenciaSeedV1AppliedKey] == true) return
+        val done = if (!freshInstall) {
+            true
+        } else {
+            runCatching {
+                val eqPrefs = applicationContext.getSharedPreferences("echo_eq_prefs", Context.MODE_PRIVATE)
+                val eqRepo = eqProfileRepository.get()
+                val seeded = iad1tya.echo.music.eq.data.FactoryPreset.AURA_HI_RES_V3.gains
+                val target = iad1tya.echo.music.eq.data.FactoryPreset.AURA_REFERENCIA.gains
+                fun isSeed(gains: List<Float>) = gains.size == seeded.size &&
+                    gains.indices.all { kotlin.math.abs(gains[it] - seeded[it]) < 0.05f }
+
+                val effective = eqRepo.unsavedProfile.value ?: eqRepo.activeProfile.value
+                val moved = effective != null && isSeed(effective.bands.map { it.gain.toFloat() })
+                if (moved && effective != null) {
+                    val updated = effective.copy(
+                        bands = effective.bands.mapIndexed { i, band -> band.copy(gain = target[i].toDouble()) },
+                    )
+                    eqRepo.saveProfile(updated)
+                    eqRepo.setUnsavedProfile(updated)
+                    eqRepo.setActiveProfile(updated.id)
+                }
+                val mirrored = seeded.indices.map { eqPrefs.getFloat("band24_$it", Float.NaN) }
+                if (isSeed(mirrored)) {
+                    val ed = eqPrefs.edit()
+                    target.forEachIndexed { i, g -> ed.putFloat("band24_$i", g) }
+                    ed.apply()
+                }
+                Timber.i("AURA_REFERENCIA_SEED fresh=true moved=%b", moved)
+                true
+            }.onFailure { reportException(it) }.getOrDefault(false)
+        }
+        if (done) {
+            dataStore.edit { it[iad1tya.echo.music.constants.AuraReferenciaSeedV1AppliedKey] = true }
         }
     }
 
@@ -1718,6 +1836,7 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
      * new channel subscriptions) is invisible to them until they open YouTube. So:
      *
      *   fresh install  -> ON   (the owner's default, for people who are choosing Aura right now)
+     *                           — OFF since row 678 (owner 2026-11-23: Google sync off on new installs)
      *   updated install-> OFF  (nobody is enrolled into remote writes by the act of updating;
      *                           the same switch is one tap away in Ajustes ▸ Sincronización)
      *
@@ -1735,6 +1854,27 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         p[iad1tya.echo.music.constants.YtmUploadSyncKey] = iad1tya.echo.music.utils.LibraryUploadOptIn
             .decide(stored = settings[iad1tya.echo.music.constants.YtmUploadSyncKey], freshInstall = freshInstall)
         p[iad1tya.echo.music.constants.YtmUploadOptInV1AppliedKey] = true
+    }
+
+    /**
+     * Row 678 (owner 2026-11-23), one-time (FRESH key): Google account sync OFF by default on a NEW install.
+     * Writes an explicit download-sync switch and automatic-sync cadence once per install — fresh: off / 0;
+     * any other install: what it already ran on where nothing was stored (see [iad1tya.echo.music.utils.GoogleSyncDefaults]).
+     * A stored choice is never overwritten. The upload switch follows the same order through
+     * [iad1tya.echo.music.utils.LibraryUploadOptIn.decide].
+     */
+    private fun applyGoogleSyncDefaultsV1(
+        p: androidx.datastore.preferences.core.MutablePreferences,
+        freshInstall: Boolean,
+    ) {
+        // Both the flag and the stored values are read from the live transaction `p`: the classification launch already
+        // wrote them in its own edit, and a switch flipped since the `settings` snapshot still wins.
+        if (p[iad1tya.echo.music.constants.GoogleSyncDefaultsV1AppliedKey] == true) return
+        p[YtmSyncKey] = iad1tya.echo.music.utils.GoogleSyncDefaults
+            .downloadSync(stored = p[YtmSyncKey], freshInstall = freshInstall)
+        p[iad1tya.echo.music.constants.YtmAutoSyncFreqDaysKey] = iad1tya.echo.music.utils.GoogleSyncDefaults
+            .autoSyncFreqDays(stored = p[iad1tya.echo.music.constants.YtmAutoSyncFreqDaysKey], freshInstall = freshInstall)
+        p[iad1tya.echo.music.constants.GoogleSyncDefaultsV1AppliedKey] = true
     }
 
     /**
@@ -1986,6 +2126,24 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         p[iad1tya.echo.music.constants.PlayerBgHomeLookV1AppliedKey] = true
     }
 
+    /**
+     * Row 898 (plan phase 7): once per install, the performance class (Entrada / Equilibrada / Premium, from the same
+     * tier the seeds above use) fills ONLY the switches that were never written; it never overwrites. The class it used
+     * is recorded under its own new key.
+     */
+    private fun applyPerformanceClassSeedV1(p: androidx.datastore.preferences.core.MutablePreferences) {
+        if (p[iad1tya.echo.music.constants.PerformanceClassSeededKey] != null) return
+        val classes = iad1tya.echo.music.utils.PerformanceClasses
+        val cls = classes.effective(
+            classes.fromTier(iad1tya.echo.music.utils.DeviceCapabilities.tier(this)),
+            classes.parseChoice(p[iad1tya.echo.music.constants.PerformanceClassChoiceKey]),
+        )
+        // Glass is never seeded here: the two high-tier glass seeds above already decided it with their own test, and an
+        // absent glass key (Performance mode was on when they ran) must not turn into glass ON later (HighTierGlassDefaultTest).
+        classes.write(p, classes.untouchedOnly(classes.seedValues(classes.seedFor(cls, glassCapable = false)), classes.presentIn(p)))
+        p[iad1tya.echo.music.constants.PerformanceClassSeededKey] = cls.name
+    }
+
     private fun applySingleUiV1(p: androidx.datastore.preferences.core.MutablePreferences) {
         if (!iad1tya.echo.music.ui.newui.SINGLE_UI) return
         if (p[iad1tya.echo.music.constants.NewUiEnabledKey] != true) {
@@ -2133,12 +2291,12 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
             dataStore.data
                 .map {
                     iad1tya.echo.music.utils.DiagnosticHeader.Settings(
-                        crossfadeEnabled = it[iad1tya.echo.music.constants.CrossfadeEnabledKey] ?: true,
+                        crossfadeEnabled = it[iad1tya.echo.music.constants.CrossfadeEnabledKey] ?: false,
                         crossfadeSeconds = it[iad1tya.echo.music.constants.CrossfadeDurationKey] ?: iad1tya.echo.music.constants.CrossfadeDefaultSeconds,
                         // Row 585: the real default of the setting is ON (PlayerSettings, MusicService); reading it as OFF made every shared log say
                         // «enhancedShuffle=OFF» for a device that never touched it.
                         enhancedShuffle = it[iad1tya.echo.music.constants.EnhancedShuffleKey] ?: true,
-                        safeVolume = it[iad1tya.echo.music.constants.SafeVolumeEnabledKey] ?: false,
+                        safeVolume = it[iad1tya.echo.music.constants.SafeVolumeEnabledKey] ?: true,
                         audioOffload = it[iad1tya.echo.music.constants.AudioOffload] ?: false,
                         loggedIn = !it[InnerTubeCookieKey].isNullOrBlank(),
                     )
@@ -2271,6 +2429,24 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         }
     }
 
+    /** Lean flag the current ImageLoader was built with (null = not built yet). Guarded by [imageLoaderLeanLock]. */
+    private var imageLoaderBuiltLean: Boolean? = null
+    private val imageLoaderLeanLock = Any()
+
+    /**
+     * Same idea as `imageCacheMirrorWasStale` in [initializeSettings]: a loader built before PrefsBridge's first
+     * emission read LeanMode.isOn() = false. Called right after every emission is published (the first one, and
+     * «Modo rendimiento» toggled while the app is open); if the flag the loader was built with differs, reset it once
+     * so the rebuilt loader reads the real value.
+     */
+    private fun resetImageLoaderIfLeanWasStale() {
+        val stale = synchronized(imageLoaderLeanLock) {
+            val built = imageLoaderBuiltLean
+            (built != null && built != iad1tya.echo.music.utils.LeanMode.isOn()).also { if (it) imageLoaderBuiltLean = null }
+        }
+        if (stale) runCatching { SingletonImageLoader.reset() }
+    }
+
     override fun newImageLoader(context: PlatformContext): ImageLoader {
         // Default the image cache to a large size (2 GB on disk, half the app's RAM in memory) so
         // artwork loads instantly and isn't re-downloaded; the user can still lower it in settings.
@@ -2281,8 +2457,14 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         // Weak (LOW-tier) device: much smaller in-RAM image cache (15% vs 40%) so a low-RAM box doesn't thrash
         // decoding artwork (+ RGB_565 / no fade below). Uses the CACHED device tier (cheap, non-blocking) instead
         // of a main-thread DataStore read, so newImageLoader never blocks the main thread (P46/H4). The loader is
-        // built once at process start.
-        val perfMode = iad1tya.echo.music.utils.DeviceCapabilities.tier(this) == iad1tya.echo.music.utils.DeviceTier.LOW
+        // built once at process start. The lean switch (row 395) takes the same path; LeanMode.isOn() is the
+        // non-blocking snapshot read (false before its first emission, i.e. the normal path — if that first
+        // emission says otherwise, resetImageLoaderIfLeanWasStale() rebuilds the loader once).
+        val lean = synchronized(imageLoaderLeanLock) {
+            iad1tya.echo.music.utils.LeanMode.isOn().also { imageLoaderBuiltLean = it }
+        }
+        val perfMode = iad1tya.echo.music.utils.DeviceCapabilities.tier(this) == iad1tya.echo.music.utils.DeviceTier.LOW ||
+            lean
         val memCachePercent = if (perfMode) 0.15 else 0.40
         return ImageLoader.Builder(this).apply {
             // Perf mode: no fade animation on image load + RGB_565 (16-bit) bitmaps = HALF the memory per image
@@ -2438,6 +2620,12 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         suspend fun forgetAccount(context: Context) {
             Timber.d("forgetAccount: Starting logout process")
 
+            // Row 716: follow/unfollow taps still waiting in the per-channel queue belong to THIS account; dropped
+            // before the session goes, so none of them is ever sent with the next account's cookie.
+            iad1tya.echo.music.db.entities.ArtistEntity.dropPendingAccountCalls()
+            // Row 835: the same for the like / library / save mailbox and its retry.
+            iad1tya.echo.music.utils.AccountPush.forgetAccount()
+
             // Cut every artist row loose from the account BEFORE the credentials go, so a process death
             // mid-logout can never leave account-scoped markers next to a signed-out (or, worse, a
             // re-signed-in) app.
@@ -2491,7 +2679,8 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
                 //
                 // An EXPLICIT false, not a `remove`: `applyLibraryUploadOptInV1` decides `stored ?:
                 // freshInstall`, so an absent key could be re-defaulted ON, and on a fresh install it
-                // IS ON without the user ever being asked. A stored false survives that unconditionally.
+                // WAS ON without the user ever being asked (OFF since row 678, but the explicit false must
+                // not depend on that default). A stored false survives that unconditionally.
                 // The new account's owner turns it on themselves in Ajustes ▸ Sincronización — which is
                 // exactly what ArtistSyncPolicy.afterAccountDetached claims, and now actually holds.
                 //

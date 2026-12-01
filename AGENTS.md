@@ -48,6 +48,11 @@ arreglado— antes de cambiar nada.
 `filesDir/logs/app.log`, que es **el archivo que el usuario comparte** desde Ajustes ▸ Registros. Antes de
 loguear una variable: ¿contiene datos del usuario (títulos, artistas, IDs, cuerpos de respuesta, cookies)?
 Si la respuesta es sí, no se loguea.
+**Excepción permitida por el dueño (2026-11-22, auditoría F-002):** el **id del vídeo/canción de YouTube y el
+id de una lista o de su contexto** (`PL:<id>`, `AL:<id>`…) **sí** pueden ir a `INFO`/`WARN`: sin ellos no se
+puede diagnosticar «esta canción no suena» desde el log compartido (fila #305). Siguen prohibidos los
+títulos, artistas, nombres de listas, cuerpos de respuesta, URLs con su query (llevan `sig`/`pot`), cookies,
+tokens, el correo y la clave de licencia.
 
 **5. Antes de tocar la interfaz, lee `docs/UI_INVENTORY.md`.** Enumera todo lo que la app expone hoy. Lo que
 no aparezca en el diseño nuevo y esté en esa lista, se habrá perdido en silencio. **Ocultar también es perder.**
@@ -124,6 +129,21 @@ El actualizador de la app consulta `releases/latest` de GitHub, que **excluye la
 >
 > Pedir permiso no es una formalidad: si la respuesta no ha llegado, el trabajo se queda en la rama y se le
 > dice al dueño qué está listo y esperando.
+>
+> **DELEGACIÓN DEL DUEÑO (2026-11-23), literal:** *«todo esto lo puedes hacer por tu parte sin necesidad mía»*,
+> sobre «decidir cuándo sale cada beta», «subir los dos servidores a Cloudflare» y «las fases grandes del plan».
+> Desde entonces, y solo para eso:
+> - el agente puede lanzar **betas privadas** (`gradle.yml` con `beta_tag` que contenga `-beta`, que sale como
+>   prerelease y solo le llega al dueño) cuando `unit-tests.yml` esté en verde sobre ese commit y las revisiones con
+>   ojos frescos no tengan defectos confirmados abiertos; siempre subiendo `versionCode` y con `RELEASE_INFO.md` al día;
+> - el agente puede **desplegar los Workers** `docs/worker/rooms` y `docs/worker/sync` cuando sus tests pasen y la
+>   compatibilidad con apps antiguas esté comprobada, con un plan para volver atrás (`wrangler rollback`);
+> - el agente puede ejecutar las fases de `docs/plan/PLAN_TODO_EN_UNO.md` (incluida la dependencia de rclone de la
+>   fase 5) sin pedir permiso fase a fase.
+>
+> Siguen necesitando su orden en ese momento: las **versiones estables** (tag `vX.Y.Z` sin `-beta`), el push o merge
+> a `main`, `player_configs.json` en `main` y los pull requests. Y el candado de `.claude/hooks/protect-zones.sh`
+> solo lo abre él a mano: un agente nunca lo desactiva ni lo rodea (tampoco editando esas zonas por la API de GitHub).
 
 Antes de una versión estable, comprueba:
 

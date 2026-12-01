@@ -12,7 +12,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -63,7 +62,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -136,6 +134,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 
 /**
  * # Inicio — "Interfaz nueva"
@@ -237,11 +237,10 @@ fun AuraHomeScreen(
     // same width scale rather than becoming a second one, so the two controls compose instead of
     // fighting: `SmallGridThumbnailHeight / GridThumbnailHeight` is exactly the ratio the classic Home
     // shrinks by.
-    val configuration = LocalConfiguration.current
     // Capped at a big phone's width: on an unfolded foldable / tablet the shelves keep PHONE-sized cards and
     // simply show more of them per row. Scaling the cards by the window made them 2× bigger there — the
     // "todo gigante" the owner reported (2026-10-15), and a Home that did not look like the phone's.
-    val screenWidth = configuration.screenWidthDp.dp.coerceAtMost(AURA_HOME_REFERENCE_MAX_WIDTH)
+    val screenWidth = auraWindowInfo().configWidthDp.dp.coerceAtMost(AURA_HOME_REFERENCE_MAX_WIDTH)
     // Match the exact width calculation from AuraArtistItemsScreen (GridCells.Fixed(2) with 14.dp gap)
     val twoColumnWidth = (screenWidth - AuraSpacing.Gutter * 2 - 14.dp) / 2
     val referenceScale = twoColumnWidth / 156.dp
@@ -359,23 +358,26 @@ fun AuraHomeScreen(
     // ── Shared item actions (the SAME lambdas the classic Home installs) ──────────────────────────
 
     val playSong: (Song) -> Unit = { song ->
+        ActionLog.tap(ActionId.HOME_SONG)
         if (song.id == mediaMetadata?.id) playerConnection.togglePlayPause()
         else playerConnection.playQueue(YouTubeQueue.radio(song.toMediaMetadata()))
     }
     val songMenu: (Song) -> Unit = { song ->
+        ActionLog.tap(ActionId.HOME_SONG_MENU)
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         menuState.show {
             SongMenu(originalSong = song, navController = navController, onDismiss = menuState::dismiss)
         }
     }
     val openYtItem: (YTItem) -> Unit = { item ->
+        ActionLog.tap(ActionId.HOME_ITEM)
         when (item) {
             is SongItem -> playerConnection.playQueue(
                 YouTubeQueue(item.endpoint ?: WatchEndpoint(videoId = item.id), item.toMediaMetadata()),
             )
 
-            is AlbumItem -> navController.navigate("album/${item.id}")
-            is ArtistItem -> navController.navigate("artist/${item.id}")
+            is AlbumItem -> navController.navigateOnce("album/${item.id}")
+            is ArtistItem -> navController.navigateOnce("artist/${item.id}")
             is PlaylistItem -> {
                 // Pinned Home playlists may be local (UUID) or YouTube browse ids.
                 scope.launch {
@@ -384,15 +386,16 @@ fun AuraHomeScreen(
                             ?: database.playlistByBrowseId(item.id).first()
                     }
                     if (local != null) {
-                        navController.navigate("local_playlist/${local.id}")
+                        navController.navigateOnce("local_playlist/${local.id}")
                     } else {
-                        navController.navigate("online_playlist/${item.id}")
+                        navController.navigateOnce("online_playlist/${item.id}")
                     }
                 }
             }
         }
     }
     val ytItemMenu: (YTItem) -> Unit = { item ->
+        ActionLog.tap(ActionId.HOME_ITEM_MENU)
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         menuState.show {
             when (item) {
@@ -432,6 +435,7 @@ fun AuraHomeScreen(
     val tasteMixFallback by viewModel.tasteMixFallback.collectAsState()
     var surpriseJob by remember { mutableStateOf<Job?>(null) }
     val onSurprise: () -> Unit = {
+        ActionLog.tap(ActionId.HOME_QUICK_SURPRISE)
         val running = surpriseJob
         if (running != null && running.isActive) {
             running.cancel()
@@ -451,7 +455,10 @@ fun AuraHomeScreen(
     if (offlineMode) {
         // Offline mode ON: the downloaded-only home replaces the whole body, exactly as in the classic
         // Home. It is its own inventory section (10.1) and is reused verbatim.
-        DownloadedOnlyView(navController = navController, automatic = offlineState.automatic)
+        // Row 897: its song rows and covers draw the TV remote's ring (the scope does nothing on touch).
+        iad1tya.echo.music.ui.utils.AuraTvFocusScope {
+            DownloadedOnlyView(navController = navController, automatic = offlineState.automatic)
+        }
         return
     }
 
@@ -584,6 +591,18 @@ fun AuraHomeScreen(
                     }
                 }
 
+                // Row 910: «Tu año en Aura» in December and the first days of January, until the user hides it.
+                if (selectedChip == null) {
+                    item(key = "aura_home_wrapped", contentType = "aura_home_wrapped") {
+                        AuraWrappedHomeCard(
+                            navController = navController,
+                            modifier = Modifier
+                                .animateItem()
+                                .padding(horizontal = AuraSpacing.Gutter, vertical = 4.dp),
+                        )
+                    }
+                }
+
                 // Chips de estado de ánimo de YouTube (dynamic text; only when YouTube returns chips).
                 homePage?.chips?.takeIf { it.isNotEmpty() }?.let { chips ->
                     item(key = "aura_home_chips", contentType = "aura_home_chips") {
@@ -599,7 +618,7 @@ fun AuraHomeScreen(
                                 AuraChip(
                                     text = chip.title,
                                     selected = selectedChip == chip,
-                                    onClick = { viewModel.toggleChip(chip) },
+                                    onClick = { ActionLog.tap(ActionId.HOME_CHIP); viewModel.toggleChip(chip) },
                                 )
                             }
                         }
@@ -670,6 +689,7 @@ fun AuraHomeScreen(
                                             explicit = song.explicit,
                                             playedInShuffle = (dbSong?.song?.totalPlayTime ?: 0L) > 0L,
                                             onClick = {
+                                                ActionLog.tap(ActionId.HOME_SPEED_DIAL_SONG)
                                                 if (song.id == mediaMetadata?.id) {
                                                     playerConnection.togglePlayPause()
                                                 } else {
@@ -706,7 +726,7 @@ fun AuraHomeScreen(
                             if (heroIsRecents) R.string.home_recently_played else R.string.home_for_you,
                         )
                         val distinctQuickPicks = remember(heroCarouselSongs) { heroCarouselSongs.distinctBy { it.id } }
-                        val carouselWidth = (LocalConfiguration.current.screenWidthDp.dp * 0.58f).coerceIn(220.dp, 340.dp)
+                        val carouselWidth = (auraWindowInfo().configWidthDp.dp * 0.58f).coerceIn(220.dp, 340.dp)
                         Column(Modifier.animateItem()) {
                             Spacer(Modifier.height(AuraSpacing.SectionGap))
                             AuraSectionHeader(
@@ -743,6 +763,7 @@ fun AuraHomeScreen(
                                         ratio = visual.ratio,
                                         shape = visual.shape,
                                         onClick = {
+                                            ActionLog.tap(ActionId.HOME_PODCAST)
                                             navController.navigate(
                                                 "podcasts?feedUrl=" +
                                                     java.net.URLEncoder.encode(show.feedUrl, "UTF-8"),
@@ -792,7 +813,7 @@ fun AuraHomeScreen(
                         Column(Modifier.animateItem()) {
                             AuraSectionHeader(
                                 title = topTitle,
-                                onClick = { navController.navigate("top_playlist/$topSize") },
+                                onClick = { ActionLog.tap(ActionId.HOME_DAILY_TOP); navController.navigate("top_playlist/$topSize") },
                                 onPlayAll = { playAllSongs(topTitle, all) },
                             )
                             AuraShelf {
@@ -803,6 +824,7 @@ fun AuraHomeScreen(
                                         isActive = song.id == mediaMetadata?.id,
                                         isPlaying = isPlaying,
                                         onClick = {
+                                            ActionLog.tap(ActionId.HOME_DAILY_TOP_SONG)
                                             val queue = all.distinctBy { it.id }
                                             playerConnection.playQueue(
                                                 ListQueue(
@@ -839,6 +861,7 @@ fun AuraHomeScreen(
                                         isActive = song.id == mediaMetadata?.id,
                                         isPlaying = isPlaying,
                                         onClick = {
+                                            ActionLog.tap(ActionId.HOME_MOMENT_SONG)
                                             playerConnection.playQueue(
                                                 ListQueue(
                                                     title = momentTitle,
@@ -896,6 +919,7 @@ fun AuraHomeScreen(
                                 text = stringResource(R.string.home_cold_empty_hint),
                                 style = AuraType.RowSubtitle,
                                 color = AuraPalette.OnGroundMuted,
+                                modifier = Modifier.auraReadableWidth(),
                             )
                         }
                     }
@@ -967,6 +991,7 @@ fun AuraHomeScreen(
                                                 CommunityPlaylistCard(
                                                     item = item,
                                                     onClick = {
+                                                        ActionLog.tap(ActionId.HOME_COMMUNITY)
                                                         navController.navigate(
                                                             "online_playlist/${item.playlist.id.removePrefix("VL")}",
                                                         )
@@ -1087,8 +1112,8 @@ fun AuraHomeScreen(
                                                             onClick = {
                                                                 when (item) {
                                                                     is Song -> playSong(item)
-                                                                    is Album -> navController.navigate("album/${item.id}")
-                                                                    is Artist -> navController.navigate("artist/${item.id}")
+                                                                    is Album -> navController.navigateOnce("album/${item.id}")
+                                                                    is Artist -> navController.navigateOnce("artist/${item.id}")
                                                                     else -> Unit
                                                                 }
                                                             },
@@ -1117,6 +1142,7 @@ fun AuraHomeScreen(
                                                                                 style = AuraType.QualityBadge,
                                                                                 color = AuraPalette.Teal,
                                                                                 maxLines = 1,
+                                                                                overflow = AuraDefaultOverflow,
                                                                             )
                                                                         }
                                                                     }
@@ -1139,7 +1165,7 @@ fun AuraHomeScreen(
                                         AuraSectionHeader(
                                             title = stringResource(R.string.your_youtube_playlists),
                                             label = accountName,
-                                            onClick = { navController.navigate("account") },
+                                            onClick = { ActionLog.tap(ActionId.HOME_ACCOUNT_PLAYLISTS); navController.navigate("account") },
                                             // Row 349 (C2 decision 5): the account avatar next to its name,
                                             // as on the classic Home.
                                             leading = accountAvatarUrl?.let { url ->
@@ -1230,6 +1256,7 @@ fun AuraHomeScreen(
                                                 )
                                             },
                                             onClick = {
+                                                ActionLog.tap(ActionId.HOME_AI_RECS)
                                                 navController.navigate(
                                                     "local_playlist/${AutoRecoPlaylistWorker.PLAYLIST_ID}",
                                                 )
@@ -1463,6 +1490,7 @@ fun AuraHomeScreen(
                                                     explicit = song.explicit,
                                                     playedInShuffle = (dbSong?.song?.totalPlayTime ?: 0L) > 0L,
                                                     onClick = {
+                                                        ActionLog.tap(ActionId.HOME_VIDEO_SONG)
                                                         if (song.id == mediaMetadata?.id) {
                                                             playerConnection.togglePlayPause()
                                                         } else {
@@ -1499,7 +1527,7 @@ fun AuraHomeScreen(
                                     Column(Modifier.animateItem()) {
                                         AuraSectionHeader(
                                             title = stringResource(R.string.mood_and_genres),
-                                            onClick = { navController.navigate("mood_and_genres") },
+                                            onClick = { ActionLog.tap(ActionId.HOME_MOODS); navController.navigate("mood_and_genres") },
                                         )
                                         LazyRow(
                                             contentPadding = PaddingValues(horizontal = AuraSpacing.Gutter),
@@ -1512,6 +1540,7 @@ fun AuraHomeScreen(
                                                 MoodAndGenresButton(
                                                     title = it.title,
                                                     onClick = {
+                                                        ActionLog.tap(ActionId.HOME_MOOD)
                                                         navController.navigate(
                                                             "youtube_browse/${it.endpoint.browseId}?params=${it.endpoint.params}",
                                                         )
@@ -1573,6 +1602,7 @@ fun AuraHomeScreen(
                     text = stringResource(R.string.home_offline_downloads_hint),
                     style = AuraType.RowSubtitle,
                     color = AuraPalette.OnGroundMuted,
+                    modifier = Modifier.auraReadableWidth(),
                 )
                 Spacer(Modifier.height(4.dp))
                 Box(
@@ -1806,7 +1836,9 @@ private fun AuraQuickPicksCarousel(
     // Read once for the whole carousel instead of once per item: the value is identical for every item
     // and this keeps the per-item composable call count down (standing heat gate).
     val isTvOrCar = rememberIsTvOrCar()
-    val screenHeightDp = LocalConfiguration.current.screenHeightDp
+    // Row 877: the same window reading and height line (`isCompactHeight`, 480 dp) as the wide shell.
+    val window = auraWindowInfo()
+    val screenHeightDp = window.heightDp.toInt()
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         // Wide pane (an unfolded foldable, a tablet) and not a phone turned on its side (needs height too — the
         // same rule as the rest of the wide chrome). Owner 2026-10-18, fourth round: *«el carrusel en modo plegable no me
@@ -1818,7 +1850,7 @@ private fun AuraQuickPicksCarousel(
         // Fifth round, 2026-10-19: *«el carrusel está muy pequeño en modo plegable»*. The large card used to be the phone's
         // 340 × 260 dp inside a 700–900 dp window. [auraWideHeroCardSize] makes it follow the pane (about 46 % of its width
         // and a taller card, capped by the window's height) so two large cards and the smaller ones peeking fill the row.
-        val wide = maxWidth >= AURA_WIDE_HERO_MIN_WIDTH && screenHeightDp >= 480
+        val wide = maxWidth >= AURA_WIDE_HERO_MIN_WIDTH && !window.isCompactHeight
         val wideSize = if (wide) auraWideHeroCardSize(maxWidth, screenHeightDp) else null
         key(songs.size) {
             val carouselState = rememberCarouselState { songs.size }
@@ -1861,7 +1893,7 @@ private fun AuraQuickPicksCarousel(
                 } else {
                     HorizontalCenteredHeroCarousel(
                         state = carouselState,
-                        maxItemWidth = itemWidth,
+                        preferredItemWidth = itemWidth,
                         itemSpacing = 8.dp,
                         contentPadding = PaddingValues(horizontal = AuraSpacing.Gutter),
                         modifier = carouselModifier,
@@ -1902,11 +1934,11 @@ private fun AuraHeroCarouselCard(
         modifier = modifier
             .fillMaxSize()
             // TV/car: the ring goes BEFORE the clip so it draws OUTSIDE it — placed after, the stroke is cut down to
-            // a sliver. It observes the `.focusable()` below. Same order and reason as the classic hero.
+            // a sliver. It observes the clickable's own focus below. Row 826: a separate `.focusable()` in front of the
+            // clickable took the D-pad focus itself, so OK never reached the clickable and the card did nothing.
             .tvFocusable(isTvOrCar, AuraShapes.Card, scaleFocused = 1f)
             .then(shapeModifier)
             .background(placeholder)
-            .focusable()
             .combinedClickable(
                 onClick = { onClick(current) },
                 // What tapping does, spoken by TalkBack (the title, as every other Home card).
@@ -1937,25 +1969,32 @@ private fun AuraHeroCarouselCard(
             )
         }
         // "Los tres puntos": the song's menu one tap away, not only behind a long press.
+        // 48 dp touch target around the same 32 dp disc (the disc stays 8 dp from the corner).
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(8.dp)
-                .size(32.dp)
+                .size(48.dp)
                 .clip(CircleShape)
-                .background(AuraPalette.Ground.copy(alpha = 0.55f))
                 .combinedClickable(
                     onClick = { onLongClick(current) },
                     onClickLabel = stringResource(R.string.more_options),
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            AuraIconGlyph(
-                icon = AuraIcons.More,
-                contentDescription = stringResource(R.string.more_options),
-                size = 18.dp,
-                tint = AuraPalette.OnGround,
-            )
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(AuraPalette.Ground.copy(alpha = 0.55f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                AuraIconGlyph(
+                    icon = AuraIcons.More,
+                    contentDescription = stringResource(R.string.more_options),
+                    size = 18.dp,
+                    tint = AuraPalette.OnGround,
+                )
+            }
         }
         Column(
             modifier = Modifier
@@ -2069,6 +2108,7 @@ internal fun AuraSongShelfCard(
                             style = AuraType.QualityBadge,
                             color = AuraPalette.Teal,
                             maxLines = 1,
+                            overflow = AuraDefaultOverflow,
                         )
                     }
                 }
@@ -2157,9 +2197,13 @@ internal fun AuraTypedYtCoverCard(
     fillBleed: Boolean = true,
     /** Ver [AuraCoverCard.imageModifier]. */
     imageModifier: Modifier = Modifier,
+    /** Localized text for the type pill; when set it is shown for every kind (Novedades). Null = unchanged. */
+    typeLabel: String? = null,
 ) {
     // Premium identity from [auraTypeVisual]: Apple release sizes + YTM 16:9 videos / soft playlists.
     val visual = auraTypeVisual(item)
+    val showsLabel = visual.badgeShowsLabel || typeLabel != null
+    val label = typeLabel ?: visual.label
     val width = visual.shelfWidth * cardScale
     val density = androidx.compose.ui.platform.LocalDensity.current
     val decodeTo = with(density) { (width.toPx() * 1.5f).toInt().coerceIn(128, 512) }
@@ -2194,8 +2238,8 @@ internal fun AuraTypedYtCoverCard(
                     .clip(AuraShapes.Pill)
                     .background(AuraPalette.Ground.copy(alpha = 0.72f))
                     .padding(
-                        horizontal = if (visual.badgeShowsLabel) 7.dp else 6.dp,
-                        vertical = if (visual.badgeShowsLabel) 4.dp else 6.dp,
+                        horizontal = if (showsLabel) 7.dp else 6.dp,
+                        vertical = if (showsLabel) 4.dp else 6.dp,
                     ),
             ) {
                 Row(
@@ -2204,18 +2248,19 @@ internal fun AuraTypedYtCoverCard(
                 ) {
                     AuraIconGlyph(
                         icon = visual.icon,
-                        contentDescription = visual.label,
+                        contentDescription = label,
                         size = 11.dp,
                         tint = if (visual.kind == AuraContentKind.Video) AuraPalette.Teal
                         else AuraPalette.OnGround,
                     )
-                    if (visual.badgeShowsLabel) {
+                    if (showsLabel) {
                         Text(
-                            text = visual.label,
+                            text = label,
                             style = AuraType.QualityBadge,
                             color = if (visual.kind == AuraContentKind.Video) AuraPalette.Teal
                             else AuraPalette.OnGround,
                             maxLines = 1,
+                            overflow = AuraDefaultOverflow,
                         )
                     }
                 }

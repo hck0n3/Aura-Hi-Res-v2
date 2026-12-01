@@ -22,7 +22,6 @@ import android.database.SQLException
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.audiofx.AudioEffect
-import android.media.audiofx.LoudnessEnhancer
 import android.net.ConnectivityManager
 import coil3.imageLoader
 import android.os.Binder
@@ -163,7 +162,6 @@ import iad1tya.echo.music.eq.audio.NormalizationGainAudioProcessor
 import iad1tya.echo.music.eq.audio.TruePeakLimiterAudioProcessor
 import iad1tya.echo.music.eq.audio.normalizationMultiplier
 import iad1tya.echo.music.eq.audio.loudnessMakeupDb
-import iad1tya.echo.music.eq.audio.safeVolumeGainWithEqPreamp
 import iad1tya.echo.music.eq.audio.dbToLinear
 import iad1tya.echo.music.eq.audio.effectiveLoudnessDb
 import iad1tya.echo.music.eq.audio.isPlayingLoudnessFrozen
@@ -172,6 +170,8 @@ import iad1tya.echo.music.extensions.SilentHandler
 import iad1tya.echo.music.extensions.collect
 import iad1tya.echo.music.extensions.collectLatest
 import iad1tya.echo.music.extensions.currentMetadata
+import iad1tya.echo.music.extensions.filterExplicit
+import iad1tya.echo.music.extensions.filterVideoSongs
 import iad1tya.echo.music.extensions.findNextMediaItemById
 import iad1tya.echo.music.extensions.mediaItems
 import iad1tya.echo.music.extensions.metadata
@@ -203,6 +203,7 @@ import iad1tya.echo.music.utils.SyncUtils
 import iad1tya.echo.music.utils.YTPlayerUtils
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.get
+import iad1tya.echo.music.utils.getNonBlocking
 import iad1tya.echo.music.utils.reportException
 import iad1tya.echo.music.utils.privacySafeSummary
 import iad1tya.echo.music.widget.EchoMusicWidgetManager
@@ -211,9 +212,11 @@ import iad1tya.echo.music.widget.PlaylistWidgetReceiver
 import iad1tya.echo.music.widget.TurntableWidgetReceiver
 import dagger.hilt.android.AndroidEntryPoint
 import iad1tya.echo.music.utils.exportedFileUriExists
+import iad1tya.echo.music.utils.isCloudMediaId
 import iad1tya.echo.music.utils.isLocalMediaId
 import iad1tya.echo.music.utils.parseExportedFileUriMap
 import iad1tya.echo.music.constants.ExportedFileUrisKey
+import iad1tya.echo.music.constants.ExportedSongIdsKey
 import iad1tya.echo.music.constants.ExportedVideoIdsKey
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -228,8 +231,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectIndexed
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
@@ -326,6 +331,12 @@ class MusicService :
     internal var crossfadeTailArmJob: Job? = null
 
     internal var tailQuietRecheckJob: Job? = null
+
+    // Row 903 — «no fade inside an album played in order» (CrossfadeEngine.isAlbumInOrderPair): the verdict for
+    // the current (current → next) pair, looked up once per pair off the main thread. Main thread only.
+    internal var albumInOrderKey: String? = null
+    internal var albumInOrderVerdict = false
+    internal var albumInOrderJob: Job? = null
 
     internal val secondaryPlayerListener = object : Player.Listener {
         override fun onPlayerError(error: PlaybackException) {
@@ -696,6 +707,45 @@ class MusicService :
     /** True while the device-sync engine itself starts a queue here (a hand-over): it must not be sent on to a controlled device. */
     @Volatile
     internal var remoteRedirectBypass = false
+
+    /**
+     * The player holds another device's queue only to SHOW it (device-sync mirror) and was left IDLE on purpose: nothing is
+     * downloaded, and with no READY state no automatic path (Bluetooth resume, error skip) can start it. The first real request
+     * to play it here prepares it (onPlayWhenReadyChanged); cleared as soon as the player leaves IDLE.
+     */
+    @Volatile
+    internal var mirrorUnprepared = false
+
+    /**
+     * Review P5: inside a Listen Together room the local player belongs to the room (row 617) and remote mode stands down at the
+     * engine's next evaluation; until then the remote-mode guards must not block the room's own play (a guest's first sync).
+     */
+    private val inListenRoom: Boolean
+        get() = ::listenTogetherManager.isInitialized && listenTogetherManager.isInRoom
+
+    /**
+     * Review C4: right now the player only SHOWS another device's playback — an unprepared mirror, remote mode on, and no take-over
+     * or order to play here in flight. Its song changes are the other device's: nothing may be preloaded or recorded for them.
+     */
+    private val onlyShowingMirror: Boolean
+        get() = mirrorUnprepared && player.playbackState == Player.STATE_IDLE &&
+            iad1tya.echo.music.devicesync.RemotePlayback.active &&
+            !iad1tya.echo.music.devicesync.RemotePlayback.localStartGranted()
+
+    /**
+     * Review C1: another device is now shown and controlled from here (DeviceSyncEngine.evaluateRemote). Nothing armed for THIS
+     * player may start it later: play-when-ready is dropped (an ENDED queue keeps it true) and the end-of-queue radio auto-resume
+     * (resumeAfterSeed / advanceIntoRadioRequested and its watchdog) is cancelled, so a seed that lands afterwards only appends.
+     */
+    internal fun standLocalDownForRemote() {
+        resumeAfterSeed = false
+        advanceIntoRadioRequested = false
+        radioResumeWatchdogJob?.cancel()
+        if (player.playWhenReady) {
+            Timber.tag(TAG).i("START_CAUSE=remote_mode_silence state=%d", player.playbackState)
+            player.pause()
+        }
+    }
     internal var fadingPlayer: ExoPlayer? = null
     internal var isCrossfading = false
     // Read-only OBSERVATION flag only. Mirrors the plain [isCrossfading] boolean so the UI can observe a
@@ -758,7 +808,8 @@ class MusicService :
     private val instantSilenceSkipEnabled = MutableStateFlow(false)
 
     private var isAudioEffectSessionOpened = false
-    private var loudnessEnhancer: LoudnessEnhancer? = null
+    /** Sessions announced to external equalizers (OPEN sent, CLOSE not yet) — row 723. Main thread only. */
+    private val announcedEffectSessions = mutableSetOf<Int>()
 
     // Which mediaId we've already applied loudness for THIS play. Frozen until the track changes:
     // liking + auto-download used to re-store FormatEntity mid-song and the volume jumped. Volatile
@@ -769,6 +820,8 @@ class MusicService :
     // ResolvingDataSource loader thread know "is this the current track?" WITHOUT a runBlocking hop to Main
     // (which could deadlock/stall stream resolution when Main is busy).
     @Volatile internal var currentPlayingMediaId: String? = null
+    // Registry 811: the songs the loader already opened in their current play (NetworkStreamQuality.OpenedThisPlay).
+    internal val streamTierOpens = NetworkStreamQuality.OpenedThisPlay()
     // Live EQ processor of the audible player. The loader thread primes Safe Volume here before
     // open() returns, so the first sample is already at the locked level.
     @Volatile internal var currentEqProcessor: CustomEqualizerAudioProcessor? = null
@@ -794,14 +847,41 @@ class MusicService :
     @Volatile private var spatialEnabledHint: Boolean = false
     @Volatile private var spatialProfileNameHint: String = SpatialAudioProfile.WIDE_SURROUND.name
     @Volatile private var tidalEnabledHint: Boolean = true
+    @Volatile private var deEsserEnabledHint: Boolean = iad1tya.echo.music.constants.DeEsserDefault
     // Mastering toggles (owner directive 2026-09-13). Defaults mirror the preference keys.
-    @Volatile private var glueCompressorHint: Boolean = true
+    @Volatile private var glueCompressorHint: Boolean = iad1tya.echo.music.constants.GlueCompressorDefault
     @Volatile private var outputDitherHint: Boolean = true
     @Volatile private var speakerBassProtectHint: Boolean = false
+    // Row 918: «Graves y agudos a volumen bajo». Written on Main (collector, device callback, volume broadcast).
+    private var loudnessCompHint: Boolean = iad1tya.echo.music.constants.LoudnessCompensationDefault
+    private var loudnessIntensityHint: Float = iad1tya.echo.music.constants.LoudnessCompensationIntensityDefault
+    @Volatile private var loudnessGains = iad1tya.echo.music.eq.audio.LoudnessCompensation.ZERO
+    private val lowVolumeLoudnessDelegate = lazy {
+        iad1tya.echo.music.playback.audio.LowVolumeLoudness(this) { gains ->
+            loudnessGains = gains
+            playerEqProcessors.values.forEach { it.applyLoudnessCompensation(gains) }
+        }
+    }
+    private val lowVolumeLoudness by lowVolumeLoudnessDelegate
+    // Row 920: «Graves para altavoces pequeños», the user's switch (the route and Fidelidad are applied on top).
+    @Volatile private var virtualBassHint: Boolean = iad1tya.echo.music.constants.VirtualBassDefault
     // PLAN A3: 32-bit float processing for 16-bit decoder output (Opus/AAC). Read by the audio sink on
     // the PLAYBACK thread at every configure (= every new track), never per buffer. Starts at the shared
     // default so a configure that beats the DataStore's first emission gets exactly what the switch shows.
     @Volatile private var float32ProcessingHint: Boolean = iad1tya.echo.music.constants.Float32ProcessingDefault
+    // Row 902: «Modo Fidelidad» (FidelityModeKey). Written on Main by applyFidelityMode, read on the playback
+    // thread by the sink's configure. safeVolumePrefHint is the user's own Safe Volume switch, kept apart from
+    // safeVolumeEnabledHint, which Fidelidad forces off without touching the stored preference.
+    @Volatile internal var fidelityModeHint: Boolean = false
+    @Volatile private var safeVolumePrefHint: Boolean = true
+    // Row 902: the tempo/pitch the mode first put back (and whether that was inside a Listen Together room),
+    // so turning it off gives them back. Main thread only (applyFidelityMode, onPlaybackParametersChanged).
+    private var playbackParametersBeforeFidelity: PlaybackParameters? = null
+    private var playbackParametersSavedInRoom = false
+    // Row 902: bit-perfect USB output on Android 14+ while «Modo Fidelidad» is on (event-driven, see the class).
+    private val bitPerfectUsb by lazy {
+        iad1tya.echo.music.playback.audio.BitPerfectUsbController(getSystemService(AudioManager::class.java))
+    }
     @Volatile private var stereoWidthHint: Float = 1f
     // Default OFF (owner report 2026-09-22): this trims the master preamp by the loudest active
     // band's boost on every EQ recompute (each slider drag), so moving a band up perceptibly ducked
@@ -946,9 +1026,6 @@ class MusicService :
     private val sponsorBlock = iad1tya.echo.music.playback.sponsorblock.SponsorBlockManager()
     @Volatile private var sponsorBlockEnabled: Boolean = false
     private var sponsorBlockJob: kotlinx.coroutines.Job? = null
-    // The track id whose MEASURED loudness we've already committed to the gains + DB (so the one-shot
-    // measurement-driven re-level fires at most ONCE per song, never re-levels twice). Null = none yet.
-    @Volatile private var measuredAppliedForId: String? = null
 
     private var discordRpc: DiscordRPC? = null
     private var lastPlaybackSpeed = 1.0f
@@ -991,6 +1068,8 @@ class MusicService :
     @Volatile private var cachedPlayedIdsAt: Long = 0L
     @Volatile private var cachedEverPlayedIds: Set<String>? = null
     @Volatile private var cachedEverPlayedIdsAt: Long = 0L
+    @Volatile private var cachedEverPlayedKeys: Set<String>? = null
+    @Volatile private var cachedEverPlayedKeysAt: Long = 0L
 
     // Active "mood" (a Home mood chip the user tapped). When set, the infinite radio SEEDS from the mood
     // (YouTube.home(params = moodParams) sections' songs) instead of the last song — still passed through
@@ -1044,6 +1123,9 @@ class MusicService :
     // The queue being restored at boot, until the player-STATE restore has applied its saved index and
     // shuffle to it (see the wait in onCreate). Main-thread only.
     private var pendingRestoreQueue: iad1tya.echo.music.playback.queues.Queue? = null
+    // Registry 810 (owner H4): true once the boot-time player-STATE restore (saved index, position, shuffle) has run, or
+    // was not needed. «Seguir escuchando» waits for it so its play lands on the real song, not the queue file's index.
+    val playerStateRestoreDone = MutableStateFlow(false)
     internal var contextSeedHistoryPool: List<iad1tya.echo.music.models.MediaMetadata>? = null
 
     // Row 344 — the language of the collection in [radioSeedPool] (TitleLanguage over its titles), computed once
@@ -1220,10 +1302,13 @@ class MusicService :
      *  queue this session lands here (large bounded LRU, ~4000, thread-safe). Unlike [recentRadioIds] (last ~120)
      *  it spans the WHOLE session, so the radio pagination (Path A) and the re-seed / [orderedByTaste] paths can
      *  HARD-DROP anything already heard/queued — the infinite queue never repeats a song. */
+    private val noRepeatVersion = java.util.concurrent.atomic.AtomicInteger(0)
     internal val sessionPlayedIds: MutableSet<String> = java.util.Collections.synchronizedSet(
         java.util.Collections.newSetFromMap(
             object : java.util.LinkedHashMap<String, Boolean>(4096, 0.75f, false) {
                 override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?): Boolean = size > 4000
+                override fun put(key: String, value: Boolean): Boolean? =
+                    super.put(key, value).also { if (it == null) noRepeatVersion.incrementAndGet() }
             }
         )
     )
@@ -1236,6 +1321,8 @@ class MusicService :
         java.util.Collections.newSetFromMap(
             object : java.util.LinkedHashMap<String, Boolean>(4096, 0.75f, false) {
                 override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?): Boolean = size > 4000
+                override fun put(key: String, value: Boolean): Boolean? =
+                    super.put(key, value).also { if (it == null) noRepeatVersion.incrementAndGet() }
             }
         )
     )
@@ -1243,7 +1330,63 @@ class MusicService :
         val md = metadata ?: return null
         return NoRepeatKey.of(md.title, md.artists.firstOrNull()?.name)
     }
+    @Volatile private var persistedNoRepeatIds: Set<String> = emptySet()
+    @Volatile private var persistedNoRepeatKeys: Set<String> = emptySet()
+    @Volatile private var persistedNoRepeatReady = false
+    private fun noRepeatSnapshot(stored: Set<String>, session: MutableSet<String>): ArrayList<String> {
+        val merged = LinkedHashSet<String>(stored)
+        merged.addAll(synchronized(session) { ArrayList(session) })
+        val all = ArrayList(merged)
+        return if (all.size > PERSISTED_NO_REPEAT_LIMIT) ArrayList(all.subList(all.size - PERSISTED_NO_REPEAT_LIMIT, all.size)) else all
+    }
+    private fun loadPersistedNoRepeat() {
+        val file = filesDir.resolve(PERSISTENT_NO_REPEAT_FILE)
+        if (!file.exists()) {
+            persistedNoRepeatReady = true
+            return
+        }
+        runCatching {
+            file.inputStream().use { fis -> ObjectInputStream(fis).use { it.readObject() as List<*> } }
+        }.onSuccess { stored ->
+            persistedNoRepeatIds = (stored.getOrNull(0) as? List<*>)?.filterIsInstance<String>()?.toCollection(LinkedHashSet()) ?: emptySet()
+            persistedNoRepeatKeys = (stored.getOrNull(1) as? List<*>)?.filterIsInstance<String>()?.toCollection(LinkedHashSet()) ?: emptySet()
+        }.onFailure {
+            Timber.tag(TAG).w("NO_REPEAT memory unreadable, starting empty: %s", privacySafeSummary(it))
+            runCatching { file.delete() }
+        }
+        persistedNoRepeatReady = true
+    }
+    @Volatile private var noRepeatSavedVersion = 0
+    private fun saveNoRepeatMemory(synchronous: Boolean = false) {
+        if (!persistedNoRepeatReady) return
+        val version = noRepeatVersion.get()
+        if (version == noRepeatSavedVersion) return
+        val write: () -> Unit = {
+            runCatching {
+                synchronized(persistFileWriteLock) {
+                    val current = noRepeatVersion.get()
+                    if (current == noRepeatSavedVersion) return@synchronized
+                    writePersistedFileAtomically(
+                        PERSISTENT_NO_REPEAT_FILE,
+                        arrayListOf(
+                            noRepeatSnapshot(persistedNoRepeatIds, sessionPlayedIds),
+                            noRepeatSnapshot(persistedNoRepeatKeys, sessionPlayedDedupKeys),
+                        ),
+                    )
+                    noRepeatSavedVersion = current
+                }
+            }.onFailure {
+                Timber.tag(TAG).w("NO_REPEAT memory save failed: %s", privacySafeSummary(it))
+            }
+        }
+        if (synchronous) write() else scope.launch(Dispatchers.IO) { write() }
+    }
+    private fun rememberQueuedItems(items: List<MediaItem>) {
+        sessionPlayedIds.addAll(items.mapNotNull { it.mediaId.takeIf(String::isNotEmpty) })
+        sessionPlayedDedupKeys.addAll(items.mapNotNull { it.dedupKeyOrNull() })
+    }
     private fun rememberRecentRadioId(id: String?, dedupKey: String? = null) {
+        noteOfflineQueueTransition(id)
         if (id.isNullOrBlank()) return
         sessionPlayedIds.add(id) // NO-REPEAT: session-wide memory of everything actually played
         if (!dedupKey.isNullOrBlank()) sessionPlayedDedupKeys.add(dedupKey)
@@ -1298,6 +1441,9 @@ class MusicService :
     // that is loading IS this song's continuation, and a seed is only needed if it comes back without
     // one — decided by [seedAfterInitialLoad] once the load settles.
     @Volatile internal var initialLoadPendingGeneration = -1
+    @Volatile private var heardFilterEmptiedGeneration = -1
+    // Row 655: the queue generation that already told the user the smart queue found nothing new (one notice per queue).
+    @Volatile internal var smartQueueEndNoticeGeneration = -1
     // True when a radio seed was started from the STATE_ENDED safety net (the queue truly ended): once the
     // seed appends items, advance+play into them so predictive infinite playback resumes with no manual action.
     @Volatile internal var resumeAfterSeed = false
@@ -1354,6 +1500,9 @@ class MusicService :
         val expiresAt: Long,
         val delivered: iad1tya.echo.music.constants.AudioQuality? = null,
         val requested: iad1tya.echo.music.constants.AudioQuality? = null,
+        // Registry 811 (owner H6b): the per-network tier this URL was resolved at (PlaybackData.networkSaver).
+        // null = written without one; NetworkStreamQuality.reusable then keeps the old behaviour (always reusable).
+        val networkSaver: Boolean? = null,
     )
 
     internal val songUrlCache = java.util.concurrent.ConcurrentHashMap<String, CachedStream>()
@@ -1389,6 +1538,19 @@ class MusicService :
     // may resume it. Set in onPlayWhenReadyChanged; cleared the moment playback starts. Read by the session callback.
     @Volatile
     internal var deliberatePause: Boolean = false
+        private set
+
+    // Registry 816: the last pause was the service giving up on playback by itself (error stop, end of an error-skip chain, a
+    // foreground start the system refused), not the user. Set right BEFORE that pause, so every listener sees it whatever its
+    // order; cleared the moment playback starts. Read by Listen Together: such a pause does not keep a guest out of the room.
+    @Volatile
+    internal var pausedByPlaybackFailure: Boolean = false
+        private set
+
+    // Registry 821: that failure pause was the system refusing the foreground start. Set and cleared with pausedByPlaybackFailure.
+    // Read by Listen Together: the room never re-plays such a guest by itself, only the user or the room's next command does.
+    @Volatile
+    internal var pausedByForegroundRefusal: Boolean = false
         private set
 
     /** When a playback route (Bluetooth / car / dock) last appeared — the window in which a foreign PLAY is an echo. */
@@ -1557,20 +1719,70 @@ class MusicService :
     val sleepTimerAfterSong: kotlinx.coroutines.flow.StateFlow<Boolean> get() = _sleepTimerAfterSong
     private var sleepTimerJob: Job? = null
     private var sleepAfterSongId: String? = null
+    /**
+     * Row 734: the sleep fade's gain (1f = no fade). Every repeating volume writer multiplies it in — the crossfade
+     * loop and its `finally`, the manual fade-in, the volume/mute collector and the focus decision — so a crossfade
+     * or a skip inside the last 10 s fades with the timer instead of fighting it every 40 ms. Main thread only.
+     */
+    internal var sleepFadeGain = 1f
 
     fun startSleepTimer(minutes: Int) {
-        cancelSleepTimer()
+        if (minutes <= 0) {
+            cancelSleepTimer()
+            return
+        }
+        armSleepTimer(android.os.SystemClock.elapsedRealtime() + minutes * 60_000L)
+    }
+
+    /** «+N min» on a running minutes timer (row 734); with none running it starts one of [minutes]. */
+    fun extendSleepTimer(minutes: Int) {
+        val current = _sleepTimerEndsAt.value ?: return startSleepTimer(minutes)
         if (minutes <= 0) return
-        val deadline = android.os.SystemClock.elapsedRealtime() + minutes * 60_000L
+        armSleepTimer(current + minutes * 60_000L)
+    }
+
+    private fun armSleepTimer(deadline: Long) {
+        cancelSleepTimer()
         _sleepTimerEndsAt.value = deadline
         if (!scope.isActive) scope = CoroutineScope(Dispatchers.Main) + Job()
         sleepTimerJob = scope.launch {
+            // Row 734: sleep until the fade must start, not until the deadline — the last 10 s fade the volume out.
             while (true) {
+                val wait = SleepTimerMath.waitBeforeFadeMs(deadline - android.os.SystemClock.elapsedRealtime())
+                if (wait <= 0L) break
+                delay(wait)
+            }
+            fadeOutAndFireSleepTimer(deadline)
+        }
+    }
+
+    /**
+     * Row 734 (UX audit P22C: «corta la música de golpe»): ramps [sleepFadeGain] to 0 until [deadline], then pauses.
+     * It always runs to the deadline, whatever the play state: a buffering or paused player is never stopped 10 s
+     * early, and one that starts or resumes inside the window comes back at the faded level. While a crossfade or a
+     * manual fade-in owns the volume, those loops apply the gain themselves. The `finally` gives the user's volume
+     * back (mute-aware) whether the timer fired or was turned off / extended mid-fade, so the next play is never left
+     * silent.
+     */
+    private suspend fun fadeOutAndFireSleepTimer(deadline: Long) {
+        val fallbackVolume = player.volume
+        try {
+            for (step in 1..SleepTimerMath.STEPS) {
                 val left = deadline - android.os.SystemClock.elapsedRealtime()
                 if (left <= 0L) break
-                delay(left)
+                sleepFadeGain = SleepTimerMath.stepGain(step)
+                if (!isCrossfading && manualFadeInJob?.isActive != true) {
+                    val base = if (!playerVolumeInitialized) fallbackVolume else if (isMuted.value) 0f else playerVolume.value
+                    player.volume = base * sleepFadeGain
+                }
+                delay(SleepTimerMath.stepDelayMs(left, step))
             }
             fireSleepTimer()
+        } finally {
+            sleepFadeGain = 1f
+            if (playerVolumeInitialized && !isCrossfading && manualFadeInJob?.isActive != true) {
+                runCatching { player.volume = if (isMuted.value) 0f else playerVolume.value }
+            }
         }
     }
 
@@ -1721,6 +1933,44 @@ class MusicService :
         }
     }
 
+    /** One INFO line per AudioTrack media3 opens, on every player (`AudioTrackDiagnostics`): no song or user data. */
+    private val audioTrackDiagnosticsListener = object : AnalyticsListener {
+        override fun onAudioTrackInitialized(
+            eventTime: AnalyticsListener.EventTime,
+            audioTrackConfig: androidx.media3.exoplayer.audio.AudioSink.AudioTrackConfig,
+        ) {
+            Timber.tag(TAG).i(
+                iad1tya.echo.music.playback.audio.AudioTrackDiagnostics.line(
+                    encoding = audioTrackConfig.encoding,
+                    sampleRate = audioTrackConfig.sampleRate,
+                    channelConfig = audioTrackConfig.channelConfig,
+                    offload = audioTrackConfig.offload,
+                    deviceType = routedOutputDeviceType(),
+                ),
+            )
+        }
+    }
+
+    /**
+     * The output for the AUDIO_TRACK line: the device picked in [setPreferredAudioDevice] while it is connected,
+     * else the platform's media route (API 33+). Null when neither is known.
+     */
+    private fun routedOutputDeviceType(): Int? = runCatching {
+        val preferred = preferredDeviceId?.let { id ->
+            audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { it.id == id }
+        }
+        when {
+            preferred != null -> preferred.type
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> audioManager.getAudioDevicesForAttributes(
+                android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build(),
+            ).firstOrNull()?.type
+            else -> null
+        }
+    }.getOrNull()
+
 
     internal var currentMediaIdRetryCount = mutableMapOf<String, Int>()
     internal val MAX_RETRY_PER_SONG = 3
@@ -1806,10 +2056,17 @@ class MusicService :
                     else -> false
                 }
             } == true
+            // A Bluetooth LE Audio headset / speaker or a hearing aid replays PLAY on reconnect just like A2DP does, so it
+            // opens the same echo window (registry 422) — without changing what the resume-on-connect setting reacts to.
+            val echoRoute = hasPlaybackRoute || addedDevices?.any {
+                it.type == AudioDeviceInfo.TYPE_BLE_HEADSET ||
+                    it.type == AudioDeviceInfo.TYPE_BLE_SPEAKER ||
+                    it.type == AudioDeviceInfo.TYPE_HEARING_AID
+            } == true
+            if (echoRoute) lastRouteConnectedAtMs = System.currentTimeMillis()
 
             if (hasPlaybackRoute) {
-                lastRouteConnectedAtMs = System.currentTimeMillis()
-                val settingResume = dataStore.get(ResumeOnBluetoothConnectKey, false)
+                val settingResume = dataStore.getNonBlocking(ResumeOnBluetoothConnectKey, false)
                 val autoNoisyResume = autoSession && pausedByNoisy &&
                     System.currentTimeMillis() - pausedByNoisyAtMs <= 45_000L
                 // A pause the user chose is never undone by a device connecting (registry 422).
@@ -1837,12 +2094,15 @@ class MusicService :
                         },
                     )
                     pausedByNoisy = false
+                    Timber.tag(TAG).i("START_CAUSE=route_resume setting=%b", settingResume)
                     player.play()
                 }
             }
             applyEqForCurrentOutput()
             applySpatialFromPrefs()
             applyMasteringFromPrefs()
+            if (lowVolumeLoudnessDelegate.isInitialized()) lowVolumeLoudness.onOutputChanged() // row 918
+            bitPerfectUsb.onAudioDevicesChanged() // row 902: a DAC plugged in
         }
 
         override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
@@ -1850,6 +2110,8 @@ class MusicService :
             applyEqForCurrentOutput()
             applySpatialFromPrefs()
             applyMasteringFromPrefs()
+            if (lowVolumeLoudnessDelegate.isInitialized()) lowVolumeLoudness.onOutputChanged() // row 918
+            bitPerfectUsb.onAudioDevicesChanged() // row 902: unplugged → cleared
         }
     }
 
@@ -1872,7 +2134,9 @@ class MusicService :
                 Intent.ACTION_SHUTDOWN,
                 Intent.ACTION_REBOOT,
                 -> {
-                    if (!dataStore.get(PersistentQueueKey, true)) return
+                    // Registry 764: main thread; the process snapshot is exact (blocking read only before its first emission).
+                    runCatching { saveNoRepeatMemory(synchronous = true) }
+                    if (!dataStore.getNonBlocking(PersistentQueueKey, true)) return
                     runCatching { saveQueueToDisk(synchronous = true) }
                     runCatching { savePlaybackPositionToDiskSynchronous() }
                 }
@@ -1943,11 +2207,12 @@ class MusicService :
      * Brings the EQ preamp down to the house level ([EqConstants.DEFAULT_PREAMP_DB]) when the user turns
      * Safe Volume OFF. It used to force 0.0 dB — see the owner report in the body.
      *
-     * WHY: the preamp is output make-up applied AFTER the limiter, so while Safe Volume is on it is
-     * safe — the limiter catches whatever it pushes past full scale. Turn Safe Volume off and that
-     * safety net disappears while the boost stays, so the very next loud master clips. Anyone who
-     * raised the preamp to compensate for Safe Volume's level drop gets distortion the moment they
-     * switch to bit-perfect playback, with nothing on screen linking the two settings.
+     * WHY: the preamp is the FRONT gain of the native chain (`frontGain` in SuperpoweredBridge.cpp),
+     * applied BEFORE the bands and the -3 dB limiter, which catches whatever it pushes past full scale.
+     * The limiter keeps running while the chain does, but Safe Volume's levelling — which pulls loud
+     * masters down before they reach it — goes away while the boost stays, so the very next loud master
+     * drives the limiter much harder. Anyone who raised the preamp to compensate for Safe Volume's level
+     * drop gets that the moment they switch it off, with nothing on screen linking the two settings.
      *
      * Only ever called on a real ON -> OFF transition (see the collector), never at startup, so a user
      * who deliberately runs with Safe Volume off keeps whatever preamp they set.
@@ -1966,7 +2231,8 @@ class MusicService :
         // whatever he had set, silently, so the value he found depended on whether he had touched that
         // switch since the last time he looked.
         //
-        // The safety intent is kept — a big boost still comes down when the limiter goes away — but it
+        // The safety intent is kept — a big boost still comes down when Safe Volume's levelling goes away
+        // (the limiter itself keeps running with the EQ) — but it
         // lands on the tuning this player ships with instead of on silence-flat. Dropping to 0.0 was never
         // the safe choice anyway: it makes the app suddenly quieter than every other player on the phone,
         // which is exactly the surprise the reset existed to avoid, only pointing the other way.
@@ -1985,7 +2251,8 @@ class MusicService :
         if (effective == null || effective.preamp <= house) return
         val lowered = effective.copy(preamp = house.toDouble())
         eqProfileRepository.setUnsavedProfile(lowered)
-        if (::equalizerService.isInitialized) {
+        // Row 902: under «Modo Fidelidad» only saved (setUnsavedProfile above); applied when the mode is turned off.
+        if (::equalizerService.isInitialized && !fidelityModeHint) {
             runCatching { equalizerService.applyProfile(lowered) }
         }
         Timber.tag(TAG).i(
@@ -2058,10 +2325,19 @@ class MusicService :
             val store = iad1tya.echo.music.eq.data.EqDeviceProfileStore
             // Feature off or no assignment → leave the live EQ exactly as the user left it.
             // Never call equalizerService.disable() / putBoolean("enabled", false) from this path.
-            if (!store.isAutoApplyEnabled(this@MusicService)) return@launch
             val key = store.currentOutputKey(this@MusicService)
-            val profileId = store.assignedProfileId(this@MusicService, key) ?: return@launch
-            val profile = eqProfileRepository.getAllProfiles().firstOrNull { it.id == profileId } ?: return@launch
+            if (!store.isAutoApplyEnabled(this@MusicService)) {
+                // Row 915: even then a headphone's correction goes away on any other output, as its offer promised.
+                applyDeviceAutoEq(key, releaseOnly = true)
+                return@launch
+            }
+            val profileId = store.assignedProfileId(this@MusicService, key)
+            val profile = profileId?.let { id -> eqProfileRepository.getAllProfiles().firstOrNull { it.id == id } }
+            // Row 915: the headphone's automatic AutoEq correction, on top of whatever profile the output has.
+            if (profile == null) {
+                applyDeviceAutoEq(key)
+                return@launch
+            }
             getSharedPreferences("echo_eq_prefs", Context.MODE_PRIVATE).edit().apply {
                 profile.bands.forEachIndexed { i, b -> putFloat("band24_$i", b.gain.toFloat()) }
                 putFloat("preampDb", profile.preamp.toFloat())
@@ -2072,10 +2348,53 @@ class MusicService :
             // override this device profile the instant setActiveProfile fires.
             eqProfileRepository.setUnsavedProfile(profile)
             eqProfileRepository.setActiveProfile(profile.id)
-            equalizerService.applyProfile(profile)
+            // Row 902: saved above; «Modo Fidelidad» applies it when it is turned off.
+            if (!fidelityModeHint) equalizerService.applyProfile(profile)
             runCatching {
                 iad1tya.echo.music.eq.data.SoundEffectsSnapshot.apply(this@MusicService, profile.effects)
             }
+            applyDeviceAutoEq(key, afterDeviceProfile = true)
+        }
+    }
+
+    /**
+     * Row 915: syncs the Auto-EQ stage with the automatic correction assigned to [outputKey] (on for that headphone,
+     * off — back to what the user had — for any other output) and plays the result the way [applyEqForCurrentOutput]
+     * plays a device profile. With the master EQ off only the stage is saved; the EQ switch applies it when turned on.
+     */
+    private suspend fun applyDeviceAutoEq(
+        outputKey: String,
+        afterDeviceProfile: Boolean = false,
+        force: Boolean = false,
+        releaseOnly: Boolean = false,
+    ) {
+        val base = eqProfileRepository.unsavedProfile.value ?: eqProfileRepository.activeProfile.value
+        val correction = iad1tya.echo.music.eq.autoeq.AutoEqDeviceCorrection
+        val stage = withContext(Dispatchers.Default) {
+            runCatching {
+                correction.sync(this@MusicService, outputKey, base?.bands.orEmpty(), autoHeadroomHint, force, releaseOnly)
+                    ?.also { Timber.tag(TAG).i("Auto-EQ device correction %s", if (it.active) "on" else "off") }
+                    // A device profile was just played with its own Auto-EQ bands: put this output's correction back.
+                    ?: if (afterDeviceProfile) correction.ownedStage(this@MusicService, outputKey) else null
+            }.getOrNull()
+        } ?: return
+        val eqOn = getSharedPreferences("echo_eq_prefs", Context.MODE_PRIVATE).getBoolean("enabled", false)
+        if (!eqOn || base == null) return
+        val next = base.copy(autoBands = stage.autoBands, preamp = stage.preampDb.toDouble())
+        eqProfileRepository.setUnsavedProfile(next)
+        // Row 902: saved above; «Modo Fidelidad» applies it when it is turned off.
+        if (!fidelityModeHint) equalizerService.applyProfile(next)
+    }
+
+    /**
+     * Row 915: «Headroom automático» changed. [AutoEqSafety.devicePreampDb] gives the correction 0 dB with it on and
+     * -peak with it off, so the correction the current output holds (only while on: `force`) is written again with the
+     * preamp of the new setting, instead of cutting the peak twice or leaving the boost uncut until it reconnects.
+     */
+    private fun refreshDeviceAutoEq() {
+        if (!::eqProfileRepository.isInitialized || !::equalizerService.isInitialized) return
+        scope.launch {
+            applyDeviceAutoEq(iad1tya.echo.music.eq.data.EqDeviceProfileStore.currentOutputKey(this@MusicService), force = true)
         }
     }
 
@@ -2086,14 +2405,36 @@ class MusicService :
     private fun applySpatialFromPrefs() {
         val profile = SpatialAudioProfile.fromName(spatialProfileNameHint)
         val kind = SpatialAudioProfile.detectOutputKind(this)
-        val live = spatialEnabledHint && kind != SpatialOutputKind.BYPASS
+        val live = iad1tya.echo.music.playback.audio.FidelityMode.effective(
+            iad1tya.echo.music.playback.audio.FidelityMode.Stage.SPATIAL,
+            spatialEnabledHint && kind != SpatialOutputKind.BYPASS,
+            fidelityModeHint,
+        )
         val algorithm = SpatialAudioProfile.nativeAlgorithm(profile, kind)
         val params = profile.toNativeParams()
         playerEqProcessors.values.forEach { it.applySpatial(live, algorithm, params) }
     }
 
     private fun applyTidalFromPrefs() {
-        playerEqProcessors.values.forEach { it.applyTidalSimulation(tidalEnabledHint) }
+        val tidal = iad1tya.echo.music.playback.audio.FidelityMode.effective(
+            iad1tya.echo.music.playback.audio.FidelityMode.Stage.TIDAL_SIGNATURE, tidalEnabledHint, fidelityModeHint,
+        )
+        playerEqProcessors.values.forEach { it.applyTidalSimulation(tidal) }
+    }
+
+    private fun applyDeEsserFromPrefs() {
+        val deEsser = iad1tya.echo.music.playback.audio.FidelityMode.effective(
+            iad1tya.echo.music.playback.audio.FidelityMode.Stage.DE_ESSER, deEsserEnabledHint, fidelityModeHint,
+        )
+        playerEqProcessors.values.forEach { it.applyDeEsser(deEsser) }
+    }
+
+    /** Row 918: the switch through the «Modo Fidelidad» table; the controller follows the volume from here on. */
+    private fun applyLoudnessCompensationFromPrefs() {
+        val on = iad1tya.echo.music.playback.audio.FidelityMode.effective(
+            iad1tya.echo.music.playback.audio.FidelityMode.Stage.LOUDNESS_COMPENSATION, loudnessCompHint, fidelityModeHint,
+        )
+        if (on || lowVolumeLoudnessDelegate.isInitialized()) lowVolumeLoudness.update(on, loudnessIntensityHint)
     }
 
     /**
@@ -2102,13 +2443,111 @@ class MusicService :
      * bypass route. Re-run from the audio-device callback so plugging headphones in lifts it immediately.
      */
     private fun applyMasteringFromPrefs() {
+        // Row 919: the phone's own speaker only — a Bluetooth / LE Audio speaker used to count as «speaker» here too.
         val onPhoneSpeaker = speakerBassProtectHint &&
-            SpatialAudioProfile.detectOutputKind(this) == SpatialOutputKind.SPEAKER
+            iad1tya.echo.music.eq.audio.OutputClassifier.detect(this) == iad1tya.echo.music.eq.audio.OutputCategory.PHONE_SPEAKER
+        // Row 902: Fidelidad pauses the compressor, the dither and the width; the speaker protection is KEPT
+        // (FidelityMode.KEPT): it only ever runs on the phone's own speaker, never on a DAC or headphones.
+        val fidelity = fidelityModeHint
+        val compressor = iad1tya.echo.music.playback.audio.FidelityMode.effective(
+            iad1tya.echo.music.playback.audio.FidelityMode.Stage.GLUE_COMPRESSOR, glueCompressorHint, fidelity,
+        )
+        val dither = iad1tya.echo.music.playback.audio.FidelityMode.effective(
+            iad1tya.echo.music.playback.audio.FidelityMode.Stage.OUTPUT_DITHER, outputDitherHint, fidelity,
+        )
+        val width = iad1tya.echo.music.playback.audio.FidelityMode.effectiveStereoWidth(stereoWidthHint, fidelity)
+        // Row 920: the psychoacoustic bass only on the phone's own speaker, and never in Fidelidad.
+        val virtualBass = iad1tya.echo.music.playback.audio.FidelityMode.effective(
+            iad1tya.echo.music.playback.audio.FidelityMode.Stage.VIRTUAL_BASS, virtualBassHint, fidelity,
+        ) && iad1tya.echo.music.eq.audio.VirtualBass.allowedOn(iad1tya.echo.music.eq.audio.OutputClassifier.detect(this))
         playerEqProcessors.values.forEach {
-            it.applyMastering(glueCompressorHint, outputDitherHint, onPhoneSpeaker)
-            it.applyStereoWidth(stereoWidthHint)
+            it.applyMastering(compressor, dither, onPhoneSpeaker)
+            it.applyVirtualBass(virtualBass)
+            it.applyStereoWidth(width)
             it.applyAutoHeadroom(autoHeadroomHint)
         }
+    }
+
+    /**
+     * Row 902 — «Modo Fidelidad». Main thread (its DataStore collector). Acts only on a real change, so the
+     * collector's first emission with OFF never re-registers processors that are already registered.
+     *
+     * The equalizer cannot be switched off for good with [CustomEqualizerAudioProcessor.disable] alone: the
+     * EQ screen and the device auto-apply call [EqualizerService.applyProfile], and the processor's own
+     * `onConfigure` re-applies its last profile at every new track. So while the mode is on the processors
+     * STAY attached (an empty EqualizerService list logs a WARN with the profile name on every call) and
+     * are disabled here and again by the sink after every configure, and every caller of applyProfile skips
+     * it (this service and AxionEqViewModel). The edits still reach [eqProfileRepository], so turning the
+     * mode off re-applies the latest profile the user chose, or the disable, the way the profile collector
+     * would.
+     */
+    private fun applyFidelityMode(on: Boolean) {
+        if (on == fidelityModeHint) return
+        fidelityModeHint = on
+        safeVolumeEnabledHint = iad1tya.echo.music.playback.audio.FidelityMode.effective(
+            iad1tya.echo.music.playback.audio.FidelityMode.Stage.SAFE_VOLUME, safeVolumePrefHint, on,
+        )
+        if (on) {
+            playerEqProcessors.values.forEach { eq ->
+                eq.disable()
+                eq.applySafeVolume(false, 1f)
+            }
+        } else {
+            val latest = eqProfileRepository.unsavedProfile.value ?: eqProfileRepository.activeProfile.value
+            if (latest != null) equalizerService.applyProfile(latest) else equalizerService.disable()
+        }
+        applySpatialFromPrefs()
+        applyTidalFromPrefs()
+        applyDeEsserFromPrefs()
+        applyMasteringFromPrefs()
+        applyLoudnessCompensationFromPrefs()
+        // Re-applies (or clears) the Safe Volume level of the current track through the same path as its switch.
+        setupLoudnessEnhancer()
+        if (::player.isInitialized) {
+            val inRoom = runCatching { listenTogetherManager.isInRoom }.getOrDefault(true)
+            if (on) {
+                iad1tya.echo.music.playback.audio.FidelityMode.allowedPlaybackParameters(
+                    true,
+                    player.playbackParameters.speed,
+                    player.playbackParameters.pitch,
+                    inRoom,
+                )?.let { applyFidelityPlaybackParameters(it, inRoom) }
+            } else {
+                playbackParametersBeforeFidelity?.let { saved ->
+                    val (speed, pitch) = iad1tya.echo.music.playback.audio.FidelityMode.restoredPlaybackParameters(
+                        saved.speed,
+                        saved.pitch,
+                        playbackParametersSavedInRoom,
+                        player.playbackParameters.speed,
+                        inRoom,
+                    )
+                    player.playbackParameters = PlaybackParameters(speed, pitch)
+                }
+            }
+        }
+        if (!on) playbackParametersBeforeFidelity = null
+        bitPerfectUsb.setFidelityMode(on)
+        // No user data: the state only.
+        Timber.tag(TAG).i("FIDELITY mode=%s", if (on) "on" else "off")
+    }
+
+    /** Row 902: sets the tempo/pitch the mode allows, remembering the user's own the first time. Main thread. */
+    private fun applyFidelityPlaybackParameters(target: Pair<Float, Float>, inRoom: Boolean) {
+        if (playbackParametersBeforeFidelity == null) {
+            playbackParametersBeforeFidelity = player.playbackParameters
+            playbackParametersSavedInRoom = inRoom
+        }
+        player.playbackParameters = PlaybackParameters(target.first, target.second)
+    }
+
+    /** Row 902: the bit-perfect preference lives only while playback is wanted (play pressed, not ended). */
+    private fun updateBitPerfectPlayback() {
+        if (!::player.isInitialized) return
+        bitPerfectUsb.setPlaybackActive(
+            player.playWhenReady &&
+                player.playbackState != Player.STATE_ENDED &&
+                player.playbackState != Player.STATE_IDLE,
+        )
     }
 
     override fun onCreate() {
@@ -2144,7 +2583,11 @@ class MusicService :
                 // Pausing turns that into something the user can see and act on.
                 Timber.tag(TAG).w("Foreground service start refused by the system — pausing instead of playing unmanaged")
                 runCatching {
-                    if (::player.isInitialized && player.playWhenReady) player.pause()
+                    if (::player.isInitialized && player.playWhenReady) {
+                        pausedByPlaybackFailure = true
+                        pausedByForegroundRefusal = true
+                        player.pause()
+                    }
                     // The crossfade renders through SEPARATE ExoPlayer instances. If the refusal lands
                     // mid-fade, pausing only the primary leaves the other one audible — the same
                     // "playing with no notification, no transport, reapable" state, just for ~9s.
@@ -2378,6 +2821,8 @@ class MusicService :
             combine(eqProfileRepository.activeProfile, eqProfileRepository.unsavedProfile) { active, unsaved ->
                 unsaved ?: active
             }.collect { profile ->
+                // Row 902: «Modo Fidelidad» keeps the equalizer off; applyFidelityMode re-applies this on the way out.
+                if (profile != null && fidelityModeHint) return@collect
                 if (profile != null) {
                     val result = equalizerService.applyProfile(profile)
                     if (result.isSuccess && player.playbackState == Player.STATE_READY && player.isPlaying) {
@@ -2410,7 +2855,10 @@ class MusicService :
                 if (isConnected && waitingForNetworkConnection.value) {
                     triggerRetry()
                 }
-                
+                // The system reports no network: confirmed live (this flow's first read requires VALIDATED, which a
+                // VPN never reports), the player's offline session starts.
+                if (!isConnected && !hasLiveInternetConnection()) noteOfflineNoNetwork()
+
                 if (isConnected && discordRpc != null && player.isPlaying) {
                     val mediaId = player.currentMetadata?.id
                     if (mediaId != null) {
@@ -2420,6 +2868,77 @@ class MusicService :
                     }
                 }
             }
+        }
+
+        // The player's offline session ends on any sign the network is back (event-driven, no polling): the network
+        // validated, ANY capabilities change while it is validated (so a session entered while it already was cannot
+        // wait for a false→true edge), or a new default network appearing.
+        scope.launch {
+            iad1tya.echo.music.utils.NetworkState.validated.collect { validated ->
+                if (validated && PlaybackOfflineSession.onNetworkChanged()) onOfflineSessionExited("validated")
+                else if (validated) leaveParkedOfflineQueue("validated")
+            }
+        }
+        scope.launch {
+            iad1tya.echo.music.utils.NetworkState.capsEpoch.drop(1).collect {
+                if (iad1tya.echo.music.utils.NetworkState.validated.value && PlaybackOfflineSession.onNetworkChanged()) {
+                    onOfflineSessionExited("validated")
+                } else if (iad1tya.echo.music.utils.NetworkState.validated.value) {
+                    leaveParkedOfflineQueue("validated")
+                }
+            }
+        }
+        scope.launch {
+            // drop(1): the counter's current value at collection (a cold start with no network) is not a network change.
+            iad1tya.echo.music.utils.NetworkState.epoch.drop(1).collect {
+                if (PlaybackOfflineSession.onNetworkChanged()) onOfflineSessionExited("network_back")
+                else leaveParkedOfflineQueue("network_back")
+            }
+        }
+        // Turning "que se ponga solo" off ends a running session at once (it only gated entering before).
+        scope.launch {
+            dataStore.data.map { it[iad1tya.echo.music.constants.AutoOfflineModeKey] ?: true }
+                .distinctUntilChanged()
+                .collect { auto ->
+                    if (!auto && PlaybackOfflineSession.forceExit()) onOfflineSessionExited("auto_off")
+                    else if (!auto) leaveParkedOfflineQueue("auto_off")
+                }
+        }
+        // «Reintentar en línea» on the offline banner already ended the session; re-prepare what was waiting.
+        scope.launch {
+            PlaybackOfflineSession.userRetries.collect { onOfflineSessionExited("user_retry") }
+        }
+        // Row 795: the players' «Sin conexión» sign follows the session, its parked queue and the manual switch as they change.
+        // Row 853: and the device's own network state, so it is on as soon as the network is gone (event-driven, NetworkState).
+        scope.launch {
+            combine(
+                PlaybackOfflineSession.active,
+                offlineQueueParkedState,
+                dataStore.data.map { it[OfflineModeKey] ?: false }.distinctUntilChanged(),
+                combine(
+                    iad1tya.echo.music.utils.NetworkState.online,
+                    iad1tya.echo.music.utils.NetworkState.validated,
+                    dataStore.data.map { it[iad1tya.echo.music.constants.AutoOfflineModeKey] ?: true }.distinctUntilChanged(),
+                ) { online, validated, auto -> OfflinePlaybackNotice.deviceOffline(online = online, validated = validated, autoOffline = auto) },
+                offlineFromLoadedState,
+            ) { session, parked, manual, offline, fromLoaded ->
+                OfflinePlaybackNotice.shown(
+                    OfflinePlaybackNotice.of(sessionActive = session, queueParked = parked, manual = manual),
+                    deviceOffline = offline,
+                    fromLoaded = fromLoaded,
+                )
+            }
+                // Row 854: «esta canción sigue desde lo cargado» only for a song really playing when the sign came on (main thread).
+                .map { notice ->
+                    if (!notice.visible) offlineFromLoadedState.value = false
+                    if (!notice.visible || _offlinePlaybackNotice.value.visible) return@map notice
+                    offlineFromLoadedState.value = OfflinePlaybackNotice.loadedSongGoesOn(
+                        playingNow = player.playWhenReady && player.playbackState == Player.STATE_READY,
+                        songMovedOn = offlineSongMovedOnState.value,
+                    )
+                    OfflinePlaybackNotice.shown(notice, deviceOffline = false, fromLoaded = offlineFromLoadedState.value)
+                }
+                .collect { _offlinePlaybackNotice.value = it }
         }
 
         
@@ -2627,7 +3146,7 @@ class MusicService :
         combine(playerVolume, isMuted) { volume, muted ->
             if (muted) 0f else volume
         }.collectLatest(scope) {
-            player.volume = it
+            player.volume = it * sleepFadeGain
         }
 
         playerVolume.debounce(1000).collect(scope) { volume ->
@@ -2738,7 +3257,11 @@ class MusicService :
                 .collect { enabled ->
                     val wasEnabled = previouslyEnabled
                     previouslyEnabled = enabled
-                    safeVolumeEnabledHint = enabled // mirror for the crossfade pre-level
+                    safeVolumePrefHint = enabled
+                    // mirror for the crossfade pre-level; row 902: «Modo Fidelidad» keeps it off
+                    safeVolumeEnabledHint = iad1tya.echo.music.playback.audio.FidelityMode.effective(
+                        iad1tya.echo.music.playback.audio.FidelityMode.Stage.SAFE_VOLUME, enabled, fidelityModeHint,
+                    )
                     setupLoudnessEnhancer()
                     if (wasEnabled == true && !enabled) resetEqPreamp()
                 }
@@ -2767,10 +3290,34 @@ class MusicService :
                 }
         }
 
+        scope.launch {
+            dataStore.data
+                .map { it[iad1tya.echo.music.constants.DeEsserEnabledKey] ?: iad1tya.echo.music.constants.DeEsserDefault }
+                .distinctUntilChanged()
+                .collect { enabled ->
+                    deEsserEnabledHint = enabled
+                    applyDeEsserFromPrefs()
+                }
+        }
+
+        // Row 918: «Graves y agudos a volumen bajo» (Ajustes ▸ Sonido), off by default.
+        scope.launch {
+            combine(
+                dataStore.data.map { it[iad1tya.echo.music.constants.LoudnessCompensationEnabledKey] ?: iad1tya.echo.music.constants.LoudnessCompensationDefault },
+                dataStore.data.map { it[iad1tya.echo.music.constants.LoudnessCompensationIntensityKey] ?: iad1tya.echo.music.constants.LoudnessCompensationIntensityDefault },
+            ) { on, intensity -> on to intensity }
+                .distinctUntilChanged()
+                .collect { (on, intensity) ->
+                    loudnessCompHint = on
+                    loudnessIntensityHint = intensity
+                    applyLoudnessCompensationFromPrefs()
+                }
+        }
+
         // MASTERING toggles (glue compressor / output dither / phone-speaker sub-bass protection).
         scope.launch {
             combine(
-                dataStore.data.map { it[iad1tya.echo.music.constants.GlueCompressorEnabledKey] ?: true },
+                dataStore.data.map { it[iad1tya.echo.music.constants.GlueCompressorEnabledKey] ?: iad1tya.echo.music.constants.GlueCompressorDefault },
                 dataStore.data.map { it[iad1tya.echo.music.constants.OutputDitherEnabledKey] ?: true },
                 dataStore.data.map { it[iad1tya.echo.music.constants.SpeakerBassProtectEnabledKey] ?: false },
             ) { compressor, dither, speaker -> Triple(compressor, dither, speaker) }
@@ -2779,6 +3326,17 @@ class MusicService :
                     glueCompressorHint = compressor
                     outputDitherHint = dither
                     speakerBassProtectHint = speaker
+                    applyMasteringFromPrefs()
+                }
+        }
+
+        // Row 920: «Graves para altavoces pequeños» (Ajustes ▸ Sonido). Event-driven: one emission per change.
+        scope.launch {
+            dataStore.data
+                .map { it[iad1tya.echo.music.constants.VirtualBassEnabledKey] ?: iad1tya.echo.music.constants.VirtualBassDefault }
+                .distinctUntilChanged()
+                .collect { enabled ->
+                    virtualBassHint = enabled
                     applyMasteringFromPrefs()
                 }
         }
@@ -2797,6 +3355,14 @@ class MusicService :
                 .collect { enabled -> float32ProcessingHint = enabled }
         }
 
+        // Row 902 — «Modo Fidelidad» (Ajustes ▸ Sonido). Event-driven: one emission per change of the switch.
+        scope.launch {
+            dataStore.data
+                .map { it[iad1tya.echo.music.constants.FidelityModeKey] ?: false }
+                .distinctUntilChanged()
+                .collect { on -> applyFidelityMode(on) }
+        }
+
         // STEREO WIDTH + AUTO HEADROOM (owner directive 2026-09-13).
         scope.launch {
             combine(
@@ -2804,10 +3370,15 @@ class MusicService :
                 dataStore.data.map { it[iad1tya.echo.music.constants.AutoHeadroomEnabledKey] ?: false },
             ) { width, headroom -> width to headroom }
                 .distinctUntilChanged()
-                .collect { (width, headroom) ->
+                .collectIndexed { index, (width, headroom) ->
+                    // Row 915: the first emission only reads the saved setting (the hint starts false); refreshing
+                    // there re-wrote a hand-trimmed preamp on every service start.
+                    val headroomChanged = index > 0 && headroom != autoHeadroomHint
                     stereoWidthHint = width
                     autoHeadroomHint = headroom
                     applyMasteringFromPrefs()
+                    // Row 915: a headphone's correction got its preamp for the headroom setting of that moment.
+                    if (headroomChanged) refreshDeviceAutoEq()
                 }
         }
 
@@ -2905,24 +3476,34 @@ class MusicService :
                 eqProfileRepository.activeProfile,
                 eqProfileRepository.unsavedProfile,
             ) { active, unsaved -> (unsaved ?: active) != null }.distinctUntilChanged(),
-            // The mastering compressor and speaker protection process PCM too: while either is ON, offload
-            // must be refused or its switch would be a placebo on the offloaded (still encoded) stream.
+            // The mastering compressor, speaker protection and stereo width process PCM too: while any is ON,
+            // offload must be refused or its switch would be a placebo on the offloaded (still encoded)
+            // stream. Spatial and the Tidal signature are kept apart (row 714): EqBypass.toneStages bypasses
+            // them while the EQ is off, so they only count through AudioOffloadGate.eqToneStagesLive.
             combine(
                 dataStore.data.map { it[SpatialAudioEnabledKey] ?: false }.distinctUntilChanged(),
                 dataStore.data.map { it[iad1tya.echo.music.constants.TidalSimulationEnabledKey] ?: true }.distinctUntilChanged(),
-                dataStore.data.map { it[iad1tya.echo.music.constants.GlueCompressorEnabledKey] ?: true }.distinctUntilChanged(),
-                dataStore.data.map { it[iad1tya.echo.music.constants.SpeakerBassProtectEnabledKey] ?: false }.distinctUntilChanged(),
-                dataStore.data.map { (it[iad1tya.echo.music.constants.StereoWidthKey] ?: 1f) != 1f }.distinctUntilChanged(),
-            ) { spatial, tidal, compressor, speaker, width -> spatial || tidal || compressor || speaker || width }
+                dataStore.data.map { it[iad1tya.echo.music.constants.GlueCompressorEnabledKey] ?: iad1tya.echo.music.constants.GlueCompressorDefault }.distinctUntilChanged(),
+                // Row 920: the psychoacoustic bass processes PCM too (paired with the speaker protection: five sources max).
+                dataStore.data.map {
+                    (it[iad1tya.echo.music.constants.SpeakerBassProtectEnabledKey] ?: false) ||
+                        (it[iad1tya.echo.music.constants.VirtualBassEnabledKey] ?: iad1tya.echo.music.constants.VirtualBassDefault)
+                }.distinctUntilChanged(),
+                // Row 918: the low-volume loudness stage processes PCM too (paired with the stereo width).
+                dataStore.data.map {
+                    (it[iad1tya.echo.music.constants.StereoWidthKey] ?: 1f) != 1f ||
+                        (it[iad1tya.echo.music.constants.LoudnessCompensationEnabledKey] ?: iad1tya.echo.music.constants.LoudnessCompensationDefault)
+                }.distinctUntilChanged(),
+            ) { spatial, tidal, compressor, speaker, width -> (spatial to tidal) to (compressor || speaker || width) }
                 // Emparejado con la sala en vez de como sexta fuente: `combine` se queda sin
                 // sobrecargas en cinco, y el par mantiene el bloque de arriba tal cual estaba.
                 .let { dsp ->
                     combine(
                         dsp,
                         listenTogetherManager.session.state.map { it.inRoom }.distinctUntilChanged(),
-                    ) { anyDsp, inRoom -> anyDsp to inRoom }
+                    ) { (tone, mastering), inRoom -> Triple(tone, mastering, inRoom) }
                 },
-        ) { offloadPref, (crossfadeKey, perfMode), safeVolume, eqActive, (spatialOrTidal, inRoom) ->
+        ) { offloadPref, (crossfadeKey, perfMode), safeVolume, eqActive, (tone, mastering, inRoom) ->
             AudioOffloadGate.allowOffload(
                 AudioOffloadGate.Inputs(
                     userWantsOffload = offloadPref,
@@ -2930,8 +3511,9 @@ class MusicService :
                     highPerformanceMode = perfMode,
                     safeVolumeEnabled = safeVolume,
                     equalizerActive = eqActive,
-                    spatialEnabled = spatialOrTidal,
+                    spatialEnabled = AudioOffloadGate.eqToneStagesLive(eqActive, tone.first, tone.second),
                     listenTogetherActive = inRoom,
+                    masteringActive = mastering,
                 ),
             )
         }.distinctUntilChanged()
@@ -2980,7 +3562,9 @@ class MusicService :
                     // preload job, exactly like preloadUpcomingItems does.
                     (prefs[CrossfadeEnabledKey] ?: false) &&
                         !(prefs[iad1tya.echo.music.constants.HighPerformanceModeKey] ?: false) &&
-                        !(prefs[iad1tya.echo.music.constants.DataSaverEnabledKey] ?: false),
+                        !(prefs[iad1tya.echo.music.constants.DataSaverEnabledKey] ?: false) &&
+                        // Row 902: «Modo Fidelidad» never blends two tracks (FidelityMode.Stage.CROSSFADE).
+                        !(prefs[iad1tya.echo.music.constants.FidelityModeKey] ?: false),
                     prefs[CrossfadeDurationKey] ?: iad1tya.echo.music.constants.CrossfadeDefaultSeconds,
                     prefs[CrossfadeGaplessKey] ?: false
                 )
@@ -3005,7 +3589,18 @@ class MusicService :
             }
 
 
-        if (dataStore.get(PersistentQueueKey, true)) {
+        scope.launch(Dispatchers.IO) {
+            loadPersistedNoRepeat()
+            recentlyPlayedIds()
+            everPlayedIds()
+            everPlayedKeys()
+        }
+        // Registry 765: one-time repair of Listen Together durations stored in milliseconds (flag-gated, off main).
+        scope.launch(Dispatchers.IO) { runCatching { iad1tya.echo.music.listentogether.RoomDurationRepair.runOnce(this@MusicService, database) } }
+        // Registry 764: not persistentQueueHint — its collector has not emitted yet here, and a default of true would
+        // restore a queue the user turned off. The snapshot is exact (blocking read only before its first emission).
+        var playerStateRestoreLaunched = false
+        if (dataStore.getNonBlocking(PersistentQueueKey, true)) {
             val queueFile = filesDir.resolve(PERSISTENT_QUEUE_FILE)
             if (queueFile.exists()) {
                 runCatching {
@@ -3078,6 +3673,7 @@ class MusicService :
                     }
                 }.onSuccess { playerState ->
                     
+                    playerStateRestoreLaunched = true
                     scope.launch {
                         delay(1000) 
                         // WAIT FOR THE RESTORED QUEUE TO LAND (owner 2026-10-04: "puse mis Me gusta — más de
@@ -3175,7 +3771,7 @@ class MusicService :
                                 suppressShuffleActivationReset = false
                             }
                         }
-                    }
+                    }.invokeOnCompletion { playerStateRestoreDone.value = true }
                 }.onFailure { error ->
                     Timber.tag(TAG).w(error, "Failed to read player state, clearing data")
                     // C3 — only the unreadable player-state file. The queue file is fine (it was read above)
@@ -3185,6 +3781,7 @@ class MusicService :
                 }
             }
         }
+        if (!playerStateRestoreLaunched) playerStateRestoreDone.value = true
 
         
         // #55 (battery/heat): this tick is deliberately NOT gated on isPlaying — a queue edited while paused
@@ -3194,7 +3791,8 @@ class MusicService :
         scope.launch {
             while (isActive) {
                 delay(30.seconds)
-                if (dataStore.get(PersistentQueueKey, true) && queueDirty) {
+                saveNoRepeatMemory()
+                if (dataStore.getNonBlocking(PersistentQueueKey, true) && queueDirty) {
                     queueDirty = false
                     saveQueueToDisk()
                 }
@@ -3214,7 +3812,7 @@ class MusicService :
                 // process kill in that window restored the wrong song (index applied to the old queue).
                 // So a dirty queue takes the full save here (clearing the flag); clean queues take the
                 // cheap position-only write. Net cost: one full save per real mutation, not six/minute.
-                if (dataStore.get(PersistentQueueKey, true) && player.isPlaying) {
+                if (dataStore.getNonBlocking(PersistentQueueKey, true) && player.isPlaying) {
                     if (queueDirty) {
                         queueDirty = false
                         saveQueueToDisk()
@@ -3231,6 +3829,8 @@ class MusicService :
         // this app's signing certificate (see SuperpoweredLicense). It keeps only applicationContext.
         val eqProcessor = CustomEqualizerAudioProcessor(this)
         equalizerService.addAudioProcessor(eqProcessor)
+        // Row 902: under «Modo Fidelidad» a new processor starts off (before any audio reaches it).
+        if (fidelityModeHint) eqProcessor.disable()
 
         val silenceProcessor = iad1tya.echo.music.playback.audio.SilenceDetectorAudioProcessor {
             // TAIL DETECTION → early crossfade. Fires on the audio pipeline thread, ONLY while
@@ -3350,7 +3950,9 @@ class MusicService :
         playerLimiterProcessors[player] = limiterProcessor
         applySpatialFromPrefs()
         applyTidalFromPrefs()
+        applyDeEsserFromPrefs()
         applyMasteringFromPrefs()
+        eqProcessor.applyLoudnessCompensation(loudnessGains) // row 918
 
         player.apply {
                 setOffloadEnabled(audioOffloadHint)
@@ -3363,6 +3965,7 @@ class MusicService :
                 // play/pause button to "paused" until the swap landed. (Bug A-1)
                 if (!isSecondary) addListener(this@MusicService)
                 addAnalyticsListener(PlaybackStatsListener(false, this@MusicService))
+                addAnalyticsListener(audioTrackDiagnosticsListener)
                 // Debug-only video-swap latency probe (see videoSwapDebugListener). Registered on every
                 // player instance so it survives the crossfade publish of a new main player; it only logs
                 // while a measurement window is armed (videoSwapT0 != 0) and is absent on release builds.
@@ -3411,10 +4014,11 @@ class MusicService :
         hasAudioFocus = decision.hasAudioFocus
         wasPlayingBeforeAudioFocusLoss = decision.wasPlayingBeforeLoss
         if (decision.pause) {
+            Timber.tag(TAG).i("START_CAUSE=focus_loss_pause change=%d", focusChange)
             expectingOwnFocusPause = true
             player.pause()
         }
-        decision.volume?.let { player.volume = it }
+        decision.volume?.let { player.volume = it * sleepFadeGain }
 
         if (decision.scheduleResume && !reentrantFocusGain) {
             reentrantFocusGain = true
@@ -3423,6 +4027,7 @@ class MusicService :
                 if (hasAudioFocus && wasPlayingBeforeAudioFocusLoss && !player.isPlaying) {
 
                     if (castConnectionHandler?.isCasting?.value != true) {
+                        Timber.tag(TAG).i("START_CAUSE=focus_resume")
                         player.play()
                     }
                     wasPlayingBeforeAudioFocusLoss = false
@@ -3443,6 +4048,11 @@ class MusicService :
         audioFocusRequest?.let { request ->
             val result = audioManager.requestAudioFocus(request)
             hasAudioFocus = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            // Registry row 864: with targetSdk 37, Android 17 refuses focus AND silences playback started in the background
+            // without a while-in-use foreground service (mode 0 = not in a call). Logged so a silent «playing» shows in app.log.
+            if (result == AudioManager.AUDIOFOCUS_REQUEST_FAILED && Build.VERSION.SDK_INT >= 37) {
+                Timber.tag(TAG).w("AUDIO_FOCUS_REFUSED sdk=%d mode=%d", Build.VERSION.SDK_INT, audioManager.mode)
+            }
             return hasAudioFocus
         }
         return false
@@ -3526,6 +4136,8 @@ class MusicService :
         if (player.currentMediaItem != null) {
             if (retryCount > 3) {
                 Timber.tag(TAG).d("Retry count > 3, attempting to refresh stream URL")
+                // Row 828 (S-003): the seek alone kept the cached URL; dropping it makes prepare() resolve afresh. Bytes stay.
+                player.currentMediaItem?.mediaId?.let { songUrlCache.remove(it) }
                 val currentPosition = player.currentPosition
                 player.seekTo(player.currentMediaItemIndex, currentPosition)
             }
@@ -3542,6 +4154,7 @@ class MusicService :
                 if (fresh && castConnectionHandler?.isCasting?.value != true) {
                     // Reclaim audio focus first so we don't resume over whatever took over during the outage.
                     requestAudioFocus()
+                    Timber.tag(TAG).i("START_CAUSE=network_resume")
                     player.play()
                 }
             }
@@ -3550,7 +4163,7 @@ class MusicService :
         }
     }
 
-    internal fun skipOnError() {
+    internal fun skipOnError(wasPlayWhenReady: Boolean = player.playWhenReady) {
         // ONE per failure, not two. With `+= 2` against MAX_CONSECUTIVE_ERR = 5 the real budget was 2 skips,
         // so THREE unresolvable songs in a row hard-paused playback. On a slower device — where resolves
         // routinely hit the 30s timeout and surface as "song unavailable" — that is exactly the reported
@@ -3561,8 +4174,10 @@ class MusicService :
         if (consecutivePlaybackErr <= MAX_CONSECUTIVE_ERR && nextWindowIndex != C.INDEX_UNSET) {
             player.seekTo(nextWindowIndex, C.TIME_UNSET)
             player.prepare()
-            
-            if (castConnectionHandler?.isCasting?.value != true) {
+
+            // Registry 763: a paused or restored queue whose item fails is skipped but stays paused.
+            if (ErrorSkipPolicy.shouldResumeAfterErrorSkip(wasPlayWhenReady, castConnectionHandler?.isCasting?.value == true)) {
+                Timber.tag(TAG).i("START_CAUSE=error_skip")
                 player.play()
             }
             return
@@ -3573,6 +4188,8 @@ class MusicService :
         if (SongModePlanning.skipChainExhausted(consecutivePlaybackErr, MAX_CONSECUTIVE_ERR)) {
             runCatching { Toast.makeText(this, R.string.skip_chain_stopped, Toast.LENGTH_LONG).show() }
         }
+        Timber.tag(TAG).i("START_CAUSE=error_skip_chain_pause")
+        if (player.playWhenReady) pausedByPlaybackFailure = true
         player.pause()
         consecutivePlaybackErr = 0
     }
@@ -3620,16 +4237,22 @@ class MusicService :
     }
 
     /** Same "playable with zero network" test the resolver itself applies — see [findNextOfflinePlayableIndex]. */
-    private fun isPlayableOffline(mediaId: String, exportedUris: Map<String, String>): Boolean {
-        if (mediaId.isLocalMediaId()) return true
-        val cachedLength = androidx.media3.datasource.cache.ContentMetadata.getContentLength(downloadCache.getContentMetadata(mediaId))
-        val isFullyDownloaded = cachedLength != C.LENGTH_UNSET.toLong() && cachedLength > 0 &&
-            downloadCache.isCached(mediaId, 0, cachedLength)
-        if (isFullyDownloaded) return true
-        if (fullyCachedListenUri(mediaId, null) != null) return true
-        val exportedUri = exportedUris[mediaId]
-        return !exportedUri.isNullOrBlank() && exportedFileUriExists(this, exportedUri)
-    }
+    private fun isPlayableOffline(mediaId: String, exportedUris: Map<String, String>): Boolean =
+        offlinePlayableSource(mediaId, exportedUris) != null
+
+    /** [OfflinePlayability] fed from this service's caches — the one "plays with zero network" test. */
+    internal fun offlinePlayableSource(mediaId: String, exportedUris: Map<String, String>): OfflinePlayability.Source? =
+        runCatching {
+            OfflinePlayability.source(
+                isLocal = mediaId.isLocalMediaId() && !mediaId.isCloudMediaId(),
+                downloadComplete = { OfflineIntegrity.isFullyOnDisk(downloadCache, mediaId) },
+                exportedFileExists = {
+                    exportedUris[mediaId]?.takeIf { it.isNotBlank() }?.let { exportedFileUriExists(this, it) } == true
+                },
+                downloadHasAnySpan = { downloadCache.getCachedSpans(mediaId).isNotEmpty() },
+                listenCacheComplete = { fullyCachedListenUri(mediaId, null) != null },
+            )
+        }.getOrNull()
 
     /** Jumps to a song [findNextOfflinePlayableIndex] already confirmed is playable with zero network. */
     private fun skipToOfflinePlayableSong(index: Int) {
@@ -3637,13 +4260,774 @@ class MusicService :
         waitingForNetworkConnection.value = false
         retryJob?.cancel()
         deadEndRecheckJob?.cancel()
+        // A player error keeps playWhenReady, so a song that failed while playing keeps playing; a refusal that lands
+        // while the user has it paused (a tap on "next", a restored queue) moves on but never resumes the pause.
+        val resume = player.playWhenReady
+        // The song left this way could not play: it does not count as heard when the queue goes back (row 717, C1).
+        offlineSkipTargetId = runCatching { player.getMediaItemAt(index).mediaId }.getOrNull()
         player.seekTo(index, C.TIME_UNSET)
         player.prepare()
-        if (castConnectionHandler?.isCasting?.value != true) {
+        if (resume && castConnectionHandler?.isCasting?.value != true) {
+            Timber.tag(TAG).i("START_CAUSE=offline_skip")
             player.play()
         }
-        runCatching {
-            Toast.makeText(this, getString(R.string.offline_skipped_to_cached_song), Toast.LENGTH_SHORT).show()
+        // While the offline session is on, its own notice already said it; one toast per skip would be noise.
+        if (!PlaybackOfflineSession.isActive) {
+            runCatching {
+                Toast.makeText(this, getString(R.string.offline_skipped_to_cached_song), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    /**
+     * The queue goes on with what plays offline: the next offline-playable song, or — with nothing ahead — wait for the
+     * network ([waitOnNetworkError], bounded); when the manual switch is what refuses ([stopIfNothing]) the queue goes on with
+     * the offline library (row 717), and stops only when there is none.
+     */
+    private fun continueWithOfflineQueue(stopIfNothing: Boolean) {
+        val offlineTargetIndex = findNextOfflinePlayableIndex()
+        if (offlineTargetIndex != null) {
+            skipToOfflinePlayableSong(offlineTargetIndex)
+            return
+        }
+        if (!stopIfNothing) waitOnNetworkError() else if (!extendOfflineQueue(resume = true, force = true)) stopOnError()
+    }
+
+    /** The item a stale refusal already re-prepared once (cleared on READY): a second stale refusal of it skips. */
+    private var staleRejectionRetryId: String? = null
+
+    /**
+     * The resolver REFUSED an item that needs the network (manual offline mode, no network, offline session). Nothing is
+     * wrong with the song or its bytes: it is never counted, never retried as a failure, its cache is left alone.
+     *
+     * media3 resolves the NEXT item while the current one still plays (up to minutes ahead), so the refusal can surface
+     * long after its reason stopped holding — the network came back, the session ended. The reason is re-checked NOW: if
+     * it no longer holds, the item is loaded again (once) instead of skipped, and the session is not re-entered.
+     */
+    private fun handleOfflineRejection(kind: OfflineRejectionException.Kind, mediaId: String?, error: PlaybackException) {
+        val systemHasNetwork = hasLiveInternetConnection()
+        val stillHolds = when (kind) {
+            OfflineRejectionException.Kind.MANUAL -> dataStore.get(OfflineModeKey, false)
+            OfflineRejectionException.Kind.NO_NETWORK -> !systemHasNetwork
+            OfflineRejectionException.Kind.SESSION -> PlaybackOfflineSession.shouldRejectResolve(
+                systemHasNetwork = systemHasNetwork,
+                epoch = iad1tya.echo.music.utils.NetworkState.epoch.value,
+            )
+        }
+        if (!stillHolds && mediaId != null && staleRejectionRetryId != mediaId) {
+            staleRejectionRetryId = mediaId
+            logErrorBranch("offline_rejection_stale_${kind.name.lowercase()}", mediaId, error)
+            // prepare() keeps playWhenReady: a paused player stays paused.
+            if (player.playWhenReady) Timber.tag(TAG).i("START_CAUSE=offline_stale_retry")
+            player.prepare()
+            return
+        }
+        staleRejectionRetryId = null
+        logErrorBranch("offline_rejection_${kind.name.lowercase()}", mediaId, error)
+        // Checked live just above: the system has no network at all.
+        if (kind == OfflineRejectionException.Kind.NO_NETWORK) noteOfflineNoNetwork()
+        // The manual switch refuses it whatever the network does: with nothing ahead, waiting would never end.
+        continueWithOfflineQueue(stopIfNothing = kind == OfflineRejectionException.Kind.MANUAL)
+    }
+
+    // ── Playback offline session (owner 2026-11-22) — see PlaybackOfflineSession ─────────────────────────────────────
+    private var offlineSessionNoticeShown = false
+    private var offlineStallJob: Job? = null
+
+    private val _offlinePlaybackNotice = MutableStateFlow(OfflinePlaybackNotice.NONE)
+    /**
+     * Row 795: the players' «Sin conexión» sign — the same three states as [offlineQueueModeNow], plus (row 853) the device
+     * having no network at all. Fed by events, never polled.
+     */
+    val offlinePlaybackNotice: kotlinx.coroutines.flow.StateFlow<OfflinePlaybackNotice> get() = _offlinePlaybackNotice
+
+    /** Row 795: [offlineQueueParkedNow] for the sign, refreshed where the flag is written and when the queue changes. */
+    private val offlineQueueParkedState = MutableStateFlow(false)
+
+    /**
+     * Row 854: another song started while the sign was on, so the one playing when the connection went away is over. Written
+     * on every song change (a change with no sign resets it), read when the sign comes on.
+     */
+    private val offlineSongMovedOnState = MutableStateFlow(false)
+
+    /**
+     * Row 854: the sign's first phase («esta canción sigue desde lo cargado»). Set when the sign comes on with a song really
+     * playing; ended by a song change, an error of the current song, an error stop, and the sign going away.
+     */
+    private val offlineFromLoadedState = MutableStateFlow(false)
+
+    /** The same "que se ponga solo" switch as the UI's automatic offline mode (AutoOfflineModeKey, ON by default). */
+    private fun offlineSessionAllowed(): Boolean =
+        dataStore.get(iad1tya.echo.music.constants.AutoOfflineModeKey, true)
+
+    private fun onOfflineSessionEntered(reason: OfflineSessionReason?) {
+        if (reason == null) return
+        Timber.tag(TAG).i("OFFLINE_SESSION enter reason=%s", reason.log)
+        // Said once, and only when there is music it affects (not on an idle or paused player).
+        val notify = player.mediaItemCount > 0 && player.playWhenReady
+        if (notify) offlineSessionNoticeShown = true
+        // The queue switches to what plays offline; that notice is said once the switch is known (row 705).
+        if (startOfflineQueueSwap(notify)) return
+        if (notify) runCatching { Toast.makeText(this, R.string.offline_session_started, Toast.LENGTH_LONG).show() }
+    }
+
+    private fun onOfflineSessionExited(how: String) {
+        Timber.tag(TAG).i("OFFLINE_SESSION exit reason=%s", how)
+        offlineQueueJob?.cancel()
+        if (how == "expired") {
+            // Row 717 (C4): the hard cap is no proof the network works. The offline queue stays (parked), ONE probe decides,
+            // and «Conexión recuperada» waits for a real return.
+            if (!parkOfflineQueue()) offlineSessionNoticeShown = false
+        } else {
+            finishOfflineQueue(networkProven = how != "user_retry" && how != "auto_off")
+        }
+        // Same semantics as a reconnection: re-prepares a queue that was waiting, resumes only a NETWORK pause. Not after
+        // "resolved": a resolve just worked, the player is already loading.
+        if (how != "resolved" && waitingForNetworkConnection.value) triggerRetry()
+    }
+
+    // ── Offline queue (owner 2.0.69-beta2, rows 705/717) — see OfflineQueuePlan ────────────────────────────────────────
+
+    /**
+     * The switch made when the session started, in memory only (main thread). [entries] is the queue exactly as this switch
+     * left it (ids and roles), so any other edit is seen; [original] are the upcoming songs it replaced, in play order (the
+     * current song first when it could not play offline), [needsNetwork] the ones among them that need the network. [heard]
+     * is what played or was passed since (C1): every song left behind, except one the offline skip left because it could not
+     * play. [parked]: the session timed out with no proof the network works, the queue stays offline (C4).
+     */
+    private class OfflineQueueSwap(
+        val generation: Int,
+        val original: List<MediaItem>,
+        val needsNetwork: Set<Int>,
+        val entries: MutableList<OfflineQueuePlan.Entry>,
+        var lastCurrentId: String?,
+    ) {
+        val heard = HashSet<String>()
+        var parked = false
+    }
+
+    private class OfflineSwapBuild(
+        val keptFlags: List<Boolean>,
+        val fill: List<MediaItem>,
+        val original: List<MediaItem>,
+        val needsNetwork: Set<Int>,
+        val currentPlayable: Boolean,
+    )
+
+    private class OfflineLibraryCache(val loadedAtMs: Long, val songs: Map<String, Song>)
+
+    private var offlineQueueSwap: OfflineQueueSwap? = null
+    @Volatile private var offlineQueueParked = false
+    private var offlineQueueJob: Job? = null
+    private var offlineQueueExtendJob: Job? = null
+    private var offlineProbeJob: Job? = null
+    private var offlineQueueResumePending = false
+    private var offlineQueueSkipPending = false
+    private var offlineSkipTargetId: String? = null
+    @Volatile private var offlineLibraryCache: OfflineLibraryCache? = null
+
+    /** Only the user's own queue: never another device's mirror, a Listen Together room's, a Cast session's, or an empty one. */
+    private fun offlineQueueEditable(): Boolean =
+        player.mediaItemCount > 0 && !inListenRoom && !onlyShowingMirror &&
+            iad1tya.echo.music.devicesync.RemotePlayback.target.value == null &&
+            castConnectionHandler?.isCasting?.value != true
+
+    /** Row 717 (C4): the session timed out on this same queue and the offline queue goes on until a real return. */
+    internal fun offlineQueueParkedNow(): Boolean = offlineQueueParked && offlineQueueSwap?.generation == queueGeneration
+
+    private fun publishOfflineQueueParked() {
+        offlineQueueParkedState.value = offlineQueueParkedNow()
+    }
+
+    /** The queue goes on with offline music only: the session, its parked queue, or the manual switch (row 717). */
+    private fun offlineQueueModeNow(): Boolean =
+        PlaybackOfflineSession.isActive || offlineQueueParkedNow() || dataStore.get(OfflineModeKey, false)
+
+    private fun dropOfflineQueueSwap() {
+        offlineQueueSwap = null
+        offlineQueueParked = false
+        publishOfflineQueueParked()
+        offlineProbeJob?.cancel()
+    }
+
+    /** The indices after ([forward]) or before the current item in PLAY order (shuffle-aware, never wrapping). */
+    private fun indicesInPlayOrder(forward: Boolean): List<Int>? {
+        val timeline = player.currentTimeline
+        var idx = player.currentMediaItemIndex
+        if (timeline.isEmpty || idx == C.INDEX_UNSET) return null
+        val out = ArrayList<Int>()
+        while (out.size < timeline.windowCount) {
+            idx = if (forward) {
+                timeline.getNextWindowIndex(idx, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
+            } else {
+                timeline.getPreviousWindowIndex(idx, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
+            }
+            if (idx == C.INDEX_UNSET) break
+            out.add(idx)
+        }
+        return out
+    }
+
+    private fun removeMediaItemsAt(indices: List<Int>) {
+        val sorted = indices.sortedDescending()
+        var i = 0
+        while (i < sorted.size) {
+            val to = sorted[i] + 1
+            var from = sorted[i]
+            while (i + 1 < sorted.size && sorted[i + 1] == from - 1) {
+                from--
+                i++
+            }
+            player.removeMediaItems(from, to)
+            i++
+        }
+    }
+
+    /** Applies a [OfflineQueuePlan.restorePlan], one player call per run of neighbouring removals or insertions. */
+    private fun applyOfflineQueueOps(ops: List<OfflineQueuePlan.Op>, original: List<MediaItem>) {
+        var i = 0
+        while (i < ops.size) {
+            when (val op = ops[i]) {
+                is OfflineQueuePlan.Op.Remove -> {
+                    var from = op.index
+                    var j = i + 1
+                    while (j < ops.size && (ops[j] as? OfflineQueuePlan.Op.Remove)?.index == from - 1) {
+                        from--
+                        j++
+                    }
+                    player.removeMediaItems(from, op.index + 1)
+                    i = j
+                }
+                is OfflineQueuePlan.Op.Insert -> {
+                    val items = arrayListOf(original[op.originalIndex])
+                    var j = i + 1
+                    while (j < ops.size && (ops[j] as? OfflineQueuePlan.Op.Insert)?.index == op.index + items.size) {
+                        items.add(original[(ops[j] as OfflineQueuePlan.Op.Insert).originalIndex])
+                        j++
+                    }
+                    player.addMediaItems(op.index, items)
+                    i = j
+                }
+                is OfflineQueuePlan.Op.Move -> {
+                    player.moveMediaItem(op.from, op.to)
+                    i++
+                }
+            }
+        }
+    }
+
+    private fun reapplyShuffleAfterOfflineEdit() {
+        if (player.shuffleModeEnabled) {
+            applyShuffleOrder(player.currentMediaItemIndex, player.mediaItemCount, dataStore.get(ShufflePlaylistFirstKey, false))
+        }
+    }
+
+    /** IO. One memoised [OfflinePlayability] answer per id for one build (a listen-cache scan is not free). */
+    private suspend fun offlinePlayableMemo(): (String) -> Boolean {
+        val exportedUris = parseExportedFileUriMap(dataStore.data.first()[ExportedFileUrisKey].orEmpty())
+        val checked = HashMap<String, Boolean>()
+        return { id -> checked.getOrPut(id) { offlinePlayableSource(id, exportedUris) != null } }
+    }
+
+    /** IO. The offline library, once each (rows 225/485: downloads, local files, listen-cache copies, exported MP3s). */
+    private suspend fun offlineLibrarySongs(): Map<String, Song> {
+        val downloadIds = downloadCache.keys.toHashSet()
+        val cacheIds = playerCache.keys.map { StreamCacheKeys.songIdOf(it) ?: it }.filterNot { it in downloadIds }
+        val exportedIds = dataStore.data.first()[ExportedSongIdsKey].orEmpty().split(",").filter { it.isNotBlank() }
+        val byId = LinkedHashMap<String, Song>()
+        (database.downloadedSongsByCreateDateAsc().first() + database.localSongs().first() +
+            (cacheIds + exportedIds).distinct().chunked(900).flatMap { database.getSongsByIds(it) })
+            .forEach { byId.putIfAbsent(it.id, it) }
+        return byId
+    }
+
+    /** IO. The library read once and kept for the session (C4: a re-entry or a top-up never reads it again). */
+    private suspend fun offlineLibrarySongsCached(): Map<String, Song> {
+        val now = android.os.SystemClock.elapsedRealtime()
+        offlineLibraryCache?.takeIf { now - it.loadedAtMs < OfflineQueuePlan.LIBRARY_CACHE_MS }?.let { return it.songs }
+        return offlineLibrarySongs().also { offlineLibraryCache = OfflineLibraryCache(now, it) }
+    }
+
+    /**
+     * IO. Up to [count] songs of the offline library that play offline, around [current]'s album and artists. Same filters as
+     * every automatic fill (C3, like the queue pagination): dislikes, explicit, video songs.
+     */
+    private suspend fun offlineLibraryFill(
+        current: MediaItem,
+        count: Int,
+        ahead: Set<String>,
+        lastIndexInQueue: Map<String, Int>,
+        playable: (String) -> Boolean,
+        lastResort: Boolean,
+    ): List<MediaItem> {
+        if (count <= 0) return emptyList()
+        val library = offlineLibrarySongsCached()
+        val disliked = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
+        val allowed = library.values.toList()
+            .filterExplicit(dataStore.get(HideExplicitKey, false))
+            .filterVideoSongs(
+                dataStore.get(HideVideoSongsKey, false) || dataStore.get(iad1tya.echo.music.constants.DataSaverEnabledKey, false),
+            )
+            .filter { song -> song.id !in disliked.songs && song.artists.none { it.id in disliked.artists } }
+        val context = current.metadata
+        val ordered = OfflineQueuePlan.contextOrder(
+            candidates = allowed.map { song ->
+                OfflineQueuePlan.Candidate(song.id, song.song.albumId ?: song.album?.id, song.artists.mapTo(HashSet()) { it.id })
+            },
+            albumId = context?.album?.id,
+            artistIds = context?.artists.orEmpty().mapNotNullTo(HashSet()) { it.id?.takeIf(String::isNotBlank) },
+            random = kotlin.random.Random.Default,
+        )
+        return OfflineQueuePlan.fill(ordered, count, ahead, lastIndexInQueue, { it in sessionPlayedIds }, playable, lastResort)
+            .mapNotNull { library[it]?.toMediaItem() }
+    }
+
+    /**
+     * Main thread, when the session starts (or a queue lands during it, P2): what comes after the current song and needs the
+     * network is replaced by what plays offline (OfflineQueuePlan); the current song is never touched. One read of the library
+     * and the caches, on IO, and the queue is changed only if it is still the one that was read. A queue parked by a timed-out
+     * session is taken back as it is: nothing is read again and nothing is said again (C4). True when there is nothing more to
+     * say than the switch itself.
+     */
+    private fun startOfflineQueueSwap(notify: Boolean): Boolean {
+        // A queue still loading appends its list after its first song (row 311): it is switched once it lands (P2).
+        if (!offlineQueueEditable() || initialLoadPendingGeneration == queueGeneration) return false
+        offlineQueueSwap?.takeIf { it.parked }?.let { parked ->
+            offlineProbeJob?.cancel()
+            if (offlineQueueSwapIntact(parked)) {
+                parked.parked = false
+                offlineQueueParked = false
+                publishOfflineQueueParked()
+                Timber.tag(TAG).i("OFFLINE_QUEUE switch reused: the session came back on the same queue")
+                return true
+            }
+            dropOfflineQueueSwap()
+        }
+        val enterCurrent = player.currentMediaItem ?: return false
+        val enterUpcoming = indicesInPlayOrder(forward = true)?.map { player.getMediaItemAt(it) } ?: return false
+        offlineQueueJob?.cancel()
+        dropOfflineQueueSwap()
+        // Launched, not inline: the error path that started the session (continueWithOfflineQueue) moves first, and the queue
+        // is read where it left it.
+        offlineQueueJob = scope.launch {
+            val switched = switchQueueToOffline(enterCurrent, enterUpcoming)
+            if (notify && PlaybackOfflineSession.isActive) {
+                val notice = if (switched) R.string.offline_queue_switched else R.string.offline_session_started
+                runCatching { Toast.makeText(this@MusicService, notice, Toast.LENGTH_LONG).show() }
+            }
+        }
+        return true
+    }
+
+    private suspend fun switchQueueToOffline(enterCurrent: MediaItem, enterUpcoming: List<MediaItem>): Boolean {
+        // P1: one more try when the queue moved while it was being read (a song ended, the error path skipped).
+        repeat(2) { attempt ->
+            if (!PlaybackOfflineSession.isActive || !offlineQueueEditable()) return false
+            val current = player.currentMediaItem ?: return false
+            val currentIndex = player.currentMediaItemIndex
+            val upcomingIndices = indicesInPlayOrder(forward = true) ?: return false
+            val upcoming = upcomingIndices.map { player.getMediaItemAt(it) }
+            val count = player.mediaItemCount
+            val generation = queueGeneration
+            val lastIndexInQueue = HashMap<String, Int>()
+            for (i in 0 until count) lastIndexInQueue[player.getMediaItemAt(i).mediaId] = i
+            val build = withContext(Dispatchers.IO) {
+                runCatching {
+                    val playable = offlinePlayableMemo()
+                    val keptFlags = upcoming.map { playable(it.mediaId) }
+                    val kept = upcoming.filterIndexed { i, _ -> keptFlags[i] }
+                    val fill = offlineLibraryFill(
+                        current = current,
+                        count = OfflineQueuePlan.BATCH - kept.size,
+                        ahead = kept.mapTo(HashSet()) { it.mediaId }.apply { add(current.mediaId) },
+                        lastIndexInQueue = lastIndexInQueue,
+                        playable = playable,
+                        lastResort = false,
+                    )
+                    val original = (if (playable(enterCurrent.mediaId)) emptyList() else listOf(enterCurrent)) + enterUpcoming
+                    val needsNetwork = original.indices.filterTo(HashSet()) { !playable(original[it].mediaId) }
+                    OfflineSwapBuild(keptFlags, fill, original, needsNetwork, playable(current.mediaId))
+                }.getOrNull()
+            } ?: return false
+            val unchanged = PlaybackOfflineSession.isActive && offlineQueueEditable() && queueGeneration == generation &&
+                player.mediaItemCount == count && player.currentMediaItemIndex == currentIndex &&
+                indicesInPlayOrder(forward = true) == upcomingIndices &&
+                upcomingIndices.indices.all { player.getMediaItemAt(upcomingIndices[it]).mediaId == upcoming[it].mediaId }
+            if (unchanged) return applyOfflineSwap(current, upcomingIndices, build)
+            Timber.tag(TAG).i("OFFLINE_QUEUE switch: the queue changed meanwhile (attempt %d)", attempt + 1)
+            if (queueGeneration != generation) return false
+        }
+        return false
+    }
+
+    /** Main thread, on the queue [switchQueueToOffline] read. P3: what plays offline stays where it is (and keeps its preload). */
+    private fun applyOfflineSwap(current: MediaItem, upcomingIndices: List<Int>, build: OfflineSwapBuild): Boolean {
+        val drop = upcomingIndices.filterIndexed { i, _ -> !build.keptFlags[i] }
+        val keptCount = build.keptFlags.count { it }
+        // Nothing plays offline (the queue waits for the network as before), or nothing ahead needs the network.
+        if (keptCount == 0 && build.fill.isEmpty()) return false
+        if (drop.isEmpty() && (keptCount > 0 || build.fill.isEmpty())) return false
+        // P6: a radio seed launched for this queue before the session must not land on the switched one (its append checks
+        // the generation). Never while the queue's own list is still loading — that load is checked against it too.
+        if (radioSeedInFlight && radioSeedInFlightGeneration == queueGeneration && initialLoadPendingGeneration != queueGeneration) {
+            queueGeneration++
+        }
+        val dropped = drop.toHashSet()
+        val keptAt = upcomingIndices.filterIndexed { i, _ -> build.keptFlags[i] }.toHashSet()
+        val roles = ArrayList<OfflineQueuePlan.Role>()
+        for (i in 0 until player.mediaItemCount) {
+            if (i !in dropped) roles.add(if (i in keptAt) OfflineQueuePlan.Role.KEPT else OfflineQueuePlan.Role.PREFIX)
+        }
+        removeMediaItemsAt(drop)
+        if (build.fill.isNotEmpty()) player.addMediaItems(build.fill)
+        repeat(build.fill.size) { roles.add(OfflineQueuePlan.Role.FILL) }
+        reapplyShuffleAfterOfflineEdit()
+        if (roles.size == player.mediaItemCount) {
+            offlineQueueSwap = OfflineQueueSwap(
+                generation = queueGeneration,
+                original = build.original,
+                needsNetwork = build.needsNetwork,
+                entries = (0 until player.mediaItemCount).mapTo(ArrayList()) {
+                    OfflineQueuePlan.Entry(player.getMediaItemAt(it).mediaId, roles[it])
+                },
+                lastCurrentId = current.mediaId,
+            )
+        }
+        Timber.tag(TAG).i("OFFLINE_QUEUE switch kept=%d added=%d removed=%d", keptCount, build.fill.size, drop.size)
+        if (!build.currentPlayable &&
+            (waitingForNetworkConnection.value || (player.playbackState == Player.STATE_IDLE && player.playerError != null))
+        ) {
+            // The song that started the session cannot play and the player waits: go on with the new queue now.
+            continueWithOfflineQueue(stopIfNothing = false)
+        } else if (player.playbackState == Player.STATE_ENDED && player.playWhenReady && player.hasNextMediaItem()) {
+            Timber.tag(TAG).i("START_CAUSE=offline_queue_continue")
+            player.seekToNextMediaItem()
+            player.play()
+        }
+        return true
+    }
+
+    /** The live queue is still exactly the one the switch (and its own top-ups) left: nobody else edited it. */
+    private fun offlineQueueSwapIntact(swap: OfflineQueueSwap): Boolean =
+        swap.generation == queueGeneration && player.mediaItemCount == swap.entries.size &&
+            swap.entries.indices.all { player.getMediaItemAt(it).mediaId == swap.entries[it].id }
+
+    /**
+     * Main thread, when the network is back: the original songs nobody heard come back after the current one and the fill
+     * nobody heard goes (OfflineQueuePlan.restorePlan) — only if the queue is still exactly the one the switch built (a new
+     * queue, an edit by the user, a mirror or a room: left as it is). True when original songs came back.
+     */
+    private fun restoreQueueAfterOffline(): Boolean {
+        val swap = offlineQueueSwap ?: return false
+        dropOfflineQueueSwap()
+        if (!offlineQueueEditable() || !offlineQueueSwapIntact(swap)) {
+            Timber.tag(TAG).i("OFFLINE_QUEUE restore skipped: the queue changed during the session")
+            return false
+        }
+        val currentIndex = player.currentMediaItemIndex
+        if (currentIndex !in swap.entries.indices) return false
+        val plan = OfflineQueuePlan.restorePlan(
+            entries = swap.entries,
+            currentIndex = currentIndex,
+            heard = swap.heard,
+            original = swap.original.map { it.mediaId },
+            shuffle = player.shuffleModeEnabled,
+            repeatAll = player.repeatMode == Player.REPEAT_MODE_ALL,
+        )
+        applyOfflineQueueOps(plan.ops, swap.original)
+        if (plan.ops.isNotEmpty()) reapplyShuffleAfterOfflineEdit()
+        Timber.tag(TAG).i("OFFLINE_QUEUE restore restored=%d removed=%d", plan.restored, plan.removed)
+        // C2: with nothing after the current song, the normal continuation seeds now — from the queue's own context, which the
+        // switch never touched.
+        if (!player.hasNextMediaItem() && player.playWhenReady) startRadioSeamlessly()
+        return plan.restored > 0
+    }
+
+    /** The offline queue ends (the network is back, or the user asked): the original songs come back. */
+    private fun finishOfflineQueue(networkProven: Boolean) {
+        offlineQueueJob?.cancel()
+        offlineQueueExtendJob?.cancel()
+        // With the manual switch on the network songs would only be refused (and cut the song playing): the queue stays.
+        val restored = if (dataStore.get(OfflineModeKey, false)) {
+            dropOfflineQueueSwap()
+            false
+        } else {
+            restoreQueueAfterOffline()
+        }
+        offlineLibraryCache = null
+        if (offlineSessionNoticeShown) {
+            offlineSessionNoticeShown = false
+            if (networkProven) {
+                val notice = if (restored) R.string.offline_queue_restored else R.string.offline_session_ended
+                runCatching { Toast.makeText(this, notice, Toast.LENGTH_SHORT).show() }
+            }
+        }
+    }
+
+    /** C4: the session timed out. The offline queue stays and ONE probe checks the network. True when a queue was parked. */
+    private fun parkOfflineQueue(): Boolean {
+        val swap = offlineQueueSwap ?: return false
+        if (!offlineQueueEditable() || !offlineQueueSwapIntact(swap)) {
+            dropOfflineQueueSwap()
+            return false
+        }
+        swap.parked = true
+        offlineQueueParked = true
+        publishOfflineQueueParked()
+        Timber.tag(TAG).i("OFFLINE_QUEUE parked: no proof the network works")
+        probeNetworkForParkedQueue(swap)
+        return true
+    }
+
+    /**
+     * The probe: one background resolve of the next original song that needs the network (or of the current song) — never
+     * played, so its failure cuts nothing. It works: the network is back. It fails for lack of internet: the session comes
+     * back at once on the same queue (PlaybackOfflineSession.REENTRY_AFTER_EXPIRY_MS). Anything else: the queue stays parked.
+     */
+    private fun probeNetworkForParkedQueue(swap: OfflineQueueSwap) {
+        val currentId = player.currentMediaItem?.mediaId
+        val target = OfflineQueuePlan.probeTarget(swap.original.map { it.mediaId }, swap.needsNetwork, swap.heard, currentId)
+        val probeId = target?.let { swap.original[it].mediaId }
+            ?: currentId?.takeIf { !it.isLocalMediaId() && !it.startsWith("http", ignoreCase = true) }
+            ?: return
+        offlineProbeJob?.cancel()
+        offlineProbeJob = scope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                runCatching {
+                    YTPlayerUtils.playerResponseForPlayback(
+                        videoId = probeId,
+                        audioQuality = audioQuality,
+                        connectivityManager = connectivityManager,
+                        context = this@MusicService,
+                    )
+                }.getOrElse { Result.failure(it) }
+            }
+            if (offlineQueueSwap !== swap || !swap.parked) return@launch
+            val error = outcome.exceptionOrNull()
+            val noInternet = error != null && PlaybackErrorClassifier.isConnectivityCause(error)
+            Timber.tag(TAG).i(
+                "OFFLINE_QUEUE probe id=%s ok=%b no_internet=%b",
+                iad1tya.echo.music.utils.LogRedaction.forLog(probeId), error == null, noInternet,
+            )
+            if (error == null) {
+                PlaybackOfflineSession.onNetworkWorked()
+                leaveParkedOfflineQueue("probe")
+            } else if (noInternet) {
+                noteOfflineConnectivityFailure(probeId)
+            }
+        }
+    }
+
+    /** Main thread. Real proof the network works while the queue is parked (no session to end): the queue goes back. */
+    private fun leaveParkedOfflineQueue(how: String) {
+        if (offlineQueueSwap?.parked != true) return
+        Timber.tag(TAG).i("OFFLINE_QUEUE unparked reason=%s", how)
+        finishOfflineQueue(networkProven = how != "auto_off")
+    }
+
+    /**
+     * Every new current song (both advance paths, via rememberRecentRadioId). C1: the song left behind was heard — unless the
+     * offline skip left it because it could not play. C5: an offline queue running out of unheard songs is topped up now
+     * (with shuffle the heard ones sink to the end, so "the end" is never where the size says).
+     */
+    private fun noteOfflineQueueTransition(newId: String?) {
+        if (newId.isNullOrEmpty()) return
+        val skipTarget = offlineSkipTargetId
+        offlineSkipTargetId = null
+        offlineQueueSwap?.let { swap ->
+            if (newId != swap.lastCurrentId) {
+                swap.lastCurrentId?.let { leaving -> if (skipTarget != newId) swap.heard.add(leaving) }
+                swap.lastCurrentId = newId
+            }
+        }
+        if (offlineQueueModeNow()) extendOfflineQueue(resume = false)
+    }
+
+    /**
+     * Rows 705/717: while the queue is offline (the session, its parked queue, the manual switch), the end of the queue goes on
+     * with more of the offline library instead of stopping — the radio stays off, it is network — and with nothing new left
+     * the library loops. "The end" counts the songs ahead that were not heard yet (C5). [resume]: the queue already ended and
+     * waits for these songs. [force]: nothing ahead plays offline at all (the manual switch refused it) — the queue goes on
+     * with the first new song, or stops when there is none. True when the top-up is on its way.
+     */
+    internal fun extendOfflineQueue(resume: Boolean, force: Boolean = false): Boolean {
+        if (!playerInitialized.value) return false
+        if (offlineQueueJob?.isActive == true) return false
+        if (offlineQueueExtendJob?.isActive == true) {
+            if (resume) offlineQueueResumePending = true
+            if (force) offlineQueueSkipPending = true
+            return true
+        }
+        // A queue still loading appends its own list after its first song (row 311): never fill ahead of it.
+        if (!offlineQueueEditable() || initialLoadPendingGeneration == queueGeneration) return false
+        // Repeat-all loops the queue the user has; only a forced continuation adds to it.
+        if (!force && player.repeatMode == Player.REPEAT_MODE_ALL) return false
+        val upcoming = indicesInPlayOrder(forward = true) ?: return false
+        val swap = offlineQueueSwap
+        val shuffle = player.shuffleModeEnabled
+        val unheardAhead = upcoming.count { i ->
+            val id = player.getMediaItemAt(i).mediaId
+            !(shuffle && id in shufflePlayedIds) && swap?.heard?.contains(id) != true
+        }
+        if (!force && unheardAhead > 1) return false
+        val current = player.currentMediaItem ?: return false
+        val count = player.mediaItemCount
+        val currentIndex = player.currentMediaItemIndex
+        val generation = queueGeneration
+        val lastIndexInQueue = HashMap<String, Int>()
+        for (i in 0 until count) lastIndexInQueue[player.getMediaItemAt(i).mediaId] = i
+        val ahead = upcoming.mapTo(HashSet()) { player.getMediaItemAt(it).mediaId }.apply { add(current.mediaId) }
+        offlineQueueResumePending = resume
+        offlineQueueSkipPending = force
+        offlineQueueExtendJob = scope.launch {
+            val items = withContext(Dispatchers.IO) {
+                runCatching {
+                    offlineLibraryFill(current, OfflineQueuePlan.BATCH, ahead, lastIndexInQueue, offlinePlayableMemo(), lastResort = true)
+                }.getOrDefault(emptyList())
+            }
+            val shouldResume = offlineQueueResumePending
+            val shouldSkip = offlineQueueSkipPending
+            offlineQueueResumePending = false
+            offlineQueueSkipPending = false
+            if (!offlineQueueModeNow() || !offlineQueueEditable() || queueGeneration != generation ||
+                player.mediaItemCount != count || player.currentMediaItemIndex != currentIndex
+            ) return@launch
+            if (items.isEmpty()) {
+                if (shouldSkip) stopOnError()
+                return@launch
+            }
+            val swapNow = offlineQueueSwap?.takeIf { offlineQueueSwapIntact(it) }
+            if (swapNow == null) dropOfflineQueueSwap()
+            player.addMediaItems(items)
+            swapNow?.entries?.addAll(items.map { OfflineQueuePlan.Entry(it.mediaId, OfflineQueuePlan.Role.FILL) })
+            reapplyShuffleAfterOfflineEdit()
+            Timber.tag(TAG).i("OFFLINE_QUEUE extend added=%d", items.size)
+            if (shouldSkip) {
+                val target = findNextOfflinePlayableIndex()
+                if (target != null) skipToOfflinePlayableSong(target) else stopOnError()
+            } else if (shouldResume && player.playbackState == Player.STATE_ENDED && player.playWhenReady && player.hasNextMediaItem()) {
+                Timber.tag(TAG).i("START_CAUSE=offline_queue_continue")
+                player.seekToNextMediaItem()
+                player.play()
+            }
+        }
+        return true
+    }
+
+    /**
+     * Main thread. A playback error with a real connectivity cause (PlaybackErrorClassifier.isConnectivityFailure) on
+     * [mediaId]. True when the session is on after it — one failure alone never starts it while a network exists, and the
+     * retry of the same song is not a second one.
+     */
+    private fun noteOfflineConnectivityFailure(mediaId: String?): Boolean {
+        if (!offlineSessionAllowed()) return false
+        onOfflineSessionEntered(
+            PlaybackOfflineSession.onConnectivityFailure(
+                itemId = mediaId,
+                systemHasNetwork = hasLiveInternetConnection(),
+                epoch = iad1tya.echo.music.utils.NetworkState.epoch.value,
+            ),
+        )
+        armOfflineSessionExpiry()
+        return PlaybackOfflineSession.isActive
+    }
+
+    /** Main thread. Only call it right after checking, live, that the system has no network at all. */
+    private fun noteOfflineNoNetwork() {
+        if (!offlineSessionAllowed()) return
+        onOfflineSessionEntered(PlaybackOfflineSession.onNoNetwork(iad1tya.echo.music.utils.NetworkState.epoch.value))
+        armOfflineSessionExpiry()
+    }
+
+    /** Any thread: the resolver calls it after every fresh network resolve. */
+    internal fun noteNetworkResolveSucceeded() {
+        if (PlaybackOfflineSession.onNetworkWorked()) scope.launch { onOfflineSessionExited("resolved") }
+        else if (offlineQueueParked) scope.launch { leaveParkedOfflineQueue("resolved") }
+    }
+
+    private var offlineSessionExpiryJob: Job? = null
+
+    /**
+     * The hard cap (PlaybackOfflineSession.MAX_AGE_MS after the last real evidence): ONE timer, re-armed only when new
+     * evidence arrives. With no network at all when it fires, the session stays — the network's return ends it.
+     */
+    private fun armOfflineSessionExpiry() {
+        offlineSessionExpiryJob?.cancel()
+        val waitMs = PlaybackOfflineSession.msUntilExpiry() ?: return
+        offlineSessionExpiryJob = scope.launch {
+            delay(waitMs)
+            if (PlaybackOfflineSession.expireIfDue(hasLiveInternetConnection())) onOfflineSessionExited("expired")
+        }
+    }
+
+    /**
+     * Main thread, on STATE_READY. A NETWORK item that plays (a probe, a cached URL, a song resolved before the session)
+     * proves the internet works: the session ends, and failures still counting toward one are cleared even with no session.
+     * An item that plays offline proves nothing and keeps them. O(1) when there is nothing to clear; the cache lookups run
+     * on IO.
+     */
+    private fun maybeEndOfflineSessionOnReady() {
+        if (!PlaybackOfflineSession.hasEvidence()) return
+        val mediaId = player.currentMediaItem?.mediaId ?: return
+        scope.launch {
+            val playsOffline = runCatching {
+                withContext(Dispatchers.IO) {
+                    val exportedUris = parseExportedFileUriMap(dataStore.data.first()[ExportedFileUrisKey].orEmpty())
+                    offlinePlayableSource(mediaId, exportedUris) != null
+                }
+            }.getOrDefault(true)
+            if (player.currentMediaItem?.mediaId != mediaId || player.playbackState != Player.STATE_READY) return@launch
+            if (playsOffline) return@launch
+            if (PlaybackOfflineSession.onNetworkWorked()) onOfflineSessionExited("network_item_ready")
+            else leaveParkedOfflineQueue("network_item_ready")
+        }
+    }
+
+    /**
+     * ONE timer per BUFFERING episode with playWhenReady (no polling). When it fires still buffering on a song that needs
+     * the network, no resolution is in flight, and there is INDEPENDENT proof the network is the problem (no network now,
+     * or — with the session off — two qualifying connectivity failures a moment ago), the queue goes on with the next
+     * offline song. With the session ON the
+     * buffering network item is the probe: it is left alone, however slow (cold PoToken / player JS on a low-end phone).
+     */
+    private fun updateOfflineStallWatchdog() {
+        if (player.playbackState != Player.STATE_BUFFERING || !player.playWhenReady) {
+            offlineStallJob?.cancel()
+            offlineStallJob = null
+            return
+        }
+        if (offlineStallJob?.isActive == true) return
+        val armedIndex = player.currentMediaItemIndex
+        offlineStallJob = scope.launch {
+            delay(PlaybackOfflineSession.STALL_TIMEOUT_MS)
+            if (player.playbackState != Player.STATE_BUFFERING || !player.playWhenReady) return@launch
+            if (player.currentMediaItemIndex != armedIndex) {
+                // Another song started buffering meanwhile: give it its own full window.
+                offlineStallJob = null
+                updateOfflineStallWatchdog()
+                return@launch
+            }
+            if (_videoMode.value || castConnectionHandler?.isCasting?.value == true || !offlineSessionAllowed()) return@launch
+            val mediaId = player.currentMediaItem?.mediaId ?: return@launch
+            val exportedUris = runCatching {
+                withContext(Dispatchers.IO) {
+                    parseExportedFileUriMap(dataStore.data.first()[ExportedFileUrisKey].orEmpty())
+                }
+            }.getOrDefault(emptyMap())
+            if (isPlayableOffline(mediaId, exportedUris)) return@launch
+            // A resolution in flight (a fresh resolve after a retry cleared the URL, the probe) is not a stall: leave it.
+            if (audioStreamResolveInFlight.get() > 0) return@launch
+            val systemHasNetwork = hasLiveInternetConnection()
+            val evidence = PlaybackOfflineSession.stallHasEvidence(systemHasNetwork)
+            Timber.tag(TAG).i("OFFLINE_STALL id=%s evidence=%b", iad1tya.echo.music.utils.LogRedaction.forLog(mediaId), evidence)
+            if (!evidence) return@launch
+            onOfflineSessionEntered(
+                PlaybackOfflineSession.onStall(systemHasNetwork, iad1tya.echo.music.utils.NetworkState.epoch.value),
+            )
+            armOfflineSessionExpiry()
+            // Nothing offline ahead: keep buffering — the load error, when it comes, takes the normal error path.
+            val offlineTargetIndex = findNextOfflinePlayableIndex() ?: return@launch
+            skipToOfflinePlayableSong(offlineTargetIndex)
         }
     }
 
@@ -3651,6 +5035,10 @@ class MusicService :
         // Mark that the imminent pause is OURS, so onPlayWhenReadyChanged keeps pausedByNetwork (whereas a
         // genuine user/external pause clears it and is therefore never auto-resumed).
         expectingOwnStopPause = true
+        // Row 854: a song stopped on an error does not «sigue desde lo cargado».
+        offlineFromLoadedState.value = false
+        if (player.playWhenReady) pausedByPlaybackFailure = true
+        Timber.tag(TAG).i("START_CAUSE=error_stop")
         player.pause()
     }
 
@@ -3785,6 +5173,9 @@ class MusicService :
         // media-button PLAY at boot can't cold-start it. Any normal caller keeps the default (false) and
         // prepares+plays exactly as before.
         isRestore: Boolean = false,
+        // Read only with isRestore = true: false leaves the queue IDLE (not prepared, nothing downloaded) — the device-sync mirror of
+        // another device's playback, which this player only shows.
+        prepareRestore: Boolean = true,
     ) {
         // Row 556 (owner 2026-10-31, as Spotify does it): while this device is only CONTROLLING another one, a queue the user starts
         // here plays THERE. Before, searching and playing a song on the phone while it controlled the tablet made the phone play it
@@ -3841,7 +5232,7 @@ class MusicService :
             Timber.tag(TAG).w("playQueue called before player initialization, queuing request")
             scope.launch {
                 playerInitialized.first { it }
-                playQueue(queue, playWhenReady, isRestore)
+                playQueue(queue, playWhenReady, isRestore, prepareRestore)
             }
             return
         }
@@ -4038,7 +5429,7 @@ class MusicService :
             // appendSeed's first batch had (fila #300/#307). Only what comes AFTER the tapped song is
             // judged; the song itself and anything before it are untouched. Fail-neutral: any error or
             // an unknown anchor lane keeps the list exactly as YouTube returned it.
-            val initialStatus = if (
+            val laneStatus = if (
                 keepGenreLaneHint && tappedAnchor != null && queue is YouTubeQueue &&
                 dedupedStatus.items.size > 2
             ) {
@@ -4103,6 +5494,19 @@ class MusicService :
             } else {
                 dedupedStatus
             }
+            val initialStatus = if (
+                queue is YouTubeQueue && queue.isSongRadio && laneStatus.items.size > 1
+            ) {
+                recentlyPlayedIds()
+                everPlayedIds()
+                val split = laneStatus.mediaItemIndex.coerceIn(0, laneStatus.items.size - 1) + 1
+                val tail = laneStatus.items.subList(split, laneStatus.items.size)
+                val kept = tail.filterNot { it.isHeardForSmartQueue(null) }
+                if (kept.isEmpty() && tail.isNotEmpty()) heardFilterEmptiedGeneration = myGeneration
+                if (kept.size == tail.size) laneStatus else laneStatus.copy(items = laneStatus.items.subList(0, split) + kept)
+            } else {
+                laneStatus
+            }
             // STALE CALL GUARD — see [myGeneration]'s doc comment at the top of this function: a NEWER
             // playQueue() already superseded this one while its fetch was in flight. Abandon here,
             // before touching the player OR any of the fields below (radioSeedPool, contextProfile,
@@ -4151,7 +5555,10 @@ class MusicService :
                 )
                 // Only when OUR filters are the reason, and never on a restore (that runs with no one
                 // looking at the screen): a toast then explains an app that otherwise looks broken.
-                if (!isRestore && fetchedCount > 0) {
+                // Row 805: with a screen showing, the notice carries «Ver filtros» instead.
+                if (!isRestore && fetchedCount > 0 &&
+                    !ActionNotices.post(ActionNotices.Kind.QUEUE_EMPTY_AFTER_FILTERS)
+                ) {
                     runCatching {
                         Toast.makeText(
                             this@MusicService,
@@ -4184,12 +5591,19 @@ class MusicService :
                 // The other site that genuinely ends the in-flight stream — see the note at the preloadItem
                 // branch above.
                 dropQualityPin()
+                if (isRestore && !prepareRestore) player.stop()
+                // Review C4: decided BEFORE the items land, so the transition setMediaItems fires is already seen as a mirror's (or not).
+                mirrorUnprepared = isRestore && !prepareRestore
                 player.setMediaItems(
                     initialStatus.items,
                     safeIndex,
                     initialStatus.position,
                 )
-                if (isRestore) {
+                if (isRestore && !prepareRestore) {
+                    player.playWhenReady = false
+                    mirrorUnprepared = true
+                    if (!userHasForegroundedThisProcess) awaitingFirstUserPlay = true
+                } else if (isRestore) {
                     // FIX A (#27): RESTORE — prepare the queue (so the mini-player / notification / Android Auto
                     // show the song + the widget/UI resume works) but leave it PAUSED, and arm
                     // awaitingFirstUserPlay. The real anti-phantom guard is the onPlayerCommandRequest veto in
@@ -4231,7 +5645,7 @@ class MusicService :
             // list is still playing (minutes or hours of slack) means the profile is complete when it is
             // needed. Bounded: GenreCache.enrich skips known artists, caps at 15 lookups, caches definitive
             // misses forever and honours the network preference — a list it has already studied costs zero.
-            if (keepGenreLaneHint && radioSeedPool.size > 1) {
+            if (keepGenreLaneHint && radioSeedPool.size > 1 && !(isRestore && !prepareRestore)) {
                 val studyNames = iad1tya.echo.music.reco.ContextPattern.studyArtists(
                     radioSeedPool.mapNotNull { it.artists.firstOrNull()?.name },
                     CONTEXT_STUDY_ARTISTS,
@@ -4398,6 +5812,8 @@ class MusicService :
      */
     internal fun seedAfterInitialLoad(generation: Int) {
         if (queueGeneration != generation || player.mediaItemCount == 0) return
+        // Row 717 (P2): a queue started during the offline session switches to what plays offline too.
+        if (PlaybackOfflineSession.isActive) startOfflineQueueSwap(notify = false)
         if (player.hasNextMediaItem()) {
             // Manual Next / a song that ended while the list was still loading: step into the list now.
             if (advanceIntoRadioRequested || (resumeAfterSeed && !player.isPlaying)) {
@@ -4410,7 +5826,8 @@ class MusicService :
             return
         }
         val armed = resumeAfterSeed || advanceIntoRadioRequested
-        if (armed || (autoLoadMoreHint && player.playWhenReady && !currentQueue.hasNextPage())) {
+        val heardFilterEmptied = heardFilterEmptiedGeneration == generation
+        if (armed || (autoLoadMoreHint && player.playWhenReady && (!currentQueue.hasNextPage() || heardFilterEmptied))) {
             startRadioSeamlessly()
         }
     }
@@ -4679,7 +6096,7 @@ class MusicService :
 
     internal suspend fun tasteProfile(): iad1tya.echo.music.reco.TasteProfile? {
         val now = System.currentTimeMillis()
-        cachedTaste?.let { if (now - cachedTasteAt < 5 * 60_000L) return it }
+        cachedTaste?.let { if (now - cachedTasteAt < 5 * 60_000L && cachedTasteAt > iad1tya.echo.music.reco.QuickSkipLog.clearedAtMs) return it }
         return runCatching {
             val events = withContext(Dispatchers.IO) { database.recentEventsWithSong(3000).first() }
             val library = withContext(Dispatchers.IO) {
@@ -4703,8 +6120,14 @@ class MusicService :
                     dataStore.get(iad1tya.echo.music.constants.LastFMUsernameKey, "").isNotBlank()
                 ) iad1tya.echo.music.reco.LastFmTasteSource.cached(this@MusicService) else emptyMap()
             }
+            val quickSkips = withContext(Dispatchers.IO) {
+                runCatching { iad1tya.echo.music.reco.QuickSkipLog.read(this@MusicService) }.getOrDefault(emptyList())
+            }
+            val dislikedSongs = withContext(Dispatchers.IO) {
+                runCatching { disliked.songs.toList().chunked(900).flatMap { database.getSongsByIds(it) } }.getOrDefault(emptyList())
+            }
             withContext(Dispatchers.Default) {
-                iad1tya.echo.music.reco.AffinityEngine.buildProfile(events, disliked, artistGenres = genres, onboardingGenres = onboarding, librarySongs = library, followedArtists = followed, externalArtistWeights = lastfm)
+                iad1tya.echo.music.reco.AffinityEngine.buildProfile(events, disliked, artistGenres = genres, onboardingGenres = onboarding, librarySongs = library, followedArtists = followed, externalArtistWeights = lastfm, quickSkips = quickSkips, dislikedSongs = dislikedSongs)
             }.also {
                 cachedTaste = it
                 cachedTasteAt = now
@@ -4770,11 +6193,28 @@ class MusicService :
         val now = System.currentTimeMillis()
         cachedEverPlayedIds?.let { if (now - cachedEverPlayedIdsAt < 5 * 60_000L) return it }
         val ids = runCatching {
-            withContext(Dispatchers.IO) { database.recentPlayedSongIds(NO_REPEAT_HISTORY_LIMIT) }.toHashSet()
+            withContext(Dispatchers.IO) { database.recentPlayedSongIds(NO_REPEAT_HISTORY_LIMIT).toHashSet() }
         }.getOrDefault(emptySet())
         cachedEverPlayedIds = ids
         cachedEverPlayedIdsAt = now
         return ids
+    }
+
+    /**
+     * Row 650: [NoRepeatKey]s (title + first artist) of every distinct song in the play history, cached like
+     * [everPlayedIds] — another upload of a song heard on another day has another id but the same key.
+     */
+    private suspend fun everPlayedKeys(): Set<String> {
+        val now = System.currentTimeMillis()
+        cachedEverPlayedKeys?.let { if (now - cachedEverPlayedKeysAt < 5 * 60_000L) return it }
+        val keys = runCatching {
+            withContext(Dispatchers.IO) {
+                database.recentPlayedTitleArtists(NO_REPEAT_HISTORY_LIMIT).mapTo(HashSet<String>()) { NoRepeatKey.of(it.title, it.artist) }
+            }
+        }.getOrDefault(emptySet())
+        cachedEverPlayedKeys = keys
+        cachedEverPlayedKeysAt = now
+        return keys
     }
 
     /**
@@ -4834,7 +6274,10 @@ class MusicService :
         // Ids / NoRepeatKeys of the live queue (see liveQueueSnapshot) — also off-limits when non-null.
         queued: LiveQueueSnapshot? = null,
     ): List<MediaItem> {
-        if (size < 2 && !strictNoRepeat) return this
+        // Row 651: a «Pedir música» list of ONE artist continues with that artist only; an explicit chip / mood steer stands it down.
+        val artistLock = if (exactStyle.chipSteered || activeMoodParams != null) null
+        else iad1tya.echo.music.playlistimport.RequestArtistTargets.get(radioOriginContextId)
+        if (size < 2 && !strictNoRepeat && artistLock == null) return this
         val disliked = runCatching { dislikeStore.snapshot() }
             .getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
         // Fila 462: the queue that follows the backing track of ONE song ("Pedir música" → "karaoke de X") must not bring more
@@ -4842,6 +6285,13 @@ class MusicService :
         // karaoke request for an artist or a style keeps the rule below (playing one, they rank like any other song).
         val karaokeClosed = iad1tya.echo.music.playlistimport.RequestKaraokeContexts.isClosed(radioOriginContextId)
         val filtered = this.filter { mi ->
+            if (artistLock != null &&
+                !iad1tya.echo.music.playlistimport.RequestArtistTargets.admits(
+                    artistLock, mi.metadata?.artists.orEmpty().map { it.name to it.id },
+                )
+            ) {
+                return@filter false
+            }
             val m = mi.metadata ?: return@filter true
             if (karaokeClosed && iad1tya.echo.music.reco.VersionNoise.isDerivative(m.title, m.album?.title)) return@filter false
             m.id !in disliked.songs && m.artists.none { it.id != null && it.id in disliked.artists }
@@ -4854,7 +6304,10 @@ class MusicService :
         // safety philosophy as the old +1000 soft penalty). YouTube relatedness ORDER is preserved WITHIN each
         // bucket: the per-item sort key keeps `index` (relatedness rank) as its dominant term.
         val recentSnapshot = synchronized(recentRadioIds) { HashSet(recentRadioIds) }
-        val playedHistory = if (strictNoRepeat) recentlyPlayedIds() + everPlayedIds() else recentlyPlayedIds()
+        // Row 655: two lookups, never a copy of the (unbounded) history on the caller's thread.
+        val playedHistory = recentlyPlayedIds()
+        val everPlayed = if (strictNoRepeat) everPlayedIds() else emptySet()
+        val playedKeyHistory = if (strictNoRepeat) everPlayedKeys() else emptySet()
         // Phase B #5 — read the cached co-relatedness counts ONCE here (NEVER per item): candidateId -> how many
         // liked-song anchors YouTube says it's related to. Empty on cold start / until the WiFi-gated graph fills.
         val coRelCounts = coRelMap()
@@ -4969,8 +6422,10 @@ class MusicService :
             // song already heard (same name, different mediaId) counts as heard too.
             val dedupKey = m?.let { NoRepeatKey.of(it.title, it.artists.firstOrNull()?.name) }
             val heard = m != null && (
-                m.id in sessionPlayedIds || m.id in recentSnapshot || m.id in playedHistory ||
+                m.id in sessionPlayedIds || m.id in recentSnapshot || m.id in playedHistory || m.id in everPlayed ||
                     dedupKey in sessionPlayedDedupKeys ||
+                    (strictNoRepeat && (m.id in persistedNoRepeatIds || dedupKey in persistedNoRepeatKeys)) ||
+                    (strictNoRepeat && dedupKey in playedKeyHistory) ||
                     (queued != null && (m.id in queued.ids || dedupKey in queued.keys))
             )
             Triple(mi, key, heard)
@@ -5175,6 +6630,7 @@ class MusicService :
         item: MediaItem,
         position: Int,
     ) {
+        if (refuseQueueEditInRemoteMode()) return
         automixItems.value =
             automixItems.value.toMutableList().apply {
                 removeAt(position)
@@ -5182,10 +6638,33 @@ class MusicService :
         addToQueue(listOf(item))
     }
 
+    fun addNextUnheardAutomix() {
+        // The automatic top-up must not grow (and prepare) the mirror of another device either — silently, nobody asked.
+        if (refuseQueueEditInRemoteMode(notify = false)) return
+        val items = automixItems.value
+        if (items.isEmpty()) return
+        val queued = liveQueueSnapshot(afterCurrent = false)
+        val index = items.indexOfFirst { !it.isHeardForSmartQueue(queued) }
+        if (index >= 0) addToQueueAutomix(items[index], index)
+    }
+
+    internal fun MediaItem.isHeardForSmartQueue(queued: LiveQueueSnapshot?): Boolean {
+        val id = mediaId
+        if (id.isNotEmpty() && (
+                id in sessionPlayedIds || id in persistedNoRepeatIds || cachedPlayedIds?.contains(id) == true ||
+                    cachedEverPlayedIds?.contains(id) == true || queued?.ids?.contains(id) == true
+                )
+        ) return true
+        val key = dedupKeyOrNull() ?: return false
+        return key in sessionPlayedDedupKeys || key in persistedNoRepeatKeys || queued?.keys?.contains(key) == true ||
+            cachedEverPlayedKeys?.contains(key) == true
+    }
+
     fun playNextAutomix(
         item: MediaItem,
         position: Int,
     ) {
+        if (refuseQueueEditInRemoteMode()) return
         automixItems.value =
             automixItems.value.toMutableList().apply {
                 removeAt(position)
@@ -5197,12 +6676,34 @@ class MusicService :
         automixItems.value = emptyList()
     }
 
+    /**
+     * Review C2: while another device is controlled from here the local player only holds its mirror (IDLE). «Reproducir a
+     * continuación» took the empty-player branch on it (new queue + prepare + play), was paused by the remote-mode guard, reached no
+     * device and was lost at the next mirror update; «Añadir a la cola» prepared the mirror. Row 809: a tapped edit now goes to the
+     * other device first (`DeviceSyncEngine.queueOnRemote`); what is still refused here (automatic fills, the automix pool, no sync
+     * engine) is refused with a notice and the mirror is left untouched. True when refused.
+     */
+    internal fun refuseQueueEditInRemoteMode(notify: Boolean = true): Boolean {
+        val target = iad1tya.echo.music.devicesync.RemotePlayback.target.value ?: return false
+        Timber.tag(TAG).i("DEVICE_SYNC queue edit refused: another device is controlled from here (notify=%b)", notify)
+        if (notify) {
+            iad1tya.echo.music.devicesync.DeviceSyncHub.notice(
+                getString(R.string.device_sync_queue_edit_not_sent, target.deviceName.ifBlank { "—" }),
+            )
+        }
+        return true
+    }
+
     fun playNext(items: List<MediaItem>) {
-        
+        // Row 809 (H24): while another device is controlled from here, THAT device queues the songs.
+        if (deviceSync?.queueOnRemote(items, insertNext = true) == true) return
+        if (refuseQueueEditInRemoteMode()) return
         if (player.mediaItemCount == 0 || player.playbackState == STATE_IDLE) {
             // Con el reproductor vacío esto NO es un "poner a continuación": construye una cola nueva
             // entera, así que la cola anterior tiene que dejar de mandar. Sin esto, el servicio le
             // paginaba encima la colección que estuviera puesta antes — ver [adoptDirectQueue].
+            // Audit R1: a new queue, as playQueue counts it — a radio seed still in flight settles as a stale no-op.
+            queueGeneration++
             adoptDirectQueue(items = items, title = null)
             player.setMediaItems(items)
             player.prepare()
@@ -5236,6 +6737,7 @@ class MusicService :
 
         
         player.addMediaItems(insertIndex, items)
+        rememberQueuedItems(items)
         player.prepare()
 
         if (shuffleEnabled) {
@@ -5299,7 +6801,9 @@ class MusicService :
     }
 
     fun addToQueue(items: List<MediaItem>) {
-        
+        // Row 809 (H24): while another device is controlled from here, THAT device queues the songs.
+        if (deviceSync?.queueOnRemote(items, insertNext = false) == true) return
+        if (refuseQueueEditInRemoteMode()) return
         if (dataStore.get(PreventDuplicateTracksInQueueKey, true)) {
             val itemIds = items.map { it.mediaId }.toSet()
             val indicesToRemove = mutableListOf<Int>()
@@ -5318,6 +6822,7 @@ class MusicService :
         }
 
         player.addMediaItems(items)
+        rememberQueuedItems(items)
         if (player.shuffleModeEnabled) {
             val shufflePlaylistFirst = dataStore.get(ShufflePlaylistFirstKey, false)
             applyShuffleOrder(player.currentMediaItemIndex, player.mediaItemCount, shufflePlaylistFirst)
@@ -5345,6 +6850,8 @@ class MusicService :
     fun extendQueueForContext(contextId: String, items: List<MediaItem>) {
         if (items.isEmpty()) return
         if (shuffleContextId != contextId || contextCoverageId != contextId) return
+        // A background fill must not grow (and prepare) the mirror of another device — silently.
+        if (refuseQueueEditInRemoteMode(notify = false)) return
         addToQueue(items)
         if (radioSeedPool.isNotEmpty()) {
             val existingIds = radioSeedPool.mapTo(HashSet()) { it.id }
@@ -5596,25 +7103,6 @@ class MusicService :
     }
 
     internal fun setupLoudnessEnhancer() {
-        val audioSessionId = player.audioSessionId
-
-        if (audioSessionId == C.AUDIO_SESSION_ID_UNSET || audioSessionId <= 0) {
-            Timber.tag(TAG).w("setupLoudnessEnhancer: invalid audioSessionId ($audioSessionId), cannot create effect yet")
-            return
-        }
-
-        
-        if (loudnessEnhancer == null) {
-            try {
-                loudnessEnhancer = LoudnessEnhancer(audioSessionId)
-                Timber.tag(TAG).d("LoudnessEnhancer created for sessionId=$audioSessionId")
-            } catch (e: Exception) {
-                reportException(e)
-                loudnessEnhancer = null
-                return
-            }
-        }
-
         scope.launch {
             try {
                 val currentMediaId = withContext(Dispatchers.Main) {
@@ -5627,6 +7115,11 @@ class MusicService :
                 // Safe Volume (default ON): drives the live EQ processor's attenuate-only gain.
                 val safeVol = withContext(Dispatchers.IO) {
                     dataStore.data.map { it[SafeVolumeEnabledKey] ?: true }.first()
+                }.let {
+                    // Row 902: «Modo Fidelidad» levels nothing (unity gain), whatever the switch says.
+                    iad1tya.echo.music.playback.audio.FidelityMode.effective(
+                        iad1tya.echo.music.playback.audio.FidelityMode.Stage.SAFE_VOLUME, it, fidelityModeHint,
+                    )
                 }
 
                 if ((normalizeAudio || safeVol) && currentMediaId != null) {
@@ -5648,7 +7141,6 @@ class MusicService :
                         withContext(Dispatchers.Main) {
                             NormalizationGainAudioProcessor.gain = lastAppliedGain
                             TruePeakLimiterAudioProcessor.loudnessMakeup = lastAppliedMakeup
-                            loudnessEnhancer?.enabled = false
                             playerEqProcessors[player]?.applySafeVolume(
                                 safeVol,
                                 if (safeVol) safeVolumeAppliedGain(lastAppliedGain * lastAppliedMakeup) else 1f,
@@ -5669,7 +7161,6 @@ class MusicService :
                         if (isPlayingLoudnessFrozen(currentMediaId, lastNormalizedId)) {
                             NormalizationGainAudioProcessor.gain = lastAppliedGain
                             TruePeakLimiterAudioProcessor.loudnessMakeup = lastAppliedMakeup
-                            loudnessEnhancer?.enabled = false
                             playerEqProcessors[player]?.applySafeVolume(
                                 safeVol,
                                 if (safeVol) safeVolumeAppliedGain(lastAppliedGain * lastAppliedMakeup) else 1f,
@@ -5680,14 +7171,12 @@ class MusicService :
                         lastAppliedMakeup = targetMakeup
                         NormalizationGainAudioProcessor.gain = targetGain
                         TruePeakLimiterAudioProcessor.loudnessMakeup = targetMakeup
-                        loudnessEnhancer?.enabled = false
                         playerEqProcessors[player]?.applySafeVolume(
                             safeVol,
                             if (safeVol) safeVolumeAppliedGain(targetGain * targetMakeup) else 1f,
                         )
                         lastNormalizedId = currentMediaId
                         playerNormProcessors[player]?.measureThisTrack = false
-                        measuredAppliedForId = currentMediaId
                         Timber.tag(TAG).i("Normalization set (loudnessDb=$loudnessDb, real=$hasRealLoudness, known=$hasKnownLoudness, makeup=${TruePeakLimiterAudioProcessor.loudnessMakeup})")
                     }
                 } else {
@@ -5700,7 +7189,6 @@ class MusicService :
                         playerNormProcessors[player]?.instanceGain = null
                         playerNormProcessors[player]?.measureThisTrack = false  // don't integrate while off
                         playerLimiterProcessors[player]?.setInstanceMakeup(null, null)
-                        loudnessEnhancer?.enabled = false
                         // Safe Volume off (both normalization and safe-volume off) → unity, bit-perfect.
                         // The OTHER player too, whichever it is: while a fade is actually running,
                         // performCrossfadeSwap has already set player = incoming and secondaryPlayer = null,
@@ -5719,104 +7207,68 @@ class MusicService :
                 }
             } catch (e: Exception) {
                 reportException(e)
-                releaseLoudnessEnhancer()
             }
-        }
-    }
-
-    /**
-     * CACHE-ONLY ReplayGain-style measurement for a track that started WITHOUT loudness metadata.
-     * When a measurement commits we persist it so the NEXT play is levelled from the first second.
-     * We never change the live gain — a mid-song volume change is exactly what the owner hears
-     * after liking a song (auto-download) and refuses.
-     */
-    private suspend fun maybeApplyMeasuredLoudness() {
-        data class Snap(
-            val mediaId: String?,
-            val committed: Boolean,
-            val measureId: String?,
-            val measured: Double?,
-        )
-        val snap = withContext(Dispatchers.Main) {
-            val norm = playerNormProcessors[player]
-            Snap(
-                mediaId = player.currentMediaItem?.mediaId,
-                committed = norm?.measurementCommitted == true,
-                measureId = norm?.measureTrackId,
-                measured = norm?.measuredLoudnessDb,
-            )
-        }
-        val mediaId = snap.mediaId ?: return
-        if (!snap.committed) return
-        if (snap.measureId != mediaId) return
-        if (measuredAppliedForId == mediaId) return
-        val measured = snap.measured ?: return
-
-        measuredAppliedForId = mediaId
-        withContext(Dispatchers.Main) {
-            playerNormProcessors[player]?.measureThisTrack = false
-        }
-
-        runCatching {
-            val existing = withContext(Dispatchers.IO) { database.format(mediaId).first() }
-            if (existing != null) {
-                database.query {
-                    upsert(existing.copy(measuredLoudnessDb = measured))
-                }
-            } else {
-                database.query {
-                    upsert(iad1tya.echo.music.db.entities.FormatEntity(
-                        id = mediaId,
-                        itag = 0,
-                        mimeType = "audio/local",
-                        codecs = "",
-                        bitrate = 0,
-                        sampleRate = null,
-                        contentLength = 0L,
-                        loudnessDb = null,
-                        measuredLoudnessDb = measured,
-                        playbackUrl = null
-                    ))
-                }
-            }
-        }
-    }
-
-    private fun releaseLoudnessEnhancer() {
-        try {
-            loudnessEnhancer?.release()
-            Timber.tag(TAG).d("LoudnessEnhancer released")
-        } catch (e: Exception) {
-            reportException(e)
-            Timber.tag(TAG).e(e, "Error releasing LoudnessEnhancer: ${e.message}")
-        } finally {
-            loudnessEnhancer = null
         }
     }
 
     private fun openAudioEffectSession() {
-        if (isAudioEffectSessionOpened) return
-        isAudioEffectSessionOpened = true
-        setupLoudnessEnhancer()
-        sendBroadcast(
-            Intent(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION).apply {
-                putExtra(AudioEffect.EXTRA_AUDIO_SESSION, player.audioSessionId)
-                putExtra(AudioEffect.EXTRA_PACKAGE_NAME, packageName)
-                putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
-            },
-        )
+        if (!isAudioEffectSessionOpened) {
+            isAudioEffectSessionOpened = true
+            setupLoudnessEnhancer()
+        }
+        syncAudioEffectSessions()
     }
 
     private fun closeAudioEffectSession() {
         if (!isAudioEffectSessionOpened) return
         isAudioEffectSessionOpened = false
-        releaseLoudnessEnhancer()
+        syncAudioEffectSessions()
+    }
+
+    /**
+     * Row 723: keeps external equalizers on the LIVE player's audio session (`AudioEffectSessionPlan`). Called on
+     * open/close, wherever the live player changes — the crossfade swap and its cleanup (CrossfadeEngine.kt), the
+     * instant video swap — and when media3 delivers a player's session id, which 1.11 generates in the background.
+     */
+    internal fun syncAudioEffectSessions() {
+        val step = iad1tya.echo.music.playback.audio.AudioEffectSessionPlan.next(
+            announced = announcedEffectSessions,
+            liveSessionId = if (isAudioEffectSessionOpened) player.audioSessionId else C.AUDIO_SESSION_ID_UNSET,
+            fadingSessionId = fadingPlayer?.audioSessionId ?: C.AUDIO_SESSION_ID_UNSET,
+        )
+        step.close.forEach { sessionId ->
+            announcedEffectSessions.remove(sessionId)
+            sendAudioEffectSessionBroadcast(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION, sessionId)
+        }
+        step.open?.let { sessionId ->
+            announcedEffectSessions.add(sessionId)
+            sendAudioEffectSessionBroadcast(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION, sessionId)
+        }
+    }
+
+    /** Service teardown: CLOSE every session still announced, the outgoing crossfade player's included. */
+    private fun closeAllAudioEffectSessions() {
+        isAudioEffectSessionOpened = false
+        announcedEffectSessions.toList().forEach { sessionId ->
+            sendAudioEffectSessionBroadcast(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION, sessionId)
+        }
+        announcedEffectSessions.clear()
+    }
+
+    private fun sendAudioEffectSessionBroadcast(action: String, sessionId: Int) {
         sendBroadcast(
-            Intent(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION).apply {
-                putExtra(AudioEffect.EXTRA_AUDIO_SESSION, player.audioSessionId)
+            Intent(action).apply {
+                putExtra(AudioEffect.EXTRA_AUDIO_SESSION, sessionId)
                 putExtra(AudioEffect.EXTRA_PACKAGE_NAME, packageName)
+                if (action == AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION) {
+                    putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
+                }
             },
         )
+    }
+
+    override fun onAudioSessionIdChanged(audioSessionId: Int) {
+        syncAudioEffectSessions()
     }
 
     private var previousMediaItemIndex = C.INDEX_UNSET
@@ -5863,6 +7315,9 @@ class MusicService :
         contextId: String? = null,
         startIndex: Int = 0,
     ) {
+        // Row 656: a whole new queue is no longer the request it replaced — its artist lock, style target and «already
+        // served after this list» memory (all read by this id) must not follow it. adoptExternalQueue sets the same value.
+        radioOriginContextId = contextId
         currentQueue = ListQueue(
             title = title,
             items = items,
@@ -5870,6 +7325,17 @@ class MusicService :
             contextId = contextId,
         )
         queueTitle = title
+        rememberQueuedItems(items)
+        // Registry 765 (row 656's pending note): the previous collection's seeds and style steering must not drive this
+        // queue's continuation either — the same reset adoptExternalQueue does. With an empty pool the continuation seeds
+        // from the song playing, which belongs to the new queue.
+        radioSeedPool = emptyList()
+        radioSeedTitle = null
+        radioAnchorId = null
+        radioAnchorMetadata = null
+        contextProfile = null
+        contextSteerActive = false
+        exactStyle.resetForNewQueue()
     }
 
     /**
@@ -5976,6 +7442,8 @@ class MusicService :
     }
 
     override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+        // Row 795: a new queue (new generation) is no longer the parked one; the sign follows.
+        publishOfflineQueueParked()
         // Self-inflicted shuffle-order re-applies change NOTHING the queue file stores (timeline order)
         // and must not schedule the next re-apply — see [applyingShuffleOrder].
         if (!applyingShuffleOrder) {
@@ -6014,6 +7482,7 @@ class MusicService :
                 // in-app queue (adoptExternalQueue cleared that). Bounded by the timeline size itself.
                 radioSeedPool = (0 until player.mediaItemCount)
                     .mapNotNull { i -> runCatching { player.getMediaItemAt(i).metadata }.getOrNull() }
+                rememberQueuedItems((0 until player.mediaItemCount).mapNotNull { i -> runCatching { player.getMediaItemAt(i) }.getOrNull() })
                 radioSeedTitle = null
                 // A plain tap (no shuffle action) with shuffle mode REMEMBERED ON: media3 never fires
                 // onShuffleModeEnabledChanged (the value did not change), so without this the session ran
@@ -6069,6 +7538,23 @@ class MusicService :
         val previousMediaId = currentPlayingMediaId
         currentPlayingMediaId = mediaItem?.mediaId
         val trackChanged = previousMediaId != mediaItem?.mediaId
+        if (trackChanged) streamTierOpens.trackChanged(mediaItem?.mediaId)
+        // A stale offline refusal earns one re-prepare per item: a new item starts with its own.
+        if (trackChanged) staleRejectionRetryId = null
+        // Row 854: once another song starts with the «Sin conexión» sign on, it no longer says «esta canción sigue desde lo cargado».
+        // The session is read directly too: the error path enters it and skips in the same frame, before the sign's flow runs.
+        if (trackChanged) offlineSongMovedOnState.value = _offlinePlaybackNotice.value.visible || PlaybackOfflineSession.isActive
+        if (trackChanged) offlineFromLoadedState.value = false
+        // Review C4 (rule 7): a song change of an unprepared device-sync mirror is another device's, nothing was heard here. None of
+        // what follows (style learning, preload, SponsorBlock, video prefetch, no-repeat and shuffle memory, radio pre-seed,
+        // pagination) may run; only the listen session of what played here before is closed.
+        if (onlyShowingMirror) {
+            if (trackChanged) {
+                metricsSessionJob?.cancel()
+                endMetricsSession()
+            }
+            return
+        }
         // Fila 356, punto 3 — the exact-style gate learns from quick skips / full listens (no I/O).
         exactStyleOnTransition(mediaItem, reason)
         // Metrics session net (SimpMusic sendBackToGoogle): a new track means the previous listen is
@@ -6259,7 +7745,8 @@ class MusicService :
         // A song↔video swap of the SAME track is not a manual track change: no volume dip, no silent wait.
         val sameTrackSourceSwap = !trackChanged &&
             android.os.SystemClock.elapsedRealtime() - sourceSwapAtMs < SOURCE_SWAP_WINDOW_MS
-        if (fadeOnManualChangeHint && !isCrossfading && !sameTrackSourceSwap &&
+        // Row 902: «Modo Fidelidad» does not ramp the start of the track either (FidelityMode.Stage.MANUAL_FADE).
+        if (fadeOnManualChangeHint && !fidelityModeHint && !isCrossfading && !sameTrackSourceSwap &&
             (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK ||
                 reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED)
         ) {
@@ -6469,6 +7956,7 @@ class MusicService :
         }
         if (autoLoadMoreHint &&
             !isRepeatTransition &&
+            !PlaybackOfflineSession.isActive &&
             remainingInPlaybackOrder <= 5 &&
             currentQueue.hasNextPage() &&
             !(disableLoadMoreWhenRepeatAllHint && player.repeatMode == REPEAT_MODE_ALL)
@@ -6781,6 +8269,7 @@ class MusicService :
             }
         }
         previousMediaItemIndex = player.currentMediaItemIndex
+        player.currentMediaItem?.let { rememberRecentRadioId(it.mediaId, it.dedupKeyOrNull()) }
         // The exact-style gate and the queue's quick-skip memory track "the song that really plays" from
         // onMediaItemTransition — which a crossfade swap (the DEFAULT) never fires, so after every auto-advance
         // they still pointed at the song BEFORE: the next skip was attributed to the wrong song and timed from
@@ -6817,6 +8306,7 @@ class MusicService :
     }
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
+        updateBitPerfectPlayback() // row 902
         // A rebuilt video→audio exit has finished the moment audio is audible again (soft exits log themselves).
         if (isPlaying) swapLogDone("video->audio", "rebuild")
         val autoConnected = isAndroidAutoControllerConnected()
@@ -6839,7 +8329,7 @@ class MusicService :
             // Stop the periodic wake-ups while paused/idle and save the position once so nothing is lost.
             periodicPersistJob?.cancel()
             periodicPersistJob = null
-            if (dataStore.get(PersistentQueueKey, true)) {
+            if (persistentQueueHint) {
                 // Same dirty split every other writer uses. This was the one UNGATED position write left:
                 // pause right after a queue mutation and the position file described a timeline the queue
                 // file did not have yet — and while PAUSED nothing else flushes for up to 30 s, so a kill
@@ -6865,6 +8355,7 @@ class MusicService :
         while (isActive) {
             kotlinx.coroutines.delay(1000)
             if (!player.isPlaying) continue
+            if (listenTogetherManager.isInRoom && !listenTogetherManager.isHost) continue
             val pos = player.currentPosition
             val target = sponsorBlock.skipTargetFor(pos) ?: continue
             val duration = player.duration
@@ -6971,9 +8462,6 @@ class MusicService :
                 if (tick % (iad1tya.echo.music.utils.PowerTimeline.TICK_MS / 5000L).toInt() == 0) {
                     iad1tya.echo.music.utils.PowerTimeline.log(this@MusicService, "tick", playing = true)
                 }
-                // ONE-SHOT measurement cache: persist a measured loudness for the NEXT play. Never
-                // moves the live gain (like + auto-download used that path to swell the volume).
-                runCatching { maybeApplyMeasuredLoudness() }
                 val podcast = withContext(Dispatchers.Main) {
                     if (!player.isPlaying) return@withContext null
                     val id = player.currentMediaItem?.mediaId
@@ -6982,7 +8470,7 @@ class MusicService :
                 }
                 podcast?.let { (id, pos, dur) -> runCatching { podcastProgressStore.save(id, pos, dur) } }
                 // Persist queue position every other tick (~10s) so a mid-song kill resumes in place.
-                if (tick % 2 == 0 && dataStore.get(PersistentQueueKey, true)) {
+                if (tick % 2 == 0 && persistentQueueHint) {
                     val ok = withContext(Dispatchers.Main) { player.isPlaying && player.mediaItemCount > 0 }
                     if (ok) {
                         // COHERENCE: while queueDirty the queue FILE still describes the OLD timeline, so a
@@ -7003,10 +8491,22 @@ class MusicService :
     override fun onPlaybackStateChanged(
         @Player.State playbackState: Int,
     ) {
+        updateBitPerfectPlayback() // row 902
         // #27: do NOT clear awaitingFirstUserPlay here — the restored queue reaches STATE_READY while PAUSED,
         // so clearing on any non-IDLE state would drop the veto during the restore itself. It is cleared only
         // on genuine engagement (real playback via EVENT_IS_PLAYING_CHANGED, a genuine playQueue/widget play,
         // or the app coming to the foreground).
+        if (playbackState != Player.STATE_IDLE) mirrorUnprepared = false
+        // Review C1: the play-when-ready guard in onPlayWhenReadyChanged never sees a player that was ENDED (or IDLE) with
+        // play-when-ready still true and is moved by a seek or a radio append: it starts to sound with no transition. Caught here.
+        if (!remoteRedirectBypass && !inListenRoom &&
+            iad1tya.echo.music.devicesync.RemotePlayback.blocksSoundingNow(player.playWhenReady, playbackState)
+        ) {
+            Timber.tag(TAG).i("START_CAUSE=blocked_remote_mode_state state=%d", playbackState)
+            player.pause()
+        }
+
+        updateOfflineStallWatchdog()
 
         if (playbackState == Player.STATE_ENDED) {
             val repeatMode = player.repeatMode  // live value; avoids a blocking disk read on the player thread
@@ -7044,7 +8544,7 @@ class MusicService :
         }
 
         
-        if (dataStore.get(PersistentQueueKey, true) && !isSilenceSkipping) {
+        if (persistentQueueHint && !isSilenceSkipping) {
             // Full triple-graph serialization ONLY when the queue content actually changed (queueDirty =
             // any timeline mutation). Plain state flips (BUFFERING→READY fires ≥1× per song) re-wrote the
             // ENTIRE queue to flash each time — on big radio queues that was megabytes per song of pure
@@ -7075,6 +8575,8 @@ class MusicService :
                 resetRetryCount(mediaId)
                 Timber.tag(TAG).d("Playback successful for $mediaId, reset retry count")
             }
+            staleRejectionRetryId = null
+            maybeEndOfflineSessionOnReady()
             scheduleCrossfade()
         }
 
@@ -7100,6 +8602,7 @@ class MusicService :
     }
 
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+        updateBitPerfectPlayback() // row 902
         // Registry row 473: the other half of the pause trace (PLAY_TOGGLE in PlayerConnection says the tap arrived;
         // this says what the player did with it and whether something else flipped it back). reason: 1 user,
         // 2 focus loss, 3 noisy, 4 remote, 5 end of item, 6 suppressed too long. Ints and booleans only.
@@ -7111,6 +8614,14 @@ class MusicService :
             player.pause()
             return
         }
+        // While another of the user's devices is controlled from here, this player only holds its mirror: like the cast guard
+        // above, nothing may start it locally unless the device-sync engine granted it (take-over, an order from that device).
+        if (playWhenReady && !remoteRedirectBypass && !inListenRoom && iad1tya.echo.music.devicesync.RemotePlayback.blocksLocalStartNow()) {
+            Timber.tag(TAG).i("START_CAUSE=blocked_remote_mode reason=%d", reason)
+            player.pause()
+            return
+        }
+        if (playWhenReady && mirrorUnprepared && player.playbackState == Player.STATE_IDLE) player.prepare()
         scheduleSoftVideoRestoreOnPause(playWhenReady)
 
         // Tell OUR error-pause (stopOnError set expectingOwnStopPause right before pausing) apart from a real
@@ -7144,6 +8655,8 @@ class MusicService :
             expectingOwnStopPause = false
             pausedByNoisy = false
             deliberatePause = false
+            pausedByPlaybackFailure = false
+            pausedByForegroundRefusal = false
         }
 
         if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) {
@@ -7160,6 +8673,7 @@ class MusicService :
         if (playWhenReady) {
             setupLoudnessEnhancer()
         }
+        updateOfflineStallWatchdog()
     }
 
     override fun onEvents(
@@ -7233,6 +8747,14 @@ class MusicService :
     }
 
     override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+        // Registry 849: a Listen Together guest never shuffles, whichever door turned it on (a synced device's order, the car's
+        // «Aleatorio» item, a list's shuffle start): straight back off, posted out of this flush, with no lap started and nothing
+        // saved as the user's choice. The back-off fires this callback again and does the rest.
+        if (shuffleModeEnabled && ::listenTogetherManager.isInitialized && listenTogetherManager.shouldBlockPlaybackChanges()) {
+            // Still a guest one message later: leaving the room in between gives the user's own back (the bridge), not this.
+            scope.launch { if (listenTogetherManager.shouldBlockPlaybackChanges()) setShuffleForRoom(false) }
+            return
+        }
         updateNotification()
         if (shuffleModeEnabled) {
             // Every enable that reaches this callback is a USER activation (a toggle, a Shuffle button,
@@ -7258,7 +8780,7 @@ class MusicService :
         }
 
 
-        if (dataStore.get(PersistentQueueKey, true)) {
+        if (persistentQueueHint) {
             saveQueueToDisk()
         }
     }
@@ -7294,6 +8816,23 @@ class MusicService :
             beginShuffleSession(isUserActivation = true)
         } else {
             player.shuffleModeEnabled = true
+        }
+    }
+
+    /**
+     * Registry 849: the Listen Together bridge holds shuffle off while this device is a guest and gives the user's own back
+     * afterwards. Neither is his toggle: nothing is written to ShuffleModeKey, and giving it back does not reset a finished
+     * list's lap. Main thread, outside a listener flush (the two flags' synchronous-dispatch contract).
+     */
+    fun setShuffleForRoom(enabled: Boolean) {
+        if (player.shuffleModeEnabled == enabled) return
+        suppressShuffleModePersist = true
+        suppressShuffleActivationReset = true
+        try {
+            player.shuffleModeEnabled = enabled
+        } finally {
+            suppressShuffleModePersist = false
+            suppressShuffleActivationReset = false
         }
     }
 
@@ -7385,7 +8924,7 @@ class MusicService :
         }
 
         
-        if (dataStore.get(PersistentQueueKey, true)) {
+        if (persistentQueueHint) {
             saveQueueToDisk()
         }
     }
@@ -7896,6 +9435,20 @@ class MusicService :
 
     override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
         super.onPlaybackParametersChanged(playbackParameters)
+        // Row 902: «Modo Fidelidad» keeps tempo and pitch at 1.0 whoever wrote them (dialog, media session);
+        // inside a Listen Together room, which stays in time by nudging the speed, only the pitch. The reset
+        // re-enters this callback once with the allowed values, which pass straight through.
+        val inRoomNow = runCatching { listenTogetherManager.isInRoom }.getOrDefault(true)
+        val fidelityTarget = iad1tya.echo.music.playback.audio.FidelityMode.allowedPlaybackParameters(
+            fidelityModeHint,
+            playbackParameters.speed,
+            playbackParameters.pitch,
+            inRoomNow,
+        )
+        if (fidelityTarget != null) {
+            applyFidelityPlaybackParameters(fidelityTarget, inRoomNow)
+            return
+        }
         // Tempo/pitch is something the offload path can only deliver on a HAL that advertises
         // offloadVariableRateSupported=1; media3 otherwise swallows the AudioTrack failure and the
         // Tempo & pitch dialog becomes a placebo (full evidence in setOffloadEnabled). Re-publish
@@ -7936,6 +9489,22 @@ class MusicService :
     // pure predicates, pinned by PlaybackErrorClassifierTest. Here stays the ROUTING: which handler
     // runs, retry counts, cache purges.
 
+    /**
+     * One INFO line per onPlayerError branch, for the log the owner shares (AGENTS.md rule 4: the video id is allowed;
+     * never titles, artists or URLs). `session`/`validated` say what the offline session saw at that moment.
+     */
+    private fun logErrorBranch(branch: String, mediaId: String?, error: PlaybackException) {
+        Timber.tag(TAG).i(
+            "ERR_BR=%s id=%s code=%d connected=%b session=%b validated=%b",
+            branch,
+            iad1tya.echo.music.utils.LogRedaction.forLog(mediaId),
+            error.errorCode,
+            isNetworkConnected.value,
+            PlaybackOfflineSession.isActive,
+            iad1tya.echo.music.utils.NetworkState.validated.value,
+        )
+    }
+
     override fun onPlayerError(error: PlaybackException) {
         super.onPlayerError(error)
 
@@ -7945,8 +9514,12 @@ class MusicService :
             return
         }
 
+        // Row 854: the current song failed, so the «Sin conexión» sign no longer says it goes on from what was loaded.
+        offlineFromLoadedState.value = false
+        // Registry 763: the user's play intent, read before any handling below can pause or re-prepare.
+        val wasPlayWhenReady = player.playWhenReady
         val mediaId = player.currentMediaItem?.mediaId
-        Timber.tag(TAG).w(error, "Player error occurred for $mediaId: errorCode=${error.errorCode}, message=${error.message}")
+        Timber.tag(TAG).w(error, "Player error occurred for ${iad1tya.echo.music.utils.LogRedaction.forLog(mediaId)}: errorCode=${error.errorCode}, message=${error.message}")
         reportException(error)
 
         // A soft video item (Song mode over a still-merged source) failing is an AUDIO failure: leave the soft state
@@ -7954,6 +9527,7 @@ class MusicService :
         // tracked item would be classified as a VIDEO failure below, walk the video format ladder and could switch
         // video mode back on by itself. The next error (if any) takes the normal path, the soft flag is gone.
         if (softVideoId != null) {
+            logErrorBranch("soft_video", mediaId, error)
             hardRestoreSoftVideo("player error while soft")
             return
         }
@@ -7966,7 +9540,9 @@ class MusicService :
         // (Not for a video item: a burst of non-catalog videos looks like a dead session to the tracker — the log of
         // 2026-10-19 — and «sign in again» would be a false alarm; those fall back to video mode instead.)
         if (player.currentMetadata?.isVideoSong != true &&
-            iad1tya.echo.music.utils.YTPlayerUtils.identityRejections.consumeReLoginHint()
+            iad1tya.echo.music.utils.YTPlayerUtils.identityRejections.consumeReLoginHint() &&
+            // Row 805: with a screen showing, the notice carries «Volver a entrar» instead.
+            !ActionNotices.post(ActionNotices.Kind.SESSION_EXPIRED)
         ) {
             runCatching {
                 Toast.makeText(
@@ -8005,24 +9581,38 @@ class MusicService :
                 // único roto es el contenedor del video, así que se prueba OTRO formato (otro itag →
                 // InnerTube → muxed 22/18) mientras el audio sigue sonando. Solo cuando no queda ningún
                 // peldaño se vuelve a audio — y ni siquiera entonces se salta la canción.
-                if (videoCoordinator.retryVideoWithAnotherFormat(mediaId)) return
+                if (videoCoordinator.retryVideoWithAnotherFormat(mediaId)) {
+                    logErrorBranch("video_format_retry", mediaId, error)
+                    return
+                }
                 // Owner 2026-10-20: the video failed because its merged AUDIO (the refused song audio) did, and no muxed
                 // rung is left: going «back to audio» would only fail again. It is unplayable — one notice + skip.
                 if (iad1tya.echo.music.playback.SongModeAvailability.isBlocked(mediaId)) {
+                    logErrorBranch("video_unresolvable", mediaId, error)
                     silentVideoEntry = false
                     iad1tya.echo.music.utils.UnavailableSongs.recordFailure(mediaId)
                     handleUnresolvableSong(mediaId, null)
                     return
                 }
             }
+            logErrorBranch("video_to_audio", mediaId, error)
             exitVideoMode()
-            Toast.makeText(this, "Video no disponible — volviendo a audio", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.video_unavailable_back_to_audio), Toast.LENGTH_SHORT).show()
             return
         }
 
         
+        // An offline REFUSAL of the resolver is handled before the retry limit: nothing is wrong with the song or its
+        // bytes, so it is never counted as a failure of the song.
+        val offlineRejection = PlaybackErrorClassifier.offlineRejectionKind(error)
+        if (offlineRejection != null) {
+            handleOfflineRejection(offlineRejection, mediaId, error)
+            return
+        }
+
         if (mediaId != null && hasExceededRetryLimit(mediaId)) {
-            Timber.tag(TAG).w("Song $mediaId has exceeded retry limit, skipping")
+            Timber.tag(TAG).w("Song ${iad1tya.echo.music.utils.LogRedaction.forLog(mediaId)} has exceeded retry limit, skipping")
+            logErrorBranch("retry_limit", mediaId, error)
             markSongAsFailed(mediaId)
             handleFinalFailure()
             return
@@ -8054,7 +9644,10 @@ class MusicService :
 
 
         when {
-            PlaybackErrorClassifier.isNoStreamError(error) && isNetworkConnected.value -> {
+            PlaybackErrorClassifier.isNoStreamError(error) && isNetworkConnected.value &&
+                // Every client failed for lack of internet (YTPlayerUtils carries the cause): not an unavailable song —
+                // it takes the connectivity branches below (two-failure rule, then the offline queue).
+                !PlaybackErrorClassifier.isConnectivityFailure(error) -> {
                 // UNRESOLVABLE SONG dead-end (fix #3): the song genuinely can't be served by any client
                 // AND we ARE online (so it's not just the network being down). Surface the reason and SKIP
                 // past it (regardless of the AutoSkipNextOnErrorKey toggle) — never silently pause forever,
@@ -8076,6 +9669,7 @@ class MusicService :
                     ) &&
                     videoCoordinator.fallBackToVideoForUnresolvableSong(mediaId)
                 ) {
+                    logErrorBranch("no_stream_video", mediaId, error)
                     return
                 }
                 // Owner 2026-10-06 — remember a CONTENT-level dead end (region, Premium-only, removed…) so
@@ -8086,16 +9680,19 @@ class MusicService :
                 ) {
                     iad1tya.echo.music.utils.UnavailableSongs.recordFailure(mediaId)
                 }
+                logErrorBranch("no_stream_skip", mediaId, error)
                 handleUnresolvableSong(mediaId, PlaybackErrorClassifier.noStreamReason(error))
                 return
             }
             PlaybackErrorClassifier.isAudioRendererError(error) -> {
                 Timber.tag(TAG).d("AudioTrack error detected (${error.errorCode}), performing safe recovery")
+                logErrorBranch("renderer", mediaId, error)
                 handleAudioRendererError(mediaId)
                 return
             }
             PlaybackErrorClassifier.isRangeNotSatisfiableError(error) -> {
                 Timber.tag(TAG).d("Range Not Satisfiable (416) detected, performing strict recovery")
+                logErrorBranch("range_416", mediaId, error)
                 handleRangeNotSatisfiableError(mediaId)
                 return
             }
@@ -8124,21 +9721,33 @@ class MusicService :
                 // surface final failure / skip instead of looping "Volver a intentar".
                 if (noDeclaredBrand && mediaId != null && hasExceededRetryLimit(mediaId)) {
                     Timber.tag(TAG).w("CONTAINER_3003 giving up for ${mediaId.take(11)} after NoDeclaredBrand retries")
+                    logErrorBranch("corruption_giveup", mediaId, error)
                     markSongAsFailed(mediaId)
                     handleFinalFailure()
                     return
                 }
+                logErrorBranch("corruption", mediaId, error)
                 handleExpiredUrlError(mediaId)
                 return
             }
             PlaybackErrorClassifier.isPageReloadError(error) -> {
                 Timber.tag(TAG).d("Page reload error detected, performing strict recovery")
+                logErrorBranch("page_reload", mediaId, error)
                 handlePageReloadError(mediaId)
                 return
             }
             PlaybackErrorClassifier.isExpiredUrlError(error) -> {
                 Timber.tag(TAG).d("Expired URL (403) detected, refreshing stream URL")
+                logErrorBranch("expired_403", mediaId, error)
                 handleExpiredUrlError(mediaId)
+                return
+            }
+
+            // A failure with a real connectivity cause that, with the evidence so far, puts the player in its offline session
+            // (or one while it already is): the queue goes on with what plays offline instead of retrying the network song.
+            PlaybackErrorClassifier.isConnectivityFailure(error) && noteOfflineConnectivityFailure(mediaId) -> {
+                logErrorBranch("offline_network", mediaId, error)
+                continueWithOfflineQueue(stopIfNothing = false)
                 return
             }
 
@@ -8152,10 +9761,12 @@ class MusicService :
                 val offlineTargetIndex = findNextOfflinePlayableIndex()
                 if (offlineTargetIndex != null) {
                     Timber.tag(TAG).d("Offline — skipping to next offline-playable song at index $offlineTargetIndex")
+                    logErrorBranch("offline_skip", mediaId, error)
                     skipToOfflinePlayableSong(offlineTargetIndex)
                     return
                 }
                 Timber.tag(TAG).d("Offline — waiting for the network to return")
+                logErrorBranch("offline_wait", mediaId, error)
                 waitOnNetworkError()
                 return
             }
@@ -8167,7 +9778,8 @@ class MusicService :
                 if (mediaId != null) {
                     incrementRetryCount(mediaId)
                     if (hasExceededRetryLimit(mediaId)) {
-                        Timber.tag(TAG).w("Connected but $mediaId keeps failing network-like; giving up (skip)")
+                        Timber.tag(TAG).w("Connected but ${iad1tya.echo.music.utils.LogRedaction.forLog(mediaId)} keeps failing network-like; giving up (skip)")
+                        logErrorBranch("network_giveup", mediaId, error)
                         markSongAsFailed(mediaId)
                         handleFinalFailure()
                         return
@@ -8180,6 +9792,7 @@ class MusicService :
                     songUrlCache.remove(mediaId)
                 }
                 Timber.tag(TAG).d("Connected but network-like error; bounded retry with a fresh URL")
+                logErrorBranch("network_retry", mediaId, error)
                 waitOnNetworkError()
                 return
             }
@@ -8189,6 +9802,7 @@ class MusicService :
         if (error.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED ||
             error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) {
             Timber.tag(TAG).d("IO error detected (${error.errorCode}), attempting recovery")
+            logErrorBranch("generic_io", mediaId, error)
             handleGenericIOError(mediaId)
             return
         }
@@ -8196,9 +9810,11 @@ class MusicService :
         
         if (dataStore.get(AutoSkipNextOnErrorKey, false)) {
             Timber.tag(TAG).d("Auto-skipping to next track due to unrecoverable error")
-            skipOnError()
+            logErrorBranch("auto_skip", mediaId, error)
+            skipOnError(wasPlayWhenReady)
         } else {
             Timber.tag(TAG).d("Stopping playback due to unrecoverable error")
+            logErrorBranch("stop", mediaId, error)
             stopOnError()
         }
     }
@@ -8243,6 +9859,7 @@ class MusicService :
             if (wasPlayingBeforeVolumeMute && !player.isPlaying && castConnectionHandler?.isCasting?.value != true) {
                 wasPlayingBeforeVolumeMute = false
                 isPausedByVolumeMute = false
+                Timber.tag(TAG).i("START_CAUSE=volume_resume")
                 player.play()
             }
         }
@@ -8282,12 +9899,8 @@ class MusicService :
      * listen-cache copy — so it plays with zero network. Cheap metadata lookups; call off the UI
      * frame loop (the player reads it once per track to paint the scrubber fully loaded).
      */
-    fun isSongFullyCached(mediaId: String): Boolean = runCatching {
-        val downloadedLength = androidx.media3.datasource.cache.ContentMetadata
-            .getContentLength(downloadCache.getContentMetadata(mediaId))
-        (downloadedLength > 0 && downloadCache.isCached(mediaId, 0, downloadedLength)) ||
-            fullyCachedListenUri(mediaId, null) != null
-    }.getOrDefault(false)
+    fun isSongFullyCached(mediaId: String): Boolean =
+        OfflinePlayability.isCacheSource(offlinePlayableSource(mediaId, emptyMap()))
 
     /**
      * CACHE-FIRST VIDEO (owner directive 2026-09-13: "aunque haya internet, primero ve si lo tiene en
@@ -8407,11 +10020,8 @@ class MusicService :
                                             val newReq = req.newBuilder().header("User-Agent", agent).build()
                                             val response = chain.proceed(newReq)
                                             if (!response.isSuccessful) {
-                                                val peek = runCatching {
-                                                    response.peekBody(300).string().replace(Regex("\\s+"), " ").take(160)
-                                                }.getOrDefault("-")
                                                 Timber.tag("AudioFetch").w(
-                                                    "FETCH ${response.code} host=$host c=$c range=${newReq.header("Range")} ua=${agent.takeLast(28)} body=$peek"
+                                                    "FETCH ${response.code} host=$host c=$c range=${newReq.header("Range")} ua=${agent.takeLast(28)}"
                                                 )
                                             } else {
                                                 Timber.tag("AudioFetch").d(
@@ -8517,19 +10127,15 @@ class MusicService :
     fun enterVideoModeIfNeeded(forceFromUserTap: Boolean = false) =
         videoCoordinator.enterVideoModeIfNeeded(forceFromUserTap)
 
-    private fun currentEqPreampDb(): Double {
-        // Fallback 2.3f = the current default (HALLAZGO-046 shipped +3; the owner lowered it to +2
-        // on 2026-08-26, then raised it to +2.3 on 2026-09-05 with the Aura Hi-Res v2 directive).
-        // Migrations write the value explicitly; this only matters before they run.
-        val prefsPreamp = getSharedPreferences("echo_eq_prefs", Context.MODE_PRIVATE)
-            .getFloat("preampDb", 2.2f).toDouble()
-        if (!::eqProfileRepository.isInitialized) return prefsPreamp
-        val profile = eqProfileRepository.unsavedProfile.value ?: eqProfileRepository.activeProfile.value
-        return profile?.preamp ?: prefsPreamp
-    }
-
-    internal fun safeVolumeAppliedGain(baseGain: Float): Float =
-        safeVolumeGainWithEqPreamp(baseGain, currentEqPreampDb())
+    /**
+     * Row 679 (owner 2026-11-23): the EQ preamp no longer shrinks Safe Volume's gain. It used to go through
+     * `safeVolumeGainWithEqPreamp`, which took 75 % of a positive preamp off Safe Volume's boost, so raising the
+     * preamp barely raised the volume (and the trim was only refreshed on a track change). The two stages are now
+     * independent: the preamp is the native front gain, applied live from the EQ profile flow; Safe Volume is its
+     * own stage before the true-peak limiter (-1 dBTP ceiling, row 911) and the -0.1 dBFS hard clamp, which bound
+     * the output below full scale whatever the total gain.
+     */
+    internal fun safeVolumeAppliedGain(baseGain: Float): Float = baseGain
 
     /** FASE B: implementation moved verbatim to [VideoModeCoordinator.exitVideoMode]. */
     fun exitVideoMode() = videoCoordinator.exitVideoMode()
@@ -9000,6 +10606,7 @@ class MusicService :
             playerLimiterProcessors.remove(old)
             playerEqProcessors.remove(old)?.let { eq -> equalizerService.removeAudioProcessor(eq) }
             runCatching { old.release() }
+            syncAudioEffectSessions() // row 723: external equalizers move from the released player's session to pre's
             videoSwapMark("INSTANT swap published (pre-prepared dual player)")
             swapLogPath("instant")
             true
@@ -9360,9 +10967,16 @@ class MusicService :
                 // room. In a room the guest corrects drift by nudging the speed (rows 261/262); a float
                 // route would have to revert on the first nudge, so it is never taken there. If the room
                 // state cannot be read, assume a room: the int16 chain is the conservative answer.
+                // Row 902: «Modo Fidelidad» keeps 16-bit tracks 16-bit (a 16-bit bit-perfect mixer must match them).
                 val float16Allowed: () -> Boolean = {
-                    float32ProcessingHint &&
+                    float32ProcessingHint && !fidelityModeHint &&
                         !runCatching { listenTogetherManager.isInRoom }.getOrDefault(true)
+                }
+                // Row 903: hi-res may leave float for Sonic when tempo/pitch are moved — never under «Modo
+                // Fidelidad» (tempo stays 1.0 there) nor in a room (each speed nudge would re-create the
+                // AudioTrack; an unreadable room state counts as a room). Read per configure / per change.
+                val hiResTempoAllowed: () -> Boolean = {
+                    !fidelityModeHint && !runCatching { listenTogetherManager.isInRoom }.getOrDefault(true)
                 }
                 val delegateSink = DefaultAudioSink
                     .Builder(this@MusicService)
@@ -9446,6 +11060,23 @@ class MusicService :
                      *  (loud first buffer → ~0 → its learned tail is erased). So externallyFed stays false
                      *  until handleBuffer has driven that drain with an empty buffer. */
                     private var chainDrainPending = false
+                    /** Row 902: this track's AudioTrack format for the bit-perfect USB controller, not told yet.
+                     *  Only the CURRENT player's sink tells it (the instant-video pre-player and a crossfade
+                     *  secondary configure while another player plays); a sink that becomes current later
+                     *  tells it at its next buffer. */
+                    private var streamFormatToReport: iad1tya.echo.music.playback.audio.BitPerfectMixer.StreamFormat? = null
+                    private var streamReportPending = false
+                    /** Row 902: under «Modo Fidelidad», a new format that follows another stream is reported only
+                     *  once the delegate has played that stream out and switched (gapless: configure runs while
+                     *  the previous track's last ~0.5 s is still in the AudioTrack). Same empty-buffer drain as
+                     *  chainDrainPending, on the first handleBuffer after configure only. */
+                    private var streamReportAwaitsDrain = false
+
+                    private fun reportStreamFormatIfCurrent() {
+                        if (eqProcessor !== currentEqProcessor) return
+                        streamReportPending = false
+                        bitPerfectUsb.onStreamFormat(streamFormatToReport)
+                    }
 
                     // media3 1.11 (row 335): the (Format, Int, IntArray?) overload is now FINAL and funnels
                     // into this one; the decision and the takeover below are unchanged.
@@ -9472,7 +11103,9 @@ class MusicService :
                         // "Procesado en 32 bits" switch, no Listen Together room, and tempo/pitch at 1.0 —
                         // read HERE, i.e. once per configuration (= per track), never per buffer.
                         val previousRoute = route
-                        val newRoute = iad1tya.echo.music.playback.audio.SinkDspRouting.route(
+                        // Row 902: a stream is still configured (reset() clears it): the delegate drains it first.
+                        val followsStream = lastSinkConfig != null
+                        var newRoute = iad1tya.echo.music.playback.audio.SinkDspRouting.route(
                             isRaw = androidx.media3.common.MimeTypes.AUDIO_RAW == inputFormat.sampleMimeType,
                             pcmEncoding = inputFormat.pcmEncoding,
                             lowEnd = lowEnd,
@@ -9480,12 +11113,25 @@ class MusicService :
                             float16Allowed = float16Allowed(),
                             speed = requestedParams.speed,
                             pitch = requestedParams.pitch,
+                            hiResTempoAllowed = hiResTempoAllowed(),
                         )
-                        val takeover16 =
-                            newRoute == iad1tya.echo.music.playback.audio.SinkDspRouting.Route.FLOAT_TAKEOVER_16BIT
                         var delegateFormat = inputFormat
                         var pipeline: androidx.media3.common.audio.AudioProcessingPipeline? = null
                         var activationDeferred = false
+                        if (newRoute == iad1tya.echo.music.playback.audio.SinkDspRouting.Route.HIRES_INT16_FOR_TEMPO) {
+                            // Row 903: hand the delegate 16-bit PCM so its int16 chain (EQ + Sonic) runs. The
+                            // conversion pipeline is ours alone (no shared processor), so it activates now.
+                            val conversion = buildInt16Conversion(inputFormat)
+                            if (conversion != null) {
+                                pipeline = conversion
+                                delegateFormat = inputFormat.buildUpon().setPcmEncoding(C.ENCODING_PCM_16BIT).build()
+                            } else {
+                                // Unreachable for linear PCM; never a playback error: today's hi-res path.
+                                newRoute = iad1tya.echo.music.playback.audio.SinkDspRouting.Route.FLOAT_TAKEOVER_HIRES
+                            }
+                        }
+                        val takeover16 =
+                            newRoute == iad1tya.echo.music.playback.audio.SinkDspRouting.Route.FLOAT_TAKEOVER_16BIT
                         if (iad1tya.echo.music.playback.audio.SinkDspRouting.isTakeover(newRoute)) {
                             // ToFloatPcmAudioProcessor is media3's own converter and self-bypasses when the
                             // input is already float, so a float decoder output costs zero extra work.
@@ -9521,7 +11167,7 @@ class MusicService :
                                 // Hi-res: activate now, exactly as before. 16-bit right after media3's int16
                                 // chain: defer the activation (see dspActivationPending) to handleBuffer.
                                 activationDeferred = takeover16 &&
-                                    previousRoute == iad1tya.echo.music.playback.audio.SinkDspRouting.Route.DELEGATE_INT16_CHAIN
+                                    iad1tya.echo.music.playback.audio.SinkDspRouting.delegateRunsInt16Chain(previousRoute)
                                 if (!activationDeferred) {
                                     built.flush() // activates the processors; the pipeline is inert until this
                                 }
@@ -9563,6 +11209,19 @@ class MusicService :
                         }
                         route = effectiveRoute
                         lastSinkConfig = audioSinkConfig
+                        // Row 902: the AudioTrack format of this track, for the bit-perfect USB mixer (once per track).
+                        streamFormatToReport =
+                            iad1tya.echo.music.playback.audio.SinkDspRouting.sinkOutputEncoding(effectiveRoute)?.let { enc ->
+                                iad1tya.echo.music.playback.audio.BitPerfectMixer.StreamFormat(
+                                    encoding = enc,
+                                    sampleRate = inputFormat.sampleRate,
+                                    // ImmutableIntArray (Guava): one entry per output channel.
+                                    channelCount = audioSinkConfig.outputChannelMapping?.length() ?: inputFormat.channelCount,
+                                )
+                            }
+                        streamReportPending = true
+                        streamReportAwaitsDrain = fidelityModeHint && followsStream
+                        if (!streamReportAwaitsDrain) reportStreamFormatIfCurrent()
                         // The silence detector is fed in-chain ONLY on media3's int16 pipeline; on every float
                         // route the sink tap is its only feed (SilenceDetectorAudioProcessor.externallyFed).
                         // Coming off the int16 chain, the tap is switched on only after the delegate has
@@ -9570,7 +11229,7 @@ class MusicService :
                         val bypassed =
                             iad1tya.echo.music.playback.audio.SinkDspRouting.chainBypassedByDelegate(effectiveRoute)
                         chainDrainPending = bypassed &&
-                            previousRoute == iad1tya.echo.music.playback.audio.SinkDspRouting.Route.DELEGATE_INT16_CHAIN
+                            iad1tya.echo.music.playback.audio.SinkDspRouting.delegateRunsInt16Chain(previousRoute)
                         silenceProcessor.externallyFed = bypassed && !chainDrainPending
                         if (revertPending) {
                             // A tempo/pitch change was withheld from the delegate during the previous stream's
@@ -9579,7 +11238,17 @@ class MusicService :
                             revertPending = false
                             super.setPlaybackParameters(requestedParams)
                         }
-                        logAudioPath(inputFormat, delegateFormat, pipeline != null, effectiveRoute)
+                        // Row 902: the configure above re-ran the processor's onConfigure, which re-applies its
+                        // last EQ profile (CustomEqualizerAudioProcessor, eq/ — not edited). Under «Modo
+                        // Fidelidad» switch it off again here, on this same thread, before any buffer of the
+                        // new configuration reaches it. Idempotent; once per configure (= per track).
+                        if (fidelityModeHint) eqProcessor.disable()
+                        logAudioPath(
+                            inputFormat,
+                            delegateFormat,
+                            pipeline != null && iad1tya.echo.music.playback.audio.SinkDspRouting.isTakeover(effectiveRoute),
+                            effectiveRoute,
+                        )
                     }
 
                     override fun handleBuffer(
@@ -9617,6 +11286,13 @@ class MusicService :
                                 dspActivationPending = false
                             }
                         }
+                        if (streamReportAwaitsDrain) {
+                            if (!super.handleBuffer(emptyPcm, presentationTimeUs, 0)) return false
+                            streamReportAwaitsDrain = false
+                        }
+                        // Row 902: a sink that became the current player after its configure (instant-video swap,
+                        // crossfade swap). One field read per buffer otherwise.
+                        if (streamReportPending) reportStreamFormatIfCurrent()
                         runCatching {
                             val start = buffer.position()
                             val end = buffer.limit()
@@ -9739,6 +11415,7 @@ class MusicService :
                         requestedParams = playbackParameters
                         if (iad1tya.echo.music.playback.audio.SinkDspRouting.shouldRevert(
                                 route, playbackParameters.speed, playbackParameters.pitch,
+                                hiResTempoAllowed = hiResTempoAllowed(),
                             )
                         ) {
                             // Tempo & pitch dialog, or a Listen Together speed nudge, during a 16-bit float
@@ -9791,16 +11468,30 @@ class MusicService :
                             super.setPlaybackParameters(requestedParams)
                             return true
                         }
+                        // Row 903: a hi-res takeover leaves float the same way, through a 16-bit conversion of
+                        // our own in front of the delegate (Sonic only exists in its int16 chain).
+                        val fromHiRes = route == iad1tya.echo.music.playback.audio.SinkDspRouting.Route.FLOAT_TAKEOVER_HIRES
+                        val conversion = if (fromHiRes) buildInt16Conversion(original.format) else null
+                        if (fromHiRes && conversion == null) {
+                            // Unreachable for linear PCM: stay on float (tempo/pitch at 1.0, as before row 903).
+                            super.setPlaybackParameters(requestedParams)
+                            return true
+                        }
+                        val revertFormat = if (conversion != null) {
+                            original.format.buildUpon().setPcmEncoding(C.ENCODING_PCM_16BIT).build()
+                        } else {
+                            original.format
+                        }
                         // Same stream, mid-way: its encoder delay (Opus pre-skip) was trimmed at the start
                         // already. Handing it over again would make the delegate's TrimmingAudioProcessor,
                         // re-armed by this configure, cut that many frames once more at the switch point
                         // (TrimmingAudioProcessor 1.11.1 onFlush). Padding is kept: it belongs to the end.
                         @Suppress("DEPRECATION")
-                        val revertConfig = if (original.format.encoderDelay == 0) {
+                        val revertConfig = if (conversion == null && original.format.encoderDelay == 0) {
                             original
                         } else {
                             androidx.media3.exoplayer.audio.AudioSink.AudioSinkConfig.Builder(
-                                original.format.buildUpon().setEncoderDelay(0).build(),
+                                revertFormat.buildUpon().setEncoderDelay(0).build(),
                             )
                                 .setPreferredBufferSizeOverride(original.preferredBufferSizeOverride)
                                 .setOutputChannelMapping(original.outputChannelMapping)
@@ -9820,6 +11511,7 @@ class MusicService :
                             runCatching {
                                 dsp?.configure(androidx.media3.common.audio.AudioProcessor.AudioFormat(original.format))
                             }
+                            conversion?.reset()
                             Timber.tag(TAG).w("AUDIO_PATH revert failed (%s); keeping route=%s", e.javaClass.simpleName, route)
                             super.setPlaybackParameters(requestedParams)
                             return true
@@ -9829,16 +11521,51 @@ class MusicService :
                         // belongs to the delegate's int16 pipeline, which re-configures it (same sample rate
                         // → the native instance, Safe Volume level and filter state survive) and frees it on
                         // its own reset().
-                        hiResDsp = null
+                        // Row 903: from hi-res, our 16-bit conversion takes its place (null for a 16-bit track).
+                        hiResDsp = conversion
                         hiResEosQueued = false
                         dspActivationPending = false
                         chainDrainPending = false
-                        route = iad1tya.echo.music.playback.audio.SinkDspRouting.Route.DELEGATE_INT16_CHAIN
+                        route = if (conversion != null) {
+                            iad1tya.echo.music.playback.audio.SinkDspRouting.Route.HIRES_INT16_FOR_TEMPO
+                        } else {
+                            iad1tya.echo.music.playback.audio.SinkDspRouting.Route.DELEGATE_INT16_CHAIN
+                        }
                         silenceProcessor.externallyFed = false
                         super.setPlaybackParameters(requestedParams)
                         // No user data: the route and the reason only.
                         Timber.tag(TAG).i("AUDIO_PATH revert reason=tempo_pitch route=%s", route)
                         return true
+                    }
+
+                    /**
+                     * Row 903: hi-res PCM to 16 bits with media3's own converter, so the delegate takes its int16
+                     * branch (EQ chain + Sonic) instead of its float one, which drops tempo and pitch. 1:1 and
+                     * zero-latency like the float takeover, so handleBuffer forwards timestamps unchanged.
+                     * Null (and nothing left half-configured) when the format cannot be converted.
+                     */
+                    private fun buildInt16Conversion(
+                        format: androidx.media3.common.Format,
+                    ): androidx.media3.common.audio.AudioProcessingPipeline? {
+                        val built = androidx.media3.common.audio.AudioProcessingPipeline(
+                            com.google.common.collect.ImmutableList.of<androidx.media3.common.audio.AudioProcessor>(
+                                androidx.media3.common.audio.ToInt16PcmAudioProcessor(),
+                            ),
+                        )
+                        val out = try {
+                            built.configure(androidx.media3.common.audio.AudioProcessor.AudioFormat(format))
+                        } catch (e: androidx.media3.common.audio.AudioProcessor.UnhandledAudioFormatException) {
+                            return null
+                        }
+                        if (out.encoding != C.ENCODING_PCM_16BIT ||
+                            out.sampleRate != format.sampleRate ||
+                            out.channelCount != format.channelCount
+                        ) {
+                            built.reset()
+                            return null
+                        }
+                        built.flush() // activates the converter; the pipeline is inert until this
+                        return built
                     }
 
                     override fun release() {
@@ -10289,11 +12016,10 @@ class MusicService :
                 Timber.tag(TAG).i("Dropping the resume offer under memory pressure (level=%d)", level)
                 dismissPreviousQueueOffer()
             }
+            // The Low-Memory-Killer may be next: get the buffered log lines to disk now (registry row 731).
+            iad1tya.echo.music.utils.AppLogger.flush()
         }
     }
-
-    private fun isPowerSaveModeActive(): Boolean =
-        (getSystemService(POWER_SERVICE) as? android.os.PowerManager)?.isPowerSaveMode == true
 
     /**
      * True when Android Auto (phone projection) or a car head-unit MediaSession controller is connected.
@@ -10316,6 +12042,7 @@ class MusicService :
 
     override fun onDestroy() {
         isRunning = false
+        runCatching { bitPerfectUsb.release() } // row 902: never leave the bit-perfect preference behind
         runCatching { deviceSync?.stop() }
         deviceSync = null
         musicRequestFillJob?.cancel()
@@ -10346,8 +12073,11 @@ class MusicService :
             Timber.tag(TAG).d("shutdownSaveReceiver was not registered: ${e.message}")
         }
         audioManager.unregisterAudioDeviceCallback(audioDeviceCallback)
+        if (lowVolumeLoudnessDelegate.isInitialized()) lowVolumeLoudness.release() // row 918
         castConnectionHandler?.release()
-        if (dataStore.get(PersistentQueueKey, true)) {
+        // Registry 764: same exact non-blocking read as the shutdown receiver.
+        runCatching { saveNoRepeatMemory(synchronous = true) }
+        if (dataStore.getNonBlocking(PersistentQueueKey, true)) {
             saveQueueToDisk(synchronous = true)
         }
         if (discordRpc?.isRpcRunning() == true) {
@@ -10356,7 +12086,7 @@ class MusicService :
         discordRpc = null
         connectivityObserver.unregister()
         abandonAudioFocus()
-        releaseLoudnessEnhancer()
+        closeAllAudioEffectSessions()
         mediaSession.release()
         player.removeListener(this)
         playerSilenceProcessors.remove(player)
@@ -10404,6 +12134,8 @@ class MusicService :
         // persist/widget while-loops) stop instead of leaking after the service is destroyed. playQueue
         // re-creates the scope if it's no longer active, so this is safe.
         runCatching { scope.coroutineContext[kotlinx.coroutines.Job]?.cancel() }
+        // Some OEMs kill the process right after the service dies: write the buffered log lines first (registry row 731).
+        iad1tya.echo.music.utils.AppLogger.flushBlocking()
         super.onDestroy()
     }
 
@@ -10421,6 +12153,12 @@ class MusicService :
             MusicWidgetReceiver.ACTION_PLAY_PAUSE -> {
                 if (player.isPlaying) {
                     player.pause()
+                } else if (iad1tya.echo.music.devicesync.RemotePlayback.playing.value && iad1tya.echo.music.devicesync.RemotePlayback.pause()) {
+                    // Registry 786: the controlled device is playing, so the widget's tap pauses IT (this player is only its mirror).
+                    Timber.tag(TAG).i("START_CAUSE=widget_remote_pause")
+                } else if (iad1tya.echo.music.devicesync.RemotePlayback.play()) {
+                    // Another device is controlled from here: its play button is the widget's.
+                    Timber.tag(TAG).i("START_CAUSE=widget_remote")
                 } else {
                     // #27: a home-screen widget tap is a GENUINE user action → allow it to start a restored
                     // queue (prepare() is a no-op if already prepared) AND drop the veto so external controls
@@ -10428,6 +12166,7 @@ class MusicService :
                     // veto never applies to it.
                     if (player.playbackState == Player.STATE_IDLE) player.prepare()
                     awaitingFirstUserPlay = false
+                    Timber.tag(TAG).i("START_CAUSE=widget")
                     player.play()
                 }
                 updateWidgetUI(player.isPlaying)
@@ -10436,11 +12175,11 @@ class MusicService :
                 toggleLike()
             }
             MusicWidgetReceiver.ACTION_NEXT -> {
-                player.seekToNext()
+                if (!routeWidgetTransport(ExternalTransportPolicy.Kind.NEXT)) player.seekToNext()
                 updateWidgetUI(player.isPlaying)
             }
             MusicWidgetReceiver.ACTION_PREVIOUS -> {
-                player.seekToPrevious()
+                if (!routeWidgetTransport(ExternalTransportPolicy.Kind.PREVIOUS)) player.seekToPrevious()
                 updateWidgetUI(player.isPlaying)
             }
             MusicWidgetReceiver.ACTION_UPDATE_WIDGET -> {
@@ -10465,6 +12204,24 @@ class MusicService :
         }
 
         return super.onStartCommand(intent, flags, startId)
+    }
+
+    /**
+     * Registry 786: the widget's next/previous obey remote mode (the order goes to the controlled device, row 603) and the Listen
+     * Together guest lock, like the in-app buttons. True = handled here, so the local player must not move.
+     */
+    private fun routeWidgetTransport(kind: ExternalTransportPolicy.Kind): Boolean {
+        val guest = ::listenTogetherManager.isInitialized && listenTogetherManager.shouldBlockPlaybackChanges()
+        val route = ExternalTransportPolicy.route(kind, guest, iad1tya.echo.music.devicesync.RemotePlayback.active)
+        val handled = when (route) {
+            ExternalTransportPolicy.Route.LOCAL -> false
+            ExternalTransportPolicy.Route.REFUSE_GUEST, ExternalTransportPolicy.Route.REFUSE_REMOTE -> true
+            ExternalTransportPolicy.Route.REMOTE ->
+                if (kind == ExternalTransportPolicy.Kind.NEXT) iad1tya.echo.music.devicesync.RemotePlayback.next()
+                else iad1tya.echo.music.devicesync.RemotePlayback.previous()
+        }
+        if (handled) Timber.tag(TAG).i("START_CAUSE=widget_%s_%s", kind.name.lowercase(), route.name.lowercase())
+        return handled
     }
 
     /**
@@ -10555,6 +12312,7 @@ class MusicService :
     fun onAppForegrounded() {
         userHasForegroundedThisProcess = true
         awaitingFirstUserPlay = false
+        deviceSync?.onAppForegrounded()
     }
 
     /**
@@ -10564,6 +12322,9 @@ class MusicService :
      */
     internal fun onControllerSelectedItem() {
         awaitingFirstUserPlay = false
+        iad1tya.echo.music.devicesync.RemotePlayback.noteUserStart("controller_select")
+        // A song picked on the car screen plays HERE even while another device is controlled from this one.
+        iad1tya.echo.music.devicesync.RemotePlayback.grantLocalStart()
     }
 
     private fun updateWidgetUI(isPlaying: Boolean) {
@@ -10674,6 +12435,46 @@ class MusicService :
     ) {
         if (reason == Player.DISCONTINUITY_REASON_SEEK) {
             scheduleCrossfade()
+            recordQuickSkip(oldPosition, newPosition)
+        }
+    }
+
+    /**
+     * Row 720 — the user's own skip to the next song before the history threshold, for the taste model
+     * ([iad1tya.echo.music.reco.QuickSkipLog]). Only field reads here; the small file is written on IO, once per skip.
+     */
+    private fun recordQuickSkip(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo) {
+        val old = oldPosition.mediaItem ?: return
+        val m = old.metadata ?: return
+        val durationMs = if (m.duration > 0) m.duration * 1000L else 0L
+        val facts = iad1tya.echo.music.reco.QuickSkipLog.SeekFacts(
+            toAnotherSong = newPosition.mediaItem?.mediaId.let { it != null && it != old.mediaId },
+            toNextInOrder = player.previousMediaItemIndex == oldPosition.mediaItemIndex,
+            listenedMs = oldPosition.positionMs,
+            durationMs = durationMs,
+            historyThresholdMs = historyDurationMsHint.toLong(),
+            // An error chain, a non-music auto-skip, a failed song, the skip of a «No me gusta» and the offline
+            // session's own moves are the app's, not a judgement on the song.
+            appMovedOn = consecutivePlaybackErr > 0 || consecutiveNoMusicSkips > 0 || player.playerError != null ||
+                old.mediaId in recentlyFailedSongs || old.mediaId in dislikeHandledHere || PlaybackOfflineSession.isActive,
+            historyPaused = pauseListenHistoryHint,
+            listenTogetherGuest = ::listenTogetherManager.isInitialized &&
+                listenTogetherManager.isInRoom && !listenTogetherManager.isHost,
+            castingOrMirror = castConnectionHandler?.isCasting?.value == true || onlyShowingMirror,
+            musicRequestQueue = iad1tya.echo.music.reco.QuickSkipLog.isMusicRequestContext(radioOriginContextId),
+        )
+        if (!iad1tya.echo.music.reco.QuickSkipLog.isUserQuickSkip(facts)) return
+        val artist = m.artists.firstOrNull()
+        val entry = iad1tya.echo.music.reco.QuickSkipLog.Entry(
+            songId = old.mediaId,
+            artistId = artist?.id,
+            artistName = artist?.name,
+            atMs = System.currentTimeMillis(),
+            listenedMs = oldPosition.positionMs,
+            durationMs = durationMs,
+        )
+        scope.launch(Dispatchers.IO) {
+            runCatching { iad1tya.echo.music.reco.QuickSkipLog.record(this@MusicService, entry) }
         }
     }
 
@@ -10748,8 +12549,11 @@ class MusicService :
          */
         internal const val ENRICH_BEFORE_SCORE_MS = 1500L
 
-        /** How many distinct played songs the smart queue's no-repeat rule remembers (see everPlayedIds). */
-        private const val NO_REPEAT_HISTORY_LIMIT = 5000
+        /**
+         * How many distinct played songs the smart queue's no-repeat rule remembers (see everPlayedIds). Row 650: the
+         * whole play history (owner: never bring back anything ever played); the query scans every event either way.
+         */
+        private const val NO_REPEAT_HISTORY_LIMIT = Int.MAX_VALUE
 
         const val ROOT = "root"
         const val SONG = "song"
@@ -10796,11 +12600,13 @@ class MusicService :
         const val PERSISTENT_QUEUE_FILE = "persistent_queue.data"
         const val PERSISTENT_AUTOMIX_FILE = "persistent_automix.data"
         const val PERSISTENT_PLAYER_STATE_FILE = "persistent_player_state.data"
+        const val PERSISTENT_NO_REPEAT_FILE = "persistent_no_repeat.data"
+        const val PERSISTED_NO_REPEAT_LIMIT = 4000
         const val MAX_CONSECUTIVE_ERR = 5
         const val MAX_RETRY_COUNT = 10
         // Auto-resume after a network dead-end only if reconnection happens within this window, so a
-        // reconnection hours later re-buffers but never surprise-plays.
-        private const val STALE_RESUME_WINDOW_MS = 30 * 60 * 1000L
+        // reconnection later re-buffers but never surprise-plays. Row 800 (owner decision H12, 2026-11-24): 5 min (was 30).
+        private const val STALE_RESUME_WINDOW_MS = 5 * 60 * 1000L
         // One-shot delay before the dead-end safety re-check (covers a stable network that never re-emits).
         private const val DEAD_END_RECHECK_MS = 45_000L
         // How early (ms before the fade) to build + buffer the incoming player so the crossfade has no gap.
@@ -10875,6 +12681,8 @@ class MusicService :
     private var preloadJob: kotlinx.coroutines.Job? = null
 
     private fun preloadUpcomingItems() {
+        // Review C4: the IDLE mirror of another device downloads nothing (rule 7).
+        if (onlyShowingMirror) return
         // Capture player state HERE on the player/callback thread (cheap, in-memory). The DataStore reads
         // (disk I/O via runBlocking) are moved INTO the coroutine below so onMediaItemTransition is never
         // blocked by a blocking disk read on the callback thread (jank / contributes to mid-song stalls).
@@ -10892,6 +12700,8 @@ class MusicService :
         preloadJob?.cancel()
         preloadJob = scope.launch(kotlinx.coroutines.Dispatchers.IO) {
             if (!dataStore.get(iad1tya.echo.music.constants.PreloadNextSongEnabledKey, true)) return@launch
+            // Offline session: a URL preload is network by definition (and its failure would only cost a timeout).
+            if (PlaybackOfflineSession.isActive) return@launch
             // DATA SAVER: skip the speculative upcoming-track preload entirely — the next track
             // resolves on demand instead of ahead of time (same shape as the battery-saver skip below).
             if (dataStore.get(iad1tya.echo.music.constants.DataSaverEnabledKey, false)) {
@@ -10922,6 +12732,8 @@ class MusicService :
                 configuredLimit = dataStore.get(iad1tya.echo.music.constants.PreloadNextSongLimitKey, 2),
             )
             val preloadLyrics = dataStore.get(iad1tya.echo.music.constants.PreloadLyricsEnabledKey, true)
+            // Registry 811: read the network once per preload pass, and only if an entry's tier has to be checked.
+            val preloadSaverNow by lazy(LazyThreadSafetyMode.NONE) { NetworkStreamQuality.saverForCurrentNetwork(connectivityManager) }
             // Only the next N upcoming tracks per the slider (the current track is resolved on play by the
             // ResolvingDataSource). The plan drops fully-DOWNLOADED songs (they play straight from the
             // download cache — re-resolving could poison songUrlCache with a wrong-container URL) and never
@@ -10941,7 +12753,13 @@ class MusicService :
                 // serves entries with expiresAt in the future. containsKey (the old check) let an
                 // EXPIRED entry suppress the preload while playback still had to re-resolve, so
                 // the transition paid the full resolve stall (~2-3s of silence).
-                hasCachedUrl = { songUrlCache[it]?.let { entry -> entry.expiresAt > System.currentTimeMillis() } == true },
+                // Registry 811 (owner H6b): a URL resolved at the other network's tier is no reason to skip the preload.
+                hasCachedUrl = {
+                    songUrlCache[it]?.let { entry ->
+                        entry.expiresAt > System.currentTimeMillis() &&
+                            NetworkStreamQuality.reusable(entry.networkSaver, it == currentPlayingMediaId) { preloadSaverNow }
+                    } == true
+                },
             )
             for (plan in planned) {
                 val mediaId = plan.mediaId
@@ -10961,7 +12779,9 @@ class MusicService :
                             context = this@MusicService,
                             knownArtist = knownArtist,
                             knownTitle = dbSong?.song?.title,
-                            knownDurationMs = dbSong?.song?.duration?.let { if (it > 0) it * 1000L else null }
+                            knownDurationMs = dbSong?.song?.duration?.let { if (it > 0) it * 1000L else null },
+                            // Registry 811 (owner H6b): a preloaded URL is the one that will play, so it obeys the network choice too.
+                            networkAwareQuality = true,
                         )
 
                         playbackData.getOrNull()?.let { data ->
@@ -10977,6 +12797,7 @@ class MusicService :
                                 expiresAt = System.currentTimeMillis() + (data.streamExpiresInSeconds * 1000L),
                                 delivered = preQuality,
                                 requested = resolveQuality,
+                                networkSaver = data.networkSaver,
                             )
                             Timber.tag(TAG).d("Preloaded stream for $mediaId")
 

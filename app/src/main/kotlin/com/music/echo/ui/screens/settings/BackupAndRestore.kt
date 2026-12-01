@@ -60,12 +60,15 @@ import iad1tya.echo.music.viewmodels.CsvImportState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import iad1tya.echo.music.utils.dataStore
+import androidx.datastore.preferences.core.edit
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 
 enum class BackupSubScreen { MAIN, IMPORT }
 
@@ -102,6 +105,58 @@ fun BackupAndRestore(
     val coroutineScope = rememberCoroutineScope()
     val database = iad1tya.echo.music.LocalDatabase.current
 
+    // Registry row 908: «Copia automática» (off by default) — the same ZIP as the local backup, by WorkManager, into a folder the
+    // user picks, the last 5 kept. Restored through «Importar desde archivo local», unchanged.
+    val autoBackupEnabled by iad1tya.echo.music.utils.rememberPreference(iad1tya.echo.music.backup.AutoBackupEnabledKey, false)
+    val autoBackupFrequency by iad1tya.echo.music.utils.rememberEnumPreference(
+        iad1tya.echo.music.backup.AutoBackupFrequencyKey,
+        iad1tya.echo.music.backup.AutoBackupFrequency.WEEKLY,
+    )
+    val autoBackupFolder by iad1tya.echo.music.utils.rememberPreference(iad1tya.echo.music.backup.AutoBackupFolderKey, "")
+    val autoBackupLastOk by iad1tya.echo.music.utils.rememberPreference(iad1tya.echo.music.backup.AutoBackupLastOkKey, 0L)
+    val autoBackupLastFailed by iad1tya.echo.music.utils.rememberPreference(iad1tya.echo.music.backup.AutoBackupLastFailedKey, 0L)
+    var autoBackupEnableAfterPick by rememberSaveable { mutableStateOf(false) }
+    val autoBackupFolderName by androidx.compose.runtime.produceState<String?>(null, autoBackupFolder) {
+        value = if (autoBackupFolder.isBlank()) null else kotlinx.coroutines.withContext(Dispatchers.IO) {
+            runCatching { androidx.documentfile.provider.DocumentFile.fromTreeUri(context, android.net.Uri.parse(autoBackupFolder))?.name }.getOrNull()
+        }
+    }
+    // Writes the settings first and schedules after, so the first run never reads a stale «off».
+    fun applyAutoBackup(enabled: Boolean, frequency: iad1tya.echo.music.backup.AutoBackupFrequency, folder: String? = null) {
+        coroutineScope.launch {
+            context.dataStore.edit { p ->
+                p[iad1tya.echo.music.backup.AutoBackupEnabledKey] = enabled
+                p[iad1tya.echo.music.backup.AutoBackupFrequencyKey] = frequency.name
+                if (folder != null) p[iad1tya.echo.music.backup.AutoBackupFolderKey] = folder
+            }
+            iad1tya.echo.music.backup.AutoBackupWorker.schedule(context, enabled, frequency)
+        }
+    }
+    val autoBackupFolderLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            val enableNow = autoBackupEnableAfterPick
+            autoBackupEnableAfterPick = false
+            if (uri == null) return@rememberLauncherForActivityResult
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
+            }
+            applyAutoBackup(enableNow || autoBackupEnabled, autoBackupFrequency, uri.toString())
+        }
+    // Some devices (no DocumentsUI: certain TVs, stripped ROMs, Android Go) have no folder picker and would crash with
+    // ActivityNotFoundException, as StorageSettings already guards.
+    fun pickAutoBackupFolder(enableAfterPick: Boolean) {
+        autoBackupEnableAfterPick = enableAfterPick
+        try {
+            autoBackupFolderLauncher.launch(null)
+        } catch (_: android.content.ActivityNotFoundException) {
+            autoBackupEnableAfterPick = false
+            android.widget.Toast.makeText(context, context.getString(R.string.export_directory_picker_unavailable), android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
     var cloudStatus by remember { mutableStateOf("") }
     var showCloudRestoreConfirm by rememberSaveable { mutableStateOf(false) }
     if (showCloudRestoreConfirm) {
@@ -111,6 +166,7 @@ fun BackupAndRestore(
             text = { Text("Se reemplazará tu biblioteca actual por la de la última copia y la app se reiniciará. ¿Continuar?") },
             confirmButton = {
                 androidx.compose.material3.TextButton(onClick = {
+                    ActionLog.tap(ActionId.BACKUP_CLOUD_RESTORE_CONFIRM)
                     showCloudRestoreConfirm = false
                     coroutineScope.launch {
                         val secret = cloudSecret(context)
@@ -119,7 +175,14 @@ fun BackupAndRestore(
                             return@launch
                         }
                         val tmp = java.io.File(context.cacheDir, "cloud_restore_${System.currentTimeMillis()}.zip")
-                        iad1tya.echo.music.edge.EdgeClient.backupDownload(context, secret, tmp).fold(
+                        var download = iad1tya.echo.music.edge.EdgeClient.backupDownload(context, secret, tmp)
+                        // Row 851: a master key is told to pair with a code, which moves the copies to a new space; the ones made
+                        // before under key + email are still restored when the code's space has none.
+                        val older = masterLicenseSecret(context)
+                        if (download.exceptionOrNull()?.message == "no-backup" && older != null && older != secret) {
+                            download = iad1tya.echo.music.edge.EdgeClient.backupDownload(context, older, tmp)
+                        }
+                        download.fold(
                             onSuccess = { viewModel.restore(context, android.net.Uri.fromFile(tmp)) },
                             onFailure = {
                                 tmp.delete()
@@ -136,7 +199,7 @@ fun BackupAndRestore(
                 }) { Text("Restaurar") }
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { showCloudRestoreConfirm = false }) { Text("Cancelar") }
+                androidx.compose.material3.TextButton(onClick = { ActionLog.tap(ActionId.BACKUP_CLOUD_RESTORE_CANCEL); showCloudRestoreConfirm = false }) { Text("Cancelar") }
             },
         )
     }
@@ -246,6 +309,7 @@ fun BackupAndRestore(
                 navigationIcon = {
                     IconButton(
                         onClick = {
+                            ActionLog.tap(ActionId.BACKUP_BACK)
                             if (currentScreen != BackupSubScreen.MAIN) {
                                 currentScreen = BackupSubScreen.MAIN
                             } else {
@@ -291,6 +355,7 @@ fun BackupAndRestore(
                                     description = { Text("Crea una copia de seguridad ZIP manual de tus datos") },
                                     icon = painterResource(R.drawable.backup),
                                     onClick = {
+                                        ActionLog.tap(ActionId.BACKUP_LOCAL_BACKUP)
                                         val formatter = DateTimeFormatter.ofPattern("yyyyMMddHHmmss")
                                         backupLauncher.launch(
                                             "${context.getString(R.string.app_name)}_${
@@ -305,9 +370,81 @@ fun BackupAndRestore(
                                         Text("Elige qué playlists migrar, y/o todos los artistas y todos los presets de EQ")
                                     },
                                     icon = painterResource(R.drawable.backup),
-                                    onClick = { showSelectiveExportDialog = true },
+                                    onClick = { ActionLog.tap(ActionId.BACKUP_SELECTIVE_EXPORT); showSelectiveExportDialog = true },
                                 ),
                             ),
+                        )
+                        Spacer(modifier = Modifier.padding(8.dp))
+
+                        // Registry row 908: «Copia automática».
+                        val autoBackupStatus = when {
+                            !autoBackupEnabled -> stringResource(R.string.auto_backup_desc)
+                            autoBackupLastFailed > autoBackupLastOk -> stringResource(R.string.auto_backup_last_failed)
+                            autoBackupLastOk > 0L -> stringResource(
+                                R.string.auto_backup_last_ok,
+                                java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
+                                    .format(java.util.Date(autoBackupLastOk)),
+                            )
+                            else -> stringResource(R.string.auto_backup_on_pending)
+                        }
+                        Material3SettingsGroup(
+                            items = listOf(
+                                Material3SettingsItem(
+                                    title = { Text(stringResource(R.string.auto_backup_title)) },
+                                    description = { Text(autoBackupStatus) },
+                                    icon = painterResource(R.drawable.backup),
+                                    trailingContent = {
+                                        Switch(
+                                            checked = autoBackupEnabled,
+                                            onCheckedChange = { on ->
+                                                if (on && autoBackupFolder.isBlank()) {
+                                                    pickAutoBackupFolder(enableAfterPick = true)
+                                                } else {
+                                                    applyAutoBackup(on, autoBackupFrequency)
+                                                }
+                                            },
+                                        )
+                                    },
+                                    onClick = {
+                                        if (!autoBackupEnabled && autoBackupFolder.isBlank()) {
+                                            pickAutoBackupFolder(enableAfterPick = true)
+                                        } else {
+                                            applyAutoBackup(!autoBackupEnabled, autoBackupFrequency)
+                                        }
+                                    },
+                                ),
+                                Material3SettingsItem(
+                                    title = { Text(stringResource(R.string.auto_backup_frequency)) },
+                                    description = {
+                                        Text(
+                                            stringResource(
+                                                if (autoBackupFrequency == iad1tya.echo.music.backup.AutoBackupFrequency.DAILY) R.string.auto_backup_daily
+                                                else R.string.auto_backup_weekly,
+                                            ),
+                                        )
+                                    },
+                                    icon = painterResource(R.drawable.backup),
+                                    onClick = {
+                                        val next = if (autoBackupFrequency == iad1tya.echo.music.backup.AutoBackupFrequency.DAILY) {
+                                            iad1tya.echo.music.backup.AutoBackupFrequency.WEEKLY
+                                        } else {
+                                            iad1tya.echo.music.backup.AutoBackupFrequency.DAILY
+                                        }
+                                        applyAutoBackup(autoBackupEnabled, next)
+                                    },
+                                ),
+                                Material3SettingsItem(
+                                    title = { Text(stringResource(R.string.auto_backup_folder)) },
+                                    description = { Text(autoBackupFolderName ?: stringResource(R.string.auto_backup_folder_none)) },
+                                    icon = painterResource(R.drawable.backup),
+                                    onClick = { pickAutoBackupFolder(enableAfterPick = false) },
+                                ),
+                            ),
+                        )
+                        Text(
+                            stringResource(R.string.auto_backup_restore_hint),
+                            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                         )
                         Spacer(modifier = Modifier.padding(8.dp))
 
@@ -319,6 +456,7 @@ fun BackupAndRestore(
                                     description = { Text(cloudStatus.ifBlank { "Cifrada en tu móvil: el servidor solo guarda bytes que no puede leer. Se conservan las últimas 3." }) },
                                     icon = painterResource(R.drawable.backup),
                                     onClick = {
+                                        ActionLog.tap(ActionId.BACKUP_CLOUD_BACKUP)
                                         coroutineScope.launch {
                                             val secret = cloudSecret(context)
                                             if (secret == null) {
@@ -354,7 +492,7 @@ fun BackupAndRestore(
                                     title = { Text("Restaurar la última copia de la nube") },
                                     description = { Text("Reemplaza tu biblioteca por la de la copia y reinicia la app") },
                                     icon = painterResource(R.drawable.restore),
-                                    onClick = { showCloudRestoreConfirm = true },
+                                    onClick = { ActionLog.tap(ActionId.BACKUP_CLOUD_RESTORE); showCloudRestoreConfirm = true },
                                 ),
                             ),
                         )
@@ -366,7 +504,7 @@ fun BackupAndRestore(
                                     title = { Text("Importar") },
                                     description = { Text("Restaura datos desde copias de seguridad u otras fuentes") },
                                     icon = painterResource(R.drawable.restore),
-                                    onClick = { currentScreen = BackupSubScreen.IMPORT },
+                                    onClick = { ActionLog.tap(ActionId.BACKUP_IMPORT); currentScreen = BackupSubScreen.IMPORT },
                                 ),
                             ),
                         )
@@ -378,7 +516,7 @@ fun BackupAndRestore(
                                 Material3SettingsItem(
                                     title = { Text("Importar desde Spotify") },
                                     icon = painterResource(R.drawable.ic_spotify),
-                                    onClick = { navController.navigate("settings/spotify_import") },
+                                    onClick = { ActionLog.tap(ActionId.BACKUP_IMPORT_SPOTIFY); navController.navigate("settings/spotify_import") },
                                 ),
                                 // Login-based whole-library migration, right beside Spotify (owner: "lo que
                                 // esté en ajustes permita loguearse para importar toda su biblioteca"). Tidal
@@ -390,20 +528,21 @@ fun BackupAndRestore(
                                         Text("Inicia sesión en Tidal para traer toda tu biblioteca, o importa por enlace/archivo")
                                     },
                                     icon = painterResource(R.drawable.playlist_add),
-                                    onClick = { navController.navigate("migration") },
+                                    onClick = { ActionLog.tap(ActionId.BACKUP_MIGRATE); navController.navigate("migration") },
                                 ),
                                 Material3SettingsItem(
-                                    title = { Text("Sincronizar desde YouTube Music") },
+                                    title = { Text("Sincronizar desde tu cuenta de Google") },
                                     description = {
                                         Text("Trae tu me gusta, álbumes, artistas, suscripciones y playlists de tu cuenta")
                                     },
                                     icon = painterResource(R.drawable.sync),
-                                    onClick = { navController.navigate("settings/ytm_sync") },
+                                    onClick = { ActionLog.tap(ActionId.BACKUP_YTM_SYNC); navController.navigate("settings/ytm_sync") },
                                 ),
                                 Material3SettingsItem(
                                     title = { Text("Importar desde archivo local") },
                                     icon = painterResource(R.drawable.restore),
                                     onClick = {
+                                        ActionLog.tap(ActionId.BACKUP_LOCAL_RESTORE)
                                         // Use */* so the custom ".backup" file is always selectable:
                                         // SAF derives MIME from the unknown ".backup" extension and an
                                         // octet-stream-only filter greys it out on many devices.
@@ -414,6 +553,7 @@ fun BackupAndRestore(
                                     title = { Text("Importar lista 'm3u'") },
                                     icon = painterResource(R.drawable.playlist_add),
                                     onClick = {
+                                        ActionLog.tap(ActionId.BACKUP_IMPORT_M3U)
                                         importM3uLauncherOnline.launch(arrayOf("audio/*"))
                                     },
                                 ),
@@ -421,6 +561,7 @@ fun BackupAndRestore(
                                     title = { Text("Importar lista 'csv'") },
                                     icon = painterResource(R.drawable.playlist_add),
                                     onClick = {
+                                        ActionLog.tap(ActionId.BACKUP_IMPORT_CSV)
                                         importPlaylistFromCsv.launch(
                                             arrayOf(
                                                 "text/csv",
@@ -436,6 +577,7 @@ fun BackupAndRestore(
                                     description = { Text(".jrpl.json exported from the desktop app") },
                                     icon = painterResource(R.drawable.playlist_add),
                                     onClick = {
+                                        ActionLog.tap(ActionId.BACKUP_IMPORT_JR)
                                         importJrLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                                     },
                                 ),
@@ -446,6 +588,7 @@ fun BackupAndRestore(
                                     },
                                     icon = painterResource(R.drawable.restore),
                                     onClick = {
+                                        ActionLog.tap(ActionId.BACKUP_SELECTIVE_IMPORT)
                                         selectiveImportLauncher.launch(arrayOf("application/json", "*/*"))
                                     },
                                 ),
@@ -606,7 +749,7 @@ private fun SelectiveExportDialog(
                                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { if (checked) selectedIds.remove(id) else selectedIds.add(id) }
+                                    .clickable { ActionLog.tap(ActionId.BACKUP_SELECTIVE_ITEM); if (checked) selectedIds.remove(id) else selectedIds.add(id) }
                                     .padding(vertical = 4.dp),
                             ) {
                                 androidx.compose.material3.Checkbox(
@@ -623,12 +766,12 @@ private fun SelectiveExportDialog(
         },
         confirmButton = {
             androidx.compose.material3.TextButton(
-                onClick = onExport,
+                onClick = { ActionLog.tap(ActionId.BACKUP_SELECTIVE_EXPORT_CONFIRM); onExport() },
                 enabled = selectedIds.isNotEmpty() || includeArtists || includePresets,
             ) { Text("Exportar") }
         },
         dismissButton = {
-            androidx.compose.material3.TextButton(onClick = onDismiss) {
+            androidx.compose.material3.TextButton(onClick = { ActionLog.tap(ActionId.BACKUP_SELECTIVE_EXPORT_CANCEL); onDismiss() }) {
                 Text(stringResource(android.R.string.cancel))
             }
         },
@@ -642,6 +785,13 @@ private suspend fun cloudSecret(context: android.content.Context): String? {
     )
     val identity = iad1tya.echo.music.license.LicenseManager.purchaseIdentity(context)
     return iad1tya.echo.music.edge.BackupCrypto.secretFor(code, identity?.first, identity?.second)
+}
+
+/** Row 851: the key + email secret of a master key (where its copies lived before a pairing code was typed); null otherwise. */
+private fun masterLicenseSecret(context: android.content.Context): String? {
+    if (!iad1tya.echo.music.license.LicenseManager.isMasterKey(context)) return null
+    val identity = iad1tya.echo.music.license.LicenseManager.purchaseIdentity(context) ?: return null
+    return iad1tya.echo.music.edge.BackupCrypto.secretFor(null, identity.first, identity.second)
 }
 
 private suspend fun cloudInfoText(context: android.content.Context, secret: String): String {

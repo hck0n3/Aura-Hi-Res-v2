@@ -139,9 +139,12 @@ class CustomEqualizerAudioProcessor(context: Context) : BaseAudioProcessor() {
     private external fun setPreamp(ptr: Long, preampDb: Float)
     private external fun setSafeVolume(ptr: Long, enabled: Boolean, gainLinear: Float)
     private external fun setTidalSimulationEnabled(ptr: Long, enabled: Boolean)
+    private external fun setDeEsserEnabled(ptr: Long, enabled: Boolean)
     private external fun setSpatial(ptr: Long, enabled: Boolean, algorithm: Int, params: FloatArray)
     private external fun setMasteringOptions(ptr: Long, compressor: Boolean, dither: Boolean, speakerBassProtect: Boolean)
     private external fun setStereoWidth(ptr: Long, width: Float)
+    private external fun setLoudnessCompensation(ptr: Long, bassDb: Float, trebleDb: Float, trimDb: Float)
+    private external fun setVirtualBass(ptr: Long, enabled: Boolean)
     private external fun measureEqResponse(sampleRate: Int, bands: FloatArray, freqs: FloatArray): FloatArray
     private external fun measureHeadroom(sampleRate: Int, bands: FloatArray, preampDb: Float): FloatArray
     private external fun disableAllBands(ptr: Long)
@@ -158,6 +161,7 @@ class CustomEqualizerAudioProcessor(context: Context) : BaseAudioProcessor() {
     private external fun endEqBatch(ptr: Long)
     private external fun processAudio(ptr: Long, inputBuffer: ByteBuffer, outputBuffer: ByteBuffer, numFrames: Int, encoding: Int, channels: Int, enabled: Boolean)
     private external fun releaseSuperpowered(ptr: Long)
+    private external fun flushProcessor(ptr: Long)
 
     // "Safe Volume" stage (ON by default — see SafeVolumeEnabledKey). Kept so it can be re-applied if the
     // native processor is re-created on format change (onConfigure). gainLinear LEVELS IN BOTH DIRECTIONS:
@@ -171,6 +175,7 @@ class CustomEqualizerAudioProcessor(context: Context) : BaseAudioProcessor() {
     private var safeVolumeEnabled = false
     private var safeVolumeGain = 1f
     private var tidalSimulationEnabled = false
+    private var deEsserEnabled = iad1tya.echo.music.constants.DeEsserDefault
     private var spatialEnabled = false
     private var spatialAlgorithm = 0
     private var spatialParams: FloatArray = FloatArray(SpatialAudioProfile.NATIVE_PARAM_COUNT)
@@ -205,6 +210,18 @@ class CustomEqualizerAudioProcessor(context: Context) : BaseAudioProcessor() {
             // Through pushToneStages, never straight to the native setter: with the master EQ off this
             // stores the choice and publishes the bypass, so a settings change cannot switch a stage back
             // on behind a disabled equalizer.
+            if (isInitialized && ptr != 0L) pushToneStages(ptr)
+            // Row 911: with «Headroom automático» on, the preamp depends on the Tidal shelves — re-apply it.
+            if (autoHeadroom && this.enabled) currentProfile?.let { applyProfile(it) }
+        }
+    }
+
+    /** Enable/disable the dynamic de-esser (row 793). It only ever runs with the equalizer on. */
+    fun applyDeEsser(enabled: Boolean) {
+        synchronized(eqApplyLock) {
+            deEsserEnabled = enabled
+            val ptr = nativePtr
+            // Through pushToneStages, like applyTidalSimulation: the only caller of the tone setters.
             if (isInitialized && ptr != 0L) pushToneStages(ptr)
         }
     }
@@ -254,6 +271,24 @@ class CustomEqualizerAudioProcessor(context: Context) : BaseAudioProcessor() {
         }
     }
 
+    // Row 920: psychoacoustic bass, kept for onConfigure restores. Resolved by the caller against the live route.
+    private var virtualBassEnabled = false
+
+    /**
+     * «Graves para altavoces pequeños» (AuraVirtualBass.h). [enabled] must already be resolved against the output route
+     * by the caller (true only while the phone speaker plays). Not a tone stage: the equalizer switch has no say.
+     */
+    fun applyVirtualBass(enabled: Boolean) {
+        synchronized(eqApplyLock) {
+            if (virtualBassEnabled == enabled) return
+            virtualBassEnabled = enabled
+            val ptr = nativePtr
+            if (isInitialized && ptr != 0L) pushToneStages(ptr)
+            // Its extra level counts in «Headroom automático» (effectivePreampDb): re-apply the preamp.
+            if (autoHeadroom && this.enabled) currentProfile?.let { applyProfile(it) }
+        }
+    }
+
     // STEREO WIDTH (M/S) and AUTO HEADROOM (owner directive 2026-09-13), kept for onConfigure restores.
     private var stereoWidth = 1f
     @Volatile private var autoHeadroom = false
@@ -275,13 +310,48 @@ class CustomEqualizerAudioProcessor(context: Context) : BaseAudioProcessor() {
         if (autoHeadroom == enabled) return
         autoHeadroom = enabled
         currentProfile?.let { if (this.enabled) applyProfile(it) }
+        // Row 918: the low-volume loudness stage takes its own trim from the same switch, with or without the EQ.
+        synchronized(eqApplyLock) {
+            val ptr = nativePtr
+            if (isInitialized && ptr != 0L) pushToneStages(ptr)
+        }
+    }
+
+    // Row 918: «Graves y agudos a volumen bajo» — shelf boosts (dB) from LoudnessCompensation, kept for onConfigure.
+    private var loudness = LoudnessCompensation.ZERO
+
+    /**
+     * Low-volume loudness compensation (row 918), already gated by the caller (switch, «Modo Fidelidad»). Lives in
+     * Ajustes ▸ Sonido, so the equalizer switch has no say over it. With «Headroom automático» on, the stage also
+     * lowers everything by its largest boost, so it never drives the limiter (rows 911-912).
+     */
+    fun applyLoudnessCompensation(gains: LoudnessCompensation.Gains) {
+        synchronized(eqApplyLock) {
+            loudness = gains
+            val ptr = nativePtr
+            if (isInitialized && ptr != 0L) pushToneStages(ptr)
+        }
     }
 
     private fun effectivePreampDb(profile: ParametricEQ): Double {
         if (!autoHeadroom) return profile.preamp
         val active = (profile.autoBands + profile.bands).filter { it.enabled }
-        return profile.preamp - iad1tya.echo.music.eq.EqResponse.peakBoostDb(active)
+        // Row 911: the Tidal signature's shelves count too, while they sound (same gate pushToneStages publishes).
+        val tidalSounds = EqBypass.toneStages(
+            masterEqOn = enabled,
+            spatialEnabled = spatialEnabled,
+            tidalSignatureEnabled = tidalSimulationEnabled,
+            deEsserEnabled = deEsserEnabled,
+        ).tidalSignature
+        return autoHeadroomPreampDb(profile.preamp, active, tidalSounds) -
+            if (virtualBassEnabled) VirtualBass.MAX_EXTRA_DB else 0.0
     }
+
+    /**
+     * Row 920: the preamp while the equalizer is off. 0 dB, except that the psychoacoustic bass runs with the equalizer
+     * off too, so «Headroom automático» still takes its extra level off the front gain (the limiter does not pump).
+     */
+    private fun bypassPreampDb(): Float = if (autoHeadroom && virtualBassEnabled) -VirtualBass.MAX_EXTRA_DB.toFloat() else 0f
 
     /** The native engine is loaded and usable for measurements. */
     fun isEngineReady(): Boolean = isInitialized && nativePtr != 0L
@@ -337,21 +407,35 @@ class CustomEqualizerAudioProcessor(context: Context) : BaseAudioProcessor() {
      */
     private fun pushToneStages(ptr: Long) {
         val plan = EqBypass.toneStages(
-            masterEqOn = enabled,
+            // Row 921: the A/B reference bypasses the same stages the equalizer switch does.
+            masterEqOn = enabled && !abReference,
             spatialEnabled = spatialEnabled,
             tidalSignatureEnabled = tidalSimulationEnabled,
+            deEsserEnabled = deEsserEnabled,
         )
         setSpatial(ptr, plan.spatial, spatialAlgorithm, spatialParams)
         setTidalSimulationEnabled(ptr, plan.tidalSignature)
+        setDeEsserEnabled(ptr, plan.deEsser)
         // Stereo width and the mastering stages live in Ajustes ▸ Sonido, NOT inside the equalizer, so the
         // equalizer switch has no say over them: they are published exactly as the user set them. They stay
         // in this function only so every native tone setter keeps a single call site.
         setStereoWidth(ptr, stereoWidth)
         setMasteringOptions(ptr, masteringCompressor, masteringDither, masteringSpeakerBassProtect)
+        setLoudnessCompensation(
+            ptr,
+            loudness.bassDb.toFloat(),
+            loudness.trebleDb.toFloat(),
+            LoudnessCompensation.trimDb(loudness, autoHeadroom).toFloat(),
+        )
+        // Row 920: with the equalizer off, its headroom for the psychoacoustic bass (applyProfile owns it when on).
+        if (!enabled) setPreamp(ptr, bypassPreampDb())
+        setVirtualBass(ptr, virtualBassEnabled)
     }
 
     fun disable() {
         enabled = false
+        // Row 921: nothing left to compare against; switching the equalizer back on plays the user's sound (A).
+        abReference = false
         // Guard INSIDE the lock — see applyProfile for why evaluating it outside was a use-after-free window.
         synchronized(eqApplyLock) {
             val ptr = nativePtr
@@ -360,7 +444,7 @@ class CustomEqualizerAudioProcessor(context: Context) : BaseAudioProcessor() {
             // so no block can run with the preamp already reset while the bands are still boosting.
             beginEqBatch(ptr)
             try {
-                setPreamp(ptr, 0f)
+                setPreamp(ptr, bypassPreampDb())
                 disableAllBands(ptr)
             } finally {
                 endEqBatch(ptr)
@@ -445,9 +529,11 @@ class CustomEqualizerAudioProcessor(context: Context) : BaseAudioProcessor() {
                         effectivePreamp,
                     )
                 }
-                setPreamp(ptr, effectivePreamp.toFloat())
+                // Row 921: the A/B reference loads no band (each one glides to flat, row 912) and plays at A's level.
+                val reference = abReference
+                setPreamp(ptr, (if (reference) abReferenceGainDb(profile, effectivePreamp) else effectivePreamp).toFloat())
 
-                allBands.forEachIndexed { index, band ->
+                if (!reference) allBands.forEachIndexed { index, band ->
                     if (bandActive(band)) {
                         val typeCode = when (band.filterType) {
                             FilterType.LSC -> 1  // low shelf
@@ -473,6 +559,51 @@ class CustomEqualizerAudioProcessor(context: Context) : BaseAudioProcessor() {
     }
 
     private var currentProfile: ParametricEQ? = null
+
+    /**
+     * Row 921 — «Comparar A/B». While true the chain plays the REFERENCE B: no band (they glide to flat over
+     * kEqGlideMs, row 912, so the switch never clicks), the stages the equalizer switch owns bypassed
+     * ([pushToneStages]), and the preamp set to A's level ([EqLevelMatch.referenceGainDb], gliding too). The
+     * processor is not rebuilt, [currentProfile] stays the user's sound, and every caller of [applyProfile]
+     * (a new track's [onConfigure], a slider) keeps B at the new curve's level until the comparison ends.
+     */
+    @Volatile private var abReference = false
+
+    /**
+     * Switches the A/B reference on or off and returns the gain (dB) B plays with, or null when the reference is not
+     * playing (equalizer off, engine not loaded, or [on] false). Persists nothing. Never armed while the equalizer is
+     * off, so switching it on later always starts with the user's sound A.
+     */
+    fun setAbReference(on: Boolean): Double? {
+        synchronized(eqApplyLock) {
+            val target = on && enabled
+            if (abReference != target) {
+                abReference = target
+                if (enabled) currentProfile?.let { applyProfile(it) }
+            }
+            val profile = currentProfile
+            return if (abReference && enabled && isEngineReady() && profile != null) {
+                abReferenceGainDb(profile, effectivePreampDb(profile))
+            } else {
+                null
+            }
+        }
+    }
+
+    private fun abReferenceGainDb(profile: ParametricEQ, effectivePreamp: Double): Double {
+        // A's curve: the bands that sound plus, while it sounds in A, the Tidal signature (same gate as effectivePreampDb).
+        val tidalSounds = EqBypass.toneStages(
+            masterEqOn = enabled,
+            spatialEnabled = spatialEnabled,
+            tidalSignatureEnabled = tidalSimulationEnabled,
+            deEsserEnabled = deEsserEnabled,
+        ).tidalSignature
+        return iad1tya.echo.music.eq.EqLevelMatch.referenceGainDb(
+            (profile.autoBands + profile.bands).filter { it.enabled },
+            tidalSounds,
+            effectivePreamp,
+        )
+    }
 
     // Throttle state for the applyProfile trace (only touched under eqApplyLock).
     private var lastLoggedRawPreamp = Double.NaN
@@ -595,6 +726,7 @@ class CustomEqualizerAudioProcessor(context: Context) : BaseAudioProcessor() {
     override fun queueInput(inputBuffer: ByteBuffer) {
         val remaining = inputBuffer.remaining()
         if (remaining == 0) return
+        drainedBeforeFlush = false
 
         val bytesPerSample = if (inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT) 4 else 2
         val channels = inputAudioFormat.channelCount
@@ -662,6 +794,30 @@ class CustomEqualizerAudioProcessor(context: Context) : BaseAudioProcessor() {
         }
 
         buffer.flip()
+    }
+
+    // Row 911: a flush right after a drain is media3 moving to the next item of a gapless sequence (configure ->
+    // drainToEndOfStream -> flush): the limiter's ~2 ms tail must flow into it, so the line is kept. Any other flush
+    // (a seek) clears it.
+    @Volatile
+    private var drainedBeforeFlush = false
+
+    override fun onQueueEndOfStream() {
+        super.onQueueEndOfStream()
+        drainedBeforeFlush = true
+    }
+
+    // Row 911: a seek or a reconfigure flushes the chain; the native limiter's ~2 ms delay line and the EQ state must
+    // not carry audio from before it. Only raises a native flag (the processor is kept, never freed here).
+    override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
+        super.onFlush(streamMetadata)
+        val continuesAfterDrain = drainedBeforeFlush
+        drainedBeforeFlush = false
+        if (continuesAfterDrain) return
+        synchronized(eqApplyLock) {
+            val ptr = nativePtr
+            if (isInitialized && ptr != 0L) flushProcessor(ptr)
+        }
     }
 
     override fun onReset() {

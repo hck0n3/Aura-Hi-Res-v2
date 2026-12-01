@@ -15,7 +15,6 @@ import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.audiofx.AudioEffect
-import android.media.audiofx.LoudnessEnhancer
 import android.net.ConnectivityManager
 import android.os.Binder
 import android.os.Build
@@ -158,7 +157,6 @@ import iad1tya.echo.music.eq.audio.effectiveLoudnessDb
 import iad1tya.echo.music.eq.audio.isPlayingLoudnessFrozen
 import iad1tya.echo.music.eq.audio.loudnessMakeupDb
 import iad1tya.echo.music.eq.audio.normalizationMultiplier
-import iad1tya.echo.music.eq.audio.safeVolumeGainWithEqPreamp
 import iad1tya.echo.music.eq.data.EQProfileRepository
 import iad1tya.echo.music.extensions.SilentHandler
 import iad1tya.echo.music.extensions.collect
@@ -194,7 +192,6 @@ import iad1tya.echo.music.utils.NetworkConnectivityObserver
 import iad1tya.echo.music.utils.ScrobbleManager
 import iad1tya.echo.music.utils.ShareLinks
 import iad1tya.echo.music.utils.SyncUtils
-import iad1tya.echo.music.utils.YTPlayerUtils
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.exportedFileUriExists
 import iad1tya.echo.music.utils.get
@@ -278,14 +275,6 @@ internal fun MusicService.performAggressiveCacheClear(mediaId: String) {
         Timber.tag(TAG).d("Cleared player cache for $mediaId")
     } catch (e: Exception) {
         Timber.tag(TAG).e(e, "Failed to clear player cache for $mediaId")
-    }
-
-
-    try {
-        YTPlayerUtils.forceRefreshForVideo(mediaId)
-        Timber.tag(TAG).d("Cleared decryption caches for $mediaId")
-    } catch (e: Exception) {
-        Timber.tag(TAG).e(e, "Failed to clear decryption caches for $mediaId")
     }
 }
 
@@ -442,13 +431,6 @@ internal fun MusicService.handleExpiredUrlError(mediaId: String?) {
     songUrlCache.remove(mediaId)
     Timber.tag(TAG).d("Cleared cached URL for $mediaId")
 
-    
-    try {
-        YTPlayerUtils.forceRefreshForVideo(mediaId)
-    } catch (e: Exception) {
-        Timber.tag(TAG).e(e, "Failed to clear decryption caches")
-    }
-
     retryJob?.cancel()
     retryJob = scope.launch {
         try {
@@ -506,7 +488,7 @@ internal fun MusicService.handleFinalFailure() {
 // never silently pause forever or loop in a fake "no internet" state. Runs on the player callback
 // thread (main looper), so Toast is safe here.
 internal fun MusicService.handleUnresolvableSong(mediaId: String?, reason: String?) {
-    val base = "Canción no disponible"
+    val base = getString(R.string.song_unavailable_notice)
     val clean = reason?.trim()?.takeIf {
         it.isNotEmpty() &&
             it != getString(R.string.error_unknown) &&

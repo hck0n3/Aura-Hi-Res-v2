@@ -100,17 +100,24 @@ import iad1tya.echo.music.ui.menu.YouTubePlaylistMenu
 import iad1tya.echo.music.ui.menu.YouTubeSongMenu
 import iad1tya.echo.music.ui.utils.LocalContentPaneWidth
 import iad1tya.echo.music.ui.utils.resize
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.LibraryPin
 import iad1tya.echo.music.utils.LibraryPinKind
 import iad1tya.echo.music.utils.LibraryPins
 import iad1tya.echo.music.utils.LibraryPinsStore
 import iad1tya.echo.music.utils.ShareLinks
+import iad1tya.echo.music.applicationScope
+import iad1tya.echo.music.utils.ArtistSyncPolicy
+import iad1tya.echo.music.utils.toggleArtistFollow
 import iad1tya.echo.music.utils.rememberLibraryPins
 import iad1tya.echo.music.utils.rememberPreference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import iad1tya.echo.music.ui.utils.auraTvRing
+import iad1tya.echo.music.ui.utils.tvFocusRestorer
 
 /*
  * # The right half of a wide search: a master-detail panel that is USEFUL, not a pasted copy of the ⋯ menu
@@ -397,7 +404,7 @@ private fun PaneBackBar(title: String, onBack: () -> Unit) {
         AuraIconButton(
             icon = AuraIcons.ChevronRight,
             contentDescription = stringResource(R.string.back_button_desc),
-            onClick = onBack,
+            onClick = { ActionLog.tap(ActionId.SEARCH_PANE_BACK); onBack() },
             tint = AuraPalette.OnGround,
             modifier = Modifier.graphicsLayer { rotationZ = 180f },
         )
@@ -474,6 +481,7 @@ private fun PaneTileButton(tile: PaneTile, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.Center,
         modifier = modifier
             .heightIn(min = 64.dp)
+            .auraTvRing(AuraShapes.Card)
             .clip(AuraShapes.Card)
             .background(if (tile.primary) AuraPalette.Teal else AuraPalette.SurfaceFill)
             .then(if (tile.primary) Modifier else Modifier.border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card))
@@ -490,6 +498,7 @@ private fun PaneTileButton(tile: PaneTile, modifier: Modifier = Modifier) {
             color = ink,
             textAlign = TextAlign.Center,
             maxLines = 2,
+            overflow = AuraDefaultOverflow,
         )
     }
 }
@@ -526,6 +535,7 @@ private fun PaneMoreGroup(rows: List<PaneMoreRow>) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = AuraSpacing.MinTouchTarget)
+                    .auraTvRing(AuraShapes.Highlight)
                     .auraClickableInternal(onClick = row.onClick, contentDescription = row.label)
                     .padding(horizontal = 14.dp, vertical = 8.dp),
             ) {
@@ -563,6 +573,7 @@ private fun PaneChip(chip: PaneChipData) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier
             .heightIn(min = 40.dp)
+            .auraTvRing(AuraShapes.Pill)
             .clip(AuraShapes.Pill)
             .background(AuraPalette.SurfaceFill)
             .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill)
@@ -603,7 +614,8 @@ private fun PaneScaffold(
     LazyColumn(
         state = listState,
         contentPadding = PaddingValues(bottom = 24.dp),
-        modifier = Modifier.fillMaxSize(),
+        // Row 897: the remote comes back to the row it left.
+        modifier = Modifier.fillMaxSize().tvFocusRestorer(),
     ) {
         item(key = "pane_header", contentType = "pane_header") { PaneHeader(entry, lines) }
         item(key = "pane_actions", contentType = "pane_actions") {
@@ -657,6 +669,7 @@ private fun LazyListScope.paneTrackItems(
             downloadId = track.id,
             durationSeconds = track.durationSec,
             onClick = {
+                ActionLog.tap(ActionId.SEARCH_PANE_TRACK)
                 val ask = env.askTrack
                 when {
                     track.id == env.mediaId -> env.player.togglePlayPause()
@@ -700,7 +713,7 @@ private fun playTile(env: PaneEnv, active: Boolean, enabled: Boolean = true, onP
         label = label,
         primary = true,
         enabled = enabled,
-        onClick = { if (active) env.player.togglePlayPause() else onPlay() },
+        onClick = { ActionLog.tap(ActionId.SEARCH_PANE_PLAY); if (active) env.player.togglePlayPause() else onPlay() },
     )
 }
 
@@ -1055,8 +1068,10 @@ private fun PaneYtArtist(env: PaneEnv, pick: AuraSearchPick, item: ArtistItem, l
     val load = rememberPaneLoad("artist:${item.id}") { YouTube.artist(item.id) }
     val page: ArtistPage? = load.state.valueOrNull()
     val artist = page?.artist ?: item
-    val libraryArtist by env.database.artist(artist.id).collectAsState(initial = null)
-    val subscribed = libraryArtist?.artist?.followedByUserAt != null
+    // Row 711: every spelling of the channel id, like the artist page (ArtistViewModel.isSubscribed).
+    val subscribed by remember(artist.id) { env.database.isAnyArtistFollowed(ArtistSyncPolicy.aliasIds(artist.id)) }
+        .collectAsState(initial = false)
+    val followInFlight = remember(artist.id) { java.util.concurrent.atomic.AtomicBoolean(false) }
     val sections = remember(page, env.hideVideos) {
         page?.sections.orEmpty()
             .map { s -> s.copy(items = s.items.distinctBy { it.id }.filterNot { env.hideVideos && it is SongItem && it.isVideoSong }) }
@@ -1091,19 +1106,27 @@ private fun PaneYtArtist(env: PaneEnv, pick: AuraSearchPick, item: ArtistItem, l
                 icon = if (subscribed) AuraIcons.Check else AuraIcons.Plus,
                 label = subscribeLabel,
             ) {
-                env.database.query {
-                    val current = libraryArtist
-                    if (current != null) {
-                        update(current.artist.toggleLike(env.database::confirmArtistUnsubscribed))
-                    } else {
-                        insert(
-                            ArtistEntity(
-                                id = artist.id,
-                                name = artist.title,
-                                channelId = artist.channelId,
-                                thumbnailUrl = artist.thumbnail,
-                            ).toggleLike(env.database::confirmArtistUnsubscribed),
-                        )
+                // Row 711: the same tap as the artist page (alias-aware toggleArtistFollow), one at a time, and only
+                // while Room still says what the tile showed (row 716: checked in the toggle's transaction, guard held
+                // until it is committed).
+                ActionLog.tap(ActionId.PANE_ARTIST_SUBSCRIBE)
+                val shownFollowed = subscribed
+                if (followInFlight.compareAndSet(false, true)) {
+                    env.context.applicationScope.launch(Dispatchers.IO) {
+                        try {
+                            env.database.toggleArtistFollow(
+                                artist.id,
+                                ArtistEntity(
+                                    id = artist.id,
+                                    name = artist.title,
+                                    channelId = artist.channelId,
+                                    thumbnailUrl = artist.thumbnail,
+                                ),
+                                shownFollowed = shownFollowed,
+                            )
+                        } finally {
+                            followInFlight.set(false)
+                        }
                     }
                 }
             },
@@ -1157,6 +1180,7 @@ private fun PaneYtArtist(env: PaneEnv, pick: AuraSearchPick, item: ArtistItem, l
                         LazyRow(
                             contentPadding = PaddingValues(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.tvFocusRestorer(),
                         ) {
                             items(section.items, key = { it.id }) { shelfItem ->
                                 AuraTypedYtCoverCard(
@@ -1169,6 +1193,7 @@ private fun PaneYtArtist(env: PaneEnv, pick: AuraSearchPick, item: ArtistItem, l
                                     },
                                     isPlaying = env.isPlaying,
                                     onClick = {
+                                        ActionLog.tap(ActionId.SEARCH_PANE_SHELF_ITEM)
                                         when (shelfItem) {
                                             is SongItem -> {
                                                 val songs = section.items.filterIsInstance<SongItem>()

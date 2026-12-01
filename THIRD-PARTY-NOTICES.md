@@ -79,3 +79,153 @@ disabled key would otherwise be **silent**: the app would keep running with an i
 Aura therefore runs a one-shot empirical DSP probe immediately after initialization
 (`probeSuperpoweredDsp` in `SuperpoweredBridge.cpp`) and records the verdict in the persisted
 application log as `SUPERPOWERED engine=HEALTHY|DEGRADED|UNAVAILABLE`. The licence key is never logged.
+
+---
+
+## SongMirror recording-matching rules — MIT
+
+| Path | Contents |
+| --- | --- |
+| `migration/src/main/kotlin/com/aura/migration/resolver/RecordingMatcher.kt` | Kotlin adaptation of SongMirror's `songmirror/engine/matching.py` (`score_candidate`, recording-version gates, catalog-name rules, featured-credit and performer-credit comparison) and of the RapidFuzz `token_sort_ratio` / `token_set_ratio` semantics it relies on |
+
+Source: <https://github.com/ahnafnafee/songmirror> at commit `e5bad7a` (MIT). Adapted, not copied verbatim:
+rewritten in Kotlin with no new dependency; the differences are listed in the file's header. MIT is
+GPL-3.0 compatible, so this code **is** redistributable with the rest of the repository under the notice below.
+
+```
+MIT License
+
+Copyright (c) 2026 Ahnaf An Nafee
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+- **SongMirror — Amazon Music read path** (MIT, Copyright (c) 2026 Ahnaf An Nafee, <https://github.com/ahnafnafee/songmirror> @ `e5bad7a`): `migration/src/main/kotlin/com/aura/migration/source/amazon/` (`AmazonMusicWeb.kt`, `AmazonMusicClient.kt`, `AmazonMusicSource.kt`) adapts the read side of `songmirror/amazon_music_web.py` and `songmirror/engine/targets/amazon_music.py`; the full MIT permission notice is in the header of `AmazonMusicWeb.kt`.
+
+---
+
+## FFmpegKit, audio build — LGPL-3.0 (Maven dependency, not vendored)
+
+| Coordinate | Contents |
+| --- | --- |
+| `com.antonkarpenko:ffmpeg-kit-audio:2.2.3` (Maven Central) | FFmpegKit Android wrapper (`com.antonkarpenko.ffmpegkit`) and FFmpeg n8.1.2 shared libraries (`libav*`, `libsw*`, `libffmpegkit*.so`) for arm64-v8a, armeabi-v7a, x86, x86_64 |
+
+Source: <https://github.com/sk3llo/ffmpeg_kit_flutter_android> (branch `audio`), licence declared in its POM:
+LGPL 3.0. FFmpeg is configured with `--enable-version3` and without `--enable-gpl`, so the libraries are
+LGPL-3.0; the external codecs it links (LAME, libshine, TwoLAME, libsoxr: LGPL; libvorbis, Opus, Speex, iLBC:
+BSD-style; opencore-amr, VisualOn AMR-WB: Apache-2.0) are all GPL-3.0 compatible. It is linked dynamically
+(separate `.so` files in the APK), as the LGPL expects. Used for MP3/MP4 export (`AudioExportService.kt`) and
+for reading ReplayGain tags of local files (`LocalSongScanner.kt`). Replaces `com.arthenica:ffmpeg-kit-full:6.0-2`
+(abandoned upstream; registry row 865).
+
+---
+
+## pinyin4j — BSD (Maven dependency, not vendored)
+
+| Coordinate | Contents |
+| --- | --- |
+| `com.belerweb:pinyin4j:2.5.1` (Maven Central) | Chinese character → Hanyu Pinyin tables (`pinyindb/`) and the `net.sourceforge.pinyin4j` / `com.hp.hpl.sparta` classes |
+
+Source: <https://github.com/belerweb/pinyin4j>, licence declared in its POM: BSD
+(<http://opensource.org/licenses/bsd-license.html>), GPL-3.0 compatible. Used only to romanize Chinese lyrics
+(`LyricsUtils.romanizeChinese`). Replaces `com.github.promeG:tinypinyin:2.0.3` (registry row 866).
+
+---
+
+## rclone — MIT (built from source in CI, not vendored)
+
+| Path in the APK | Contents |
+| --- | --- |
+| `lib/<abi>/librclone.so` (arm64-v8a, armeabi-v7a, x86, x86_64) | rclone v1.76.0 (commit `e982ff36668f5130d94b4f70409babb3d964df42`), trimmed to the OneDrive, Dropbox and local backends and the `rcd` and `serve http` commands (`tools/rclone-android/main.go`) |
+| `assets/licenses/rclone-android-NOTICES.txt` | The full licence text (and Apache `NOTICE`) of rclone, of the Go standard library and of every Go module linked into it |
+
+Source: <https://github.com/rclone/rclone> (MIT), built by `scripts/build-rclone-android.sh` at the pinned tag and
+commit with Go go1.27.4 and the app's NDK; the binaries are never committed. It is a separate executable that Aura
+starts on demand for the private cloud (plan phase 5.1, registry rows 886-887). Every licence in it is GPL-3.0
+compatible: MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, CC0-1.0. Notable components: the Dropbox SDK for Go
+(`dropbox-sdk-go-unofficial`, MIT, Copyright (c) 2009-2016 Dropbox Inc.), `golang.org/x/oauth2`, `x/net` and
+`x/crypto` (BSD-3-Clause, The Go Authors), `spf13/cobra` and the Prometheus client libraries (Apache-2.0),
+`go-chi/chi` (MIT). The build fails if a linked module is missing from the notices file, so the list cannot fall
+behind a version bump.
+
+```
+Copyright (C) 2012 by Nick Craig-Wood http://www.craig-wood.com/nick/
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+---
+
+## AutoEq headphone profiles — MIT code, third-party measurements (data, not vendored code)
+
+| Path | Contents |
+| --- | --- |
+| `app/src/main/assets/autoeq_profiles.tsv.gz` | The parametric EQ results (`results/**/<Model> ParametricEQ.txt`: preamp and `ON PK/LSC/HSC` filters) of 8,666 measurements, with each one's source, rig kind and whether it is AutoEq's recommended pick; 539,785 bytes gzip (1.7 MB raw) |
+| `app/src/main/assets/autoeq_index.tsv` | The catalogue list of the Auto-EQ screen (model, source, path), unchanged |
+| `scripts/build_autoeq_profiles.py` | Aura's own generator for the first file (reads a checkout of the AutoEq repository) |
+
+Source: <https://github.com/jaakkopasanen/AutoEq> at commit `7ae0f56d53074872b028649617a22bbb4232feb7` (MIT,
+Copyright (c) 2018-2022 Jaakko Pasanen). Only the published results are bundled, reformatted to one line per
+measurement; no AutoEq code is copied. The measurements those results are computed from belong to their authors —
+oratory1990, crinacle, Rtings, Super Review, HypetheSonics, Innerfidelity, Headphone.com Legacy, Kuulokenurkka,
+Auriculares Argentina, Filk, Harpo, DHRME, Fahryst, Bakkwatan, Hi End Portable, Jaytiss, Kazi, Regan Cipher,
+RikudouGoku, Ted's Squig Hoard, ToneDeafMonk, freeryder05 and kr0mka — and AutoEq publishes them without a separate
+data licence, so Aura credits them in the app (Ajustes ▸ Sonido ▸ Auto-EQ, «Créditos de los perfiles de auriculares»,
+registry row 916), as other players do. Whether that is enough for a paid app is the owner's decision 3 in
+`docs/plan/AUDIO_INVESTIGACION_2026-11-27.md`.
+
+```
+MIT License
+
+Copyright (c) 2018-2022 Jaakko Pasanen
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

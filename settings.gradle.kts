@@ -7,10 +7,6 @@ dependencyResolutionManagement {
         google()
         mavenCentral()
         maven { setUrl("https://jitpack.io") }
-        // HALLAZGO-010 (verificado 2026-08-25): el mirror se queda — sin él quedan FAILED
-        // ffmpeg-kit-full:6.0-2 y tinypinyin:2.0.3 (solo viven en el espejo de JCenter que sirve
-        // aliyun/public). Ver el comentario completo en build.gradle.kts raíz.
-        maven { setUrl("https://maven.aliyun.com/repository/public") }
     }
 }
 
@@ -34,6 +30,10 @@ include(":artistvideo")
 include(":applecanvas")
 include(":paxsenixlyrics")
 include(":unison")
+// Emulator smoke tests (docs/QA_EMULATOR.md): only when a build asks for them, so no other build ever configures it.
+if (providers.gradleProperty("auraEmulatorSmoke").orNull == "true") {
+    include(":smoketest")
+}
 
 
 // Use a local copy of NewPipe Extractor by uncommenting the lines below.

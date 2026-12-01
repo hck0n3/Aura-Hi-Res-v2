@@ -174,6 +174,8 @@ fun AlbumScreen(
     val descriptionRuns by viewModel.descriptionRuns.collectAsState()
     val hasFailed by viewModel.hasFailed.collectAsState()
     val notFound by viewModel.notFound.collectAsState()
+    val radarType by viewModel.radarType.collectAsState()
+    val youTubeType by viewModel.youTubeType.collectAsState()
     val hideExplicit by rememberPreference(key = HideExplicitKey, defaultValue = false)
     // DATA SAVER: hide video songs (heavier streams) and turn the album canvas off while the switch
     // is ON; both user prefs stay persisted and come back untouched when it goes OFF.
@@ -181,7 +183,8 @@ fun AlbumScreen(
     val hideVideoSongsPref by rememberPreference(key = HideVideoSongsKey, defaultValue = false)
     val hideVideoSongs = if (dataSaverEnabled) true else hideVideoSongsPref
     val albumCanvasEnabledPref by iad1tya.echo.music.utils.rememberPerfGatedBoolean(key = AlbumCanvasEnabledKey, defaultValue = false)
-    val albumCanvasEnabled = if (dataSaverEnabled) false else albumCanvasEnabledPref
+    val powerSave = iad1tya.echo.music.utils.rememberPowerSaveMode()
+    val albumCanvasEnabled = if (dataSaverEnabled || powerSave) false else albumCanvasEnabledPref
 
     val canvasArtwork = rememberAlbumCanvas(
         albumTitle = albumWithSongs?.album?.title,
@@ -359,7 +362,13 @@ fun AlbumScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         val albumInfoText = buildString {
-                            append(stringResource(R.string.album_text))
+                            append(
+                                stringResource(
+                                    iad1tya.echo.music.ui.newui.albumTypeLabelRes(
+                                        iad1tya.echo.music.ui.newui.albumReleaseType(albumWithSongs, radarType, youTubeType),
+                                    ),
+                                ),
+                            )
                             if (albumWithSongs.album.year != null) {
                                 append(" • ${albumWithSongs.album.year}")
                             }
@@ -564,7 +573,7 @@ fun AlbumScreen(
                                 if (isPlaying && mediaMetadata?.album?.id == albumWithSongs.album.id) {
                                     playerConnection.player.pause()
                                 } else if (mediaMetadata?.album?.id == albumWithSongs.album.id) {
-                                    playerConnection.player.play()
+                                    playerConnection.play()
                                 } else {
                                     playerConnection.service.getAutomix(playlistId)
                                     // Queue the RAW album in TRACK ORDER. An album is an ordered work, so
@@ -692,11 +701,10 @@ fun AlbumScreen(
 
                     Spacer(Modifier.height(5.dp))
 
-                    val staticDescription = remember(albumWithSongs) {
-                        "${albumWithSongs.album.title} is an album by ${albumWithSongs.artists.joinToString { it.name }}${
-                            if (albumWithSongs.album.year != null) ", released in ${albumWithSongs.album.year}" else ""
-                        }. This collection features ${albumWithSongs.songs.size} tracks showcasing their musical artistry."
-                    }
+                    val staticDescription = iad1tya.echo.music.ui.newui.albumStaticDescription(
+                        albumWithSongs,
+                        iad1tya.echo.music.ui.newui.albumReleaseType(albumWithSongs, radarType, youTubeType),
+                    )
 
                     Column(
                         modifier = Modifier

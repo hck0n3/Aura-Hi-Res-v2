@@ -16,6 +16,12 @@ on:
         description: 'Regenerar los gradle.lockfile y subirlos a esta rama (nunca main)'
         type: boolean
         default: false
+      emulator_smoke:
+        # Runs .github/workflows/emulator-smoke.yml (debug -Pnosub build on a GitHub emulator; artifacts only, no
+        # release). Lives here because GitHub only dispatches workflow files that exist on the default branch.
+        description: 'Ejecutar las pruebas en emulador (emulator-smoke.yml) en esta rama'
+        type: boolean
+        default: false
   push:
     branches:
       - 'test/**'
@@ -89,8 +95,14 @@ jobs:
           git commit -m "Regenerate dependency lockfiles (CI, --write-locks)"
           git push origin "HEAD:refs/heads/${GITHUB_REF_NAME}"
 
+  emulator-smoke:
+    if: github.event_name == 'workflow_dispatch' && inputs.emulator_smoke && !inputs.write_locks
+    permissions:
+      contents: read
+    uses: ./.github/workflows/emulator-smoke.yml
+
   test-build:
-    if: github.event_name != 'workflow_dispatch' || !inputs.write_locks
+    if: github.event_name != 'workflow_dispatch' || (!inputs.write_locks && !inputs.emulator_smoke)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code
@@ -136,6 +148,28 @@ jobs:
             echo "Generated standard Android debug keystore."
           fi
 
+      # Private cloud (rows 886-887): the trimmed rclone executable for every ABI, same cache as the release build.
+      - name: rclone inputs fingerprint
+        id: rclone
+        run: echo "stamp=$(scripts/build-rclone-android.sh --stamp)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache rclone executables
+        id: rclone-cache
+        uses: actions/cache@v6
+        with:
+          path: tools/rclone-android/out
+          key: rclone-android-all-${{ steps.rclone.outputs.stamp }}
+
+      - name: Set up Go for rclone
+        if: steps.rclone-cache.outputs.cache-hit != 'true'
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: tools/rclone-android/go.mod
+          cache: false
+
+      - name: Build rclone executables (librclone.so, every ABI)
+        run: scripts/build-rclone-android.sh
+
       - name: Build universal GMS debug APK
         # Universal (all ABIs) so the test APK installs on EVERY device — phones, Android TV, car head
         # units and older 32-bit / x86 boxes — for verifying High-Performance Mode across form factors.
@@ -150,6 +184,7 @@ jobs:
         run: |
           mkdir -p app/build/outputs/apk/test-artifacts
           APK=$(find app/build/outputs/apk/universalGms/debug -name "*.apk" | head -n 1)
+          python3 scripts/rclone_android/rclone_android.py apk "$APK" arm64-v8a armeabi-v7a x86_64 x86
           SHORT_SHA=$(echo "${GITHUB_SHA}" | cut -c1-7)
           cp "$APK" "app/build/outputs/apk/test-artifacts/Aura-Hi-Res-TEST-${SHORT_SHA}.apk"
           echo "Test APK: Aura-Hi-Res-TEST-${SHORT_SHA}.apk"

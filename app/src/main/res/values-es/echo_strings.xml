@@ -24,7 +24,7 @@
     <string name="sync_playlist">Sincronizar lista de reproducción</string>
     <string name="sync_disabled">Sincronización deshabilitada</string>
     <string name="elements_selected">%1$d elementos seleccionados</string>
-    <string name="allows_for_sync_witch_youtube">Nota: Esto permite la sincronización con YouTube Music. Esto NO se puede cambiar más tarde.</string>
+    <string name="allows_for_sync_witch_youtube">Nota: Esto permite la sincronización con tu cuenta de Google. Esto NO se puede cambiar más tarde.</string>
     <string name="added_to_play_next">Añadido a reproducir a continuación</string>
     <string name="added_to_queue">Añadido a la cola</string>
     <string name="remove_from_cache">Eliminar de la caché</string>
@@ -72,7 +72,7 @@
     <string name="token_hidden">Toca para mostrar el token</string>
     <string name="token_shown">Toca de nuevo para copiar o editar</string>
     <string name="token_adv_login_description">Este es un método de inicio de sesión AVANZADO. Como alternativa al portal web, puedes introducir o actualizar directamente tu token de inicio de sesión aquí. Por ejemplo, esto puede acelerar el inicio de sesión en algunos dispositivos. Ten en cuenta que cualquier formato de token inválido que la aplicación no pueda analizar no será aceptado</string>
-    <string name="ytm_sync">Sincronizar automáticamente con tu cuenta de YouTube Music</string>
+    <string name="ytm_sync">Sincronizar automáticamente con tu cuenta de Google</string>
     <string name="general">General</string>
     <string name="proxy">Proxy</string>
     <string name="default_lib_chips">Cambiar chip de biblioteca predeterminado</string>
@@ -94,8 +94,8 @@
     <string name="minimum_playback_duration">Duración mínima de reproducción</string>
     <string name="clear_song_cache_dialog">¿Estás seguro de que quieres borrar todas las canciones en caché?</string>
     <string name="clear_downloads_dialog">¿Estás seguro de que quieres borrar todas las descargas?</string>
-    <string name="pause_remote_listen_history">Pausar historial de reproducción con YouTube Music</string>
-    <string name="not_logged_in_youtube">No has iniciado sesión en YouTube</string>
+    <string name="pause_remote_listen_history">Pausar historial de reproducción con tu cuenta de Google</string>
+    <string name="not_logged_in_youtube">No has iniciado sesión con tu cuenta de Google</string>
     <string name="default_links">Abrir enlaces compatibles</string>
     <string name="open_app_settings_error">No se pudieron abrir los ajustes de la aplicación</string>
     <string name="release_notes">Notas de la versión</string>
@@ -200,7 +200,7 @@
     <string name="line_by_line_dialog_enable">Permitir</string>
     <string name="romanize_current_track">Romanizar la pista actual</string>
     <string name="edit_playlist_cover">Editar la portada de la lista de reproducción</string>
-    <string name="edit_playlist_cover_note">Nota: Tu cuenta debe estar vinculada a un número de teléfono y verificada en YouTube Music para cambiar la portada de la lista de reproducción.</string>
+    <string name="edit_playlist_cover_note">Nota: Tu cuenta de Google debe estar vinculada a un número de teléfono y verificada para cambiar la portada de la lista de reproducción.</string>
     <string name="edit_playlist_cover_note_wait">Después de seleccionar una imagen, espera un momento hasta que la nueva portada aparezca en la lista de reproducción.</string>
     <string name="choose_from_library">Elija de la biblioteca</string>
     <string name="remove_custom_image">Eliminar imagen personalizada</string>
@@ -262,9 +262,14 @@
     <string name="novedades_type_album">Álbum</string>
     <string name="novedades_type_single">Sencillo</string>
     <string name="novedades_type_ep">EP</string>
+    <string name="about_release_album">%1$s es un álbum de %2$s%3$s. Esta colección reúne %4$d canciones que muestran su talento musical.</string>
+    <string name="about_release_ep">%1$s es un EP de %2$s%3$s. Esta colección reúne %4$d canciones que muestran su talento musical.</string>
+    <string name="about_release_single">%1$s es un sencillo de %2$s%3$s.</string>
+    <string name="about_release_year">, publicado en %1$d</string>
     <string name="novedades_new_label">Nuevo</string>
     <string name="novedades_more_releases">Más estrenos</string>
     <string name="novedades_empty_hint">Aquí aparecerán los estrenos de tus artistas.</string>
+    <string name="novedades_caught_up">Estás al día</string>
     <string name="library_recently_added">Recién añadido</string>
     <string name="search_top_results">Resultados principales</string>
     <string name="action_presave">Presave</string>
@@ -331,7 +336,7 @@
     <string name="download_in_progress_desc">La descarga está en proceso</string>
     <string name="share_playlist_desc">Compartir esta lista de reproducción con otros</string>
     <string name="delete_playlist_desc">Eliminar esta lista de reproducción de forma permanente</string>
-    <string name="sync_playlist_desc">Sincronizar lista de reproducción con YouTube Music</string>
+    <string name="sync_playlist_desc">Sincronizar lista de reproducción con tu cuenta de Google</string>
     <string name="enable_better_lyrics">Habilitar Better Lyrics</string>
     <string name="enable_better_lyrics_desc">Usar el proveedor Better Lyrics para obtener letras sincronizadas palabra por palabra</string>
     <string name="lyrics_animation_style">Estilo de animación de la letra</string>
@@ -418,7 +423,7 @@
     <string name="remember_shuffle_and_repeat_desc">Recuerda el modo aleatorio y repetir al reiniciar la aplicación</string>
     <string name="pause_music_when_media_is_muted">Pausar la música cuando se silencia el medio</string>
     <string name="send_playback_metrics_title">Enviar métricas de reproducción a Google</string>
-    <string name="send_playback_metrics_description">Cuando una escucha cuenta, informa a los servidores de YouTube qué se reprodujo (como la app oficial). Desactivado por defecto</string>
+    <string name="send_playback_metrics_description">Cuando una escucha cuenta, informa a los servidores de Google qué se reprodujo (como la app oficial). Desactivado por defecto</string>
     <string name="equalizer_header">Ecualizador</string>
     <string name="no_profiles">Sin perfiles de ecualizador</string>
     <string name="import_profile">Importar perfil</string>
@@ -467,7 +472,7 @@
     <string name="keep_screen_on_when_player_is_expanded">Mantener la pantalla encendida cuando el reproductor está expandido</string>
     <string name="decryption_library">Biblioteca de descifrado</string>
     <string name="decryption_library_newpipe">Extractor de NewPipe (Oficial)</string>
-    <string name="decryption_library_newpipe_desc">Biblioteca oficial de TeamNewPipe. La más actualizada con los cambios de YouTube. Recomendada como predeterminada. Retroceso automático al API de PipePipe si falla.</string>
+    <string name="decryption_library_newpipe_desc">Biblioteca oficial de TeamNewPipe. La más actualizada con los cambios del proveedor de streaming. Recomendada como predeterminada. Retroceso automático al API de PipePipe si falla.</string>
     <string name="decryption_library_pipepipe_api">Api PipePipe</string>
     <string name="decryption_library_pipepipe_api_desc">Descifrado basado en API mediante MetroExtractor. Más rápido, pero depende de una API externa. Retroceso automático a NewPipe si falla.</string>
     <string name="listen_together">Escuchar juntos</string>
@@ -486,6 +491,7 @@
     <string name="listen_together_leave_room">Salir de la sala</string>
     <string name="listen_together_you_are_host">Eres el anfitrión</string>
     <string name="listen_together_you_are_guest">Eres un invitado</string>
+    <string name="listen_together_guest_queue_locked">Solo el anfitrión puede cambiar la cola</string>
     <string name="listen_together_users">%d usuarios en la sala</string>
     <string name="listen_together_join_requests">Solicitudes de conexión</string>
     <string name="listen_together_view_logs">Ver registros</string>
@@ -641,7 +647,7 @@
     <string name="recognition_history">Historial de reconocimiento</string>
     <string name="enable_high_refresh_rate">Habilitar alta frecuencia de actualización</string>
     <string name="global_haptics">Vibración</string>
-    <string name="global_haptics_desc">Vibra al tocar y al desplazarte por toda la app</string>
+    <string name="global_haptics_desc">Vibra al tocar en toda la app</string>
     <string name="song_title_column">Columna de título de la canción</string>
     <string name="recognition">Reconocimiento</string>
     <string name="recently_converted">Recientemente convertidos</string>
@@ -662,6 +668,13 @@
     <string name="audio_offload_disabled_by_safe_volume">Desactivado porque el Volumen seguro está activo</string>
     <string name="audio_offload_disabled_by_equalizer">Desactivado porque el ecualizador está activo</string>
     <string name="audio_offload_disabled_by_spatial">Desactivado porque el audio espacial está activo</string>
+    <string name="audio_offload_disabled_by_listen_together">Desactivado mientras estás en una sala de Escuchar juntos</string>
+    <string name="listen_together_tempo_locked">La velocidad se queda en 1,0× mientras estás en una sala de Escuchar juntos, para que todos oigan el mismo momento</string>
+    <string name="listen_together_room_paused_host_only">La sala está en pausa: solo el anfitrión puede reanudar</string>
+    <string name="listen_together_guest_retry_exhausted">No se pudo reproducir esta canción en este aparato; toca play para reintentar</string>
+    <string name="listen_together_not_aura_code">Ese código no es de una sala de Aura. Escuchar juntos ahora solo usa las salas de Aura: pide al anfitrión un código nuevo de 6 caracteres</string>
+    <string name="listen_together_guest_shuffle_locked">En una sala solo el anfitrión decide el orden</string>
+    <string name="audio_offload_disabled_by_mastering">Desactivado porque el compresor suave, la protección del altavoz del teléfono, los graves para altavoces pequeños o un ancho estéreo cambiado están activos</string>
     <string name="crossfade">Transición suave</string>
     <string name="hide_youtube_shorts">Ocultar Shorts</string>
     <string name="listen_together_in_top_bar">Escuchar juntos en la barra superior</string>
@@ -777,7 +790,7 @@
     <string name="export_as_mp3_desc">Archivo de audio con etiquetas y portada</string>
     <string name="export_vs_download_hint">Exportar escribe un archivo en tu carpeta. Descargar solo lo deja offline dentro de la app.</string>
     <string name="export_as_video">Como vídeo</string>
-    <string name="export_as_video_desc">MP4 para redes sociales (hasta 1080p) — aparece en Vídeos exportados</string>
+    <string name="export_as_video_desc">MP4 para uso personal (hasta 1080p) — aparece en Vídeos exportados</string>
     <string name="export_video_unavailable">Esta pista no tiene vídeo para exportar</string>
     <string name="export_video_probing">Comprobando si hay un stream de vídeo…</string>
     <string name="export_video_probe_failed">No se encontró un stream de vídeo para esta pista</string>
@@ -865,6 +878,7 @@
     <string name="eq_save_dialog_title">Guardar preajuste</string>
     <string name="eq_save_name_hint">Nombre del preajuste</string>
     <string name="eq_profile_saved">Preajuste guardado</string>
+    <string name="autoeq_bypass_hint">Para corrección pura, elige el preset Bypass</string>
     <string name="eq_manage_presets">Gestionar preajustes</string>
     <string name="eq_delete_selected">Eliminar</string>
     <string name="eq_no_custom_presets">No se encontraron preajustes personalizados</string>
@@ -900,7 +914,7 @@
     <string name="feedback_settings_desc">Envía reportes de errores e ideas a %1$s</string>
     <string name="feedback_intro">Tu mensaje se abre en tu app de correo, dirigido a %1$s. No se envía nada hasta que pulses Enviar allí.</string>
     <string name="feedback_howto_title">Cómo usar este apartado</string>
-    <string name="feedback_howto_body">1. Elige Reporte de error o Sugerencia.\n2. Describe CON CLARIDAD qué estabas haciendo JUSTO ANTES (pantalla, botón, acción de canción/playlist — sé concreto: por ejemplo «Di Me gusta con el fundido activo» o «Toqué Descargar en una playlist de YouTube desde Inicio»).\n3. Luego di qué falló y qué esperabas.\n4. Si es un error, deja activado «Adjuntar registros»: el archivo incluye registro de la app, último fallo, salidas del sistema y registro reciente de reproducción (sin títulos de canciones ni cookies de cuenta).\n5. Pulsa «Abrir app de correo». Aura abre tu correo predeterminado dirigido a %1$s con el archivo adjunto (si lo pediste).\n6. En la app de correo, pulsa Enviar. No compartas el borrador por WhatsApp, Drive u otras apps: esa información es solo para el soporte de Aura.</string>
+    <string name="feedback_howto_body">1. Elige Reporte de error o Sugerencia.\n2. Describe CON CLARIDAD qué estabas haciendo JUSTO ANTES (pantalla, botón, acción de canción/playlist — sé concreto: por ejemplo «Di Me gusta con el fundido activo» o «Toqué Descargar en una playlist en línea desde Inicio»).\n3. Luego di qué falló y qué esperabas.\n4. Si es un error, deja activado «Adjuntar registros»: el archivo incluye registro de la app, último fallo, salidas del sistema y registro reciente de reproducción (sin títulos de canciones ni cookies de cuenta).\n5. Pulsa «Abrir app de correo». Aura abre tu correo predeterminado dirigido a %1$s con el archivo adjunto (si lo pediste).\n6. En la app de correo, pulsa Enviar. No compartas el borrador por WhatsApp, Drive u otras apps: esa información es solo para el soporte de Aura.</string>
     <string name="feedback_kind_bug">Reporte de error</string>
     <string name="feedback_kind_suggestion">Sugerencia</string>
     <string name="feedback_message_hint">¿Qué hacías al final? ¿Qué pantalla/botón? ¿Qué pasó y qué esperabas…</string>
@@ -1016,6 +1030,13 @@
     <string name="local_songs_permission_body">Permite el acceso al almacenamiento para escanear los archivos de audio de este dispositivo.</string>
     <string name="local_songs_scan_summary">Último escaneo: %1$d canciones encontradas, %2$d eliminadas</string>
     <string name="local_songs_ready_desc">Reproduce canciones locales de este dispositivo.</string>
+    <string name="local_songs_scan_nothing_removed">No se ha quitado nada de tu biblioteca.</string>
+    <string name="local_songs_scan_empty_kept">No se encontró ninguna canción en este dispositivo, así que se conservan tus %1$d canciones locales. Revisa el permiso de almacenamiento y las carpetas elegidas.</string>
+    <string name="local_songs_scan_no_permission">Aura no tiene permiso para leer tu música: no se ha escaneado ni quitado nada de tu biblioteca.</string>
+    <string name="local_songs_missing_kept">%1$d canciones locales ya no están en el teléfono (por ejemplo, en una tarjeta SD que no está puesta) y se conservan.</string>
+    <string name="local_songs_remove_missing_action">Quitar de Aura las canciones locales que ya no están en el teléfono</string>
+    <string name="local_songs_remove_missing_confirm">¿Quitar de Aura %1$d canciones locales? Se pierden también sus me gusta, su lugar en tus listas y su historial. Los archivos del teléfono no se tocan.</string>
+    <string name="local_songs_remove_missing_confirm_button">Quitar</string>
     <string name="scan_device">Escanear dispositivo</string>
     <string name="local_songs_scan_title">Escanear canciones locales</string>
     <string name="local_songs_scan_subtitle">Actualiza las canciones de este dispositivo y los metadatos de la biblioteca local.</string>
@@ -1132,13 +1153,13 @@
     <string name="palette_charcoal">Carbón</string>
     <string name="palette_ivory">Marfil</string>
     <!-- ===== Sincronización de la biblioteca hacia YouTube Music ===== -->
-    <string name="ytm_upload_section_title">Copia de seguridad en YouTube Music</string>
+    <string name="ytm_upload_section_title">Copia de seguridad en tu cuenta de Google</string>
     <string name="ytm_upload_toggle_title">Sincronizar mi biblioteca con mi cuenta</string>
-    <string name="ytm_upload_toggle_desc">Tus playlists, artistas seguidos, me gusta y álbumes se guardan en tu cuenta de YouTube Music. Las playlists nuevas se sincronizan solas, sin preguntarte.</string>
+    <string name="ytm_upload_toggle_desc">Tus playlists, artistas seguidos, me gusta y álbumes se guardan en tu cuenta de Google. Las playlists nuevas se sincronizan solas, sin preguntarte.</string>
     <string name="ytm_upload_run_now">Sincronizar toda mi biblioteca ahora</string>
     <string name="ytm_upload_run_now_desc">Sube todo lo que falte. Corre en segundo plano, por tandas, y continúa donde se quedó.</string>
-    <string name="ytm_upload_started">Sincronizando tu biblioteca con YouTube Music…</string>
-    <string name="ytm_upload_needs_login">Primero inicia sesión en YouTube Music</string>
+    <string name="ytm_upload_started">Sincronizando tu biblioteca con tu cuenta de Google…</string>
+    <string name="ytm_upload_needs_login">Primero inicia sesión con tu cuenta de Google</string>
     <string name="ytm_upload_disabled_hint">Activa "Sincronizar mi biblioteca con mi cuenta" para subir tu biblioteca.</string>
     <string name="ytm_upload_cat_playlists">Playlists</string>
     <string name="ytm_upload_cat_artists">Artistas que sigues</string>
@@ -1149,7 +1170,7 @@
     <string name="ytm_upload_in_progress">Sincronizando…</string>
     <string name="ytm_upload_category_done">Listo</string>
     <string name="ytm_upload_nothing_to_sync">Nada que sincronizar</string>
-    <string name="ytm_upload_all_done">Toda tu biblioteca ya está en YouTube Music</string>
+    <string name="ytm_upload_all_done">Toda tu biblioteca ya está en tu cuenta de Google</string>
     <string name="ytm_upload_all_done_desc">Inicia sesión con esta cuenta en otro dispositivo y todo estará allí, sin volver a migrar nada.</string>
     <string name="ytm_upload_pending_summary">Faltan %1$d elementos por sincronizar</string>
     <string name="ytm_upload_continues_background">Continúa en segundo plano, por tandas, para no gastarte batería.</string>
@@ -1157,6 +1178,19 @@
     <string name="ytm_upload_never_completed">Aún no se ha sincronizado por completo</string>
     <string name="ytm_upload_requests_last_run">%1$d peticiones en la última tanda</string>
     <string name="ytm_upload_only_followed_note">Solo se suscriben en tu cuenta los artistas que tú seguiste — nunca los que simplemente tienen una canción en tu biblioteca.</string>
+    <string name="ytm_upload_enable_confirm_message">%1$d artistas que sigues en Aura aún no están en tu cuenta de Google. Al activarlo, tu cuenta se suscribirá a ellos.</string>
+    <plurals name="ytm_upload_import_awaiting">
+        <item quantity="one">%d artista espera tu confirmación para suscribirse en tu cuenta</item>
+        <item quantity="many">%d artistas esperan tu confirmación para suscribirse en tu cuenta</item>
+        <item quantity="other">%d artistas esperan tu confirmación para suscribirse en tu cuenta</item>
+    </plurals>
+    <string name="ytm_upload_import_subscribe">Suscribir</string>
+    <string name="ytm_upload_import_local_only">Solo en Aura</string>
+    <plurals name="ytm_upload_import_local_only_count">
+        <item quantity="one">%d artista solo en Aura — volver a preguntar</item>
+        <item quantity="many">%d artistas solo en Aura — volver a preguntar</item>
+        <item quantity="other">%d artistas solo en Aura — volver a preguntar</item>
+    </plurals>
     <!-- "Interfaz nueva": contenedores de la letra a pantalla completa y de las descargas -->
     <string name="aura_no_song_playing">No hay ninguna canción sonando</string>
     <string name="aura_lyrics_appearance">Aspecto de la letra</string>
@@ -1241,7 +1275,7 @@
     <!-- Sincronización de biblioteca como trabajo de primer plano (YtmSyncWorker) -->
     <string name="sync_channel_name">Sincronización de biblioteca</string>
     <string name="sync_notification_title">Sincronizando tu biblioteca</string>
-    <string name="sync_notification_text">Poniendo Aura y tu cuenta de YouTube Music al día. Puedes cerrar la app.</string>
+    <string name="sync_notification_text">Poniendo Aura y tu cuenta de Google al día. Puedes cerrar la app.</string>
     <!-- Descarga automática por lista (punto 3 del dueño, 2026-09-17) -->
     <string name="auto_download_playlist">Descargar automáticamente</string>
     <string name="auto_download_playlist_desc">Mantiene esta lista descargada, incluidas las canciones que añadas después.</string>
@@ -1373,7 +1407,7 @@
     <string name="device_sync_code_copied">Código copiado</string>
     <string name="device_sync_code_invalid">Ese código no está completo</string>
     <string name="device_sync_code_remove">Desemparejar este dispositivo</string>
-    <string name="device_sync_code_dialog_hint">AAAA-BBBB-CCCC-DDDD-EEEE</string>
+    <string name="device_sync_code_dialog_hint">ABCD-EFGH-…</string>
     <string name="device_sync_name">Nombre de este dispositivo</string>
     <string name="device_sync_name_default">Automático</string>
     <string name="device_sync_shuffle">Sincronizar el aleatorio</string>
@@ -1406,10 +1440,11 @@
     <string name="device_sync_auto">Emparejar con mi licencia</string>
     <string name="device_sync_auto_desc">Los dispositivos con la misma licencia y el mismo correo de compra se emparejan solos</string>
     <string name="device_sync_auto_need_email">Escribe el correo de la compra al activar tu licencia para emparejar solo, o usa un código</string>
+    <string name="device_sync_auto_master_key">Con una clave maestra los aparatos no se emparejan solos: usa un código de emparejamiento</string>
     <string name="device_sync_server_default">Servidor de Aura (predeterminado)</string>
     <string name="device_sync_continue_here">Continuar aquí</string>
     <string name="device_sync_library">Sincronizar me gusta, no me gusta y listas</string>
-    <string name="device_sync_library_desc">Se mantienen iguales en tus dispositivos por el servidor, al momento o cuando se conecten. Mientras estén conectados, YouTube no los sincroniza</string>
+    <string name="device_sync_library_desc">Se mantienen iguales en tus dispositivos por el servidor, al momento o cuando se conecten. Mientras estén conectados, tu cuenta de Google no los sincroniza</string>
     <string name="device_sync_lib_title">Biblioteca (toca para sincronizar ahora)</string>
     <string name="device_sync_lib_off">Apagada</string>
     <string name="device_sync_lib_waiting">Esperando al servidor…</string>
@@ -1418,4 +1453,40 @@
     <string name="device_sync_lib_synced">Al día · %1$d elementos · %2$d por enviar</string>
     <string name="device_sync_lib_failed">No se pudo sincronizar (%1$s). Toca para reintentar</string>
     <string name="device_sync_remote_chip">Sonando en %1$s · Continuar aquí</string>
+    <!-- Fila 831: la lista «esperan confirmación» de los artistas importados, por nombre y con casillas -->
+    <string name="ytm_upload_import_pick_hint">Marca los artistas que quieras. «Suscribir a los marcados» los añade a tu cuenta de Google; «Descartar los marcados» los deja solo en Aura, sin suscribirlos.</string>
+    <string name="ytm_upload_import_subscribe_checked">Suscribir a los marcados</string>
+    <string name="ytm_upload_import_local_only_checked">Descartar los marcados</string>
+    <string name="ytm_upload_import_check_all">Marcar todos</string>
+    <string name="ytm_upload_import_uncheck_all">Desmarcar todos</string>
+    <string name="ytm_upload_count_at_least">Al menos %1$d sincronizadas · lista incompleta</string>
+    <string name="ytm_upload_list_incomplete">Lista incompleta</string>
+    <string name="ytm_upload_incomplete_summary">Tu cuenta de Google no devolvió entera alguna de tus listas, así que esos números son un mínimo. Vuelve a sincronizar para ver los reales.</string>
+    <plurals name="local_songs_scan_videos">
+        <item quantity="one">%d vídeo (en Vídeos exportados)</item>
+        <item quantity="many">%d de vídeos (en Vídeos exportados)</item>
+        <item quantity="other">%d vídeos (en Vídeos exportados)</item>
+    </plurals>
+    <plurals name="local_songs_scan_skipped_unsupported">
+        <item quantity="one">%d omitida (formato no compatible)</item>
+        <item quantity="many">%d de omitidas (formato no compatible)</item>
+        <item quantity="other">%d omitidas (formato no compatible)</item>
+    </plurals>
+    <plurals name="local_songs_scan_skipped_short">
+        <item quantity="one">%d omitida (demasiado corta o sin duración)</item>
+        <item quantity="many">%d de omitidas (demasiado cortas o sin duración)</item>
+        <item quantity="other">%d omitidas (demasiado cortas o sin duración)</item>
+    </plurals>
+    <string name="proxy_local_network_needed">Android pide permiso de red local para usar este proxy. Toca para darlo.</string>
+    <string name="proxy_local_network_notice">Android bloquea tu proxy de la red local hasta que des el permiso: sin él, no carga nada en línea.</string>
+    <string name="local_songs_full_rescan">Volver a leer todos los archivos</string>
+    <string name="local_songs_full_rescan_desc">El escaneo solo vuelve a abrir los archivos que cambiaron desde el anterior. Úsalo si una canción sigue mostrando datos antiguos.</string>
+    <string name="local_music_settings">Música local</string>
+    <string name="local_artist_separators">Separar artistas</string>
+    <string name="local_artist_separators_desc">Qué separa varios artistas en las etiquetas de tus archivos. Se aplica en el próximo escaneo de tu música local.</string>
+    <string name="local_artist_separators_note">« &amp; » viene desactivado: muchos grupos lo llevan en el nombre. Los nombres de «Nombres que no se separan» quedan enteros en cualquier caso.</string>
+    <string name="local_artist_exceptions">Nombres que no se separan</string>
+    <string name="local_artist_exceptions_desc">AC/DC, Simon &amp; Garfunkel… Añade los tuyos, uno por línea.</string>
+    <string name="local_artist_exceptions_hint">Un nombre por línea</string>
+    <string name="local_artist_exceptions_builtin">Ya incluidos: %1$s</string>
 </resources>

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.text.KeyboardActions
@@ -60,6 +61,8 @@ import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
 import iad1tya.echo.music.ui.utils.tvFocusable
 
 import kotlinx.coroutines.delay
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 
 // ──────────────────────────────────────────────────────────────────────────────────────────────────
 // "Interfaz nueva" — [DefaultDialog] / [ListDialog] (and their callers [ActionPromptDialog] /
@@ -149,6 +152,9 @@ fun DefaultDialog(
         return
     }
 
+    // WIDE WINDOW (row 874): as a window too, the dialog is a card of the same width as the in-window one, centred, not a
+    // slab across the whole unfolded screen. A phone keeps exactly what it had.
+    val wideWindow = iad1tya.echo.music.ui.newui.rememberAuraWideWindows()
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -156,7 +162,12 @@ fun DefaultDialog(
         CompositionLocalProvider(iad1tya.echo.music.ui.newui.LocalInsideDialogWindow provides true) {
             AuraDialogWindowEffects(enabled = premium)
             AuraFloatingSurface(
-                modifier = Modifier.padding(24.dp),
+                modifier = Modifier
+                    .padding(24.dp)
+                    .then(
+                        if (wideWindow) Modifier.widthIn(max = iad1tya.echo.music.ui.newui.AuraDialogMaxWidthDp.dp)
+                        else Modifier,
+                    ),
                 shape = if (premium) AuraShapes.Card else AlertDialogDefaults.shape,
             ) {
                 DialogBody(
@@ -267,7 +278,7 @@ fun ActionPromptDialog(
             if (onReset != null) {
                 Row(modifier = Modifier.weight(1f)) {
                     TextButton(
-                        onClick = { onReset() },
+                        onClick = { ActionLog.tap(ActionId.DLG_PROMPT_RESET); onReset() },
                         modifier = Modifier.tvFocusable(rememberIsTvOrCar(), scaleFocused = 1f),
                     ) {
                         Text(stringResource(R.string.reset))
@@ -277,7 +288,7 @@ fun ActionPromptDialog(
 
             if (onCancel != null) {
                 TextButton(
-                    onClick = { onCancel() },
+                    onClick = { ActionLog.tap(ActionId.DLG_PROMPT_CANCEL); onCancel() },
                     modifier = Modifier.tvFocusable(rememberIsTvOrCar(), scaleFocused = 1f),
                 ) {
                     Text(stringResource(android.R.string.cancel))
@@ -285,7 +296,7 @@ fun ActionPromptDialog(
             }
 
             TextButton(
-                onClick = { onConfirm() },
+                onClick = { ActionLog.tap(ActionId.DLG_PROMPT_CONFIRM); onConfirm() },
                 modifier = Modifier.tvFocusable(rememberIsTvOrCar(), scaleFocused = 1f),
             ) {
                 Text(stringResource(android.R.string.ok))
@@ -342,6 +353,8 @@ fun ListDialog(
         return
     }
 
+    // WIDE WINDOW (row 874): the same width as the in-window list card (AuraInWindowDialog), centred. Phone: unchanged.
+    val wideWindow = iad1tya.echo.music.ui.newui.rememberAuraWideWindows()
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -349,7 +362,12 @@ fun ListDialog(
         CompositionLocalProvider(iad1tya.echo.music.ui.newui.LocalInsideDialogWindow provides true) {
             AuraDialogWindowEffects(enabled = premium)
             AuraFloatingSurface(
-                modifier = Modifier.padding(24.dp),
+                modifier = Modifier
+                    .padding(24.dp)
+                    .then(
+                        if (wideWindow) Modifier.widthIn(max = iad1tya.echo.music.ui.newui.AuraWideCompactWidthDp.dp)
+                        else Modifier,
+                    ),
                 shape = if (premium) AuraShapes.Card else AlertDialogDefaults.shape,
             ) {
                 Column(
@@ -445,7 +463,7 @@ fun TextFieldDialog(
         title = title,
         buttons = {
             TextButton(
-                onClick = onDismiss,
+                onClick = { ActionLog.tap(ActionId.DLG_TEXT_CANCEL); onDismiss() },
                 modifier = Modifier.tvFocusable(rememberIsTvOrCar(), scaleFocused = 1f),
             ) {
                 Text(text = stringResource(android.R.string.cancel))
@@ -458,6 +476,7 @@ fun TextFieldDialog(
                 enabled = isValid,
                 modifier = Modifier.tvFocusable(rememberIsTvOrCar(), scaleFocused = 1f),
                 onClick = {
+                    ActionLog.tap(ActionId.DLG_TEXT_CONFIRM)
                     if (autoDismiss) onDismiss()
                     if (textFields != null && onDoneMultiple != null) {
                         onDoneMultiple(textFields.map { it.second.text })

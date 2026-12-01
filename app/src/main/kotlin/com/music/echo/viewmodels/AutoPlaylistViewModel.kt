@@ -2,11 +2,11 @@
 
 package iad1tya.echo.music.viewmodels
 
+import iad1tya.echo.music.db.getSongsByIdsFlowChunked
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import iad1tya.echo.music.constants.ExportedSongIdsKey
 import iad1tya.echo.music.constants.ExportedVideoIdsKey
 import iad1tya.echo.music.constants.HideExplicitKey
 import iad1tya.echo.music.constants.HideVideoSongsKey
@@ -19,6 +19,7 @@ import iad1tya.echo.music.extensions.filterVideoSongs
 import iad1tya.echo.music.extensions.toEnum
 import iad1tya.echo.music.utils.SyncUtils
 import iad1tya.echo.music.utils.dataStore
+import iad1tya.echo.music.utils.exportedSongIdsOnDeviceIn
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -50,22 +51,24 @@ constructor(
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing = _isRefreshing.asStateFlow()
 
+    // Row 801: one existence check for every sort change (rule 7).
+    private val exportedIdsOnDevice = exportedSongIdsOnDeviceIn(viewModelScope, context)
+
     @OptIn(ExperimentalCoroutinesApi::class)
     val likedSongs =
         context.dataStore.data
             .map {
-                Triple(
+                Pair(
                     Triple(
                         it[SongSortTypeKey].toEnum(SongSortType.CREATE_DATE) to (it[SongSortDescendingKey] ?: true),
                         it[HideExplicitKey] ?: false,
                         it[HideVideoSongsKey] ?: false
                     ),
-                    it[ExportedSongIdsKey] ?: "",
                     it[ExportedVideoIdsKey] ?: "",
                 )
             }
             .distinctUntilChanged()
-            .flatMapLatest { (triple, exportedSongIds, exportedVideoIds) ->
+            .flatMapLatest { (triple, exportedVideoIds) ->
                 val (sortDesc, hideExplicit, hideVideoSongs) = triple
                 val (sortType, descending) = sortDesc
                 when (playlist) {
@@ -78,10 +81,12 @@ constructor(
                     // Uploaded playlist removed from product UI; keep empty for legacy deep links.
                     "uploaded" -> flowOf(emptyList())
 
-                    "exported" -> {
-                        val ids = exportedSongIds.split(",").filter { it.isNotBlank() }
+                    // Row 801 (H30): only exports whose file is still on the phone.
+                    "exported" -> exportedIdsOnDevice.flatMapLatest { ids ->
+                        // Until the first check answers: an empty list, not a stale one.
+                        if (ids == null) return@flatMapLatest flowOf(emptyList())
                         // `WHERE id IN (...)` comes back unordered, so the sort selector is applied here.
-                        database.getSongsByIdsFlow(ids)
+                        database.getSongsByIdsFlowChunked(ids)
                             .map {
                                 it.filterExplicit(hideExplicit)
                                     .filterVideoSongs(hideVideoSongs)
@@ -92,7 +97,7 @@ constructor(
                     "exported_videos" -> {
                         val ids = exportedVideoIds.split(",").filter { it.isNotBlank() }
                         if (ids.isEmpty()) return@flatMapLatest flowOf(emptyList())
-                        database.getSongsByIdsFlow(ids)
+                        database.getSongsByIdsFlowChunked(ids)
                             .map { songs ->
                                 // Force isVideo so tap → auto video mode + expanded player.
                                 songs.filterExplicit(hideExplicit)

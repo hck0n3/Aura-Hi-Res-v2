@@ -36,6 +36,7 @@ import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -53,7 +54,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -104,6 +105,10 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.ui.utils.auraTvRing
+import iad1tya.echo.music.ui.utils.tvFocusRestorer
 
 /**
  * Novedades — the «New» tab of the new interface.
@@ -141,8 +146,13 @@ fun AuraNovedadesScreen(
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
 
     val radar by viewModel.radarReleases.collectAsState()
+    val radarCaughtUp by viewModel.radarCaughtUp.collectAsState()
     val upcoming by viewModel.upcoming.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
+    // Row 675: a release seen and played during this visit stays on screen until Novedades is left.
+    DisposableEffect(Unit) { onDispose { viewModel.endRadarVisit() } }
+    // Row 675: a release is seen when ITS card is on screen (SeenWhenVisible), not when a lazy list precomposes it.
+    val markShown: (String) -> Unit = viewModel::markReleaseShown
     val (homeRichLayout) = rememberPreference(HomeRichLayoutKey, true)
     val cardScale = if (homeRichLayout) 1f else 1f / 1.25f
 
@@ -156,6 +166,7 @@ fun AuraNovedadesScreen(
                 artists = listOf(Artist(name = r.artist, id = r.artistId.ifEmpty { null })),
                 year = runCatching { r.releaseDate.year }.getOrNull(),
                 thumbnail = r.artworkUri ?: "",
+                description = NovedadesShelves.typeHint(r.type),
             )
         }
     }
@@ -306,7 +317,9 @@ fun AuraNovedadesScreen(
         return
     }
 
-    val screenHeightDp = LocalConfiguration.current.screenHeightDp
+    // Row 877: the same window reading and height line (`isCompactHeight`, 480 dp) as the wide shell.
+    val window = auraWindowInfo()
+    val screenHeightDp = window.heightDp.toInt()
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -314,7 +327,7 @@ fun AuraNovedadesScreen(
     ) {
         val paneWidth = maxWidth
         // Same rule as Inicio's carousel: a wide pane that is not a phone on its side.
-        val wide = paneWidth >= AURA_WIDE_HERO_MIN_WIDTH && screenHeightDp >= 480
+        val wide = paneWidth >= AURA_WIDE_HERO_MIN_WIDTH && !window.isCompactHeight
         val shelfScale = if (wide) cardScale * 1.15f else cardScale
         val layout = NovedadesShelfLayout(
             paneWidth = paneWidth,
@@ -343,7 +356,8 @@ fun AuraNovedadesScreen(
             LazyColumn(
                 state = listState,
                 contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
-                modifier = Modifier.fillMaxSize(),
+                // Row 897: the remote comes back to the shelf it left.
+                modifier = Modifier.fillMaxSize().tvFocusRestorer(),
             ) {
                 item(key = "aura_novedades_header", contentType = "aura_novedades_header") {
                     AuraScreenHeader(
@@ -372,15 +386,20 @@ fun AuraNovedadesScreen(
                 // Nothing to show and nothing loading: say so, and offer the retry the pull gesture also gives.
                 if (!isRefreshing && allShelvesEmpty) {
                     item(key = "aura_novedades_empty", contentType = "aura_novedades_empty") {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            AuraEmpty(
-                                text = stringResource(R.string.release_radar_empty),
-                                secondary = stringResource(R.string.novedades_empty_hint),
-                            )
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.auraReadableWidth()) {
+                            // Row 674: every release the radar had is seen and played (or too old) — not "never loaded".
+                            if (radarCaughtUp) {
+                                AuraEmpty(text = stringResource(R.string.novedades_caught_up))
+                            } else {
+                                AuraEmpty(
+                                    text = stringResource(R.string.release_radar_empty),
+                                    secondary = stringResource(R.string.novedades_empty_hint),
+                                )
+                            }
                             AuraChip(
                                 text = stringResource(R.string.retry),
                                 selected = false,
-                                onClick = viewModel::refresh,
+                                onClick = { ActionLog.tap(ActionId.NOV_RETRY); viewModel.refresh() },
                             )
                         }
                     }
@@ -391,7 +410,7 @@ fun AuraNovedadesScreen(
                         LazyRow(
                             contentPadding = PaddingValues(horizontal = AuraSpacing.Gutter),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(top = 6.dp),
+                            modifier = Modifier.padding(top = 6.dp).tvFocusRestorer(),
                         ) {
                             items(visibleFilters.size, key = { visibleFilters[it].name }) { i ->
                                 val f = visibleFilters[i]
@@ -399,6 +418,7 @@ fun AuraNovedadesScreen(
                                     text = stringResource(f.labelRes()),
                                     selected = f == filter,
                                     onClick = {
+                                        ActionLog.tap(ActionId.NOV_FILTER)
                                         selectedFilter = f
                                         expandedKey = null
                                     },
@@ -411,22 +431,24 @@ fun AuraNovedadesScreen(
                 val hero = shown.hero.firstOrNull()
                 if (hero != null) {
                     item(key = "aura_novedades_hero", contentType = "aura_novedades_hero") {
-                        NovedadesHero(
-                            album = hero,
-                            age = ages[hero.id],
-                            wide = wide,
-                            paneWidth = paneWidth,
-                            isActive = hero.id == activeAlbumId,
-                            isPlaying = isPlaying,
-                            onPlay = {
-                                if (hero.id == activeAlbumId) playerConnection.togglePlayPause() else playAlbum(hero)
-                            },
-                            onOpen = { openYt(hero) },
-                            onArtist = hero.artists?.firstOrNull()?.id?.let { id ->
-                                { navController.navigate("artist/$id") }
-                            },
-                            onMenu = { ytMenu(hero) },
-                        )
+                        SeenWhenVisible(hero.id, markShown) {
+                            NovedadesHero(
+                                album = hero,
+                                age = ages[hero.id],
+                                wide = wide,
+                                paneWidth = paneWidth,
+                                isActive = hero.id == activeAlbumId,
+                                isPlaying = isPlaying,
+                                onPlay = {
+                                    if (hero.id == activeAlbumId) playerConnection.togglePlayPause() else playAlbum(hero)
+                                },
+                                onOpen = { openYt(hero) },
+                                onArtist = hero.artists?.firstOrNull()?.id?.let { id ->
+                                    { navController.navigate("artist/$id") }
+                                },
+                                onMenu = { ytMenu(hero) },
+                            )
+                        }
                     }
                 }
 
@@ -443,6 +465,7 @@ fun AuraNovedadesScreen(
                                 isPlaying = isPlaying,
                                 onOpen = { openYt(it) },
                                 onMenu = { ytMenu(it) },
+                                onShown = markShown,
                             )
                         }
                         carousel
@@ -460,16 +483,18 @@ fun AuraNovedadesScreen(
                     seeLessLabel = seeLess,
                     carouselOverride = heroRestCarousel,
                 ) { index, width ->
-                    NovedadesYtCard(
-                        item = heroRest[index],
-                        width = width,
-                        cardScale = shelfScale,
-                        age = ages[heroRest[index].id],
-                        isActive = heroRest[index].id == activeAlbumId,
-                        isPlaying = isPlaying,
-                        onOpen = openYt,
-                        onMenu = ytMenu,
-                    )
+                    SeenWhenVisible(heroRest[index].id, markShown) {
+                        NovedadesYtCard(
+                            item = heroRest[index],
+                            width = width,
+                            cardScale = shelfScale,
+                            age = ages[heroRest[index].id],
+                            isActive = heroRest[index].id == activeAlbumId,
+                            isPlaying = isPlaying,
+                            onOpen = openYt,
+                            onMenu = ytMenu,
+                        )
+                    }
                 }
 
                 novedadesShelf(
@@ -482,16 +507,18 @@ fun AuraNovedadesScreen(
                     seeLessLabel = seeLess,
                     twoRowsHeight = auraShelfCardStackHeight(auraTypeVisual(AuraContentKind.Album).shelfWidth * shelfScale),
                 ) { index, width ->
-                    NovedadesYtCard(
-                        item = shown.radarAlbums[index],
-                        width = width,
-                        cardScale = shelfScale,
-                        age = ages[shown.radarAlbums[index].id],
-                        isActive = shown.radarAlbums[index].id == activeAlbumId,
-                        isPlaying = isPlaying,
-                        onOpen = openYt,
-                        onMenu = ytMenu,
-                    )
+                    SeenWhenVisible(shown.radarAlbums[index].id, markShown) {
+                        NovedadesYtCard(
+                            item = shown.radarAlbums[index],
+                            width = width,
+                            cardScale = shelfScale,
+                            age = ages[shown.radarAlbums[index].id],
+                            isActive = shown.radarAlbums[index].id == activeAlbumId,
+                            isPlaying = isPlaying,
+                            onOpen = openYt,
+                            onMenu = ytMenu,
+                        )
+                    }
                 }
                 // 🔴 "Playlists actualizadas" FUERA (punto 9 del dueño, 2026-09-17: *"eliminar la
                 // categoría de 'playlists actualizadas' para evitar contenido repetido. Mantener
@@ -686,6 +713,7 @@ private fun NovedadesShelfHeader(
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 modifier = Modifier
                     .sizeIn(minHeight = AuraSpacing.MinTouchTarget)
+                    .auraTvRing(AuraShapes.Pill)
                     .clip(AuraShapes.Pill)
                     .auraClickableInternal(onClick = onClick, contentDescription = "$label · $title")
                     .padding(start = 12.dp, end = 8.dp),
@@ -694,7 +722,8 @@ private fun NovedadesShelfHeader(
                     text = label,
                     style = AuraType.Chip,
                     color = AuraPalette.Teal,
-                    maxLines = 1,
+                    maxLines = 2,
+                    overflow = AuraDefaultOverflow,
                 )
                 AuraIconGlyph(
                     icon = AuraIcons.ChevronRight,
@@ -708,6 +737,20 @@ private fun NovedadesShelfHeader(
 }
 
 // ── Cards ─────────────────────────────────────────────────────────────────────────────────────────
+
+/** Half of a card on screen counts as seen: a hero taller than a phone held sideways is never fully visible. */
+private const val SEEN_MIN_FRACTION_VISIBLE = 0.5f
+
+/**
+ * Row 675 (review): a release is seen when its card is really ON screen. A lazy list also composes the next card
+ * ahead of time (prefetch), so composition alone over-counted. The callback runs on layout changes, not per frame.
+ */
+@Composable
+private fun SeenWhenVisible(id: String, onShown: (String) -> Unit, content: @Composable () -> Unit) {
+    Box(Modifier.onVisibilityChanged(minFractionVisible = SEEN_MIN_FRACTION_VISIBLE) { if (it) onShown(id) }) {
+        content()
+    }
+}
 
 /** A YouTube item as a shelf / grid card, with the age pill and the «E» where the data has them. */
 @Composable
@@ -727,10 +770,11 @@ private fun NovedadesYtCard(
     AuraTypedYtCoverCard(
         item = item,
         cardScale = scale,
+        typeLabel = novedadesTypeLabel(visual.kind),
         isActive = isActive,
         isPlaying = isPlaying,
-        onClick = { onOpen(item) },
-        onLongClick = { onMenu(item) },
+        onClick = { ActionLog.tap(ActionId.NOV_OPEN); onOpen(item) },
+        onLongClick = { ActionLog.tap(ActionId.NOV_MENU); onMenu(item) },
         badge = {
             // A video already carries its own pill at the top-left corner.
             // The «E» is drawn after the title by AuraTypedYtCoverCard (explicit = item.explicit): not a second one here.
@@ -740,6 +784,15 @@ private fun NovedadesYtCard(
             )
         },
     )
+}
+
+/** Owner 2026-11-22: every release card says, in words, whether it is a single, an EP or an album. */
+@Composable
+internal fun novedadesTypeLabel(kind: AuraContentKind): String? = when (kind) {
+    AuraContentKind.Single -> stringResource(R.string.novedades_type_single)
+    AuraContentKind.Ep -> stringResource(R.string.novedades_type_ep)
+    AuraContentKind.Album -> stringResource(R.string.novedades_type_album)
+    else -> null
 }
 
 /** The age pill (top-left) and the «E» (bottom-right) drawn over a cover. */
@@ -759,6 +812,7 @@ private fun BoxScope.NovedadesCoverBadges(age: ReleaseAge?, explicit: Boolean) {
                 style = AuraType.QualityBadge,
                 color = AuraPalette.Teal,
                 maxLines = 1,
+                overflow = AuraDefaultOverflow,
             )
         }
     }
@@ -778,6 +832,7 @@ private fun BoxScope.NovedadesCoverBadges(age: ReleaseAge?, explicit: Boolean) {
                 style = AuraType.QualityBadge,
                 color = AuraPalette.OnGround,
                 maxLines = 1,
+                overflow = AuraDefaultOverflow,
             )
         }
     }
@@ -801,9 +856,9 @@ private fun UpcomingCard(
             thumbnailUrl = item.artworkUri,
             seed = item.id,
             width = width,
-            onClick = onOpen,
+            onClick = { ActionLog.tap(ActionId.NOV_UPCOMING_OPEN); onOpen() },
         )
-        androidx.compose.material3.TextButton(onClick = onPresave) {
+        androidx.compose.material3.TextButton(onClick = { ActionLog.tap(ActionId.NOV_PRESAVE); onPresave() }) {
             Text(
                 text = stringResource(
                     if (item.presaved) R.string.action_presaved else R.string.action_presave,
@@ -908,7 +963,9 @@ private fun NovedadesHero(
                 seed = album.id,
                 shape = AuraShapes.Artwork,
                 decodeTo = if (lean) 512 else 720,
-                modifier = Modifier.auraClickableInternal(onClick = onOpen, contentDescription = album.title),
+                modifier = Modifier
+                    .auraTvRing(AuraShapes.Artwork)
+                    .auraClickableInternal(onClick = { ActionLog.tap(ActionId.NOV_UPCOMING_COVER); onOpen() }, contentDescription = album.title),
             )
         }
         val info: @Composable (Modifier) -> Unit = { modifier ->
@@ -985,6 +1042,7 @@ private fun NovedadesHeroInfo(
                 overflow = AuraDefaultOverflow,
                 modifier = if (onArtist != null) {
                     Modifier
+                        .auraTvRing(AuraShapes.Pill)
                         .clip(AuraShapes.Pill)
                         .auraClickableInternal(onClick = onArtist, contentDescription = artistLine)
                 } else {
@@ -1012,6 +1070,7 @@ private fun NovedadesHeroInfo(
                             style = AuraType.QualityBadge,
                             color = AuraPalette.Teal,
                             maxLines = 1,
+                            overflow = AuraDefaultOverflow,
                         )
                     }
                 }
@@ -1032,6 +1091,7 @@ private fun NovedadesHeroInfo(
                             style = AuraType.QualityBadge,
                             color = AuraPalette.OnGround,
                             maxLines = 1,
+                            overflow = AuraDefaultOverflow,
                         )
                     }
                 }
@@ -1047,21 +1107,22 @@ private fun NovedadesHeroInfo(
             AuraDetailActionButton(
                 icon = if (isActive && isPlaying) AuraIcons.Pause else AuraIcons.Play,
                 label = stringResource(if (isActive && isPlaying) R.string.pause else R.string.play),
-                onClick = onPlay,
+                onClick = { ActionLog.tap(ActionId.NOV_PLAY); onPlay() },
                 accent = true,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).auraTvRing(AuraShapes.Pill),
             )
             AuraDetailActionButton(
                 icon = AuraIcons.Album,
                 label = stringResource(R.string.open),
-                onClick = onOpen,
+                onClick = { ActionLog.tap(ActionId.NOV_DETAIL_OPEN); onOpen() },
                 accent = false,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).auraTvRing(AuraShapes.Pill),
             )
             AuraDetailCircleButton(
                 icon = AuraIcons.More,
                 contentDescription = stringResource(R.string.more_options),
-                onClick = onMenu,
+                onClick = { ActionLog.tap(ActionId.NOV_DETAIL_MENU); onMenu() },
+                modifier = Modifier.auraTvRing(CircleShape, scaleFocused = 1.06f),
             )
         }
     }
@@ -1104,6 +1165,7 @@ private fun NovedadesWideCarousel(
     isPlaying: Boolean,
     onOpen: (AlbumItem) -> Unit,
     onMenu: (AlbumItem) -> Unit,
+    onShown: (String) -> Unit,
 ) {
     val size = auraWideHeroCardSize(paneWidth, screenHeightDp)
     key(albums.size) {
@@ -1125,13 +1187,15 @@ private fun NovedadesWideCarousel(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .onVisibilityChanged(minFractionVisible = SEEN_MIN_FRACTION_VISIBLE) { if (it) onShown(album.id) }
+                        .auraTvRing(AuraShapes.Card)
                         .maskClip(AuraShapes.Card)
                         .maskBorder(BorderStroke(1.dp, AuraPalette.SurfaceLine), AuraShapes.Card)
                         .background(placeholder)
                         .combinedClickable(
-                            onClick = { onOpen(album) },
+                            onClick = { ActionLog.tap(ActionId.NOV_GRID_OPEN); onOpen(album) },
                             onClickLabel = album.title,
-                            onLongClick = { onMenu(album) },
+                            onLongClick = { ActionLog.tap(ActionId.NOV_GRID_MENU); onMenu(album) },
                         ),
                 ) {
                     if (album.thumbnail.isNotBlank()) {
@@ -1164,7 +1228,8 @@ private fun NovedadesWideCarousel(
                             maxLines = 2,
                             overflow = AuraDefaultOverflow,
                         )
-                        album.artists?.joinToString { it.name }?.takeIf { it.isNotBlank() }?.let {
+                        listOfNotNull(novedadesTypeLabel(auraContentKind(album)), album.artists?.joinToString { it.name }?.takeIf { it.isNotBlank() })
+                            .joinToString(" · ").takeIf { it.isNotBlank() }?.let {
                             Text(
                                 text = it,
                                 style = AuraType.RowSubtitle,

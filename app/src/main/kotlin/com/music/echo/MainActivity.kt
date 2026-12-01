@@ -57,6 +57,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Spacer
@@ -93,7 +94,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -126,7 +126,6 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
@@ -150,6 +149,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.coroutineScope
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.navigation.NavBackStackEntry
@@ -295,6 +295,7 @@ import iad1tya.echo.music.ui.utils.resetHeightOffset
 import iad1tya.echo.music.utils.SyncUtils
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.get
+import iad1tya.echo.music.ui.newui.navigateOnce
 import iad1tya.echo.music.utils.rememberEnumPreference
 import iad1tya.echo.music.constants.SidePanelOnLeftKey
 import iad1tya.echo.music.utils.rememberPreference
@@ -305,6 +306,7 @@ import iad1tya.echo.music.viewmodels.HomeViewModel
 import com.valentinilk.shimmer.LocalShimmerTheme
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -317,6 +319,8 @@ import java.net.URLDecoder
 import java.net.URLEncoder
 import java.util.Locale
 import javax.inject.Inject
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 
 @Suppress("DEPRECATION", "ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
 @AndroidEntryPoint
@@ -340,6 +344,8 @@ class MainActivity : ComponentActivity() {
         /** Notification / in-app redirect: open Ajustes ▸ Actualizaciones. */
         const val EXTRA_OPEN_UPDATE = "extra_open_update"
         const val EXTRA_UPDATE_TAG = "extra_update_tag"
+        private const val STATE_PENDING_LISTEN_INVITE = "pending_listen_invite"
+        private const val STATE_PENDING_PAIR_CODE = "pending_pair_code"
 
         /**
          * The generic "a notification was tapped, go to what it is about" door.
@@ -372,6 +378,10 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var navController: NavHostController
     private var pendingIntent: Intent? = null
+    // Registry row 804 (owner decision H9): the room code of an opened invite link, waiting for «Unirme».
+    private var pendingListenInvite by mutableStateOf<String?>(null)
+    // Registry row 836: the normalized code of an opened pairing link (echomusic://pair), waiting for «Unirme».
+    private var pendingPairCode by mutableStateOf<String?>(null)
 
     private var playerConnection by mutableStateOf<PlayerConnection?>(null)
     // True while the app is in Android Picture-in-Picture mode (video floating window).
@@ -458,7 +468,13 @@ class MainActivity : ComponentActivity() {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1000)
+                // Registry row 872: on a fresh install the welcome's permissions step asks for it on its own card, with
+                // its reason; the bare system dialog waits until the welcome is over and never follows a «no» on that card.
+                lifecycleScope.launch {
+                    if (iad1tya.echo.music.ui.screens.welcome.WelcomeFlow.startNotificationRequestSuppressed(dataStore.data.first())) return@launch
+                    if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return@launch
+                    ActivityCompat.requestPermissions(this@MainActivity, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1000)
+                }
             }
         }
 
@@ -476,6 +492,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         iad1tya.echo.music.ui.newui.AuraVisualizerHub.setAppVisible(false)
         iad1tya.echo.music.utils.AppForeground.set(false)
+        iad1tya.echo.music.utils.AppLogger.flush()
         if (isServiceBound) {
             runCatching { unbindService(serviceConnection) }
             isServiceBound = false
@@ -507,6 +524,13 @@ class MainActivity : ComponentActivity() {
         } else {
             pendingIntent = intent
         }
+    }
+
+    // The invite link's data is consumed when it is read: a rotation keeps the unanswered question only through here.
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        pendingListenInvite?.let { outState.putString(STATE_PENDING_LISTEN_INVITE, it) }
+        pendingPairCode?.let { outState.putString(STATE_PENDING_PAIR_CODE, it) }
     }
 
     // Picture-in-Picture: when the user leaves the app while a video is playing, float it in a PiP window
@@ -595,19 +619,127 @@ class MainActivity : ComponentActivity() {
     // Compose's pointer dispatch into a rare NullPointerException deep in obfuscated framework code,
     // which would otherwise take down the whole app on a single tap. Dropping one stray touch is far
     // better than crashing the session, so we log and continue instead of propagating.
-    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean =
-        try {
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        noteRefreshTouch(ev)
+        return try {
             super.dispatchTouchEvent(ev)
         } catch (e: Exception) {
             timber.log.Timber.e(e, "Swallowed touch-dispatch exception")
             false
         }
+    }
+
+    // ── Row 899: high refresh while interacting, 60 Hz at rest (RefreshIdlePolicy) ──────────────────────────────────
+    // Only DOWN / UP / CANCEL are looked at (not every MOVE), and the idle side is ONE delayed callback that every input
+    // re-arms: nothing runs while the user is not touching the app.
+    private val refreshIdle = iad1tya.echo.music.utils.RefreshIdlePolicy()
+    private val refreshIdleHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val refreshIdleTimeout = Runnable { if (refreshIdle.onIdleTimeout()) reapplyRefreshRate() }
+    // Null until the composition has read the «alta tasa de refresco» switch; nothing is asserted before that.
+    private var refreshEnabled: Boolean? = null
+    private var refreshSystemCeiling = iad1tya.echo.music.utils.RefreshRatePlanning.NO_CEILING
+
+    private fun armRefreshIdle() {
+        refreshIdleHandler.removeCallbacks(refreshIdleTimeout)
+        refreshIdleHandler.postDelayed(refreshIdleTimeout, iad1tya.echo.music.utils.RefreshIdlePolicy.IDLE_MS)
+    }
+
+    private fun reapplyRefreshRate() {
+        val enabled = refreshEnabled ?: return
+        val active = refreshIdle.active || !iad1tya.echo.music.utils.RefreshIdlePolicy.restAllowed(Build.VERSION.SDK_INT)
+        applyPreferredRefreshRate(
+            enabled,
+            iad1tya.echo.music.utils.RefreshIdlePolicy.ceilingHz(active, refreshSystemCeiling),
+            iad1tya.echo.music.utils.RefreshIdlePolicy.floorHz(active),
+            activeCeilingHz = refreshSystemCeiling,
+        )
+    }
+
+    private fun noteRefreshTouch(ev: android.view.MotionEvent) {
+        when (ev.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> if (refreshIdle.onTouchDown()) reapplyRefreshRate()
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                if (refreshIdle.onTouchEnd()) reapplyRefreshRate()
+                armRefreshIdle()
+            }
+        }
+    }
+
+    private fun noteRefreshInput() {
+        if (refreshIdle.onOtherInput()) reapplyRefreshRate()
+        armRefreshIdle()
+    }
+
+    // Called by the platform for every key, D-pad, trackball and generic-motion event (and a touch DOWN).
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        noteRefreshInput()
+    }
+
+    // Row 899: a dialog, bottom sheet or menu is its own window, so its touches never reach dispatchTouchEvent; the
+    // activity window losing focus to it holds the high request until it closes. The keyboard does not take focus, so
+    // it holds from the composition (RefreshImeHold).
+    private var refreshHoldUnfocused = false
+    private var refreshHoldIme = false
+    // A playing music video has no input either; at 60 Hz a 24 fps video needs 3:2 pulldown and judders.
+    private var refreshHoldVideo = false
+
+    private fun updateRefreshHold() {
+        val held = refreshHoldUnfocused || refreshHoldIme || refreshHoldVideo
+        if (refreshIdle.onHeld(held)) reapplyRefreshRate()
+        if (!held) armRefreshIdle()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        refreshHoldUnfocused = !hasFocus
+        updateRefreshHold()
+    }
+
+    @Composable
+    private fun RefreshImeHold() {
+        val density = LocalDensity.current
+        val ime = WindowInsets.ime
+        val imeShown by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
+        LaunchedEffect(imeShown) {
+            refreshHoldIme = imeShown
+            updateRefreshHold()
+        }
+    }
+
+    @Composable
+    private fun RefreshVideoHold(playerConnection: PlayerConnection?) {
+        val none = remember { kotlinx.coroutines.flow.MutableStateFlow(false) }
+        val videoMode by (playerConnection?.videoMode ?: none).collectAsState()
+        val playing by (playerConnection?.isPlaying ?: none).collectAsState()
+        val videoPlaying = videoMode && playing
+        LaunchedEffect(videoPlaying) {
+            refreshHoldVideo = videoPlaying
+            updateRefreshHold()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        noteRefreshInput()
+        iad1tya.echo.music.utils.JankReport.setTracking(true)
+    }
+
+    override fun onPause() {
+        refreshIdleHandler.removeCallbacks(refreshIdleTimeout)
+        refreshIdle.onHidden()
+        iad1tya.echo.music.utils.JankReport.setTracking(false)
+        iad1tya.echo.music.utils.JankReport.flush()
+        super.onPause()
+    }
 
     @SuppressLint("UnusedMaterial3ScaffoldPaddingParameter")
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        pendingListenInvite = savedInstanceState?.getString(STATE_PENDING_LISTEN_INVITE)
+        pendingPairCode = savedInstanceState?.getString(STATE_PENDING_PAIR_CODE)
         ContextCompat.registerReceiver(
             this, pipReceiver, IntentFilter(PIP_ACTION), ContextCompat.RECEIVER_NOT_EXPORTED,
         )
@@ -620,6 +752,9 @@ class MainActivity : ComponentActivity() {
         // MusicService when its player exists — upstream starts it from the media service too,
         // and anything Activity-scoped would stop publishing the moment the screen went away.
         listenTogetherManager.connectIfResumable()
+
+        // Registry row 785: long-press Buscar / Biblioteca, built for THIS build's applicationId (no static shortcuts.xml).
+        iad1tya.echo.music.utils.LauncherShortcuts.publish(this, ACTION_SEARCH, ACTION_LIBRARY)
 
         // App language (device/system locale by default) is applied for all API levels in attachBaseContext().
 
@@ -640,20 +775,32 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
+            // The window (size, compact height, posture, hinge) is measured ONCE here for the whole app: AuraWindowInfo.kt.
+            iad1tya.echo.music.ui.newui.ProvideAuraWindowInfo {
+            // Registry row 895: «Tipo de aparato», resolved once for that window (ui/utils/DeviceFormUi.kt).
+            iad1tya.echo.music.ui.utils.ProvideDeviceForm {
             // Terms & Conditions gate OUTSIDE the license gate: until the user accepts the current
             // TermsInfo.TERMS_VERSION, the acceptance screen renders INSTEAD of everything else
             // (license flow included, untouched behind it). Re-appears only when the version bumps.
             iad1tya.echo.music.legal.TermsGate {
-                LicenseGate {
-                    echomusicApp(
-                        playerConnection = playerConnection,
-                        database = database,
-                        downloadUtil = downloadUtil,
-                        syncUtils = syncUtils,
-                    )
+                // Registry row 872: the new welcome's permissions step, after the terms and before the licence (both
+                // untouched). A pass-through for every install that predates the welcome (WelcomeFlow).
+                iad1tya.echo.music.ui.screens.welcome.WelcomePermissionsGate {
+                    LicenseGate {
+                        echomusicApp(
+                            playerConnection = playerConnection,
+                            database = database,
+                            downloadUtil = downloadUtil,
+                            syncUtils = syncUtils,
+                        )
+                    }
                 }
             }
+            }
+            }
         }
+        // Row 899: frame / jank counts per screen, DEBUG builds only (no-op in release).
+        iad1tya.echo.music.utils.JankReport.attach(window)
     }
 
     /**
@@ -667,6 +814,8 @@ class MainActivity : ComponentActivity() {
     private fun applyPreferredRefreshRate(
         enableHighRefreshRate: Boolean,
         ceilingHz: Float = iad1tya.echo.music.utils.RefreshRatePlanning.NO_CEILING,
+        floorHz: Float = 0f,
+        activeCeilingHz: Float = ceilingHz,
     ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val layoutParams = window.attributes
@@ -674,11 +823,25 @@ class MainActivity : ComponentActivity() {
             fun Display.Mode.plan() = iad1tya.echo.music.utils.RefreshMode(modeId, physicalWidth, physicalHeight, refreshRate)
             // With the setting off the request is the 60 Hz bucket; with it on, the panel's best mode that the
             // device's CURRENT state (battery saver, heat) allows — see [RefreshRatePlanning].
-            val target = iad1tya.echo.music.utils.RefreshRatePlanning.pick(
-                modes = display.supportedModes.map { it.plan() },
+            val modes = display.supportedModes.map { it.plan() }
+            var target = iad1tya.echo.music.utils.RefreshRatePlanning.pick(
+                modes = modes,
                 current = display.mode.plan(),
                 ceilingHz = if (enableHighRefreshRate) ceilingHz else 60f,
+                // Row 899: the rest floor only applies with the switch on (off keeps its own 60 Hz bucket exactly).
+                floorHz = if (enableHighRefreshRate) floorHz else 0f,
             )
+            // Row 899: going to rest must never blank the panel. A rest switch the current mode cannot make seamlessly
+            // (API 31+ tells) asks for what interacting asks for instead — which still honours battery saver and heat.
+            if (enableHighRefreshRate && floorHz > 0f && target != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                !iad1tya.echo.music.utils.RefreshIdlePolicy.seamless(
+                    display.mode.refreshRate,
+                    target.hz,
+                    display.mode.alternativeRefreshRates.toList(),
+                )
+            ) {
+                target = iad1tya.echo.music.utils.RefreshRatePlanning.pick(modes, display.mode.plan(), activeCeilingHz)
+            }
             // Re-asserting the same mode is pointless and, since a window-attribute change can itself raise
             // onDisplayChanged, is exactly how a listener would loop on itself.
             if (target != null && layoutParams.preferredDisplayModeId != target.id) {
@@ -727,7 +890,6 @@ class MainActivity : ComponentActivity() {
                 (context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager)?.isPowerSaveMode == true,
             )
         }
-        var displayTick by remember { mutableIntStateOf(0) }
         DisposableEffect(Unit) {
             iad1tya.echo.music.utils.ThermalManager.acquire(context)
             val receiver = object : BroadcastReceiver() {
@@ -745,7 +907,9 @@ class MainActivity : ComponentActivity() {
             val listener = object : android.hardware.display.DisplayManager.DisplayListener {
                 override fun onDisplayAdded(displayId: Int) {}
                 override fun onDisplayRemoved(displayId: Int) {}
-                override fun onDisplayChanged(displayId: Int) { displayTick++ }
+                // Row 899: re-asserted right here on the main thread, not through a state the root composable reads:
+                // the rest/active switches change the display mode themselves, and each one would recompose the root.
+                override fun onDisplayChanged(displayId: Int) { reapplyRefreshRate() }
             }
             dm?.registerDisplayListener(listener, null)
             onDispose {
@@ -755,9 +919,15 @@ class MainActivity : ComponentActivity() {
             }
         }
         val refreshCeiling = iad1tya.echo.music.utils.RefreshRatePlanning.ceilingHz(powerSave, thermalStatus)
-        LaunchedEffect(enableHighRefreshRate, configuration, refreshCeiling, displayTick) {
-            applyPreferredRefreshRate(enableHighRefreshRate, refreshCeiling)
+        LaunchedEffect(enableHighRefreshRate, configuration, refreshCeiling) {
+            // Row 899: the same request, now also following interaction vs rest (reapplyRefreshRate reads the policy).
+            refreshEnabled = enableHighRefreshRate
+            refreshSystemCeiling = refreshCeiling
+            reapplyRefreshRate()
         }
+        // Row 899: the keyboard holds the high request (its own child scope, so the root never recomposes for it).
+        RefreshImeHold()
+        RefreshVideoHold(playerConnection)
 
         // ── "Interfaz nueva": the SHELL and the APP THEME both follow the flag ────────────────────
         // Read here, ABOVE echomusicTheme, and not (as it was) inside the theme's content lambda: by
@@ -863,6 +1033,8 @@ class MainActivity : ComponentActivity() {
         // Global haptics: a single root-level observer covers taps and scrolling app-wide, so the
         // toggle is honoured everywhere instead of only in the few components that opted in.
         val (globalHaptics) = rememberPreference(GlobalHapticsKey, defaultValue = true)
+        // Row 806 (owner decision H2): the scroll tick is opt-in now; the tap haptic above is unchanged.
+        val (scrollHaptics) = rememberPreference(iad1tya.echo.music.constants.ScrollHapticsKey, defaultValue = false)
         val rootView = LocalView.current
 
         echomusicTheme(
@@ -884,7 +1056,7 @@ class MainActivity : ComponentActivity() {
                 modifier = Modifier
                     .fillMaxSize()
                     .background(if (pureBlack) Color.Black else MaterialTheme.colorScheme.surface)
-                    .pointerInput(globalHaptics) {
+                    .pointerInput(globalHaptics, scrollHaptics) {
                         if (!globalHaptics) return@pointerInput
                         // Observe-only on the Initial pass: nothing is ever consumed, so children,
                         // scrolling and D-pad/TV focus keep the exact behaviour they had before.
@@ -900,7 +1072,7 @@ class MainActivity : ComponentActivity() {
                                 val changes = awaitPointerEvent(PointerEventPass.Initial).changes
                                 if (changes.fastAny { it.changedToDown() }) {
                                     rootView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                                } else if (changes.fastAny { it.pressed && it.positionChange().getDistance() > slop }) {
+                                } else if (scrollHaptics && changes.fastAny { it.pressed && it.positionChange().getDistance() > slop }) {
                                     val now = SystemClock.uptimeMillis()
                                     if (now - lastScrollHaptic > SCROLL_HAPTIC_THROTTLE_MS) {
                                         rootView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -913,7 +1085,7 @@ class MainActivity : ComponentActivity() {
             ) {
                 val focusManager = LocalFocusManager.current
                 val density = LocalDensity.current
-                val configuration = LocalWindowInfo.current
+                val auraWindow = iad1tya.echo.music.ui.newui.auraWindowInfo()
                 val cutoutInsets = WindowInsets.displayCutout
                 val windowsInsets = WindowInsets.systemBars
                 val bottomInset = with(density) { windowsInsets.getBottom(density).toDp() }
@@ -991,6 +1163,8 @@ class MainActivity : ComponentActivity() {
                 val currentRoute by remember {
                     derivedStateOf { navBackStackEntry?.destination?.route }
                 }
+                // Row 899: the route TEMPLATE names the screen for the debug-only jank counts (no-op in release).
+                LaunchedEffect(currentRoute) { iad1tya.echo.music.utils.JankReport.onRoute(currentRoute) }
 
                 val inSearchScreen by remember {
                     derivedStateOf { currentRoute?.startsWith("search/") == true }
@@ -1007,7 +1181,10 @@ class MainActivity : ComponentActivity() {
                     currentRoute?.startsWith("onboarding_") == true ||
                         ((currentRoute?.startsWith("settings/spotify_import") == true ||
                             currentRoute?.startsWith("settings/ytm_sync") == true) &&
-                            navBackStackEntry?.arguments?.getBoolean("onboarding") == true)
+                            navBackStackEntry?.arguments?.getBoolean("onboarding") == true) ||
+                        // Row 871: what «Conecta tu música» opens (carpeta del móvil, otro servicio, restaurar copia).
+                        navController.previousBackStackEntry?.destination?.route ==
+                        iad1tya.echo.music.ui.screens.welcome.WELCOME_CONNECT_ROUTE
                 }
 
                 val shouldShowNavigationBar = remember(currentRoute, navigationItemRoutes, inOnboarding) {
@@ -1039,7 +1216,7 @@ class MainActivity : ComponentActivity() {
                             currentRoute == "settings"
                         )
 
-                val isLandscape = configuration.containerDpSize.width > configuration.containerDpSize.height
+                val isLandscape = auraWindow.isLandscape
 
                 // #47 — the nav rail is a WIDTH decision, not an orientation one. An unfolded foldable is a
                 // near-square PORTRAIT window (~700x900): it reports ORIENTATION_PORTRAIT, so `isLandscape`
@@ -1056,12 +1233,21 @@ class MainActivity : ComponentActivity() {
                 // Owner 2026-10-15 (with Spotify screenshots): with the NEW UI a wide window gets NO side rail — it gets
                 // the floating bottom bar (nav capsule + mini player on one row) and a split player. The rail stays
                 // for the classic shell only. See AuraWideChrome.kt.
-                val showRail = !newUiShell && (isLandscape || isWideLayout) && !inSearchScreen && currentRoute != "ambient_mode"
-                val auraWideBottom = newUiShell && isWideLayout
+                //
+                // Registry row 895 (plan, phase 6.2): the TV form («Tipo de aparato», detected or chosen) is the one exception
+                // — Spotify TV's side rail with labels and Ajustes, no bottom bar, and a full-screen player (no split). The
+                // rail hides only on the screens that own the whole window, the same list the capsule uses.
+                // Composable read FIRST: never behind a short-circuit, so the call count is stable (see the NOTE below).
+                val tvShell = iad1tya.echo.music.ui.utils.rememberIsTvShell() && newUiShell
+                val tvRail = tvShell && !inOnboarding && currentRoute != "update" && currentRoute != "ambient_mode" &&
+                    currentRoute != "login" && currentRoute != "spotify_login"
+                val showRail = !newUiShell && (isLandscape || isWideLayout) && !inSearchScreen && currentRoute != "ambient_mode" ||
+                    tvRail
+                val auraWideBottom = newUiShell && isWideLayout && !tvShell
                 // In a wide window the capsule is on every route (Spotify's is), except the screens that own the
                 // whole window. Phones keep `shouldShowNavigationBar`.
                 val navBarShown = if (auraWideBottom) {
-                    !inOnboarding && currentRoute != "update" && currentRoute != "listen_together/chat" &&
+                    !inOnboarding && currentRoute != "update" &&
                         currentRoute != "ambient_mode" && currentRoute != "login" && currentRoute != "spotify_login"
                 } else {
                     shouldShowNavigationBar
@@ -1095,7 +1281,8 @@ class MainActivity : ComponentActivity() {
                 // slot table. [rememberIsWideLayout] already folds in ForceSplitViewKey, so this is equivalent.
                 // The `contentHasRoom` (>= 560dp) guard is preserved untouched: a wide window still refuses to
                 // split when the content pane would end up cramped.
-                val showSideNowPlaying = showRail &&
+                // Not in the TV shell: the classic panel left with the classic shell (row 377); its mini player stays.
+                val showSideNowPlaying = showRail && !tvShell &&
                     showNowPlayingPanel &&
                     contentHasRoom &&
                     isWideLayout
@@ -1263,7 +1450,9 @@ class MainActivity : ComponentActivity() {
                 val topAppBarScrollBehavior = appBarScrollBehavior(
                     canScroll = {
                         !inSearchScreen &&
-                            (playerBottomSheetState.isCollapsed || playerBottomSheetState.isDismissed)
+                            (playerBottomSheetState.isCollapsed || playerBottomSheetState.isDismissed) &&
+                            // Row 873: the two-pane Ajustes index does not drive the page's top bar beside it.
+                            !iad1tya.echo.music.ui.newui.AuraSettingsPanes.indexScrolling()
                     },
                 )
 
@@ -1389,6 +1578,37 @@ class MainActivity : ComponentActivity() {
                 val coroutineScope = rememberCoroutineScope()
                 val snackbarHostState = remember { SnackbarHostState() }
 
+                // Row 807 (H10): the library sync's brake held a batch of removals from another device. Offered once per batch:
+                // the batch is cleared once its notice is answered or times out (a rotation mid-notice shows it again);
+                // «Revisar» opens the screen that applies or discards them.
+                val heldNotice = stringResource(R.string.device_sync_held_notice)
+                // Row 901: removals of things this device had and the room never heard from it (a new pairing), in their own words.
+                val heldNoticeNewHere = stringResource(R.string.device_sync_held_notice_new_here)
+                val heldReview = stringResource(R.string.device_sync_held_review)
+                LaunchedEffect(Unit) {
+                    iad1tya.echo.music.devicesync.DeviceSyncHub.heldTrip.collectLatest { trip ->
+                        if (trip == null) return@collectLatest
+                        val result = snackbarHostState.showSnackbar(
+                            message = (if (trip.newHere) heldNoticeNewHere else heldNotice).format(trip.count),
+                            actionLabel = heldReview,
+                            duration = SnackbarDuration.Long,
+                        )
+                        if (result == SnackbarResult.ActionPerformed) {
+                            iad1tya.echo.music.utils.ActionLog.tap(iad1tya.echo.music.utils.ActionId.DEVSET_HELD_REVIEW)
+                            navController.navigate("settings/device_sync/held")
+                        }
+                        iad1tya.echo.music.devicesync.DeviceSyncHub.heldTrip.compareAndSet(trip, null)
+                    }
+                }
+
+                // Row 809: the device sync's short notices (a queue order the controlled device did not take, a device that is not
+                // there, no connection) were emitted with nobody collecting them (row 775); they reach the same snackbar now.
+                LaunchedEffect(Unit) {
+                    iad1tya.echo.music.devicesync.DeviceSyncHub.notices.collect { text ->
+                        snackbarHostState.showSnackbar(message = text, duration = SnackbarDuration.Long)
+                    }
+                }
+
                 // "¿quieres volver a la cola anterior?" — the service noticed he left a playlist to go
                 // play an album (PreviousQueueRule) and snapshotted the queue he walked away from.
                 //
@@ -1475,6 +1695,172 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                // Row 733 (audit P22B): «Cola cerrada · Deshacer» after the player sheet was swiped away. Shown for what is
+                // left of the window (a rotation re-shows it, never extends it); «Deshacer» puts the queue back paused.
+                val queueClosedMessage = stringResource(R.string.queue_closed_undo)
+                val queueClosedUndoLabel = stringResource(R.string.undo)
+                LaunchedEffect(playerConnection) {
+                    val connection = playerConnection ?: return@LaunchedEffect
+                    iad1tya.echo.music.playback.DismissedQueueUndo.offer.collectLatest { offer ->
+                        if (offer == null) return@collectLatest
+                        val remaining = iad1tya.echo.music.playback.DismissedQueueUndoRule.remainingMs(
+                            android.os.SystemClock.elapsedRealtime(),
+                            offer.expiresAtElapsed,
+                        )
+                        if (remaining == 0L) {
+                            iad1tya.echo.music.playback.DismissedQueueUndo.drop(offer.token)
+                            return@collectLatest
+                        }
+                        val result = kotlinx.coroutines.coroutineScope {
+                            val answer = async {
+                                // The host shows one snackbar at a time and queues the rest, while this window is already
+                                // running: anything else up (the ~10 s previous-queue offer, an offline-mode notice) gives
+                                // way, or the undo would sit queued behind it until its 6 s ran out unseen.
+                                val clearWay = launch {
+                                    androidx.compose.runtime.snapshotFlow { snackbarHostState.currentSnackbarData }.first { data ->
+                                        if (data != null && data.visuals.message != queueClosedMessage) data.dismiss()
+                                        data?.visuals?.message == queueClosedMessage
+                                    }
+                                }
+                                snackbarHostState.showSnackbar(
+                                    message = queueClosedMessage,
+                                    actionLabel = queueClosedUndoLabel,
+                                    duration = SnackbarDuration.Indefinite,
+                                ).also { clearWay.cancel() }
+                            }
+                            // The window is elapsedRealtime (restore checks it that way) but a coroutine timer is uptime and
+                            // stalls in deep sleep. So the snackbar also ends when the screen comes back after the window
+                            // closed while the phone slept — event-driven, no polling (rule 7), as PreviousQueueRule does.
+                            val lapsed = async {
+                                kotlinx.coroutines.withTimeoutOrNull(remaining) {
+                                    this@MainActivity.lifecycle.currentStateFlow.first { state ->
+                                        state.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) &&
+                                            iad1tya.echo.music.playback.DismissedQueueUndoRule.remainingMs(
+                                                android.os.SystemClock.elapsedRealtime(),
+                                                offer.expiresAtElapsed,
+                                            ) == 0L
+                                    }
+                                }
+                            }
+                            kotlinx.coroutines.selects.select<SnackbarResult?> {
+                                answer.onAwait { it }
+                                lapsed.onAwait { null }
+                            }.also {
+                                answer.cancel()
+                                lapsed.cancel()
+                            }
+                        }
+                        if (result == SnackbarResult.ActionPerformed) {
+                            iad1tya.echo.music.playback.DismissedQueueUndo.restore(connection.service, offer.token)
+                        } else {
+                            iad1tya.echo.music.playback.DismissedQueueUndo.drop(offer.token)
+                        }
+                    }
+                }
+
+                // Row 803: «Se recomendará menos a X · Deshacer» after «Menos de esto». The song menu is a sheet that has
+                // already closed, so the shell shows it, for the same 6 s window and clearing the way like «Cola cerrada».
+                val softDislikeGenericMessage = stringResource(R.string.soft_dislike_undo_generic)
+                // Row 852: where the shell snackbar cannot show it, the notice keeps its «Deshacer» in this host, drawn
+                // above the player sheet and the menu (composed after BottomSheetMenu below) instead of a Toast.
+                val softDislikeOverlayHostState = remember { SnackbarHostState() }
+                LaunchedEffect(Unit) {
+                    iad1tya.echo.music.dislike.SoftDislikeUndo.offer.collectLatest { offer ->
+                        if (offer == null) return@collectLatest
+                        val remaining = iad1tya.echo.music.playback.DismissedQueueUndoRule.remainingMs(
+                            android.os.SystemClock.elapsedRealtime(),
+                            offer.expiresAtElapsed,
+                        )
+                        if (remaining == 0L) {
+                            iad1tya.echo.music.dislike.SoftDislikeUndo.drop(offer.token)
+                            return@collectLatest
+                        }
+                        val message = offer.artistName?.takeIf { it.isNotBlank() }
+                            ?.let { this@MainActivity.getString(R.string.soft_dislike_undo_artist, it) }
+                            ?: softDislikeGenericMessage
+                        // The shell snackbar sits above the Scaffold's bottomBar, which holds the player sheet: with the
+                        // player open it would be off-screen, so the notice goes to the overlay host (row 852).
+                        var inOverlay = !playerBottomSheetState.isCollapsed && !playerBottomSheetState.isDismissed
+                        val shellResult = if (inOverlay) null else kotlinx.coroutines.withTimeoutOrNull(remaining) {
+                            kotlinx.coroutines.coroutineScope {
+                                val shown = async {
+                                    snackbarHostState.showSnackbar(
+                                        message = message,
+                                        actionLabel = if (offer.canUndo) queueClosedUndoLabel else null,
+                                        duration = SnackbarDuration.Indefinite,
+                                    )
+                                }
+                                // Only a plain notice gives way. One with an action (the previous-queue offer, «Cola
+                                // cerrada · Deshacer») answers as dismissed when cleared, losing what it offered, so this
+                                // notice yields to it in the overlay host instead of waiting unseen behind it.
+                                val front = androidx.compose.runtime.snapshotFlow { snackbarHostState.currentSnackbarData }.first { data ->
+                                    if (data != null && data.visuals.message != message && data.visuals.actionLabel == null) data.dismiss()
+                                    data != null && (data.visuals.message == message || data.visuals.actionLabel != null)
+                                }
+                                if (front?.visuals?.message == message) {
+                                    shown.await()
+                                } else {
+                                    shown.cancel()
+                                    inOverlay = true
+                                    null
+                                }
+                            }
+                        }
+                        val result = if (!inOverlay) shellResult else kotlinx.coroutines.withTimeoutOrNull(
+                            iad1tya.echo.music.playback.DismissedQueueUndoRule.remainingMs(
+                                android.os.SystemClock.elapsedRealtime(),
+                                offer.expiresAtElapsed,
+                            ),
+                        ) {
+                            softDislikeOverlayHostState.showSnackbar(
+                                message = message,
+                                actionLabel = if (offer.canUndo) queueClosedUndoLabel else null,
+                                duration = SnackbarDuration.Indefinite,
+                            )
+                        }
+                        if (result == SnackbarResult.ActionPerformed) {
+                            this@MainActivity.applicationScope.launch {
+                                iad1tya.echo.music.dislike.SoftDislikeUndo.undo(
+                                    iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(this@MainActivity),
+                                    offer.token,
+                                )
+                            }
+                        } else {
+                            iad1tya.echo.music.dislike.SoftDislikeUndo.drop(offer.token)
+                        }
+                    }
+                }
+                // Row 805 (owner decision H8): the service's notices that need an action come here with their button.
+                // Collected only while STARTED, so ActionNotices.post answers false in the background and the service
+                // keeps its toast. Event-driven, nothing polled (rule 7).
+                LaunchedEffect(Unit) {
+                    this@MainActivity.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                        iad1tya.echo.music.playback.ActionNotices.events.collect { notice ->
+                            val message = getString(notice.message)
+                            // The expanded player sheet is drawn over this Scaffold's snackbar (its error card has its own
+                            // sign-in step): there the notice keeps the toast it always had. So does a notice that would
+                            // queue behind another snackbar (the previous-queue offer, «Cola cerrada»): queued, it could be
+                            // dropped unseen when the screen stops.
+                            if (playerBottomSheetState.isExpanded || snackbarHostState.currentSnackbarData != null) {
+                                android.widget.Toast.makeText(this@MainActivity, message, android.widget.Toast.LENGTH_LONG).show()
+                                return@collect
+                            }
+                            // Undispatched, so the snackbar is current before the next notice is read; the collector never
+                            // waits on it, so no accepted notice is left buffered when repeatOnLifecycle cancels.
+                            launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                                val result = snackbarHostState.showSnackbar(
+                                    message = message,
+                                    actionLabel = getString(notice.action),
+                                    duration = SnackbarDuration.Long,
+                                )
+                                if (result == SnackbarResult.ActionPerformed) {
+                                    runCatching { navController.navigateOnce(notice.route) }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 var showSettingDialoge by remember { mutableStateOf(false) }
                 val (offlineMode, onOfflineModeChange) = rememberPreference(OfflineModeKey, defaultValue = false)
 
@@ -1483,13 +1869,10 @@ class MainActivity : ComponentActivity() {
                 // The welcome tour pending its "de ÚLTIMO" moment (fires on arrival at home).
                 var pendingWelcomeTour by remember { mutableStateOf(false) }
                 val onboardingArtistsDone by rememberPreference(iad1tya.echo.music.constants.OnboardingArtistsDoneKey, false)
+                // Registry row 871: the new welcome (its «Conecta tu música» part comes here, after the licence).
+                val welcomeDone by rememberPreference(iad1tya.echo.music.constants.WelcomeDoneKey, false)
+                val termsAcceptedAppVersionCode by rememberPreference(iad1tya.echo.music.constants.TermsAcceptedAppVersionKey, 0)
 
-                val (batteryReliabilityPromptShown, setBatteryReliabilityPromptShown) =
-                    rememberPreference(iad1tya.echo.music.constants.BatteryReliabilityPromptShownKey, false)
-                val (oemKillPromptTs, setOemKillPromptTs) =
-                    rememberPreference(iad1tya.echo.music.constants.BatteryReliabilityOemKillPromptTsKey, 0L)
-                var showBatteryReliabilityDialog by remember { mutableStateOf(false) }
-                var batteryReliabilityOemEvidence by remember { mutableStateOf(false) }
                 // Tutorials / Welcome only show on FIRST RUN EVER (lastOpenedVersionCode == -1), NEVER on app updates.
                 val welcomeWillShow = lastOpenedVersionCode == -1
                 // One-shot "open music links with Aura" prompt — after the first-run welcome/onboarding, and
@@ -1500,7 +1883,6 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(welcomeWillShow, showWelcomeDialog, openLinksPromptShown) {
                     if (openLinksPromptShown || welcomeWillShow || showWelcomeDialog) return@LaunchedEffect
                     delay(4000)
-                    if (showBatteryReliabilityDialog) return@LaunchedEffect
                     if (iad1tya.echo.music.ui.screens.isAuraOpeningMusicLinks(this@MainActivity)) {
                         setOpenLinksPromptShown(true)
                     } else {
@@ -1518,11 +1900,21 @@ class MainActivity : ComponentActivity() {
                         // backstack observer below) — from "Comenzar a usar Aura", "Comenzar" or
                         // skipping every step. Reinstallations with the onboarding already done
                         // keep the old behavior (the tour is the only thing left to show).
-                        if (onboardingArtistsDone) {
+                        // Registry row 871 (plan phase 2): the onboarding is now the new welcome's «Conecta tu
+                        // música» → «Listo»; the artists and genres steps live in Ajustes ▸ Contenido. Anyone the
+                        // welcome is not owed to (an install from before it, or one that already reached «Listo»)
+                        // gets only the tour, as a reinstall with the onboarding done always did.
+                        if (!iad1tya.echo.music.ui.screens.welcome.WelcomeFlow.showWelcome(
+                                welcomeDone = welcomeDone,
+                                lastOpenedVersionCode = lastOpenedVersionCode,
+                                onboardingArtistsDone = onboardingArtistsDone,
+                                termsAcceptedAppVersionCode = termsAcceptedAppVersionCode,
+                            )
+                        ) {
                             showWelcomeDialog = true
                         } else {
                             pendingWelcomeTour = true
-                            navController.navigate("onboarding_artists")
+                            navController.navigate(iad1tya.echo.music.ui.screens.welcome.WELCOME_CONNECT_ROUTE)
                         }
                     } else if (lastOpenedVersionCode < BuildConfig.VERSION_CODE) {
                         // Silently advance the version code on update without interrupting the user.
@@ -1538,38 +1930,6 @@ class MainActivity : ComponentActivity() {
                     if (pendingWelcomeTour && currentRouteForTour?.destination?.route == "home") {
                         pendingWelcomeTour = false
                         showWelcomeDialog = true
-                    }
-                }
-
-                LaunchedEffect(Unit) {
-                    // Generic prompt is one-shot (BatteryReliabilityPromptShownKey). NEW OEM kills
-                    // (ScreenOffCPU / OneKeyClean) must re-prompt — HyperOS China keeps killing
-                    // despite exemption alone — but rate-limited to once a week so it never
-                    // becomes the nag the owner reported.
-                    kotlinx.coroutines.delay(1500)
-                    if (welcomeWillShow || showWelcomeDialog) return@LaunchedEffect
-                    val threatTs = withContext(Dispatchers.IO) {
-                        iad1tya.echo.music.utils.ExitReasonReporter
-                            .latestOemPlaybackThreatTimestamp(this@MainActivity)
-                    }
-                    val notExempt = !iad1tya.echo.music.utils.BackgroundReliability
-                        .isIgnoringBatteryOptimizations(this@MainActivity)
-                    val oemPromptDue = threatTs > oemKillPromptTs &&
-                        System.currentTimeMillis() - oemKillPromptTs > 7 * 24 * 60 * 60 * 1000L
-                    when {
-                        // OWNER DIRECTIVE (2026-09-04): "el aviso de optimización de batería solo
-                        // aparezca UNA VEZ después del primer inicio y luego no vuelva a molestar".
-                        // System power-save is no longer a modal trigger (the advice already lives
-                        // in the welcome tour copy and Ajustes ▸ Contenido); the OEM-kill re-prompt
-                        // keeps its safety function but never more than once a week.
-                        oemPromptDue -> {
-                            batteryReliabilityOemEvidence = true
-                            showBatteryReliabilityDialog = true
-                        }
-                        !batteryReliabilityPromptShown && notExempt -> {
-                            batteryReliabilityOemEvidence = false
-                            showBatteryReliabilityDialog = true
-                        }
                     }
                 }
 
@@ -1994,6 +2354,7 @@ class MainActivity : ComponentActivity() {
                                                         letterSpacing = 0.2.em
                                                     ),
                                                     maxLines = 1,
+                                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                                     softWrap = false,
                                                     autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(
                                                         minFontSize = 12.sp,
@@ -2016,6 +2377,7 @@ class MainActivity : ComponentActivity() {
                                             // default (top-bar) config leaves the feature with no way to reach it.
                                             if (listenTogetherInTopBar) {
                                                 IconButton(onClick = {
+                                                    ActionLog.tap(ActionId.MAIN_TOPBAR_TOGETHER)
                                                     navController.navigate(Screens.ListenTogether.route) {
                                                         launchSingleTop = true
                                                     }
@@ -2027,7 +2389,7 @@ class MainActivity : ComponentActivity() {
                                                 }
                                             }
                                             if (showHistoryButton) {
-                                                IconButton(onClick = { navController.navigate("history") }) {
+                                                IconButton(onClick = { ActionLog.tap(ActionId.MAIN_TOPBAR_HISTORY); navController.navigate("history") }) {
                                                     Icon(
                                                         painter = painterResource(R.drawable.music_history),
                                                         contentDescription = stringResource(R.string.history)
@@ -2050,7 +2412,7 @@ class MainActivity : ComponentActivity() {
                                                     contentDescription = stringResource(R.string.offline_mode)
                                                 )
                                             }
-                                             IconButton(onClick = { showSettingDialoge = true }) {
+                                             IconButton(onClick = { ActionLog.tap(ActionId.MAIN_TOPBAR_ACCOUNT); showSettingDialoge = true }) {
                                                 if (accountImageUrl != null) {
                                                     AsyncImage(
                                                         model = accountImageUrl,
@@ -2176,15 +2538,15 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
 
-                            if (!showRail && currentRoute != "update" && currentRoute != "listen_together/chat" && currentRoute != "ambient_mode") {
+                            if (!showRail && currentRoute != "update" && currentRoute != "ambient_mode") {
                                 // This Box lives in the Scaffold's bottomBar slot, which measures it LOOSE: it is only as big
                                 // as its children. On a phone the player host is `fillMaxSize` so it was always the window; in
                                 // the wide split the host is `width(widePaneWidth)`, the Box collapsed to ~one pane + capsule
                                 // and `align(BottomEnd)` / `align(BottomCenter)` aligned inside THAT, not inside the window
                                 // (beta4: the player showed in the left half, the capsule never centred). Wide = fill the window.
                                 Box(modifier = if (auraWideBottom) Modifier.fillMaxSize() else Modifier) {
-                                    // "Interfaz nueva" beta: falls back to the classic BottomSheetPlayer
-                                    // whenever the flag is OFF or the new player is not built yet.
+                                    // Always the Aura player: the classic BottomSheetPlayer this used to fall
+                                    // back to was deleted (audit D-002, 2026-11-22).
                                     // The player-sheet haze source is created and provided at SHELL
                                     // level (see LocalOverlayHazeState above) — the player content
                                     // marks itself as that source inside AuraPlayer.
@@ -2366,7 +2728,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             } else {
-                                if (currentRoute != "update" && currentRoute != "listen_together/chat" && currentRoute != "ambient_mode") {
+                                if (currentRoute != "update" && currentRoute != "ambient_mode") {
                                     // Two-pane: on a genuinely wide screen the persistent right NowPlayingSidePanel
                                     // is the now-playing surface, so fade the redundant bottom mini-player out while
                                     // it's collapsed — alpha follows the sheet progress (0 = invisible when collapsed,
@@ -2403,11 +2765,17 @@ class MainActivity : ComponentActivity() {
                                                 }
                                         } else Modifier
                                     ) {
-                                        BottomSheetPlayerHost(
-                                            state = playerBottomSheetState,
-                                            navController = navController,
-                                            pureBlack = pureBlack
-                                        )
+                                        // Row 895: in the TV shell the mini pill starts right of the rail (Material's
+                                        // 80 dp rail), so it never covers the rail's last destination. 0 = as before.
+                                        androidx.compose.runtime.CompositionLocalProvider(
+                                            LocalAuraMiniStartInset provides if (tvShell) 80.dp else 0.dp,
+                                        ) {
+                                            BottomSheetPlayerHost(
+                                                state = playerBottomSheetState,
+                                                navController = navController,
+                                                pureBlack = pureBlack
+                                            )
+                                        }
                                     }
                                 }
 
@@ -2436,7 +2804,7 @@ class MainActivity : ComponentActivity() {
                             .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection)
                     ) {
                         Row(Modifier.fillMaxSize()) {
-                            val onRailItemClick: (Screens, Boolean) -> Unit = remember(navController, coroutineScope, topAppBarScrollBehavior, playerBottomSheetState) {
+                            val onRailItemClick: (Screens, Boolean) -> Unit = remember(navController, coroutineScope, topAppBarScrollBehavior, playerBottomSheetState, newUiShell) {
                                 { screen: Screens, isSelected: Boolean ->
                                     if (playerBottomSheetState.isExpanded) {
                                         playerBottomSheetState.collapseSoft()
@@ -2447,9 +2815,29 @@ class MainActivity : ComponentActivity() {
                                         coroutineScope.launch {
                                             topAppBarScrollBehavior.state.resetHeightOffset()
                                         }
+                                    } else if (newUiShell && screen.route == Screens.Home.route) {
+                                        // Row 895, TV rail: the Aura bar's own contract (Inicio always reaches Inicio).
+                                        navController.goHomeAlways()
+                                    } else if (newUiShell) {
+                                        navController.navigateToTab(screen.route)
                                     } else {
                                         // The same options as before, named once — see [navigateAsTab].
                                         navController.navigateAsTab(screen.route)
+                                    }
+                                }
+                            }
+                            // Row 895: Ajustes as a rail destination of the TV shell (Spotify TV keeps it in the rail).
+                            // A tab root: back to the `settings` already on the stack (from a page such as settings/appearance)
+                            // instead of pushing a second one; pushed only when it is not there.
+                            val onRailSettingsClick: () -> Unit = remember(navController, playerBottomSheetState) {
+                                {
+                                    if (playerBottomSheetState.isExpanded) {
+                                        playerBottomSheetState.collapseSoft()
+                                    }
+                                    if (navController.currentDestination?.route != "settings" &&
+                                        !navController.popBackStack("settings", inclusive = false)
+                                    ) {
+                                        navController.navigate("settings") { launchSingleTop = true }
                                     }
                                 }
                             }
@@ -2467,7 +2855,9 @@ class MainActivity : ComponentActivity() {
                                     currentRoute = currentRoute,
                                     onItemClick = onRailItemClick,
                                     pureBlack = pureBlack,
-                                    onSearchLongClick = onRailSearchLongClick
+                                    onSearchLongClick = onRailSearchLongClick,
+                                    tvStyle = tvShell,
+                                    onSettingsClick = if (tvShell) onRailSettingsClick else null,
                                 )
                             }
                             // LEFT-side variant of the persistent now-playing panel (some Android-auto users
@@ -2488,6 +2878,12 @@ class MainActivity : ComponentActivity() {
                                         .width(sidePanelWidth),
                                 )
                             }
+                            // Row 877: which sides of the screens' container touch the window edge (the gates of
+                            // the rail and of the two side panels above and below, and the split player's pane).
+                            val cutoutAtStart = !(showRail && currentRoute != "update") &&
+                                !(showSideNowPlaying && sidePanelOnLeft && currentRoute != "update" && !playerBottomSheetState.isExpanded)
+                            val cutoutAtEnd = splitContentEnd == 0.dp &&
+                                !(showSideNowPlaying && !sidePanelOnLeft && currentRoute != "update" && !playerBottomSheetState.isExpanded)
                             // HAZE SOURCE — NEVER UNMOUNTS while children live (unification
                             // 2026-08-31, owner: "problemas de transparencia y lógica"): the
                             // anti-crash evidence closed (row 196 + haze 1.7.2 Samsung shader
@@ -2516,6 +2912,21 @@ class MainActivity : ComponentActivity() {
                                             Modifier.shellHazeSource(shellHazeState)
                                         } else {
                                             Modifier
+                                        }
+                                    )
+                                    // Row 877: in landscape the camera cut-out is beside the content. Every screen,
+                                    // its own header included, moves off it here (consumed, so nothing below adds it
+                                    // twice); the shell top bar already pads the same insets. 0 in portrait. Only a
+                                    // side that meets the window edge: not beside the rail or a side panel, not at
+                                    // the split player's seam. Modo Ambiente glows to every edge and keeps its own
+                                    // content off the camera (safeDrawingPadding), so it is never padded here.
+                                    .then(
+                                        when {
+                                            currentRoute == "ambient_mode" -> Modifier
+                                            cutoutAtStart && cutoutAtEnd -> Modifier.windowInsetsPadding(cutoutInsets.only(WindowInsetsSides.Horizontal))
+                                            cutoutAtStart -> Modifier.windowInsetsPadding(cutoutInsets.only(WindowInsetsSides.Start))
+                                            cutoutAtEnd -> Modifier.windowInsetsPadding(cutoutInsets.only(WindowInsetsSides.End))
+                                            else -> Modifier
                                         }
                                     )
                             ) {
@@ -2559,7 +2970,10 @@ class MainActivity : ComponentActivity() {
                                     // AuraNavMotion; los predicados de direccion son los mismos que
                                     // estaban aqui, solo movidos alla para poder probarlos.
                                     enterTransition = {
-                                        AuraNavMotion.enter(
+                                        // Row 873: two-pane Ajustes — picking a page only changes the right pane, so no screen transition.
+                                        if (iad1tya.echo.music.ui.newui.auraSettingsInstantSwap(navController, initialState, targetState)) {
+                                            androidx.compose.animation.EnterTransition.None
+                                        } else AuraNavMotion.enter(
                                             AuraNavMotion.forward(
                                                 fromIndex = navigationItems.indexOfFirst {
                                                     it.route == initialState.destination.route
@@ -2572,7 +2986,10 @@ class MainActivity : ComponentActivity() {
                                     },
 
                                     exitTransition = {
-                                        AuraNavMotion.exit(
+                                        // Row 873: two-pane Ajustes — picking a page only changes the right pane, so no screen transition.
+                                        if (iad1tya.echo.music.ui.newui.auraSettingsInstantSwap(navController, initialState, targetState)) {
+                                            androidx.compose.animation.ExitTransition.None
+                                        } else AuraNavMotion.exit(
                                             AuraNavMotion.forward(
                                                 fromIndex = navigationItems.indexOfFirst {
                                                     it.route == initialState.destination.route
@@ -2585,7 +3002,10 @@ class MainActivity : ComponentActivity() {
                                     },
 
                                     popEnterTransition = {
-                                        AuraNavMotion.enter(
+                                        // Row 873: two-pane Ajustes — picking a page only changes the right pane, so no screen transition.
+                                        if (iad1tya.echo.music.ui.newui.auraSettingsInstantSwap(navController, initialState, targetState)) {
+                                            androidx.compose.animation.EnterTransition.None
+                                        } else AuraNavMotion.enter(
                                             AuraNavMotion.popForward(
                                                 fromIndex = navigationItems.indexOfFirst {
                                                     it.route == initialState.destination.route
@@ -2598,7 +3018,10 @@ class MainActivity : ComponentActivity() {
                                     },
 
                                     popExitTransition = {
-                                        AuraNavMotion.exit(
+                                        // Row 873: two-pane Ajustes — picking a page only changes the right pane, so no screen transition.
+                                        if (iad1tya.echo.music.ui.newui.auraSettingsInstantSwap(navController, initialState, targetState)) {
+                                            androidx.compose.animation.ExitTransition.None
+                                        } else AuraNavMotion.exit(
                                             AuraNavMotion.popForward(
                                                 fromIndex = navigationItems.indexOfFirst {
                                                     it.route == initialState.destination.route
@@ -2700,6 +3123,14 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier.align(Alignment.BottomCenter)
                     )
 
+                    // Row 852: «Menos de esto · Deshacer» with the player open or another notice with an action up.
+                    SnackbarHost(
+                        hostState = softDislikeOverlayHostState,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
+                    )
+
                     // Floating windows (dialogs) LAST: above the page, the menu and the player sheet,
                     // and a sibling of the haze source so their glass samples like the mini pill's.
                     iad1tya.echo.music.ui.newui.AuraOverlayOutlet(auraOverlayHost)
@@ -2761,6 +3192,9 @@ class MainActivity : ComponentActivity() {
                     // «Compartir» of a song: link / MP3 / video (row 520). A floating window like the recognizer's.
                     iad1tya.echo.music.ui.newui.ShareChoiceHost()
 
+                    // Registry row 915: «Corregir el sonido para <modelo>», once per Bluetooth headphone in the catalogue.
+                    iad1tya.echo.music.ui.screens.equalizer.autoeq.AutoEqDeviceOfferHost()
+
                     if (showSettingDialoge) {
                         SettingDialoge(
                             onDismissRequest = { showSettingDialoge = false },
@@ -2807,38 +3241,46 @@ class MainActivity : ComponentActivity() {
                         })
                     }
 
-                    if (showBatteryReliabilityDialog) {
-                        iad1tya.echo.music.ui.screens.BackgroundReliabilityDialog(
-                            oemKillEvidence = batteryReliabilityOemEvidence,
-                            onAllowBattery = {
-                                setBatteryReliabilityPromptShown(true)
-                                if (batteryReliabilityOemEvidence) {
-                                    val ts = iad1tya.echo.music.utils.ExitReasonReporter
-                                        .latestOemPlaybackThreatTimestamp(this@MainActivity)
-                                    if (ts > 0L) setOemKillPromptTs(ts)
-                                }
-                                showBatteryReliabilityDialog = false
-                                iad1tya.echo.music.utils.BackgroundReliability
-                                    .requestIgnoreBatteryOptimizations(this@MainActivity)
+                    // Registry row 804 (owner decision H9): «¿Unirte a la sala X?» before an invite link joins anything.
+                    pendingListenInvite?.let { code ->
+                        iad1tya.echo.music.ui.component.AuraAlertDialog(
+                            onDismissRequest = { pendingListenInvite = null },
+                            title = { Text(stringResource(R.string.listen_invite_confirm_title, code)) },
+                            confirmButton = {
+                                androidx.compose.material3.TextButton(onClick = {
+                                    ActionLog.tap(ActionId.MAIN_INVITE_JOIN)
+                                    pendingListenInvite = null
+                                    val username = this@MainActivity.dataStore.get(ListenTogetherUsernameKey, "").ifBlank { "Guest" }
+                                    listenTogetherManager.joinRoom(code, username)
+                                }) { Text(stringResource(R.string.listen_invite_join)) }
                             },
-                            onOpenAutostart = {
-                                setBatteryReliabilityPromptShown(true)
-                                if (batteryReliabilityOemEvidence) {
-                                    val ts = iad1tya.echo.music.utils.ExitReasonReporter
-                                        .latestOemPlaybackThreatTimestamp(this@MainActivity)
-                                    if (ts > 0L) setOemKillPromptTs(ts)
+                            dismissButton = {
+                                androidx.compose.material3.TextButton(onClick = { ActionLog.tap(ActionId.MAIN_INVITE_CANCEL); pendingListenInvite = null }) {
+                                    Text(stringResource(R.string.cancel))
                                 }
-                                showBatteryReliabilityDialog = false
-                                iad1tya.echo.music.utils.BackgroundReliability.openAppDetails(this@MainActivity)
                             },
-                            onDismiss = {
-                                setBatteryReliabilityPromptShown(true)
-                                if (batteryReliabilityOemEvidence) {
-                                    val ts = iad1tya.echo.music.utils.ExitReasonReporter
-                                        .latestOemPlaybackThreatTimestamp(this@MainActivity)
-                                    if (ts > 0L) setOemKillPromptTs(ts)
+                        )
+                    }
+
+                    // Registry row 836: «¿Emparejar este aparato con otra sala de sincronización?» before a pairing link changes the room.
+                    pendingPairCode?.let { code ->
+                        iad1tya.echo.music.ui.component.AuraAlertDialog(
+                            onDismissRequest = { pendingPairCode = null },
+                            title = { Text(stringResource(R.string.qr_pair_confirm_title)) },
+                            confirmButton = {
+                                androidx.compose.material3.TextButton(onClick = {
+                                    ActionLog.tap(ActionId.MAIN_PAIR_JOIN)
+                                    pendingPairCode = null
+                                    lifecycleScope.launch {
+                                        this@MainActivity.dataStore.edit { it[iad1tya.echo.music.devicesync.DeviceSyncCodeKey] = code }
+                                        android.widget.Toast.makeText(this@MainActivity, R.string.qr_pair_done, android.widget.Toast.LENGTH_SHORT).show()
+                                    }
+                                }) { Text(stringResource(R.string.qr_pair_confirm_join)) }
+                            },
+                            dismissButton = {
+                                androidx.compose.material3.TextButton(onClick = { ActionLog.tap(ActionId.MAIN_PAIR_CANCEL); pendingPairCode = null }) {
+                                    Text(stringResource(R.string.cancel))
                                 }
-                                showBatteryReliabilityDialog = false
                             },
                         )
                     }
@@ -2868,12 +3310,18 @@ class MainActivity : ComponentActivity() {
                 android.widget.Toast.makeText(this@MainActivity, R.string.external_link_not_found, android.widget.Toast.LENGTH_LONG).show()
                 if (!query.isNullOrBlank()) runCatching { navController.navigate("search/${URLEncoder.encode(query, "UTF-8")}") }
             }
-            suspend fun findAlbum(query: String, title: String): com.music.innertube.models.AlbumItem? =
+            // Registry row 846: an album is the shared one only by the Spotify import's rule (row 830): equal normalized title AND
+            // one of the same artists. A title that merely contained the wanted one opened other artists' albums.
+            suspend fun findAlbum(query: String, title: String, artists: List<String>): com.music.innertube.models.AlbumItem? =
                 YouTube.search(query, YouTube.SearchFilter.FILTER_ALBUM).getOrNull()?.items
                     ?.filterIsInstance<com.music.innertube.models.AlbumItem>()
-                    ?.let { albums ->
-                        val wanted = title.lowercase().substringBefore(" (").trim()
-                        albums.firstOrNull { it.title.lowercase().contains(wanted) || wanted.contains(it.title.lowercase()) }
+                    ?.firstOrNull { album ->
+                        iad1tya.echo.music.spotifyimport.SpotifyExactImportPolicy.isSameAlbum(
+                            spotifyTitle = title,
+                            spotifyArtists = artists,
+                            youTubeTitle = album.title,
+                            youTubeArtists = album.artists.orEmpty().map { it.name },
+                        )
                     }
             suspend fun playTracks(title: String, tracks: List<iad1tya.echo.music.spotify.models.SpotifyTrack>) {
                 val matched = repository.matchExternalTracks(tracks).filterNotNull()
@@ -2887,10 +3335,6 @@ class MainActivity : ComponentActivity() {
             }
             when (resolved) {
                 null -> notFound(null)
-                is iad1tya.echo.music.utils.ExternalMusicLinks.Resolved.DirectVideo -> {
-                    Timber.tag("MainActivity").i("EXTERNAL_LINK final=odesli_direct")
-                    withContext(Dispatchers.Main) { playVideo(resolved.videoId, null) }
-                }
                 is iad1tya.echo.music.utils.ExternalMusicLinks.Resolved.Tracks -> when (resolved.kind) {
                     iad1tya.echo.music.utils.ExternalMusicLinks.Kind.TRACK -> {
                         val song = repository.matchExternalTracks(resolved.tracks, limit = 1).firstOrNull()
@@ -2901,7 +3345,11 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     iad1tya.echo.music.utils.ExternalMusicLinks.Kind.ALBUM -> {
-                        val album = findAlbum("${resolved.artist} ${resolved.title}".trim(), resolved.title)
+                        val album = findAlbum(
+                            "${resolved.artist} ${resolved.title}".trim(),
+                            resolved.title,
+                            listOf(resolved.artist) + resolved.tracks.flatMap { track -> track.artists.map { it.name } },
+                        )
                         if (album != null) {
                             withContext(Dispatchers.Main) { navController.navigate("album/${album.browseId}") }
                         } else {
@@ -2916,14 +3364,8 @@ class MainActivity : ComponentActivity() {
                             ?.items?.filterIsInstance<SongItem>()?.firstOrNull()
                         if (song != null) withContext(Dispatchers.Main) { playVideo(song.id, null) } else notFound(resolved.text)
                     }
-                    iad1tya.echo.music.utils.ExternalMusicLinks.Kind.ALBUM -> {
-                        val album = findAlbum(resolved.text, resolved.text)
-                        if (album != null) {
-                            withContext(Dispatchers.Main) { navController.navigate("album/${album.browseId}") }
-                        } else {
-                            notFound(resolved.text)
-                        }
-                    }
+                    // Only the page title is known (no separate artist), so no album can be confirmed: search for it instead.
+                    iad1tya.echo.music.utils.ExternalMusicLinks.Kind.ALBUM -> notFound(resolved.text)
                     iad1tya.echo.music.utils.ExternalMusicLinks.Kind.PLAYLIST -> withContext(Dispatchers.Main) {
                         runCatching { navController.navigate("search/${URLEncoder.encode(resolved.text, "UTF-8")}") }
                     }
@@ -2971,6 +3413,27 @@ class MainActivity : ComponentActivity() {
             val route = if (intent.action == ACTION_SEARCH) Screens.Search.route else Screens.Library.route
             intent.action = null
             runCatching { navController.navigateToReentryTarget(route) }
+            return
+        }
+
+        // Registry 810 (owner H4): «Descargado» opens the downloaded list; «Seguir escuchando» / «Aleatorio de Me gusta»
+        // play once the player connection exists (on a cold start the service binds after this runs).
+        val shortcutAction = intent.action
+        if (shortcutAction != null && shortcutAction in iad1tya.echo.music.utils.LauncherShortcuts.ACTIONS) {
+            intent.action = null
+            if (shortcutAction == iad1tya.echo.music.utils.LauncherShortcuts.ACTION_DOWNLOADED) {
+                runCatching { navController.navigateToReentryTarget("auto_playlist/downloaded") }
+                return
+            }
+            // Reopened from Recents after the process died: Android hands back the shortcut that started the task. Only a
+            // real tap may replace the queue or start the music.
+            if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return
+            // Dispatchers.Main, not .immediate: a resume must land AFTER the restore's own playWhenReady = false.
+            lifecycleScope.launch(Dispatchers.Main) {
+                val connection = androidx.compose.runtime.snapshotFlow { playerConnection }
+                    .first { it != null } ?: return@launch
+                iad1tya.echo.music.utils.LauncherShortcuts.play(shortcutAction, connection, database, this@MainActivity)
+            }
             return
         }
 
@@ -3055,17 +3518,27 @@ class MainActivity : ComponentActivity() {
             return
         }
 
-        // Row 615: the QR of a pairing code (echomusic://pair?code=AAAA-BBBB-…) read by any camera app: the code is adopted and the engine,
-        // which watches DeviceSyncCodeKey, pairs this device by itself. Only a FULL code counts; anything else is told, never half-applied.
+        // Row 615: the QR of a pairing code (echomusic://pair?code=…) read by any camera app; the engine, which watches DeviceSyncCodeKey,
+        // pairs this device once the code is saved. Only a FULL code counts; anything else is told, never half-applied. Row 836: an opened
+        // link never saves the code on its own (it replaces the room, the licence one included); the dialog in setContent asks first.
         if (uri.scheme == "echomusic" && uri.host.equals("pair", ignoreCase = true)) {
             val normalized = iad1tya.echo.music.devicesync.SyncCode.fromPairLink(uri.toString())
             if (normalized == null) {
                 android.widget.Toast.makeText(this, R.string.qr_pair_invalid, android.widget.Toast.LENGTH_SHORT).show()
             } else {
-                lifecycle.coroutineScope.launch {
-                    this@MainActivity.dataStore.edit { it[iad1tya.echo.music.devicesync.DeviceSyncCodeKey] = normalized }
-                    android.widget.Toast.makeText(this@MainActivity, R.string.qr_pair_done, android.widget.Toast.LENGTH_SHORT).show()
-                }
+                pendingPairCode = normalized
+            }
+            return
+        }
+
+        // Row 907: the TV's sign-in QR (echomusic://tvlogin?c=…) read by any camera app. It only opens «Iniciar sesión en la TV»
+        // with the code filled in; that screen names the TV and sends nothing until the user taps «Enviar sesión».
+        if (uri.scheme == "echomusic" && uri.host.equals("tvlogin", ignoreCase = true)) {
+            val normalized = iad1tya.echo.music.tvlink.TvLinkCode.fromLink(uri.toString())
+            if (normalized == null) {
+                android.widget.Toast.makeText(this, R.string.tvlink_invalid_link, android.widget.Toast.LENGTH_SHORT).show()
+            } else {
+                runCatching { navController.navigate("settings/accounts/tv_link_send?code=$normalized") { launchSingleTop = true } }
             }
             return
         }
@@ -3150,8 +3623,8 @@ class MainActivity : ComponentActivity() {
             ?: uri.pathSegments.getOrNull(1)
         val isListenLink = uri.pathSegments.firstOrNull() == "listen" || uri.host?.equals("listen", ignoreCase = true) == true
         if (!listenCode.isNullOrBlank() && isListenLink) {
-            val username = dataStore.get(ListenTogetherUsernameKey, "").ifBlank { "Guest" }
-            listenTogetherManager.joinRoom(listenCode, username)
+            // Owner decision H9: an opened link never joins on its own; the dialog in setContent asks first.
+            pendingListenInvite = listenCode
             return
         }
 
@@ -3208,10 +3681,10 @@ class MainActivity : ComponentActivity() {
             }
 
             // /browse/<id> — resolve album vs artist vs playlist vs podcast by prefix (see helper).
-            "browse" -> uri.lastPathSegment?.let { navigateBrowseId(it) }
+            "browse" -> uri.lastPathSegment?.takeIf(::isRouteSafeId)?.let { navigateBrowseId(it) }
 
             // /channel/UC… is a real artist browseId → artist screen.
-            "channel" -> uri.lastPathSegment?.let { artistId ->
+            "channel" -> uri.lastPathSegment?.takeIf(::isRouteSafeId)?.let { artistId ->
                 navController.navigate("artist/$artistId")
             }
 

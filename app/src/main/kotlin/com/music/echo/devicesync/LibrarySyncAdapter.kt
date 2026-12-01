@@ -28,7 +28,7 @@ class LibrarySyncAdapter(
      * The present facts: key → value ("1" / the playlist's name as JSON). [songMetaKnown] says whether a song's `sg:` register is
      * already in the ledger, so metadata is read only for songs the others have never been told about.
      */
-    override suspend fun readLocal(songMetaKnown: (String) -> Boolean): Map<String, String> {
+    override suspend fun readLocal(playlists: LibrarySyncCore.PlaylistIds, songMetaKnown: (String) -> Boolean): Map<String, String> {
         val facts = LinkedHashMap<String, String>()
         val referenced = LinkedHashSet<String>()
 
@@ -38,19 +38,33 @@ class LibrarySyncAdapter(
             referenced += id
         }
 
+        // Row 740: a list keeps the key it first travelled under; being linked to YouTube adds a `pb:` fact instead of a new key.
+        val keyOfRow = HashMap<String, String>()
         val keyOf = HashMap<String, String>()
-        for (row in database.syncPlaylistRows()) {
-            val key = row.browseId ?: row.id
+        val playlistRows = database.syncPlaylistRows()
+        // Row 741: when two rows here share a key, only one of them says the list's name and songs.
+        val sources = playlists.sources(playlistRows.map { LibrarySyncCore.PlaylistRow(it.id, it.browseId) })
+        for (row in playlistRows) {
+            val ref = LibrarySyncCore.PlaylistRow(row.id, row.browseId)
+            val key = playlists.keyOf(ref)
+            keyOfRow[row.id] = key
             if (!LibrarySyncCore.syncableId(key)) continue
+            playlists.linkFact(ref)?.let { (k, v) -> facts[k] = v }
+            if (sources[row.id] != key) continue
             keyOf[row.id] = key
             facts[LibrarySyncCore.playlistKey(key)] = LibrarySyncCore.encodePlaylistName(row.name)
         }
+        // Row 900: the rows come in each list's order, so each song's position travels too (`po:`, LibrarySyncCore.PlaylistOrder).
+        val order = LinkedHashMap<String, MutableList<String>>()
         for (row in database.syncMemberRows()) {
             val key = keyOf[row.playlistId] ?: continue
             if (!LibrarySyncCore.syncableId(row.songId)) continue
             facts[LibrarySyncCore.memberKey(key, row.songId)] = ON
+            order.getOrPut(key) { ArrayList() } += row.songId
             referenced += row.songId
         }
+        // A list whose positions cannot be worked out only loses its positions this pass; the rest of the library still travels.
+        for ((key, songs) in order) runCatching { LibrarySyncCore.PlaylistOrder.facts(key, songs, playlists.orderOf(key)) }.onSuccess(facts::putAll)
 
         for (row in database.syncSavedAlbumRows()) {
             if (!LibrarySyncCore.syncableId(row.id)) continue
@@ -71,7 +85,7 @@ class LibrarySyncAdapter(
             referenced += row.songId
         }
 
-        pins?.let { runCatching { it.readLocal() }.onSuccess { facts.putAll(it) } }
+        pins?.let { runCatching { it.readLocal(keyOfRow) }.onSuccess { facts.putAll(it) } }
 
         val d = dislikes.snapshot()
         fun add(set: String, ids: Set<String>) = ids.filter(LibrarySyncCore::syncableId).forEach { facts[LibrarySyncCore.dislikeKey(set, it)] = ON }
@@ -95,6 +109,7 @@ class LibrarySyncAdapter(
     override suspend fun apply(plan: Plan): ApplyResult {
         var applied = 0
         var unresolved = 0
+        val unplaced = HashSet<String>()
 
         // 1. Songs another device told us about and we do not have: create them, so a like or a playlist entry has something to show.
         for ((id, meta) in plan.songs) {
@@ -128,6 +143,7 @@ class LibrarySyncAdapter(
         for ((songId, second) in plan.plays) {
             if (database.syncSongExists(songId) == 0) {
                 unresolved++
+                unplaced += LibrarySyncCore.playKey(songId, second)
                 continue
             }
             val at = LocalDateTime.ofEpochSecond(second, 0, ZoneOffset.UTC)
@@ -136,31 +152,50 @@ class LibrarySyncAdapter(
             applied++
         }
 
-        // 2. Playlists: create or rename.
+        // 2. Playlists: create or rename. Row 740: a register reaches only the list it names ([LibrarySyncCore.PlaylistTargets]); a
+        // row outside the synced ones (a list taken out of the library) is still found the old way, by id or browseId.
+        val targets = LibrarySyncCore.PlaylistTargets(
+            database.syncPlaylistRows().map { LibrarySyncCore.PlaylistRow(it.id, it.browseId) }, plan.before, plan.after,
+        )
+        suspend fun unsynced(key: String) = database.syncPlaylistIdFor(key)?.takeIf { it !in targets.ids }
         for ((key, name) in plan.playlistUpserts) {
-            val local = database.syncPlaylistIdFor(key)
-            if (local == null) {
-                val ownId = isOwnPlaylistId(key)
-                database.insert(
-                    PlaylistEntity(
+            val rows = targets.rowsOf(key)
+            if (rows.isNotEmpty()) {
+                rows.forEach { database.syncRenamePlaylist(it, name, LocalDateTime.now()) }
+            } else if (targets.forAddition(key) == null) {
+                val local = unsynced(key)
+                if (local == null) {
+                    val ownId = LibrarySyncCore.isOwnPlaylistId(key)
+                    val entity = PlaylistEntity(
                         id = if (ownId) key else PlaylistEntity.generatePlaylistId(),
                         name = name,
                         browseId = if (ownId) null else key,
                         bookmarkedAt = LocalDateTime.now(),
                         isEditable = true,
-                    ),
-                )
-            } else {
-                database.syncRenamePlaylist(local, name, LocalDateTime.now())
+                        // Row 835: a list another device made and never put on YouTube stays off this device's account too (the
+                        // library upload skips `isLocal`); if that device links it later, step 2b links it here as well.
+                        isLocal = ownId,
+                    )
+                    database.insert(entity)
+                    targets.add(LibrarySyncCore.PlaylistRow(entity.id, entity.browseId))
+                } else {
+                    database.syncRenamePlaylist(local, name, LocalDateTime.now())
+                }
             }
             applied++
+        }
+        // 2b. Row 740: a list another device linked to YouTube is linked here too (never a browseId another list here already has), so
+        // this device's own YouTube sync finds it instead of downloading a second copy, and its upload does not create a second one.
+        for ((row, browseId) in targets.unlinked()) {
+            database.syncLinkPlaylist(row, browseId)
         }
 
         // 3. Songs added to playlists.
         for ((key, songId) in plan.memberAdds) {
-            val playlist = database.syncPlaylistIdFor(key)
+            val playlist = targets.forAddition(key) ?: unsynced(key)
             if (playlist == null || database.syncSongExists(songId) == 0) {
                 unresolved++
+                unplaced += LibrarySyncCore.memberKey(key, songId)
                 continue
             }
             if (database.syncMemberCount(playlist, songId) == 0) {
@@ -171,30 +206,28 @@ class LibrarySyncAdapter(
 
         // 4. Likes.
         val now = LocalDateTime.now()
-        val changedLikes = ArrayList<Pair<String, Boolean>>()
+        // Row 835: what arrives here is NOT sent to this device's YouTube account (it may be another account): the device where the
+        // user tapped already sent it to its own.
         for ((id, liked) in plan.likes) {
             if (liked && database.syncSongExists(id) == 0) {
                 unresolved++
+                unplaced += LibrarySyncCore.likeKey(id)
                 continue
             }
-            if (database.syncIsLiked(id) != liked) changedLikes += id to liked
             database.syncSetLiked(id, liked, if (liked) now else null)
             applied++
         }
-        mirrorLikesToAccount(changedLikes)
 
         // 4b. Saved albums.
-        val changedAlbums = ArrayList<Pair<String, Boolean>>()
         for ((id, saved) in plan.albumSaves) {
             if (saved && database.syncAlbumExists(id) == 0) {
                 unresolved++
+                unplaced += LibrarySyncCore.albumKey(id)
                 continue
             }
-            if (database.syncIsAlbumSaved(id) != saved) changedAlbums += id to saved
             database.syncSetAlbumSaved(id, if (saved) now else null)
             applied++
         }
-        mirrorAlbumsToAccount(changedAlbums)
 
         // 5. Dislikes.
         for ((set, id, on) in plan.dislikes) {
@@ -212,66 +245,61 @@ class LibrarySyncAdapter(
 
         // 6. Removals last, so a song moved between lists is never momentarily in none.
         for ((key, songId) in plan.memberRemovals) {
-            val playlist = database.syncPlaylistIdFor(key) ?: continue
-            database.syncRemoveMember(playlist, songId)
+            val rows = targets.forRemoval(key) + listOfNotNull(unsynced(key))
+            if (rows.isEmpty()) continue
+            rows.forEach { database.syncRemoveMember(it, songId) }
             applied++
         }
         for (key in plan.playlistRemovals) {
-            val playlist = database.syncPlaylistIdFor(key) ?: continue
-            database.syncDeletePlaylist(playlist)
+            val rows = targets.forRemoval(key) + listOfNotNull(unsynced(key))
+            if (rows.isEmpty()) continue
+            rows.forEach { database.syncDeletePlaylist(it) }
             applied++
+        }
+
+        // 6b. Row 900: the songs of each list in the order the positions give them (only the order changes, here and nowhere else:
+        // nothing of it goes to this device's YouTube account). A song with no position yet stays after the one it follows here.
+        for (key in plan.reorder) {
+            val positions = plan.after.orderOf(key)
+            if (positions.isEmpty()) continue
+            for (row in targets.rowsOf(key)) {
+                val entries = database.syncPlaylistMapRows(row)
+                // By entry, not by song: a song in the list twice keeps its second copy where it is (`playlist_song_map` allows it).
+                val wanted = LibrarySyncCore.PlaylistOrder.sortedEntries(entries.map { it.songId }, positions).map { entries[it] }
+                var moved = false
+                wanted.forEachIndexed { index, entry ->
+                    if (entry.position != index) {
+                        database.syncSetMapPosition(entry.id, index)
+                        moved = true
+                    }
+                }
+                if (moved) applied++
+            }
         }
 
         // 7. Pins (Biblioteca ▸ Fijados and «Fijadas en inicio»): after the playlists, so a pinned playlist already exists here.
         val pinsBackend = pins
         if (pinsBackend != null && (plan.pinUpserts.isNotEmpty() || plan.pinRemovals.isNotEmpty())) {
-            val result = runCatching { pinsBackend.applyPins(plan.pinUpserts, plan.pinRemovals) }.getOrNull()
+            // The row here of every playlist a pin names, by the same rules as the playlist registers (row 740).
+            val pinAdds = HashMap<String, String?>()
+            for ((ref, _) in plan.pinUpserts) if (ref.code == "P") pinAdds[ref.id] = targets.forAddition(ref.id) ?: unsynced(ref.id)
+            val pinRemovals = HashMap<String, List<String>>()
+            for (ref in plan.pinRemovals) if (ref.code == "P") pinRemovals[ref.id] = targets.forRemoval(ref.id) + listOfNotNull(unsynced(ref.id))
+            val result = runCatching { pinsBackend.applyPins(plan.pinUpserts, plan.pinRemovals, pinAdds, pinRemovals) }.getOrNull()
             if (result != null) {
                 applied += result.applied
                 unresolved += result.unresolved
+                unplaced += result.unplaced
+            } else {
+                unplaced += plan.pinUpserts.map { LibrarySyncCore.pinKey(it.first) }
             }
         }
 
         if (unresolved > 0) Timber.tag("DeviceSync").w("LIB_SYNC apply unresolved=%d", unresolved)
-        return ApplyResult(applied, unresolved)
+        return ApplyResult(applied, unresolved, unplaced)
     }
-
-    /**
-     * Owner 2026-10-30: «todo lo que me gusta que aparezca de inmediato también en YouTube». The device where the like was made
-     * already sent it; this covers the case where THAT device could not (signed out of YouTube, no network at that moment) and this
-     * one can. YouTube ignores a like that is already there. A first sync that brings thousands of likes is NOT replayed against the
-     * account one by one (that is the YouTube sync's job): only the few changes a person makes live.
-     */
-    private fun mirrorLikesToAccount(changed: List<Pair<String, Boolean>>) {
-        if (changed.isEmpty() || changed.size > MIRROR_MAX) return
-        for ((id, liked) in changed) {
-            iad1tya.echo.music.utils.AccountPush.submit(
-                if (liked) iad1tya.echo.music.utils.AccountPushPolicy.Op.SONG_LIKE else iad1tya.echo.music.utils.AccountPushPolicy.Op.SONG_UNLIKE,
-                id,
-            )
-        }
-        Timber.tag("DeviceSync").i("LIB_SYNC likes mirrored to account=%d", changed.size)
-    }
-
-    /** Same as [mirrorLikesToAccount] for saved albums: the account save/unsave for the few that changed, when the other device could not send it. */
-    private suspend fun mirrorAlbumsToAccount(changed: List<Pair<String, Boolean>>) {
-        if (changed.isEmpty() || changed.size > MIRROR_MAX) return
-        for ((id, saved) in changed) {
-            val playlistId = database.syncAlbumPlaylistId(id) ?: continue
-            iad1tya.echo.music.utils.AccountPush.submit(
-                if (saved) iad1tya.echo.music.utils.AccountPushPolicy.Op.PLAYLIST_SAVE else iad1tya.echo.music.utils.AccountPushPolicy.Op.PLAYLIST_UNSAVE,
-                playlistId,
-            )
-        }
-        Timber.tag("DeviceSync").i("LIB_SYNC albums mirrored to account=%d", changed.size)
-    }
-
-    /** `LP` + 8 letters is how this app names a playlist that lives only on the device; anything else is a YouTube browseId. */
-    private fun isOwnPlaylistId(key: String) = key.length == 10 && key.startsWith("LP") && key.drop(2).all { it.isLetter() }
 
     private companion object {
-        const val MIRROR_MAX = 25
-
         /** How many of the latest listens are offered to the other devices; older ones already went out when they were new. */
         const val PLAY_SYNC_LIMIT = 300
     }
@@ -279,9 +307,17 @@ class LibrarySyncAdapter(
 
 /** Row 584 — what the library sync needs from the two pin stores; the Android side is [LibraryPinsBackend]. */
 interface PinsBackend {
-    /** Every pin here as a register fact: `pn:…` key → [LibrarySyncCore.encodePin]. */
-    suspend fun readLocal(): Map<String, String>
+    /** Every pin here as a register fact: `pn:…` key → [LibrarySyncCore.encodePin]. [keyOfRow]: playlist row id → its sync key (row 740). */
+    suspend fun readLocal(keyOfRow: Map<String, String>): Map<String, String>
 
-    /** Writes what other devices pinned and unpinned. Returns how many it applied and how many it could not place yet. */
-    suspend fun applyPins(upserts: List<Pair<LibrarySyncCore.PinRef, LibrarySyncCore.PinMeta>>, removals: List<LibrarySyncCore.PinRef>): ApplyResult
+    /**
+     * Writes what other devices pinned and unpinned. Returns how many it applied and how many it could not place yet. For playlist
+     * pins, [rowForAddition] / [rowsForRemoval] give the row here that a sync key reaches (row 740).
+     */
+    suspend fun applyPins(
+        upserts: List<Pair<LibrarySyncCore.PinRef, LibrarySyncCore.PinMeta>>,
+        removals: List<LibrarySyncCore.PinRef>,
+        rowForAddition: Map<String, String?>,
+        rowsForRemoval: Map<String, List<String>>,
+    ): ApplyResult
 }

@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,6 +56,8 @@ import iad1tya.echo.music.R
 import iad1tya.echo.music.ui.theme.BrandAccent
 import iad1tya.echo.music.viewmodels.OnboardingViewModel
 import kotlinx.coroutines.launch
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 
 private const val MIN_ARTISTS = 3
 private val SEARCH_SUGGESTIONS = listOf(
@@ -99,25 +102,26 @@ fun OnboardingArtistsScreen(
                 Spacer(Modifier.height(8.dp))
                 Button(
                     onClick = {
+                        ActionLog.tap(ActionId.ONBART_CONTINUE)
                         finishing = true
                         scope.launch {
                             viewModel.finish()
                             finishing = false
-                            // Forward only; keep this step on the back stack so the user can go back.
-                            navController.navigate("onboarding_genres")
+                            // Row 871: opened from Ajustes ▸ Contenido now (the welcome no longer has this step).
+                            navController.popBackStack()
                         }
                     },
                     enabled = selected.size >= MIN_ARTISTS && !finishing,
                     modifier = Modifier.fillMaxWidth().height(52.dp),
                 ) {
-                    Text(if (finishing) "Guardando…" else "Siguiente")
+                    Text(if (finishing) "Guardando…" else stringResource(R.string.save))
                 }
                 // This step is optional too — let the user skip it like the others.
                 TextButton(
-                    onClick = { navController.navigate("onboarding_genres") },
+                    onClick = { ActionLog.tap(ActionId.ONBART_SKIP); navController.popBackStack() },
                     enabled = !finishing,
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("Omitir") }
+                ) { Text(stringResource(R.string.cancel)) }
             }
         },
     ) { padding ->
@@ -147,7 +151,7 @@ fun OnboardingArtistsScreen(
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SEARCH_SUGGESTIONS.forEach { term ->
                             AssistChip(
-                                onClick = { viewModel.query.value = term },
+                                onClick = { ActionLog.tap(ActionId.ONBART_SUGGESTION); viewModel.query.value = term },
                                 label = { Text(term) },
                             )
                         }
@@ -169,7 +173,7 @@ fun OnboardingArtistsScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { viewModel.toggle(artist) },
+                                    .clickable { ActionLog.tap(ActionId.ONBART_ARTIST); viewModel.toggle(artist) },
                             ) {
                                 Box(contentAlignment = Alignment.BottomEnd) {
                                     AsyncImage(

@@ -56,14 +56,20 @@ import java.util.concurrent.TimeUnit
 /**
  * Weekly background worker that rebuilds the in-app Release Radar to mirror Spotify's real mechanics.
  *
- * Model = STRICT 7-DAY WEEKLY WIPE (non-cumulative): every Friday the table is fully cleared and re-seeded
- * from scratch with ONLY releases whose EXACT Spotify release date falls in the last 7 days (Friday-to-Friday).
- * There is no 28-day retention and no drop-on-play — each run is a fresh weekly drop.
+ * Model = CUMULATIVE (owner 2026-11-23, registry row 674; it replaced the strict 7-day weekly wipe): each run ADDS
+ * the releases of the last [ReleaseRadarRetention.MAX_AGE_DAYS] days that the table does not hold yet (insert-IGNORE,
+ * so a known row keeps its `seen` flag and first `fetchedAt`). A release leaves Novedades once it was seen AND played
+ * ([ReleaseRadarRetention], `DatabaseDao.retiredReleaseIds`) or when it is older than the window; rows that can no
+ * longer be fetched are pruned (`DatabaseDao.pruneExpiredReleases`). The very first cumulative run replaces the old
+ * weekly table once (rows from before rows 366/653). Releases already stored are not searched on YouTube again; of
+ * the rest only the newest per artist inside the pass's cap is searched, and one older than
+ * [ReleaseRadarRetention.LOOKUP_RETRY_DAYS] only once. A Spotify row replaces the YouTube-fallback row of the same
+ * release, and a transient token failure does not run the fallback over a table that has Spotify rows.
  *
  * Sources (when a Spotify session exists): artists the user FOLLOWS (Spotify follows ∪ app-bookmarked artists,
  * priority) plus artists they LISTEN to (Spotify top artists ∪ local most-played). Exact dates come from
  * [Spotify.artistDiscography] (`date.isoString`) with [Spotify.newReleases] as a supplementary pool; each
- * Spotify release is resolved to a playable YouTube Music album via [YouTube.search]. The list is deduped,
+ * Spotify release is resolved to a playable YouTube Music album via [YouTube.search]. Each run's list is deduped,
  * hard-capped to one release per artist, ordered followed-first then by release date desc, and capped to ~30.
  *
  * When no Spotify session is present the worker falls back to the YouTube-only path (bookmarked YT artists),
@@ -90,37 +96,78 @@ class ReleaseRadarWorker(
             val today = LocalDate.now()
             val windowStart = today.minusDays(WINDOW_DAYS)
 
+            // Snapshot BEFORE writing: the notification counts only releases the table did not hold, and a known
+            // release is not searched on YouTube again (its row already has the playable browseId).
+            val known = database.releasesByDateDesc().first().associateBy { it.id }
+            val existingIds = known.keys
+
             val items: List<ReleaseRadarItem>
-            // Whether an empty result is a trustworthy "no releases this week" vs a transient fetch failure.
-            // Guards the wipe so a flaky network never nukes a good list down to empty.
+            // Whether an empty result is a trustworthy "no releases" vs a transient fetch failure.
+            // Guards the one-time replacement below so a flaky network never nukes a good list down to empty.
             val emptyIsTrusted: Boolean
+            val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
 
             if (ensureSpotifyToken()) {
-                val gathered = gatherSpotify(database, today, windowStart)
+                if (prefs.getBoolean(SPOTIFY_TOKEN_FAILED_KEY, false)) prefs.edit().remove(SPOTIFY_TOKEN_FAILED_KEY).apply()
+                val gathered = gatherSpotify(database, today, windowStart, known)
                 items = gathered.items
                 emptyIsTrusted = gathered.feedOk
+            } else if (spotifySessionStored() && known.values.any { it.source != ReleaseRadarRetention.SOURCE_YT }) {
+                // Review of row 674: a Spotify session exists but its token could not be refreshed (transient). The
+                // YouTube fallback would now store a whole year of releases dated 1 January with guessed types next
+                // to the good Spotify rows, and keep them for 60 days. Nothing is written this pass.
+                // Row 756: only once in a row — a refresh that keeps failing must not freeze Novedades for 60 days.
+                val failedLastPass = prefs.getBoolean(SPOTIFY_TOKEN_FAILED_KEY, false)
+                prefs.edit().putBoolean(SPOTIFY_TOKEN_FAILED_KEY, true).apply()
+                if (ReleaseRadarRetention.skipFallbackOnTokenFailure(failedLastPass)) {
+                    items = emptyList()
+                    emptyIsTrusted = false
+                } else {
+                    items = gatherYouTubeFallback(database, today)
+                    emptyIsTrusted = items.isNotEmpty()
+                }
             } else {
                 // FALLBACK: Spotify not connected → YouTube-only (release YEAR, no exact dates).
                 items = gatherYouTubeFallback(database, today)
                 emptyIsTrusted = items.isNotEmpty()
             }
 
-            // Snapshot BEFORE wiping so the notification only counts genuinely new releases vs last week.
-            val existingIds = database.releasesByDateDesc().first().map { it.id }.toSet()
-
-            // STRICT WEEKLY WIPE: rebuild from scratch with this week's drop only. Only wipe when we have
-            // items, or when the feed reliably confirmed an empty week — otherwise keep last week's list.
-            if (items.isNotEmpty() || emptyIsTrusted) {
-                database.clearReleases()
-                if (items.isNotEmpty()) database.insertNewReleasesIgnore(items)
-                val newCount = items.count { it.id !in existingIds }
-                if (newCount > 0) postNotification(newCount)
+            val upgrade = ReleaseRadarRetention.upgradeYtRows(known.values, items)
+            var migratedNow = false
+            // One transaction: a screen reading the table never sees it empty between the clear and the insert
+            // (that would flash «Estás al día»), nor a fallback row deleted before its Spotify replacement lands.
+            database.withTransaction {
+                if (!prefs.getBoolean(CUMULATIVE_MIGRATED_KEY, false)) {
+                    // Once, on the first cumulative run: the table still holds the last weekly wipe (rows typed
+                    // «Release» before row 653, possibly listened-only artists before row 366). Replace it like the
+                    // weekly model did, behind the same guard; from then on rows are only added and pruned.
+                    if (items.isNotEmpty() || emptyIsTrusted) {
+                        clearReleases()
+                        if (items.isNotEmpty()) insertNewReleasesIgnore(items)
+                        migratedNow = true
+                    }
+                } else {
+                    // A Spotify row replaces the fallback row of the same release (exact date + real type, row 653).
+                    if (upgrade.deleteIds.isNotEmpty()) deleteReleasesByIds(upgrade.deleteIds)
+                    if (upgrade.upserts.isNotEmpty()) upsertReleases(upgrade.upserts)
+                    val toInsert = ReleaseRadarRetention.withoutDuplicateAlbums(known.values, items)
+                    if (toInsert.isNotEmpty()) insertNewReleasesIgnore(toInsert)
+                }
             }
+            if (migratedNow) prefs.edit().putBoolean(CUMULATIVE_MIGRATED_KEY, true).apply()
+            database.pruneExpiredReleases(
+                threshold = ReleaseRadarRetention.pruneThreshold(today).atStartOfDay(),
+                ytThreshold = ReleaseRadarRetention.ytPruneThreshold(today).atStartOfDay(),
+            )
+            if (items.isNotEmpty()) prefs.edit().putBoolean(HAD_RELEASES_KEY, true).apply()
+            // An album the table already held (a fallback row a Spotify row just replaced) is not news.
+            val heldAlbums = known.values.mapNotNull { it.playId.takeIf(String::isNotBlank) }.toSet()
+            val newCount = items.count { it.id !in existingIds && it.playId !in heldAlbums }
+            if (newCount > 0) postNotification(newCount)
 
             // Record a successful completion so the on-entry opportunistic refresh (refreshIfStale) can
             // gate itself: a run that finished — even with no new drop — resets the 6h staleness clock.
-            context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
-                .edit().putLong(LAST_RUN_KEY, System.currentTimeMillis()).apply()
+            prefs.edit().putLong(LAST_RUN_KEY, System.currentTimeMillis()).apply()
 
             Result.success()
         } catch (e: Exception) {
@@ -144,6 +191,7 @@ class ReleaseRadarWorker(
         database: MusicDatabase,
         today: LocalDate,
         windowStart: LocalDate,
+        known: Map<String, ReleaseRadarItem>,
     ): SpotifyGather {
         // 1. Source artists. FOLLOWED (priority) = Spotify follows ∪ app-followed artists
         //    (artistsBookmarkedByNameAsc() now filters on followedByUserAt — registry #154).
@@ -200,13 +248,45 @@ class ReleaseRadarWorker(
         }
 
         // 4. Resolve each Spotify release → a playable YouTube Music album browseId (bounded concurrency).
-        val allHits = (discoReleases + feedReleases).distinctBy { it.album.id }
+        //    A release the table already holds reuses its stored browseId: with the 60-day window (row 674) the
+        //    same releases come back on every run, and only the new ones cost a YouTube search.
+        //    Review of row 674 (battery, rule 7): only the hits that can reach this pass's list are searched (newest
+        //    per artist, ranked, capped), and one older than LOOKUP_RETRY_DAYS is searched once, not every pass.
+        val allHits = ReleaseRadarMatching.newestPerArtistRanked(
+            (discoReleases + feedReleases).distinctBy { it.album.id },
+            artist = { it.artistName },
+            date = { it.date },
+            followed = { it.followed },
+            cap = MAX_ITEMS,
+        )
+        val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
+        val lookups = java.util.concurrent.ConcurrentHashMap(
+            ReleaseRadarRetention.readLookups(prefs.getStringSet(LOOKED_UP_KEY, null).orEmpty(), today),
+        )
         val candidates = coroutineScope {
             allHits.map { hit ->
                 async {
+                    val key = ReleaseRadarMatching.dedupeKey(hit.artistName, hit.album.name)
+                    val stored = known[key]
+                    if (stored != null && stored.playId.isNotBlank()) {
+                        return@async ReleaseCandidate(
+                            title = hit.album.name,
+                            artist = hit.artistName,
+                            date = hit.date,
+                            source = "spotify",
+                            artworkUri = hit.album.images.firstOrNull()?.url ?: stored.artworkUri,
+                            playId = stored.playId,
+                            followed = hit.followed,
+                            // From Spotify, not the stored row: rows from before row 653 hold «Release».
+                            type = ReleaseRadarMatching.releaseType(hit.album.albumType, hit.album.totalTracks, hit.album.name),
+                        )
+                    }
+                    if (!ReleaseRadarRetention.needsLookup(hit.date, today, lookups.containsKey(key))) return@async null
                     semaphore.withPermit {
-                        val ytMatch = runCatching { matchSpotifyToYoutubeAlbum(hit.album.name, hit.artistName) }
-                            .getOrNull()
+                        // Recorded only when YouTube answered: a failed request is retried next pass.
+                        val ytMatch = runCatching {
+                            matchSpotifyToYoutubeAlbum(hit.album.name, hit.artistName) { lookups[key] = today.toEpochDay() }
+                        }.getOrNull()
                         ytMatch?.let {
                             ReleaseCandidate(
                                 title = hit.album.name,
@@ -216,12 +296,14 @@ class ReleaseRadarWorker(
                                 artworkUri = hit.album.images.firstOrNull()?.url ?: it.thumbnail,
                                 playId = it.id,
                                 followed = hit.followed,
+                                type = ReleaseRadarMatching.releaseType(hit.album.albumType, hit.album.totalTracks, hit.album.name),
                             )
                         }
                     }
                 }
             }.awaitAll().filterNotNull()
         }
+        prefs.edit().putStringSet(LOOKED_UP_KEY, ReleaseRadarRetention.writeLookups(lookups)).apply()
 
         val ranked = ReleaseRadarMatching.rankForRadar(
             ReleaseRadarMatching.onePerArtist(ReleaseRadarMatching.dedupe(candidates)),
@@ -250,7 +332,7 @@ class ReleaseRadarWorker(
         return out
     }
 
-    /** Keeps only releases whose exact date is inside the [windowStart]..[today] 7-day window. */
+    /** Keeps only releases whose exact date is inside the [windowStart]..[today] window ([WINDOW_DAYS]). */
     private fun List<SpotifyAlbum>.toReleaseHits(
         artistNameFallback: String,
         followed: Boolean,
@@ -277,10 +359,15 @@ class ReleaseRadarWorker(
      * When nothing passes both checks it returns null and the caller DROPS the release (see [gatherSpotify]:
      * `ytMatch?.let { … }` + `filterNotNull()`), so a wrong/similar release is never stored in `playId`.
      */
-    private suspend fun matchSpotifyToYoutubeAlbum(albumName: String, artistName: String): AlbumItem? {
+    private suspend fun matchSpotifyToYoutubeAlbum(
+        albumName: String,
+        artistName: String,
+        onAnswered: () -> Unit = {},
+    ): AlbumItem? {
         val query = listOf(albumName, artistName).filter { it.isNotBlank() }.joinToString(" ")
         if (query.isBlank()) return null
         val result = YouTube.search(query, YouTube.SearchFilter.FILTER_ALBUM).getOrNull() ?: return null
+        onAnswered()
 
         val wantedTitle = normalizeForMatch(albumName)
         val wantedArtist = normalizeForMatch(artistName)
@@ -387,6 +474,8 @@ class ReleaseRadarWorker(
                     artworkUri = album.thumbnail,
                     playId = album.browseId,
                     followed = true,
+                    // The artist-page AlbumItem carries no type (ArtistPage parses only the year): title only.
+                    type = ReleaseRadarMatching.releaseType(null, 0, album.title),
                 )
             }
         }
@@ -418,12 +507,17 @@ class ReleaseRadarWorker(
         true
     }.getOrDefault(false)
 
+    /** Whether the user connected Spotify (the cookie the token is refreshed from is stored), whatever the token did. */
+    private suspend fun spotifySessionStored(): Boolean = runCatching {
+        context.dataStore.data.first()[SpotifySpDcKey].orEmpty().isNotBlank()
+    }.getOrDefault(false)
+
     private fun ReleaseCandidate.toEntity(artistId: String) = ReleaseRadarItem(
         id = ReleaseRadarMatching.dedupeKey(this),
         artistId = artistId,
         title = title,
         artist = artist,
-        type = "Release",
+        type = type,
         // Exact Spotify date lands in the EXISTING releaseDate column (year-only for the YT fallback).
         releaseDate = date.atStartOfDay(),
         artworkUri = artworkUri,
@@ -487,8 +581,8 @@ class ReleaseRadarWorker(
         /** Upper bound on how many artists we fan out discography requests to per weekly run. */
         private const val MAX_ARTISTS_SCAN = 80
 
-        /** Rolling entry window: only releases from the last 7 days (Friday-to-Friday). */
-        private const val WINDOW_DAYS = 7L
+        /** Fetch window = the cumulative radar's max age (row 674): a release pruned for age can't come back. */
+        private const val WINDOW_DAYS = ReleaseRadarRetention.MAX_AGE_DAYS
 
         /** Re-use a cached Spotify token only if it stays valid at least this long. */
         private const val TOKEN_GRACE_MS = 60_000L
@@ -501,6 +595,21 @@ class ReleaseRadarWorker(
 
         /** Set once the table has been rebuilt from followed artists only (see [refreshIfStale]). */
         private const val FOLLOWED_ONLY_MIGRATED_KEY = "release_radar_followed_only_v1"
+
+        /** Set once the first cumulative run replaced the old weekly table (see [doWork], row 674). */
+        private const val CUMULATIVE_MIGRATED_KEY = "release_radar_cumulative_v1"
+
+        /** Releases already searched on YouTube ("epochDay:dedupeKey", see [ReleaseRadarRetention.readLookups]). */
+        private const val LOOKED_UP_KEY = "release_radar_looked_up"
+
+        /** The previous pass could not refresh the Spotify token ([ReleaseRadarRetention.skipFallbackOnTokenFailure]). */
+        private const val SPOTIFY_TOKEN_FAILED_KEY = "release_radar_spotify_token_failed"
+
+        /** Set once the radar has stored a release: an empty Novedades then says «Estás al día» (row 674). */
+        private const val HAD_RELEASES_KEY = "release_radar_had_releases"
+
+        fun hadReleases(context: Context): Boolean =
+            context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE).getBoolean(HAD_RELEASES_KEY, false)
 
         /** Minimum spacing between opportunistic on-entry refreshes (6h) — keeps network/CPU spam (and
          *  thus battery/thermal) in check while still healing a stale list when MIUI reaps the weekly worker. */

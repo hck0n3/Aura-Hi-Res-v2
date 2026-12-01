@@ -52,11 +52,18 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick as semanticsOnClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import iad1tya.echo.music.R
+import iad1tya.echo.music.ui.utils.TvRowTrailingSlot
+import iad1tya.echo.music.ui.utils.auraTvRing
+import iad1tya.echo.music.ui.utils.rememberTvRowTrailingFocus
+import iad1tya.echo.music.ui.utils.tvRowTarget
+import iad1tya.echo.music.ui.utils.tvRowTrailingKeys
 
 /**
  * Shared row / list / control primitives for the "Interfaz nueva".
@@ -189,6 +196,8 @@ fun AuraIconButton(
 ) {
     Box(
         modifier = modifier
+            // Row 897: the TV ring, only inside an AuraTvFocusScope on a remote device (never doubled).
+            .auraTvRing(CircleShape, scaleFocused = 1.06f)
             .sizeIn(
                 minWidth = AuraSpacing.MinTouchTarget,
                 minHeight = AuraSpacing.MinTouchTarget,
@@ -202,12 +211,14 @@ fun AuraIconButton(
                         contentDescription = contentDescription,
                     )
                 } else {
-                    Modifier.auraClickable(
-                        onClick = onClick,
-                        enabled = enabled && interactive,
-                        role = Role.Button,
-                        contentDescription = contentDescription,
-                    )
+                    Modifier
+                        .auraClickable(
+                            onClick = onClick,
+                            enabled = enabled && interactive,
+                            role = Role.Button,
+                            contentDescription = contentDescription,
+                        )
+                        .auraButtonName(contentDescription)
                 },
             ),
         contentAlignment = Alignment.Center,
@@ -237,7 +248,7 @@ fun AuraPlayButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     diameter: Dp = 70.dp,
-    contentDescription: String = if (isPlaying) "Pausar" else "Reproducir",
+    contentDescription: String = stringResource(if (isPlaying) R.string.pause else R.string.play),
     fill: Brush = AuraPalette.PlayButtonGradient,
     ink: Color = AuraPalette.OnAccent,
     /** See [AuraIconButton.firstTap]. */
@@ -245,6 +256,7 @@ fun AuraPlayButton(
 ) {
     Box(
         modifier = modifier
+            .auraTvRing(CircleShape, scaleFocused = 1.06f)
             .size(diameter)
             .clip(CircleShape)
             .background(fill)
@@ -252,7 +264,9 @@ fun AuraPlayButton(
                 if (firstTap) {
                     Modifier.auraFirstTap(action = onClick, enabled = true, contentDescription = contentDescription)
                 } else {
-                    Modifier.auraClickable(onClick = onClick, role = Role.Button, contentDescription = contentDescription)
+                    Modifier
+                        .auraClickable(onClick = onClick, role = Role.Button, contentDescription = contentDescription)
+                        .auraButtonName(contentDescription)
                 },
             ),
         contentAlignment = Alignment.Center,
@@ -390,13 +404,22 @@ fun AuraRow(
         label = "auraRowSubtitle",
     )
 
+    val rowClickable = onClick != null || onLongClick != null
+    // Row 897 (TV remote): the ⋯ in [trailing] sits inside the row's focus target, out of reach of a D-pad search —
+    // this hands the focus over by key. Null (nothing added) outside an AuraTvFocusScope or off a remote device.
+    val tvTrailing = if (rowClickable && trailing != null) rememberTvRowTrailingFocus() else null
+    val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(AuraSpacing.RowInner),
         modifier = modifier
+            // On the caller's chain (not a fresh Modifier), so a ring the caller already passed is seen and not doubled.
+            .let { if (rowClickable) it.auraTvRing(AuraShapes.Highlight) else it }
             .fillMaxWidth()
+            .tvRowTrailingKeys(tvTrailing, layoutDirection)
+            .tvRowTarget(tvTrailing)
             .then(
-                if (onClick != null || onLongClick != null) {
+                if (rowClickable) {
                     Modifier.combinedClickable(
                         onClick = { onClick?.invoke() },
                         onLongClick = onLongClick,
@@ -447,7 +470,7 @@ fun AuraRow(
                 }
             }
         }
-        trailing?.invoke()
+        if (trailing != null) TvRowTrailingSlot(tvTrailing, AuraSpacing.RowInner, trailing)
     }
 }
 
@@ -470,6 +493,7 @@ fun AuraMenuRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(15.dp),
         modifier = modifier
+            .auraTvRing(AuraShapes.Highlight)
             .fillMaxWidth()
             .sizeIn(minHeight = AuraSpacing.MinTouchTarget)
             .auraClickable(onClick = onClick, enabled = enabled, role = Role.Button, contentDescription = label)
@@ -534,6 +558,7 @@ fun AuraSwitch(
 
     Box(
         modifier = modifier
+            .auraTvRing(AuraShapes.Pill, scaleFocused = 1.06f)
             .sizeIn(minWidth = AuraSpacing.MinTouchTarget, minHeight = AuraSpacing.MinTouchTarget)
             .auraClickable(
                 onClick = { onCheckedChange(!checked) },
@@ -583,6 +608,8 @@ fun AuraChip(
      * (`SurfaceFill` + hairline `SurfaceLine`) instead of the plain 8 % white pill. Off everywhere else; only Biblioteca turns it on.
      */
     glass: Boolean = false,
+    /** See [AuraIconButton.firstTap]. */
+    firstTap: Boolean = false,
 ) {
     val transition = updateTransition(targetState = selected, label = "auraChip")
     val fillColor by transition.animateColor(
@@ -598,12 +625,20 @@ fun AuraChip(
         modifier = modifier
             .sizeIn(minHeight = AuraSpacing.MinTouchTarget)
             .padding(vertical = 6.dp)
+            // After the touch padding: the ring hugs the drawn pill, not the 48 dp touch box.
+            .auraTvRing(AuraShapes.Pill, scaleFocused = 1.06f)
             .clip(AuraShapes.Pill)
             .drawBehind { drawRect(fillColor) }
             .then(
                 if (glass && !selected) Modifier.border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill) else Modifier
             )
-            .auraClickable(onClick = onClick, role = Role.Tab, contentDescription = text)
+            .then(
+                if (firstTap) {
+                    Modifier.auraFirstTap(action = onClick, enabled = true, contentDescription = text)
+                } else {
+                    Modifier.auraClickable(onClick = onClick, role = Role.Tab, contentDescription = text)
+                },
+            )
             .padding(horizontal = 16.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -612,6 +647,7 @@ fun AuraChip(
             style = AuraType.Chip,
             color = inkColor,
             maxLines = 1,
+            overflow = AuraDefaultOverflow,
         )
     }
 }

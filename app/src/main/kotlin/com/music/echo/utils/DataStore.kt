@@ -82,7 +82,7 @@ fun <T> DataStore<Preferences>.get(
 fun <T> DataStore<Preferences>.getNonBlocking(
     key: Preferences.Key<T>,
     defaultValue: T,
-): T = PrefsBridge.peek(key) ?: get(key, defaultValue)
+): T = if (PrefsBridge.isReady) PrefsBridge.peek(key) ?: defaultValue else get(key, defaultValue)
 
 fun <T> preference(
     context: Context,
@@ -127,6 +127,13 @@ fun <T> rememberPreference(
             override var value: T
                 get() = state.value
                 set(value) {
+                    // Row 730: a user-changed switch or choice names its KEY and new value in the shared log (never text).
+                    if (value != state.value) {
+                        when (value) {
+                            is Boolean -> ActionLog.setting(key, value)
+                            is Enum<*> -> ActionLog.setting(key, value)
+                        }
+                    }
                     coroutineScope.launch {
                         context.dataStore.edit {
                             it[key] = value
@@ -153,7 +160,7 @@ inline fun <reified T : Enum<T>> rememberEnumPreference(
     // HALLAZGO-060 (diferido): semilla no bloqueante vía snapshot de proceso (PrefsBridge).
     val initialValue =
         remember {
-            (PrefsBridge.peek(key) ?: context.dataStore[key]).toEnum(defaultValue = defaultValue)
+            (if (PrefsBridge.isReady) PrefsBridge.peek(key) else context.dataStore[key]).toEnum(defaultValue = defaultValue)
         }
     val state =
         remember {
@@ -167,6 +174,7 @@ inline fun <reified T : Enum<T>> rememberEnumPreference(
             override var value: T
                 get() = state.value
                 set(value) {
+                    if (value != state.value) ActionLog.setting(key, value)
                     coroutineScope.launch {
                         context.dataStore.edit {
                             it[key] = value.name

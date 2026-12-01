@@ -47,6 +47,8 @@ import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.viewmodels.AccountSettingsViewModel
 import iad1tya.echo.music.viewmodels.HomeViewModel
 import kotlinx.coroutines.launch
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 
 /**
  * "Cuentas": one card per connectable music service (YouTube Music + Spotify + Last.fm + ListenBrainz).
@@ -86,6 +88,8 @@ fun AccountsScreen(
     val ytImageUrl by homeViewModel.accountImageUrl.collectAsState()
     val homeAccountName by homeViewModel.accountName.collectAsState()
 
+    val isTvShell = iad1tya.echo.music.ui.utils.rememberIsTvShell()
+
     val ytDisplayName = ytNamePref.ifBlank { homeAccountName }
     val ytSecondary = ytHandle.ifBlank { ytEmail }
 
@@ -124,7 +128,7 @@ fun AccountsScreen(
                 title = { Text("Cuentas") },
                 navigationIcon = {
                     IconButton(
-                        onClick = navController::navigateUp,
+                        onClick = { ActionLog.tap(ActionId.ACCOUNTS_BACK); navController.navigateUp() },
                         onLongClick = null
                     ) {
                         Icon(
@@ -147,8 +151,8 @@ fun AccountsScreen(
         ) {
             // ── YouTube Music ──
             Material3SettingsGroup(
-                title = "YouTube Music",
-                items = listOf(
+                title = "Cuenta de Google",
+                items = listOfNotNull(
                     Material3SettingsItem(
                         icon = if (ytLoggedIn && !ytImageUrl.isNullOrBlank()) null else painterResource(R.drawable.account),
                         title = {
@@ -174,7 +178,7 @@ fun AccountsScreen(
                         description = {
                             Text(
                                 text = when {
-                                    !ytLoggedIn -> stringResource(R.string.not_logged_in)
+                                    !ytLoggedIn -> stringResource(R.string.sync_login_required)
                                     ytSecondary.isNotBlank() -> ytSecondary
                                     else -> "Sesión iniciada"
                                 }
@@ -183,6 +187,7 @@ fun AccountsScreen(
                         trailingContent = {
                             iad1tya.echo.music.ui.component.AuraOutlinedButton(
                                 onClick = {
+                                    ActionLog.tap(ActionId.ACCOUNTS_YT_LOGOUT)
                                     if (ytLoggedIn) showYtLogoutDialog = true
                                     else navController.navigate("login")
                                 },
@@ -195,10 +200,44 @@ fun AccountsScreen(
                             }
                         },
                         onClick = {
+                            ActionLog.tap(ActionId.ACCOUNTS_YT_ACCOUNT)
                             if (ytLoggedIn) navController.navigate("settings/ytm_sync")
                             else navController.navigate("login")
                         }
-                    )
+                    ),
+                    // Registry row 813: review and remove subscriptions the user never made (signed in only).
+                    if (ytLoggedIn) {
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.subscribed),
+                            title = { Text(stringResource(R.string.sub_cleanup_title)) },
+                            description = { Text(stringResource(R.string.sub_cleanup_desc)) },
+                            onClick = { navController.navigate("settings/accounts/subscription_cleanup") },
+                        )
+                    } else {
+                        null
+                    },
+                    // Registry row 907: on a TV (or with no session) sign in with the phone's session through a one-use QR…
+                    if (!ytLoggedIn || isTvShell) {
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.account),
+                            title = { Text(stringResource(R.string.tvlink_receive_title)) },
+                            description = { Text(stringResource(R.string.tvlink_receive_desc)) },
+                            onClick = { navController.navigate("settings/accounts/tv_link_receive") },
+                        )
+                    } else {
+                        null
+                    },
+                    // …and, signed in, send this phone's session to the TV that shows it.
+                    if (ytLoggedIn) {
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.account),
+                            title = { Text(stringResource(R.string.tvlink_send_title)) },
+                            description = { Text(stringResource(R.string.tvlink_send_desc)) },
+                            onClick = { navController.navigate("settings/accounts/tv_link_send") },
+                        )
+                    } else {
+                        null
+                    },
                 )
             )
 
@@ -238,6 +277,7 @@ fun AccountsScreen(
                         trailingContent = {
                             iad1tya.echo.music.ui.component.AuraOutlinedButton(
                                 onClick = {
+                                    ActionLog.tap(ActionId.ACCOUNTS_SPOTIFY_LOGOUT)
                                     if (spotifyLoggedIn) showSpotifyLogoutDialog = true
                                     else navController.navigate("settings/spotify_import")
                                 },
@@ -250,6 +290,7 @@ fun AccountsScreen(
                             }
                         },
                         onClick = {
+                            ActionLog.tap(ActionId.ACCOUNTS_SPOTIFY_ACCOUNT)
                             navController.navigate("settings/spotify_import")
                         }
                     )
@@ -279,6 +320,7 @@ fun AccountsScreen(
                         trailingContent = {
                             iad1tya.echo.music.ui.component.AuraOutlinedButton(
                                 onClick = {
+                                    ActionLog.tap(ActionId.ACCOUNTS_LASTFM_LOGOUT)
                                     if (lastFmLoggedIn) showLastFmLogoutDialog = true
                                     else navController.navigate("settings/lastfm")
                                 },
@@ -291,6 +333,7 @@ fun AccountsScreen(
                             }
                         },
                         onClick = {
+                            ActionLog.tap(ActionId.ACCOUNTS_LASTFM_ACCOUNT)
                             navController.navigate("settings/lastfm")
                         }
                     )
@@ -326,7 +369,7 @@ fun AccountsScreen(
                         },
                         trailingContent = {
                             iad1tya.echo.music.ui.component.AuraOutlinedButton(
-                                onClick = { navController.navigate("settings/lastfm") },
+                                onClick = { ActionLog.tap(ActionId.ACCOUNTS_LISTENBRAINZ_CONNECT); navController.navigate("settings/lastfm") },
                                 colors = ButtonDefaults.outlinedButtonColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainer,
                                     contentColor = MaterialTheme.colorScheme.onSurface
@@ -336,6 +379,7 @@ fun AccountsScreen(
                             }
                         },
                         onClick = {
+                            ActionLog.tap(ActionId.ACCOUNTS_LISTENBRAINZ_ACCOUNT)
                             navController.navigate("settings/lastfm")
                         }
                     )
@@ -372,7 +416,7 @@ fun AccountsScreen(
                             },
                             modifier = Modifier.weight(1f),
                             shapes = ButtonGroupDefaults.connectedMiddleButtonShapes(),
-                            colors = ToggleButtonDefaults.toggleButtonColors(
+                            colors = ToggleButtonDefaults.colors(
                                 contentColor = MaterialTheme.colorScheme.error
                             )
                         ) {
@@ -428,7 +472,7 @@ fun AccountsScreen(
                             },
                             modifier = Modifier.weight(1f),
                             shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
-                            colors = ToggleButtonDefaults.toggleButtonColors(
+                            colors = ToggleButtonDefaults.colors(
                                 contentColor = MaterialTheme.colorScheme.error
                             )
                         ) {
@@ -476,7 +520,7 @@ fun AccountsScreen(
                             },
                             modifier = Modifier.weight(1f),
                             shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
-                            colors = ToggleButtonDefaults.toggleButtonColors(
+                            colors = ToggleButtonDefaults.colors(
                                 contentColor = MaterialTheme.colorScheme.error
                             )
                         ) {

@@ -52,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -65,6 +66,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -83,6 +85,7 @@ import iad1tya.echo.music.constants.SwipeToSongKey
 import iad1tya.echo.music.db.entities.FormatEntity
 import iad1tya.echo.music.ui.component.PlayingIndicator
 import iad1tya.echo.music.ui.utils.resize
+import iad1tya.echo.music.ui.utils.auraTvRing
 import iad1tya.echo.music.ui.utils.tvFocusRestorer
 import iad1tya.echo.music.utils.makeTimeString
 import iad1tya.echo.music.utils.rememberPreference
@@ -91,6 +94,8 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 
 /**
  * # Content primitives shared by Inicio and Biblioteca
@@ -196,7 +201,7 @@ private fun AuraCollapsibleHeader(
                 contentDescription = stringResource(
                     if (expanded) R.string.header_actions_hide else R.string.header_actions_show,
                 ),
-                onClick = { AuraHeaderActions.expanded = !AuraHeaderActions.expanded },
+                onClick = { ActionLog.tap(ActionId.HDR_HEADER_TOGGLE); AuraHeaderActions.expanded = !AuraHeaderActions.expanded },
                 modifier = Modifier.graphicsLayer { rotationZ = turn },
             )
         }
@@ -413,8 +418,11 @@ fun youtubeCoverOrFallback(videoId: String?, thumbnailUrl: String?): String? {
     ) {
         return null
     }
+    if (!AURA_PLAUSIBLE_VIDEO_ID.matches(vid)) return null
     return "https://i.ytimg.com/vi/$vid/hqdefault.jpg"
 }
+
+private val AURA_PLAUSIBLE_VIDEO_ID = Regex("^[A-Za-z0-9_-]{11}$")
 
 @Composable
 fun AuraCover(
@@ -652,7 +660,8 @@ fun AuraDownloadTick(
     modifier: Modifier = Modifier,
 ) {
     val downloadUtil = LocalDownloadUtil.current
-    val download by downloadUtil.getDownload(songId).collectAsState(initial = null)
+    val downloadFlow = remember(downloadUtil, songId) { downloadUtil.getDownload(songId) }
+    val download by downloadFlow.collectAsState(initial = null)
     val liveMap by downloadUtil.liveProgress.collectAsState()
     val progressFraction = liveMap[songId]?.takeIf { it >= 0f }?.let { (it / 100f).coerceIn(0f, 1f) }
     when (download?.state) {
@@ -739,6 +748,8 @@ fun AuraCoverCard(
 ) {
     Column(
         modifier = modifier
+            // Row 897: TV ring inside an AuraTvFocusScope only; a ring the caller passed is not doubled.
+            .let { if (onClick != null || onLongClick != null) it.auraTvRing(AuraShapes.Highlight) else it }
             .width(width)
             .clip(AuraShapes.Highlight)
             .then(
@@ -785,25 +796,33 @@ fun AuraCoverCard(
                 }
             }
             if (onPlay != null && !isActive) {
+                // 48 dp touch target centred on the same 30 dp disc (the disc stays 7 dp from the corner).
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(7.dp)
-                        .size(30.dp)
+                        .offset(x = 2.dp, y = 2.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
-                        .background(AuraPalette.Ground.copy(alpha = 0.72f))
                         .combinedClickable(
                             onClick = onPlay,
                             onClickLabel = stringResource(R.string.play),
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    AuraIconGlyph(
-                        icon = AuraIcons.Play,
-                        contentDescription = stringResource(R.string.play),
-                        size = 16.dp,
-                        tint = AuraPalette.OnGround,
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(AuraPalette.Ground.copy(alpha = 0.72f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        AuraIconGlyph(
+                            icon = AuraIcons.Play,
+                            contentDescription = stringResource(R.string.play),
+                            size = 16.dp,
+                            tint = AuraPalette.OnGround,
+                        )
+                    }
                 }
             }
             badge?.invoke(this)
@@ -896,6 +915,7 @@ fun AuraPosterCard(
     // Posters always fill-bleed — never Fit letterboxes (owner: "portadas que no cubren todo").
     Box(
         modifier = modifier
+            .let { if (onClick != null || onLongClick != null) it.auraTvRing(shape) else it }
             .fillMaxWidth()
             .aspectRatio(ratio)
             .clip(shape)
@@ -1173,6 +1193,7 @@ fun AuraSongRow(
                                 style = AuraType.QualityBadge,
                                 color = AuraPalette.Teal,
                                 maxLines = 1,
+                                overflow = AuraDefaultOverflow,
                             )
                         }
                     }
@@ -1183,7 +1204,7 @@ fun AuraSongRow(
                     if (playedCheck) {
                         AuraIconGlyph(
                             icon = AuraIcons.Check,
-                            contentDescription = "Ya reproducida",
+                            contentDescription = stringResource(R.string.cd_shuffle_already_played),
                             size = 16.dp,
                             tint = AuraPalette.Teal,
                         )
@@ -1283,7 +1304,8 @@ internal const val AuraSongPageSize = 4
 private val AuraSongPagePeek = 64.dp
 private val AuraSongPageGap = 12.dp
 private val AuraSongRowSlot = 66.dp
-private val AuraSongPageHeight = AuraSongRowSlot * AuraSongPageSize
+/** [AuraSongRowSlot] minus the row's two text lines at 100 % ([AuraType.RowTitle] 20 sp + [AuraType.RowSubtitle] 18 sp). */
+private val AuraSongRowTextPad = 28.dp
 private val AuraSongDividerInset = 50.dp + AuraSpacing.RowInner
 
 @Composable
@@ -1294,6 +1316,11 @@ fun AuraSongPages(
 ) {
     if (itemCount <= 0) return
     val pageCount = (itemCount + AuraSongPageSize - 1) / AuraSongPageSize
+    // Row 870 (large font): a fixed 66 dp slot clipped the artist line; the slot now grows with the two text lines.
+    val rowSlot = with(LocalDensity.current) {
+        maxOf(AuraSongRowSlot, AuraType.RowTitle.lineHeight.toDp() + AuraType.RowSubtitle.lineHeight.toDp() + AuraSongRowTextPad)
+    }
+    val pageHeight = rowSlot * AuraSongPageSize
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         // Row 522 (owner 2026-10-29, Galaxy Tab S12 Ultra): one page took the whole width and the next one only peeked at
         // the far right edge, so a tablet showed four rows of songs lost in an empty strip. A wide pane now shows several
@@ -1314,7 +1341,7 @@ fun AuraSongPages(
             horizontalArrangement = Arrangement.spacedBy(AuraSongPageGap),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(AuraSongPageHeight + AuraSpacing.SectionGap)
+                .height(pageHeight + AuraSpacing.SectionGap)
                 .padding(top = AuraSpacing.SectionGap)
                 .passVerticalToParent(listState)
                 .tvFocusRestorer(),
@@ -1328,13 +1355,13 @@ fun AuraSongPages(
                 Column(
                     modifier = Modifier
                         .width(pageWidth)
-                        .height(AuraSongPageHeight),
+                        .height(pageHeight),
                 ) {
                     for (i in start until end) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(AuraSongRowSlot),
+                                .height(rowSlot),
                         ) {
                             Box(
                                 contentAlignment = Alignment.CenterStart,
@@ -1496,7 +1523,7 @@ fun AuraAlbumTrackRow(
                 if (playedCheck) {
                     AuraIconGlyph(
                         icon = AuraIcons.Check,
-                        contentDescription = "Ya reproducida",
+                        contentDescription = stringResource(R.string.cd_shuffle_already_played),
                         size = 16.dp,
                         tint = AuraPalette.Teal,
                     )
@@ -1560,12 +1587,17 @@ fun AuraAlbumTrackRow(
 
 // ── Empty state ───────────────────────────────────────────────────────────────────────────────────
 
-/** The new UI's empty placeholder. Text only — the classic `EmptyPlaceholder` has no action either. */
+/**
+ * The new UI's empty placeholder. [actionLabel] + [onAction] (P22A, row 732) add ONE next step drawn as the same selected
+ * chip the Artistas tab uses for «Sincronizar»; callers pass only actions that already exist elsewhere in the app.
+ */
 @Composable
 fun AuraEmpty(
     text: String,
     modifier: Modifier = Modifier,
     secondary: String? = null,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1592,6 +1624,14 @@ fun AuraEmpty(
                 overflow = AuraDefaultOverflow,
             )
         }
+        if (actionLabel != null && onAction != null) {
+            AuraChip(
+                text = actionLabel,
+                selected = true,
+                onClick = onAction,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
     }
 }
 
@@ -1602,7 +1642,8 @@ fun AuraEmpty(
  *
  * **Preference-gated, exactly as today.** The classic rows wrap themselves in `SwipeToSongBox` only
  * when [SwipeToSongKey] is on (default OFF, toggled from Ajustes › Apariencia); this wrapper reads the
- * SAME key and is inert when it is off. The threshold (300 px), the two actions
+ * SAME key and is inert when it is off. The threshold is 100 dp (the classic 300 px at xxhdpi, now the
+ * same finger distance on every screen density); the two actions
  * (`playerConnection.playNext` / `addToQueue`) and the two toasts (`R.string.play_next` /
  * `R.string.add_to_queue`) are the classic ones — only the drawn background is re-skinned, because
  * `SwipeToSongBox` paints `MaterialTheme.colorScheme.surface` behind the row, which would put an
@@ -1625,7 +1666,7 @@ fun AuraSwipeSongBox(
     val player = LocalPlayerConnection.current
     val scope = rememberCoroutineScope()
     val offset = remember { mutableFloatStateOf(0f) }
-    val threshold = 300f
+    val threshold = with(LocalDensity.current) { 100.dp.toPx() }
 
     val dragState = rememberDraggableState { delta ->
         offset.floatValue = (offset.floatValue + delta).coerceIn(-threshold, threshold)
@@ -1640,18 +1681,23 @@ fun AuraSwipeSongBox(
                 onDragStopped = {
                     when {
                         offset.floatValue >= threshold -> {
-                            player?.playNext(listOf(mediaItem))
-                            android.widget.Toast
-                                .makeText(context, R.string.play_next, android.widget.Toast.LENGTH_SHORT)
-                                .show()
+                            if (player?.shouldBlockPlaybackChanges?.invoke() != true) {
+                                player?.playNext(listOf(mediaItem))
+                                // Row 809: while another device is controlled, its `queue_ok` confirms instead.
+                                if (!iad1tya.echo.music.devicesync.RemotePlayback.active) android.widget.Toast
+                                    .makeText(context, R.string.play_next, android.widget.Toast.LENGTH_SHORT)
+                                    .show()
+                            }
                             auraResetSwipe(offset, scope)
                         }
 
                         offset.floatValue <= -threshold -> {
-                            player?.addToQueue(listOf(mediaItem))
-                            android.widget.Toast
-                                .makeText(context, R.string.add_to_queue, android.widget.Toast.LENGTH_SHORT)
-                                .show()
+                            if (player?.shouldBlockPlaybackChanges?.invoke() != true) {
+                                player?.addToQueue(listOf(mediaItem))
+                                if (!iad1tya.echo.music.devicesync.RemotePlayback.active) android.widget.Toast
+                                    .makeText(context, R.string.add_to_queue, android.widget.Toast.LENGTH_SHORT)
+                                    .show()
+                            }
                             auraResetSwipe(offset, scope)
                         }
 
@@ -1675,6 +1721,8 @@ fun AuraSwipeSongBox(
                 .fillMaxWidth(),
             content = content,
         )
+        AuraSwipeActionLabel(offset, threshold, goingRight = true, icon = AuraIcons.Queue, label = stringResource(R.string.play_next))
+        AuraSwipeActionLabel(offset, threshold, goingRight = false, icon = AuraIcons.Plus, label = stringResource(R.string.add_to_queue))
     }
 }
 
@@ -1769,6 +1817,69 @@ fun AuraLibrarySwipeActionsBox(
                 .offset { IntOffset(offset.floatValue.roundToInt(), 0) }
                 .fillMaxWidth(),
             content = content,
+        )
+        AuraSwipeActionLabel(
+            offset = offset,
+            threshold = AURA_LIKE_THRESHOLD,
+            goingRight = true,
+            icon = if (liked) AuraIcons.ThumbDown else AuraIcons.HeartFilled,
+            label = stringResource(if (liked) R.string.action_remove_like else R.string.action_like),
+        )
+        AuraSwipeActionLabel(
+            offset = offset,
+            threshold = AURA_ADD_TO_PLAYLIST_THRESHOLD,
+            goingRight = false,
+            icon = AuraIcons.PlaylistAdd,
+            label = stringResource(R.string.add_to_playlist),
+        )
+    }
+}
+
+/**
+ * Registry row 806 (owner decision H1): what the swipe will do, in words AND icon, while the row moves — each screen
+ * keeps its own meanings. Drawn OVER the row, centred: the strip the row uncovers is only the threshold wide, too
+ * narrow for «Reproducir a continuación». Same draw-phase discipline as [AuraSwipeActionBackground] (the offset and
+ * the ground are read only inside `graphicsLayer` / `drawBehind`, so a drag never recomposes), and no gesture
+ * modifier, so it can never take the drag from the parent.
+ */
+@Composable
+private fun BoxScope.AuraSwipeActionLabel(
+    offset: MutableFloatState,
+    threshold: Float,
+    goingRight: Boolean,
+    icon: ImageVector,
+    label: String,
+) {
+    Row(
+        modifier = Modifier
+            .align(Alignment.Center)
+            // Composed (invisible) on every row at rest: TalkBack must not read both actions on each song.
+            .clearAndSetSemantics {}
+            .graphicsLayer {
+                val value = offset.floatValue
+                val matches = if (goingRight) value > 0f else value < 0f
+                alpha = if (matches) (abs(value) / (threshold * 0.5f)).coerceIn(0f, 1f) else 0f
+                shape = AuraShapes.Pill
+                clip = true
+            }
+            .drawBehind { drawRect(AuraPalette.Ground) }
+            .background(if (goingRight) AuraPalette.NowPlayingFill else AuraPalette.BetaFill)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        AuraIconGlyph(
+            icon = icon,
+            contentDescription = null,
+            size = 18.dp,
+            tint = if (goingRight) AuraPalette.Teal else AuraPalette.Violet,
+        )
+        Text(
+            text = label,
+            style = AuraType.Chip,
+            color = AuraPalette.OnGround,
+            maxLines = 1,
+            overflow = AuraDefaultOverflow,
         )
     }
 }

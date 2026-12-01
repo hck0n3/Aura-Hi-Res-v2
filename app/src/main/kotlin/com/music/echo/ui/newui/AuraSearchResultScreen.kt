@@ -94,6 +94,9 @@ import iad1tya.echo.music.viewmodels.OnlineSearchViewModel
 import java.net.URLDecoder
 import java.net.URLEncoder
 import kotlinx.coroutines.launch
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.ui.utils.tvFocusRestorer
 
 /**
  * # Resultados de búsqueda — "Interfaz nueva"
@@ -266,6 +269,7 @@ fun AuraSearchResultScreen(
     }
 
     val onItemClick: (YTItem) -> Unit = { item ->
+        ActionLog.tap(ActionId.SEARCH_RESULT)
         when (item) {
             is SongItem -> if (item.id == mediaMetadata?.id) {
                 playerConnection.togglePlayPause()
@@ -275,9 +279,9 @@ fun AuraSearchResultScreen(
                 )
             }
 
-            is AlbumItem -> navController.navigate("album/${item.id}")
-            is ArtistItem -> navController.navigate("artist/${item.id}")
-            is PlaylistItem -> navController.navigate("online_playlist/${item.id}")
+            is AlbumItem -> navController.navigateOnce("album/${item.id}")
+            is ArtistItem -> navController.navigateOnce("artist/${item.id}")
+            is PlaylistItem -> navController.navigateOnce("online_playlist/${item.id}")
         }
     }
 
@@ -352,8 +356,9 @@ fun AuraSearchResultScreen(
                         selected = picked.isYt(item),
                         isActive = active,
                         isPlaying = isPlaying,
-                        onClick = { picked = AuraSearchPick.Yt(item) },
+                        onClick = { ActionLog.tap(ActionId.SEARCH_RESULT_WIDE); picked = AuraSearchPick.Yt(item) },
                         onLongClick = {
+                            ActionLog.tap(ActionId.SEARCH_RESULT_WIDE_LONG)
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             picked = AuraSearchPick.Yt(item)
                         },
@@ -366,6 +371,7 @@ fun AuraSearchResultScreen(
                         isPlaying = isPlaying,
                         onClick = { onItemClick(item) },
                         onLongClick = {
+                            ActionLog.tap(ActionId.SEARCH_RESULT_MENU)
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             openMenu(item)
                         },
@@ -402,7 +408,7 @@ fun AuraSearchResultScreen(
                                 bottom = 24.dp + LocalPlayerAwareWindowInsets.current.asPaddingValues()
                                     .calculateBottomPadding(),
                             ),
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.fillMaxSize().tvFocusRestorer(),
                         ) {
                             gridItems(filteredItems, key = { "aura_filtered_${it.id}" }) { item ->
                                 AuraSearchGridCard(
@@ -415,8 +421,9 @@ fun AuraSearchResultScreen(
                                         else -> false
                                     },
                                     isPlaying = isPlaying,
-                                    onClick = { picked = AuraSearchPick.Yt(item) },
+                                    onClick = { ActionLog.tap(ActionId.SEARCH_RESULT_GRID_WIDE); picked = AuraSearchPick.Yt(item) },
                                     onLongClick = {
+                                        ActionLog.tap(ActionId.SEARCH_RESULT_GRID_WIDE_LONG)
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         picked = AuraSearchPick.Yt(item)
                                     },
@@ -440,7 +447,12 @@ fun AuraSearchResultScreen(
                                     span = { GridItemSpan(maxLineSpan) },
                                     contentType = "aura_results_empty_filtered",
                                 ) {
-                                    AuraEmpty(text = stringResource(R.string.no_results_found))
+                                    // P22A: next step = the «Todo» chip's own action.
+                                    AuraEmpty(
+                                        text = stringResource(R.string.no_results_found),
+                                        actionLabel = stringResource(R.string.empty_action_show_all_results),
+                                        onAction = { viewModel.filter.value = null },
+                                    )
                                 }
                             }
                         }
@@ -455,7 +467,8 @@ fun AuraSearchResultScreen(
                         contentPadding = LocalPlayerAwareWindowInsets.current
                             .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
                             .asPaddingValues(),
-                        modifier = Modifier.fillMaxSize(),
+                        // Row 897: the remote comes back to the result it left.
+                        modifier = Modifier.fillMaxSize().tvFocusRestorer(),
                     ) {
                         if (searchFilter == null) {
                             // Same order as the classic screen: artists, then songs (YouTube already ranks
@@ -530,7 +543,7 @@ fun AuraSearchResultScreen(
                                             selected = false,
                                             isActive = false,
                                             isPlaying = false,
-                                            onClick = { openShow() },
+                                            onClick = { ActionLog.tap(ActionId.SEARCH_PODCAST); openShow() },
                                             modifier = Modifier
                                                 .animateItem()
                                                 .padding(horizontal = AuraSpacing.Gutter - 8.dp),
@@ -540,7 +553,7 @@ fun AuraSearchResultScreen(
                                             title = show.title,
                                             subtitle = show.author,
                                             contentDescription = show.title,
-                                            onClick = { openShow() },
+                                            onClick = { ActionLog.tap(ActionId.SEARCH_PODCAST_MENU); openShow() },
                                             artwork = {
                                                 AuraCover(
                                                     thumbnailUrl = show.artworkUrl,
@@ -576,7 +589,12 @@ fun AuraSearchResultScreen(
 
                             if (itemsPage?.items?.isEmpty() == true) {
                                 item(key = "aura_results_empty_filtered", contentType = "aura_results_empty_filtered") {
-                                    AuraEmpty(text = stringResource(R.string.no_results_found))
+                                    // P22A: next step = the «Todo» chip's own action.
+                                    AuraEmpty(
+                                        text = stringResource(R.string.no_results_found),
+                                        actionLabel = stringResource(R.string.empty_action_show_all_results),
+                                        onAction = { viewModel.filter.value = null },
+                                    )
                                 }
                             }
                         }
@@ -608,7 +626,7 @@ fun AuraSearchResultScreen(
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = AuraSpacing.Gutter),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().tvFocusRestorer(),
                 ) {
                     items(
                         items = auraResultFilters(),
@@ -618,6 +636,7 @@ fun AuraSearchResultScreen(
                             text = stringResource(labelRes),
                             selected = searchFilter == filter,
                             onClick = {
+                                ActionLog.tap(ActionId.SEARCH_FILTER)
                                 if (viewModel.filter.value != filter) viewModel.filter.value = filter
                                 // Only the scroller that is on screen: an unattached state has nothing to animate.
                                 coroutineScope.launch {

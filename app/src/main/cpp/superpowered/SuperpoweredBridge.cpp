@@ -10,6 +10,11 @@
 #include <cstdlib>
 #include <algorithm>
 
+#include "AuraTruePeakLimiter.h"
+#include "AuraDeEsser.h"
+#include "AuraLoudnessCompensation.h"
+#include "AuraVirtualBass.h"
+
 #if __has_include("Superpowered.h")
 #define HAS_SUPERPOWERED 1
 #include "Superpowered.h"
@@ -131,7 +136,7 @@ static bool probeSuperpoweredDsp(unsigned int samplerate) {
 /// MUST stay identical to Kotlin EqResponse.coefficients — the EQ graph, the in-app verification and this
 /// engine share one definition. typeCode: 0 peak, 1 low shelf, 2 high shelf, 3 low-pass, 4 high-pass.
 /// Shelves take their slope from Q: S = clamp(Q / 1.414, 0.05, 1).
-static void auraRbjCoefficients(double fs, float frequency, float gainDb, float qIn, int typeCode, float out[5]) {
+static void auraRbjCoefficients(double fs, float frequency, float gainDb, float qIn, int typeCode, double out[5]) {
     double q = qIn < 1e-4f ? 1e-4 : (double) qIn;
     double f0 = frequency;
     if (f0 < 1.0) f0 = 1.0;
@@ -179,34 +184,80 @@ static void auraRbjCoefficients(double fs, float frequency, float gainDb, float 
         a1 = -2.0 * cosW0;
         a2 = 1.0 - alpha / A;
     }
-    out[0] = (float) (b0 / a0); out[1] = (float) (b1 / a0); out[2] = (float) (b2 / a0);
-    out[3] = (float) (a1 / a0); out[4] = (float) (a2 / a0);
+    out[0] = b0 / a0; out[1] = b1 / a0; out[2] = b2 / a0;
+    out[3] = a1 / a0; out[4] = a2 / a0;
+}
+
+/// Row 912: length of the coefficient / preamp glide when a band or the preamp changes (no "zipper" or click).
+static constexpr double kEqGlideMs = 10.0;
+static inline int eqGlideFrames(unsigned int samplerate) {
+    const int n = (int) ((double) samplerate * kEqGlideMs / 1000.0);
+    return n < 1 ? 1 : n;
 }
 
 /// EQ band biquad (transposed direct form II, one state per channel) running the RBJ coefficients above.
 /// Replaces Superpowered custom-coefficient filters for the EQ bands: with those the owner's phone played
 /// silence. A non-finite state (never expected) resets the band instead of muting the whole chain.
+///
+/// Row 912: coefficients and state in DOUBLE precision. In float a 31 Hz band at 96-192 kHz has 1 - cos(w0) of
+/// about 5e-7, a few float ulps, so its response was visibly wrong; double costs nothing measurable here (a few
+/// multiply-adds per band per sample, scalar double is native on arm64 and on armeabi-v7a VFP). And a new set of
+/// coefficients GLIDES in linearly over kEqGlideMs instead of stepping (a slider drag, a preset change): the
+/// stability region of (a1, a2) is a triangle, which is convex, so every point between two stable filters is stable.
 struct AuraBiquad {
-    float b0 = 1.0f, b1 = 0.0f, b2 = 0.0f, a1 = 0.0f, a2 = 0.0f;
-    float z1[2] = {0.0f, 0.0f};
-    float z2[2] = {0.0f, 0.0f};
-    void set(const float c[5]) { b0 = c[0]; b1 = c[1]; b2 = c[2]; a1 = c[3]; a2 = c[4]; }
-    void reset() { z1[0] = z1[1] = z2[0] = z2[1] = 0.0f; }
+    double b0 = 1.0, b1 = 0.0, b2 = 0.0, a1 = 0.0, a2 = 0.0;     // coefficients in use
+    double t[5] = {1.0, 0.0, 0.0, 0.0, 0.0};                    // glide target
+    double d[5] = {0.0, 0.0, 0.0, 0.0, 0.0};                    // per-frame step
+    int glideLeft = 0;
+    double z1[2] = {0.0, 0.0};
+    double z2[2] = {0.0, 0.0};
+    /// Jump straight to [c] (used by the measurements and for a band starting from silence-flat state).
+    void set(const double c[5]) {
+        b0 = c[0]; b1 = c[1]; b2 = c[2]; a1 = c[3]; a2 = c[4];
+        for (int k = 0; k < 5; ++k) { t[k] = c[k]; d[k] = 0.0; }
+        glideLeft = 0;
+    }
+    /// Glide from the coefficients in use to [c] over [frames] frames. Same target again: nothing to do.
+    void glideTo(const double c[5], int frames) {
+        bool same = true;
+        for (int k = 0; k < 5; ++k) if (c[k] != t[k]) same = false;
+        if (same) return;
+        const double cur[5] = {b0, b1, b2, a1, a2};
+        for (int k = 0; k < 5; ++k) { t[k] = c[k]; d[k] = (c[k] - cur[k]) / (double) frames; }
+        glideLeft = frames;
+    }
+    bool gliding() const { return glideLeft > 0; }
+    void reset() { z1[0] = z1[1] = z2[0] = z2[1] = 0.0; }
     void process(float* data, int frames, int channels) {
         const int chs = channels < 2 ? channels : 2;
+        const int ramp = glideLeft < frames ? glideLeft : frames;
         for (int ch = 0; ch < chs; ++ch) {
-            float s1 = z1[ch], s2 = z2[ch];
+            double s1 = z1[ch], s2 = z2[ch];
+            double c0 = b0, c1 = b1, c2 = b2, c3 = a1, c4 = a2;
             for (int i = 0; i < frames; ++i) {
+                if (i < ramp) {
+                    c0 += d[0]; c1 += d[1]; c2 += d[2]; c3 += d[3]; c4 += d[4];
+                    if (i == glideLeft - 1) { c0 = t[0]; c1 = t[1]; c2 = t[2]; c3 = t[3]; c4 = t[4]; }
+                }
                 const int idx = i * channels + ch;
-                const float x = data[idx];
-                const float y = b0 * x + s1;
-                s1 = b1 * x - a1 * y + s2;
-                s2 = b2 * x - a2 * y;
-                data[idx] = y;
+                const double x = data[idx];
+                const double y = c0 * x + s1;
+                s1 = c1 * x - c3 * y + s2;
+                s2 = c2 * x - c4 * y;
+                data[idx] = (float) y;
             }
-            if (!std::isfinite(s1) || !std::isfinite(s2)) { s1 = 0.0f; s2 = 0.0f; }
+            if (!std::isfinite(s1) || !std::isfinite(s2)) { s1 = 0.0; s2 = 0.0; }
             z1[ch] = s1;
             z2[ch] = s2;
+        }
+        if (ramp > 0) {
+            if (ramp == glideLeft) {
+                b0 = t[0]; b1 = t[1]; b2 = t[2]; a1 = t[3]; a2 = t[4];
+                glideLeft = 0;
+            } else {
+                b0 += d[0] * ramp; b1 += d[1] * ramp; b2 += d[2] * ramp; a1 += d[3] * ramp; a2 += d[4] * ramp;
+                glideLeft -= ramp;
+            }
         }
     }
 };
@@ -234,6 +285,8 @@ struct EqSnapshot {
     bool safeVolumeEnabled = false;
     float safeVolumeGain = 1.0f;
     bool tidalSimulationEnabled = false;
+    /// Dynamic de-esser (runs only inside the EQ block). ON by default so an update changes nothing.
+    bool deEsserEnabled = true;
     /// Spatial stage (opt-in). Disabled by default so EQ-only playback stays bit-identical in this
     /// branch. Parameter layout is owned by Kotlin SpatialAudioProfile.toNativeParams().
     bool spatialEnabled = false;
@@ -266,6 +319,10 @@ struct EqSnapshot {
     bool speakerBassProtect = false;
     /// Stereo width (Mid/Side): 1.0 = untouched, > 1 widens the sides, < 1 narrows. The centre (Mid) is kept.
     float stereoWidth = 1.0f;
+    /// Row 918: loudness compensation at low volume, linear (1 = untouched). Set by Kotlin from the system volume.
+    float loudnessBass = 1.0f;
+    float loudnessTreble = 1.0f;
+    float loudnessTrim = 1.0f;
     /// Bumped by writers ONLY when a band actually changed (setEqBand / disableAllBands). Lets the audio
     /// thread skip re-writing all 64 filters for a publication that only moved a scalar — most importantly
     /// the per-track Safe Volume update, which must not touch EQ coefficients at all.
@@ -277,9 +334,23 @@ public:
     std::vector<Superpowered::Filter*> filters;
     AuraBiquad eqBiquads[NUM_EQ_FILTERS];
     bool eqBiquadOn[NUM_EQ_FILTERS] = {};
-    Superpowered::Limiter* limiter = nullptr;
-    Superpowered::Filter* deEsser = nullptr;
-    Superpowered::Filter* deEsserDetector = nullptr;
+    // Row 912: a band switched off keeps running while it glides to flat, then stops (no step on a preset change).
+    bool eqBiquadRetiring[NUM_EQ_FILTERS] = {};
+    // Row 912: the preamp gain actually applied, gliding to activePreampMultiplier (audio thread only).
+    float preampCurrent = 1.0f;
+    float preampStep = 0.0f;
+    int preampGlideLeft = 0;
+    // Row 911: last stage of the chain, -1 dBTP true-peak lookahead limiter (AuraTruePeakLimiter.h).
+    aura::TruePeakLimiter* truePeakLimiter = nullptr;
+    // Row 911: set by flushProcessor (media3 flush: seek, reconfigure), consumed by the next processAudio block, which
+    // empties the limiter's delay line and the EQ biquads' state so no audio from before the flush is played after it.
+    std::atomic<bool> flushPending{false};
+    // Row 917: split-band dynamic de-esser (AuraDeEsser.h), only inside the EQ block.
+    aura::DeEsser* deEsser = nullptr;
+    // Row 918: low-volume loudness compensation (AuraLoudnessCompensation.h), outside the EQ switch (Ajustes ▸ Sonido).
+    aura::LoudnessCompensation* loudness = nullptr;
+    // Row 920: psychoacoustic bass for the phone speaker (AuraVirtualBass.h); Kotlin asks for it only on that route.
+    aura::VirtualBass* virtualBass = nullptr;
 
     Superpowered::Filter* tidalLowShelf = nullptr;
     Superpowered::Filter* tidalMidParam = nullptr;
@@ -310,7 +381,6 @@ public:
     float xfLpR = 0.0f;
 
     float conversionBuffer[MAX_BUFFER_SIZE];
-    float deEsserBuffer[MAX_BUFFER_SIZE];
 
     unsigned int currentSamplerate = 44100;
 
@@ -318,10 +388,6 @@ public:
     // AUDIO-THREAD-OWNED STATE. Touched ONLY from processAudio. No other thread may read or write
     // it, so it needs no synchronization of any kind.
     // ------------------------------------------------------------------------------------------
-    float currentDeEsserDb = 0.0f;
-    // De-esser detector envelope (RMS follower over the sibilance band), for smoother, level-relative
-    // detection than the old block-peak binary gate.
-    float deEsserEnv = 0.0f;
     // TARGET gain (what Kotlin asked for, mirrored into activeSafeVolumeGain by the snapshot) and the
     // CURRENT gain actually being applied. They differ only while ramping — see the Safe Volume stage in
     // processAudio. Stepping straight to a new target is what makes a mid-song gain change audible as a
@@ -333,11 +399,12 @@ public:
     // The most recently APPLIED snapshot values (the audio thread's private working copy).
     float activePreampMultiplier = 1.0f;
     // Optional "Safe Volume" stage (user opt-in): a per-track loudness-normalization gain + the
-    // limiter/soft-clip below, run even when the EQ is off so loud masters are brought toward a
+    // true-peak limiter below, run even when the EQ is off so loud masters are brought toward a
     // reference instead of blasting at full native level.
     bool activeSafeVolumeEnabled = false;
     float activeSafeVolumeGain = 1.0f;
     bool activeTidalSimulationEnabled = false;
+    bool activeDeEsserEnabled = true;
     bool activeSpatialEnabled = false;
     int activeSpatialAlgorithm = 0;
     float activeAzL = 330.0f;
@@ -444,10 +511,17 @@ public:
         const EqSnapshot& s = slots[audioSlot];
 
         // Scalars are cheap and always refreshed.
+        if (s.preampMultiplier != activePreampMultiplier) {
+            // Row 912: a new preamp glides in over kEqGlideMs (processAudio) instead of stepping.
+            const int n = eqGlideFrames(currentSamplerate);
+            preampStep = (s.preampMultiplier - preampCurrent) / (float) n;
+            preampGlideLeft = n;
+        }
         activePreampMultiplier = s.preampMultiplier;
         activeSafeVolumeEnabled = s.safeVolumeEnabled;
         activeSafeVolumeGain = s.safeVolumeGain;
         activeTidalSimulationEnabled = s.tidalSimulationEnabled;
+        activeDeEsserEnabled = s.deEsserEnabled;
         activeSpatialEnabled = s.spatialEnabled;
         activeSpatialAlgorithm = s.spatialAlgorithm;
         activeAzL = s.azL;
@@ -473,6 +547,7 @@ public:
         activeDitherEnabled = s.ditherEnabled;
         activeSpeakerBassProtect = s.speakerBassProtect;
         activeStereoWidth = s.stereoWidth;
+        if (loudness) loudness->setTarget(s.loudnessBass, s.loudnessTreble, s.loudnessTrim);
         applySpatializerProperties();
 
         // Filter objects are touched ONLY when a band genuinely changed. A publication caused purely by
@@ -481,16 +556,27 @@ public:
         if (s.bandsRevision == appliedBandsRevision) return;
         appliedBandsRevision = s.bandsRevision;
 
+        // Row 912: every change GLIDES over kEqGlideMs. A band switched on starts from flat (identity, clean
+        // state) and glides to its curve; a band switched off glides to flat and only then stops running.
+        static const double kIdentity[5] = {1.0, 0.0, 0.0, 0.0, 0.0};
+        const int glide = eqGlideFrames(currentSamplerate);
         for (int i = 0; i < NUM_EQ_FILTERS; ++i) {
             const BandParams& b = s.bands[i];
             if (b.enabled) {
                 // RBJ coefficients — the same formulas the EQ graph draws — into the band's own biquad.
-                float c[5];
+                double c[5];
                 auraRbjCoefficients((double) currentSamplerate, b.frequency, b.decibel, b.q, b.typeCode, c);
-                if (!eqBiquadOn[i]) eqBiquads[i].reset();
-                eqBiquads[i].set(c);
+                if (!eqBiquadOn[i]) {
+                    eqBiquads[i].reset();
+                    eqBiquads[i].set(kIdentity);
+                }
+                eqBiquads[i].glideTo(c, glide);
+                eqBiquadOn[i] = true;
+                eqBiquadRetiring[i] = false;
+            } else if (eqBiquadOn[i]) {
+                eqBiquads[i].glideTo(kIdentity, glide);
+                eqBiquadRetiring[i] = true;
             }
-            eqBiquadOn[i] = b.enabled;
             filters[i]->enabled = false; // the Superpowered filter objects no longer run the EQ bands
         }
     }
@@ -612,25 +698,13 @@ public:
             filters.push_back(filter);
         }
         
-        limiter = new Superpowered::Limiter(samplerate);
-        limiter->ceilingDb = -0.3f; // true-peak safety ceiling (-0.3 dBFS) for Opus/AAC decoded masters
-        // Threshold below the ceiling so the limiter gain-rides EARLIER and rounds peaks smoothly,
-        // instead of the old thresholdDb=0 all-or-nothing catch right at full scale (which forced the
-        // tanh soft-clip to mop up = harshness). -3 dB gives gentler, more transparent limiting.
-        limiter->thresholdDb = -3.0f;
-        limiter->releaseSec = 0.05f; // slightly longer release avoids pumping at the lower threshold
-        limiter->enabled = true;
+        // Row 911: replaces Superpowered's sample-peak Limiter (threshold -3 dB, ceiling -0.3 dBFS) and the tanh
+        // soft clip. Transparent below -1 dBTP (gain exactly 1), and it catches the peaks BETWEEN samples too.
+        truePeakLimiter = new aura::TruePeakLimiter(samplerate);
+        virtualBass = new aura::VirtualBass(samplerate);
 
-        deEsser = new Superpowered::Filter(Superpowered::Filter::Parametric, samplerate);
-        deEsser->frequency = 6500.0f;
-        deEsser->octave = 0.5f;
-        deEsser->decibel = 0.0f; // Starts flat
-        deEsser->enabled = true;
-
-        deEsserDetector = new Superpowered::Filter(Superpowered::Filter::Bandlimited_Bandpass, samplerate);
-        deEsserDetector->frequency = 6500.0f;
-        deEsserDetector->octave = 1.0f;
-        deEsserDetector->enabled = true;
+        deEsser = new aura::DeEsser(samplerate);
+        loudness = new aura::LoudnessCompensation(samplerate);
 
         tidalLowShelf = new Superpowered::Filter(Superpowered::Filter::LowShelf, samplerate);
         tidalLowShelf->frequency = 60.0f; // Más bajo para dar profundidad sin barro (antes 85)
@@ -706,9 +780,10 @@ public:
         }
         filters.clear();
         
-        if (limiter) { delete limiter; limiter = nullptr; }
+        if (truePeakLimiter) { delete truePeakLimiter; truePeakLimiter = nullptr; }
+        if (virtualBass) { delete virtualBass; virtualBass = nullptr; }
         if (deEsser) { delete deEsser; deEsser = nullptr; }
-        if (deEsserDetector) { delete deEsserDetector; deEsserDetector = nullptr; }
+        if (loudness) { delete loudness; loudness = nullptr; }
         if (tidalLowShelf) { delete tidalLowShelf; tidalLowShelf = nullptr; }
         if (tidalMidParam) { delete tidalMidParam; tidalMidParam = nullptr; }
         if (tidalHighMidParam) { delete tidalHighMidParam; tidalHighMidParam = nullptr; }
@@ -878,8 +953,8 @@ Java_iad1tya_echo_music_eq_audio_CustomEqualizerAudioProcessor_setSafeVolume(JNI
     // stayed quiet forever. (The Kotlin side computed the makeup correctly but handed it to a dead stub
     // processor, so nothing applied it either; both halves are fixed together.)
     //
-    // Boosting is safe here because the limiter below runs for Safe Volume too (ceiling -1 dBFS,
-    // threshold -3 dB) and catches the resulting peaks — that is the documented design. The ceiling
+    // Boosting is safe here because the true-peak limiter at the end of the chain runs for Safe Volume too
+    // (ceiling -1 dBTP, row 911) and catches the resulting peaks — that is the documented design. The ceiling
     // matches loudnessMakeupDb's +12 dB cap; anything beyond that is a bug upstream, not a louder track.
     // CLAMP, never fall back to unity: an out-of-range value must become a bounded gain, not a sudden jump
     // to 1.0 (that would be an audible level change if the cap upstream ever moves). NaN fails both
@@ -944,6 +1019,15 @@ Java_iad1tya_echo_music_eq_audio_CustomEqualizerAudioProcessor_setMasteringOptio
 #endif
 }
 
+/// Row 920: psychoacoustic bass on/off. One relaxed atomic: the audio thread ramps to it (AuraVirtualBass.h).
+extern "C" JNIEXPORT void JNICALL
+Java_iad1tya_echo_music_eq_audio_CustomEqualizerAudioProcessor_setVirtualBass(JNIEnv *env, jobject thiz, jlong ptr, jboolean enabled) {
+#if HAS_SUPERPOWERED
+    auto* processor = reinterpret_cast<SuperpoweredProcessor*>(ptr);
+    if (processor && processor->virtualBass) processor->virtualBass->setRequested(enabled == JNI_TRUE);
+#endif
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_iad1tya_echo_music_eq_audio_CustomEqualizerAudioProcessor_setStereoWidth(JNIEnv *env, jobject thiz, jlong ptr, jfloat width) {
 #if HAS_SUPERPOWERED
@@ -977,7 +1061,7 @@ Java_iad1tya_echo_music_eq_audio_CustomEqualizerAudioProcessor_measureEqResponse
     for (jsize k = 0; k < nf; ++k) {
         std::vector<AuraBiquad> cascade((size_t) nb);
         for (jsize i = 0; i < nb; ++i) {
-            float c[5];
+            double c[5];
             auraRbjCoefficients((double) sr, bandData[i * 4], bandData[i * 4 + 1], bandData[i * 4 + 2], (int) bandData[i * 4 + 3], c);
             cascade[(size_t) i].set(c);
         }
@@ -1006,7 +1090,7 @@ Java_iad1tya_echo_music_eq_audio_CustomEqualizerAudioProcessor_measureEqResponse
 }
 
 /// VERIFICATION (headroom): pink noise normalized to -0.1 dBFS peak -> preamp front gain -> EQ cascade ->
-/// limiter (live settings) -> soft knee. Returns {peak in, peak after EQ, peak out} in dBFS.
+/// true-peak limiter + hard clamp (live settings, row 911). Returns {peak in, peak after EQ, TRUE peak out} in dB.
 extern "C" JNIEXPORT jfloatArray JNICALL
 Java_iad1tya_echo_music_eq_audio_CustomEqualizerAudioProcessor_measureHeadroom(JNIEnv *env, jobject thiz, jint samplerate, jfloatArray bands, jfloat preampDb) {
     jfloatArray result = env->NewFloatArray(3);
@@ -1044,17 +1128,14 @@ Java_iad1tya_echo_music_eq_audio_CustomEqualizerAudioProcessor_measureHeadroom(J
 
     std::vector<AuraBiquad> cascade((size_t) nb);
     for (jsize i = 0; i < nb; ++i) {
-        float c[5];
+        double c[5];
         auraRbjCoefficients((double) sr, bandData[i * 4], bandData[i * 4 + 1], bandData[i * 4 + 2], (int) bandData[i * 4 + 3], c);
         cascade[(size_t) i].set(c);
     }
-    auto* limiter = new Superpowered::Limiter(sr);
-    limiter->ceilingDb = -0.3f;
-    limiter->thresholdDb = -3.0f;
-    limiter->releaseSec = 0.05f;
-    limiter->enabled = true;
+    auto* limiter = new aura::TruePeakLimiter(sr);
+    auto* outMeter = new aura::TruePeakMeter();
 
-    const float frontGain = (float) std::pow(10.0, preampDb / 20.0) * 0.7943f;
+    const float frontGain = (float) std::pow(10.0, preampDb / 20.0); // same as processAudio: no hidden trim
     const int block = 512;
     const int skip = (int) (sr * 0.5f); // let filters/limiter settle before measuring
     float peakIn = 0.0f, peakEq = 0.0f, peakOut = 0.0f;
@@ -1067,17 +1148,16 @@ Java_iad1tya_echo_music_eq_audio_CustomEqualizerAudioProcessor_measureHeadroom(J
         }
         for (auto& bq : cascade) bq.process(buf.data(), block, 2);
         for (int i = 0; i < block * 2; ++i) if (pos >= skip && std::abs(buf[(size_t) i]) > peakEq) peakEq = std::abs(buf[(size_t) i]);
-        limiter->process(buf.data(), buf.data(), (unsigned int) block);
+        limiter->process(buf.data(), block, 2);
         for (int i = 0; i < block * 2; ++i) {
-            float x = buf[(size_t) i];
-            const float absX = std::abs(x);
-            if (absX > 0.97f) {
-                const float o = 0.97f + std::tanh(absX - 0.97f) * 0.03f;
-                x = (x > 0) ? o : -o;
-            }
-            if (pos >= skip && std::abs(x) > peakOut) peakOut = std::abs(x);
+            const float x = buf[(size_t) i];
+            if (x > aura::kTpSafetyClamp) buf[(size_t) i] = aura::kTpSafetyClamp;
+            else if (x < -aura::kTpSafetyClamp) buf[(size_t) i] = -aura::kTpSafetyClamp;
         }
+        if (pos >= skip) outMeter->process(buf.data(), block, 2);
     }
+    peakOut = (float) outMeter->peakLinear();
+    delete outMeter;
     delete limiter;
     auto toDb = [](float v) { return v > 0.0f ? (float) (20.0 * std::log10(v)) : -120.0f; };
     float values[3] = {toDb(peakIn), toDb(peakEq), toDb(peakOut)};
@@ -1116,10 +1196,28 @@ Java_iad1tya_echo_music_eq_audio_CustomEqualizerAudioProcessor_processAudio(JNIE
     // state so a freshly published set takes effect on this very block. No lock is taken here — see
     // the publication contract on SuperpoweredProcessor.
     if (processor) processor->consumeAndApplySnapshot();
+    if (processor && processor->flushPending.load(std::memory_order_relaxed) &&
+        processor->flushPending.exchange(false, std::memory_order_acq_rel)) {
+        if (processor->truePeakLimiter) processor->truePeakLimiter->reset();
+        for (int bi = 0; bi < NUM_EQ_FILTERS; ++bi) processor->eqBiquads[bi].reset();
+        if (processor->deEsser) processor->deEsser->reset();
+        if (processor->loudness) processor->loudness->clearState();
+        if (processor->virtualBass) processor->virtualBass->reset();
+    }
+    // Row 912: with the equalizer off the bands do not run, so a band gliding to flat is stopped right away
+    // (it would otherwise come back with stale coefficients when the equalizer is switched on again).
+    if (processor && enabled != JNI_TRUE) {
+        for (int bi = 0; bi < NUM_EQ_FILTERS; ++bi) {
+            if (processor->eqBiquadRetiring[bi]) {
+                processor->eqBiquadOn[bi] = false;
+                processor->eqBiquadRetiring[bi] = false;
+            }
+        }
+    }
 
     int requiredSize = num_frames * channels;
     if (requiredSize > MAX_BUFFER_SIZE) {
-        // Oversized block: the fixed native scratch arrays (conversionBuffer/deEsserBuffer) can't hold
+        // Oversized block: the fixed native scratch array (conversionBuffer) can't hold
         // it, so the DSP chain can't run. Do NOT bare-return: media3 reuses the same output ByteBuffer
         // and the caller always flips/publishes it, so returning without writing republishes the
         // previous block's PCM (or uninitialized memory) as an audible click/burst. Emit a bit-exact
@@ -1151,8 +1249,8 @@ Java_iad1tya_echo_music_eq_audio_CustomEqualizerAudioProcessor_processAudio(JNIE
     }
 
     // Run the DSP block if the EQ is on, Safe Volume is on (or still ramping), OR spatial is on.
-    // When ALL of those are off the block is skipped (pure float pass-through) so default playback
-    // stays bit-perfect.
+    // When ALL of those are off the block is skipped (pure float pass-through, only delayed by the
+    // limiter's line: see passThrough below) so default playback stays bit-perfect.
     bool runEq = (enabled == JNI_TRUE);
     // Also run while Safe Volume is ramping BACK to unity after being switched off — otherwise disabling it
     // would skip the chain outright and drop the gain in one step, the very jump the ramp exists to avoid.
@@ -1162,25 +1260,40 @@ Java_iad1tya_echo_music_eq_audio_CustomEqualizerAudioProcessor_processAudio(JNIE
         runSpatial ||
         (processor && processor->activeTidalSimulationEnabled) ||
         (processor && (processor->activeCompressorEnabled || processor->activeSpeakerBassProtect ||
-                       processor->activeStereoWidth != 1.0f));
+                       processor->activeStereoWidth != 1.0f)) ||
+        (processor && processor->loudness && processor->loudness->engaged()) ||
+        (processor && processor->virtualBass && processor->virtualBass->wanted());
     if (runChain && workBuffer && processor) {
         // NO LOCK HERE. Parameters were taken in above via consumeAndApplySnapshot, which is wait-free
         // and delivers a complete set or nothing at all. Everything read below is either that applied
         // set or audio-thread-private state.
 
-        // FRONT gain = the EQ preamp ONLY. The limiter below (thresholdDb -3) catches its peaks, and a
+        // FRONT gain = the EQ preamp ONLY. The true-peak limiter at the end catches its peaks, and a
         // positive preamp raises the body audibly.
         //
         // Safe Volume is deliberately NOT folded in here — it runs as its own stage AFTER the EQ bands
         // (see below). Putting it at the front compounds with the band gains, and the preamp
-        // auto-headroom in CustomEqualizerAudioProcessor (which trims the preamp by the positive EQ boost
-        // on the premise that the limiter absorbs ~1.5 dB transparently) has no knowledge of it — so a
+        // auto-headroom in CustomEqualizerAudioProcessor (opt-in, off by default: it trims the preamp by the
+        // cascade's peak boost, EqResponse.peakBoostDb) has no knowledge of it — so a
         // quiet track's makeup, a preamp and a boost preset would stack straight into the limiter. That
         // is worst exactly on DYNAMIC masters (classical/jazz/hi-res): low integrated loudness means a
         // large makeup while peaks already sit near full scale, so the limiter would ride ~10 dB of gain
         // reduction on every transient — the "saturation / boxy / pumping" complaint on record.
-        float frontGain = processor->activePreampMultiplier * 0.7943f; // -2.0 dB headroom
-        if (frontGain != 1.0f) {
+        // No hidden trim (row 790): the preamp the user sees is the gain applied. It used to be multiplied by
+        // 0.7943 (-2 dB), so the house +2.5 dB was really +0.5 dB.
+        float frontGain = processor->activePreampMultiplier;
+        if (processor->preampGlideLeft > 0) {
+            // Row 912: a preamp change glides in over kEqGlideMs, one step per frame, instead of stepping.
+            float g = processor->preampCurrent;
+            for (int f = 0; f < num_frames; ++f) {
+                if (processor->preampGlideLeft > 0) {
+                    g += processor->preampStep;
+                    if (--processor->preampGlideLeft == 0) g = frontGain;
+                }
+                for (int c = 0; c < channels; ++c) workBuffer[f * channels + c] *= g;
+            }
+            processor->preampCurrent = g;
+        } else if (frontGain != 1.0f) {
             for (int i = 0; i < num_frames * channels; ++i) {
                 workBuffer[i] *= frontGain;
             }
@@ -1189,38 +1302,32 @@ Java_iad1tya_echo_music_eq_audio_CustomEqualizerAudioProcessor_processAudio(JNIE
         if (runEq) {
             // Apply EQ bands (own TDF-II biquads with the graph's RBJ coefficients).
             for (int bi = 0; bi < NUM_EQ_FILTERS; ++bi) {
-                if (processor->eqBiquadOn[bi]) processor->eqBiquads[bi].process(workBuffer, num_frames, channels);
-            }
-
-            // Dynamic De-Esser (only with EQ on — it exists to tame EQ-boosted sibilance). Improved
-            // detection: RMS energy of the 6.5 kHz band through a one-pole envelope (fast attack / slow
-            // release), with a PROPORTIONAL cut (up to -5 dB) instead of the old binary -4/0 peak gate —
-            // less twitchy, less likely to audibly dull the top on loud bright material.
-            if (processor->deEsser && processor->deEsserDetector) {
-                memcpy(processor->deEsserBuffer, workBuffer, requiredSize * sizeof(float));
-                if (channels == 1) processor->deEsserDetector->processMono(processor->deEsserBuffer, processor->deEsserBuffer, num_frames);
-                else processor->deEsserDetector->process(processor->deEsserBuffer, processor->deEsserBuffer, num_frames);
-
-                double sumSq = 0.0;
-                for (int i = 0; i < requiredSize; ++i) {
-                    float v = processor->deEsserBuffer[i];
-                    sumSq += (double)v * v;
+                if (!processor->eqBiquadOn[bi]) continue;
+                processor->eqBiquads[bi].process(workBuffer, num_frames, channels);
+                // Row 912: a switched-off band stops once it has glided to flat.
+                if (processor->eqBiquadRetiring[bi] && !processor->eqBiquads[bi].gliding()) {
+                    processor->eqBiquadOn[bi] = false;
+                    processor->eqBiquadRetiring[bi] = false;
                 }
-                float rms = (requiredSize > 0) ? sqrtf((float)(sumSq / (double)requiredSize)) : 0.0f;
-                if (rms > processor->deEsserEnv) processor->deEsserEnv += (rms - processor->deEsserEnv) * 0.5f;
-                else processor->deEsserEnv += (rms - processor->deEsserEnv) * 0.1f;
-
-                float t = (processor->deEsserEnv - 0.05f) / 0.15f; // 0 at ~-26 dBFS RMS, 1 at ~-14 dBFS
-                if (t < 0.0f) t = 0.0f; else if (t > 1.0f) t = 1.0f;
-                float targetDb = -5.0f * t;
-                float diff = targetDb - processor->currentDeEsserDb;
-                if (diff < 0) processor->currentDeEsserDb += diff * 0.5f; // fast attack
-                else processor->currentDeEsserDb += diff * 0.1f;         // slow release
-                processor->deEsser->decibel = processor->currentDeEsserDb;
-
-                if (channels == 1) processor->deEsser->processMono(workBuffer, workBuffer, num_frames);
-                else processor->deEsser->process(workBuffer, workBuffer, num_frames);
             }
+
+            // Row 917: split-band DYNAMIC de-esser (AuraDeEsser.h), only with the EQ on. It lowers the 5-9 kHz band by up
+            // to 6 dB only while that band stands out from the rest of the mix above 200 Hz (ratio detection: a loud
+            // passage is not de-essed for being loud), 2 ms attack, 80 ms release, channels linked. Without sibilance
+            // the samples are untouched (gain exactly 1). It replaced a 6.5 kHz bell cut driven by the band's absolute
+            // level, which dulled every loud bright master whether or not it had sibilance.
+            if (processor->activeDeEsserEnabled && processor->deEsser) {
+                processor->deEsser->process(workBuffer, num_frames, channels);
+            } else {
+                // Switched off: start from flat when it is switched back on.
+                if (processor->deEsser) processor->deEsser->reset();
+            }
+        }
+
+        // Row 918: LOUDNESS COMPENSATION at low volume (AuraLoudnessCompensation.h), with or without the EQ: two first-order
+        // shelves (100 Hz, 10 kHz) whose gains follow the system music volume, and the automatic headroom's trim.
+        if (processor->loudness && processor->loudness->engaged()) {
+            processor->loudness->process(workBuffer, num_frames, channels);
         }
 
         // SAFE VOLUME — its own stage, AFTER the EQ bands and immediately BEFORE the limiter, so the limiter
@@ -1228,20 +1335,20 @@ Java_iad1tya_echo_music_eq_audio_CustomEqualizerAudioProcessor_processAudio(JNIE
         // about is added upstream of the bands).
         //
         // Levels in BOTH directions: attenuates loud masters and brings quiet ones up toward the reference,
-        // which is what makes a library play at one consistent volume. The makeup side is capped at +3 dB
-        // upstream (loudnessMakeupDb) — deliberately NOT the historical +12, which was validated against a
-        // STATIC tanh knee that cannot pump, whereas the limiter below rides gain with a 0.1 s release.
+        // which is what makes a library play at one consistent volume. The makeup side is capped at +12 dB
+        // upstream (loudnessMakeupDb maxBoostDb, row 152) and again here by kMaxSafeVolumeGain (x4); the
+        // true-peak limiter at the end catches the resulting peaks (-1 dBTP, ~100 ms release, row 911).
         //
         // Applied through a RAMP, never as a step: the target can change mid-song (the sanctioned
         // real-loudness-arrived upgrade, or the user toggling Safe Volume), and an instantaneous multiplier
         // change is exactly the audible level jump this feature exists to avoid.
         if (processor->activeSafeVolumeEnabled || processor->safeVolumeGainCurrent != 1.0f) {
             float target = processor->activeSafeVolumeEnabled ? processor->activeSafeVolumeGain : 1.0f;
-            // MONO: never amplify. The limiter below is stereo-only, so a boost here would have nothing but
-            // the 0.95 tanh knee between it and audible distortion — and that knee is a hard clipper above
-            // ~1.5x, not a limiter. ATTENUATION stays allowed (it cannot clip), so a loud mono master is
-            // still tamed; only the makeup is withheld. Stereo — what this player is actually used for —
-            // gets the full two-way levelling.
+            // NOT STEREO: never amplify. Written when the limiter was stereo-only; the true-peak limiter of row
+            // 911 handles mono and up to 8 channels, but the conservative clamp is kept as it was.
+            // ATTENUATION stays allowed (it cannot clip), so a loud mono master is still tamed; only the
+            // makeup is withheld. Stereo — what this player is actually used for — gets the full two-way
+            // levelling.
             //
             // NOTE this clamps ONLY the Safe Volume gain. An earlier version clamped the combined FRONT gain,
             // which silently swallowed the user's EQ preamp on mono (a +3 dB preamp became 0 dB) — a change
@@ -1317,8 +1424,9 @@ Java_iad1tya_echo_music_eq_audio_CustomEqualizerAudioProcessor_processAudio(JNIE
             }
         }
 
-        // Limiter (peak safety) — runs for EQ OR Safe Volume. Stereo only (Superpowered Limiter is stereo);
-        // mono relies on the soft-clip knee below, which runs for every channel count.
+        // Row 920: PSYCHOACOUSTIC BASS (user toggle; Kotlin asks for it only while the phone speaker plays).
+        if (processor->virtualBass) processor->virtualBass->process(workBuffer, num_frames, channels);
+
         // SPEAKER SUB-BASS PROTECTION (user toggle; Kotlin arms it only while the phone speaker plays).
         if (processor->activeSpeakerBassProtect && processor->speakerBassShelf) {
             if (channels == 1) processor->speakerBassShelf->processMono(workBuffer, workBuffer, num_frames);
@@ -1331,34 +1439,28 @@ Java_iad1tya_echo_music_eq_audio_CustomEqualizerAudioProcessor_processAudio(JNIE
             processor->glueCompressor->process(workBuffer, workBuffer, num_frames);
         }
 
-        if (processor->limiter && processor->limiter->enabled && channels == 2) {
-            processor->limiter->process(workBuffer, workBuffer, num_frames);
-        } else if (processor->limiter && processor->limiter->enabled && channels == 1 &&
-                   requiredSize * 2 <= MAX_BUFFER_SIZE) {
-            // MONO LIMITING (2026-09-13): the SDK limiter is stereo-only, so mono tracks used to reach the
-            // output with nothing but the tanh knee below. Run the mono signal as a dual-mono pair through
-            // the same limiter (deEsserBuffer is free scratch at this point) and take one channel back.
-            float* scratch = processor->deEsserBuffer;
-            for (int i = 0; i < num_frames; ++i) {
-                scratch[i * 2] = workBuffer[i];
-                scratch[i * 2 + 1] = workBuffer[i];
-            }
-            processor->limiter->process(scratch, scratch, num_frames);
-            for (int i = 0; i < num_frames; ++i) {
-                workBuffer[i] = scratch[i * 2];
+        // TRUE-PEAK LIMITER (row 911) — runs whenever the chain runs; never in Modo Fidelidad, where the chain is off.
+        // 4x reconstruction of the peaks between samples, -1 dBTP ceiling, ~1.5 ms lookahead, ~100 ms release, every
+        // channel linked. It handles mono and up to 8 channels in place, so the dual-mono slicing and the ">2
+        // channels skip the limiter" gap of Superpowered's stereo-only limiter (row 790) are gone. Below the ceiling
+        // the gain is exactly 1: the audio is only delayed (AuraTruePeakLimiter::latencyFrames, under 2 ms at 48 kHz).
+        if (processor->truePeakLimiter) {
+            processor->truePeakLimiter->process(workBuffer, num_frames, channels);
+        }
+        // Last-resort HARD clamp at -0.1 dBFS, replacing the tanh soft clip: the limiter's output already sits at or
+        // below -1 dBTP, so this only acts on more than 8 channels or on a numerical accident.
+        {
+            const float kClamp = aura::kTpSafetyClamp;
+            for (int i = 0; i < num_frames * channels; ++i) {
+                const float x = workBuffer[i];
+                if (x > kClamp) workBuffer[i] = kClamp;
+                else if (x < -kClamp) workBuffer[i] = -kClamp;
             }
         }
-
-        // Soft-clip final safety net (rarely fires now that the limiter threshold is -3 dB).
-        for (int i = 0; i < num_frames * channels; ++i) {
-            float x = workBuffer[i];
-            float absX = std::abs(x);
-            // Knee sits ABOVE the limiter ceiling (0.966 = -0.3 dBFS) so it never shapes limited audio.
-            if (absX > 0.97f) {
-                float out = 0.97f + std::tanh(absX - 0.97f) * 0.03f;
-                workBuffer[i] = (x > 0) ? out : -out;
-            }
-        }
+    } else if (workBuffer && processor && processor->truePeakLimiter) {
+        // Row 911: chain off — the audio still goes through the limiter's delay line (a bit-exact delayed copy once the
+        // chain's last frames are out), so switching the chain on or off mid-song neither drops nor skips samples.
+        processor->truePeakLimiter->passThrough(workBuffer, num_frames, channels);
     }
 
     if (encoding != 4 && workBuffer) {
@@ -1400,6 +1502,16 @@ Java_iad1tya_echo_music_eq_audio_CustomEqualizerAudioProcessor_processAudio(JNIE
 #endif
 }
 
+/// Row 911: media3 flushed the processor (seek, reconfigure). Only raises a flag: the audio thread empties the limiter's
+/// delay line and the EQ state at the start of its next block. Never frees or replaces the processor.
+extern "C" JNIEXPORT void JNICALL
+Java_iad1tya_echo_music_eq_audio_CustomEqualizerAudioProcessor_flushProcessor(JNIEnv *env, jobject thiz, jlong ptr) {
+#if HAS_SUPERPOWERED
+    auto* processor = reinterpret_cast<SuperpoweredProcessor*>(ptr);
+    if (processor) processor->flushPending.store(true, std::memory_order_release);
+#endif
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_iad1tya_echo_music_eq_audio_CustomEqualizerAudioProcessor_releaseSuperpowered(JNIEnv *env, jobject thiz, jlong ptr) {
 #if HAS_SUPERPOWERED
@@ -1418,6 +1530,36 @@ Java_iad1tya_echo_music_eq_audio_CustomEqualizerAudioProcessor_setTidalSimulatio
 
     std::lock_guard<std::mutex> lock(processor->writerMutex);
     processor->staging.tidalSimulationEnabled = (enabled == JNI_TRUE);
+    processor->publishIfNotBatchingLocked();
+#endif
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_iad1tya_echo_music_eq_audio_CustomEqualizerAudioProcessor_setDeEsserEnabled(JNIEnv *env, jobject thiz, jlong ptr, jboolean enabled) {
+#if HAS_SUPERPOWERED
+    auto* processor = reinterpret_cast<SuperpoweredProcessor*>(ptr);
+    if (!processor) return;
+
+    std::lock_guard<std::mutex> lock(processor->writerMutex);
+    processor->staging.deEsserEnabled = (enabled == JNI_TRUE);
+    processor->publishIfNotBatchingLocked();
+#endif
+}
+
+/// Row 918: loudness compensation at low volume. Gains in dB (0 = untouched); bass and treble are boosts, trim a cut.
+extern "C" JNIEXPORT void JNICALL
+Java_iad1tya_echo_music_eq_audio_CustomEqualizerAudioProcessor_setLoudnessCompensation(JNIEnv *env, jobject thiz, jlong ptr, jfloat bassDb, jfloat trebleDb, jfloat trimDb) {
+#if HAS_SUPERPOWERED
+    auto* processor = reinterpret_cast<SuperpoweredProcessor*>(ptr);
+    if (!processor) return;
+    auto lin = [](float db, float lo, float hi) {
+        if (!(db >= lo)) db = lo; else if (db > hi) db = hi;
+        return db == 0.0f ? 1.0f : powf(10.0f, db / 20.0f);
+    };
+    std::lock_guard<std::mutex> lock(processor->writerMutex);
+    processor->staging.loudnessBass = lin(bassDb, 0.0f, 12.0f);
+    processor->staging.loudnessTreble = lin(trebleDb, 0.0f, 12.0f);
+    processor->staging.loudnessTrim = lin(trimDb, -12.0f, 0.0f);
     processor->publishIfNotBatchingLocked();
 #endif
 }

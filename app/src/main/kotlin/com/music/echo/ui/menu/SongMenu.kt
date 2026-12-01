@@ -5,6 +5,8 @@ package iad1tya.echo.music.ui.menu
 import iad1tya.echo.music.ui.component.MenuLikeButton
 import iad1tya.echo.music.ui.component.MenuHeaderCover
 import iad1tya.echo.music.ui.component.MenuHeader
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.ShareLinks
 
 import android.content.Intent
@@ -76,6 +78,7 @@ import iad1tya.echo.music.LocalListenTogetherManager
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.LocalSyncUtils
 import iad1tya.echo.music.R
+import iad1tya.echo.music.applicationScope
 import iad1tya.echo.music.constants.EnableExportAsMp3Key
 import iad1tya.echo.music.constants.ExportDirectoryUriKey
 import iad1tya.echo.music.constants.ExportedSongIdsKey
@@ -107,6 +110,7 @@ import iad1tya.echo.music.ui.newui.toAuraDownloadItem
 import iad1tya.echo.music.ui.utils.ShowMediaInfo
 import iad1tya.echo.music.utils.deleteExportedVideo
 import iad1tya.echo.music.utils.makeTimeString
+import iad1tya.echo.music.utils.isCloudMediaId
 import iad1tya.echo.music.utils.isLocalMediaId
 import iad1tya.echo.music.utils.listItemShape
 import iad1tya.echo.music.utils.lookupExportedFileUri
@@ -177,6 +181,7 @@ fun SongMenu(
         exportedVideoIds.split(",").contains(song.id)
     }
     val isLocalTrack = song.song.isLocal || song.id.isLocalMediaId()
+    val isCloudTrack = song.id.isCloudMediaId()
     var showExportFormatDialog by rememberSaveable { mutableStateOf(false) }
 
     var refetchIconDegree by remember { mutableFloatStateOf(0f) }
@@ -299,7 +304,7 @@ fun SongMenu(
                             modifier = Modifier.size(ListThumbnailSize),
                         )
                     },
-                    modifier = Modifier.clickable { showErrorPlaylistAddDialog = false },
+                    modifier = Modifier.clickable { ActionLog.tap(ActionId.SONGMENU_PLAYLIST_ERROR_CLOSE); showErrorPlaylistAddDialog = false },
                 )
             }
 
@@ -340,6 +345,7 @@ fun SongMenu(
                     modifier = Modifier
                         .height(ListItemHeight)
                         .clickable {
+                            ActionLog.tap(ActionId.SONGMENU_ARTIST_PICK)
                             scope.launch {
                                 val browseId = if (needsOnlineBrowseResolution(artist.id)) {
                                     withContext(Dispatchers.IO) {
@@ -411,6 +417,7 @@ fun SongMenu(
                             )
                         },
                         onClick = {
+                            ActionLog.tap(ActionId.SONGMENU_SHARE_EXPORTED_VIDEO)
                             coroutineScope.launch {
                                 val uri = lookupExportedFileUri(context, song.id)
                                 if (uri != null &&
@@ -448,6 +455,7 @@ fun SongMenu(
                                 )
                             },
                             onClick = {
+                                ActionLog.tap(ActionId.SONGMENU_EXPORT_AS_MP3)
                                 ensureMp3Folder { directoryUri ->
                                     onDismiss()
                                     AudioExportService.start(
@@ -474,6 +482,7 @@ fun SongMenu(
                             )
                         },
                         onClick = {
+                            ActionLog.tap(ActionId.SONGMENU_DELETE_EXPORTED_VIDEO)
                             coroutineScope.launch {
                                 deleteExportedVideo(context, song.id)
                                 android.widget.Toast.makeText(
@@ -500,6 +509,7 @@ fun SongMenu(
             MenuLikeButton(
                 liked = song.song.liked,
                 onClick = {
+                    ActionLog.tap(ActionId.SONGMENU_LIKE)
                     val s = song.song.toggleLike()
                     database.query {
                         upsert(s) // insert-or-update: like must persist even if the song isn't in the library yet
@@ -532,6 +542,7 @@ fun SongMenu(
                             },
                             text = stringResource(R.string.start_radio),
                             onClick = {
+                                ActionLog.tap(ActionId.SONGMENU_START_RADIO)
                                 onDismiss()
                                 playerConnection.playQueue(YouTubeQueue.radio(song.toMediaMetadata()))
                             }
@@ -546,9 +557,10 @@ fun SongMenu(
                             )
                         },
                         text = stringResource(R.string.add_to_playlist),
-                        onClick = { showChoosePlaylistDialog = true }
+                        onClick = { ActionLog.tap(ActionId.SONGMENU_ADD_TO_PLAYLIST); showChoosePlaylistDialog = true }
                     ),
-                    NewAction(
+                    // Row 893: a cloud song has no link to share and no file on the phone: no «Compartir» for it.
+                    if (!isCloudTrack) NewAction(
                         icon = {
                             Icon(
                                 painter = painterResource(R.drawable.share),
@@ -558,6 +570,7 @@ fun SongMenu(
                         },
                         text = stringResource(R.string.share),
                         onClick = {
+                            ActionLog.tap(ActionId.SONGMENU_SHARE)
                             // Row 520: link / MP3 / video, asked every time (the choice window saves what is missing).
                             coroutineScope.launch {
                                 iad1tya.echo.music.ui.newui.ShareChoiceState.open(
@@ -573,7 +586,7 @@ fun SongMenu(
                                 onDismiss()
                             }
                         }
-                    )
+                    ) else null,
                 ),
                 columns = 3,
                 modifier = Modifier.padding(bottom = 12.dp)
@@ -594,6 +607,7 @@ fun SongMenu(
                                 )
                             },
                             onClick = {
+                                ActionLog.tap(ActionId.SONGMENU_REMOVE_LIKE)
                                 val s = song.song.toggleLike()
                                 database.query { upsert(s) }
                                 syncUtils.likeSong(s)
@@ -611,6 +625,7 @@ fun SongMenu(
                                 )
                             },
                             onClick = {
+                                ActionLog.tap(ActionId.SONGMENU_SUGGEST_TO_HOST)
                                 val durationMs = if (song.song.duration > 0) song.song.duration.toLong() * 1000 else 180000L
                                 val trackInfo = iad1tya.echo.music.listentogether.TrackInfo(
                                     id = song.id,
@@ -637,6 +652,7 @@ fun SongMenu(
                             )
                         },
                         onClick = { 
+                            ActionLog.tap(ActionId.SONGMENU_EDIT)
                             showEditDialog = true
                         }
                     ),
@@ -650,8 +666,10 @@ fun SongMenu(
                                 )
                             },
                             onClick = {
+                                ActionLog.tap(ActionId.SONGMENU_PLAY_NEXT)
                                 onDismiss()
                                 playerConnection.playNext(song.toMediaItem())
+                                confirmQueueEdit(context, playerConnection, R.string.play_next)
                             }
                         )
                     } else null,
@@ -665,8 +683,42 @@ fun SongMenu(
                                 )
                             },
                             onClick = {
+                                ActionLog.tap(ActionId.SONGMENU_ADD_TO_QUEUE)
                                 onDismiss()
                                 playerConnection.addToQueue(song.toMediaItem())
+                                confirmQueueEdit(context, playerConnection, R.string.add_to_queue)
+                            }
+                        )
+                    } else null,
+                    // Row 861: the online menu's «Menos de esto» (YouTubeSongMenu, rows 721/803/852), same store edit and
+                    // same «Deshacer»; YouTube catalogue songs only. The song stays liked and in its lists.
+                    if (iad1tya.echo.music.dislike.SoftDislikeUndoRule.isYouTubeCatalogueSong(song.id, song.song.isLocal)) {
+                        Material3MenuItemData(
+                            title = { Text(text = "Menos de esto") },
+                            description = { Text(text = "Se recomendará menos parecido a esto") },
+                            icon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.thumb_down),
+                                    contentDescription = null,
+                                )
+                            },
+                            onClick = {
+                                ActionLog.tap(ActionId.SONGMENU_LESS_LIKE_THIS)
+                                val primary = orderedArtists.firstOrNull() ?: song.artists.firstOrNull()
+                                val artistKey = iad1tya.echo.music.reco.SoftDislikeRank.artistKey(
+                                    iad1tya.echo.music.dislike.SoftDislikeUndoRule.youTubeArtistId(primary?.id),
+                                    primary?.name,
+                                )
+                                val artistName = primary?.name
+                                val songId = song.id
+                                context.applicationScope.launch {
+                                    val store = iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(context)
+                                    val before = store.snapshot()
+                                    store
+                                        .softDislikeSongAndArtist(songId, artistKey)
+                                    iad1tya.echo.music.dislike.SoftDislikeUndo.offer(before, songId, artistKey, artistName)
+                                }
+                                onDismiss()
                             }
                         )
                     } else null
@@ -699,6 +751,7 @@ fun SongMenu(
                                 )
                             },
                             onClick = {
+                                ActionLog.tap(ActionId.SONGMENU_LIBRARY_TOGGLE)
                                 val currentSong = song.song
                                 val isInLibrary = currentSong.inLibrary != null
                                 val token =
@@ -731,6 +784,7 @@ fun SongMenu(
                                     )
                                 },
                                 onClick = {
+                                    ActionLog.tap(ActionId.SONGMENU_REMOVE_FROM_HISTORY)
                                     onDismiss()
                                     database.query {
                                         delete(event)
@@ -750,6 +804,7 @@ fun SongMenu(
                                     )
                                 },
                                 onClick = {
+                                    ActionLog.tap(ActionId.SONGMENU_REMOVE_FROM_PLAYLIST)
                                     database.transaction {
                                         // Row 343: remove on YouTube too — the old check skipped every song added from the app
                                         // (no setVideoId stored), so the next sync put it back.
@@ -777,6 +832,7 @@ fun SongMenu(
                                     )
                                 },
                                 onClick = {
+                                    ActionLog.tap(ActionId.SONGMENU_REMOVE_FROM_CACHE)
                                     onDismiss()
                                     cacheViewModel.removeSongFromCache(song.id)
                                 }
@@ -807,6 +863,7 @@ fun SongMenu(
                                     )
                                 },
                                 onClick = {
+                                    ActionLog.tap(ActionId.SONGMENU_REMOVE_DOWNLOAD)
                                     removeSongDownloads(context, song.id, song.song.isVideo)
                                 }
                             )
@@ -821,6 +878,7 @@ fun SongMenu(
                                     )
                                 },
                                 onClick = {
+                                    ActionLog.tap(ActionId.SONGMENU_CANCEL_DOWNLOAD)
                                     removeSongDownloads(context, song.id, song.song.isVideo)
                                 }
                             )
@@ -835,6 +893,7 @@ fun SongMenu(
                                     )
                                 },
                                 onClick = {
+                                    ActionLog.tap(ActionId.SONGMENU_DOWNLOAD)
                                     enqueueSongDownloads(
                                         context,
                                         song.id,
@@ -849,7 +908,8 @@ fun SongMenu(
             )
         }
 
-        if (enableExportAsMp3) {
+        // Row 893: neither «Compartir» (no phone file) nor «Exportar» (a YouTube export) works for a cloud song.
+        if (enableExportAsMp3 && !isCloudTrack) {
             item { Spacer(modifier = Modifier.height(12.dp)) }
             item {
                 Material3MenuGroup(
@@ -864,6 +924,7 @@ fun SongMenu(
                                     )
                                 },
                                 onClick = {
+                                    ActionLog.tap(ActionId.SONGMENU_SHARE_LOCAL_FILE)
                                     shareLocalAudio(context, song.id)
                                     onDismiss()
                                 }
@@ -887,7 +948,7 @@ fun SongMenu(
                                         contentDescription = null,
                                     )
                                 },
-                                onClick = { showExportFormatDialog = true }
+                                onClick = { ActionLog.tap(ActionId.SONGMENU_EXPORT); showExportFormatDialog = true }
                             )
                         }
                     )
@@ -910,6 +971,7 @@ fun SongMenu(
                             )
                         },
                         onClick = {
+                            ActionLog.tap(ActionId.SONGMENU_SET_AS_RINGTONE)
                             // Always open the trimmer: WRITE_SETTINGS only gates the optional
                             // direct-apply step inside RingtoneHelper.downloadAndTrimAsRingtone;
                             // the success dialog offers the grant when it wasn't held.
@@ -938,6 +1000,7 @@ fun SongMenu(
                                 )
                             },
                             onClick = {
+                                ActionLog.tap(ActionId.SONGMENU_VIEW_ARTIST)
                                 if (song.artists.size == 1) {
                                     val only = song.artists[0]
                                     scope.launch {
@@ -980,6 +1043,7 @@ fun SongMenu(
                                     )
                                 },
                                 onClick = {
+                                    ActionLog.tap(ActionId.SONGMENU_VIEW_ALBUM)
                                     scope.launch {
                                         val browseId = if (needsOnlineBrowseResolution(album.id)) {
                                             val query = listOfNotNull(
@@ -1017,6 +1081,7 @@ fun SongMenu(
                                 )
                             },
                             onClick = {
+                                ActionLog.tap(ActionId.SONGMENU_REFETCH)
                                 refetchIconDegree -= 360
                                 // Metadata alone leaves the OLD audio in place — drop the cached stream too.
                                 refetchSongAudio(
@@ -1051,6 +1116,7 @@ fun SongMenu(
                                 )
                             },
                             onClick = {
+                                ActionLog.tap(ActionId.SONGMENU_DETAILS)
                                 onDismiss()
                                 bottomSheetPageState.show {
                                     ShowMediaInfo(song.id)

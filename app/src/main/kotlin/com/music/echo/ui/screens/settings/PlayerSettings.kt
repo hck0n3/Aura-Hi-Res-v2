@@ -35,6 +35,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import iad1tya.echo.music.BuildConfig
+import iad1tya.echo.music.LocalListenTogetherManager
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.AudioOffload
@@ -81,6 +82,8 @@ import iad1tya.echo.music.ui.component.Material3SettingsItem
 import iad1tya.echo.music.utils.rememberEnumPreference
 import iad1tya.echo.music.utils.rememberPreference
 import kotlin.math.roundToInt
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -123,6 +126,8 @@ fun PlayerSettings(
         CrossfadeGaplessKey,
         defaultValue = false
     )
+    // Row 902: «Modo Fidelidad» (Ajustes ▸ Sonido) pauses the crossfade and the soft start; both rows say so.
+    val fidelityMode = iad1tya.echo.music.ui.component.rememberFidelityModeOn()
     val (persistentQueue, onPersistentQueueChange) = rememberPreference(
         PersistentQueueKey,
         defaultValue = true
@@ -173,13 +178,62 @@ fun PlayerSettings(
         key = iad1tya.echo.music.constants.SpatialAudioEnabledKey,
         defaultValue = false
     )
+    // Row 714: the rest of what the service gate reads, with the service's own defaults. Without them the
+    // switch looked available while the engine still refused offload (Tidal signature, mastering, a room).
+    val (tidalSignatureEnabled, _) = rememberPreference(
+        key = iad1tya.echo.music.constants.TidalSimulationEnabledKey,
+        defaultValue = true
+    )
+    val (glueCompressorEnabled, _) = rememberPreference(
+        key = iad1tya.echo.music.constants.GlueCompressorEnabledKey,
+        defaultValue = iad1tya.echo.music.constants.GlueCompressorDefault,
+    )
+    val (speakerBassProtectEnabled, _) = rememberPreference(
+        key = iad1tya.echo.music.constants.SpeakerBassProtectEnabledKey,
+        defaultValue = false
+    )
+    val (stereoWidth, _) = rememberPreference(
+        key = iad1tya.echo.music.constants.StereoWidthKey,
+        defaultValue = 1f
+    )
+    // Row 920: the psychoacoustic bass vetoes offload like the other mastering stages (same terms as the service).
+    val (virtualBassEnabled, _) = rememberPreference(
+        key = iad1tya.echo.music.constants.VirtualBassEnabledKey,
+        defaultValue = iad1tya.echo.music.constants.VirtualBassDefault,
+    )
+    val listenTogetherRoom = LocalListenTogetherManager.current?.roomState?.collectAsState()?.value
+    val inListenTogetherRoom = listenTogetherRoom?.inRoom == true
 
-    val offloadBlockedReason: String? = when {
-        crossfadeEnabled && !highPerformanceMode -> stringResource(R.string.audio_offload_disabled_by_crossfade)
-        safeVolumeEnabled -> stringResource(R.string.audio_offload_disabled_by_safe_volume)
-        eqActive -> stringResource(R.string.audio_offload_disabled_by_equalizer)
-        spatialEnabled -> stringResource(R.string.audio_offload_disabled_by_spatial)
-        else -> null
+    // The SAME decision as the service (AudioOffloadGate), not a copy of it: a duplicated `when` had already
+    // drifted (it knew nothing of Tidal, mastering or Listen Together).
+    val offloadBlock = iad1tya.echo.music.playback.audio.AudioOffloadGate.blockReason(
+        iad1tya.echo.music.playback.audio.AudioOffloadGate.Inputs(
+            userWantsOffload = audioOffload,
+            crossfadeEnabled = crossfadeEnabled,
+            highPerformanceMode = highPerformanceMode,
+            safeVolumeEnabled = safeVolumeEnabled,
+            equalizerActive = eqActive,
+            spatialEnabled = iad1tya.echo.music.playback.audio.AudioOffloadGate.eqToneStagesLive(
+                eqActive, spatialEnabled, tidalSignatureEnabled,
+            ),
+            listenTogetherActive = inListenTogetherRoom,
+            masteringActive = glueCompressorEnabled || speakerBassProtectEnabled || stereoWidth != 1f || virtualBassEnabled,
+        ),
+    )
+    val offloadBlockedReason: String? = when (offloadBlock) {
+        iad1tya.echo.music.playback.audio.AudioOffloadGate.BlockReason.CROSSFADE ->
+            stringResource(R.string.audio_offload_disabled_by_crossfade)
+        iad1tya.echo.music.playback.audio.AudioOffloadGate.BlockReason.SAFE_VOLUME ->
+            stringResource(R.string.audio_offload_disabled_by_safe_volume)
+        iad1tya.echo.music.playback.audio.AudioOffloadGate.BlockReason.EQUALIZER ->
+            stringResource(R.string.audio_offload_disabled_by_equalizer)
+        iad1tya.echo.music.playback.audio.AudioOffloadGate.BlockReason.SPATIAL ->
+            stringResource(R.string.audio_offload_disabled_by_spatial)
+        iad1tya.echo.music.playback.audio.AudioOffloadGate.BlockReason.LISTEN_TOGETHER ->
+            stringResource(R.string.audio_offload_disabled_by_listen_together)
+        iad1tya.echo.music.playback.audio.AudioOffloadGate.BlockReason.MASTERING ->
+            stringResource(R.string.audio_offload_disabled_by_mastering)
+        null -> null
     }
 
 
@@ -203,6 +257,22 @@ fun PlayerSettings(
         key = iad1tya.echo.music.constants.DataSaverEnabledKey,
         defaultValue = false
     )
+    // Registry 811 (owner H6b): streaming quality per network. Default HIGH on both = what every stream got before.
+    val (wifiStreamQuality, onWifiStreamQualityChange) = rememberEnumPreference(
+        iad1tya.echo.music.playback.NetworkStreamQuality.WifiKey,
+        defaultValue = iad1tya.echo.music.playback.NetworkStreamQuality.Level.HIGH,
+    )
+    val (mobileStreamQuality, onMobileStreamQualityChange) = rememberEnumPreference(
+        iad1tya.echo.music.playback.NetworkStreamQuality.MobileKey,
+        defaultValue = iad1tya.echo.music.playback.NetworkStreamQuality.Level.HIGH,
+    )
+    var streamQualityDialogFor by remember { mutableStateOf<String?>(null) }
+    val streamQualityHigh = stringResource(R.string.stream_quality_high)
+    val streamQualitySaver = stringResource(R.string.stream_quality_saver)
+    val streamQualityForced = stringResource(R.string.stream_quality_forced_by_data_saver)
+    val streamQualityName: (iad1tya.echo.music.playback.NetworkStreamQuality.Level) -> String = {
+        if (it == iad1tya.echo.music.playback.NetworkStreamQuality.Level.SAVER) streamQualitySaver else streamQualityHigh
+    }
 
     val (fadeOnManualChange, onFadeOnManualChangeChange) = rememberPreference(
         key = iad1tya.echo.music.constants.FadeOnManualChangeKey,
@@ -301,7 +371,10 @@ fun PlayerSettings(
             1 -> "Suave (igual potencia)"
             2 -> "Suave larga (curva S)"
             3 -> "Exponencial (rápida)"
-            4 -> "Ascenso (entra rápido, sale lento)"
+            // Registry 812 (owner H17, 2026-11-24): the shape is CrossfadeMath curve 4 — both songs move together,
+            // one lowering while the other rises, equal power, done by 85% of the window. The old label described an
+            // earlier asymmetric tuning. Only the label changed: the stored value is still 4.
+            4 -> "Cruce natural (una baja mientras la otra sube)"
             5 -> "V (sale, luego entra)"
             6 -> "Logarítmica (muere de verdad)"
             7 -> "Respiro profundo (pausa marcada)"
@@ -324,6 +397,21 @@ fun PlayerSettings(
         )
     }
 
+    streamQualityDialogFor?.let { network ->
+        val mobile = network == "mobile"
+        EnumDialog(
+            onDismiss = { streamQualityDialogFor = null },
+            onSelect = {
+                if (mobile) onMobileStreamQualityChange(it) else onWifiStreamQualityChange(it)
+                streamQualityDialogFor = null
+            },
+            title = stringResource(if (mobile) R.string.stream_quality_mobile else R.string.stream_quality_wifi),
+            current = if (mobile) mobileStreamQuality else wifiStreamQuality,
+            values = iad1tya.echo.music.playback.NetworkStreamQuality.Level.entries.toList(),
+            valueText = { streamQualityName(it) }
+        )
+    }
+
     Column(
         Modifier
             .windowInsetsPadding(
@@ -341,7 +429,7 @@ fun PlayerSettings(
                 onDismiss = { showCrossfadeBetaDialog = false },
                 title = { Text(stringResource(R.string.crossfade_beta_title)) },
                 buttons = {
-                    TextButton(onClick = { showCrossfadeBetaDialog = false }) {
+                    TextButton(onClick = { ActionLog.tap(ActionId.SETPLR_CROSSFADE_BETA_CANCEL); showCrossfadeBetaDialog = false }) {
                         Text(stringResource(R.string.cancel))
                     }
                     TextButton(onClick = {
@@ -387,6 +475,19 @@ fun PlayerSettings(
                     },
                     onClick = { onDataSaverEnabledChange(!dataSaverEnabled) }
                 ))
+                // Registry 811 (owner H6b): one quality for Wi-Fi, another for mobile data. Data Saver ON wins over both.
+                add(Material3SettingsItem(
+                    icon = painterResource(R.drawable.network_node),
+                    title = { Text(stringResource(R.string.stream_quality_wifi)) },
+                    description = { Text(if (dataSaverEnabled) streamQualityForced else streamQualityName(wifiStreamQuality)) },
+                    onClick = { ActionLog.tap(ActionId.SETPLR_STREAM_QUALITY_WIFI); streamQualityDialogFor = "wifi" }
+                ))
+                add(Material3SettingsItem(
+                    icon = painterResource(R.drawable.network_node),
+                    title = { Text(stringResource(R.string.stream_quality_mobile)) },
+                    description = { Text(if (dataSaverEnabled) streamQualityForced else streamQualityName(mobileStreamQuality)) },
+                    onClick = { ActionLog.tap(ActionId.SETPLR_STREAM_QUALITY_MOBILE); streamQualityDialogFor = "mobile" }
+                ))
             }
         )
 
@@ -417,7 +518,12 @@ fun PlayerSettings(
                 add(Material3SettingsItem(
                     icon = painterResource(R.drawable.linear_scale),
                     title = { Text(stringResource(R.string.crossfade)) },
-                    description = { Text(stringResource(R.string.crossfade_desc)) },
+                    description = {
+                        Column {
+                            Text(stringResource(R.string.crossfade_desc))
+                            iad1tya.echo.music.ui.component.FidelityPausedNote(fidelityMode)
+                        }
+                    },
                     showBadge = true,
                     trailingContent = {
                         Switch(
@@ -441,6 +547,7 @@ fun PlayerSettings(
                         )
                     },
                     onClick = {
+                        ActionLog.tap(ActionId.SETPLR_CROSSFADE)
                         if (!crossfadeEnabled) {
                             showCrossfadeBetaDialog = true
                         } else {
@@ -468,7 +575,7 @@ fun PlayerSettings(
                         icon = painterResource(R.drawable.graphic_eq),
                         title = { Text("Estilo de transición") },
                         description = { Text(crossfadeCurveName(crossfadeCurve)) },
-                        onClick = { showCrossfadeCurveDialog = true }
+                        onClick = { ActionLog.tap(ActionId.SETPLR_CROSSFADE_CURVE); showCrossfadeCurveDialog = true }
                     ))
                     add(Material3SettingsItem(
                         icon = painterResource(R.drawable.album),
@@ -498,7 +605,12 @@ fun PlayerSettings(
                 add(Material3SettingsItem(
                     icon = painterResource(R.drawable.play),
                     title = { Text("Entrada suave al cambiar de canción") },
-                    description = { Text("Al saltar o elegir otra canción a mano, la nueva entra enseguida con un fundido muy corto (estilo AIMP) en vez de golpe") },
+                    description = {
+                        Column {
+                            Text("Al saltar o elegir otra canción a mano, la nueva entra enseguida con un fundido muy corto (estilo AIMP) en vez de golpe")
+                            iad1tya.echo.music.ui.component.FidelityPausedNote(fidelityMode)
+                        }
+                    },
                     trailingContent = {
                         Switch(
                             checked = fadeOnManualChange,
@@ -995,7 +1107,7 @@ fun PlayerSettings(
                     icon = painterResource(R.drawable.lock),
                     title = { Text(stringResource(R.string.youtube_decryption_settings)) },
                     description = { Text(stringResource(R.string.youtube_decryption_desc)) },
-                    onClick = { navController.navigate("settings/youtube_decryption") }
+                    onClick = { ActionLog.tap(ActionId.SETPLR_YOUTUBE_DECRYPTION_SETTINGS); navController.navigate("settings/youtube_decryption") }
                 )
             )
         )
@@ -1007,7 +1119,7 @@ fun PlayerSettings(
         title = { Text(stringResource(R.string.player_and_audio)) },
         navigationIcon = {
             IconButton(
-                onClick = navController::navigateUp,
+                onClick = { ActionLog.tap(ActionId.SETPLR_BACK); navController.navigateUp() },
                 onLongClick = null
             ) {
                 Icon(

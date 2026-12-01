@@ -76,10 +76,13 @@ import iad1tya.echo.music.constants.TranslateLanguageKey
 import iad1tya.echo.music.constants.TranslateModeKey
 import iad1tya.echo.music.constants.OpenRouterBaseUrlKey
 import iad1tya.echo.music.constants.OpenRouterModelKey
+import iad1tya.echo.music.constants.DefaultOpenRouterModel
 import iad1tya.echo.music.constants.DeeplFormalityKey
 import iad1tya.echo.music.lyrics.LyricsTranslationHelper
 import iad1tya.echo.music.utils.rememberPreference
 import androidx.compose.runtime.collectAsState
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -89,6 +92,11 @@ fun LyricsMenu(
     mediaMetadataProvider: () -> MediaMetadata,
     onDismiss: () -> Unit,
     onShowOffsetDialog: () -> Unit = {},
+    /**
+     * Opens straight on the «Buscar letra» dialog (the «Letras no encontradas» empty state's next step, P22A).
+     * Cancelling that dialog then closes the whole menu: the user asked for the search, not for the menu.
+     */
+    startWithSearch: Boolean = false,
     viewModel: LyricsMenuViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -100,7 +108,7 @@ fun LyricsMenu(
     val translateLanguage by rememberPreference(TranslateLanguageKey, "es-419")
     val translateMode by rememberPreference(TranslateModeKey, "Literal")
     val openRouterBaseUrl by rememberPreference(OpenRouterBaseUrlKey, "https://openrouter.ai/api/v1/chat/completions")
-    val openRouterModel by rememberPreference(OpenRouterModelKey, "google/gemini-2.5-flash-lite")
+    val openRouterModel by rememberPreference(OpenRouterModelKey, DefaultOpenRouterModel)
     val deeplFormality by rememberPreference(DeeplFormalityKey, "default")
 
     // Owner directive 2026-08-29 (registry #192): lyric translation must work WITHOUT any user API key —
@@ -145,7 +153,7 @@ fun LyricsMenu(
     }
 
     var showSearchDialog by rememberSaveable {
-        mutableStateOf(false)
+        mutableStateOf(startWithSearch)
     }
     var showSearchResultDialog by rememberSaveable {
         mutableStateOf(false)
@@ -177,7 +185,10 @@ fun LyricsMenu(
     if (showSearchDialog) {
         DefaultDialog(
             modifier = Modifier.verticalScroll(rememberScrollState()),
-            onDismiss = { showSearchDialog = false },
+            onDismiss = {
+                showSearchDialog = false
+                if (startWithSearch) onDismiss()
+            },
             icon = {
                 Icon(
                     painter = painterResource(R.drawable.search),
@@ -187,7 +198,11 @@ fun LyricsMenu(
             title = { Text(stringResource(R.string.search_lyrics)) },
             buttons = {
                 TextButton(
-                    onClick = { showSearchDialog = false },
+                    onClick = {
+                        ActionLog.tap(ActionId.LYRMENU_SEARCH_CANCEL)
+                        showSearchDialog = false
+                        if (startWithSearch) onDismiss()
+                    },
                 ) {
                     Text(stringResource(android.R.string.cancel))
                 }
@@ -196,6 +211,7 @@ fun LyricsMenu(
 
                 TextButton(
                     onClick = {
+                        ActionLog.tap(ActionId.LYRMENU_SEARCH_WEB)
                         showSearchDialog = false
                         onDismiss()
                         try {
@@ -218,6 +234,7 @@ fun LyricsMenu(
 
                 TextButton(
                     onClick = {
+                        ActionLog.tap(ActionId.LYRMENU_SEARCH_RUN)
                         
                         
                         viewModel.search(
@@ -274,6 +291,7 @@ fun LyricsMenu(
                     Modifier
                         .fillMaxWidth()
                         .clickable {
+                            ActionLog.tap(ActionId.LYRMENU_RESULT_PICK)
                             onDismiss()
                             viewModel.cancelSearch()
                             database.query {
@@ -318,6 +336,7 @@ fun LyricsMenu(
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                                     maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                                 if (result.lyrics.startsWith("[")) {
                                     Icon(
@@ -335,6 +354,7 @@ fun LyricsMenu(
 
                     IconButton(
                         onClick = {
+                            ActionLog.tap(ActionId.LYRMENU_RESULT_EXPAND)
                             expandedItemIndex = if (expandedItemIndex == index) -1 else index
                         },
                     ) {
@@ -413,6 +433,7 @@ fun LyricsMenu(
                         },
                         text = stringResource(R.string.edit),
                         onClick = {
+                            ActionLog.tap(ActionId.LYRMENU_EDIT)
                             showEditDialog = true
                         }
                     ),
@@ -426,6 +447,7 @@ fun LyricsMenu(
                         },
                         text = stringResource(R.string.refetch),
                         onClick = {
+                            ActionLog.tap(ActionId.LYRMENU_REFETCH)
                             onDismiss()
                             viewModel.refetchLyrics(mediaMetadataProvider(), lyricsProvider())
                         }
@@ -440,6 +462,7 @@ fun LyricsMenu(
                         },
                         text = stringResource(R.string.search),
                         onClick = {
+                            ActionLog.tap(ActionId.LYRMENU_SEARCH)
                             showSearchDialog = true
                         }
                     ),
@@ -458,6 +481,7 @@ fun LyricsMenu(
                             },
                             text = stringResource(R.string.restore_previous_lyrics),
                             onClick = {
+                                ActionLog.tap(ActionId.LYRMENU_RESTORE)
                                 onDismiss()
                                 database.query { restoreSupersededLyrics(entity.id) }
                             }
@@ -483,6 +507,7 @@ fun LyricsMenu(
                                     )
                                 },
                                 onClick = {
+                                    ActionLog.tap(ActionId.LYRMENU_AI_TRANSLATE)
                                     if (hasTranslations) {
                                         
                                         lyricsProvider()?.let { lyrics ->
@@ -532,6 +557,7 @@ fun LyricsMenu(
                                 )
                             },
                             onClick = {
+                                ActionLog.tap(ActionId.LYRMENU_OFFSET)
                                 onDismiss()
                                 onShowOffsetDialog()
                             },
@@ -555,6 +581,7 @@ fun LyricsMenu(
                                 )
                             },
                             onClick = {
+                                ActionLog.tap(ActionId.LYRMENU_ROMANIZE)
                                 isChecked = !isChecked
                                 songProvider()?.let { song ->
                                     database.query {

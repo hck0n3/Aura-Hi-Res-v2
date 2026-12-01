@@ -67,6 +67,8 @@ import iad1tya.echo.music.ui.component.IntegrationCardItem
 import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.AuraPanelSkin
 import iad1tya.echo.music.ui.newui.rememberAuraPanelSkin
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.BackgroundReliability
 import iad1tya.echo.music.utils.rememberPreference
 
@@ -99,6 +101,7 @@ fun DeviceSyncSettings(
     val thisId by DeviceSyncHub.thisDeviceId.collectAsState()
     val pairedBy by DeviceSyncHub.pairedBy.collectAsState()
     val libraryStatus by DeviceSyncHub.libraryStatus.collectAsState()
+    val heldTotal = DeviceSyncHub.heldRemovals.collectAsState().value.values.sum()
 
     var showServer by rememberSaveable { mutableStateOf(false) }
     var showName by rememberSaveable { mutableStateOf(false) }
@@ -111,7 +114,7 @@ fun DeviceSyncSettings(
             initial = server,
             label = stringResource(R.string.device_sync_server_hint),
             help = stringResource(R.string.device_sync_server_help),
-            onSave = { server = it.trim(); showServer = false },
+            onSave = { ActionLog.tap(ActionId.DEVSET_SERVER_SAVE); server = it.trim(); showServer = false },
             onDismiss = { showServer = false },
         )
     }
@@ -121,7 +124,7 @@ fun DeviceSyncSettings(
             initial = deviceName,
             label = stringResource(R.string.device_sync_name),
             help = null,
-            onSave = { deviceName = it.trim().take(40); showName = false },
+            onSave = { ActionLog.tap(ActionId.DEVSET_NAME_SAVE); deviceName = it.trim().take(40); showName = false },
             onDismiss = { showName = false },
         )
     }
@@ -134,6 +137,7 @@ fun DeviceSyncSettings(
             help = null,
             transform = SyncCode::typing,
             onSave = { typed ->
+                ActionLog.tap(ActionId.DEVSET_CODE_SAVE)
                 val normalized = SyncCode.normalize(typed)
                 if (normalized == null) {
                     Toast.makeText(context, invalid, Toast.LENGTH_SHORT).show()
@@ -151,7 +155,7 @@ fun DeviceSyncSettings(
         iad1tya.echo.music.ui.component.DefaultDialog(
             onDismiss = { showQr = false },
             title = { Text(stringResource(R.string.qr_pair_show)) },
-            buttons = { TextButton(onClick = { showQr = false }) { Text(stringResource(android.R.string.ok)) } },
+            buttons = { TextButton(onClick = { ActionLog.tap(ActionId.DEVSET_QR_CLOSE); showQr = false }) { Text(stringResource(android.R.string.ok)) } },
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                 iad1tya.echo.music.ui.component.QrImage(text = SyncCode.pairLink(normalizedCode), size = 220.dp)
@@ -180,11 +184,16 @@ fun DeviceSyncSettings(
         is DeviceSyncHub.LibraryStatus.Synced -> stringResource(R.string.device_sync_lib_synced, s.known, s.pending)
         is DeviceSyncHub.LibraryStatus.Failed -> stringResource(R.string.device_sync_lib_failed, s.reason)
     }
+    // Row 851: a master key never pairs by email; the screen says so instead of asking for the purchase email.
+    val masterKey = remember(pairedBy) { iad1tya.echo.music.license.LicenseManager.isMasterKey(context) }
     val pairedText = when (pairedBy) {
         DeviceSyncHub.PairedBy.License -> stringResource(R.string.device_sync_paired_license)
         DeviceSyncHub.PairedBy.Code -> stringResource(R.string.device_sync_paired_code)
-        DeviceSyncHub.PairedBy.None ->
-            if (auto) stringResource(R.string.device_sync_auto_need_email) else stringResource(R.string.device_sync_paired_none)
+        DeviceSyncHub.PairedBy.None -> when {
+            !auto -> stringResource(R.string.device_sync_paired_none)
+            masterKey -> stringResource(R.string.device_sync_auto_master_key)
+            else -> stringResource(R.string.device_sync_auto_need_email)
+        }
     }
 
     // Row 565: battery optimisation lets the system refuse to start playback when an order arrives from the other device with the screen off
@@ -239,7 +248,10 @@ fun DeviceSyncSettings(
                                     icon = painterResource(R.drawable.sync),
                                     title = { Text(stringResource(R.string.device_sync_battery_title)) },
                                     description = { Text(stringResource(R.string.device_sync_battery_desc)) },
-                                    onClick = { BackgroundReliability.requestIgnoreBatteryOptimizations(context) },
+                                    onClick = {
+                                        ActionLog.tap(ActionId.DEVSET_BATTERY)
+                                        BackgroundReliability.requestIgnoreBatteryOptimizations(context)
+                                    },
                                 )
                             )
                         }
@@ -255,7 +267,21 @@ fun DeviceSyncSettings(
                                 icon = painterResource(R.drawable.sync),
                                 title = { Text(stringResource(R.string.device_sync_lib_title)) },
                                 description = { Text(libraryText) },
-                                onClick = { DeviceSyncHub.controller?.syncLibraryNow() },
+                                onClick = { ActionLog.tap(ActionId.DEVSET_LIBRARY_SYNC); DeviceSyncHub.controller?.syncLibraryNow() },
+                            )
+                        )
+                        // Row 807 (H10): the removals the brake held wait here for «Aplicar» / «Descartar».
+                        add(
+                            IntegrationCardItem(
+                                icon = painterResource(R.drawable.delete),
+                                title = { Text(stringResource(R.string.device_sync_held_title)) },
+                                description = {
+                                    Text(
+                                        if (heldTotal == 0) stringResource(R.string.device_sync_held_none)
+                                        else stringResource(R.string.device_sync_held_some, heldTotal)
+                                    )
+                                },
+                                onClick = { ActionLog.tap(ActionId.DEVSET_HELD); navController.navigate("settings/device_sync/held") },
                             )
                         )
                         add(
@@ -277,7 +303,7 @@ fun DeviceSyncSettings(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 },
-                                onClick = { showServer = true },
+                                onClick = { ActionLog.tap(ActionId.DEVSET_SERVER); showServer = true },
                             )
                         )
                         add(
@@ -292,6 +318,7 @@ fun DeviceSyncSettings(
                                 },
                                 onClick = if (normalizedCode != null) {
                                     {
+                                        ActionLog.tap(ActionId.DEVSET_CODE_COPY)
                                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                         cm.setPrimaryClip(ClipData.newPlainText("code", SyncCode.pretty(normalizedCode)))
                                         Toast.makeText(context, codeCopied, Toast.LENGTH_SHORT).show()
@@ -303,14 +330,14 @@ fun DeviceSyncSettings(
                             IntegrationCardItem(
                                 icon = painterResource(R.drawable.add),
                                 title = { Text(stringResource(R.string.device_sync_code_create)) },
-                                onClick = { code = SyncCode.normalize(SyncCode.generate()).orEmpty() },
+                                onClick = { ActionLog.tap(ActionId.DEVSET_CODE_CREATE); code = SyncCode.normalize(SyncCode.generate()).orEmpty() },
                             )
                         )
                         add(
                             IntegrationCardItem(
                                 icon = painterResource(R.drawable.edit),
                                 title = { Text(stringResource(R.string.device_sync_code_enter)) },
-                                onClick = { showEnterCode = true },
+                                onClick = { ActionLog.tap(ActionId.DEVSET_CODE_ENTER); showEnterCode = true },
                             )
                         )
                         if (normalizedCode != null) {
@@ -318,14 +345,14 @@ fun DeviceSyncSettings(
                                 IntegrationCardItem(
                                     icon = painterResource(R.drawable.link),
                                     title = { Text(stringResource(R.string.qr_pair_show)) },
-                                    onClick = { showQr = true },
+                                    onClick = { ActionLog.tap(ActionId.DEVSET_CODE_QR); showQr = true },
                                 )
                             )
                             add(
                                 IntegrationCardItem(
                                     icon = painterResource(R.drawable.close),
                                     title = { Text(stringResource(R.string.device_sync_code_remove)) },
-                                    onClick = { code = "" },
+                                    onClick = { ActionLog.tap(ActionId.DEVSET_CODE_REMOVE); code = "" },
                                 )
                             )
                         }
@@ -343,7 +370,7 @@ fun DeviceSyncSettings(
                             description = {
                                 Text(deviceName.ifBlank { stringResource(R.string.device_sync_name_default) })
                             },
-                            onClick = { showName = true },
+                            onClick = { ActionLog.tap(ActionId.DEVSET_NAME); showName = true },
                         ),
                         switchItem(
                             title = stringResource(R.string.device_sync_shuffle),
@@ -398,7 +425,7 @@ fun DeviceSyncSettings(
             title = { Text(stringResource(R.string.device_sync_title)) },
             navigationIcon = {
                 IconButton(
-                    onClick = navController::navigateUp,
+                    onClick = { ActionLog.tap(ActionId.DEVSET_BACK); navController.navigateUp() },
                     onLongClick = null,
                 ) {
                     Icon(
@@ -443,7 +470,7 @@ private fun switchItem(
             },
         )
     },
-    onClick = { onChange(!checked) },
+    onClick = { ActionLog.tap(ActionId.DEVSET_SWITCH_ROW); onChange(!checked) },
 )
 
 @Composable
@@ -462,7 +489,7 @@ private fun TextFieldDialog(
         onDismiss = onDismiss,
         title = { Text(title) },
         buttons = {
-            TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
+            TextButton(onClick = { ActionLog.tap(ActionId.DEVSET_TEXT_CANCEL); onDismiss() }) { Text(stringResource(android.R.string.cancel)) }
             Spacer(modifier = Modifier.width(8.dp))
             Button(onClick = { onSave(text) }) { Text(stringResource(android.R.string.ok)) }
         },

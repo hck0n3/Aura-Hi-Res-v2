@@ -8,6 +8,7 @@
 package iad1tya.echo.music.ui.screens.library
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -52,6 +53,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularWavyProgressIndicator
@@ -70,6 +72,7 @@ import androidx.compose.material3.SheetState
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -107,7 +110,11 @@ import iad1tya.echo.music.constants.CONTENT_TYPE_HEADER
 import iad1tya.echo.music.constants.CONTENT_TYPE_SONG
 import iad1tya.echo.music.constants.ListThumbnailSize
 import iad1tya.echo.music.constants.LocalSongsIncludedFoldersKey
+import iad1tya.echo.music.constants.LocalSongsIncludedTreeUrisKey
 import iad1tya.echo.music.constants.LocalSongsMinDurationSecondsKey
+import iad1tya.echo.music.constants.LocalArtistNameExceptionsKey
+import iad1tya.echo.music.constants.LocalArtistSeparatorsKey
+import iad1tya.echo.music.localmedia.LocalArtistSplitRules
 import iad1tya.echo.music.constants.LocalSongsSortDescendingKey
 import iad1tya.echo.music.constants.LocalSongsSortTypeKey
 import iad1tya.echo.music.constants.ShowCachedPlaylistKey
@@ -148,6 +155,8 @@ import java.text.Collator
 import java.time.LocalDateTime
 import java.util.Locale
 import kotlin.math.roundToInt
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 
 @OptIn(
     ExperimentalFoundationApi::class,
@@ -182,6 +191,7 @@ fun LocalSongScreen(
     val isPlaying by playerConnection.isPlaying.collectAsState()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
     val songs by viewModel.songs.collectAsState()
+    val albumPositions by viewModel.albumPositions.collectAsState()
     val scanState by viewModel.scanState.collectAsState()
     val (showDownloaded) = rememberPreference(ShowDownloadedPlaylistKey, true)
     val (showCached) = rememberPreference(ShowCachedPlaylistKey, true)
@@ -201,11 +211,21 @@ fun LocalSongScreen(
         LocalSongsIncludedFoldersKey,
         emptySet<String>(),
     )
+    // Row 881: the picked folders' SAF trees, walked by the scan for the audio MediaStore does not index.
+    val (includedTreeUris, onIncludedTreeUrisChange) = rememberPreference(
+        LocalSongsIncludedTreeUrisKey,
+        emptySet<String>(),
+    )
+    // Row 880: the artist separators chosen in Ajustes ▸ Contenido ▸ Música local.
+    val (artistSeparatorKeys) = rememberPreference(LocalArtistSeparatorsKey, LocalArtistSplitRules.DefaultSeparatorKeys)
+    val (artistNameExceptions) = rememberPreference(LocalArtistNameExceptionsKey, emptySet<String>())
     val sortType = remember(sortTypeName) { LocalSongSortType.valueOf(sortTypeName) }
-    val scanConfig = remember(minimumDurationSeconds, includedFolders) {
+    val scanConfig = remember(minimumDurationSeconds, includedFolders, includedTreeUris, artistSeparatorKeys, artistNameExceptions) {
         LocalSongScanConfig(
             minimumDurationSeconds = minimumDurationSeconds,
             includedFolders = includedFolders,
+            includedTreeUris = includedTreeUris,
+            artistSplit = LocalArtistSplitRules.fromPreferences(artistSeparatorKeys, artistNameExceptions),
         )
     }
 
@@ -237,6 +257,10 @@ fun LocalSongScreen(
         contract = ActivityResultContracts.OpenDocumentTree(),
     ) { uri ->
         val normalizedFolder = uri?.toScanFolderEntry() ?: return@rememberLauncherForActivityResult
+        // Row 881: keep the right to read the picked folder, so later scans can walk it (also from the automatic scan).
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }.onSuccess { onIncludedTreeUrisChange(includedTreeUris + uri.toString()) }
         onIncludedFoldersChange(
             LocalSongScanConfig.deduplicateFolderEntries(includedFolders + normalizedFolder),
         )
@@ -249,7 +273,7 @@ fun LocalSongScreen(
     }
     val bottomContentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding() + 20.dp
 
-    val visibleSongs by remember(songs, query, sortType, sortDescending, collator) {
+    val visibleSongs by remember(songs, query, sortType, sortDescending, collator, albumPositions) {
         derivedStateOf {
             val normalizedQuery = query.trim()
             val supportedSongs = songs.filter { song ->
@@ -277,21 +301,24 @@ fun LocalSongScreen(
                     },
                 )
 
-                // Secondary key added: grouping by album alone left songs within the SAME album in
-                // whatever arbitrary order they happened to be in beforehand (no track-number field
-                // exists on SongEntity to sort by, so title is the closest available stand-in — still
-                // deterministic and readable, unlike the previous "whatever order" within a group).
-                LocalSongSortType.ALBUM -> filteredSongs.sortedWith(
-                    compareBy<Song, String>(collator) { song -> song.song.albumName.orEmpty() }
-                        .thenBy(collator) { song -> song.song.title },
-                )
+                // Row 879: albums by name (descending flips the albums only), and inside each album its own
+                // order — disc, then track — written by the scan; title only for songs the scan did not place.
+                LocalSongSortType.ALBUM -> {
+                    val byAlbum = compareBy<Song, String>(collator) { song -> song.song.albumName.orEmpty() }
+                        .thenBy { song -> song.song.albumId.orEmpty() }
+                    filteredSongs.sortedWith(
+                        (if (sortDescending) byAlbum.reversed() else byAlbum)
+                            .thenBy { song -> albumPositions[song.song.id] ?: Int.MAX_VALUE }
+                            .thenBy(collator) { song -> song.song.title },
+                    )
+                }
 
                 LocalSongSortType.DURATION -> filteredSongs.sortedBy { song -> song.song.duration }
 
                 LocalSongSortType.PLAY_TIME -> filteredSongs.sortedBy { song -> song.song.totalPlayTime }
             }
 
-            if (sortDescending) sortedSongs.asReversed() else sortedSongs
+            if (sortDescending && sortType != LocalSongSortType.ALBUM) sortedSongs.asReversed() else sortedSongs
         }
     }
 
@@ -304,7 +331,14 @@ fun LocalSongScreen(
             minimumDurationSeconds = minimumDurationSeconds,
             onMinimumDurationSecondsChange = onMinimumDurationSecondsChange,
             includedFolders = includedFolders,
-            onIncludedFoldersChange = onIncludedFoldersChange,
+            onIncludedFoldersChange = { folders ->
+                onIncludedFoldersChange(folders)
+                // Row 881: a folder taken off the list is not walked any more either.
+                val kept = folders.mapTo(HashSet()) { LocalSongScanConfig.normalizeFolderEntry(it).lowercase(Locale.ROOT) }
+                onIncludedTreeUrisChange(
+                    includedTreeUris.filterTo(HashSet()) { tree -> Uri.parse(tree).toScanFolderEntry()?.lowercase(Locale.ROOT) in kept },
+                )
+            },
             onAddIncludedFolder = { includedFolderPickerLauncher.launch(null) },
             sheetState = scanSheetState,
             onDismiss = { showScanSheet = false },
@@ -315,6 +349,8 @@ fun LocalSongScreen(
                     permissionLauncher.launch(storagePermission)
                 }
             },
+            onRemoveMissing = { viewModel.scanDevice(scanConfig, removeMissing = true) },
+            onFullRescan = { viewModel.scanDevice(scanConfig, fullRescan = true) },
         )
     }
 
@@ -361,6 +397,7 @@ fun LocalSongScreen(
                                 leadingIcon = {
                                     IconButton(
                                         onClick = {
+                                            ActionLog.tap(ActionId.LOCAL_SEARCH_BACK)
                                             query = ""
                                             isSearchActive = false
                                         },
@@ -373,7 +410,7 @@ fun LocalSongScreen(
                                 },
                                 trailingIcon = if (query.isNotEmpty()) {
                                     {
-                                        IconButton(onClick = { query = "" }) {
+                                        IconButton(onClick = { ActionLog.tap(ActionId.LOCAL_SEARCH_CLEAR); query = "" }) {
                                             Icon(
                                                 painter = painterResource(R.drawable.close),
                                                 contentDescription = stringResource(R.string.close),
@@ -406,13 +443,13 @@ fun LocalSongScreen(
                             .fillMaxWidth()
                             .padding(horizontal = 4.dp),
                     ) {
-                        IconButton(onClick = { isSearchActive = true }) {
+                        IconButton(onClick = { ActionLog.tap(ActionId.LOCAL_SEARCH); isSearchActive = true }) {
                             Icon(
                                 painter = painterResource(R.drawable.search),
                                 contentDescription = stringResource(R.string.search),
                             )
                         }
-                        IconButton(onClick = { showScanSheet = true }) {
+                        IconButton(onClick = { ActionLog.tap(ActionId.LOCAL_SCAN_SETTINGS); showScanSheet = true }) {
                             Icon(
                                 painter = painterResource(R.drawable.settings),
                                 contentDescription = stringResource(R.string.settings),
@@ -430,7 +467,7 @@ fun LocalSongScreen(
                             )
                         },
                         navigationIcon = {
-                            IconButton(onClick = onBack) {
+                            IconButton(onClick = { ActionLog.tap(ActionId.LOCAL_BACK); onBack() }) {
                                 Icon(
                                     painter = painterResource(R.drawable.arrow_back),
                                     contentDescription = null,
@@ -438,13 +475,13 @@ fun LocalSongScreen(
                             }
                         },
                         actions = {
-                            IconButton(onClick = { isSearchActive = true }) {
+                            IconButton(onClick = { ActionLog.tap(ActionId.LOCAL_SEARCH_EMBEDDED); isSearchActive = true }) {
                                 Icon(
                                     painter = painterResource(R.drawable.search),
                                     contentDescription = stringResource(R.string.search),
                                 )
                             }
-                            IconButton(onClick = { showScanSheet = true }) {
+                            IconButton(onClick = { ActionLog.tap(ActionId.LOCAL_SCAN_SETTINGS_EMBEDDED); showScanSheet = true }) {
                                 Icon(
                                     painter = painterResource(R.drawable.settings),
                                     contentDescription = stringResource(R.string.settings),
@@ -505,7 +542,7 @@ fun LocalSongScreen(
                                 title = stringResource(R.string.offline),
                                 iconRes = R.drawable.offline,
                                 auraStyle = hideChrome,
-                                onClick = { navController.navigate("auto_playlist/downloaded") },
+                                onClick = { ActionLog.tap(ActionId.LOCAL_DOWNLOADED); navController.navigate("auto_playlist/downloaded") },
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -514,7 +551,7 @@ fun LocalSongScreen(
                                 title = stringResource(R.string.cached_playlist),
                                 iconRes = R.drawable.cached,
                                 auraStyle = hideChrome,
-                                onClick = { navController.navigate("cache_playlist/cached") },
+                                onClick = { ActionLog.tap(ActionId.LOCAL_CACHED); navController.navigate("cache_playlist/cached") },
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -563,6 +600,7 @@ fun LocalSongScreen(
                             durationLabel = auraAppleDurationLabel(song.song.duration.takeIf { it > 0 }),
                             swipeMediaItem = song.toMediaItem(),
                             onClick = {
+                                ActionLog.tap(ActionId.LOCAL_SONG)
                                 if (song.id == mediaMetadata?.id) {
                                     playerConnection.player.togglePlayPause()
                                 } else {
@@ -581,6 +619,7 @@ fun LocalSongScreen(
                                 }
                             },
                             onLongClick = {
+                                ActionLog.tap(ActionId.LOCAL_SONG_MENU)
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 menuState.show {
                                     SongMenu(
@@ -784,6 +823,8 @@ private fun LocalSongScanSheet(
     sheetState: SheetState,
     onDismiss: () -> Unit,
     onPrimaryAction: () -> Unit,
+    onRemoveMissing: () -> Unit,
+    onFullRescan: () -> Unit,
 ) {
     val lastSummary = scanState.lastSummary
     val hasError = scanState.errorMessage != null
@@ -825,11 +866,20 @@ private fun LocalSongScanSheet(
         scanState.isScanning -> stringResource(R.string.scanning_device)
         hasError -> stringResource(R.string.local_songs_scan_failed)
         !hasStoragePermission -> stringResource(R.string.local_songs_permission_body)
-        hasSummary -> stringResource(
-            R.string.local_songs_scan_summary,
-            lastSummary!!.scannedSongs,
-            lastSummary.removedSongs,
-        )
+        // Row 855: the found count is the audio Local lists; videos and the files left out are said apart.
+        hasSummary -> listOfNotNull(
+            stringResource(
+                R.string.local_songs_scan_summary,
+                lastSummary!!.scannedSongs,
+                lastSummary.removedSongs,
+            ),
+            lastSummary.scannedVideos.takeIf { it > 0 }
+                ?.let { pluralStringResource(R.plurals.local_songs_scan_videos, it, it) },
+            lastSummary.skippedUnsupported.takeIf { it > 0 }
+                ?.let { pluralStringResource(R.plurals.local_songs_scan_skipped_unsupported, it, it) },
+            lastSummary.skippedShort.takeIf { it > 0 }
+                ?.let { pluralStringResource(R.plurals.local_songs_scan_skipped_short, it, it) },
+        ).joinToString(" · ")
         else -> stringResource(R.string.local_songs_ready_desc)
     }
 
@@ -1105,7 +1155,7 @@ private fun LocalSongScanSheet(
             Spacer(modifier = Modifier.height(20.dp))
 
             Button(
-                onClick = onPrimaryAction,
+                onClick = { ActionLog.tap(ActionId.LOCAL_SCAN); onPrimaryAction() },
                 enabled = !scanState.isScanning,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (hasStoragePermission) {
@@ -1166,6 +1216,23 @@ private fun LocalSongScanSheet(
                 }
             }
 
+            // Row 881: the scan above reopens only the files that changed; this one reads every file again.
+            if (hasStoragePermission) {
+                TextButton(
+                    onClick = { ActionLog.tap(ActionId.LOCAL_SCAN_FULL); onFullRescan() },
+                    enabled = !scanState.isScanning,
+                    modifier = Modifier.padding(top = 4.dp),
+                ) {
+                    Text(text = stringResource(R.string.local_songs_full_rescan), textAlign = TextAlign.Center)
+                }
+                Text(
+                    text = stringResource(R.string.local_songs_full_rescan_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+
             AnimatedVisibility(
                 visible = hasError,
                 enter = expandVertically(spring(stiffness = Spring.StiffnessLow)) + fadeIn(),
@@ -1197,6 +1264,51 @@ private fun LocalSongScanSheet(
                         )
                     }
                 }
+            }
+
+            // Row 694: songs the scan no longer sees are kept unless the user says otherwise, here, explicitly.
+            var confirmRemoveMissing by remember { mutableStateOf(false) }
+            if (scanState.missingSongs > 0 && !scanState.isScanning) {
+                if (!hasError) {
+                    Text(
+                        text = stringResource(R.string.local_songs_missing_kept, scanState.missingSongs),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                }
+                TextButton(
+                    onClick = { ActionLog.tap(ActionId.LOCAL_REMOVE_MISSING); confirmRemoveMissing = true },
+                    modifier = Modifier.padding(top = 4.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.local_songs_remove_missing_action),
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+            if (confirmRemoveMissing) {
+                AlertDialog(
+                    onDismissRequest = { confirmRemoveMissing = false },
+                    text = { Text(stringResource(R.string.local_songs_remove_missing_confirm, scanState.missingSongs)) },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                ActionLog.tap(ActionId.LOCAL_REMOVE_MISSING_CONFIRM)
+                                confirmRemoveMissing = false
+                                onRemoveMissing()
+                            },
+                        ) {
+                            Text(stringResource(R.string.local_songs_remove_missing_confirm_button))
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { ActionLog.tap(ActionId.LOCAL_REMOVE_MISSING_CANCEL); confirmRemoveMissing = false }) {
+                            Text(stringResource(R.string.cancel))
+                        }
+                    },
+                )
             }
         }
         }
@@ -1328,7 +1440,7 @@ private fun LocalSongFolderChip(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .size(24.dp)
-                        .combinedClickable(enabled = enabled, onClick = onRemove),
+                        .combinedClickable(enabled = enabled, onClick = { ActionLog.tap(ActionId.LOCAL_FOLDER_REMOVE); onRemove() }),
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.close),

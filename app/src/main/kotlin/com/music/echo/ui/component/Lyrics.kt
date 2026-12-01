@@ -120,7 +120,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.palette.graphics.Palette
-import coil3.ImageLoader
+import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.toBitmap
@@ -200,6 +200,9 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.time.Duration.Companion.seconds
+import iad1tya.echo.music.utils.isCloudMediaId
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 
 // Cheap in-memory English detector for the "translate on open" prompt. Fraction of tokens that are
 // common English function words; non-Latin scripts (CJK/Cyrillic/Hindi) yield ~no ASCII tokens → false,
@@ -327,6 +330,7 @@ fun Lyrics(
     // like Performance Mode, restoring once cool. Cool/capable device: deviceThrottle == false → byte-identical.
     val deviceThrottle = iad1tya.echo.music.utils.rememberDeviceThrottle()
     val lyricsGlowEffect = iad1tya.echo.music.utils.rememberPerfGatedBoolean(LyricsGlowEffectKey, false).value && !deviceThrottle
+    val glowReducedMotion = iad1tya.echo.music.utils.rememberReducedMotion()
     val lyricsAnimationStyle by rememberEnumPreference(LyricsAnimationStyleKey, LyricsAnimationStyle.APPLE_V2)
     val lyricsTextSize by rememberPreference(LyricsTextSizeKey, 24f)
     val lyricsLineSpacing by rememberPreference(LyricsLineSpacingKey, 1.3f)
@@ -789,6 +793,7 @@ fun Lyrics(
             text = { Text("Esta canción parece estar en inglés. ¿Quieres traducirla a tu idioma con IA gratuita?") },
             confirmButton = {
                 TextButton(onClick = {
+                    ActionLog.tap(ActionId.LYR_TRANSLATE_YES)
                     promptSongId?.let { if (it !in answeredTranslateSongs) answeredTranslateSongs.add(it) }
                     showTranslatePrompt = false
                     LyricsTranslationHelper.triggerManualTranslation()
@@ -796,6 +801,7 @@ fun Lyrics(
             },
             dismissButton = {
                 TextButton(onClick = {
+                    ActionLog.tap(ActionId.LYR_TRANSLATE_NO)
                     promptSongId?.let { if (it !in answeredTranslateSongs) answeredTranslateSongs.add(it) }
                     showTranslatePrompt = false
                 }) { Text("No") }
@@ -964,6 +970,11 @@ fun Lyrics(
         }
         while (isActive) {
             if (perfOn) {
+                tick()
+                delay(120)
+            } else if (!playerConnection.player.isPlaying) {
+                // Row 899: paused, the position only moves on a seek, so the clock is sampled at the same ~8 Hz as the
+                // Performance mode instead of on every display frame (a seek while paused still moves the highlight).
                 tick()
                 delay(120)
             } else {
@@ -1225,7 +1236,7 @@ fun Lyrics(
             if (isLyricsProviderShown) {
                 item {
                     Text(
-                        text = "Lyrics from ${lyricsEntity?.provider}",
+                        text = stringResource(R.string.lyrics_from_provider, lyricsEntity?.provider.orEmpty()),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                         fontWeight = FontWeight.Medium,
@@ -1325,6 +1336,7 @@ fun Lyrics(
                             isSelected = isSelected,
                             expressiveAccent = expressiveAccent,
                             onClick = {
+                                ActionLog.tap(ActionId.LYR_LINE)
                                 if (isSelectionModeActive) {
                                     if (isSelected) {
                                         selectedIndices.remove(index)
@@ -1356,6 +1368,7 @@ fun Lyrics(
                                 }
                             },
                             onLongClick = {
+                                ActionLog.tap(ActionId.LYR_LINE_SELECT)
                                 if (!isSelectionModeActive) {
                                     isSelectionModeActive = true
                                     selectedIndices.add(index)
@@ -1406,6 +1419,7 @@ fun Lyrics(
                             isSelected = isSelected,
                             expressiveAccent = expressiveAccent,
                             onClick = {
+                                ActionLog.tap(ActionId.LYR_LINE)
                                 if (isSelectionModeActive) {
                                     if (isSelected) {
                                         selectedIndices.remove(index)
@@ -1437,6 +1451,7 @@ fun Lyrics(
                                 }
                             },
                             onLongClick = {
+                                ActionLog.tap(ActionId.LYR_LINE_SELECT)
                                 if (!isSelectionModeActive) {
                                     isSelectionModeActive = true
                                     selectedIndices.add(index)
@@ -1455,6 +1470,7 @@ fun Lyrics(
                         .combinedClickable(
                             enabled = true,
                             onClick = {
+                                ActionLog.tap(ActionId.LYR_LINE)
                                 if (isSelectionModeActive) {
                                     
                                     if (isSelected) {
@@ -1502,6 +1518,7 @@ fun Lyrics(
                                 }
                             },
                             onLongClick = {
+                                ActionLog.tap(ActionId.LYR_LINE_SELECT)
                                 if (!isSelectionModeActive) {
                                     isSelectionModeActive = true
                                     selectedIndices.add(index)
@@ -2118,8 +2135,21 @@ fun Lyrics(
                             }
                             
                             
-                            LaunchedEffect(Unit) {
-                                while (true) {
+                            // Row 769: the pulse used to loop forever, recomposing this line every frame while lyrics
+                            // were visible, even paused. It runs only while this line is current (this branch), music
+                            // plays and the system allows motion (row 771); otherwise it rests at 0.
+                            val glowPlaying by playerConnection.isPlaying.collectAsState()
+                            val pulseRuns = iad1tya.echo.music.utils.ReducedMotion.musicLoopRuns(
+                                shown = isActiveLine,
+                                playing = glowPlaying,
+                                reduced = glowReducedMotion,
+                            )
+                            LaunchedEffect(pulseRuns) {
+                                if (!pulseRuns) {
+                                    pulseProgress.snapTo(0f)
+                                    return@LaunchedEffect
+                                }
+                                while (isActive) {
                                     pulseProgress.animateTo(
                                         targetValue = 1f,
                                         animationSpec = tween(
@@ -2272,6 +2302,7 @@ fun Lyrics(
             exit = slideOutVertically { it } + fadeOut()
         ) {
             FilledTonalButton(onClick = {
+                ActionLog.tap(ActionId.LYR_RESYNC)
                 scheduleLyricsScroll(currentLineIndex, 500)
                 isAutoScrollEnabled = true
             }) {
@@ -2296,6 +2327,7 @@ fun Lyrics(
             ) {
                 FilledTonalButton(
                     onClick = {
+                        ActionLog.tap(ActionId.LYR_SELECT_CANCEL)
                         isSelectionModeActive = false
                         selectedIndices.clear()
                     }
@@ -2308,6 +2340,7 @@ fun Lyrics(
                 }
                 FilledTonalButton(
                     onClick = {
+                        ActionLog.tap(ActionId.LYR_SHARE_SELECTED)
                         if (selectedIndices.isNotEmpty()) {
                             val sortedIndices = selectedIndices.sorted()
                             val selectedLyricsText = sortedIndices
@@ -2385,15 +2418,18 @@ fun Lyrics(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable {
+                                ActionLog.tap(ActionId.LYR_SHARE_TEXT)
                                 val shareIntent = Intent().apply {
                                     action = Intent.ACTION_SEND
                                     type = "text/plain"
+                                    // Row 893: a cloud song has no catalogue link, and its id carries the account and path.
                                     val songLink =
-                                        if (ShareLinks.useSongLink()) ShareLinks.songLink(mediaMetadata?.id) else ShareLinks.song(mediaMetadata?.id)
+                                        if (mediaMetadata?.id?.isCloudMediaId() == true) null
+                                        else if (ShareLinks.useSongLink()) ShareLinks.songLink(mediaMetadata?.id) else ShareLinks.song(mediaMetadata?.id)
                                     
                                     putExtra(
                                         Intent.EXTRA_TEXT,
-                                        "\"$lyricsText\"\n\n$songTitle - $artists\n$songLink"
+                                        "\"$lyricsText\"\n\n$songTitle - $artists" + (songLink?.let { "\n$it" } ?: "")
                                     )
                                 }
                                 context.startActivity(
@@ -2424,6 +2460,7 @@ fun Lyrics(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable {
+                                ActionLog.tap(ActionId.LYR_SHARE_IMAGE)
                                 
                                 shareDialogData = Triple(lyricsText, songTitle, artists)
                                 showColorPickerDialog = true
@@ -2457,7 +2494,7 @@ fun Lyrics(
                             color = MaterialTheme.colorScheme.error,
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier
-                                .clickable { showShareDialog = false }
+                                .clickable { ActionLog.tap(ActionId.LYR_SHARE_CANCEL); showShareDialog = false }
                                 .padding(vertical = 8.dp, horizontal = 12.dp)
                         )
                     }
@@ -2509,7 +2546,7 @@ fun Lyrics(
             if (coverUrl != null) {
                 withContext(Dispatchers.IO) {
                     try {
-                        val loader = ImageLoader(context)
+                        val loader = SingletonImageLoader.get(context)
                         val req = ImageRequest.Builder(context).data(coverUrl).allowHardware(false).build()
                         val result = loader.execute(req)
                         val bmp = result.image?.toBitmap()
@@ -2582,7 +2619,7 @@ fun Lyrics(
                             
                             androidx.compose.material3.FilterChip(
                                 selected = selected,
-                                onClick = { previewBackgroundStyle = style },
+                                onClick = { ActionLog.tap(ActionId.LYR_IMAGE_STYLE); previewBackgroundStyle = style },
                                 label = { Text(label) }
                             )
                         }
@@ -2616,7 +2653,7 @@ fun Lyrics(
                                     .size(40.dp)
                                     .clip(androidx.compose.foundation.shape.CircleShape)
                                     .background(color)
-                                    .clickable { previewBackgroundColor = color }
+                                    .clickable { ActionLog.tap(ActionId.LYR_IMAGE_BG_COLOR); previewBackgroundColor = color }
                                     .border(
                                         width = if (previewBackgroundColor == color) 3.dp else 1.dp,
                                         color = if (previewBackgroundColor == color) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha=0.5f),
@@ -2635,7 +2672,7 @@ fun Lyrics(
                                     .size(40.dp)
                                     .clip(androidx.compose.foundation.shape.CircleShape)
                                     .background(color)
-                                    .clickable { previewTextColor = color }
+                                    .clickable { ActionLog.tap(ActionId.LYR_IMAGE_TEXT_COLOR); previewTextColor = color }
                                     .border(
                                         width = if (previewTextColor == color) 3.dp else 1.dp,
                                         color = if (previewTextColor == color) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha=0.5f),
@@ -2654,7 +2691,7 @@ fun Lyrics(
                                     .size(40.dp)
                                     .clip(androidx.compose.foundation.shape.CircleShape)
                                     .background(color)
-                                    .clickable { previewSecondaryTextColor = color }
+                                    .clickable { ActionLog.tap(ActionId.LYR_IMAGE_TEXT2_COLOR); previewSecondaryTextColor = color }
                                     .border(
                                         width = if (previewSecondaryTextColor == color) 3.dp else 1.dp,
                                         color = if (previewSecondaryTextColor == color) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha=0.5f),
@@ -2668,6 +2705,7 @@ fun Lyrics(
 
                     Button(
                         onClick = {
+                            ActionLog.tap(ActionId.LYR_IMAGE_SHARE)
                             showColorPickerDialog = false
                             showProgressDialog = true
                             scope.launch {
@@ -2681,8 +2719,8 @@ fun Lyrics(
                                         songTitle = songTitle,
                                         artistName = artists,
                                         lyrics = lyricsText,
-                                        width = (screenWidth * density.density).toInt(),
-                                        height = (screenHeight * density.density).toInt(),
+                                        width = screenWidth,
+                                        height = screenHeight,
                                         backgroundColor = previewBackgroundColor.toArgb(),
                                         backgroundStyle = previewBackgroundStyle,
                                         textColor = previewTextColor.toArgb(),

@@ -145,6 +145,8 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 
 const val ActiveBoxAlpha = 0.6f
 
@@ -1028,6 +1030,7 @@ fun AlbumGridItem(
         AlbumPlayButton(
             visible = !isActive,
             onClick = {
+                ActionLog.tap(ActionId.ITEM_ALBUM_PLAY)
                 scope.launch {
                     val albumWithSongs = withContext(Dispatchers.IO) {
                         database.albumWithSongs(album.id).firstOrNull()
@@ -1526,6 +1529,7 @@ fun YouTubeGridItem(
         AlbumPlayButton(
             visible = item is AlbumItem && !isActive,
             onClick = {
+                ActionLog.tap(ActionId.ITEM_YT_ALBUM_PLAY)
                 scope.launch(Dispatchers.IO) {
                     var albumWithSongs = database.albumWithSongs(item.id).first()
                     if (albumWithSongs?.songs.isNullOrEmpty()) {
@@ -2068,14 +2072,19 @@ fun SwipeToSongBox(
                 onDragStopped = {
                     when {
                         offset.floatValue >= threshold -> {
-                            player?.playNext(listOf(mediaItem))
-                            Toast.makeText(ctx, R.string.play_next, Toast.LENGTH_SHORT).show()
+                            if (player?.shouldBlockPlaybackChanges?.invoke() != true) {
+                                player?.playNext(listOf(mediaItem))
+                                // Row 809: while another device is controlled, its `queue_ok` confirms instead.
+                                if (!iad1tya.echo.music.devicesync.RemotePlayback.active) Toast.makeText(ctx, R.string.play_next, Toast.LENGTH_SHORT).show()
+                            }
                             reset(offset, scope)
                         }
 
                         offset.floatValue <= -threshold -> {
-                            player?.addToQueue(listOf(mediaItem))
-                            Toast.makeText(ctx, R.string.add_to_queue, Toast.LENGTH_SHORT).show()
+                            if (player?.shouldBlockPlaybackChanges?.invoke() != true) {
+                                player?.addToQueue(listOf(mediaItem))
+                                if (!iad1tya.echo.music.devicesync.RemotePlayback.active) Toast.makeText(ctx, R.string.add_to_queue, Toast.LENGTH_SHORT).show()
+                            }
                             reset(offset, scope)
                         }
 

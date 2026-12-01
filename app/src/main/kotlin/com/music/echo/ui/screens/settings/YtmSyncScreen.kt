@@ -1,6 +1,7 @@
 package iad1tya.echo.music.ui.screens.settings
 
 import android.widget.Toast
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,12 +9,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -28,27 +33,43 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.datastore.preferences.core.edit
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.music.innertube.utils.parseCookieString
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.R
+import iad1tya.echo.music.constants.ImportFollowsAwaitingConfirmKey
+import iad1tya.echo.music.constants.ImportFollowsLocalOnlyKey
 import iad1tya.echo.music.constants.InnerTubeCookieKey
+import iad1tya.echo.music.constants.YtmAccountReadsIncompleteKey
 import iad1tya.echo.music.constants.YtmAutoSyncFreqDaysKey
 import iad1tya.echo.music.constants.YtmLastSyncKey
 import iad1tya.echo.music.constants.YtmUploadSyncKey
+import iad1tya.echo.music.db.entities.ArtistEntity
 import iad1tya.echo.music.ui.component.IconButton
 import iad1tya.echo.music.ui.component.Material3SettingsGroup
 import iad1tya.echo.music.ui.component.Material3SettingsItem
+import iad1tya.echo.music.utils.AccountReadLists
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.UploadCategoryProgress
+import iad1tya.echo.music.utils.UploadCategoryStatus
+import iad1tya.echo.music.utils.UploadCountDisplay
+import iad1tya.echo.music.utils.UploadCountLine
+import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.viewmodels.AccountSettingsViewModel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /**
  * YouTube Music library sync hub. Reached from Settings ▸ Import, the account sheet, and
@@ -75,9 +96,9 @@ fun YtmSyncScreen(
     Scaffold(
         topBar = {
             iad1tya.echo.music.ui.component.AuraTopAppBar(
-                title = { Text("Sincronizar desde YouTube Music") },
+                title = { Text("Sincronizar desde tu cuenta de Google") },
                 navigationIcon = {
-                    IconButton(onClick = navController::navigateUp, onLongClick = null) {
+                    IconButton(onClick = { ActionLog.tap(ActionId.YTMSYNC_BACK); navController.navigateUp() }, onLongClick = null) {
                         Icon(painterResource(R.drawable.arrow_back), contentDescription = null)
                     }
                 },
@@ -92,12 +113,12 @@ fun YtmSyncScreen(
                 ) {
                     androidx.compose.material3.Button(
                         onClick = {
-                            navController.navigate("home") {
-                                popUpTo("onboarding_artists") { inclusive = true }
-                            }
+                            // Row 871: back to the welcome's «Conecta tu música», which leads on to «Listo».
+                            ActionLog.tap(ActionId.YTMSYNC_ONBOARDING_BACK)
+                            navController.popBackStack(iad1tya.echo.music.ui.screens.welcome.WELCOME_CONNECT_ROUTE, inclusive = false)
                         },
                         modifier = Modifier.fillMaxWidth().height(50.dp),
-                    ) { Text("Comenzar a usar Aura") }
+                    ) { Text(stringResource(R.string.welcome_back_to_connect)) }
                 }
             }
         },
@@ -112,7 +133,7 @@ fun YtmSyncScreen(
             if (!isLoggedIn) {
                 Spacer(Modifier.height(24.dp))
                 Text(
-                    "Inicia sesión en YouTube Music para sincronizar tu contenido (me gusta, álbumes, artistas, suscripciones y playlists).",
+                    "Inicia sesión con tu cuenta de Google para sincronizar tu contenido (me gusta, álbumes, artistas, suscripciones y playlists).",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -121,6 +142,7 @@ fun YtmSyncScreen(
                 Spacer(Modifier.height(16.dp))
                 Button(
                     onClick = {
+                        ActionLog.tap(ActionId.YTMSYNC_LOGIN)
                         setOpenAfterLogin(true)
                         navController.navigate("login")
                     },
@@ -155,33 +177,34 @@ fun YtmSyncScreen(
                         // separate TYPE_PLAYLISTS worker here: insert(PlaylistEntity) is not a browseId-upsert
                         // (random PK), so two playlist syncs racing outside syncChannel could create duplicate
                         // rows. One ordered full sync is enough and safe.
-                        onClick = { start(W.TYPE_ALL, "Sincronizando todo… (continúa en segundo plano)") },
+                        onClick = { ActionLog.tap(ActionId.YTMSYNC_SYNC_ALL); start(W.TYPE_ALL, "Sincronizando todo… (continúa en segundo plano)") },
                     ),
                     Material3SettingsItem(
                         icon = painterResource(R.drawable.favorite),
                         title = { Text("Me gusta (canciones)") },
-                        onClick = { start(W.TYPE_LIKED_SONGS, "Sincronizando me gusta…") },
+                        onClick = { ActionLog.tap(ActionId.YTMSYNC_SYNC_LIKED_SONGS); start(W.TYPE_LIKED_SONGS, "Sincronizando me gusta…") },
                     ),
                     Material3SettingsItem(
                         icon = painterResource(R.drawable.favorite_border),
                         title = { Text("Álbumes favoritos") },
-                        onClick = { start(W.TYPE_LIKED_ALBUMS, "Sincronizando álbumes…") },
+                        onClick = { ActionLog.tap(ActionId.YTMSYNC_SYNC_LIKED_ALBUMS); start(W.TYPE_LIKED_ALBUMS, "Sincronizando álbumes…") },
                     ),
                     Material3SettingsItem(
                         icon = painterResource(R.drawable.add_circle),
                         title = { Text("Artistas y suscripciones") },
-                        onClick = { start(W.TYPE_ARTISTS, "Sincronizando artistas…") },
+                        onClick = { ActionLog.tap(ActionId.YTMSYNC_SYNC_ARTISTS); start(W.TYPE_ARTISTS, "Sincronizando artistas…") },
                     ),
                     Material3SettingsItem(
                         icon = painterResource(R.drawable.playlist_add),
                         title = { Text("Playlists guardadas") },
-                        onClick = { start(W.TYPE_PLAYLISTS, "Sincronizando playlists…") },
+                        onClick = { ActionLog.tap(ActionId.YTMSYNC_SYNC_PLAYLISTS); start(W.TYPE_PLAYLISTS, "Sincronizando playlists…") },
                     ),
                     Material3SettingsItem(
                         icon = painterResource(R.drawable.cached),
                         title = { Text("Biblioteca (canciones)") },
                         description = { Text("Incluye tus me gusta (favoritos)") },
                         onClick = {
+                            ActionLog.tap(ActionId.YTMSYNC_SYNC_LIBRARY)
                             // "Biblioteca" (FEmusic_liked_videos) sólo marca inLibrary, nunca liked; los
                             // favoritos viven en LM. Encolamos ambos para que migrar la biblioteca traiga
                             // también los me gusta. Son trabajos únicos distintos y additivos (upsert),
@@ -193,7 +216,7 @@ fun YtmSyncScreen(
                     Material3SettingsItem(
                         icon = painterResource(R.drawable.backup),
                         title = { Text("Subidas (canciones y álbumes)") },
-                        onClick = { start(W.TYPE_UPLOADS, "Sincronizando subidas…") },
+                        onClick = { ActionLog.tap(ActionId.YTMSYNC_SYNC_UPLOADS); start(W.TYPE_UPLOADS, "Sincronizando subidas…") },
                     ),
                 ),
             )
@@ -237,7 +260,7 @@ fun YtmSyncScreen(
                         icon = painterResource(R.drawable.sync),
                         title = { Text("Desactivada") },
                         description = { if (autoFreq <= 0) Text("Seleccionada") },
-                        onClick = { applyFreq(0) },
+                        onClick = { ActionLog.tap(ActionId.YTMSYNC_FREQ_OFF); applyFreq(0) },
                     ),
                     Material3SettingsItem(
                         icon = painterResource(R.drawable.sync),
@@ -248,19 +271,19 @@ fun YtmSyncScreen(
                                 else "Recomendada: toda la biblioteca, en segundo plano"
                             )
                         },
-                        onClick = { applyFreq(3) },
+                        onClick = { ActionLog.tap(ActionId.YTMSYNC_FREQ_3_DAYS); applyFreq(3) },
                     ),
                     Material3SettingsItem(
                         icon = painterResource(R.drawable.sync),
                         title = { Text("Cada día") },
                         description = { if (autoFreq == 1) Text("Seleccionada") },
-                        onClick = { applyFreq(1) },
+                        onClick = { ActionLog.tap(ActionId.YTMSYNC_FREQ_DAILY); applyFreq(1) },
                     ),
                     Material3SettingsItem(
                         icon = painterResource(R.drawable.sync),
                         title = { Text("Cada semana") },
                         description = { if (autoFreq == 7) Text("Seleccionada") },
-                        onClick = { applyFreq(7) },
+                        onClick = { ActionLog.tap(ActionId.YTMSYNC_FREQ_WEEKLY); applyFreq(7) },
                     ),
                 ),
             )
@@ -317,6 +340,165 @@ private fun LibraryUploadSection(
     // The switch shown here is the opt-in for anyone the one-time migration defaulted to off.
     val (uploadEnabled, setUploadEnabled) = rememberPreference(YtmUploadSyncKey, false)
     val progress by viewModel.uploadProgress.collectAsState()
+    // Row 841: the account lists whose last read did not reach the end; their numbers are a minimum, never exact.
+    val (incompleteReads, _) = rememberPreference(YtmAccountReadsIncompleteKey, emptySet())
+    val database = iad1tya.echo.music.LocalDatabase.current
+    val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
+    val pendingFollowsToConfirm = remember { androidx.compose.runtime.mutableStateOf<Int?>(null) }
+    val (awaitingImportIds, _) = rememberPreference(ImportFollowsAwaitingConfirmKey, emptySet())
+    val (localOnlyImportIds, _) = rememberPreference(ImportFollowsLocalOnlyKey, emptySet())
+    val awaitingImportArtists by androidx.compose.runtime.produceState(emptyList<ArtistEntity>(), awaitingImportIds) {
+        value = if (awaitingImportIds.isEmpty()) emptyList() else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                database.artistsPendingSubscribe(Int.MAX_VALUE).filter {
+                    iad1tya.echo.music.utils.ArtistSyncPolicy.maySubscribe(it) && it.id in awaitingImportIds
+                }.sortedBy { it.name.lowercase() }
+            }.getOrDefault(emptyList())
+        }
+    }
+    val awaitingImportCounted = remember(awaitingImportArtists) { awaitingImportArtists.mapTo(HashSet()) { it.id } }
+    // Row 831: the artists the user ticked in the «esperan confirmación» list. None is ticked when it opens.
+    val checkedImportIds = remember { androidx.compose.runtime.mutableStateOf(emptySet<String>()) }
+    val awaitingImportCount = awaitingImportCounted.size
+    val localOnlyImportCounted by androidx.compose.runtime.produceState(emptySet<String>(), localOnlyImportIds) {
+        value = if (localOnlyImportIds.isEmpty()) emptySet() else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                localOnlyImportIds.filterTo(HashSet()) { database.getArtistById(it)?.followedByUserAt != null }
+            }.getOrDefault(emptySet())
+        }
+    }
+    val showImportFollowsConfirm = remember { androidx.compose.runtime.mutableStateOf(false) }
+
+    fun requestUploadEnabled(enabled: Boolean) {
+        if (!enabled) {
+            setUploadEnabled(false)
+            return
+        }
+        coroutineScope.launch {
+            val pending = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val held = context.dataStore.data.first().let {
+                        it[ImportFollowsAwaitingConfirmKey].orEmpty() + it[ImportFollowsLocalOnlyKey].orEmpty()
+                    }
+                    database.artistsPendingSubscribe(Int.MAX_VALUE)
+                        .count { iad1tya.echo.music.utils.ArtistSyncPolicy.maySubscribe(it) && it.id !in held }
+                }.getOrNull()
+            } ?: return@launch
+            if (pending > 0) pendingFollowsToConfirm.value = pending else setUploadEnabled(true)
+        }
+    }
+
+    pendingFollowsToConfirm.value?.let { count ->
+        iad1tya.echo.music.ui.component.AuraAlertDialog(
+            onDismissRequest = { pendingFollowsToConfirm.value = null },
+            title = { Text(stringResource(R.string.ytm_upload_toggle_title)) },
+            text = { Text(stringResource(R.string.ytm_upload_enable_confirm_message, count)) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        ActionLog.tap(ActionId.YTMSYNC_UPLOAD_CONFIRM)
+                        pendingFollowsToConfirm.value = null
+                        setUploadEnabled(true)
+                    },
+                ) { Text(stringResource(R.string.enable)) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { ActionLog.tap(ActionId.YTMSYNC_UPLOAD_CANCEL); pendingFollowsToConfirm.value = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
+    if (showImportFollowsConfirm.value) {
+        // Row 831: every held artist by name, with a checkbox, none ticked; each button acts on the ticked ones only.
+        val checked = checkedImportIds.value
+        val anyChecked = awaitingImportArtists.any { it.id in checked }
+        iad1tya.echo.music.ui.component.AuraAlertDialog(
+            onDismissRequest = { showImportFollowsConfirm.value = false },
+            title = { Text(stringResource(R.string.ytm_upload_toggle_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(pluralStringResource(R.plurals.ytm_upload_import_awaiting, awaitingImportCount, awaitingImportCount))
+                    Text(stringResource(R.string.ytm_upload_import_pick_hint))
+                    // Row 831: one tap ticks (or clears) the whole list, so a long hold is not resolved row by row.
+                    val allChecked = awaitingImportCounted.isNotEmpty() && awaitingImportCounted.all { it in checked }
+                    androidx.compose.material3.TextButton(
+                        onClick = {
+                            ActionLog.tap(ActionId.YTMSYNC_IMPORT_PICK_ALL)
+                            checkedImportIds.value = if (allChecked) emptySet() else awaitingImportCounted
+                        },
+                    ) {
+                        Text(
+                            stringResource(
+                                if (allChecked) R.string.ytm_upload_import_uncheck_all else R.string.ytm_upload_import_check_all,
+                            ),
+                        )
+                    }
+                    LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+                        items(awaitingImportArtists, key = { it.id }) { artist ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        ActionLog.tap(ActionId.YTMSYNC_IMPORT_PICK)
+                                        checkedImportIds.value = checkedImportIds.value.let { if (artist.id in it) it - artist.id else it + artist.id }
+                                    }
+                                    .padding(vertical = 2.dp),
+                            ) {
+                                Checkbox(checked = artist.id in checked, onCheckedChange = null)
+                                Text(artist.name, modifier = Modifier.padding(start = 8.dp))
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(
+                    enabled = anyChecked,
+                    onClick = {
+                        ActionLog.tap(ActionId.YTMSYNC_IMPORT_SUBSCRIBE)
+                        showImportFollowsConfirm.value = false
+                        val confirmed = awaitingImportCounted intersect checkedImportIds.value
+                        coroutineScope.launch {
+                            runCatching {
+                                context.dataStore.edit {
+                                    it[ImportFollowsAwaitingConfirmKey] =
+                                        it[ImportFollowsAwaitingConfirmKey].orEmpty() - confirmed
+                                }
+                            }.onSuccess {
+                                iad1tya.echo.music.utils.YtmSyncWorker.enqueue(
+                                    context,
+                                    iad1tya.echo.music.utils.YtmSyncWorker.TYPE_UPLOAD_LIBRARY,
+                                )
+                                onToast(context.getString(R.string.ytm_upload_started))
+                            }
+                        }
+                    },
+                ) { Text(stringResource(R.string.ytm_upload_import_subscribe_checked)) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(
+                    enabled = anyChecked,
+                    onClick = {
+                        ActionLog.tap(ActionId.YTMSYNC_IMPORT_LOCAL_ONLY)
+                        showImportFollowsConfirm.value = false
+                        val keptLocal = awaitingImportCounted intersect checkedImportIds.value
+                        coroutineScope.launch {
+                            runCatching {
+                                context.dataStore.edit {
+                                    it[ImportFollowsAwaitingConfirmKey] =
+                                        it[ImportFollowsAwaitingConfirmKey].orEmpty() - keptLocal
+                                    it[ImportFollowsLocalOnlyKey] = it[ImportFollowsLocalOnlyKey].orEmpty() + keptLocal
+                                }
+                            }
+                        }
+                    },
+                ) { Text(stringResource(R.string.ytm_upload_import_local_only_checked)) }
+            },
+        )
+    }
 
     // Network-free: reads the persisted snapshot and recounts from the DB. Never uploads anything.
     LaunchedEffect(Unit) { viewModel.refreshUploadProgress() }
@@ -342,16 +524,55 @@ private fun LibraryUploadSection(
                 trailingContent = {
                     Switch(
                         checked = uploadEnabled,
-                        onCheckedChange = { setUploadEnabled(it) },
+                        onCheckedChange = { requestUploadEnabled(it) },
                     )
                 },
-                onClick = { setUploadEnabled(!uploadEnabled) },
+                onClick = { ActionLog.tap(ActionId.YTMSYNC_UPLOAD_TOGGLE); requestUploadEnabled(!uploadEnabled) },
             ),
+        ) + listOfNotNull(
+            Material3SettingsItem(
+                icon = painterResource(R.drawable.add_circle),
+                title = {
+                    Text(pluralStringResource(R.plurals.ytm_upload_import_awaiting, awaitingImportCount, awaitingImportCount))
+                },
+                onClick = {
+                    ActionLog.tap(ActionId.YTMSYNC_IMPORT_FOLLOWS)
+                    checkedImportIds.value = emptySet()
+                    showImportFollowsConfirm.value = true
+                },
+            ).takeIf { awaitingImportCount > 0 },
+            Material3SettingsItem(
+                icon = painterResource(R.drawable.replay),
+                title = {
+                    Text(
+                        pluralStringResource(
+                            R.plurals.ytm_upload_import_local_only_count,
+                            localOnlyImportCounted.size,
+                            localOnlyImportCounted.size,
+                        ),
+                    )
+                },
+                onClick = {
+                    ActionLog.tap(ActionId.YTMSYNC_IMPORT_ASK_AGAIN)
+                    val askAgain = localOnlyImportCounted
+                    coroutineScope.launch {
+                        runCatching {
+                            context.dataStore.edit {
+                                it[ImportFollowsLocalOnlyKey] = it[ImportFollowsLocalOnlyKey].orEmpty() - askAgain
+                                it[ImportFollowsAwaitingConfirmKey] =
+                                    it[ImportFollowsAwaitingConfirmKey].orEmpty() + askAgain
+                            }
+                        }
+                    }
+                },
+            ).takeIf { localOnlyImportCounted.isNotEmpty() },
+        ) + listOf(
             Material3SettingsItem(
                 icon = painterResource(R.drawable.sync),
                 title = { Text(stringResource(R.string.ytm_upload_run_now)) },
                 description = { Text(stringResource(R.string.ytm_upload_run_now_desc)) },
                 onClick = {
+                    ActionLog.tap(ActionId.YTMSYNC_UPLOAD_RUN_NOW)
                     when {
                         !isLoggedIn -> onToast(context.getString(R.string.ytm_upload_needs_login))
                         !uploadEnabled -> onToast(context.getString(R.string.ytm_upload_disabled_hint))
@@ -371,10 +592,10 @@ private fun LibraryUploadSection(
 
     Spacer(Modifier.height(12.dp))
 
-    UploadCategoryRow(stringResource(R.string.ytm_upload_cat_playlists), progress.playlists)
-    UploadCategoryRow(stringResource(R.string.ytm_upload_cat_artists), progress.artists)
-    UploadCategoryRow(stringResource(R.string.ytm_upload_cat_liked_songs), progress.likedSongs)
-    UploadCategoryRow(stringResource(R.string.ytm_upload_cat_liked_albums), progress.likedAlbums)
+    UploadCategoryRow(stringResource(R.string.ytm_upload_cat_playlists), progress.playlists, AccountReadLists.PLAYLISTS in incompleteReads || progress.playlists.readCutShort)
+    UploadCategoryRow(stringResource(R.string.ytm_upload_cat_artists), progress.artists, AccountReadLists.ARTISTS in incompleteReads || progress.artists.readCutShort)
+    UploadCategoryRow(stringResource(R.string.ytm_upload_cat_liked_songs), progress.likedSongs, AccountReadLists.LIKED_SONGS in incompleteReads || progress.likedSongs.readCutShort)
+    UploadCategoryRow(stringResource(R.string.ytm_upload_cat_liked_albums), progress.likedAlbums, AccountReadLists.LIKED_ALBUMS in incompleteReads || progress.likedAlbums.readCutShort)
 
     Spacer(Modifier.height(12.dp))
 
@@ -388,6 +609,22 @@ private fun LibraryUploadSection(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 6.dp),
         )
+    } else if (incompleteReads.isNotEmpty() || progress.anyReadCutShort) {
+        // Row 841: never «todo sincronizado» while a list was read only in part.
+        Text(
+            text = stringResource(R.string.ytm_upload_incomplete_summary),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(start = 6.dp),
+        )
+        if (progress.totalPending > 0) {
+            Text(
+                text = stringResource(R.string.ytm_upload_pending_summary, progress.totalPending),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 6.dp, top = 2.dp),
+            )
+        }
     } else if (progress.everythingSynced) {
         Text(
             text = stringResource(R.string.ytm_upload_all_done),
@@ -462,9 +699,13 @@ private fun LibraryUploadSection(
     )
 }
 
-/** One "X de Y sincronizadas / faltan N / Sincronizando…" line, plus a progress bar. */
+/**
+ * One "X de Y sincronizadas / faltan N / Sincronizando…" line, plus a progress bar. Row 841: when the account list was not
+ * read to its end ([readIncomplete]) it says «Al menos N sincronizadas · lista incompleta» instead of an exact-looking count.
+ */
 @Composable
-private fun UploadCategoryRow(label: String, state: UploadCategoryProgress) {
+private fun UploadCategoryRow(label: String, state: UploadCategoryProgress, readIncomplete: Boolean) {
+    val status = UploadCountDisplay.status(state.running, state.total, state.isComplete, readIncomplete)
     Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -472,28 +713,40 @@ private fun UploadCategoryRow(label: String, state: UploadCategoryProgress) {
         ) {
             Text(text = label, style = MaterialTheme.typography.bodyMedium)
             Text(
-                text = when {
-                    state.running -> stringResource(R.string.ytm_upload_in_progress)
-                    state.total == 0 -> stringResource(R.string.ytm_upload_nothing_to_sync)
-                    state.isComplete -> stringResource(R.string.ytm_upload_category_done)
-                    else -> stringResource(R.string.ytm_upload_count_pending, state.pending)
+                text = when (status) {
+                    UploadCategoryStatus.RUNNING -> stringResource(R.string.ytm_upload_in_progress)
+                    UploadCategoryStatus.INCOMPLETE -> stringResource(R.string.ytm_upload_list_incomplete)
+                    UploadCategoryStatus.NOTHING -> stringResource(R.string.ytm_upload_nothing_to_sync)
+                    UploadCategoryStatus.DONE -> stringResource(R.string.ytm_upload_category_done)
+                    UploadCategoryStatus.PENDING -> stringResource(R.string.ytm_upload_count_pending, state.pending)
                 },
                 style = MaterialTheme.typography.bodySmall,
-                color = if (state.isComplete) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = when (status) {
+                    UploadCategoryStatus.DONE -> MaterialTheme.colorScheme.primary
+                    UploadCategoryStatus.INCOMPLETE -> MaterialTheme.colorScheme.error
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
             )
         }
-        if (state.total > 0) {
-            Text(
-                text = stringResource(R.string.ytm_upload_count_synced, state.synced, state.total),
+        when (val line = UploadCountDisplay.line(state.synced, state.total, readIncomplete)) {
+            is UploadCountLine.Exact -> {
+                Text(
+                    text = stringResource(R.string.ytm_upload_count_synced, line.synced, line.total),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(4.dp))
+                LinearProgressIndicator(
+                    progress = { line.synced.toFloat() / line.total.toFloat() },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            is UploadCountLine.AtLeast -> Text(
+                text = stringResource(R.string.ytm_upload_count_at_least, line.synced),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(4.dp))
-            LinearProgressIndicator(
-                progress = { state.synced.toFloat() / state.total.toFloat() },
-                modifier = Modifier.fillMaxWidth(),
-            )
+            UploadCountLine.Hidden -> Unit
         }
     }
 }

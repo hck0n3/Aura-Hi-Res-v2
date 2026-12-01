@@ -16,6 +16,8 @@ import iad1tya.echo.music.constants.LibraryPinSortKey
 import iad1tya.echo.music.constants.LibraryPinsViewTypeKey
 import iad1tya.echo.music.ui.menu.YouTubeAlbumMenu
 import iad1tya.echo.music.ui.menu.YouTubeArtistMenu
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.LibraryPin
 import iad1tya.echo.music.utils.LibraryPinKind
 import iad1tya.echo.music.utils.LibraryPinSort
@@ -87,6 +89,8 @@ import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
+import iad1tya.echo.music.navigateToTab
+import iad1tya.echo.music.ui.screens.Screens
 import iad1tya.echo.music.constants.AlbumFilter
 import iad1tya.echo.music.constants.AlbumFilterKey
 import iad1tya.echo.music.constants.AlbumSortDescendingKey
@@ -146,6 +150,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import iad1tya.echo.music.ui.utils.auraTvRing
+import iad1tya.echo.music.ui.utils.tvFocusRestorer
 
 /**
  * The five tabs of the new Biblioteca.
@@ -204,13 +210,14 @@ private fun <T : Enum<T>> AuraSortControl(
                     // the 48 dp Android requires. minimumInteractiveComponentSize expands the touch
                     // bounds without stretching the background, so the look is unchanged.
                     .minimumInteractiveComponentSize()
+                    .auraTvRing(AuraShapes.Pill, scaleFocused = 1.06f)
                     .clip(AuraShapes.Pill)
                     .background(AuraPalette.SurfaceFill)
                     // Row 567: the same hairline as the other Biblioteca buttons (the sort pill was the one without it).
                     .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill)
                     .auraClickableInternal(
-                        onClick = { expanded = true },
-                        contentDescription = "Cambiar el criterio de orden",
+                        onClick = { ActionLog.tap(ActionId.LIB_SORT_OPEN); expanded = true },
+                        contentDescription = stringResource(R.string.cd_change_sort_order),
                     )
                     .padding(horizontal = 14.dp, vertical = 9.dp),
             ) {
@@ -253,7 +260,7 @@ private fun <T : Enum<T>> AuraSortControl(
                 icon = AuraIcons.ChevronDown,
                 // The classic header hardcodes "Toggle sort order" in English; the new UI owns this string
                 // and the app's user-facing language is Spanish.
-                contentDescription = "Invertir el orden",
+                contentDescription = stringResource(R.string.cd_reverse_sort_order),
                 onClick = { onSortDescendingChange(!sortDescending) },
                 size = 16.dp,
                 tint = AuraPalette.OnGroundMuted,
@@ -270,7 +277,7 @@ private fun <T : Enum<T>> AuraSortControl(
             AuraIconButton(
                 icon = AuraIcons.Search,
                 contentDescription = searchLabel,
-                onClick = onToggleSearch,
+                onClick = { ActionLog.tap(ActionId.LIB_SEARCH); onToggleSearch() },
                 size = 16.dp,
                 tint = if (searchOpen) AuraPalette.Teal else AuraPalette.OnGroundFaint,
             )
@@ -340,8 +347,8 @@ private fun AuraSearchField(
             AuraIconButton(
                 // A "+" turned 45° is the render's own close glyph — no separate icon needed.
                 icon = AuraIcons.Plus,
-                contentDescription = "Borrar la búsqueda",
-                onClick = { onValueChange("") },
+                contentDescription = stringResource(R.string.search_clear_query),
+                onClick = { ActionLog.tap(ActionId.LIB_SEARCH_CLEAR); onValueChange("") },
                 size = 16.dp,
                 tint = AuraPalette.OnGroundMuted,
                 modifier = Modifier.graphicsLayer { rotationZ = 45f },
@@ -453,8 +460,8 @@ fun AuraLibraryHub(
     // ── Opening and menus: the SAME routes and the SAME menus the full lists use ──────────────────
     val openPin: (AuraResolvedPin) -> Unit = { r ->
         when (r.pin.kind) {
-            LibraryPinKind.ARTIST -> navController.navigate("artist/${r.pin.id}")
-            LibraryPinKind.ALBUM -> navController.navigate("album/${r.pin.id}")
+            LibraryPinKind.ARTIST -> navController.navigateOnce("artist/${r.pin.id}")
+            LibraryPinKind.ALBUM -> navController.navigateOnce("album/${r.pin.id}")
             LibraryPinKind.PLAYLIST -> {
                 val inLibrary = r.playlist
                 if (inLibrary != null) {
@@ -472,7 +479,7 @@ fun AuraLibraryHub(
                                 Toast.makeText(context, context.getString(R.string.library_pins_missing), Toast.LENGTH_SHORT).show()
                                 LibraryPinsStore.update(context) { LibraryPins.without(it, r.key) }
                             }
-                            else -> navController.navigate("online_playlist/${r.pin.id}")
+                            else -> navController.navigateOnce("online_playlist/${r.pin.id}")
                         }
                     }
                 }
@@ -575,10 +582,12 @@ fun AuraLibraryHub(
             val paneWidth = maxWidth
             val columns = auraLibraryPinColumns(paneWidth)
             val cardWidth = auraLibraryPinCardWidth(paneWidth, columns)
+            val compactHeight = auraWindowInfo().isCompactHeight
             LazyColumn(
                 state = listState,
                 contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
-                modifier = Modifier.fillMaxSize(),
+                // Row 897: the remote comes back to the row it left instead of the first one.
+                modifier = Modifier.fillMaxSize().tvFocusRestorer(),
             ) {
                 // While reordering the shortcuts step aside: the list being dragged gets the screen (they are back on «Listo»).
                 if (!editing) {
@@ -665,6 +674,7 @@ fun AuraLibraryHub(
                                             icon = AuraIcons.Plus,
                                             contentDescription = stringResource(R.string.library_pins_remove_cd),
                                             onClick = {
+                                                ActionLog.tap(ActionId.LIB_PIN_REMOVE)
                                                 LibraryPinsStore.updateDetached(context) { LibraryPins.without(it, key) }
                                             },
                                             size = 20.dp,
@@ -739,8 +749,8 @@ fun AuraLibraryHub(
                                         width = cardWidth,
                                         isActive = r.pin.kind == LibraryPinKind.ALBUM && r.pin.id == mediaMetadata?.album?.id,
                                         isPlaying = isPlaying,
-                                        onClick = { openPin(r) },
-                                        onLongClick = { openPinMenu(r) },
+                                        onClick = { ActionLog.tap(ActionId.LIB_PIN); openPin(r) },
+                                        onLongClick = { ActionLog.tap(ActionId.LIB_PIN_MENU); openPinMenu(r) },
                                         // Only an album that is in the library can be played from its cover (it needs its songs).
                                         onPlay = if (r.album != null) ({ playAlbum(r.pin.id) }) else null,
                                     )
@@ -750,7 +760,7 @@ fun AuraLibraryHub(
                             }
                         }
                     } else {
-                        items(visible, key = { it.key }, contentType = { "aura_hub_pin_list_row" }) { r ->
+                        val pinListRow: @Composable (AuraResolvedPin, Modifier) -> Unit = { r, rowModifier ->
                             val visual = auraTypeVisual(r.contentKind)
                             AuraSongRow(
                                 title = r.title,
@@ -763,13 +773,35 @@ fun AuraLibraryHub(
                                 artworkShape = visual.shape,
                                 artworkSize = visual.rowWidth,
                                 typeChip = visual.label,
-                                onClick = { openPin(r) },
-                                onLongClick = { openPinMenu(r) },
+                                onClick = { ActionLog.tap(ActionId.LIB_PIN); openPin(r) },
+                                onLongClick = { ActionLog.tap(ActionId.LIB_PIN_MENU); openPinMenu(r) },
                                 onMenuClick = { openPinMenu(r) },
-                                modifier = Modifier
-                                    .animateItem()
+                                modifier = rowModifier
                                     .padding(horizontal = AuraSpacing.Gutter),
                             )
+                        }
+                        // Row 875: on a wide pane the pinned rows sit in two or three columns; one on a phone, as always.
+                        val listColumns = auraLibraryListColumns(paneWidth.value, compactHeight)
+                        if (listColumns > 1) {
+                            items(
+                                visible.chunked(listColumns),
+                                key = { line -> "aura_hub_pin_list_line_" + line.first().key },
+                                contentType = { "aura_hub_pin_list_line" },
+                            ) { line ->
+                                Row(
+                                    modifier = Modifier
+                                        .animateItem()
+                                        .fillMaxWidth(),
+                                ) {
+                                    line.forEach { r -> pinListRow(r, Modifier.weight(1f)) }
+                                    // An incomplete last line keeps the column width instead of stretching its rows.
+                                    repeat(listColumns - line.size) { Spacer(Modifier.weight(1f)) }
+                                }
+                            }
+                        } else {
+                            items(visible, key = { it.key }, contentType = { "aura_hub_pin_list_row" }) { r ->
+                                pinListRow(r, Modifier.animateItem())
+                            }
                         }
                     }
 
@@ -931,14 +963,10 @@ fun AuraLibrarySongsTab(
     val songs by viewModel.allSongs.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
 
+    // Audit F-011 (owner 2026-11-22): entering a tab follows the sync cadence the user chose, like the app start does.
+    val syncUtils = iad1tya.echo.music.LocalSyncUtils.current
     LaunchedEffect(Unit) {
-        if (ytmSync) {
-            when (filter) {
-                SongFilter.LIKED -> viewModel.syncLikedSongs()
-                SongFilter.LIBRARY -> viewModel.syncLibrarySongs()
-                else -> return@LaunchedEffect
-            }
-        }
+        if (ytmSync) syncUtils.tryAutoSync()
     }
 
     // `remember`ed (registry 395): this filtered the WHOLE library on every recomposition and every keystroke of the search
@@ -971,6 +999,8 @@ fun AuraLibrarySongsTab(
     var viewType by rememberEnumPreference(SongViewTypeKey, LibraryViewType.LIST)
     val gridItemSize by rememberEnumPreference(GridItemsSizeKey, GridItemSize.BIG)
     val gridCellSize = auraLibraryCellSize(gridItemSize == GridItemSize.BIG)
+    // Row 875: on a wide pane the list view lays its rows out in two or three columns (one on a phone, as always).
+    val listColumns = rememberAuraLibraryListColumns()
     val isGrid = viewType == LibraryViewType.GRID
     val listState = rememberLazyGridState()
     AuraScrollToTopOnReselect(navController) { listState.animateScrollToItem(0) }
@@ -988,13 +1018,14 @@ fun AuraLibrarySongsTab(
             }
             LazyVerticalGrid(
                 state = listState,
-                columns = auraLibraryColumns(viewType, gridCellSize),
+                columns = auraLibraryColumns(viewType, gridCellSize, listColumns),
                 horizontalArrangement = Arrangement.spacedBy(if (isGrid) 11.dp else 0.dp),
                 contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxSize()
-                    .then(if (isGrid) Modifier.padding(horizontal = AuraSpacing.Gutter) else Modifier),
+                    .then(if (isGrid) Modifier.padding(horizontal = AuraSpacing.Gutter) else Modifier)
+                    .tvFocusRestorer(),
             ) {
             item(key = "aura_songs_subfilters", contentType = "aura_songs_subfilters", span = { GridItemSpan(maxLineSpan) }) {
                 AuraSubFilterRow(
@@ -1056,6 +1087,7 @@ fun AuraLibrarySongsTab(
 
             itemsIndexed(filteredSongs, key = { _, item -> item.song.id }) { index, song ->
                 val playSong: () -> Unit = {
+                    ActionLog.tap(ActionId.LIB_SONG_GRID)
                     if (song.id == mediaMetadata?.id) {
                         playerConnection.togglePlayPause()
                     } else {
@@ -1082,6 +1114,7 @@ fun AuraLibrarySongsTab(
                         modifier = Modifier.animateItem(),
                         onClick = playSong,
                         onLongClick = {
+                            ActionLog.tap(ActionId.LIB_SONG_MENU)
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             menuState.show {
                                 SongMenu(
@@ -1114,6 +1147,7 @@ fun AuraLibrarySongsTab(
                         playedInShuffle = song.id in shufflePlayedSet || song.song.totalPlayTime > 0L,
                         swipeMediaItem = song.toMediaItem(),
                         onClick = {
+                            ActionLog.tap(ActionId.LIB_SONG)
                             if (song.id == mediaMetadata?.id) {
                                 playerConnection.togglePlayPause()
                             } else {
@@ -1128,6 +1162,7 @@ fun AuraLibrarySongsTab(
                             }
                         },
                         onLongClick = {
+                            ActionLog.tap(ActionId.LIB_SONG_GRID_MENU)
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             menuState.show {
                                 SongMenu(
@@ -1189,6 +1224,7 @@ fun AuraLibrarySongsTab(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = 20.dp, bottom = 20.dp)
+                    .auraTvRing(CircleShape, scaleFocused = 1.06f)
                     .clip(CircleShape)
                     .then(
                         if (shuffleTabHazeState != null) {
@@ -1201,9 +1237,10 @@ fun AuraLibrarySongsTab(
                         },
                     )
                     .auraClickableInternal(
-                        onClick = onShuffleClick,
+                        onClick = { ActionLog.tap(ActionId.LIB_SHUFFLE); onShuffleClick() },
                         contentDescription = stringResource(R.string.shuffle),
-                    ),
+                    )
+                    .auraButtonName(stringResource(R.string.shuffle)),
                 contentAlignment = Alignment.Center,
             ) {
                 // Ink follows the ground: dark OnAccent on the teal gradient plate.
@@ -1253,12 +1290,15 @@ fun AuraLibraryAlbumsTab(
     val pins by rememberLibraryPins()
     val pinnedKeys = remember(pins) { pins.mapTo(HashSet()) { it.key } }
 
+    val syncUtils = iad1tya.echo.music.LocalSyncUtils.current
     LaunchedEffect(Unit) {
-        if (ytmSync) withContext(Dispatchers.IO) { viewModel.sync() }
+        if (ytmSync) syncUtils.tryAutoSync()
     }
 
     val gridItemSize by rememberEnumPreference(GridItemsSizeKey, GridItemSize.BIG)
     val gridCellSize = auraLibraryCellSize(gridItemSize == GridItemSize.BIG)
+    // Row 875: on a wide pane the list view lays its rows out in two or three columns (one on a phone, as always).
+    val listColumns = rememberAuraLibraryListColumns()
     // Row 349: list/grid switch, same key as the classic tab.
     var viewType by rememberEnumPreference(iad1tya.echo.music.constants.AlbumViewTypeKey, iad1tya.echo.music.constants.LibraryViewType.GRID)
     val albumPlayScope = rememberCoroutineScope()
@@ -1270,12 +1310,13 @@ fun AuraLibraryAlbumsTab(
 
     LazyVerticalGrid(
         state = listState,
-        columns = auraLibraryColumns(viewType, gridCellSize),
+        columns = auraLibraryColumns(viewType, gridCellSize, listColumns),
         contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
         horizontalArrangement = Arrangement.spacedBy(11.dp),
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = AuraSpacing.Gutter),
+            .padding(horizontal = AuraSpacing.Gutter)
+            .tvFocusRestorer(),
     ) {
         item(key = "aura_albums_subfilters", contentType = "aura_albums_subfilters", span = { GridItemSpan(maxLineSpan) }) {
             AuraSubFilterRow(
@@ -1318,6 +1359,9 @@ fun AuraLibraryAlbumsTab(
                         emptyText = stringResource(R.string.library_album_empty),
                     ),
                     modifier = Modifier.animateItem(),
+                    // P22A: next step = the bottom bar's own «Buscar» (navigateToTab).
+                    actionLabel = stringResource(R.string.empty_action_search_music),
+                    onAction = { navController.navigateToTab(Screens.Search.route) },
                 )
             }
         }
@@ -1325,6 +1369,7 @@ fun AuraLibraryAlbumsTab(
         items(albums, key = { it.id }) { album ->
             AuraLibraryCell(
                 viewType = viewType,
+                bleed = listColumns == 1,
                 title = album.album.title,
                 subtitle = album.artists.joinToString { it.name },
                 thumbnailUrl = album.album.thumbnailUrl,
@@ -1338,8 +1383,9 @@ fun AuraLibraryAlbumsTab(
                     null
                 },
                 modifier = Modifier.animateItem(),
-                onClick = { navController.navigate("album/${album.id}") },
+                onClick = { ActionLog.tap(ActionId.LIB_ALBUM); navController.navigateOnce("album/${album.id}") },
                 onLongClick = {
+                    ActionLog.tap(ActionId.LIB_ALBUM_MENU)
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     menuState.show { AlbumMenu(album, navController, menuState::dismiss) }
                 },
@@ -1389,12 +1435,15 @@ fun AuraLibraryArtistsTab(
     val pins by rememberLibraryPins()
     val pinnedKeys = remember(pins) { pins.mapTo(HashSet()) { it.key } }
 
+    val syncUtils = iad1tya.echo.music.LocalSyncUtils.current
     LaunchedEffect(Unit) {
-        if (ytmSync) withContext(Dispatchers.IO) { viewModel.sync() }
+        if (ytmSync) syncUtils.tryAutoSync()
     }
 
     val gridItemSize by rememberEnumPreference(GridItemsSizeKey, GridItemSize.BIG)
     val gridCellSize = auraLibraryCellSize(gridItemSize == GridItemSize.BIG)
+    // Row 875: on a wide pane the list view lays its rows out in two or three columns (one on a phone, as always).
+    val listColumns = rememberAuraLibraryListColumns()
     // Row 349: list/grid switch, same key as the classic tab.
     var viewType by rememberEnumPreference(iad1tya.echo.music.constants.ArtistViewTypeKey, iad1tya.echo.music.constants.LibraryViewType.GRID)
     val artistVisual = auraTypeVisual(AuraContentKind.Artist)
@@ -1413,13 +1462,14 @@ fun AuraLibraryArtistsTab(
         ScrollStateBusReporter { listState.isScrollInProgress }
         LazyVerticalGrid(
         state = listState,
-        columns = auraLibraryColumns(viewType, gridCellSize),
+        columns = auraLibraryColumns(viewType, gridCellSize, listColumns),
         contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
         horizontalArrangement = Arrangement.spacedBy(11.dp),
         modifier = Modifier
             .weight(1f)
             .fillMaxSize()
-            .padding(horizontal = AuraSpacing.Gutter),
+            .padding(horizontal = AuraSpacing.Gutter)
+            .tvFocusRestorer(),
     ) {
         item(key = "aura_artists_sort", contentType = "aura_artists_sort", span = { GridItemSpan(maxLineSpan) }) {
             AuraSortControl(
@@ -1457,7 +1507,7 @@ fun AuraLibraryArtistsTab(
                         AuraChip(
                             text = stringResource(R.string.action_sync),
                             selected = true,
-                            onClick = { viewModel.sync() },
+                            onClick = { ActionLog.tap(ActionId.LIB_SYNC); viewModel.sync() },
                         )
                     }
                 }
@@ -1467,6 +1517,7 @@ fun AuraLibraryArtistsTab(
         items(artists, key = { it.id }) { artist ->
             AuraLibraryCell(
                 viewType = viewType,
+                bleed = listColumns == 1,
                 title = artist.artist.name,
                 subtitle = pluralStringResource(R.plurals.n_song, artist.songCount, artist.songCount),
                 thumbnailUrl = artist.artist.thumbnailUrl,
@@ -1479,8 +1530,9 @@ fun AuraLibraryArtistsTab(
                     null
                 },
                 modifier = Modifier.animateItem(),
-                onClick = { navController.navigate("artist/${artist.id}") },
+                onClick = { ActionLog.tap(ActionId.LIB_ARTIST); navController.navigateOnce("artist/${artist.id}") },
                 onLongClick = {
+                    ActionLog.tap(ActionId.LIB_ARTIST_MENU)
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     menuState.show { ArtistMenu(artist, coroutineScope, menuState::dismiss) }
                 },
@@ -1497,6 +1549,8 @@ fun AuraLibraryPlaylistsTab(
     navController: NavController,
     searchOpen: Boolean,
     onToggleSearch: () -> Unit,
+    /** Opens the screen's «Crear lista» dialog (the floating «+» menu's own action). Null: the empty state has no button. */
+    onCreatePlaylist: (() -> Unit)? = null,
     viewModel: LibraryPlaylistsViewModel = hiltViewModel(),
 ) {
     val menuState = LocalMenuState.current
@@ -1540,8 +1594,9 @@ fun AuraLibraryPlaylistsTab(
         }
     }
 
+    val syncUtils = iad1tya.echo.music.LocalSyncUtils.current
     LaunchedEffect(Unit) {
-        if (ytmSync) withContext(Dispatchers.IO) { viewModel.sync() }
+        if (ytmSync) syncUtils.tryAutoSync()
     }
 
     // "Tamaño de la celda de la cuadrícula" (Grande / Pequeño). This grid used to be a bare `150.dp`
@@ -1552,6 +1607,8 @@ fun AuraLibraryPlaylistsTab(
     // it), rounded to the 150 this grid already drew so "Grande" is unchanged from what shipped.
     val gridItemSize by rememberEnumPreference(GridItemsSizeKey, GridItemSize.BIG)
     val gridCellSize = auraLibraryCellSize(gridItemSize == GridItemSize.BIG)
+    // Row 875: on a wide pane the list view lays its rows out in two or three columns (one on a phone, as always).
+    val listColumns = rememberAuraLibraryListColumns()
     // Row 349: list/grid switch, same key as the classic tab.
     var viewType by rememberEnumPreference(iad1tya.echo.music.constants.PlaylistViewTypeKey, iad1tya.echo.music.constants.LibraryViewType.GRID)
 
@@ -1569,13 +1626,14 @@ fun AuraLibraryPlaylistsTab(
         ScrollStateBusReporter { listState.isScrollInProgress }
         LazyVerticalGrid(
         state = listState,
-        columns = auraLibraryColumns(viewType, gridCellSize),
+        columns = auraLibraryColumns(viewType, gridCellSize, listColumns),
         contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
         horizontalArrangement = Arrangement.spacedBy(11.dp),
         modifier = Modifier
             .weight(1f)
             .fillMaxSize()
-            .padding(horizontal = AuraSpacing.Gutter),
+            .padding(horizontal = AuraSpacing.Gutter)
+            .tvFocusRestorer(),
     ) {
         item(key = "aura_playlists_sort", contentType = "aura_playlists_sort", span = { GridItemSpan(maxLineSpan) }) {
             AuraSortControl(
@@ -1654,6 +1712,13 @@ fun AuraLibraryPlaylistsTab(
                         )
                     },
                     modifier = Modifier.animateItem(),
+                    // P22A: with no list yet, the next step is the «+» menu's own «Crear lista» dialog.
+                    actionLabel = if (playlistSearchQuery.isBlank() && onCreatePlaylist != null) {
+                        stringResource(R.string.create_playlist)
+                    } else {
+                        null
+                    },
+                    onAction = onCreatePlaylist,
                 )
             }
         }
@@ -1661,6 +1726,7 @@ fun AuraLibraryPlaylistsTab(
         items(filteredPlaylists.distinctBy { it.id }, key = { it.id }) { playlist ->
             AuraLibraryCell(
                 viewType = viewType,
+                bleed = listColumns == 1,
                 title = playlist.playlist.name,
                 fullTitle = true,
                 subtitle = pluralStringResource(
@@ -1686,16 +1752,18 @@ fun AuraLibraryPlaylistsTab(
                 // playlist opens ONLINE, everything else opens local. Getting this wrong sends a synced
                 // playlist to an empty local screen.
                 onClick = {
+                    ActionLog.tap(ActionId.LIB_PLAYLIST)
                     if (!playlist.playlist.isEditable &&
                         playlist.songCount == 0 &&
                         playlist.playlist.remoteSongCount != 0
                     ) {
-                        navController.navigate("online_playlist/${playlist.playlist.browseId}")
+                        navController.navigateOnce("online_playlist/${playlist.playlist.browseId}")
                     } else {
-                        navController.navigate("local_playlist/${playlist.id}")
+                        navController.navigateOnce("local_playlist/${playlist.id}")
                     }
                 },
                 onLongClick = {
+                    ActionLog.tap(ActionId.LIB_PLAYLIST_MENU)
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     menuState.show {
                         if (playlist.playlist.isEditable || playlist.songCount != 0) {
@@ -1760,7 +1828,7 @@ private fun <T> AuraSubFilterRow(
                 glass = true,
                 text = stringResource(labelRes),
                 selected = selected == option,
-                onClick = { onSelect(option) },
+                onClick = { ActionLog.tap(ActionId.LIB_FILTER_CHIP); onSelect(option) },
             )
         }
     }

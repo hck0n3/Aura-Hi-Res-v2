@@ -54,7 +54,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.flow.first
 
 /**
  * HALLAZGO-056: a resolution cancelled because its owner went away (user left the screen, skipped
@@ -66,6 +65,20 @@ import kotlinx.coroutines.flow.first
  */
 fun isBenignResolveCancellation(e: Throwable?): Boolean =
     e is CancellationException || e is InterruptedException
+
+/**
+ * Registry row 761: what a resolve failure may put in the shared app.log — the exception's simple name
+ * and, for a ktor [io.ktor.client.plugins.ResponseException], its HTTP status. Never the message: a
+ * ktor ClientRequestException message is `POST <url> ... Text: "<body>"`, i.e. the /player URL with its
+ * query and the start of the response body.
+ */
+internal fun resolveFailureSummary(error: Throwable): String = resolveFailureSummary(
+    error.javaClass.simpleName,
+    runCatching { (error as? io.ktor.client.plugins.ResponseException)?.response?.status?.value }.getOrNull(),
+)
+
+internal fun resolveFailureSummary(exceptionName: String, httpStatus: Int?): String =
+    if (httpStatus != null) "$exceptionName http=$httpStatus" else exceptionName
 
 /**
  * HALLAZGO-035: video-export URL preference. "Export as video" resolved ONLY through the burned
@@ -118,6 +131,36 @@ object YTPlayerUtils {
      * fallback cascade is for. Only the final give-up is an error. Video id + exception class +
      * message only; no URL, which would carry the credentialed query string.
      */
+    /** See resolvePlaybackData: one per resolve call, written from its client coroutines. */
+    private class ClientFailureTally {
+        private val failures = java.util.concurrent.atomic.AtomicInteger(0)
+        private val connectivity = java.util.concurrent.atomic.AtomicInteger(0)
+        private val lastConnectivity = java.util.concurrent.atomic.AtomicReference<Throwable?>(null)
+
+        @Volatile private var anyAnswered = false
+
+        /** A client call got a response from YouTube (whatever its playability): the device HAS internet. */
+        fun answered() { anyAnswered = true }
+
+        fun record(error: Throwable) {
+            if (isBenignResolveCancellation(error)) return
+            failures.incrementAndGet()
+            if (iad1tya.echo.music.playback.PlaybackErrorClassifier.isConnectivityCause(error)) {
+                connectivity.incrementAndGet()
+                lastConnectivity.set(error)
+            }
+        }
+
+        /**
+         * The connectivity error when no client got any response, at least one attempt failed and EVERY failed attempt
+         * was a connectivity one; otherwise null (a single answered call proves the internet works — no false positive).
+         */
+        fun allConnectivity(): Throwable? {
+            val failed = failures.get()
+            return if (!anyAnswered && failed > 0 && connectivity.get() == failed) lastConnectivity.get() else null
+        }
+    }
+
     private fun logClientFailure(clientName: String, videoId: String, error: Throwable) {
         // HALLAZGO-056: a client attempt cut short by teardown (scope left, track skipped) is not a
         // client failure — persisting it as WARNING flooded the shared log with noise. Debug only.
@@ -128,13 +171,10 @@ object YTPlayerUtils {
             return
         }
         Timber.tag("RESOLVE_FAIL").w(
-            "client=$clientName videoId=$videoId ${error.javaClass.simpleName}: ${error.message?.take(180)}"
+            "client=$clientName videoId=$videoId ${resolveFailureSummary(error)}"
         )
     }
     private const val TAG = "YTPlayerUtils"
-
-    private var hasShownLosslessToast = false
-    private var hasShownSaavnToast = false
 
 
     // OPUS-ONLY STREAMING (owner directive 2026-09-05, Echo-Music reference — EchoMusicApp/
@@ -215,7 +255,7 @@ object YTPlayerUtils {
                 // query-stripped Address.url today, so this did not leak — but it is one library
                 // behaviour change away from writing credentials into the file the user shares, and
                 // the attached throwable's own message was going in unbounded. Do not restore `$uri`.
-                Timber.tag(TAG).e("Proxy connection failed for host=${uri?.host}: ${ioe?.javaClass?.simpleName}: ${ioe?.message?.take(180)}")
+                Timber.tag(TAG).e("Proxy connection failed for host=${uri?.host}: ${ioe?.let { resolveFailureSummary(it) }}")
             }
         })
         .proxyAuthenticator { _, response ->
@@ -337,6 +377,9 @@ object YTPlayerUtils {
         // MusicService.createDataSourceFactory() — NOT persisted to songUrlCache/Room, so a later
         // re-open that serves the cached URL without re-resolving loses the header replay.
         val fallbackRequestHeaders: Map<String, String>? = null,
+        // Registry 811 (owner H6b): this resolve took the per-network saver pick (NetworkStreamQuality). Stamped into
+        // songUrlCache so a URL resolved on one network is not reused for a new play on the other.
+        val networkSaver: Boolean = false,
     )
 
     /**
@@ -458,6 +501,10 @@ object YTPlayerUtils {
         // TELEMETRY ONLY: wall time the caller already spent on its own pre-resolve DB reads (the
         // MusicService resolver's runBlocking Room blocks), folded into the RESOLVE_TIMING line. -1 = n/a.
         preResolveDbMs: Long = -1,
+        // Registry 811 (owner H6b): opt-in for the LISTENING resolves only (playback, preload, refresh-ahead) — the
+        // per-network quality (NetworkStreamQuality) decides, now, whether this stream takes the saver pick. Downloads,
+        // export, Cast, preview and probes keep the default (false) and resolve exactly as before.
+        networkAwareQuality: Boolean = false,
     ): Result<PlaybackData> {
         // Slow-start telemetry: exactly ONE summary line per resolve, emitted in `finally` so a caller's
         // timeout-cancellation still leaves an attributable line (those ARE the slow starts). The line
@@ -465,13 +512,15 @@ object YTPlayerUtils {
         val timing = ResolveTiming(videoId)
         timing.dbMs = preResolveDbMs
         try {
+            val saverAudio = networkAwareQuality &&
+                iad1tya.echo.music.playback.NetworkStreamQuality.saverForCurrentNetwork(connectivityManager)
             val inner = playerResponseForPlaybackImpl(
                 videoId, playlistId, audioQuality, connectivityManager, context,
-                knownArtist, knownTitle, knownDurationMs, isDownload, preferSmallestAudio, timing,
+                knownArtist, knownTitle, knownDurationMs, isDownload, preferSmallestAudio, timing, saverAudio,
             )
             val result = if (inner.isFailure) newPipeAudioRescue(videoId, inner, preferSmallestAudio, timing) ?: inner else inner
             timing.success = result.isSuccess
-            return result
+            return result.map { it.copy(networkSaver = saverAudio) }
         } finally {
             timing.emit()
         }
@@ -489,11 +538,8 @@ object YTPlayerUtils {
         isDownload: Boolean,
         preferSmallestAudio: Boolean,
         timing: ResolveTiming,
+        saverAudio: Boolean,
     ): Result<PlaybackData> {
-        val showFallbackToast = context?.let {
-            it.dataStore.data.first()[iad1tya.echo.music.constants.ShowAudioFallbackToastKey]
-        } ?: true
-
         // 2026-08-23 owner directive: LOSSLESS (Qobuz) and SAAVN (JioSaavn) are non-SimpMusic providers
         // and are removed — resolve them through the YouTube cascade instead of failing.
         @Suppress("NAME_SHADOWING")
@@ -520,7 +566,7 @@ object YTPlayerUtils {
             authShaped.set(false)
             ageGated.set(false)
             val r = kotlinx.coroutines.withTimeoutOrNull(RESOLVE_TIMEOUT_MS) {
-                resolvePlaybackData(videoId, playlistId, audioQuality, connectivityManager, preferSmallestAudio = preferSmallestAudio, noLogin = noLogin, authShaped = authShaped, ageGated = ageGated, timing = timing)
+                resolvePlaybackData(videoId, playlistId, audioQuality, connectivityManager, preferSmallestAudio = preferSmallestAudio, noLogin = noLogin, authShaped = authShaped, ageGated = ageGated, timing = timing, saverAudio = saverAudio)
             } ?: return Result.failure(StreamResolutionException(timeoutReason))
             return if (r.exceptionOrNull() is java.util.concurrent.CancellationException) {
                 Result.failure(StreamResolutionException(timeoutReason))
@@ -754,8 +800,13 @@ object YTPlayerUtils {
         // Slow-start telemetry sink, owned by playerResponseForPlayback. Null for the video-mode paths
         // (videoStreamUrl/videoStreamUrlDiag), which then simply record nothing.
         timing: ResolveTiming? = null,
+        // Registry 811 (owner H6b): this network wants the saver pick (NetworkStreamQuality). Default false = as before.
+        saverAudio: Boolean = false,
     ): Result<PlaybackData> = runCatching {
         if (timing != null) timing.attempts++
+        // Per call, never shared (playback and the crossfade prefetch resolve concurrently): did every client attempt that
+        // failed fail for lack of internet? Read only at the "all clients failed" dead end below.
+        val clientFailures = ClientFailureTally()
         Timber.tag(logTag).d("Fetching player response for videoId: $videoId, playlistId: $playlistId")
         PlaybackLogManager.log(PlaybackLogLevel.INFO, "Resolving playback data", "Video: $videoId")
 
@@ -870,12 +921,12 @@ object YTPlayerUtils {
                     YouTube.player(
                         videoId, playlistId, VIDEO_CLIENT,
                         mainSts, null, noLogin = noLogin,
-                    ).onFailure { logClientFailure(VIDEO_CLIENT.clientName, videoId, it) }.getOrNull()
+                    ).onFailure { logClientFailure(VIDEO_CLIENT.clientName, videoId, it); clientFailures.record(it) }.onSuccess { clientFailures.answered() }.getOrNull()
                 } else {
                     YouTube.player(
                         videoId, playlistId, MAIN_CLIENT,
                         mainSts, poToken?.playerRequestPoToken, noLogin = noLogin,
-                    ).onFailure { logClientFailure(MAIN_CLIENT.clientName, videoId, it) }.getOrNull()
+                    ).onFailure { logClientFailure(MAIN_CLIENT.clientName, videoId, it); clientFailures.record(it) }.onSuccess { clientFailures.answered() }.getOrNull()
                 }
                 timing?.let {
                     it.playerMs += SystemClock.elapsedRealtime() - mainCallStartMs
@@ -959,7 +1010,7 @@ object YTPlayerUtils {
                 }
                 val gateSts = if (gateClient.useSignatureTimestamp) awaitSts().timestamp else null
                 val gateResponse = YouTube.player(videoId, playlistId, gateClient, gateSts, gatePoToken?.playerRequestPoToken, noLogin = noLogin)
-                    .onFailure { logClientFailure(gateClient.clientName, videoId, it) }
+                    .onFailure { logClientFailure(gateClient.clientName, videoId, it); clientFailures.record(it) }.onSuccess { clientFailures.answered() }
                     .getOrNull()
                 val gateStatus = gateResponse?.playabilityStatus?.status
                 // Client name and status only — never the reason, the body or the cookie (log privacy, AGENTS.md rule 4).
@@ -1120,7 +1171,7 @@ object YTPlayerUtils {
                 val clientCallStartMs = SystemClock.elapsedRealtime()
                 streamPlayerResponse =
                     YouTube.player(videoId, playlistId, client, clientSigTimestamp, clientPoToken, noLogin = noLogin)
-                        .onFailure { logClientFailure(client.clientName, videoId, it) }
+                        .onFailure { logClientFailure(client.clientName, videoId, it); clientFailures.record(it) }.onSuccess { clientFailures.answered() }
                         .getOrNull()
                 timing?.let {
                     it.playerMs += SystemClock.elapsedRealtime() - clientCallStartMs
@@ -1154,6 +1205,7 @@ object YTPlayerUtils {
                         videoMaxHeight,
                         preferSmallestAudio,
                         muxedOnly,
+                        saverAudio = saverAudio,
                     )
 
                 if (format == null) {
@@ -1352,12 +1404,20 @@ object YTPlayerUtils {
         }
 
         if (streamPlayerResponse == null) {
-            Timber.tag(logTag).e("Bad stream player response - all clients failed (uploadedTrack=%b)", isUploadedTrack)
+            // Owner 2026-11-22 («sin internet por cualquier motivo»): when EVERY failed client attempt failed for lack of
+            // internet (no DNS / could not connect / no route / ENETUNREACH), that cause rides along, so the player can
+            // tell "the device has no internet" from "the song cannot be served". Which clients run is unchanged.
+            val noInternet = clientFailures.allConnectivity()
+            Timber.tag(logTag).e(
+                "Bad stream player response - all clients failed (uploadedTrack=%b connectivity=%b)",
+                isUploadedTrack, noInternet != null,
+            )
             // DEAD-END (fix #1): no client could serve this song. Typed so the loader maps it to NO_STREAM
             // (skip + message), NEVER a network code — carry the real reason when we captured one.
             throw StreamResolutionException(
                 (if (ageGateMet) AgeGateChain.failureMessage(isLoggedIn) else null)
                     ?: lastPlayabilityReason ?: "No hay ninguna fuente disponible para esta canción",
+                cause = noInternet,
                 contentLevel = lastPlayabilityReason != null && onlyContentRefusals == true,
             )
         }
@@ -1422,7 +1482,7 @@ object YTPlayerUtils {
         Timber.tag(logTag).d("Fetching metadata-only player response for videoId: $videoId using MAIN_CLIENT: ${MAIN_CLIENT.clientName}")
         return YouTube.player(videoId, playlistId, client = WEB_REMIX) 
             .onSuccess { Timber.tag(logTag).d("Successfully fetched metadata") }
-            .onFailure { Timber.tag(logTag).e(it, "Failed to fetch metadata") }
+            .onFailure { Timber.tag(logTag).e("Failed to fetch metadata for videoId=$videoId: ${resolveFailureSummary(it)}") }
     }
 
     /**
@@ -1606,6 +1666,7 @@ object YTPlayerUtils {
         videoMaxHeight: Int? = null,
         preferSmallestAudio: Boolean = false,
         muxedOnly: Boolean = false,
+        saverAudio: Boolean = false,
     ): PlayerResponse.StreamingData.Format? {
         if (preferVideo && muxedOnly) {
             // The progressive list only (`formats`, never `adaptiveFormats`): itag 22 (720p) before 18 (360p), the
@@ -1739,7 +1800,8 @@ object YTPlayerUtils {
         // the highest-bitrate Opus (itag 251, ~160 kbps), so audio saved nothing at all. With Data Saver ON,
         // take the ~70 kbps Opus rendition (itag 250) when the track ships it, else the lowest-bitrate Opus
         // at or above ~48 kbps. OFF → the full-quality pick below, unchanged.
-        val dataSaverOn = PrefsBridge.peek(iad1tya.echo.music.constants.DataSaverEnabledKey) == true
+        // Registry 811 (owner H6b): the same saver pick when the network this stream uses is set to «Ahorro».
+        val dataSaverOn = PrefsBridge.peek(iad1tya.echo.music.constants.DataSaverEnabledKey) == true || saverAudio
         if (dataSaverOn) {
             val opus = audioPool?.filter { it.mimeType.startsWith("audio/webm") }.orEmpty()
             val saver = opus.firstOrNull { it.itag == 250 }
@@ -1958,9 +2020,5 @@ object YTPlayerUtils {
 
         Timber.tag(logTag).e("No stream URL available from any provider for itag=${format.itag}")
         return null
-    }
-
-    fun forceRefreshForVideo(videoId: String) {
-        Timber.tag(logTag).d("Force refreshing for videoId: $videoId")
     }
 }

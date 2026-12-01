@@ -44,6 +44,8 @@ import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.LocalDownloadUtil
 import iad1tya.echo.music.R
 import iad1tya.echo.music.LocalPlayerConnection
+import iad1tya.echo.music.navigateToTab
+import iad1tya.echo.music.ui.screens.Screens
 import iad1tya.echo.music.constants.InnerTubeCookieKey
 import iad1tya.echo.music.constants.SongSortDescendingKey
 import iad1tya.echo.music.constants.SongSortType
@@ -67,6 +69,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.platform.LocalContext
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.ui.utils.tvFocusable
+import iad1tya.echo.music.ui.utils.rememberAuraTvFocus
+import androidx.compose.foundation.shape.CircleShape
 
 /**
  * # Descargado / auto-listas — "Interfaz nueva"
@@ -180,11 +187,12 @@ fun AuraAutoPlaylistScreen(
                 )
             },
             buttons = {
-                TextButton(onClick = { showRemoveDownloadDialog = false }) {
+                TextButton(onClick = { ActionLog.tap(ActionId.AUTOPL_REMOVE_DOWNLOAD_CANCEL); showRemoveDownloadDialog = false }) {
                     Text(text = stringResource(android.R.string.cancel))
                 }
                 TextButton(
                     onClick = {
+                        ActionLog.tap(ActionId.AUTOPL_REMOVE_DOWNLOAD_CONFIRM)
                         showRemoveDownloadDialog = false
                         songs?.forEach { song ->
                             DownloadService.sendRemoveDownload(
@@ -232,6 +240,13 @@ fun AuraAutoPlaylistScreen(
         aboutText = stringResource(R.string.aura_auto_playlist_about, playlist),
         onBack = { navController.navigateUp() },
         emptyText = emptyText,
+        // P22A: nothing downloaded / liked yet → the bottom bar's own «Buscar» (navigateToTab).
+        emptyActionLabel = if (playlistType == PlaylistType.DOWNLOAD || playlistType == PlaylistType.LIKE) {
+            stringResource(R.string.empty_action_search_music)
+        } else {
+            null
+        },
+        onEmptyAction = { navController.navigateToTab(Screens.Search.route) },
         useVideoCount = isExportedVideos,
         videoPosterLayout = isExportedVideos,
         onHeaderMenu = {
@@ -244,7 +259,7 @@ fun AuraAutoPlaylistScreen(
                             viewModel.syncLikedSongs()
                             Toast.makeText(
                                 context,
-                                "Sincronizando con YouTube Music…",
+                                "Sincronizando con tu cuenta de Google…",
                                 Toast.LENGTH_SHORT,
                             ).show()
                         }
@@ -415,11 +430,13 @@ private fun AuraDownloadStorageCard(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = AuraSpacing.Gutter, vertical = 6.dp)
+            // Row 897: the TV remote's ring (the collection list around it rings its own rows).
+            .tvFocusable(rememberAuraTvFocus(), AuraShapes.Card, scaleFocused = 1f)
             .clip(AuraShapes.Card)
             .background(AuraPalette.SurfaceFill)
             .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)
             .auraClickableInternal(
-                onClick = onOpenStorageSettings,
+                onClick = { ActionLog.tap(ActionId.AUTOPL_STORAGE); onOpenStorageSettings() },
                 contentDescription = stringResource(R.string.storage),
             )
             .padding(horizontal = 14.dp, vertical = 13.dp),
@@ -489,6 +506,8 @@ private fun AuraActiveDownloadRow(
         else -> stringResource(R.string.downloading)
     }
 
+    // Row 897: retry / cancel are the row's only controls; one gate read per row for their TV ring.
+    val isTvOrCar = rememberAuraTvFocus()
     Column(modifier = modifier.fillMaxWidth()) {
         AuraRow(
             title = title,
@@ -518,19 +537,20 @@ private fun AuraActiveDownloadRow(
                         AuraIconButton(
                             icon = AuraIcons.Download,
                             contentDescription = stringResource(R.string.retry),
-                            onClick = onRetry,
+                            onClick = { ActionLog.tap(ActionId.AUTOPL_RETRY); onRetry() },
                             size = 18.dp,
                             tint = AuraPalette.Teal,
+                            modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
                         )
                     }
                     AuraIconButton(
                         // A "+" turned 45° is the render's close glyph.
                         icon = AuraIcons.Plus,
                         contentDescription = stringResource(R.string.remove_download),
-                        onClick = onCancel,
+                        onClick = { ActionLog.tap(ActionId.AUTOPL_CANCEL_DOWNLOAD); onCancel() },
                         size = 18.dp,
                         tint = AuraPalette.OnGroundDisabled,
-                        modifier = Modifier.graphicsLayer { rotationZ = 45f },
+                        modifier = Modifier.tvFocusable(isTvOrCar, CircleShape).graphicsLayer { rotationZ = 45f },
                     )
                 }
             },

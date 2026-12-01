@@ -93,6 +93,8 @@ import iad1tya.echo.music.db.entities.SearchHistory
 import iad1tya.echo.music.playback.PlayerConnection
 import iad1tya.echo.music.playback.queues.YouTubeQueue
 import iad1tya.echo.music.ui.component.DefaultDialog
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.rememberEnumPreference
 import iad1tya.echo.music.utils.rememberOfflineState
 import iad1tya.echo.music.utils.rememberPreference
@@ -104,6 +106,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import iad1tya.echo.music.ui.utils.auraTvRing
 
 /**
  * # Buscar — "Interfaz nueva"
@@ -322,7 +325,14 @@ fun AuraSearchScreen(
                         AuraChip(
                             text = stringResource(labelRes),
                             selected = selectedTabIndex == index,
-                            onClick = { selectedTabIndex = index },
+                            onClick = {
+                                when (index) {
+                                    0 -> ActionLog.tap(ActionId.SEARCH_TAB_EXPLORE)
+                                    1 -> ActionLog.tap(ActionId.SEARCH_TAB_SUGGESTIONS)
+                                    else -> ActionLog.tap(ActionId.SEARCH_TAB_ALBUMS)
+                                }
+                                selectedTabIndex = index
+                            },
                         )
                     }
                 }
@@ -457,7 +467,7 @@ internal fun AuraSearchInputBar(
             } else {
                 stringResource(R.string.search)
             },
-            onClick = onLeadingClick,
+            onClick = { ActionLog.tap(ActionId.SEARCH_LEADING); onLeadingClick() },
             size = 18.dp,
             tint = AuraPalette.OnGroundMuted,
             // The chevron points BACK when the panel is open — one glyph, rotated, exactly as the
@@ -482,9 +492,11 @@ internal fun AuraSearchInputBar(
                 textStyle = AuraType.RowTitle.copy(color = AuraPalette.OnGround),
                 cursorBrush = SolidColor(AuraPalette.Teal),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
+                keyboardActions = KeyboardActions(onSearch = { ActionLog.tap(ActionId.SEARCH_SUBMIT); onSubmit() }),
                 modifier = Modifier
                     .fillMaxWidth()
+                    // Row 897: the field shows the remote's ring like every other control of the bar.
+                    .auraTvRing(AuraShapes.Highlight)
                     .focusRequester(focusRequester)
                     // Focusing the field IS opening the panel — no second clickable on top of the
                     // text field, which would swallow the tap that gives it focus in the first place.
@@ -497,7 +509,7 @@ internal fun AuraSearchInputBar(
                 // The render's own close glyph is a "+" turned 45°.
                 icon = AuraIcons.Plus,
                 contentDescription = stringResource(R.string.search_clear_query),
-                onClick = onClear,
+                onClick = { ActionLog.tap(ActionId.SEARCH_CLEAR); onClear() },
                 size = 16.dp,
                 tint = AuraPalette.OnGroundMuted,
                 modifier = Modifier.graphicsLayer { rotationZ = 45f },
@@ -520,7 +532,7 @@ internal fun AuraSearchInputBar(
         AuraIconButton(
             icon = AuraIcons.Mic,
             contentDescription = stringResource(R.string.voice_search),
-            onClick = onVoice,
+            onClick = { ActionLog.tap(ActionId.SEARCH_VOICE); onVoice() },
             size = 18.dp,
             tint = if (voiceActive) AuraPalette.Teal else AuraPalette.OnGroundMuted,
             modifier = Modifier.graphicsLayer {
@@ -546,7 +558,7 @@ internal fun AuraSearchInputBar(
                     contentDescription = stringResource(
                         if (sourceIsLocal) R.string.search_online else R.string.search_library
                     ),
-                    onClick = onToggleSource,
+                    onClick = { ActionLog.tap(ActionId.SEARCH_SOURCE_TOGGLE); onToggleSource() },
                     size = 18.dp,
                     tint = if (sourceIsLocal) AuraPalette.Teal else AuraPalette.OnGroundFaint,
                 )
@@ -825,6 +837,7 @@ internal fun rememberAuraVoiceSearch(
             title = { Text(stringResource(R.string.mic_permission_needed_title)) },
             buttons = {
                 TextButton(onClick = {
+                    ActionLog.tap(ActionId.SEARCH_MIC_SETTINGS)
                     showMicPermissionDialog = false
                     runCatching {
                         context.startActivity(
@@ -837,7 +850,7 @@ internal fun rememberAuraVoiceSearch(
                 }) {
                     Text(stringResource(R.string.mic_permission_open_settings))
                 }
-                TextButton(onClick = { showMicPermissionDialog = false }) {
+                TextButton(onClick = { ActionLog.tap(ActionId.SEARCH_MIC_CANCEL); showMicPermissionDialog = false }) {
                     Text(stringResource(android.R.string.cancel))
                 }
             },
@@ -932,12 +945,13 @@ internal fun rememberAuraVoiceSearch(
                 )
             },
             buttons = {
-                TextButton(onClick = { cancelDictation() }) {
+                TextButton(onClick = { ActionLog.tap(ActionId.SEARCH_VOICE_CANCEL); cancelDictation() }) {
                     Text(text = stringResource(android.R.string.cancel))
                 }
                 // Settled dictation waits for a silence; this sends what was said right now.
                 if (settleMs > 0L && liveText.isNotEmpty()) {
                     TextButton(onClick = {
+                        ActionLog.tap(ActionId.SEARCH_VOICE_DONE)
                         // A phrase still in flight (partial only) counts as said.
                         if (committed.isEmpty()) committed.append(liveText)
                         finishDictation()
@@ -1052,7 +1066,7 @@ internal fun auraRunSearch(
             playerConnection?.playQueue(YouTubeQueue(WatchEndpoint(videoId = parsed.id)))
 
         is YouTubeUrlParser.ParsedUrl.Artist ->
-            navController.navigate("artist/${parsed.id}")
+            navController.navigateOnce("artist/${parsed.id}")
 
         null -> if (!offlineMode) {
             navigateToResults(URLEncoder.encode(rawQuery, "UTF-8"))

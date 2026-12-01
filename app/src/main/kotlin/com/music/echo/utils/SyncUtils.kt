@@ -11,6 +11,7 @@ import com.music.innertube.models.ArtistItem
 import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.SongItem
 import com.music.innertube.models.YTItem
+import com.music.innertube.utils.FULL_READ_MAX_PAGES
 import com.music.innertube.utils.completed
 import com.music.innertube.utils.completedStreaming
 import com.music.innertube.utils.parseCookieString
@@ -20,6 +21,7 @@ import iad1tya.echo.music.constants.LastFullSyncKey
 import iad1tya.echo.music.constants.SuppressedPlaylistIdsKey
 import iad1tya.echo.music.constants.YtmAutoSyncFreqDaysKey
 import iad1tya.echo.music.constants.YtmLastSyncKey
+import iad1tya.echo.music.constants.YtmUploadSyncKey
 import iad1tya.echo.music.constants.SYNC_COOLDOWN
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.ArtistEntity
@@ -346,6 +348,14 @@ class SyncUtils @Inject constructor(
         Timber.i("LIB_SYNC YouTube pull skipped (library synced between devices): %s", pass)
         return true
     }
+
+    /**
+     * Row 834: the library-upload switch ([YtmUploadSyncKey]) is the user's permission for Aura to write their library to the account.
+     * Fails closed like `LibraryUploadSync.isUploadEnabled`: an absent key or a failed read is "no".
+     */
+    private suspend fun isUploadSwitchOn(): Boolean = runCatching {
+        context.dataStore.data.first()[YtmUploadSyncKey] ?: false
+    }.getOrDefault(false)
 
     private suspend fun processOperation(operation: SyncOperation) {
         when (operation) {
@@ -681,10 +691,29 @@ class SyncUtils @Inject constructor(
             }
         }
         artistsToInsert.chunked(SYNC_BATCH_SIZE).forEach { block ->
-            database.withTransaction { insertArtists(block) }
+            database.withTransaction {
+                // Row 716: a new spelling of a channel the user unfollowed under another spelling is not inserted as a
+                // follow (it would resurrect «Suscrito» over an unfollow that has not reached the account yet). Read
+                // inside the transaction, so a tap made during this page's lookups is seen.
+                val spellings = artistEntitiesByIdsInTransaction(
+                    block.flatMap { ArtistSyncPolicy.aliasIds(it.id) }.distinct(),
+                ).associateBy { it.id }
+                insertArtists(
+                    block.map { row ->
+                        if (ArtistSyncPolicy.aliasHasPendingUnfollow(row.id, spellings)) {
+                            row.copy(bookmarkedAt = null, followedByUserAt = null)
+                        } else {
+                            row
+                        }
+                    },
+                )
+            }
         }
         artistsToUpdate.chunked(SYNC_BATCH_SIZE).forEach { block ->
-            database.withTransaction { updateArtists(block) }
+            // Row 716: metadata only, against the current row — never the copy read before the lookups above.
+            database.withTransaction {
+                block.forEach { refreshSyncedArtistMetadata(it.id, it.name, it.thumbnailUrl, it.channelId, now) }
+            }
         }
         Timber.d("Artist subscriptions sync: page inserted ${artistsToInsert.size} new, updated ${artistsToUpdate.size} (of ${pageArtists.size})")
     }
@@ -1170,6 +1199,10 @@ class SyncUtils @Inject constructor(
                 try {
                     val remoteSongs = page.songs
                     val remoteIds = remoteSongs.map { it.id }.toSet()
+                    // Row 840: a read cut short (`songsContinuation != null`) is not the account's list: what it did not
+                    // reach is neither unliked nor missing, so nothing below is dropped, re-sent or taken as the reference.
+                    val remoteComplete = page.songsContinuation == null
+                    libraryUploadSync.noteAccountRead(AccountReadLists.LIKED_SONGS, remoteComplete)
                     val localSongs = database.likedSongsByNameAsc().first()
                     val nowEpochMs = System.currentTimeMillis()
                     val lastLikedSyncMs = context.dataStore.data.first()[LastLikedSyncTimeKey] ?: 0L
@@ -1182,8 +1215,12 @@ class SyncUtils @Inject constructor(
                     // the account never confirmed is pushed again instead (bounded per sync).
                     val likeConfirmPrefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
                     val confirmedBefore: Set<String>? = likeConfirmPrefs.getStringSet(LIKED_CONFIRMED_KEY, null)
-                    var pushBudget = LIKE_REPUSH_PER_SYNC
-                    localSongs.filterNot { it.id in remoteIds || it.song.isLocal }.forEach { song ->
+                    // Row 834 (owner 2026-11-24: «que no sincronice otras cosas que no tengan nada que ver con lo que estoy
+                    // pidiendo»): this pass is a DOWN sync; sending local likes the account never had is a bulk write, so it
+                    // only runs with the upload switch on. A like tapped while signed in is retried by AccountPush; one tapped
+                    // while signed out, or one AccountPush gave up on, stays liked here but is not sent with the switch off.
+                    var pushBudget = if (isUploadSwitchOn()) LIKE_REPUSH_PER_SYNC else 0
+                    localSongs.filterNot { !remoteComplete || it.id in remoteIds || it.song.isLocal }.forEach { song ->
                         try {
                             val likedEpochMs = AccountLibraryReconcile.toEpochMilli(song.song.likedDate)
                             val shouldPush = AccountLibraryReconcile.shouldPushLocalMissing(
@@ -1223,10 +1260,13 @@ class SyncUtils @Inject constructor(
                     // subscribed its artist everywhere. Artists only become followed through
                     // deliberate sources now; see the tombstone in DatabaseDao.kt (registry #154).
                     // Only a non-empty, complete read may become the "was on the account" reference.
-                    if (remoteIds.isNotEmpty()) {
+                    if (remoteComplete && remoteIds.isNotEmpty()) {
                         likeConfirmPrefs.edit().putStringSet(LIKED_CONFIRMED_KEY, HashSet(remoteIds)).apply()
                     }
-                    context.dataStore.edit { it[LastLikedSyncTimeKey] = nowEpochMs }
+                    // Row 840: the reference time of the drop decision above moves only with a whole read, like LIKED_CONFIRMED_KEY.
+                    // The first stamp is still written (HALLAZGO-061 recovery reads 0 as «never synced»); nothing is dropped
+                    // before a whole read fills LIKED_CONFIRMED_KEY, and that read stamps the time too.
+                    if (remoteComplete || lastLikedSyncMs <= 0L) context.dataStore.edit { it[LastLikedSyncTimeKey] = nowEpochMs }
                     updateState { copy(likedSongs = SyncStatus.Completed) }
                     Timber.d("Synced ${remoteSongs.size} liked songs")
                 } catch (e: Exception) {
@@ -1256,7 +1296,7 @@ class SyncUtils @Inject constructor(
         updateState { copy(likedSongs = SyncStatus.Syncing, currentOperation = "Mirroring liked songs from account") }
 
         withRetry {
-            YouTube.playlist("LM").completed()
+            YouTube.playlist("LM").completed(maxRequests = FULL_READ_MAX_PAGES)
         }.onSuccess { result ->
             result.onSuccess { page ->
                 UnavailableSongs.learnFrom(page.songs)
@@ -1311,9 +1351,15 @@ class SyncUtils @Inject constructor(
                     // 2) Mirror: remove local likes that are no longer on the account. Local files are left
                     // alone. Done locally only — the account is the source of truth, so there's nothing to
                     // push up (the song is already not liked on the account).
+                    // Row 840: only with the account's WHOLE list — a read cut short would unlike everything past the cut.
                     val localLiked = database.likedSongsByNameAsc().first()
+                    val readComplete = page.songsContinuation == null
+                    libraryUploadSync.noteAccountRead(AccountReadLists.LIKED_SONGS, readComplete)
+                    if (!readComplete) {
+                        Timber.w("mirrorLikedSongs: remote list incomplete (%d read); nothing unliked", remoteSongs.size)
+                    }
                     val toUnlike = localLiked
-                        .filterNot { it.id in remoteIds || it.song.isLocal }
+                        .filterNot { !readComplete || it.id in remoteIds || it.song.isLocal }
                         .map { it.song.copy(liked = false, likedDate = null) }
                     batchUpdateSongs(toUnlike)
 
@@ -1373,8 +1419,12 @@ class SyncUtils @Inject constructor(
                     if (!remoteComplete) {
                         Timber.d("Library songs: remote list incomplete, skipping push-up of local-only songs")
                     }
+                    // Row 834: adding songs to the account's library in bulk is a write the user allows with the upload switch.
+                    // Row 835: never while the devices own the library: a like another device sent (syncSetLiked) also stamps
+                    // inLibrary here, and pushing it would write that device's likes to this device's account.
+                    val pushAllowed = isUploadSwitchOn() && !iad1tya.echo.music.devicesync.DeviceSyncHub.libraryOwnedByDevices
                     localSongs
-                        .filterNot { !remoteComplete || it.id in remoteIds || it.song.isLocal }
+                        .filterNot { !pushAllowed || !remoteComplete || it.id in remoteIds || it.song.isLocal }
                         .take(MAX_LIBRARY_PUSH_PER_RUN)
                         .forEach { song ->
                         try {
@@ -1426,7 +1476,7 @@ class SyncUtils @Inject constructor(
         updateState { copy(uploadedSongs = SyncStatus.Syncing, currentOperation = "Syncing uploaded songs") }
 
         withRetry {
-            YouTube.library("FEmusic_library_privately_owned_tracks", tabIndex = 1).completed()
+            YouTube.library("FEmusic_library_privately_owned_tracks", tabIndex = 1).completed(maxRequests = FULL_READ_MAX_PAGES)
         }.onSuccess { result ->
             result.onSuccess { page ->
                 try {
@@ -1441,11 +1491,12 @@ class SyncUtils @Inject constructor(
                     // remote list makes an unreadable response a no-op instead of a wipe; a user who really
                     // did delete everything upstream just keeps stale flags until a page comes back with
                     // content, which is the harmless direction to be wrong in.
-                    if (remoteSongs.isNotEmpty()) {
+                    // Row 837: nor from a read cut short (`page.continuation != null`): what it did not reach is not gone.
+                    if (remoteSongs.isNotEmpty() && page.continuation == null) {
                         val songsToRemove = localSongs.filterNot { it.id in remoteIds }
                         batchUpdateSongs(songsToRemove.map { it.song.toggleUploaded() })
                     } else if (localSongs.isNotEmpty()) {
-                        Timber.w("Uploads sync: remote page empty but ${localSongs.size} local uploads — skipping the un-flag pass")
+                        Timber.w("Uploads sync: remote list empty or incomplete (${remoteSongs.size} read) but ${localSongs.size} local uploads — skipping the un-flag pass")
                     }
 
                     // Decide new/changed in memory (no N+1) and write in batched transactions.
@@ -1506,12 +1557,13 @@ class SyncUtils @Inject constructor(
         updateState { copy(likedAlbums = SyncStatus.Syncing, currentOperation = "Syncing liked albums") }
 
         withRetry {
-            YouTube.library("FEmusic_liked_albums").completed()
+            YouTube.library("FEmusic_liked_albums").completed(maxRequests = FULL_READ_MAX_PAGES)
         }.onSuccess { result ->
             result.onSuccess { page ->
                 try {
                     val remoteAlbums = page.items.filterIsInstance<AlbumItem>().reversed()
                     val remoteIds = remoteAlbums.map { it.id }.toSet()
+                    libraryUploadSync.noteAccountRead(AccountReadLists.LIKED_ALBUMS, page.continuation == null)
                     val localAlbums = database.albumsLikedByNameAsc().first()
 
                     // Additive only: do NOT un-favorite local albums that aren't in the remote account.
@@ -1581,7 +1633,7 @@ class SyncUtils @Inject constructor(
         updateState { copy(uploadedAlbums = SyncStatus.Syncing, currentOperation = "Syncing uploaded albums") }
 
         withRetry {
-            YouTube.library("FEmusic_library_privately_owned_releases").completed()
+            YouTube.library("FEmusic_library_privately_owned_releases").completed(maxRequests = FULL_READ_MAX_PAGES)
         }.onSuccess { result ->
             result.onSuccess { page ->
                 try {
@@ -1591,10 +1643,12 @@ class SyncUtils @Inject constructor(
 
                     // Same guard as the uploaded-songs pass: an empty remote page must never un-flag a
                     // non-empty local set — an unreadable response would otherwise wipe the whole library.
-                    if (remoteAlbums.isEmpty() && localAlbums.isNotEmpty()) {
-                        Timber.w("Uploads sync: remote albums empty but ${localAlbums.size} local — skipping the un-flag pass")
+                    // Row 837: nor a read cut short (`page.continuation != null`).
+                    val readComplete = page.continuation == null
+                    if ((remoteAlbums.isEmpty() || !readComplete) && localAlbums.isNotEmpty()) {
+                        Timber.w("Uploads sync: remote albums empty or incomplete (${remoteAlbums.size} read) but ${localAlbums.size} local — skipping the un-flag pass")
                     }
-                    (if (remoteAlbums.isEmpty()) emptyList() else localAlbums.filterNot { it.id in remoteIds }).forEach { album ->
+                    (if (remoteAlbums.isEmpty() || !readComplete) emptyList() else localAlbums.filterNot { it.id in remoteIds }).forEach { album ->
                         try {
                             database.update(album.album.toggleUploaded())
                         } catch (e: Exception) {
@@ -1671,6 +1725,7 @@ class SyncUtils @Inject constructor(
                 try {
                     val remoteArtists = page.items.filterIsInstance<ArtistItem>()
                     val remoteIds = remoteArtists.map { it.id }.toSet()
+                    libraryUploadSync.noteAccountRead(AccountReadLists.ARTISTS, page.continuation == null)
 
                     // REMOVED — this pushed local follows UP as real YouTube subscriptions, and it was
                     // subscribing the user to artists they never chose.
@@ -1710,7 +1765,7 @@ class SyncUtils @Inject constructor(
                     if (remoteIds.isNotEmpty()) {
                         runCatching {
                             remoteIds.toList().chunked(SQL_IN_CHUNK).forEach { chunk ->
-                                database.markArtistsSubscribedOnYtm(chunk, now)
+                                database.markArtistsSubscribedOnYtm(chunk, now, ArtistSyncPolicy.confirmedUnfollowHoldSince(now))
                             }
                         }.onFailure { Timber.w(it, "Could not stamp subscribed artists") }
                     }
@@ -1838,6 +1893,7 @@ class SyncUtils @Inject constructor(
                 try {
                     val remotePlaylists = page.items.filterIsInstance<PlaylistItem>()
                         .filterNot { it.id == "LM" || it.id == "SE" }
+                    libraryUploadSync.noteAccountRead(AccountReadLists.PLAYLISTS, page.continuation == null)
 
                     updateState { copy(playlists = SyncStatus.Completed) }
                     Timber.d("Synced ${remotePlaylists.size} saved playlists")
@@ -1908,7 +1964,7 @@ class SyncUtils @Inject constructor(
         val editStampBeforeFetch = database.playlist(playlistId).first()?.playlist?.lastUpdateTime
 
         withRetry {
-            YouTube.playlist(browseId).completed()
+            YouTube.playlist(browseId).completed(maxRequests = FULL_READ_MAX_PAGES)
         }.onSuccess { result ->
             result.onSuccess { page ->
                 // Owner 2026-10-06: learn greyed-out songs (hidden/never queued; the playlist rows stay).
@@ -1928,6 +1984,13 @@ class SyncUtils @Inject constructor(
                         // always a transient/anomalous fetch, and wiping the local copy permanently loses
                         // the user's songs. Leave the local playlist untouched.
                         Timber.w("syncPlaylist: Remote playlist returned empty; leaving local playlist intact")
+                        return@onSuccess
+                    }
+
+                    // Row 840: the rebuild below replaces the local rows, so it needs the WHOLE remote list. A read cut
+                    // short (`songsContinuation != null`) leaves the local playlist as it is until a read reaches the end.
+                    if (page.songsContinuation != null) {
+                        Timber.w("syncPlaylist: remote list incomplete (%d read); leaving local playlist intact", songs.size)
                         return@onSuccess
                     }
 
@@ -1981,7 +2044,6 @@ class SyncUtils @Inject constructor(
 
                     Timber.d("syncPlaylist: Updating local playlist (remote: ${remoteIds.size}, local: ${localIds.size})")
 
-                    val libraryNow = LocalDateTime.now()
                     // Row 511 (owner 2026-10-29: «que la sincronización guarde solo los cambios que hice canción por canción, no
                     // que reemplace las listas»): a song the USER added in the app that YouTube does not have yet (no entry id:
                     // it was never matched with a remote entry) is that user's change, still on its way. The rebuild below used
@@ -1997,15 +2059,10 @@ class SyncUtils @Inject constructor(
                     database.withTransaction {
                         database.clearPlaylist(playlistId)
                         songs.forEachIndexed { idx, song ->
-                            val dbSong = existing[song.id]
-                            if (dbSong == null) {
-                                // New song → insert and drop it into the library so it surfaces in
-                                // Library → Songs (WHERE inLibrary IS NOT NULL).
-                                database.insert(song) { it.copy(inLibrary = libraryNow) }
-                            } else if (dbSong.inLibrary == null) {
-                                // Set inLibrary on existing songs that don't have it yet.
-                                database.update(dbSong.copy(inLibrary = libraryNow))
-                            }
+                            // Row 834: a song of a playlist is not a song saved to the library. Stamping `inLibrary` here put
+                            // every song of every saved playlist in Library ▸ Songs, and the library pass then added them to the
+                            // account's library one by one.
+                            if (existing[song.id] == null) database.insert(song)
                             database.insert(
                                 PlaylistSongMap(
                                     songId = song.id,

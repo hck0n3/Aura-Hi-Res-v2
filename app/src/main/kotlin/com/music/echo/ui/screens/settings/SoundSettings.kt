@@ -29,9 +29,14 @@ import iad1tya.echo.music.R
 // AudioNormalizationKey and AuraSignatureToneEnabledKey were imported but never rendered here
 // (their toggles/setters are not wired). Only SafeVolumeEnabledKey is used.
 import iad1tya.echo.music.constants.SafeVolumeEnabledKey
+import iad1tya.echo.music.constants.FidelityModeKey
+import iad1tya.echo.music.ui.component.FidelityPausedNote
 import iad1tya.echo.music.ui.component.Material3SettingsGroup
 import iad1tya.echo.music.ui.component.Material3SettingsItem
 import iad1tya.echo.music.utils.rememberPreference
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
+import kotlin.math.roundToInt
 
 /**
  * Dedicated, ordered "Sonido" hub: equalizer, Auto-EQ, all DSP effects/plugins and loudness in one
@@ -62,6 +67,9 @@ fun SoundSettings(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
     ) {
+        // Row 902 — «Modo Fidelidad». Read once here: every control it pauses says «En pausa» under itself.
+        val (fidelityMode, onFidelityModeChange) = rememberPreference(FidelityModeKey, defaultValue = false)
+
         // ── Ecualizador (Auto-EQ lives inside AxionEqScreen) ──
         Material3SettingsGroup(
             title = "Ecualizador",
@@ -69,8 +77,13 @@ fun SoundSettings(
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.echoequlizer),
                     title = { Text(stringResource(R.string.echo_equalizer)) },
-                    description = { Text(stringResource(R.string.echo_equalizer_desc)) },
-                    onClick = { navController.navigate("settings/equalizer") },
+                    description = {
+                        Column {
+                            Text(stringResource(R.string.echo_equalizer_desc))
+                            FidelityPausedNote(fidelityMode)
+                        }
+                    },
+                    onClick = { ActionLog.tap(ActionId.SETSOUND_EQUALIZER); navController.navigate("settings/equalizer") },
                 ),
             ),
         )
@@ -84,9 +97,13 @@ fun SoundSettings(
         // inside the equalizer, which it depends on (EqBypass.toneStages) — it lives there now, once.
         val (safeVolume, onSafeVolumeChange) = rememberPreference(SafeVolumeEnabledKey, defaultValue = true)
         // ── Masterización (owner directive 2026-09-13): every stage is a user toggle ──
-        // Every toggle defaults ON (owner directive 2026-09-14: "todos los toggles activados por default").
+        // Every toggle defaulted ON (owner directive 2026-09-14: "todos los toggles activados por default").
+        // Exception, like row 325: the glue compressor defaults OFF (owner order 2026-11-23, row 712). Same
+        // constant MusicService reads, so the switch never shows a state the DSP is not in
+        // (GlueCompressorDefaultParityTest).
         val (glueCompressor, onGlueCompressorChange) = rememberPreference(
-            iad1tya.echo.music.constants.GlueCompressorEnabledKey, defaultValue = true
+            iad1tya.echo.music.constants.GlueCompressorEnabledKey,
+            defaultValue = iad1tya.echo.music.constants.GlueCompressorDefault,
         )
         val (outputDither, onOutputDitherChange) = rememberPreference(
             iad1tya.echo.music.constants.OutputDitherEnabledKey, defaultValue = true
@@ -113,17 +130,40 @@ fun SoundSettings(
         val (stereoWidth, onStereoWidthChange) = rememberPreference(
             iad1tya.echo.music.constants.StereoWidthKey, defaultValue = 1f
         )
+        // Row 918: off by default; the same default constants MusicService reads.
+        val (loudnessComp, onLoudnessCompChange) = rememberPreference(
+            iad1tya.echo.music.constants.LoudnessCompensationEnabledKey,
+            defaultValue = iad1tya.echo.music.constants.LoudnessCompensationDefault,
+        )
+        val (loudnessIntensity, onLoudnessIntensityChange) = rememberPreference(
+            iad1tya.echo.music.constants.LoudnessCompensationIntensityKey,
+            defaultValue = iad1tya.echo.music.constants.LoudnessCompensationIntensityDefault,
+        )
+        // Row 920: off by default (same constant as MusicService). Suggested, never switched on, while the phone's own
+        // speaker plays: re-read on each audio-device event (AudioDeviceCallback), nothing polls.
+        val (virtualBass, onVirtualBassChange) = rememberPreference(
+            iad1tya.echo.music.constants.VirtualBassEnabledKey,
+            defaultValue = iad1tya.echo.music.constants.VirtualBassDefault,
+        )
+        val soundContext = androidx.compose.ui.platform.LocalContext.current
+        val outputChanges = iad1tya.echo.music.ui.screens.equalizer.autoeq.rememberAudioOutputChanges()
+        val onPhoneSpeakerNow = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+        androidx.compose.runtime.LaunchedEffect(outputChanges) {
+            onPhoneSpeakerNow.value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                iad1tya.echo.music.eq.audio.VirtualBass.allowedOn(iad1tya.echo.music.eq.audio.OutputClassifier.detect(soundContext))
+            }
+        }
         Material3SettingsGroup(
             title = "Volumen y protección",
             items = listOf(
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.volume_up),
-                    title = { Text("Volumen seguro") },
+                    title = { Text(stringResource(R.string.sound_safe_volume_title)) },
                     description = {
-                        Text(
-                            "Baja los temas muy fuertes a un nivel parejo y agrega un limitador suave, " +
-                                "para que no distorsionen a todo volumen (activado por defecto). Apagado = reproducción bit-perfect Hi-Res."
-                        )
+                        Column {
+                            Text(stringResource(R.string.sound_safe_volume_desc))
+                            FidelityPausedNote(fidelityMode)
+                        }
                     },
                     trailingContent = {
                         Switch(
@@ -138,7 +178,10 @@ fun SoundSettings(
                     icon = painterResource(R.drawable.volume_up),
                     title = { Text("Headroom automático") },
                     description = {
-                        Text("Baja el preamp tanto como el mayor realce de tu ecualización: los realces nunca saturan.")
+                        Column {
+                            Text("Baja el preamp tanto como el mayor realce de tu ecualización: los realces nunca saturan.")
+                            FidelityPausedNote(fidelityMode)
+                        }
                     },
                     trailingContent = {
                         Switch(
@@ -164,6 +207,54 @@ fun SoundSettings(
                     },
                     onClick = { onSpeakerBassProtectChange(!speakerBassProtect) },
                 ),
+                // Row 918: «Graves y agudos a volumen bajo». The intensity slider is always shown, live while the switch is on.
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.volume_up),
+                    title = { Text(stringResource(R.string.loudness_comp_title)) },
+                    description = {
+                        Column {
+                            Text(stringResource(R.string.loudness_comp_desc))
+                            FidelityPausedNote(fidelityMode)
+                            Text(stringResource(R.string.loudness_comp_intensity, (loudnessIntensity * 100).roundToInt()))
+                            Slider(
+                                value = loudnessIntensity,
+                                onValueChange = { onLoudnessIntensityChange((it * 10).roundToInt() / 10f) },
+                                valueRange = 0f..1f,
+                                steps = 9,
+                                enabled = loudnessComp,
+                            )
+                        }
+                    },
+                    trailingContent = {
+                        Switch(
+                            checked = loudnessComp,
+                            onCheckedChange = onLoudnessCompChange,
+                            thumbContent = thumb(loudnessComp),
+                        )
+                    },
+                    onClick = { onLoudnessCompChange(!loudnessComp) },
+                ),
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.volume_up),
+                    title = { Text(stringResource(R.string.sound_virtual_bass_title)) },
+                    description = {
+                        Column {
+                            Text(stringResource(R.string.sound_virtual_bass_desc))
+                            if (!virtualBass && onPhoneSpeakerNow.value) {
+                                Text(stringResource(R.string.sound_virtual_bass_suggested))
+                            }
+                            FidelityPausedNote(fidelityMode)
+                        }
+                    },
+                    trailingContent = {
+                        Switch(
+                            checked = virtualBass,
+                            onCheckedChange = onVirtualBassChange,
+                            thumbContent = thumb(virtualBass),
+                        )
+                    },
+                    onClick = { onVirtualBassChange(!virtualBass) },
+                ),
             ),
         )
 
@@ -178,6 +269,7 @@ fun SoundSettings(
                     description = {
                         Column {
                             Text("Mid/Side: abre o cierra los lados sin tocar el centro (voz y bombo). 100 % = sin cambio.")
+                            FidelityPausedNote(fidelityMode)
                             Slider(
                                 value = stereoWidth,
                                 onValueChange = { onStereoWidthChange((it * 20).toInt() / 20f) },
@@ -185,13 +277,16 @@ fun SoundSettings(
                             )
                         }
                     },
-                    onClick = { onStereoWidthChange(1f) },
+                    onClick = { ActionLog.tap(ActionId.SETSOUND_STEREO_WIDTH_RESET); onStereoWidthChange(1f) },
                 ),
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.volume_up),
-                    title = { Text("Compresor suave (pegamento)") },
+                    title = { Text(stringResource(R.string.sound_glue_compressor_title)) },
                     description = {
-                        Text("Compresión 2:1 muy sutil antes del limitador: une la mezcla y da pegada sin subir el volumen.")
+                        Column {
+                            Text(stringResource(R.string.sound_glue_compressor_desc))
+                            FidelityPausedNote(fidelityMode)
+                        }
                     },
                     trailingContent = {
                         Switch(
@@ -210,17 +305,34 @@ fun SoundSettings(
         Material3SettingsGroup(
             title = "Calidad de salida",
             items = listOf(
+                // Row 902 (owner decision H17): off by default; what it turns off is listed in its description.
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.music_note),
+                    title = { Text(stringResource(R.string.fidelity_mode_title)) },
+                    description = { Text(stringResource(R.string.fidelity_mode_desc)) },
+                    trailingContent = {
+                        Switch(
+                            checked = fidelityMode,
+                            onCheckedChange = onFidelityModeChange,
+                            thumbContent = thumb(fidelityMode),
+                        )
+                    },
+                    onClick = { onFidelityModeChange(!fidelityMode) },
+                ),
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.music_note),
                     title = { Text("Procesado en 32 bits (experimental)") },
                     description = {
-                        Text(
-                            "El ecualizador y la salida trabajan en coma flotante de 32 bits también con audio de " +
-                                "16 bits (Opus, AAC, MP3), como ya pasa con el Hi-Res. Se aplica desde la siguiente " +
-                                "canción. Vuelve a 16 bits si cambias tempo o tono y en Escuchar juntos. Sin " +
-                                "efecto en equipos de gama baja. Solo se nota con una salida de más de 16 bits " +
-                                "(DAC USB, LDAC de 24 bits)."
-                        )
+                        Column {
+                            Text(
+                                "El ecualizador y la salida trabajan en coma flotante de 32 bits también con audio de " +
+                                    "16 bits (Opus, AAC, MP3), como ya pasa con el Hi-Res. Se aplica desde la siguiente " +
+                                    "canción. Vuelve a 16 bits si cambias tempo o tono y en Escuchar juntos. Sin " +
+                                    "efecto en equipos de gama baja. Solo se nota con una salida de más de 16 bits " +
+                                    "(DAC USB, LDAC de 24 bits)."
+                            )
+                            FidelityPausedNote(fidelityMode)
+                        }
                     },
                     trailingContent = {
                         Switch(
@@ -237,17 +349,20 @@ fun SoundSettings(
                     description = {
                         // Stays visible and live in both states: with 32-bit processing ON it still acts
                         // whenever the output falls back to 16 bits (tempo/pitch, Listen Together, low-end).
-                        Text(
-                            if (float32Processing) {
-                                "Dither triangular con modelado de ruido al convertir a 16 bits. Con «Procesado en 32 bits» " +
-                                    "activado solo actúa cuando la salida vuelve a 16 bits: si cambias tempo o tono, en " +
-                                    "Escuchar juntos o en equipos de gama baja."
-                            } else {
-                                "Dither triangular con modelado de ruido al convertir a 16 bits: pasajes suaves y colas de " +
-                                    "reverb más limpios. Actúa cuando la salida es de 16 bits (lo normal con Opus, AAC y " +
-                                    "MP3); cuando sale en 32 bits, como el Hi-Res en equipos de gama media y alta, no hace falta."
-                            }
-                        )
+                        Column {
+                            Text(
+                                if (float32Processing) {
+                                    "Dither triangular con modelado de ruido al convertir a 16 bits. Con «Procesado en 32 bits» " +
+                                        "activado solo actúa cuando la salida vuelve a 16 bits: si cambias tempo o tono, en " +
+                                        "Escuchar juntos o en equipos de gama baja."
+                                } else {
+                                    "Dither triangular con modelado de ruido al convertir a 16 bits: pasajes suaves y colas de " +
+                                        "reverb más limpios. Actúa cuando la salida es de 16 bits (lo normal con Opus, AAC y " +
+                                        "MP3); cuando sale en 32 bits, como el Hi-Res en equipos de gama media y alta, no hace falta."
+                                }
+                            )
+                            FidelityPausedNote(fidelityMode)
+                        }
                     },
                     trailingContent = {
                         Switch(

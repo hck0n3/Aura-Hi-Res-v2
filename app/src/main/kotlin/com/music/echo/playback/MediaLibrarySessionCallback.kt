@@ -41,6 +41,7 @@ import iad1tya.echo.music.db.entities.PlaylistEntity
 import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.extensions.toggleRepeatMode
+import iad1tya.echo.music.localmedia.SupportedLocalAudio
 import iad1tya.echo.music.models.toMediaMetadata
 import iad1tya.echo.music.utils.PlaybackLogLevel
 import iad1tya.echo.music.utils.PlaybackLogManager
@@ -53,6 +54,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.guava.future
@@ -115,6 +117,29 @@ constructor(
         controller: MediaSession.ControllerInfo,
         playerCommand: Int,
     ): Int {
+        // Registry 848: a Listen Together guest cannot shuffle from outside the app either (a watch, the car, another controller).
+        if (playerCommand == androidx.media3.common.Player.COMMAND_SET_SHUFFLE_MODE && refusesGuestShuffle()) {
+            return SessionResult.RESULT_ERROR_PERMISSION_DENIED
+        }
+        // Registry 786: external next / previous / seek obey remote mode and the Listen Together guest lock, like the in-app buttons.
+        val transport = ExternalTransportPolicy.kindOf(playerCommand)
+        if (transport != null && this::service.isInitialized) {
+            val guest = runCatching { service.listenTogetherManager.shouldBlockPlaybackChanges() }.getOrDefault(false)
+            val route = ExternalTransportPolicy.route(transport, guest, iad1tya.echo.music.devicesync.RemotePlayback.active)
+            val sent = when (route) {
+                ExternalTransportPolicy.Route.LOCAL -> false
+                ExternalTransportPolicy.Route.REFUSE_GUEST, ExternalTransportPolicy.Route.REFUSE_REMOTE -> true
+                ExternalTransportPolicy.Route.REMOTE ->
+                    if (transport == ExternalTransportPolicy.Kind.NEXT) iad1tya.echo.music.devicesync.RemotePlayback.next()
+                    else iad1tya.echo.music.devicesync.RemotePlayback.previous()
+            }
+            if (sent) {
+                timber.log.Timber.tag("PLAYBACK").i(
+                    "START_CAUSE=external_%s_%s from=%s", transport.name.lowercase(), route.name.lowercase(), controller.packageName,
+                )
+                return SessionResult.RESULT_ERROR_PERMISSION_DENIED
+            }
+        }
         if (PHANTOM_PLAY_VETO_ENABLED &&
             playerCommand == androidx.media3.common.Player.COMMAND_PLAY_PAUSE &&
             this::service.isInitialized &&
@@ -140,9 +165,35 @@ constructor(
                 "External PLAY rejected (deliberate pause, route just connected)",
                 "from=${controller.packageName}",
             )
+            timber.log.Timber.tag("PLAYBACK").i("START_CAUSE=external_play_rejected_echo from=%s", controller.packageName)
             return SessionResult.RESULT_ERROR_PERMISSION_DENIED
         }
+        // Owner 2026-11-22 (registry 556: «two local External PLAY with remote control on»): while another device is controlled from
+        // here, this player only holds its mirror. An external PLAY goes to the device that plays; the reconnect echo goes nowhere.
+        // Review C1: «not sounding», not «play-when-ready off» — an ENDED queue keeps play-when-ready and media3 would rewind and play it.
+        if (playerCommand == androidx.media3.common.Player.COMMAND_PLAY_PAUSE && this::service.isInitialized &&
+            !iad1tya.echo.music.devicesync.RemotePlayback.sounding(service.player.playWhenReady, service.player.playbackState)
+        ) {
+            val action = iad1tya.echo.music.devicesync.RemotePlayback.externalPlay(
+                remoteActive = iad1tya.echo.music.devicesync.RemotePlayback.active,
+                fromOwnPackage = controller.packageName == service.packageName,
+                sinceRouteConnectedMs = System.currentTimeMillis() - service.lastRouteConnectedAtMs,
+                shieldMs = DeliberatePausePolicy.EXTERNAL_PLAY_SHIELD_MS,
+            )
+            if (action != iad1tya.echo.music.devicesync.RemotePlayback.ExternalPlay.LOCAL) {
+                timber.log.Timber.tag("PLAYBACK").i("START_CAUSE=external_play_%s from=%s", action.name.lowercase(), controller.packageName)
+                if (action == iad1tya.echo.music.devicesync.RemotePlayback.ExternalPlay.REMOTE) iad1tya.echo.music.devicesync.RemotePlayback.play()
+                return SessionResult.RESULT_ERROR_PERMISSION_DENIED
+            }
+        }
         recordExternalPlayAttempt(controller, vetoed = false)
+        if (playerCommand == androidx.media3.common.Player.COMMAND_PLAY_PAUSE && this::service.isInitialized) {
+            timber.log.Timber.tag("PLAYBACK").i(
+                "START_CAUSE=external_%s from=%s",
+                if (iad1tya.echo.music.devicesync.RemotePlayback.sounding(service.player.playWhenReady, service.player.playbackState)) "pause" else "play",
+                controller.packageName,
+            )
+        }
         return super.onPlayerCommandRequest(session, controller, playerCommand)
     }
 
@@ -182,6 +233,15 @@ constructor(
         }
     }
 
+    /** Registry 848: true (and the reason shown) when this device is a Listen Together guest, who may not shuffle. */
+    private fun refusesGuestShuffle(): Boolean {
+        if (!this::service.isInitialized) return false
+        val manager = runCatching { service.listenTogetherManager }.getOrNull() ?: return false
+        if (iad1tya.echo.music.listentogether.GuestShuffle.mayShuffle(manager.isInRoom, manager.isHost)) return false
+        iad1tya.echo.music.listentogether.explainGuestShuffleLocked(context)
+        return true
+    }
+
     override fun onCustomCommand(
         session: MediaSession,
         controller: MediaSession.ControllerInfo,
@@ -192,8 +252,10 @@ constructor(
             MediaSessionConstants.ACTION_TOGGLE_LIKE -> toggleLike()
             MediaSessionConstants.ACTION_TOGGLE_START_RADIO -> toggleStartRadio()
             MediaSessionConstants.ACTION_TOGGLE_LIBRARY -> toggleLibrary()
-            MediaSessionConstants.ACTION_TOGGLE_SHUFFLE -> session.player.shuffleModeEnabled =
-                !session.player.shuffleModeEnabled
+            // Registry 848: the notification's and the car's shuffle button, refused with the reason for a Listen Together guest.
+            MediaSessionConstants.ACTION_TOGGLE_SHUFFLE -> if (!refusesGuestShuffle()) {
+                session.player.shuffleModeEnabled = !session.player.shuffleModeEnabled
+            }
 
             MediaSessionConstants.ACTION_TOGGLE_REPEAT_MODE -> session.player.toggleRepeatMode()
         }
@@ -295,8 +357,12 @@ constructor(
 
                     MusicService.PLAYLIST -> {
                         val likedSongCount = database.likedSongsCount().first()
-                        val downloadedSongCount = downloadUtil.downloads.value.size
-                        val youtubePlaylists = try {
+                        // Registry 786: the count matches the list it opens (only finished downloads), and offline (manual switch or
+                        // the playback offline session) browsing the root makes no network call.
+                        val downloadedSongCount = downloadUtil.downloads.value.values.count { it.state == Download.STATE_COMPLETED }
+                        val offline = PlaybackOfflineSession.isActive ||
+                            (context.dataStore.data.first()[iad1tya.echo.music.constants.OfflineModeKey] ?: false)
+                        val youtubePlaylists = if (offline) emptyList<PlaylistItem>() else try {
                             YouTube.home().getOrNull()?.sections
                                 ?.flatMap { it.items }
                                 ?.filterIsInstance<PlaylistItem>()
@@ -310,6 +376,7 @@ constructor(
                         listOf(
                             likedSongsMediaItem(likedSongCount),
                             downloadedSongsMediaItem(downloadedSongCount),
+                            localSongsMediaItem(localAudioSongs().size),
                         ) +
                             database.playlistsByCreateDateAsc().first().map { playlist ->
                                 playlist.toBrowsableMediaItem()
@@ -357,6 +424,8 @@ constructor(
                                                     .map { it.first }
                                             }
                                     }
+
+                                    AutoBrowsePath.LOCAL_PLAYLIST_ID -> flowOf(localAudioSongs())
 
                                     else ->
                                         database.playlistSongs(playlistId).map { list ->
@@ -528,7 +597,7 @@ constructor(
             // reaches onSetMediaItems).
             if (this@MediaLibrarySessionCallback::service.isInitialized) service.onControllerSelectedItem()
             val defaultResult = MediaItemsWithStartPosition(emptyList(), startIndex, startPositionMs)
-            val path = mediaItems.firstOrNull()?.mediaId?.split("/")
+            val path = mediaItems.firstOrNull()?.mediaId?.let(AutoBrowsePath::segments)
                 ?: return@future defaultResult
 
             // Tell the service which persistent-shuffle bucket this EXTERNAL queue belongs to, before the
@@ -548,6 +617,7 @@ constructor(
                     when (id) {
                         PlaylistEntity.LIKED_PLAYLIST_ID -> "AP:liked"
                         PlaylistEntity.DOWNLOADED_PLAYLIST_ID -> "AP:downloaded"
+                        AutoBrowsePath.LOCAL_PLAYLIST_ID -> AutoBrowsePath.LOCAL_CONTEXT_ID
                         else -> "PL:$id"
                     }
                 }
@@ -614,6 +684,7 @@ constructor(
                                         .map { it.first }
                                 }
                         }
+                        AutoBrowsePath.LOCAL_PLAYLIST_ID -> flowOf(localAudioSongs())
                         else -> database.playlistSongs(playlistId).map { list ->
                             list.map { it.song }
                         }
@@ -783,6 +854,9 @@ constructor(
                     startIndex = resolved.startIndex,
                 )
             }
+            // Review P2: the grant given when the selection arrived (onControllerSelectedItem) can expire while a slow branch
+            // (a YouTube playlist, a search) resolves; renewed now, as media3 is about to set these items and play them here.
+            if (resolved.mediaItems.isNotEmpty()) iad1tya.echo.music.devicesync.RemotePlayback.grantLocalStart()
             resolved
         }
 
@@ -845,7 +919,7 @@ constructor(
     )
 
     private suspend fun getMediaItem(mediaId: String): MediaItem? {
-        val path = mediaId.split("/")
+        val path = AutoBrowsePath.segments(mediaId)
         val type = path.firstOrNull() ?: return null
 
         return when (type) {
@@ -947,6 +1021,7 @@ constructor(
         when (playlistId) {
             PlaylistEntity.LIKED_PLAYLIST_ID -> likedSongsMediaItem(database.likedSongsCount().first())
             PlaylistEntity.DOWNLOADED_PLAYLIST_ID -> downloadedSongsMediaItem(downloadUtil.downloads.value.size)
+            AutoBrowsePath.LOCAL_PLAYLIST_ID -> localSongsMediaItem(localAudioSongs().size)
             else -> database.playlist(playlistId).first()?.toBrowsableMediaItem()
         }
 
@@ -1003,6 +1078,27 @@ constructor(
         MediaMetadata.MEDIA_TYPE_PLAYLIST,
         singleItemStyle = MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_CATEGORY_LIST_ITEM,
     )
+
+    /** Row 883: the phone's audio files, under the same «Local» name as the Biblioteca tab. */
+    private fun localSongsMediaItem(songCount: Int) = browsableMediaItem(
+        "${MusicService.PLAYLIST}/${AutoBrowsePath.LOCAL_PLAYLIST_ID}",
+        context.getString(R.string.filter_local),
+        context.resources.getQuantityString(
+            R.plurals.n_song,
+            songCount,
+            songCount
+        ),
+        drawableUri(R.drawable.music_note),
+        MediaMetadata.MEDIA_TYPE_PLAYLIST,
+        singleItemStyle = MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_CATEGORY_LIST_ITEM,
+    )
+
+    /** Exactly what Biblioteca ▸ Local lists: audio only (row 583) in a format it plays (`LocalSongScreen`). */
+    private suspend fun localAudioSongs(): List<Song> =
+        database.localSongs().first().filter { song ->
+            !song.song.isVideo && SupportedLocalAudio.isSupportedMimeType(song.format?.mimeType) &&
+                !iad1tya.echo.music.cloud.CloudSongIds.isCloud(song.id) // row 891: Local is the phone's files
+        }
 
     private fun iad1tya.echo.music.db.entities.Playlist.toBrowsableMediaItem() = browsableMediaItem(
         "${MusicService.PLAYLIST}/$id",

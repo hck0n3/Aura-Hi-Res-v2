@@ -2,6 +2,7 @@
 
 package iad1tya.echo.music.ui.menu
 
+import iad1tya.echo.music.db.getSongsByIdsFlowChunked
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -50,6 +51,8 @@ import iad1tya.echo.music.ui.component.Material3MenuGroup
 import iad1tya.echo.music.ui.component.Material3MenuItemData
 import kotlinx.coroutines.launch
 import java.time.LocalDateTime
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 
 @Composable
 fun YouTubeSelectionSongMenu(
@@ -85,7 +88,7 @@ fun YouTubeSelectionSongMenu(
     // appear, and selecting already-liked songs showed "Me gusta a todas" doing nothing.
     val selectedIds = remember(songSelection) { songSelection.map { it.id } }
     val selectedDbSongs by remember(selectedIds) {
-        database.getSongsByIdsFlow(selectedIds)
+        database.getSongsByIdsFlowChunked(selectedIds)
     }.collectAsState(initial = emptyList())
     val allLiked = selectedIds.isNotEmpty() &&
         selectedDbSongs.size == selectedIds.size &&
@@ -179,6 +182,7 @@ fun YouTubeSelectionSongMenu(
             buttons = {
                 TextButton(
                     onClick = {
+                        ActionLog.tap(ActionId.YTSELMENU_REMOVE_DOWNLOAD_CANCEL)
                         showRemoveDownloadDialog = false
                     },
                 ) {
@@ -187,6 +191,7 @@ fun YouTubeSelectionSongMenu(
 
                 TextButton(
                     onClick = {
+                        ActionLog.tap(ActionId.YTSELMENU_REMOVE_DOWNLOAD_CONFIRM)
                         showRemoveDownloadDialog = false
                         songSelection.forEach { song ->
                             DownloadService.sendRemoveDownload(
@@ -219,6 +224,7 @@ fun YouTubeSelectionSongMenu(
                         icon = { Icon(painterResource(R.drawable.play), null) },
                         title = { Text(stringResource(R.string.play)) },
                         onClick = {
+                            ActionLog.tap(ActionId.YTSELMENU_PLAY)
                             playerConnection.playQueue(
                                 ListQueue(
                                     title = context.getString(R.string.queue_all_songs),
@@ -233,6 +239,7 @@ fun YouTubeSelectionSongMenu(
                         icon = { Icon(painterResource(R.drawable.shuffle), null) },
                         title = { Text(stringResource(R.string.shuffle)) },
                         onClick = {
+                            ActionLog.tap(ActionId.YTSELMENU_SHUFFLE)
                             playerConnection.playQueue(
                                 ListQueue(
                                     title = context.getString(R.string.queue_all_songs),
@@ -247,7 +254,9 @@ fun YouTubeSelectionSongMenu(
                         icon = { Icon(painterResource(R.drawable.playlist_play), null) },
                         title = { Text(stringResource(R.string.play_next)) },
                         onClick = {
+                            ActionLog.tap(ActionId.YTSELMENU_PLAY_NEXT)
                             playerConnection.playNext(songSelection.map { it.toMediaItem() })
+                            confirmQueueEdit(context, playerConnection, R.string.play_next)
                             clearAction()
                             onDismiss()
                         },
@@ -256,7 +265,9 @@ fun YouTubeSelectionSongMenu(
                         icon = { Icon(painterResource(R.drawable.queue_music), null) },
                         title = { Text(stringResource(R.string.add_to_queue)) },
                         onClick = {
+                            ActionLog.tap(ActionId.YTSELMENU_ADD_TO_QUEUE)
                             playerConnection.addToQueue(songSelection.map { it.toMediaItem() })
+                            confirmQueueEdit(context, playerConnection, R.string.add_to_queue)
                             clearAction()
                             onDismiss()
                         },
@@ -265,6 +276,7 @@ fun YouTubeSelectionSongMenu(
                         icon = { Icon(painterResource(R.drawable.playlist_add), null) },
                         title = { Text(stringResource(R.string.add_to_playlist)) },
                         onClick = {
+                            ActionLog.tap(ActionId.YTSELMENU_ADD_TO_PLAYLIST)
                             showChoosePlaylistDialog = true
                         },
                     ),
@@ -285,6 +297,7 @@ fun YouTubeSelectionSongMenu(
                             )
                         },
                         onClick = {
+                            ActionLog.tap(ActionId.YTSELMENU_REMOVE_FROM_LIBRARY)
                             if (allInLibrary) {
                                 database.query {
                                     songSelection.forEach { song ->
@@ -332,6 +345,7 @@ fun YouTubeSelectionSongMenu(
                                     )
                                 },
                                 onClick = {
+                                    ActionLog.tap(ActionId.YTSELMENU_REMOVE_DOWNLOAD)
                                     showRemoveDownloadDialog = true
                                 }
                             )
@@ -346,6 +360,7 @@ fun YouTubeSelectionSongMenu(
                                     )
                                 },
                                 onClick = {
+                                    ActionLog.tap(ActionId.YTSELMENU_CANCEL_DOWNLOAD)
                                     showRemoveDownloadDialog = true
                                 }
                             )
@@ -360,6 +375,7 @@ fun YouTubeSelectionSongMenu(
                                     )
                                 },
                                 onClick = {
+                                    ActionLog.tap(ActionId.YTSELMENU_DOWNLOAD)
                                     songSelection.forEach { song ->
                                         val downloadRequest =
                                             DownloadRequest
@@ -397,6 +413,7 @@ fun YouTubeSelectionSongMenu(
                             )
                         },
                         onClick = {
+                            ActionLog.tap(ActionId.YTSELMENU_DISLIKE_ALL)
                             database.transaction {
                                 songSelection.forEach { song ->
                                     val metadata = song.toMediaMetadata()

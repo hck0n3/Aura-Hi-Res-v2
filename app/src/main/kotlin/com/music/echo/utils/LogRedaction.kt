@@ -49,7 +49,7 @@ object LogRedaction {
      * this consumes the header's own line and nothing after it.
      */
     private val HEADER_VALUE = Regex(
-        "(\\b(?:set-cookie|cookie|authorization|x-goog-visitor-id|x-goog-pageid|x-goog-authuser)" +
+        "(\\b(?:set-cookie|cookie|authorization|x-goog-visitor-id|x-goog-pageid|x-goog-authuser|x-api-key|x-amzn-session-id)" +
             "\\s*[:=]\\s*).*",
         RegexOption.IGNORE_CASE,
     )
@@ -79,9 +79,23 @@ object LogRedaction {
         RegexOption.IGNORE_CASE,
     )
 
-    /** `Authorization: Bearer …` survives above, but these also appear bare in exception text. */
+    /**
+     * Amazon Music session cookies written as bare pairs (rows 844-845): the account/session families
+     * the Amazon migration keeps (`at-main`, `sess-at-acbes`, `ubid-main`, `x-main`, `session-token`…).
+     * Not preceded by a word character or a hyphen, so `dropped-at-5=…` in prose is not mistaken for one.
+     */
+    private val AMAZON_COOKIE_PAIR = Regex(
+        "(?<![A-Za-z0-9_-])((?:sess-at|sso-state|sst|ubid|at|x)-[a-z0-9]+(?:-[a-z0-9]+)*|" +
+            "session-id-time|session-id|session-token|am-token)=[^;\\s&\"']+",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /**
+     * `Authorization: Bearer …` survives above, but these also appear bare in exception text. `AmznMusic`
+     * is Amazon Music's web-player scheme (a base64 token that may contain `/`, which the blob rule skips).
+     */
     private val AUTH_SCHEME = Regex(
-        "\\b(Bearer|SAPISIDHASH|Basic|OAuth)\\s+[^\\s,;\"']+",
+        "\\b(Bearer|SAPISIDHASH|Basic|OAuth|AmznMusic)\\s+[^\\s,;\"']+",
         RegexOption.IGNORE_CASE,
     )
 
@@ -109,6 +123,38 @@ object LogRedaction {
      */
     private val OPAQUE_BLOB = Regex("[A-Za-z0-9_%=+-]{100,}")
 
+    private val URL_USERINFO = Regex("(\\b[A-Za-z][A-Za-z0-9+.-]{0,15}://)[^/\\s:@\"']+:[^/\\s@\"']+@")
+
+    private val CONTENT_URI = Regex("(content://([^/\\s\"']+)/)[^\\s\"'<>]+")
+
+    /**
+     * Rest of a file path: file names carry spaces, so it runs to the `: ` that ends a
+     * FileNotFoundException path, a quote/bracket, or the end of the line. The atomic groups below stop
+     * a second pass from re-splitting an already masked root, so the rules stay idempotent.
+     */
+    private const val PATH_REST = "[^\\r\\n\"'<>]+?(?=: |[\\r\\n\"'<>]|\\z)"
+
+    /** `/storage/<volume>/…` and `/sdcard/…`: the volume root stays, the folders and file name go. */
+    private val STORAGE_PATH = Regex(
+        "(/(?>storage/(?:emulated/\\d+|self/primary|[^/\\s\"'<>]+)|sdcard)/)$PATH_REST",
+    )
+
+    /** Any other `file://` URI keeps only its first path segment. */
+    private val FILE_URI = Regex("(file://(?>(?:/[^/\\s\"'<>]+)?)/)$PATH_REST")
+
+    private val MEDIA_STORE_URI = Regex("content://media/(?:[A-Za-z0-9_.-]+/)+\\d+")
+
+    private val YOUTUBE_ID = Regex("[A-Za-z0-9_-]{11}")
+    private val SCHEME = Regex("^([A-Za-z][A-Za-z0-9+.-]{0,15})://")
+
+    fun forLog(id: String?): String {
+        if (id == null) return "null"
+        if (YOUTUBE_ID.matches(id)) return id
+        if (MEDIA_STORE_URI.matches(id)) return id
+        val scheme = SCHEME.find(id)?.groupValues?.get(1) ?: "id"
+        return "$scheme#${Integer.toHexString(id.hashCode())}"
+    }
+
     /**
      * Scrubs [text]. Returns the input unchanged when it holds nothing secret, so the common case
      * costs only the pattern scans and allocates nothing.
@@ -120,9 +166,18 @@ object LogRedaction {
         // on the same line BEFORE it only where they'd otherwise be swallowed silently — in practice
         // each pattern is independent and idempotent, and a value masked twice stays masked once.
         out = QUERY_PARAM.replace(out, "$1$MASK")
+        out = URL_USERINFO.replace(out, "$1$MASK@")
+        out = CONTENT_URI.replace(out) {
+            if (it.groupValues[2] == "media") it.value else "${it.groupValues[1]}$MASK"
+        }
+        out = STORAGE_PATH.replace(out, "$1$MASK")
+        out = FILE_URI.replace(out) {
+            if (it.groupValues[1] == "file:///storage/" || it.groupValues[1] == "file:///sdcard/") it.value else "${it.groupValues[1]}$MASK"
+        }
         out = HEADER_VALUE.replace(out, "$1$MASK")
         out = SECRET_FIELD.replace(out, "$1$MASK")
         out = COOKIE_PAIR.replace(out) { "${it.groupValues[1]}=$MASK" }
+        out = AMAZON_COOKIE_PAIR.replace(out) { "${it.groupValues[1]}=$MASK" }
         out = AUTH_SCHEME.replace(out) { "${it.groupValues[1]} $MASK" }
         out = LICENSE_KEY.replace(out, MASK)
         out = EMAIL.replace(out, MASK)

@@ -43,6 +43,8 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -63,6 +65,8 @@ import iad1tya.echo.music.ui.utils.tvFocusRestorer
 import iad1tya.echo.music.utils.listItemShape
 import iad1tya.echo.music.viewmodels.LocalPlaylistViewModel
 import androidx.compose.runtime.CompositionLocalProvider
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 
 /**
  * Apple-Music-style "Add Music" bottom sheet: a global YouTube-Music song search, plus From-Replay,
@@ -84,14 +88,19 @@ fun AddMusicSheet(
     val skin0 = rememberAuraPanelSkin()
     val premium0 = skin0.enabled && skin0.darkGround
     if (premium0 && overlayHazeState != null) {
+        // TV remote (row 897): the panel's first control is the search field, and focusing it raises the keyboard over
+        // the songs the sheet was opened for. The remote lands on the list instead.
+        val tvListFocus = remember { FocusRequester() }
         iad1tya.echo.music.ui.newui.AuraInWindowDialog(
             visible = true,
             onDismiss = onDismiss,
             center = false,
+            tvInitialFocus = tvListFocus,
         ) {
             AddMusicSheetBody(
                 viewModel = viewModel,
                 onDismiss = onDismiss,
+                listFocus = tvListFocus,
             )
         }
         return
@@ -118,6 +127,7 @@ fun AddMusicSheet(
 private fun AddMusicSheetBody(
     viewModel: LocalPlaylistViewModel,
     onDismiss: () -> Unit,
+    listFocus: FocusRequester? = null,
 ) {
     val previewController = rememberSongPreviewController()
     val skin = rememberAuraPanelSkin()
@@ -174,7 +184,7 @@ private fun AddMusicSheetBody(
                 },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
-                        IconButton(onClick = { viewModel.onSearchQuery("") }) {
+                        IconButton(onClick = { ActionLog.tap(ActionId.ADDMUSIC_SEARCH_CLEAR); viewModel.onSearchQuery("") }) {
                             Icon(
                                 painter = painterResource(R.drawable.close),
                                 contentDescription = stringResource(R.string.close),
@@ -194,7 +204,9 @@ private fun AddMusicSheetBody(
                 val pageWidthFactor = if (maxWidth * 0.475f >= 320.dp) 0.475f else 0.9f
                 val pageWidth = maxWidth * pageWidthFactor
                 LazyColumn(
-                    modifier = Modifier.fillMaxHeight(),
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .then(if (listFocus != null) Modifier.focusRequester(listFocus) else Modifier),
                     contentPadding = PaddingValues(bottom = 24.dp),
                 ) {
                     if (query.isNotBlank()) {
@@ -217,7 +229,7 @@ private fun AddMusicSheetBody(
                                 onThumbnailClick = { previewController.toggle(item.id) },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { previewController.toggle(item.id) },
+                                    .clickable { ActionLog.tap(ActionId.ADDMUSIC_PREVIEW); previewController.toggle(item.id) },
                             )
                         }
                         if (searchResults.isEmpty()) {
@@ -305,7 +317,7 @@ private fun AddMusicSheetBody(
                                     onThumbnailClick = { previewController.toggle(song.id) },
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable { previewController.toggle(song.id) },
+                                        .clickable { ActionLog.tap(ActionId.ADDMUSIC_PREVIEW); previewController.toggle(song.id) },
                                 )
                             }
                         }
@@ -316,6 +328,7 @@ private fun AddMusicSheetBody(
             if (selection.isNotEmpty()) {
                 Button(
                     onClick = {
+                        ActionLog.tap(ActionId.ADDMUSIC_ADD_SELECTED)
                         val ids = selection.toList()
                         viewModel.addLocalSongs(ids) { addedIds.addAll(ids) }
                         selection.clear()
@@ -396,7 +409,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.pagedSongSection(
                     onThumbnailClick = { previewController.toggle(song.id) },
                     modifier = Modifier
                         .width(pageWidth)
-                        .clickable { previewController.toggle(song.id) },
+                        .clickable { ActionLog.tap(ActionId.ADDMUSIC_PREVIEW); previewController.toggle(song.id) },
                 )
             }
         }

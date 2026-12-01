@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -36,6 +37,8 @@ import iad1tya.echo.music.LocalListenTogetherManager
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
 import iad1tya.echo.music.applicationScope
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.toggleArtistFollow
 import iad1tya.echo.music.db.entities.SpeedDialItem
 import iad1tya.echo.music.db.entities.ArtistEntity
@@ -62,6 +65,7 @@ fun YouTubeArtistMenu(
     // Same definition as the artist page (ArtistViewModel.isSubscribed): any spelling of the channel id counts.
     val isSubscribed by database.isAnyArtistFollowed(iad1tya.echo.music.utils.ArtistSyncPolicy.aliasIds(artist.id))
         .collectAsState(initial = false)
+    val followInFlight = remember(artist.id) { java.util.concurrent.atomic.AtomicBoolean(false) }
     val listenTogetherManager = LocalListenTogetherManager.current
     val isGuest = listenTogetherManager?.isInRoom == true && !listenTogetherManager.isHost
     val isPinned by database.speedDialDao.isPinned(artist.id).collectAsState(initial = false)
@@ -99,6 +103,7 @@ fun YouTubeArtistMenu(
                                     },
                                     text = stringResource(R.string.start_radio),
                                     onClick = {
+                                        ActionLog.tap(ActionId.YTARTMENU_START_RADIO)
                                         playerConnection.playQueue(YouTubeQueue(watchEndpoint))
                                         onDismiss()
                                     }
@@ -118,6 +123,7 @@ fun YouTubeArtistMenu(
                             },
                             text = stringResource(R.string.share),
                             onClick = {
+                                ActionLog.tap(ActionId.YTARTMENU_SHARE)
                                 val intent = Intent().apply {
                                     action = Intent.ACTION_SEND
                                     type = "text/plain"
@@ -154,17 +160,28 @@ fun YouTubeArtistMenu(
                             )
                         },
                         onClick = {
+                            ActionLog.tap(ActionId.YTARTMENU_SUBSCRIBE)
                             // Application scope: the menu can close right after the tap and the tap must still land.
-                            context.applicationScope.launch(Dispatchers.IO) {
-                                database.toggleArtistFollow(
-                                    artist.id,
-                                    ArtistEntity(
-                                        id = artist.id,
-                                        name = artist.title,
-                                        channelId = artist.channelId,
-                                        thumbnailUrl = artist.thumbnail,
-                                    ),
-                                )
+                            // Row 716: one tap at a time, and only against the state shown (checked in the toggle's
+                            // own transaction).
+                            val shownFollowed = isSubscribed
+                            if (followInFlight.compareAndSet(false, true)) {
+                                context.applicationScope.launch(Dispatchers.IO) {
+                                    try {
+                                        database.toggleArtistFollow(
+                                            artist.id,
+                                            ArtistEntity(
+                                                id = artist.id,
+                                                name = artist.title,
+                                                channelId = artist.channelId,
+                                                thumbnailUrl = artist.thumbnail,
+                                            ),
+                                            shownFollowed = shownFollowed,
+                                        )
+                                    } finally {
+                                        followInFlight.set(false)
+                                    }
+                                }
                             }
                         }
                     ),
@@ -178,6 +195,7 @@ fun YouTubeArtistMenu(
                             )
                         },
                         onClick = {
+                            ActionLog.tap(ActionId.YTARTMENU_DO_NOT_RECOMMEND)
                             coroutineScope.launch {
                                 iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(context).dislikeArtist(artist.id)
                             }

@@ -15,7 +15,6 @@ import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.audiofx.AudioEffect
-import android.media.audiofx.LoudnessEnhancer
 import android.net.ConnectivityManager
 import android.os.Binder
 import android.os.Build
@@ -158,7 +157,6 @@ import iad1tya.echo.music.eq.audio.effectiveLoudnessDb
 import iad1tya.echo.music.eq.audio.isPlayingLoudnessFrozen
 import iad1tya.echo.music.eq.audio.loudnessMakeupDb
 import iad1tya.echo.music.eq.audio.normalizationMultiplier
-import iad1tya.echo.music.eq.audio.safeVolumeGainWithEqPreamp
 import iad1tya.echo.music.eq.data.EQProfileRepository
 import iad1tya.echo.music.extensions.SilentHandler
 import iad1tya.echo.music.extensions.collect
@@ -402,6 +400,8 @@ internal fun MusicService.refreshUrlIfNearExpiry(mediaId: String, cached: Cached
                 audioQuality = cached.delivered ?: audioQuality,
                 connectivityManager = connectivityManager,
                 context = this@refreshUrlIfNearExpiry,
+                // Registry 811: the tier of the network active now; a renewal on another itag is discarded below.
+                networkAwareQuality = true,
             ).getOrNull()
             val freshUrl = playback?.streamUrl
             if (!freshUrl.isNullOrBlank()) {
@@ -422,11 +422,21 @@ internal fun MusicService.refreshUrlIfNearExpiry(mediaId: String, cached: Cached
                     Timber.tag(TAG).d("Refresh-ahead discarded: delivered quality drifted on renewal")
                     return@launch
                 }
+                // Registry 811 (owner H6b): the renewal picks the tier of the network active NOW, which may not be the
+                // one of the URL it renews, and itags 251/250 are both Opus, so the check above cannot see it. A seek
+                // re-open of the playing song must read the same file (and cache key), so another itag is discarded too.
+                val renewedItag = cached.url.toUri().getQueryParameter("itag")
+                val freshItag = freshUrl.toUri().getQueryParameter("itag")
+                if (renewedItag != null && freshItag != null && freshItag != renewedItag) {
+                    Timber.tag(TAG).d("Refresh-ahead discarded: itag changed on renewal")
+                    return@launch
+                }
                 songUrlCache[mediaId] = CachedStream(
                     url = freshUrl,
                     expiresAt = System.currentTimeMillis() + (playback.streamExpiresInSeconds * 1000L),
                     delivered = freshDelivered,
                     requested = cached.requested,
+                    networkSaver = playback.networkSaver,
                 )
                 persistSongUrlCache()
                 StreamHealth.refreshAheadCompleted()
@@ -461,7 +471,8 @@ internal fun MusicService.fullyCachedListenUri(mediaId: String, preferredItag: I
 
 internal fun MusicService.createDataSourceFactory(): DataSource.Factory {
     return ResolvingDataSource.Factory(
-        DefaultDataSource.Factory(this, createCacheDataSource())
+        // Row 892: a cloud song takes its own cache chain (same two caches, loopback stream); every other song is untouched.
+        DefaultDataSource.Factory(this, iad1tya.echo.music.cloud.CloudPlayback.routing(createCacheDataSource(), downloadCache, playerCache))
     ) { dataSpec ->
         // VIDEO CACHE KEY normalization (2026-09-05, the "No media id" crash): video items
         // carry a DEDICATED customCacheKey "yt-video-<videoId>" (stable per-video cache —
@@ -472,6 +483,50 @@ internal fun MusicService.createDataSourceFactory(): DataSource.Factory {
         // bytes cached under their own key), only the RESOLUTION identity is normalized.
         val mediaId = (dataSpec.key ?: error("No media id"))
             .removePrefix("yt-video-")
+        // Row 892: a cloud song. Bytes on disk play as they are; otherwise the offline rules of a direct URL, then the
+        // cloud's loopback serve (started on demand). Before the local branch: a cloud id counts as the user's own file.
+        if (iad1tya.echo.music.cloud.CloudSongIds.isCloud(mediaId)) {
+            if (iad1tya.echo.music.cloud.CloudPlayback.isComplete(downloadCache, mediaId) ||
+                iad1tya.echo.music.cloud.CloudPlayback.isComplete(playerCache, mediaId)
+            ) {
+                return@Factory dataSpec
+            }
+            val cloudRejection = when {
+                dataStore.get(OfflineModeKey, false) -> OfflineRejectionException.Kind.MANUAL
+                !hasLiveInternetConnection() -> OfflineRejectionException.Kind.NO_NETWORK
+                PlaybackOfflineSession.shouldRejectResolve(
+                    systemHasNetwork = true,
+                    epoch = iad1tya.echo.music.utils.NetworkState.epoch.value,
+                ) -> OfflineRejectionException.Kind.SESSION
+                else -> null
+            }
+            if (cloudRejection != null) {
+                throw PlaybackException(
+                    getString(R.string.error_offline_not_downloaded),
+                    OfflineRejectionException(cloudRejection),
+                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+                )
+            }
+            return@Factory try {
+                iad1tya.echo.music.cloud.CloudPlayback.resolve(this, dataSpec, mediaId)
+            } catch (e: iad1tya.echo.music.cloud.CloudPlaybackException) {
+                if (e.reason == iad1tya.echo.music.cloud.CloudFailure.NO_NETWORK) {
+                    throw PlaybackException(
+                        getString(R.string.error_offline_not_downloaded),
+                        OfflineRejectionException(OfflineRejectionException.Kind.NO_NETWORK),
+                        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+                    )
+                }
+                // A dead end of this song, not of the network: said and skipped (never retried as «no internet»).
+                val message = when {
+                    e.reason == null -> R.string.cloud_play_missing
+                    e.needsReconnect -> R.string.cloud_play_reconnect
+                    e.reason == iad1tya.echo.music.cloud.CloudFailure.NO_BINARY -> R.string.cloud_unavailable
+                    else -> R.string.cloud_error_generic
+                }
+                throw PlaybackException(getString(message), e, ERROR_CODE_NO_STREAM)
+            }
+        }
         if (mediaId.isLocalMediaId()) return@Factory dataSpec
         // Podcast episodes (and any direct-URL media) are already a playable audio stream — play
         // the URL straight through instead of resolving it through YouTube.
@@ -479,10 +534,19 @@ internal fun MusicService.createDataSourceFactory(): DataSource.Factory {
             // Offline mode: direct URLs still need the network — refuse them. Same ronda 9
             // reasoning as the offlineModeOn gate below: a genuine connectivity loss refuses
             // immediately instead of only after the network fetch times out.
-            if (dataStore.get(OfflineModeKey, false) || !hasLiveInternetConnection()) {
+            val directRejection = when {
+                dataStore.get(OfflineModeKey, false) -> OfflineRejectionException.Kind.MANUAL
+                !hasLiveInternetConnection() -> OfflineRejectionException.Kind.NO_NETWORK
+                PlaybackOfflineSession.shouldRejectResolve(
+                    systemHasNetwork = true,
+                    epoch = iad1tya.echo.music.utils.NetworkState.epoch.value,
+                ) -> OfflineRejectionException.Kind.SESSION
+                else -> null
+            }
+            if (directRejection != null) {
                 throw PlaybackException(
                     getString(R.string.error_offline_not_downloaded),
-                    null,
+                    OfflineRejectionException(directRejection),
                     PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
                 )
             }
@@ -497,6 +561,9 @@ internal fun MusicService.createDataSourceFactory(): DataSource.Factory {
         val isFullyDownloaded = cachedLength != androidx.media3.common.C.LENGTH_UNSET.toLong() && cachedLength > 0 && downloadCache.isCached(mediaId, 0, cachedLength)
 
         val isCurrentlyPlaying = currentPlayingMediaId == mediaId
+        // Registry 811: read before this open counts, so the first open of a song the user just started is not exempt.
+        val keepsItsUrl = streamTierOpens.keepsItsUrl(mediaId, isCurrentlyPlaying)
+        streamTierOpens.opened(mediaId)
 
         // FULLY-DOWNLOADED short-circuit — a *complete* downloaded file is container-locked as a whole, so
         // it's always safe to serve WITHOUT the DB container check (its container can't drift with the
@@ -541,7 +608,18 @@ internal fun MusicService.createDataSourceFactory(): DataSource.Factory {
         // "false" while Wi-Fi was perfectly connected (HALLAZGO, ronda 9 follow-up) because
         // losing the phone's OTHER network (mobile data, torn down once Wi-Fi took over) doesn't
         // mean losing connectivity in general.
-        val offlineModeOn = dataStore.get(OfflineModeKey, false) || !hasLiveInternetConnection()
+        val offlineRejection = when {
+            dataStore.get(OfflineModeKey, false) -> OfflineRejectionException.Kind.MANUAL
+            !hasLiveInternetConnection() -> OfflineRejectionException.Kind.NO_NETWORK
+            // The player's offline session (owner 2026-11-22): refused at once instead of after a 15/30 s timeout,
+            // unless a probe is due (the network changed, or PROBE_AFTER_MS passed since the last evidence).
+            PlaybackOfflineSession.shouldRejectResolve(
+                systemHasNetwork = true,
+                epoch = iad1tya.echo.music.utils.NetworkState.epoch.value,
+            ) -> OfflineRejectionException.Kind.SESSION
+            else -> null
+        }
+        val offlineModeOn = offlineRejection != null
 
         // Read Room NOW — BEFORE serving any playerCache/songUrlCache hit — for the container-mismatch guard
         // below, which decides whether the CACHED BYTES may be served or must be bypassed+refetched.
@@ -579,10 +657,10 @@ internal fun MusicService.createDataSourceFactory(): DataSource.Factory {
         // Strict offline: ONLY a full downloadCache hit, a valid exported URI or a COMPLETE listen-cache
         // copy (served just above) may play. A partial cache / songUrlCache / YT resolve all need the
         // network — refuse them while OfflineModeKey is ON.
-        if (offlineModeOn) {
+        if (offlineRejection != null) {
             throw PlaybackException(
                 getString(R.string.error_offline_not_downloaded),
-                null,
+                OfflineRejectionException(offlineRejection),
                 PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
             )
         }
@@ -672,6 +750,12 @@ internal fun MusicService.createDataSourceFactory(): DataSource.Factory {
         // target quality or set shouldBypassCache (and ghost-removed the mismatched playerCache entry) to
         // force a fresh fetch. So no cache hit is ever served with a container mismatch (garbled audio).
         if (!shouldBypassCache) {
+            // Registry 811 (owner H6b): a live URL resolved on the other network's tier (Wi-Fi vs mobile data) is a miss
+            // for a new play, so it re-resolves at this network's choice. The playing song keeps its URL, like the
+            // mid-song container lock above. The network is read at most once per open, and only when the two differ.
+            val saverNow by lazy(LazyThreadSafetyMode.NONE) { NetworkStreamQuality.saverForCurrentNetwork(connectivityManager) }
+            fun tierFits(entry: CachedStream) = NetworkStreamQuality.reusable(entry.networkSaver, keepsItsUrl) { saverNow }
+
             // PARTIAL download whose container the guard above confirmed matches the target quality — serve
             // the cached bytes (the CacheDataSource fills the missing tail from the network in the same,
             // matching container). A mismatching partial set shouldBypassCache above and skips this block.
@@ -694,7 +778,7 @@ internal fun MusicService.createDataSourceFactory(): DataSource.Factory {
             // URL could be returned without re-resolve). Derive the EXACT audio key from the
             // fresh URL we are about to serve and check only that one. If no fresh URL exists
             // there is nothing to serve anyway (the block below needs it to return).
-            val freshUrlEntry = songUrlCache[mediaId]?.takeIf { it.expiresAt > System.currentTimeMillis() }
+            val freshUrlEntry = songUrlCache[mediaId]?.takeIf { it.expiresAt > System.currentTimeMillis() && tierFits(it) }
             // STABLE IDENTITY FIX (2026-09-04): the probe key must be the one the WRITER used —
             // yt-stream-<mediaId>-<itag>. The old probe derived the `id=` param of the live URL,
             // which is the ROTATING o-XXXX stream id: intra-session it matched (same URL), but it
@@ -729,7 +813,7 @@ internal fun MusicService.createDataSourceFactory(): DataSource.Factory {
                 Timber.tag(TAG).w("Ghost cache entry for $mediaId — keeping cached bytes, re-resolving URL only")
             }
 
-            songUrlCache[mediaId]?.takeIf { it.expiresAt > System.currentTimeMillis() }?.let {
+            songUrlCache[mediaId]?.takeIf { it.expiresAt > System.currentTimeMillis() && tierFits(it) }?.let {
                 scope.launch(Dispatchers.IO) { recoverSong(mediaId) }
                 StreamHealth.cacheHit()
                 refreshUrlIfNearExpiry(mediaId, it)
@@ -763,7 +847,9 @@ internal fun MusicService.createDataSourceFactory(): DataSource.Factory {
                     knownArtist = knownArtist,
                     knownTitle = knownTitle,
                     knownDurationMs = knownDuration,
-                    preResolveDbMs = preResolveDbMs
+                    preResolveDbMs = preResolveDbMs,
+                    // Registry 811 (owner H6b): Wi-Fi / mobile-data quality, decided at this resolve.
+                    networkAwareQuality = true,
                 )
             }
         } finally {
@@ -817,6 +903,8 @@ internal fun MusicService.createDataSourceFactory(): DataSource.Factory {
         // Reaching here means the resolve succeeded (every getOrElse branch throws), so close the
         // StreamHealth timing window started above.
         StreamHealth.freshResolveCompleted(android.os.SystemClock.elapsedRealtime() - resolveStartMs)
+        // The network served a fresh resolve: an offline session, if any, ends here.
+        noteNetworkResolveSucceeded()
         // Owner 2026-10-06 — a song resolved: the session and the network work, so earlier CONTENT
         // failures of other songs are real (UnavailableRegistry), and this one is playable again.
         iad1tya.echo.music.utils.UnavailableSongs.recordSuccess(mediaId)
@@ -951,6 +1039,7 @@ internal fun MusicService.createDataSourceFactory(): DataSource.Factory {
                 // genuinely the request for this track (and dropping it at cold start is right: a per-session
                 // refetch must not survive a restart); otherwise the request is the global quality.
                 requested = if (forceOpus) iad1tya.echo.music.constants.AudioQuality.OPUS else audioQuality,
+                networkSaver = nonNullPlayback.networkSaver,
             )
             // FIX B1 (#28.1): persist the freshly-resolved URL (whole cache snapshot) so it survives a
             // restart / app update. Off the main thread; never blocks this resolve.

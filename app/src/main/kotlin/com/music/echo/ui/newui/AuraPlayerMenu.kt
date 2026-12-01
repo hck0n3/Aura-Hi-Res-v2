@@ -81,6 +81,7 @@ import iad1tya.echo.music.echomusic.AudioDeviceBottomSheet
 import iad1tya.echo.music.ui.player.rememberHidePlayerVolume
 import iad1tya.echo.music.ui.player.showPlayerVolumeControl
 import iad1tya.echo.music.utils.shareSong
+import iad1tya.echo.music.utils.isCloudMediaId
 import iad1tya.echo.music.utils.isLocalMediaId
 import iad1tya.echo.music.utils.needsOnlineBrowseResolution
 import iad1tya.echo.music.utils.rememberEnumPreference
@@ -91,6 +92,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.URLEncoder
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.ui.utils.auraTvRing
+import iad1tya.echo.music.ui.utils.tvFocusRestorer
 
 private const val SECTION_PLAYBACK = "playback"
 private const val SECTION_LIBRARY = "library"
@@ -112,6 +117,7 @@ fun AuraPlayerMenu(
     playerBottomSheetState: BottomSheetState,
     onShowDetailsDialog: () -> Unit,
     onDismiss: () -> Unit,
+    followDoor: PlayerFollowDoor? = null,
 ) {
     mediaMetadata ?: return
     val context = LocalContext.current
@@ -144,6 +150,7 @@ fun AuraPlayerMenu(
         ?: remember { mutableStateOf(emptyList()) }
 
     val currentSong by playerConnection.currentSong.collectAsState(initial = null)
+    val playingMetadata by playerConnection.mediaMetadata.collectAsState()
     val librarySong by database
         .songWithEquivalent(
             mediaMetadata.id,
@@ -243,7 +250,9 @@ fun AuraPlayerMenu(
                     modifier = Modifier
                         .fillParentMaxWidth()
                         .height(ListItemHeight)
+                        .auraTvRing(AuraShapes.Highlight)
                         .clickable {
+                            ActionLog.tap(ActionId.PMENU_ARTIST_PICK)
                             coroutineScope.launch {
                                 val browseId = if (needsOnlineBrowseResolution(artist.id)) {
                                     withContext(Dispatchers.IO) {
@@ -253,7 +262,7 @@ fun AuraPlayerMenu(
                                     artist.id
                                 }
                                 if (!browseId.isNullOrBlank()) {
-                                    navController.navigate("artist/$browseId")
+                                    navController.navigateOnce("artist/$browseId")
                                 } else {
                                     navController.navigate(
                                         "search/${URLEncoder.encode(artist.name, "UTF-8")}"
@@ -292,7 +301,9 @@ fun AuraPlayerMenu(
         modifier = Modifier
             .fillMaxWidth()
             .auraBleedHorizontal(20.dp)
-            .background(if (floatingChrome) Color.Transparent else AuraPalette.GroundRaised),
+            .background(if (floatingChrome) Color.Transparent else AuraPalette.GroundRaised)
+            // Row 897: the remote comes back to the row it left.
+            .tvFocusRestorer(),
         contentPadding = PaddingValues(
             bottom = 16.dp + WindowInsets.systemBars.asPaddingValues().calculateBottomPadding(),
         ),
@@ -381,6 +392,12 @@ fun AuraPlayerMenu(
         // Streaming quality cycling (Opus / Saavn / Qobuz) removed — Opus is the only stream path.
         item { Spacer(Modifier.height(6.dp)) }
 
+        // Row 734 (UX audit P22C): the sleep timer in one tap. The «Reproducción» row below still opens the full dialog.
+        item {
+            AuraSleepTimerPresets(onPicked = onDismiss, modifier = Modifier.padding(horizontal = AuraSpacing.Gutter))
+        }
+        item { Spacer(Modifier.height(12.dp)) }
+
         // ── Fijas (siempre visibles): UNA losa de cristal, como el menú ⋯ de una canción ────────────
         item {
             AuraGlassSlab(modifier = Modifier.padding(horizontal = AuraSpacing.Gutter)) {
@@ -390,6 +407,7 @@ fun AuraPlayerMenu(
                             icon = AuraIcons.Artist,
                             label = stringResource(R.string.view_artist),
                             onClick = {
+                                ActionLog.tap(ActionId.PMENU_VIEW_ARTIST)
                                 if (artists.size == 1) {
                                     val only = artists[0]
                                     coroutineScope.launch {
@@ -416,11 +434,50 @@ fun AuraPlayerMenu(
                             },
                         )
                     }
+                    // Row 860 (owner test #5): «Suscribirme / Suscrito» right after «Ver artista», through the artist-actions
+                    // chip's own door: same tap, same state, same chooser. Only for the song still playing, as the chip.
+                    val followable = mediaMetadata.artists.filter { it.name.isNotBlank() }.distinctBy { it.id to it.name }
+                    if (followDoor != null && followable.isNotEmpty() &&
+                        followDoor.songId == mediaMetadata.id && playingMetadata?.id == mediaMetadata.id
+                    ) {
+                        val followedEach = followable.map { artist ->
+                            androidx.compose.runtime.key(PlayerArtistFollow.key(artist)) {
+                                rememberPlayerArtistFollowed(database, followDoor.channelIdOf(artist)).value
+                            }
+                        }
+                        val several = PlayerArtistFollow.several(followedEach)
+                        row(
+                            icon = if (several == PlayerArtistFollow.Several.ALL) AuraIcons.Check else AuraIcons.Plus,
+                            label = when (several) {
+                                PlayerArtistFollow.Several.ALL -> stringResource(R.string.subscribed)
+                                PlayerArtistFollow.Several.SOME -> stringResource(
+                                    R.string.player_artists_some_subscribed,
+                                    followedEach.count { it },
+                                    followedEach.size,
+                                )
+                                PlayerArtistFollow.Several.NONE -> stringResource(R.string.subscribe)
+                            },
+                            iconTint = if (several == PlayerArtistFollow.Several.ALL) AuraPalette.Teal
+                            else AuraPalette.OnGround.copy(alpha = 0.75f),
+                            onClick = {
+                                ActionLog.tap(ActionId.PMENU_SUBSCRIBE)
+                                if (followable.size == 1) {
+                                    // One artist: toggles here and the row flips to «Suscrito», as the chip does.
+                                    followDoor.follow(followable.single(), followedEach.single())
+                                } else {
+                                    // Several: the chip's chooser, one «Suscribirme / Suscrito» per artist.
+                                    onDismiss()
+                                    followDoor.chooseArtistToFollow(mediaMetadata.id)
+                                }
+                            },
+                        )
+                    }
                     resolvedAlbum?.let { album ->
                         row(
                             icon = AuraIcons.Album,
                             label = stringResource(R.string.view_album),
                             onClick = {
+                                ActionLog.tap(ActionId.PMENU_VIEW_ALBUM)
                                 coroutineScope.launch {
                                     val browseId = if (needsOnlineBrowseResolution(album.id)) {
                                         val query = listOfNotNull(
@@ -450,6 +507,7 @@ fun AuraPlayerMenu(
                         icon = AuraIcons.Equalizer,
                         label = stringResource(R.string.equalizer),
                         onClick = {
+                            ActionLog.tap(ActionId.PMENU_EQUALIZER)
                             playerBottomSheetState.collapseAfterNavigate()
                             navController.navigate("settings/equalizer") { launchSingleTop = true }
                             onDismiss()
@@ -459,6 +517,7 @@ fun AuraPlayerMenu(
                         icon = AuraIcons.Volume,
                         label = "Sonido",
                         onClick = {
+                            ActionLog.tap(ActionId.PMENU_SOUND)
                             playerBottomSheetState.collapseAfterNavigate()
                             navController.navigate("settings/sound")
                             onDismiss()
@@ -468,6 +527,7 @@ fun AuraPlayerMenu(
                         icon = AuraIcons.Search,
                         label = stringResource(R.string.details),
                         onClick = {
+                            ActionLog.tap(ActionId.PMENU_DETAILS)
                             onShowDetailsDialog()
                             onDismiss()
                         },
@@ -476,6 +536,7 @@ fun AuraPlayerMenu(
                         icon = AuraIcons.Settings,
                         label = stringResource(R.string.settings),
                         onClick = {
+                            ActionLog.tap(ActionId.PMENU_SETTINGS)
                             playerBottomSheetState.collapseAfterNavigate()
                             navController.navigateAsTab("settings")
                             onDismiss()
@@ -501,6 +562,7 @@ fun AuraPlayerMenu(
                         iconTint = if (if (remoteActive) remoteShuffle else shuffleModeEnabled) AuraPalette.Teal
                         else AuraPalette.OnGround.copy(alpha = 0.75f),
                         onClick = {
+                            ActionLog.tap(ActionId.PMENU_SHUFFLE)
                             if (!iad1tya.echo.music.devicesync.RemotePlayback.setShuffle(!remoteShuffle)) {
                                 playerConnection.player.shuffleModeEnabled = !shuffleModeEnabled
                             }
@@ -524,7 +586,7 @@ fun AuraPlayerMenu(
                         label = stringResource(R.string.repeat),
                         iconTint = if (repeatMode != Player.REPEAT_MODE_OFF) AuraPalette.Teal
                         else AuraPalette.OnGround.copy(alpha = 0.75f),
-                        onClick = { playerConnection.player.toggleRepeatMode() },
+                        onClick = { ActionLog.tap(ActionId.PMENU_REPEAT); playerConnection.player.toggleRepeatMode() },
                         trailing = {
                             AuraTechnicalText(
                                 text = when (repeatMode) {
@@ -542,6 +604,7 @@ fun AuraPlayerMenu(
                         icon = AuraIcons.Radio,
                         label = stringResource(R.string.start_radio),
                         onClick = {
+                            ActionLog.tap(ActionId.PMENU_START_RADIO)
                             Toast.makeText(context, startingRadioText, Toast.LENGTH_SHORT).show()
                             playerConnection.startRadioSeamlessly()
                             onDismiss()
@@ -551,17 +614,17 @@ fun AuraPlayerMenu(
                 row(
                     icon = AuraIcons.Speed,
                     label = stringResource(R.string.advanced),
-                    onClick = { showPitchTempoDialog = true },
+                    onClick = { ActionLog.tap(ActionId.PMENU_ADVANCED); showPitchTempoDialog = true },
                 )
                 row(
                     icon = AuraIcons.Timer,
                     label = stringResource(R.string.sleep_timer),
-                    onClick = { showSleepTimerDialog = true },
+                    onClick = { ActionLog.tap(ActionId.PMENU_SLEEP_TIMER); showSleepTimerDialog = true },
                 )
                 row(
                     icon = AuraIcons.Radio,
                     label = stringResource(R.string.refetch),
-                    onClick = { playerConnection.refetchCurrentInOpus() },
+                    onClick = { ActionLog.tap(ActionId.PMENU_REFETCH); playerConnection.refetchCurrentInOpus() },
                 )
             }
         }
@@ -581,6 +644,7 @@ fun AuraPlayerMenu(
                         if (isInLibrary) R.string.remove_from_library else R.string.add_to_library
                     ),
                     onClick = {
+                        ActionLog.tap(ActionId.PMENU_LIBRARY_TOGGLE)
                         playerConnection.toggleLibrary()
                         onDismiss()
                     },
@@ -588,7 +652,7 @@ fun AuraPlayerMenu(
                 row(
                     icon = AuraIcons.PlaylistAdd,
                     label = stringResource(R.string.add_to_playlist),
-                    onClick = { showChoosePlaylistDialog = true },
+                    onClick = { ActionLog.tap(ActionId.PMENU_ADD_TO_PLAYLIST); showChoosePlaylistDialog = true },
                 )
                 // Row 348 (C2 audit, UI_INVENTORY §3/§5): export a song that is ALREADY downloaded (or not) as
                 // MP3/video. The dialog was wired here but no row opened it, and the player's download
@@ -604,7 +668,7 @@ fun AuraPlayerMenu(
                         row(
                             icon = AuraIcons.Export,
                             label = stringResource(R.string.action_export),
-                            onClick = { showExportFormatDialog = true },
+                            onClick = { ActionLog.tap(ActionId.PMENU_EXPORT); showExportFormatDialog = true },
                         )
                     }
                 }
@@ -612,6 +676,7 @@ fun AuraPlayerMenu(
                     icon = AuraIcons.Timer,
                     label = stringResource(R.string.set_as_ringtone),
                     onClick = {
+                        ActionLog.tap(ActionId.PMENU_SET_AS_RINGTONE)
                         ringtoneViewModel.showTrimmer(
                             mediaMetadata.id,
                             mediaMetadata.title,
@@ -638,6 +703,7 @@ fun AuraPlayerMenu(
                         icon = AuraIcons.Queue,
                         label = stringResource(R.string.go_to_podcast),
                         onClick = {
+                            ActionLog.tap(ActionId.PMENU_GO_TO_PODCAST)
                             val epId = mediaMetadata.id
                             coroutineScope.launch {
                                 val feed = iad1tya.echo.music.podcast.PodcastStoreEntryPoint
@@ -660,6 +726,7 @@ fun AuraPlayerMenu(
                         iconTint = if (videoMode) AuraPalette.Teal
                         else AuraPalette.OnGround.copy(alpha = 0.75f),
                         onClick = {
+                            ActionLog.tap(ActionId.PMENU_VIDEO)
                             playerConnection.toggleVideoMode()
                             onDismiss()
                         },
@@ -671,12 +738,12 @@ fun AuraPlayerMenu(
                 row(
                     icon = AuraIcons.Volume,
                     label = stringResource(R.string.audio_devices),
-                    onClick = { showAudioDeviceSheet = true },
+                    onClick = { ActionLog.tap(ActionId.PMENU_AUDIO_DEVICES); showAudioDeviceSheet = true },
                 )
                 row(
                     icon = AuraIcons.People,
                     label = stringResource(R.string.listen_together),
-                    onClick = { showListenTogetherDialog = true },
+                    onClick = { ActionLog.tap(ActionId.PMENU_LISTEN_TOGETHER); showListenTogetherDialog = true },
                     trailing = if (pendingSuggestions.isEmpty()) null else {
                         {
                             Box(
@@ -699,6 +766,7 @@ fun AuraPlayerMenu(
                         icon = AuraIcons.Radio,
                         label = stringResource(R.string.resync),
                         onClick = {
+                            ActionLog.tap(ActionId.PMENU_RESYNC)
                             listenTogetherManager?.requestSync()
                             onDismiss()
                         },
@@ -708,15 +776,18 @@ fun AuraPlayerMenu(
                     icon = AuraIcons.Album,
                     label = stringResource(R.string.ambient_mode),
                     onClick = {
+                        ActionLog.tap(ActionId.PMENU_AMBIENT_MODE)
                         playerBottomSheetState.collapseSoft()
                         navController.navigate("ambient_mode") { launchSingleTop = true }
                         onDismiss()
                     },
                 )
-                row(
+                // Row 893: a cloud song has nothing to share (no link, no phone file).
+                if (!mediaMetadata.id.isCloudMediaId()) row(
                     icon = AuraIcons.Share,
                     label = stringResource(R.string.share),
                     onClick = {
+                        ActionLog.tap(ActionId.PMENU_SHARE)
                         coroutineScope.launch {
                             // Cuerpo compartido con el botón de compartir del reproductor a pantalla
                             // completa (local → exportado → enlace). Ver [shareSong].

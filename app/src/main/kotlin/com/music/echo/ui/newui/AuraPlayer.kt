@@ -76,6 +76,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -159,6 +160,8 @@ import iad1tya.echo.music.extensions.metadata
 import iad1tya.echo.music.extensions.togglePlayPause
 import iad1tya.echo.music.extensions.toggleRepeatMode
 import iad1tya.echo.music.listentogether.RoomRole
+import iad1tya.echo.music.applicationScope
+import iad1tya.echo.music.models.MediaMetadata
 import iad1tya.echo.music.models.rememberResolvedAlbum
 import iad1tya.echo.music.playback.AudioExportService
 import iad1tya.echo.music.playback.PendingDeferredDownloads
@@ -172,6 +175,7 @@ import iad1tya.echo.music.ui.component.BottomSheetState
 import iad1tya.echo.music.ui.component.CAST_TOUCH_TARGET
 import iad1tya.echo.music.devicesync.RemotePlayback
 import iad1tya.echo.music.ui.component.CastButton
+import iad1tya.echo.music.ui.component.DefaultDialog
 import iad1tya.echo.music.ui.component.ListDialog
 import iad1tya.echo.music.ui.component.LocalBottomSheetPageState
 import iad1tya.echo.music.ui.component.LocalMenuState
@@ -202,8 +206,11 @@ import iad1tya.echo.music.ui.utils.rememberIsAppInForeground
 import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
 import iad1tya.echo.music.ui.utils.rememberIsWideShell
 import iad1tya.echo.music.ui.utils.tvFocusable
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.DeviceCapabilities
 import iad1tya.echo.music.utils.DeviceTier
+import iad1tya.echo.music.utils.isCloudMediaId
 import iad1tya.echo.music.utils.isLocalMediaId
 import iad1tya.echo.music.utils.shareSong
 import iad1tya.echo.music.utils.makeTimeString
@@ -215,6 +222,7 @@ import iad1tya.echo.music.utils.resolveOnlineAlbumBrowseId
 import iad1tya.echo.music.utils.resolveOnlineArtistBrowseId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -238,7 +246,7 @@ import kotlin.math.roundToInt
  * already write, and toggling the beta flag off restores classic behaviour with no migration.
  *
  * ## NOTHING DELEGATES ANY MORE — the wide shape is here
- * This file used to hand `isLandscape || isWideLayout` straight to [BottomSheetPlayer]. That is the
+ * This file used to hand `isLandscape || isWideLayout` straight to `BottomSheetPlayer` (the classic player, deleted in audit D-002). That is the
  * complaint this round answers: *"al girar el móvil, el diseño nuevo desaparece"*. Rotating a phone
  * tore down this entire subtree and put the classic sheet — with the classic `MiniPlayer` and its
  * Liquid-Glass pill — on screen mid-song, and TV / car / tablet never saw the redesign at all.
@@ -508,6 +516,8 @@ private fun AuraPlayerShape(
     // It is ALSO the D-pad gate: [tvFocusable] is a no-op (returns the receiver unchanged) while false,
     // so every ring below costs a phone exactly nothing.
     val isTvOrCar = rememberIsTvOrCar()
+    // Registry row 896: the TV shell's «Pantalla» (portada → letra → vídeo). Read unconditionally, like the line above.
+    val tvShell = iad1tya.echo.music.ui.utils.rememberIsTvShell()
 
     // ── QUÉ FORMA ─────────────────────────────────────────────────────────────────────────────────
     // Read unconditionally and branch only at the ARRANGEMENT, never around a `remember` or an effect —
@@ -627,8 +637,8 @@ private fun AuraPlayerShape(
 
     // Same automix top-up the classic player runs (kept as an effect, never in the composition body).
     LaunchedEffect(canSkipNext, automix) {
-        if (!canSkipNext && automix.isNotEmpty()) {
-            playerConnection.service.addToQueueAutomix(automix[0], 0)
+        if (!canSkipNext && automix.isNotEmpty() && !playerConnection.service.automixDefersToContinuation()) {
+            playerConnection.service.addNextUnheardAutomix()
         }
     }
 
@@ -760,6 +770,83 @@ private fun AuraPlayerShape(
         videoSurfaceVisible = showVideoSurface,
     )
     val immersiveVideo = useWideShape && showVideoSurface
+    // F-012 (owner 2026-11-22): «Fondo animado a pantalla completa en horizontal», off by default (registry #48).
+    val immersiveCanvasOnRotate by rememberPreference(iad1tya.echo.music.constants.ImmersiveCanvasOnRotateKey, false)
+    // Not with the sheet collapsed (the body stays composed then) — but kept through the open/close animation, so the view
+    // does not swap with the wide shape mid-gesture; lyrics (inline or full screen) win.
+    val immersiveCanvasWanted = isLandscape && immersiveCanvasOnRotate && canvasEnabled && !showVideoSurface && !inPipMode &&
+        !showInlineLyrics && !state.isCollapsed
+    // Entering the view, [Thumbnail] (in the wide shape) finds the canvas as always; the player notices it in the cache
+    // (not snapshot state) with a map read every 600 ms for the rest of THIS song — no network — so a slow lookup still
+    // brings the view. While the view is up Thumbnail is off screen, so the player looks the NEXT song's canvas up itself
+    // (Thumbnail.kt `canvasLookupWithoutNetwork` / `canvasLookupOverNetwork`), never both at once, and the previous canvas
+    // holds until it answers.
+    val immersiveCanvasStorefront = remember { iad1tya.echo.music.ui.player.canvasStorefront() }
+    val immersiveSpotifyCanvas by rememberPreference(iad1tya.echo.music.constants.EnableSpotifyCanvasKey, false)
+    var immersiveCanvasCached by remember(mediaMetadata?.id) { mutableStateOf<iad1tya.echo.music.canvas.CanvasArtwork?>(null) }
+    var immersiveCanvasFound by remember(mediaMetadata?.id) { mutableStateOf<iad1tya.echo.music.canvas.CanvasArtwork?>(null) }
+    var immersiveCanvasLookupDone by remember(mediaMetadata?.id) { mutableStateOf(false) }
+    val immersiveCanvasHeld = remember { arrayOfNulls<iad1tya.echo.music.canvas.CanvasArtwork>(1) }
+    // The composition does not see the app leaving the screen (its frame clock pauses first), so these read the
+    // process-wide flag: nothing is held across a screen-off, and nothing below starts a read or the provider chain while
+    // it is off.
+    LaunchedEffect(Unit) {
+        iad1tya.echo.music.utils.AppForeground.visible.collect { visible -> if (!visible) immersiveCanvasHeld[0] = null }
+    }
+    LaunchedEffect(mediaMetadata?.id, immersiveCanvasWanted) {
+        if (!immersiveCanvasWanted) return@LaunchedEffect
+        val id = mediaMetadata?.id ?: return@LaunchedEffect
+        while (true) {
+            iad1tya.echo.music.utils.AppForeground.visible.first { it }
+            CanvasArtworkPlaybackCache.get(id)?.let {
+                immersiveCanvasCached = it
+                return@LaunchedEffect
+            }
+            delay(600)
+        }
+    }
+    LaunchedEffect(mediaMetadata?.id, immersiveCanvasWanted) {
+        if (!immersiveCanvasWanted) return@LaunchedEffect
+        if (immersiveCanvasHeld[0] == null) return@LaunchedEffect
+        val id = mediaMetadata?.id ?: return@LaunchedEffect
+        // By id, not blindly «the current item»: during a crossfade hand-over the two can disagree for a moment.
+        val player = playerConnection.player
+        val item = player.currentMediaItem?.takeIf { it.mediaId == id }
+            ?: (0 until player.mediaItemCount).firstNotNullOfOrNull { i ->
+                player.getMediaItemAt(i).takeIf { it.mediaId == id }
+            }
+        immersiveCanvasFound = if (item == null) {
+            null
+        } else {
+            CanvasArtworkPlaybackCache.get(id)
+                ?: iad1tya.echo.music.ui.player.canvasLookupWithoutNetwork(item, context.applicationContext).let { cheap ->
+                    cheap.artwork ?: run {
+                        iad1tya.echo.music.utils.AppForeground.visible.first { it }
+                        // The screen went off meanwhile and the hold was dropped: the wide shape (and Thumbnail's own
+                        // lookup) takes over, so this one must not run as well.
+                        if (immersiveCanvasHeld[0] == null) return@LaunchedEffect
+                        iad1tya.echo.music.ui.player.canvasLookupOverNetwork(
+                            item, context.applicationContext, immersiveCanvasStorefront, immersiveSpotifyCanvas, true, cheap,
+                        )
+                    }
+                }
+        }
+        immersiveCanvasLookupDone = true
+    }
+    val immersiveCanvasArtwork = when {
+        !immersiveCanvasWanted -> {
+            immersiveCanvasHeld[0] = null
+            null
+        }
+        immersiveCanvasFound != null -> immersiveCanvasFound.also { immersiveCanvasHeld[0] = it }
+        immersiveCanvasCached != null -> immersiveCanvasCached.also { immersiveCanvasHeld[0] = it }
+        immersiveCanvasHeld[0] == null -> null
+        !immersiveCanvasLookupDone -> immersiveCanvasHeld[0]
+        else -> {
+            immersiveCanvasHeld[0] = null
+            null
+        }
+    }
 
     // Published by the fullscreen video so the pinned Cast button follows its tap-to-hide controls,
     // exactly as the classic player's `immersiveControlsVisible` does. Lives in the BODY, not in the
@@ -789,6 +876,76 @@ private fun AuraPlayerShape(
     // be destroyed and recreated by a rotation and the open dialog would vanish mid-gesture.
     var showChoosePlaylistDialog by rememberSaveable { mutableStateOf(false) }
     var showSelectArtistDialog by rememberSaveable { mutableStateOf(false) }
+    // Owner 2026-11-22: the same chooser, opened from «Suscribirme» with several artists, subscribes instead of navigating.
+    var selectArtistToFollow by rememberSaveable { mutableStateOf(false) }
+    var showSongPlaylistChooser by rememberSaveable { mutableStateOf(false) }
+    // A chooser belongs to the song it was opened for. Its rows come from the live song, so when the song changes under it a tap
+    // meant for one artist (or list) would land on the next song's: it closes instead.
+    var chooserSongId by rememberSaveable { mutableStateOf<String?>(null) }
+    val chooserIsCurrent = chooserSongId != null && chooserSongId == mediaMetadata?.id
+    LaunchedEffect(chooserIsCurrent) {
+        if (!chooserIsCurrent) {
+            showSelectArtistDialog = false
+            selectArtistToFollow = false
+            showSongPlaylistChooser = false
+        }
+    }
+    // The channel each artist of THIS song resolved to on a tap, so its chip then reads that channel's state.
+    val followChannelIds = remember(mediaMetadata?.id) { mutableStateMapOf<String, String>() }
+    val followInFlight = remember { mutableSetOf<String>() }
+    // Row 646: a channel found by NAME is confirmed before subscribing — the name match is coarse (M.I.A. → «mia»).
+    var pendingFollow by remember { mutableStateOf<PendingPlayerFollow?>(null) }
+    LaunchedEffect(mediaMetadata?.id) { pendingFollow = null }
+    val followArtistFromPlayer: (MediaMetadata.Artist, Boolean) -> Unit = { artist, shownFollowed ->
+        ActionLog.tap(ActionId.PLR_SUBSCRIBE)
+        val key = PlayerArtistFollow.key(artist)
+        val songId = mediaMetadata?.id
+        if (songId != null && followInFlight.add(key)) {
+            val notFound = context.getString(R.string.external_link_not_found)
+            val searchFailed = context.getString(R.string.couldnt_load_artist)
+            val appContext = context.applicationContext
+            val channelIds = followChannelIds
+            // Application scope: the player can fold away right after the tap, and the tap must still land.
+            context.applicationScope.launch(Dispatchers.Main) {
+                try {
+                    when (val found = resolvePlayerArtistChannel(artist, channelIds[key])) {
+                        is PlayerArtistFollow.Resolution.Known -> {
+                            channelIds[key] = found.channelId
+                            database.toggleFollowIfStillShown(found.channelId, artist.name, shownFollowed)
+                        }
+                        // Already followed: just show it. Otherwise nothing is subscribed until the user confirms.
+                        is PlayerArtistFollow.Resolution.ByName ->
+                            if (database.isPlayerArtistFollowed(found.channel.id)) {
+                                channelIds[key] = found.channel.id
+                            } else {
+                                pendingFollow = PendingPlayerFollow(songId, key, found.channel)
+                            }
+                        PlayerArtistFollow.Resolution.NotFound ->
+                            Toast.makeText(appContext, notFound, Toast.LENGTH_SHORT).show()
+                        // Offline or a failed request: «no se pudo cargar… revisa tu conexión», not «no existe».
+                        PlayerArtistFollow.Resolution.SearchFailed ->
+                            Toast.makeText(appContext, searchFailed, Toast.LENGTH_SHORT).show()
+                    }
+                } finally {
+                    followInFlight.remove(key)
+                }
+            }
+        }
+    }
+    // Row 860: the player ⋮ menu's «Suscribirme / Suscrito» goes through this door — the chip's tap, channels and chooser.
+    val latestFollowArtist by rememberUpdatedState(followArtistFromPlayer)
+    val followDoor = remember(mediaMetadata?.id, followChannelIds) {
+        PlayerFollowDoor(
+            songId = mediaMetadata?.id,
+            channelIdOf = { artist -> followChannelIds[PlayerArtistFollow.key(artist)] ?: artist.id?.takeIf { PlayerArtistFollow.isChannelId(it) } },
+            follow = { artist, shownFollowed -> latestFollowArtist(artist, shownFollowed) },
+            chooseArtistToFollow = { songId ->
+                chooserSongId = songId
+                selectArtistToFollow = true
+                showSelectArtistDialog = true
+            },
+        )
+    }
     var showDownloadOrExportDialog by rememberSaveable { mutableStateOf(false) }
     val downloadChooserMeta = mediaMetadata
     // Row 348 (C2 audit, UI_INVENTORY §20.1): «Exportar como MP3» OFF means the download button just
@@ -820,7 +977,42 @@ private fun AuraPlayerShape(
             deferOfflineWhileLiveVideo = videoMode,
         )
     }
-    if (showSelectArtistDialog) {
+    if (showSelectArtistDialog && chooserIsCurrent && selectArtistToFollow) {
+        val artists = mediaMetadata?.artists.orEmpty().filter { it.name.isNotBlank() }.distinctBy { it.id to it.name }
+        // Stays open: each row shows its own «Suscrito» and flips in place, so several can be followed in one visit.
+        ListDialog(onDismiss = { showSelectArtistDialog = false; selectArtistToFollow = false }) {
+            items(items = artists, key = { "${it.id}_${it.name}" }) { artist ->
+                val followed by rememberPlayerArtistFollowed(
+                    database,
+                    followChannelIds[PlayerArtistFollow.key(artist)] ?: artist.id?.takeIf { PlayerArtistFollow.isChannelId(it) },
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = artist.name,
+                        style = AuraType.MenuLabel,
+                        color = AuraPalette.OnGround,
+                        maxLines = 1,
+                        overflow = AuraDefaultOverflow,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    AuraChip(
+                        text = stringResource(if (followed) R.string.subscribed else R.string.subscribe),
+                        selected = followed,
+                        onClick = { followArtistFromPlayer(artist, followed) },
+                        // Row 836: a plain tap only. `firstTap` fires on any lift inside the chip, so a scroll or swipe that
+                        // ended on it subscribed the account.
+                        firstTap = false,
+                    )
+                }
+            }
+        }
+    } else if (showSelectArtistDialog && chooserIsCurrent) {
         val artists = mediaMetadata?.artists.orEmpty().filter { it.name.isNotBlank() }.distinctBy { it.id to it.name }
         ListDialog(onDismiss = { showSelectArtistDialog = false }) {
             items(items = artists, key = { "${it.id}_${it.name}" }) { artist ->
@@ -831,6 +1023,7 @@ private fun AuraPlayerShape(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
+                            ActionLog.tap(ActionId.PLR_ARTIST_PICK)
                             showSelectArtistDialog = false
                             coroutineScope.launch {
                                 val browseId = if (needsOnlineBrowseResolution(artist.id)) {
@@ -853,6 +1046,64 @@ private fun AuraPlayerShape(
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                 )
             }
+        }
+    }
+    // Owner 2026-11-22: «Ir a la lista» with the song in several of your playlists asks which. Live, so a list the song
+    // leaves while this is open drops out of it.
+    if (showSongPlaylistChooser && chooserIsCurrent) {
+        val playlistsSongId = chooserSongId.orEmpty()
+        val songPlaylists by remember(playlistsSongId) { database.playlistsContainingSong(playlistsSongId) }
+            .collectAsState(initial = emptyList())
+        ListDialog(onDismiss = { showSongPlaylistChooser = false }) {
+            items(items = PlayerPlaylistRoute.usersPlaylists(songPlaylists), key = { it.id }) { playlist ->
+                Text(
+                    text = playlist.name,
+                    style = AuraType.MenuLabel,
+                    color = AuraPalette.OnGround,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            ActionLog.tap(ActionId.PLR_PLAYLIST_PICK)
+                            showSongPlaylistChooser = false
+                            navController.navigateOnce(PlayerPlaylistRoute.route(playlist.id))
+                            state.collapseAfterNavigate()
+                        }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                )
+            }
+        }
+    }
+    // Row 646: «¿Suscribirte a <canal>?» with the channel's own name and picture, for a channel found by name only.
+    pendingFollow?.takeIf { it.songId == mediaMetadata?.id }?.let { pending ->
+        DefaultDialog(
+            onDismiss = { pendingFollow = null },
+            title = { Text(text = stringResource(R.string.player_subscribe_confirm, pending.channel.title)) },
+            buttons = {
+                TextButton(onClick = { ActionLog.tap(ActionId.PLR_SUBSCRIBE_CANCEL); pendingFollow = null }) {
+                    Text(text = stringResource(android.R.string.cancel))
+                }
+                TextButton(
+                    onClick = {
+                        ActionLog.tap(ActionId.PLR_SUBSCRIBE_CONFIRM)
+                        pendingFollow = null
+                        followChannelIds[pending.key] = pending.channel.id
+                        context.applicationScope.launch(Dispatchers.Main) {
+                            database.toggleFollowIfStillShown(pending.channel.id, pending.channel.title, shownFollowed = false)
+                        }
+                    },
+                ) {
+                    Text(text = stringResource(R.string.subscribe))
+                }
+            },
+        ) {
+            AsyncImage(
+                model = pending.channel.thumbnailUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(72.dp)
+                    .clip(CircleShape),
+            )
         }
     }
     AddToPlaylistDialog(
@@ -948,6 +1199,12 @@ private fun AuraPlayerShape(
         // DESTRUCTIVE GESTURE, PRESERVED VERBATIM: dragging the sheet below the dismiss threshold stops
         // playback and wipes the queue + automix. Identical to the classic player (Player.kt:1550).
         onDismiss = {
+            ActionLog.tap(ActionId.MINI_DISMISS)
+            // Row 733 (audit P22B): snapshot the queue BEFORE the wipe so «Cola cerrada · Deshacer» can put it back.
+            // Not offered in remote-control mirror mode nor to a Listen Together guest — see DismissedQueueUndoRule.canOffer.
+            iad1tya.echo.music.playback.DismissedQueueUndo.capture(playerConnection.service)
+            // Audit R1: the queue ends here — a radio seed still in flight must not land in whatever is played next.
+            playerConnection.service.queueGeneration++
             playerConnection.service.clearAutomix()
             playerConnection.player.stop()
             playerConnection.player.clearMediaItems()
@@ -1035,9 +1292,9 @@ private fun AuraPlayerShape(
                     AuraIconButton(
                         icon = if (widePlayerMode.split) AuraIcons.FullView else AuraIcons.SplitView,
                         contentDescription = if (widePlayerMode.split) {
-                            "Ver el reproductor a pantalla completa"
+                            stringResource(R.string.cd_player_full_view)
                         } else {
-                            "Ver el reproductor en pantalla dividida"
+                            stringResource(R.string.cd_player_split_view)
                         },
                         onClick = widePlayerMode.onToggle,
                         size = 20.dp,
@@ -1052,7 +1309,7 @@ private fun AuraPlayerShape(
                 }
                 AuraIconButton(
                     icon = AuraIcons.ChevronDown,
-                    contentDescription = "Minimizar el reproductor",
+                    contentDescription = stringResource(R.string.cd_minimize_player),
                     onClick = { state.collapseSoft() },
                     size = 22.dp,
                     tint = AuraPalette.OnGround.copy(alpha = 0.6f),
@@ -1101,17 +1358,22 @@ private fun AuraPlayerShape(
                             color = AuraPalette.Teal,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
-                                .clickable { RemotePlayback.continueHere() }
+                                .clickable { ActionLog.tap(ActionId.PLR_CONTINUE_HERE); RemotePlayback.continueHere() }
                                 .padding(horizontal = 8.dp, vertical = 4.dp),
                         )
                     }
+                    // Row 734: a running sleep timer shows here with its countdown; a tap turns it off or extends it.
+                    AuraSleepTimerChip(visible = state.isExpanded)
+                    // Row 795: while it goes on with offline music only (the session or the manual switch); a tap explains it.
+                    AuraOfflinePlaybackChip(playsHere = !isCasting)
                 }
                 if (showInlineLyrics) {
                     // §2.1 — the lyrics header controls only exist while the lyrics are open.
                     AuraIconButton(
                         icon = AuraIcons.Lyrics,
-                        contentDescription = "Pantalla completa de la letra",
-                        onClick = { isFullScreen = !isFullScreen },
+                        contentDescription = stringResource(R.string.cd_lyrics_full_screen),
+                        onClick = { ActionLog.tap(ActionId.PLR_LYRICS_FULL); isFullScreen = !isFullScreen },
+                        firstTap = true,
                         size = 20.dp,
                         tint = if (isFullScreen) AuraPalette.Teal else AuraPalette.OnGround.copy(alpha = 0.6f),
                         modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
@@ -1123,8 +1385,9 @@ private fun AuraPlayerShape(
                     // button (QueueHost onMore below) both still open it.
                     AuraIconButton(
                         icon = AuraIcons.More,
-                        contentDescription = "Menú de la letra",
+                        contentDescription = stringResource(R.string.cd_lyrics_menu),
                         onClick = {
+                            ActionLog.tap(ActionId.PLR_LYRICS_MENU)
                             val meta = mediaMetadata ?: return@AuraIconButton
                             menuState.show {
                                 iad1tya.echo.music.ui.menu.LyricsMenu(
@@ -1140,6 +1403,7 @@ private fun AuraPlayerShape(
                                 )
                             }
                         },
+                        firstTap = true,
                         size = 22.dp,
                         tint = AuraPalette.OnGround.copy(alpha = 0.6f),
                         modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
@@ -1197,8 +1461,9 @@ private fun AuraPlayerShape(
                             modifier = Modifier
                                 .padding(AuraSpacing.Gutter)
                                 .clip(AuraShapes.Artwork)
-                                .pointerInput(Unit) {
-                                    detectTapGestures { playerConnection.togglePlayPause() }
+                                // A Listen Together guest cannot pause the room from the cover (keyed so a later role change restarts it).
+                                .pointerInput(isListenTogetherGuest) {
+                                    detectTapGestures { if (!isListenTogetherGuest) playerConnection.togglePlayPause() }
                                 },
                         ) {
                             AsyncImage(
@@ -1288,6 +1553,12 @@ private fun AuraPlayerShape(
                         // APPLE_MUSIC on every fresh install). Declaring the host fixes it for ALL SEVEN
                         // style values at once instead of special-casing one.
                         host = ThumbnailHost.OPAQUE_DARK,
+                        // P22A: the error card's next step («Ver música sin conexión», «Iniciar sesión») leaves the player
+                        // through the same door as every other navigation that starts here.
+                        onPlaybackErrorNavigate = { route ->
+                            navController.navigateOnce(route)
+                            state.collapseAfterNavigate()
+                        },
                     )
                     // Canvas animates in Thumbnail; no on-screen "CANVAS EN MOVIMIENTO" badge (owner).
                 }
@@ -1324,8 +1595,8 @@ private fun AuraPlayerShape(
                                 lyricsFullScreen = isFullScreen,
                                 isListenTogetherGuest = isListenTogetherGuest,
                             ),
-                            onPrevious = { if (canSkipPrevious) playerConnection.seekToPrevious() },
-                            onNext = { if (canSkipNext) playerConnection.seekToNext() },
+                            onPrevious = { ActionLog.tap(ActionId.PLR_SWIPE_PREV); if (canSkipPrevious) playerConnection.seekToPrevious() },
+                            onNext = { ActionLog.tap(ActionId.PLR_SWIPE_NEXT); if (canSkipNext) playerConnection.seekToNext() },
                         )
                         .padding(horizontal = AuraSpacing.Gutter, vertical = 0.dp),
                 ) {
@@ -1373,6 +1644,7 @@ private fun AuraPlayerShape(
                     val goToArtist: () -> Unit = {
                         val named = meta.artists.filter { it.name.isNotBlank() }
                         if (named.size > 1) {
+                            chooserSongId = meta.id
                             showSelectArtistDialog = true
                         } else if (named.isNotEmpty()) {
                             val artist = named.first()
@@ -1419,6 +1691,7 @@ private fun AuraPlayerShape(
                                 interactionSource = remember { MutableInteractionSource() },
                                 role = Role.Button,
                                 onClick = {
+                                    ActionLog.tap(ActionId.PLR_TITLE)
                                     resolvedAlbum?.let { album ->
                                         coroutineScope.launch {
                                             val browseId = if (needsOnlineBrowseResolution(album.id)) {
@@ -1434,7 +1707,7 @@ private fun AuraPlayerShape(
                                                 album.id
                                             }
                                             if (!browseId.isNullOrBlank()) {
-                                                navController.navigate("album/$browseId")
+                                                navController.navigateOnce("album/$browseId")
                                                 state.collapseAfterNavigate()
                                             } else if (album.title.isNotBlank()) {
                                                 navController.navigate(
@@ -1447,6 +1720,7 @@ private fun AuraPlayerShape(
                                 },
                                 // GESTURE: long-press copies the title (same string, same Toast).
                                 onLongClick = {
+                                    ActionLog.tap(ActionId.PLR_TITLE_COPY)
                                     val label = context.getString(R.string.copied_title)
                                     clipboardManager.setPrimaryClip(ClipData.newPlainText(label, meta.title))
                                     Toast.makeText(context, label, Toast.LENGTH_SHORT).show()
@@ -1489,12 +1763,14 @@ private fun AuraPlayerShape(
                                     interactionSource = remember { MutableInteractionSource() },
                                     role = Role.Button,
                                     onClick = {
+                                        ActionLog.tap(ActionId.PLR_ARTISTS)
                                         if (meta.artists.any { it.name.isNotBlank() }) {
                                             showArtistActions = !showArtistActions
                                         }
                                     },
                                     // GESTURE: long-press copies the artist.
                                     onLongClick = {
+                                        ActionLog.tap(ActionId.PLR_ARTIST_COPY)
                                         val label = context.getString(R.string.copied_artist)
                                         clipboardManager.setPrimaryClip(ClipData.newPlainText(label, artistText))
                                         Toast.makeText(context, label, Toast.LENGTH_SHORT).show()
@@ -1508,7 +1784,8 @@ private fun AuraPlayerShape(
                     AuraIconButton(
                         icon = if (titleRowLiked) AuraIcons.HeartFilled else AuraIcons.Heart,
                         contentDescription = stringResource(R.string.action_like),
-                        onClick = playerConnection::toggleLike,
+                        onClick = { ActionLog.tap(ActionId.PLR_LIKE); playerConnection.toggleLike() },
+                        firstTap = true,
                         size = heartGlyph,
                         tint = if (titleRowLiked) transportAccent else AuraPalette.OnGround.copy(alpha = 0.85f),
                         // Optical alignment (see [auraHeartOpticalOffset]): the 48 dp touch target is kept,
@@ -1530,9 +1807,10 @@ private fun AuraPlayerShape(
                             enter = expandVertically() + fadeIn(),
                             exit = shrinkVertically() + fadeOut(),
                         ) {
-                            Row(
+                            // Wraps instead of a Row: with «Suscribirme» there are up to four chips, more than a phone's width,
+                            // and a Row would squeeze the last one out of sight.
+                            androidx.compose.foundation.layout.FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 // El álbum solo cuando hay uno que resolver: un chip que no lleva a
@@ -1542,31 +1820,99 @@ private fun AuraPlayerShape(
                                         text = stringResource(R.string.view_album),
                                         selected = false,
                                         onClick = {
+                                            ActionLog.tap(ActionId.PLR_VIEW_ALBUM)
                                             showArtistActions = false
                                             goToAlbumFromArtists()
                                         },
+                                        firstTap = true,
                                     )
                                 }
                                 AuraChip(
                                     text = stringResource(R.string.view_artist),
                                     selected = false,
                                     onClick = {
+                                        ActionLog.tap(ActionId.PLR_VIEW_ARTIST)
                                         showArtistActions = false
                                         goToArtist()
                                     },
+                                    firstTap = true,
                                 )
-                                // Owner 2026-10-18: while a song plays FROM A PLAYLIST, a third door leads back to that list.
-                                // Only for a real playlist context (`PL:` yours, `OL:` a followed one) — an album, a radio or
-                                // a request would be a chip that leads nowhere.
-                                val playlistRoute = PlayerPlaylistRoute.of(if (remoteActive) remoteTarget?.contextId else playerConnection.shuffleContextId)
-                                if (playlistRoute != null) {
+                                // Owner 2026-11-22: «Suscribirme» from the player, the same tap as the artist page's button.
+                                // One artist toggles here and the row stays open to show «Suscrito»; several open the chooser.
+                                val followable = meta.artists.filter { it.name.isNotBlank() }.distinctBy { it.id to it.name }
+                                if (followable.size == 1) {
+                                    val artist = followable.single()
+                                    val followed by rememberPlayerArtistFollowed(
+                                        database,
+                                        followChannelIds[PlayerArtistFollow.key(artist)] ?: artist.id?.takeIf { PlayerArtistFollow.isChannelId(it) },
+                                    )
                                     AuraChip(
+                                        text = stringResource(if (followed) R.string.subscribed else R.string.subscribe),
+                                        selected = followed,
+                                        onClick = { followArtistFromPlayer(artist, followed) },
+                                        // Row 836: a plain tap only (see the chooser row above).
+                                        firstTap = false,
+                                    )
+                                } else if (followable.isNotEmpty()) {
+                                    // The chip says what the chooser will show: «Suscrito» when all are followed, «Suscrito a N
+                                    // de M» when some, «Suscribirme» when none.
+                                    val followedEach = followable.map { artist ->
+                                        androidx.compose.runtime.key(PlayerArtistFollow.key(artist)) {
+                                            rememberPlayerArtistFollowed(
+                                                database,
+                                                followChannelIds[PlayerArtistFollow.key(artist)] ?: artist.id?.takeIf { PlayerArtistFollow.isChannelId(it) },
+                                            ).value
+                                        }
+                                    }
+                                    val several = PlayerArtistFollow.several(followedEach)
+                                    AuraChip(
+                                        text = when (several) {
+                                            PlayerArtistFollow.Several.ALL -> stringResource(R.string.subscribed)
+                                            PlayerArtistFollow.Several.SOME -> stringResource(
+                                                R.string.player_artists_some_subscribed,
+                                                followedEach.count { it },
+                                                followedEach.size,
+                                            )
+                                            PlayerArtistFollow.Several.NONE -> stringResource(R.string.subscribe)
+                                        },
+                                        selected = several == PlayerArtistFollow.Several.ALL,
+                                        onClick = {
+                                            ActionLog.tap(ActionId.PLR_SUBSCRIBE_PICK)
+                                            showArtistActions = false
+                                            chooserSongId = meta.id
+                                            selectArtistToFollow = true
+                                            showSelectArtistDialog = true
+                                        },
+                                        firstTap = true,
+                                    )
+                                }
+                                // Owner 2026-11-22 (replaces the 2026-10-18 rule of row 445): «Ir a la lista» only while the song is
+                                // in one of YOUR playlists, wherever it plays from. One list opens it; several ask which.
+                                // Collected only while this row is open, so a closed row costs nothing.
+                                val songPlaylists by remember(meta.id) { database.playlistsContainingSong(meta.id) }
+                                    .collectAsState(initial = emptyList())
+                                when (val door = PlayerPlaylistRoute.door(songPlaylists)) {
+                                    PlayerPlaylistRoute.Door.None -> Unit
+                                    is PlayerPlaylistRoute.Door.Open -> AuraChip(
                                         text = stringResource(R.string.go_to_playlist),
                                         selected = false,
                                         onClick = {
+                                            ActionLog.tap(ActionId.PLR_GO_PLAYLIST)
                                             showArtistActions = false
-                                            navigateFromPlayer(playlistRoute)
+                                            navigateFromPlayer(door.route)
                                         },
+                                        firstTap = true,
+                                    )
+                                    is PlayerPlaylistRoute.Door.Choose -> AuraChip(
+                                        text = stringResource(R.string.go_to_playlist),
+                                        selected = false,
+                                        onClick = {
+                                            ActionLog.tap(ActionId.PLR_GO_PLAYLIST)
+                                            showArtistActions = false
+                                            chooserSongId = meta.id
+                                            showSongPlaylistChooser = true
+                                        },
+                                        firstTap = true,
                                     )
                                 }
                             }
@@ -1583,12 +1929,49 @@ private fun AuraPlayerShape(
                     val hasVideo = (meta.hasCompatibleVideo &&
                         SongModePlanning.offerSongOption(videoMode, meta.isVideoSong, meta.id in songBlockedIds)) ||
                         !meta.podcastVideoUrl.isNullOrEmpty()
-                    if (techInfo.chips.isNotEmpty() || isCrossfading || hasVideo) {
+                    // Registry row 896: «Pantalla», TV shell only. The SAME two states the player already has (the lyrics
+                    // pane and video mode), so every view stays reachable the usual ways too; vídeo only for a song with one.
+                    val screenMode = auraScreenModeOf(videoMode, showInlineLyrics)
+                    val screenVideoOffered = auraScreenOffersVideo(meta.hasCompatibleVideo, meta.podcastVideoUrl)
+                    val showScreenCycle = tvShell && auraScreenCycleOffered(
+                        screenMode,
+                        canLeaveVideo = SongModePlanning.offerSongOption(videoMode, meta.isVideoSong, meta.id in songBlockedIds),
+                    )
+                    if (techInfo.chips.isNotEmpty() || isCrossfading || hasVideo || showScreenCycle) {
                         Spacer(Modifier.height(if (dense) 6.dp else 10.dp))
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            if (showScreenCycle) {
+                                val screenLabel = when (screenMode) {
+                                    AuraScreenMode.COVER -> stringResource(R.string.player_screen_cover)
+                                    AuraScreenMode.LYRICS -> stringResource(R.string.lyrics)
+                                    AuraScreenMode.VIDEO -> stringResource(R.string.video)
+                                }
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .tvFocusable(isTvOrCar, RoundedCornerShape(8.dp))
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(AuraPalette.OnGround.copy(alpha = 0.12f))
+                                        .clickable {
+                                            ActionLog.tap(ActionId.PLR_SCREEN_CYCLE)
+                                            val next = nextAuraScreenMode(screenMode, screenVideoOffered)
+                                            showInlineLyrics = next == AuraScreenMode.LYRICS
+                                            if ((next == AuraScreenMode.VIDEO) != videoMode) playerConnection.toggleVideoMode()
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.player_screen_mode).uppercase() + " · " + screenLabel.uppercase(),
+                                        style = AuraType.Timecode.copy(fontWeight = FontWeight.SemiBold),
+                                        color = AuraPalette.OnGroundFaint,
+                                        maxLines = 1,
+                                        overflow = AuraDefaultOverflow,
+                                    )
+                                }
+                            }
                             if (hasVideo) {
                                 // "MusicVideoToggleChip" replacement
                                 Box(
@@ -1596,7 +1979,7 @@ private fun AuraPlayerShape(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(8.dp))
                                         .background(if (videoMode) AuraPalette.Teal else AuraPalette.OnGround.copy(alpha = 0.12f))
-                                        .clickable { playerConnection.toggleVideoMode() }
+                                        .clickable { ActionLog.tap(ActionId.PLR_VIDEO); playerConnection.toggleVideoMode() }
                                         .padding(horizontal = 10.dp, vertical = 4.dp)
                                 ) {
                                     Row(
@@ -1654,6 +2037,7 @@ private fun AuraPlayerShape(
                         valueRange = 0f..(if (duration == C.TIME_UNSET) 0f else duration.toFloat()),
                         onValueChange = { sliderPosition = it.toLong() },
                         onValueChangeFinished = {
+                            ActionLog.tap(ActionId.PLR_SEEK)
                             sliderPosition?.let {
                                 if (isCasting) {
                                     lastManualSeekTime = System.currentTimeMillis()
@@ -1729,7 +2113,11 @@ private fun AuraPlayerShape(
                         icon = AuraIcons.Shuffle,
                         contentDescription = stringResource(R.string.shuffle),
                         onClick = {
-                            if (shuffleModeEnabled) {
+                            ActionLog.tap(ActionId.PLR_SHUFFLE)
+                            if (isListenTogetherGuest) {
+                                // Row 848: greyed for a guest, but a tap says why instead of doing nothing.
+                                iad1tya.echo.music.listentogether.explainGuestShuffleLocked(context)
+                            } else if (shuffleModeEnabled) {
                                 // OFF (toggle). Reshuffle = turn on again → beginShuffleSession.
                                 playerConnection.player.shuffleModeEnabled = false
                             } else {
@@ -1739,16 +2127,19 @@ private fun AuraPlayerShape(
                                 onShuffleWithMemory()
                             }
                         },
-                        enabled = !isListenTogetherGuest,
                         firstTap = true,
                         size = if (dense) 22.dp else 24.dp,
-                        tint = if (shuffleModeEnabled) transportAccent else AuraPalette.OnGroundFaint,
+                        tint = when {
+                            isListenTogetherGuest -> AuraPalette.OnGroundFaint.copy(alpha = AuraPalette.OnGroundFaint.alpha * 0.35f)
+                            shuffleModeEnabled -> transportAccent
+                            else -> AuraPalette.OnGroundFaint
+                        },
                         modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
                     )
                     AuraIconButton(
                         icon = AuraIcons.SkipPrevious,
                         contentDescription = stringResource(R.string.previous),
-                        onClick = playerConnection::seekToPrevious,
+                        onClick = { ActionLog.tap(ActionId.PLR_PREV); playerConnection.seekToPrevious() },
                         enabled = canSkipPrevious && !isListenTogetherGuest,
                         firstTap = true,
                         size = if (dense) 30.dp else 34.dp,
@@ -1773,6 +2164,7 @@ private fun AuraPlayerShape(
                             else -> stringResource(R.string.play)
                         },
                         onClick = {
+                            ActionLog.tap(ActionId.PLR_PLAY)
                             when {
                                 // Same three branches the classic transport has: guest = mute,
                                 // casting = the remote device, ENDED = restart, otherwise play/pause.
@@ -1807,7 +2199,7 @@ private fun AuraPlayerShape(
                             AuraIconButton(
                                 icon = AuraIcons.SkipNext,
                                 contentDescription = stringResource(R.string.next),
-                                onClick = playerConnection::seekToNext,
+                                onClick = { ActionLog.tap(ActionId.PLR_NEXT); playerConnection.seekToNext() },
                                 enabled = canSkipNext && !isListenTogetherGuest,
                                 firstTap = true,
                                 size = if (dense) 30.dp else 34.dp,
@@ -1820,7 +2212,7 @@ private fun AuraPlayerShape(
                         AuraIconButton(
                             icon = AuraIcons.Repeat,
                             contentDescription = stringResource(R.string.repeat),
-                            onClick = { playerConnection.player.toggleRepeatMode() },
+                            onClick = { ActionLog.tap(ActionId.PLR_REPEAT); playerConnection.player.toggleRepeatMode() },
                             enabled = !isListenTogetherGuest,
                             firstTap = true,
                             size = if (dense) 22.dp else 24.dp,
@@ -1863,6 +2255,8 @@ private fun AuraPlayerShape(
                 val liked = currentSong?.song?.liked == true
                 val quickAccessGlyph = if (dense) 20.dp else 22.dp
                 val isLocalTrack = meta.id.isLocalMediaId() || currentSong?.song?.isLocal == true
+                // Row 893: a cloud song is the user's own file, but it downloads like an online one (it is not on the phone).
+                val isPhoneTrack = isLocalTrack && !meta.id.isCloudMediaId()
                 Row(
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically,
@@ -1880,7 +2274,8 @@ private fun AuraPlayerShape(
                     AuraIconButton(
                         icon = AuraIcons.ThumbDown,
                         contentDescription = stringResource(R.string.action_dislike),
-                        onClick = { playerConnection.toggleDislikeCurrentSong() },
+                        onClick = { ActionLog.tap(ActionId.PLR_DISLIKE); playerConnection.toggleDislikeCurrentSong() },
+                        firstTap = true,
                         size = quickAccessGlyph,
                         tint = if (disliked) transportAccent else AuraPalette.OnGround.copy(alpha = 0.7f),
                         modifier = Modifier
@@ -1895,7 +2290,8 @@ private fun AuraPlayerShape(
                     AuraIconButton(
                         icon = AuraIcons.PlaylistAdd,
                         contentDescription = stringResource(R.string.add_to_playlist),
-                        onClick = { showChoosePlaylistDialog = true },
+                        onClick = { ActionLog.tap(ActionId.PLR_ADD_PLAYLIST); showChoosePlaylistDialog = true },
+                        firstTap = true,
                         size = quickAccessGlyph,
                         tint = AuraPalette.OnGround.copy(alpha = 0.7f),
                         modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
@@ -1917,7 +2313,7 @@ private fun AuraPlayerShape(
                         val isExported = exportedSongIds.split(',').any { it.trim() == songId } ||
                             exportedVideoIds.split(',').any { it.trim() == songId }
                         val downloadDeferred = songId in pendingDownloadIds
-                        val downloadActive = !isLocalTrack && !downloadsPaused && (
+                        val downloadActive = !isPhoneTrack && !downloadsPaused && (
                             audioDl?.state == Download.STATE_QUEUED ||
                                 audioDl?.state == Download.STATE_DOWNLOADING ||
                                 (isVideo && (
@@ -1925,7 +2321,7 @@ private fun AuraPlayerShape(
                                         videoDl?.state == Download.STATE_DOWNLOADING
                                     ))
                             )
-                        val downloadHeld = !isLocalTrack && (
+                        val downloadHeld = !isPhoneTrack && (
                             downloadDeferred ||
                                 (downloadsPaused && (
                                     (audioDl != null &&
@@ -1937,7 +2333,7 @@ private fun AuraPlayerShape(
                                     ))
                             )
                         val downloadBusy = downloadActive || downloadDeferred
-                        val downloadDone = isLocalTrack ||
+                        val downloadDone = isPhoneTrack ||
                             audioDl?.state == Download.STATE_COMPLETED
                         val downloadProgressFraction = run {
                             val audioPct = liveDownloadProgress[songId]
@@ -1975,8 +2371,9 @@ private fun AuraPlayerShape(
                                 if (doneChrome) R.string.filter_downloaded else R.string.action_download,
                             ),
                             onClick = {
+                                ActionLog.tap(ActionId.PLR_DOWNLOAD)
                                 when {
-                                    isLocalTrack -> Unit
+                                    isPhoneTrack -> Unit
                                     isExporting -> Unit
                                     // Row 505 (owner 2026-10-29: «toco el botón de descargar por error o por capricho en una
                                     // canción ya descargada, que me avise»): a tap on a song that is downloading, held, or
@@ -1989,6 +2386,7 @@ private fun AuraPlayerShape(
                                     else -> showDownloadOrExportDialog = true
                                 }
                             },
+                            firstTap = true,
                             size = quickAccessGlyph,
                             tint = if (doneChrome) transportAccent
                             else if (isDeferredOnly) AuraPalette.Teal.copy(alpha = 0.85f)
@@ -2021,6 +2419,7 @@ private fun AuraPlayerShape(
                         icon = AuraIcons.Search,
                         contentDescription = stringResource(R.string.search),
                         onClick = {
+                            ActionLog.tap(ActionId.PLR_SEARCH)
                             // Compact Spotlight-style panel (owner 2026-10-18); it grows with the results and stays above the keyboard.
                             bottomSheetPageState.show(spotlight = true) {
                                 AuraPlayerQuickSearchContent(
@@ -2034,14 +2433,17 @@ private fun AuraPlayerShape(
                                 )
                             }
                         },
+                        firstTap = true,
                         size = quickAccessGlyph,
                         tint = AuraPalette.OnGround.copy(alpha = 0.7f),
                         modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
                     )
-                    AuraIconButton(
+                    // Row 893: a cloud song has nothing to share (no link, no phone file).
+                    if (!meta.id.isCloudMediaId()) AuraIconButton(
                         icon = AuraIcons.Share,
                         contentDescription = stringResource(R.string.share),
                         onClick = {
+                            ActionLog.tap(ActionId.PLR_SHARE)
                             coroutineScope.launch {
                                 // Mismo cuerpo que el menú “Más” (local → exportado → enlace): una sola
                                 // implementación, para que no acaben compartiendo cosas distintas.
@@ -2060,6 +2462,7 @@ private fun AuraPlayerShape(
                                 )
                             }
                         },
+                        firstTap = true,
                         size = quickAccessGlyph,
                         tint = AuraPalette.OnGround.copy(alpha = 0.7f),
                         modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
@@ -2071,6 +2474,15 @@ private fun AuraPlayerShape(
         // ── LA DISPOSICIÓN ────────────────────────────────────────────────────────────────────────
         // The ONLY thing that changes with the window. Each branch calls the same three blocks above;
         // none of them re-declares a control, a gesture or a preference read.
+        // The play/pause of the two full-screen overlays (video and, F-012, canvas): one lambda, so a guest still mutes and
+        // a remote / Cast device still gets the order (RemotePlaybackGuardTest counts this routing).
+        val immersivePlayPause: () -> Unit = {
+            when {
+                isListenTogetherGuest -> playerConnection.toggleMute()
+                isCasting -> if (castIsPlaying) outsidePause() else outsidePlay()
+                else -> playerConnection.togglePlayPause()
+            }
+        }
         when {
             // 1) LANDSCAPE REAL + VÍDEO → pantalla completa (§2.8). Routed by the REAL orientation, not
             //    by width, for the same reason the classic player does it (Player.kt:2747): the video
@@ -2101,16 +2513,34 @@ private fun AuraPlayerShape(
                         ?.takeIf { it.isNotBlank() },
                     playButtonFill = playButtonFill,
                     playButtonInk = playButtonInk,
-                    onPrevious = playerConnection::seekToPrevious,
-                    onNext = playerConnection::seekToNext,
-                    onPlayPause = {
-                        when {
-                            isListenTogetherGuest -> playerConnection.toggleMute()
-                            isCasting -> if (castIsPlaying) outsidePause() else outsidePlay()
-                            else -> playerConnection.togglePlayPause()
-                        }
+                    onPrevious = { ActionLog.tap(ActionId.PLR_VIDEO_PREV); playerConnection.seekToPrevious() },
+                    onNext = { ActionLog.tap(ActionId.PLR_VIDEO_NEXT); playerConnection.seekToNext() },
+                    onPlayPause = { ActionLog.tap(ActionId.PLR_VIDEO_PLAY); immersivePlayPause() },
+                    onExitVideo = { ActionLog.tap(ActionId.PLR_VIDEO_EXIT); playerConnection.toggleVideoMode() },
+                    onControlsVisibilityChanged = { immersiveControlsVisible = it },
+                )
+            }
+
+            immersiveCanvasArtwork != null -> {
+                AuraImmersiveCanvas(
+                    primaryUrl = immersiveCanvasArtwork.animated,
+                    fallbackUrl = immersiveCanvasArtwork.videoUrl,
+                    canvasPlaying = isPlaying,
+                    isPlaying = if (isListenTogetherGuest) !isMuted else effectiveIsPlaying,
+                    playPauseDescription = when {
+                        isListenTogetherGuest ->
+                            if (isMuted) stringResource(R.string.unmute) else stringResource(R.string.mute)
+                        effectiveIsPlaying -> stringResource(R.string.pause)
+                        else -> stringResource(R.string.play)
                     },
-                    onExitVideo = { playerConnection.toggleVideoMode() },
+                    canSkipPrevious = canSkipPrevious && !isListenTogetherGuest,
+                    canSkipNext = canSkipNext && !isListenTogetherGuest,
+                    isTvOrCar = isTvOrCar,
+                    playButtonFill = playButtonFill,
+                    playButtonInk = playButtonInk,
+                    onPrevious = { ActionLog.tap(ActionId.PLR_CANVAS_PREV); playerConnection.seekToPrevious() },
+                    onNext = { ActionLog.tap(ActionId.PLR_CANVAS_NEXT); playerConnection.seekToNext() },
+                    onPlayPause = { ActionLog.tap(ActionId.PLR_CANVAS_PLAY); immersivePlayPause() },
                     onControlsVisibilityChanged = { immersiveControlsVisible = it },
                 )
             }
@@ -2360,7 +2790,7 @@ private fun AuraPlayerShape(
         // top of the fullscreen video's own bottom transport — the same reason the classic player hides
         // it there (Player.kt:3401). In PORTRAIT video the bar deliberately stays, because that shape
         // keeps the whole player and only swaps the artwork slot.
-        if (!isFullScreen && !immersiveVideo) {
+        if (!isFullScreen && !immersiveVideo && immersiveCanvasArtwork == null) {
             QueueHost(
                 state = queueSheetState,
                 playerBottomSheetState = state,
@@ -2393,9 +2823,11 @@ private fun AuraPlayerShape(
                                 }
                             },
                             onDismiss = menuState::dismiss,
+                            followDoor = followDoor,
                         )
                     }
                 },
+                followDoor = followDoor,
             )
         }
         }
@@ -2571,6 +3003,7 @@ private fun AuraImmersiveVideo(
                     onClick = onPrevious,
                     enabled = canSkipPrevious,
                     size = 32.dp,
+                    firstTap = true,
                     tint = Color.White,
                     modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
                 )
@@ -2579,6 +3012,7 @@ private fun AuraImmersiveVideo(
                     contentDescription = playPauseDescription,
                     onClick = onPlayPause,
                     diameter = 56.dp,
+                    firstTap = true,
                     fill = playButtonFill,
                     ink = playButtonInk,
                     modifier = Modifier
@@ -2591,6 +3025,7 @@ private fun AuraImmersiveVideo(
                     onClick = onNext,
                     enabled = canSkipNext,
                     size = 32.dp,
+                    firstTap = true,
                     tint = Color.White,
                     modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
                 )
@@ -2609,6 +3044,126 @@ private fun AuraImmersiveVideo(
                         modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * F-012 (owner 2026-11-22, registry #48): the classic player's «Fondo animado a pantalla completa en horizontal» in the
+ * Aura shape — only the canvas, full bleed, with previous / play / next that hide after 3.5 s and come back on a tap.
+ * The same overlay as [AuraImmersiveVideo], without the video surface, the system-bar hiding or the way out of video.
+ */
+@Composable
+private fun AuraImmersiveCanvas(
+    primaryUrl: String?,
+    fallbackUrl: String?,
+    canvasPlaying: Boolean,
+    isPlaying: Boolean,
+    playPauseDescription: String,
+    canSkipPrevious: Boolean,
+    canSkipNext: Boolean,
+    isTvOrCar: Boolean,
+    playButtonFill: Brush,
+    playButtonInk: Color,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onPlayPause: () -> Unit,
+    onControlsVisibilityChanged: (Boolean) -> Unit,
+) {
+    var controlsVisible by remember { mutableStateOf(true) }
+    val publishVisibility by rememberUpdatedState(onControlsVisibilityChanged)
+    LaunchedEffect(controlsVisible) { publishVisibility(controlsVisible) }
+    DisposableEffect(Unit) { onDispose { publishVisibility(true) } }
+
+    LaunchedEffect(controlsVisible, isTvOrCar) {
+        if (controlsVisible && !isTvOrCar) {
+            delay(3500)
+            controlsVisible = false
+        }
+    }
+
+    val playFocus = remember { FocusRequester() }
+    LaunchedEffect(isTvOrCar, controlsVisible) {
+        if (isTvOrCar && controlsVisible) {
+            repeat(10) {
+                runCatching { playFocus.requestFocus() }
+                delay(50)
+            }
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .onPreviewKeyEvent {
+                if (isTvOrCar && it.type == KeyEventType.KeyDown) controlsVisible = true
+                false
+            },
+    ) {
+        iad1tya.echo.music.ui.player.CanvasArtworkPlayer(
+            primaryUrl = primaryUrl,
+            fallbackUrl = fallbackUrl,
+            isPlaying = canvasPlaying,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .pointerInput(Unit) { detectTapGestures { controlsVisible = !controlsVisible } },
+        )
+
+        AnimatedVisibility(
+            visible = controlsVisible,
+            enter = fadeIn(animationSpec = AuraMotion.float),
+            exit = fadeOut(animationSpec = AuraMotion.float),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth(),
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color.Black.copy(alpha = 0.35f))
+                    .windowInsetsPadding(WindowInsets.systemBars)
+                    .padding(horizontal = 24.dp, vertical = 12.dp)
+                    .pointerInput(Unit) { detectTapGestures { } },
+            ) {
+                AuraIconButton(
+                    icon = AuraIcons.SkipPrevious,
+                    contentDescription = stringResource(R.string.previous),
+                    onClick = onPrevious,
+                    enabled = canSkipPrevious,
+                    size = 32.dp,
+                    firstTap = true,
+                    tint = Color.White,
+                    modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
+                )
+                AuraPlayButton(
+                    isPlaying = isPlaying,
+                    contentDescription = playPauseDescription,
+                    onClick = onPlayPause,
+                    diameter = 56.dp,
+                    firstTap = true,
+                    fill = playButtonFill,
+                    ink = playButtonInk,
+                    modifier = Modifier
+                        .focusRequester(playFocus)
+                        .tvFocusable(isTvOrCar, CircleShape),
+                )
+                AuraIconButton(
+                    icon = AuraIcons.SkipNext,
+                    contentDescription = stringResource(R.string.next),
+                    onClick = onNext,
+                    enabled = canSkipNext,
+                    size = 32.dp,
+                    firstTap = true,
+                    tint = Color.White,
+                    modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
+                )
             }
         }
     }
@@ -2942,17 +3497,9 @@ private fun AuraCoverGround(url: String, recipe: AuraGroundRecipe, alpha: Float)
     if (recipe.spin) {
         // 90 s per turn. `rotationZ` on a graphicsLayer transforms an ALREADY RENDERED layer: the blur
         // is not recomputed, the image is not re-decoded, and nothing recomposes.
-        val transition = rememberInfiniteTransition(label = "auraGroundSpin")
-        val angle by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 360f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(90_000, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-            label = "auraGroundSpinAngle",
-        )
-        AuraCoverGroundImage(request, filter, alpha, recipe) { angle }
+        // Row 899: the turn stops where it is while the music is paused (or motion is reduced) and goes on from there.
+        val turn by rememberAuraLoopPhase(running = rememberMusicLoopRuns(), periodMs = 90_000)
+        AuraCoverGroundImage(request, filter, alpha, recipe) { turn * 360f }
     } else {
         AuraCoverGroundImage(request, filter, alpha, recipe) { 0f }
     }
@@ -3023,16 +3570,8 @@ private fun Modifier.auraArtworkWash(colors: AuraBloomColors, alpha: Float): Mod
 private fun AuraLobeGround(colors: AuraBloomColors, alpha: Float, drift: Boolean) {
     val raster = remember { AuraLobeRaster() }
     if (drift) {
-        val transition = rememberInfiniteTransition(label = "auraGroundDrift")
-        val phase by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(28_000, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-            label = "auraGroundDriftPhase",
-        )
+        // Row 899: the drift stops where it is while the music is paused (or motion is reduced) and goes on from there.
+        val phase by rememberAuraLoopPhase(running = rememberMusicLoopRuns(), periodMs = 28_000)
         Box(Modifier.fillMaxSize().auraLobes(raster, colors, alpha) { phase })
     } else {
         Box(Modifier.fillMaxSize().auraLobes(raster, colors, alpha) { 0f })

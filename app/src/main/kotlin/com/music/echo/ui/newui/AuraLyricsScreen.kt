@@ -82,12 +82,14 @@ import iad1tya.echo.music.utils.rememberEnumPreference
 import iad1tya.echo.music.utils.rememberPreference
 import java.util.Locale
 import kotlin.math.roundToInt
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 
 /**
  * # Letra a pantalla completa — "Interfaz nueva"
  *
  * The redesigned container for the FULL-SCREEN lyrics (the surface the classic player reaches with
- * `isFullScreen = true`, `ui/player/Player.kt:1646/1776` — **not** the queue's inline lyrics tab).
+ * `isFullScreen = true`; that player was deleted in audit D-002 — **not** the queue's inline lyrics tab).
  *
  * ## What this file is, and what it deliberately is not
  * It is a CONTAINER. Not one line of lyrics is laid out, timed, romanised, translated, selected or
@@ -155,6 +157,7 @@ fun AuraLyricsScreen(
     val currentSong by playerConnection.currentSong.collectAsState(initial = null)
     val currentLyrics by playerConnection.currentLyrics.collectAsState(initial = null)
     val isPlaying by playerConnection.isPlaying.collectAsState()
+    val isMuted by playerConnection.isMuted.collectAsState()
     val canSkipPrevious by playerConnection.canSkipPrevious.collectAsState()
     val canSkipNext by playerConnection.canSkipNext.collectAsState()
 
@@ -198,8 +201,8 @@ fun AuraLyricsScreen(
             ) {
                 AuraIconButton(
                     icon = AuraIcons.ChevronDown,
-                    contentDescription = "Cerrar la letra",
-                    onClick = onClose,
+                    contentDescription = stringResource(R.string.cd_close_lyrics),
+                    onClick = { ActionLog.tap(ActionId.LYRFULL_CLOSE); onClose() },
                     size = 22.dp,
                     tint = AuraPalette.OnGround.copy(alpha = 0.6f),
                 )
@@ -221,14 +224,15 @@ fun AuraLyricsScreen(
                 AuraIconButton(
                     icon = AuraIcons.Settings,
                     contentDescription = stringResource(R.string.aura_lyrics_appearance),
-                    onClick = { showAppearance = !showAppearance },
+                    onClick = { ActionLog.tap(ActionId.LYRFULL_APPEARANCE); showAppearance = !showAppearance },
                     size = 20.dp,
                     tint = if (showAppearance) AuraPalette.Teal else AuraPalette.OnGround.copy(alpha = 0.6f),
                 )
                 AuraIconButton(
                     icon = AuraIcons.More,
-                    contentDescription = "Menú de la letra",
+                    contentDescription = stringResource(R.string.cd_lyrics_menu),
                     onClick = {
+                        ActionLog.tap(ActionId.LYRFULL_MENU)
                         val meta = mediaMetadata ?: return@AuraIconButton
                         menuState.show {
                             LyricsMenu(
@@ -280,8 +284,9 @@ fun AuraLyricsScreen(
                             placeholderSeed = meta.id,
                             modifier = Modifier
                                 .padding(AuraSpacing.Gutter)
-                                .pointerInput(Unit) {
-                                    detectTapGestures { playerConnection.togglePlayPause() }
+                                // A Listen Together guest cannot pause the room from the cover (keyed so a later role change restarts it).
+                                .pointerInput(isListenTogetherGuest) {
+                                    detectTapGestures { if (!isListenTogetherGuest) playerConnection.togglePlayPause() }
                                 },
                         ) {
                             AsyncImage(
@@ -345,12 +350,14 @@ fun AuraLyricsScreen(
                                 interactionSource = remember { MutableInteractionSource() },
                                 role = Role.Button,
                                 onClick = {
+                                    ActionLog.tap(ActionId.LYRFULL_TITLE)
                                     resolvedAlbum?.let { album ->
-                                        navController.navigate("album/${album.id}")
+                                        navController.navigateOnce("album/${album.id}")
                                         onClose()
                                     }
                                 },
                                 onLongClick = {
+                                    ActionLog.tap(ActionId.LYRFULL_TITLE_COPY)
                                     val label = context.getString(R.string.copied_title)
                                     clipboardManager.setPrimaryClip(
                                         ClipData.newPlainText(label, meta.title),
@@ -381,13 +388,15 @@ fun AuraLyricsScreen(
                                     interactionSource = remember { MutableInteractionSource() },
                                     role = Role.Button,
                                     onClick = {
+                                        ActionLog.tap(ActionId.LYRFULL_ARTIST)
                                         meta.artists.firstOrNull { !it.id.isNullOrBlank() }?.id
                                             ?.let { artistId ->
-                                                navController.navigate("artist/$artistId")
+                                                navController.navigateOnce("artist/$artistId")
                                                 onClose()
                                             }
                                     },
                                     onLongClick = {
+                                        ActionLog.tap(ActionId.LYRFULL_ARTIST_COPY)
                                         val label = context.getString(R.string.copied_artist)
                                         clipboardManager.setPrimaryClip(
                                             ClipData.newPlainText(label, artistText),
@@ -402,11 +411,19 @@ fun AuraLyricsScreen(
 
             if (showTransport) {
                 AuraLyricsTransport(
-                    isPlaying = isPlaying,
-                    canSkipPrevious = canSkipPrevious,
-                    canSkipNext = canSkipNext,
+                    isPlaying = if (isListenTogetherGuest) !isMuted else isPlaying,
+                    playPauseDescription = when {
+                        isListenTogetherGuest ->
+                            if (isMuted) stringResource(R.string.unmute) else stringResource(R.string.mute)
+                        isPlaying -> stringResource(R.string.pause)
+                        else -> stringResource(R.string.play)
+                    },
+                    canSkipPrevious = canSkipPrevious && !isListenTogetherGuest,
+                    canSkipNext = canSkipNext && !isListenTogetherGuest,
                     onPrevious = { playerConnection.seekToPrevious() },
-                    onTogglePlayPause = { playerConnection.togglePlayPause() },
+                    onTogglePlayPause = {
+                        if (isListenTogetherGuest) playerConnection.toggleMute() else playerConnection.togglePlayPause()
+                    },
                     onNext = { playerConnection.seekToNext() },
                 )
             }
@@ -445,6 +462,7 @@ fun AuraLyricsScreen(
 @Composable
 private fun AuraLyricsTransport(
     isPlaying: Boolean,
+    playPauseDescription: String,
     canSkipPrevious: Boolean,
     canSkipNext: Boolean,
     onPrevious: () -> Unit,
@@ -461,19 +479,20 @@ private fun AuraLyricsTransport(
         AuraIconButton(
             icon = AuraIcons.SkipPrevious,
             contentDescription = stringResource(R.string.previous),
-            onClick = onPrevious,
+            onClick = { ActionLog.tap(ActionId.LYRFULL_PREV); onPrevious() },
             enabled = canSkipPrevious,
             size = 26.dp,
         )
         AuraPlayButton(
             isPlaying = isPlaying,
-            onClick = onTogglePlayPause,
+            onClick = { ActionLog.tap(ActionId.LYRFULL_PLAY); onTogglePlayPause() },
             diameter = 56.dp,
+            contentDescription = playPauseDescription,
         )
         AuraIconButton(
             icon = AuraIcons.SkipNext,
             contentDescription = stringResource(R.string.next),
-            onClick = onNext,
+            onClick = { ActionLog.tap(ActionId.LYRFULL_NEXT); onNext() },
             enabled = canSkipNext,
             size = 26.dp,
         )
@@ -523,7 +542,7 @@ private fun AuraLyricsAppearancePanel(
             AuraIconButton(
                 icon = AuraIcons.ChevronDown,
                 contentDescription = stringResource(android.R.string.cancel),
-                onClick = onDismiss,
+                onClick = { ActionLog.tap(ActionId.LYRFULL_APPEARANCE_CANCEL); onDismiss() },
                 size = 18.dp,
                 tint = AuraPalette.OnGroundFaint,
             )
@@ -608,7 +627,7 @@ private fun AuraLyricsAppearancePanel(
                 .fillMaxWidth()
                 .clip(AuraShapes.Highlight)
                 .auraClickableInternal(
-                    onClick = onOpenProviderPriority,
+                    onClick = { ActionLog.tap(ActionId.LYRFULL_PROVIDERS); onOpenProviderPriority() },
                     contentDescription = stringResource(R.string.lyrics_provider_priority),
                 )
                 .padding(vertical = 14.dp),
@@ -641,7 +660,8 @@ private fun AuraLyricsAppearancePanel(
             style = AuraType.Chip,
             color = AuraPalette.Teal,
             textAlign = TextAlign.Center,
-            maxLines = 1,
+            maxLines = 2,
+            overflow = AuraDefaultOverflow,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 4.dp)

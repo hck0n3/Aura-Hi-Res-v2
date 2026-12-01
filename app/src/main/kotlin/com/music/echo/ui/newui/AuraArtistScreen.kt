@@ -1,5 +1,7 @@
 package iad1tya.echo.music.ui.newui
 
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.rememberLeanMode
 import android.content.Intent
 import android.widget.Toast
@@ -27,7 +29,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.items
@@ -87,6 +88,8 @@ import iad1tya.echo.music.constants.ShowArtistDescriptionKey
 import iad1tya.echo.music.constants.ShowArtistSubscriberCountKey
 import iad1tya.echo.music.constants.ShowArtistVideoKey
 import iad1tya.echo.music.constants.ShowMonthlyListenersKey
+import iad1tya.echo.music.cloud.BestSourcePolicy
+import iad1tya.echo.music.cloud.CloudAudioFiles
 import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.models.toMediaMetadata
@@ -183,6 +186,10 @@ fun AuraArtistScreen(
     val artistPage = viewModel.artistPage
     val libraryArtist by viewModel.libraryArtist.collectAsState()
     val allLibrarySongs by viewModel.allLibrarySongs.collectAsState()
+    // Row 894: a song the artist has on the phone AND in the cloud plays its best copy (BestSourcePolicy); every copy stays listed.
+    val bestTwinOf = remember(allLibrarySongs) { BestSourcePolicy.bestTwins(allLibrarySongs.map(::bestSourceCandidate)) }
+    // Owner 2026-11-23: the online page's «Tu biblioteca» = liked songs + songs in his own playlists only.
+    val artistPageLibrarySongs by viewModel.artistPageLibrarySongs.collectAsState()
     val libraryAlbums by viewModel.libraryAlbums.collectAsState()
     val artistVideoUrl by viewModel.artistVideoUrl.collectAsState()
     val artistVideoSong by viewModel.artistVideoSong.collectAsState()
@@ -200,11 +207,12 @@ fun AuraArtistScreen(
     // not self-pause off-screen, so leaving composition is what releases it.
     val deviceThrottle = rememberDeviceThrottle()
     val appInForeground = rememberIsAppInForeground()
+    val powerSave = iad1tya.echo.music.utils.rememberPowerSaveMode()
     val showArtistVideo = rememberPerfGatedBoolean(ShowArtistVideoKey, defaultValue = true).value &&
-        !deviceThrottle && appInForeground
+        !deviceThrottle && appInForeground && !powerSave
     val showArtistBackgroundVideo =
         rememberPerfGatedBoolean(ShowArtistBackgroundVideoKey, defaultValue = true).value &&
-            !deviceThrottle && appInForeground
+            !deviceThrottle && appInForeground && !powerSave
 
     var showLocal by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(libraryArtist, artistPage, hasFailed) {
@@ -220,6 +228,8 @@ fun AuraArtistScreen(
     }
 
     val listState = rememberLazyListState()
+    // Row 876: in two columns the header has a list of its own (the hero's parallax follows it there).
+    val headerListState = rememberLazyListState()
     // Registry row 196: freeze the shell chrome's haze sampling while any list is mid-gesture/fling.
     ScrollStateBusReporter { listState.isScrollInProgress }
     // Fila 360: this screen wears ITS cover's colours (not the song playing) while it is shown.
@@ -238,8 +248,8 @@ fun AuraArtistScreen(
     val fromYourLibraryTitle = stringResource(R.string.from_your_library)
     val yourLibraryTitle = stringResource(R.string.your_library)
     val latestReleaseTitle = stringResource(R.string.latest_release)
-    val filteredLibrarySongsYt = remember(allLibrarySongs, hideExplicit) {
-        if (hideExplicit) allLibrarySongs.filter { !it.song.explicit } else allLibrarySongs
+    val filteredLibrarySongsYt = remember(artistPageLibrarySongs, hideExplicit) {
+        if (hideExplicit) artistPageLibrarySongs.filter { !it.song.explicit } else artistPageLibrarySongs
     }
     // YouTube artist view: local "Tu biblioteca" preview is drawn when there is anything local.
     val showedLocalLibraryPreview = !showLocal && filteredLibrarySongsYt.isNotEmpty()
@@ -318,9 +328,9 @@ fun AuraArtistScreen(
                 YouTubeQueue(WatchEndpoint(videoId = item.id), item.toMediaMetadata()),
             )
 
-            is AlbumItem -> navController.navigate("album/${item.id}")
-            is ArtistItem -> navController.navigate("artist/${item.id}")
-            is PlaylistItem -> navController.navigate("online_playlist/${item.id}")
+            is AlbumItem -> navController.navigateOnce("album/${item.id}")
+            is ArtistItem -> navController.navigateOnce("artist/${item.id}")
+            is PlaylistItem -> navController.navigateOnce("online_playlist/${item.id}")
         }
     }
 
@@ -334,14 +344,22 @@ fun AuraArtistScreen(
         // as an album / playlist ([AuraWideTop]: the square cover on the left, name and actions on its right); a narrow pane
         // (a folded foldable, a phone, a split screen) keeps the full-bleed hero exactly as it was.
         val wideTop = maxWidth >= AURA_WIDE_HERO_MIN_WIDTH
-        LazyColumn(
-            state = listState,
+        val isKnownArtist = libraryArtist != null || artistPage != null
+        // Row 876 (plan, phase 1 item 4): a pane wide enough for two columns keeps the phone header (hero, name, stats,
+        // «Acerca de», buttons) in a left column that stays in view, and the songs and shelves scroll on their own in the
+        // right one. Only once there is an artist to show: the skeleton and the error keep the single column (they are
+        // emitted by the header part, which then is the whole page).
+        val headerWidth = rememberAuraDetailHeaderWidth()?.takeIf { isKnownArtist || showLocal }
+        val heroListState = if (headerWidth != null) headerListState else listState
+        AuraDetailColumns(
+            headerWidth = headerWidth,
+            listState = listState,
+            headerListState = headerListState,
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(insets.only(WindowInsetsSides.Horizontal)),
             contentPadding = PaddingValues(bottom = bottomClearance + 56.dp),
-        ) {
-            val isKnownArtist = libraryArtist != null || artistPage != null
+            header = {
             if (!isKnownArtist && !showLocal && hasFailed) {
                 item(key = "aura_artist_error", contentType = "aura_artist_error") {
                     Column {
@@ -385,6 +403,7 @@ fun AuraArtistScreen(
                                             .size(45.dp)
                                             .clip(AuraShapes.Artwork),
                                         onClick = {
+                                            ActionLog.tap(ActionId.ART_VIDEO)
                                             val watchEndpoint = artistVideoSong?.endpoint
                                                 ?: radioEndpoint
                                             playerConnection.playQueue(YouTubeQueue(watchEndpoint))
@@ -472,6 +491,7 @@ fun AuraArtistScreen(
                                     // Same toggleLike as the classic screen (live YouTube call +
                                     // `confirmArtistUnsubscribed` write-back), now routed through the
                                     // ViewModel so the state shown and the row toggled cannot disagree.
+                                    ActionLog.tap(ActionId.ART_SUBSCRIBE)
                                     viewModel.toggleSubscription()
                                 },
                                 modifier = Modifier
@@ -486,6 +506,7 @@ fun AuraArtistScreen(
                                         label = stringResource(R.string.radio),
                                         accent = true,
                                         onClick = {
+                                            ActionLog.tap(ActionId.ART_RADIO)
                                             playerConnection.playQueue(YouTubeQueue(radioEndpoint))
                                         },
                                         modifier = Modifier
@@ -499,6 +520,7 @@ fun AuraArtistScreen(
                                         label = stringResource(R.string.shuffle),
                                         accent = false,
                                         onClick = {
+                                            ActionLog.tap(ActionId.ART_SHUFFLE)
                                             playerConnection.playQueue(YouTubeQueue(shuffleEndpoint))
                                         },
                                         modifier = Modifier
@@ -518,11 +540,13 @@ fun AuraArtistScreen(
                                     playedCount = allLibrarySongs.count { it.id in playedForStart },
                                     totalCount = allLibrarySongs.size,
                                 ) { resetMemory ->
+                                    // Row 894: one copy per song, the best one.
+                                    val playable = allLibrarySongs.filter { it.id !in bestTwinOf }
                                     val shuffledSongs = if (resetMemory) {
-                                        allLibrarySongs.shuffled()
+                                        playable.shuffled()
                                     } else {
                                         val (unheard, heard) =
-                                            allLibrarySongs.partition { it.id !in playedForStart }
+                                            playable.partition { it.id !in playedForStart }
                                         unheard.shuffled() + heard.shuffled()
                                     }
                                     if (shuffledSongs.isNotEmpty()) {
@@ -553,7 +577,7 @@ fun AuraArtistScreen(
                     }
                 }
 
-                if (wideTop) {
+                if (wideTop && headerWidth == null) {
                     item(key = "aura_artist_hero", contentType = "aura_artist_wide_top") {
                         val lean = rememberLeanMode()
                         val portrait = artistPage?.artist?.thumbnail ?: libraryArtist?.artist?.thumbnailUrl
@@ -582,7 +606,8 @@ fun AuraArtistScreen(
                             artistName = artistName,
                             backgroundVideoUrl = backgroundVideoUrl,
                             showBackgroundVideo = showArtistBackgroundVideo,
-                            listState = listState,
+                            listState = heroListState,
+                            blurMovingMedia = headerWidth == null,
                         )
                     }
 
@@ -590,7 +615,10 @@ fun AuraArtistScreen(
                         artistHeader(false)
                     }
                 }
-
+            }
+            },
+        ) {
+            if (isKnownArtist || showLocal) {
                 if (showLocal) {
                     // Full local catalogue for play/queue; the shelf preview is only for what we DRAW.
                     val filteredLibrarySongs = if (hideExplicit) {
@@ -598,24 +626,45 @@ fun AuraArtistScreen(
                     } else {
                         allLibrarySongs
                     }
-                    if (filteredLibrarySongs.isNotEmpty()) {
-                        item(key = "aura_artist_local_songs_label", contentType = "aura_artist_local_songs_label") {
+                    // Row 894: «En tu móvil» and «En tu nube» apart when the artist has songs in both (online songs of the
+                    // library keep «Canciones», never «En tu móvil»); one «Canciones» otherwise.
+                    // The queue is the whole list with one copy per song, the best (BestSourcePolicy).
+                    val bySource = filteredLibrarySongs.groupBy { BestSourcePolicy.sourceOf(it.id) }
+                    val phoneSongs = bySource[BestSourcePolicy.Source.PHONE].orEmpty()
+                    val cloudSongs = bySource[BestSourcePolicy.Source.CLOUD].orEmpty()
+                    val onlineSongs = bySource[BestSourcePolicy.Source.ONLINE].orEmpty()
+                    val songSections = if (cloudSongs.isNotEmpty() && phoneSongs.isNotEmpty()) {
+                        listOfNotNull(
+                            Triple("_phone", R.string.artist_source_phone, phoneSongs),
+                            Triple("_cloud", R.string.artist_source_cloud, cloudSongs),
+                            onlineSongs.takeIf { it.isNotEmpty() }?.let { Triple("_online", R.string.songs, it) },
+                        )
+                    } else {
+                        listOf(Triple("", R.string.songs, filteredLibrarySongs))
+                    }
+                    val filteredIds = filteredLibrarySongs.mapTo(HashSet()) { it.id }
+                    val playQueue = filteredLibrarySongs.filter { bestTwinOf[it.id]?.let(filteredIds::contains) != true }
+                    if (filteredLibrarySongs.isNotEmpty()) songSections.forEach { (keySuffix, titleRes, sectionSongs) ->
+                        item(key = "aura_artist_local_songs_label$keySuffix", contentType = "aura_artist_local_songs_label") {
                             AuraSectionHeader(
-                                title = stringResource(R.string.songs),
+                                title = stringResource(titleRes),
                                 onClick = {
+                                    ActionLog.tap(ActionId.ART_SONGS)
                                     navController.navigate("artist/${viewModel.artistId}/songs")
                                 },
                                 modifier = Modifier.animateItem(),
                             )
                         }
-                        item(key = "aura_artist_local_songs_pages", contentType = "aura_artist_local_songs_pages") {
+                        item(key = "aura_artist_local_songs_pages$keySuffix", contentType = "aura_artist_local_songs_pages") {
                             AuraSongPages(
-                                itemCount = filteredLibrarySongs.size,
+                                itemCount = sectionSongs.size,
                                 modifier = Modifier.animateItem(),
                             ) { index ->
+                                val song = sectionSongs[index]
                                 AuraArtistLibrarySongRow(
-                                    song = filteredLibrarySongs[index],
-                                    allSongs = filteredLibrarySongs,
+                                    song = song,
+                                    allSongs = playQueue,
+                                    playId = bestTwinOf[song.id]?.takeIf(filteredIds::contains) ?: song.id,
                                     artistName = libraryArtist?.artist?.name
                                         ?: context.getString(R.string.unknown_artist),
                                     mediaMetadataId = mediaMetadata?.id,
@@ -640,6 +689,7 @@ fun AuraArtistScreen(
                             AuraSectionHeader(
                                 title = stringResource(R.string.albums),
                                 onClick = {
+                                    ActionLog.tap(ActionId.ART_ALBUMS)
                                     navController.navigate("artist/${viewModel.artistId}/albums")
                                 },
                                 modifier = Modifier.animateItem(),
@@ -669,8 +719,9 @@ fun AuraArtistScreen(
                                         width = albumW,
                                         isActive = mediaMetadata?.album?.id == album.id,
                                         isPlaying = isPlaying,
-                                        onClick = { navController.navigate("album/${album.id}") },
+                                        onClick = { ActionLog.tap(ActionId.ART_ALBUM); navController.navigateOnce("album/${album.id}") },
                                         onLongClick = {
+                                            ActionLog.tap(ActionId.ART_ALBUM_MENU)
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                             menuState.show {
                                                 AlbumMenu(
@@ -761,6 +812,7 @@ fun AuraArtistScreen(
                                 // endpoint when there is one, otherwise the already-loaded items in a
                                 // grid through ArtistSectionBuffer — the classic rule.
                                 onClick = {
+                                    ActionLog.tap(ActionId.ART_SECTION_MORE)
                                     val more = section.moreEndpoint
                                     if (more != null) {
                                         navController.navigate(
@@ -879,6 +931,7 @@ fun AuraArtistScreen(
                                                 },
                                                 isPlaying = isPlaying,
                                                 onClick = {
+                                                    ActionLog.tap(ActionId.ART_SECTION_ITEM)
                                                     if (item is SongItem && sectionItems.all { it is SongItem }) {
                                                         if (item.id == mediaMetadata?.id) {
                                                             playerConnection.togglePlayPause()
@@ -899,6 +952,7 @@ fun AuraArtistScreen(
                                                     }
                                                 },
                                                 onLongClick = {
+                                                    ActionLog.tap(ActionId.ART_SECTION_ITEM_MENU)
                                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                     openYtMenu(item)
                                                 },
@@ -942,6 +996,7 @@ fun AuraArtistScreen(
                                             },
                                             isPlaying = isPlaying,
                                             onClick = {
+                                                ActionLog.tap(ActionId.ART_SECTION_GRID_ITEM)
                                                 if (item is SongItem && sectionItems.all { it is SongItem }) {
                                                     if (item.id == mediaMetadata?.id) {
                                                         playerConnection.togglePlayPause()
@@ -962,6 +1017,7 @@ fun AuraArtistScreen(
                                                 }
                                             },
                                             onLongClick = {
+                                                ActionLog.tap(ActionId.ART_SECTION_GRID_ITEM_MENU)
                                                 haptic.performHapticFeedback(
                                                     HapticFeedbackType.LongPress,
                                                 )
@@ -1011,6 +1067,7 @@ fun AuraArtistScreen(
                     icon = AuraIcons.Share,
                     contentDescription = stringResource(R.string.share),
                     onClick = {
+                        ActionLog.tap(ActionId.ART_SHARE)
                         val artistId = viewModel.artistPage?.artist?.id
                             ?: viewModel.artistId
                         val link = iad1tya.echo.music.utils.ShareLinks.artistShareText(
@@ -1051,6 +1108,11 @@ private fun AuraArtistHero(
     showBackgroundVideo: Boolean,
     listState: LazyListState,
     modifier: Modifier = Modifier,
+    /**
+     * `false` in the two-column header (registry row 876), where the hero stays in view while the songs scroll: the
+     * progressive blur is dropped while the background video plays, as [AuraWideTop] never had one. A still portrait keeps it.
+     */
+    blurMovingMedia: Boolean = true,
 ) {
     if (thumbnailUrl == null && backgroundVideoUrl == null) {
         // No portrait and no video: leave the status-bar clearance the top bar needs and nothing else,
@@ -1131,6 +1193,9 @@ private fun AuraArtistHero(
                     .then(
                         if (lean) {
                             Modifier
+                        } else if (!blurMovingMedia && backgroundVideoUrl != null && showBackgroundVideo) {
+                            // Row 876: a hero that never scrolls away must not re-blur every video frame (rule 7).
+                            Modifier
                         } else {
                             Modifier.hazeEffect(heroHaze) {
                                 blurRadius = 32.dp
@@ -1182,7 +1247,8 @@ private fun LazyListScope.auraArtistLibraryPreviewItems(
     item(key = "aura_artist_library_preview_label", contentType = "aura_artist_library_preview_label") {
         AuraSectionHeader(
             title = headerTitle,
-            onClick = { navController.navigate("artist/$artistId/songs") },
+            // Row 673: the full list behind this section is the same likes + own-playlists list.
+            onClick = { navController.navigate("artist/$artistId/songs?ownLibrary=true") },
             modifier = Modifier.animateItem(),
         )
     }
@@ -1212,6 +1278,8 @@ private fun AuraArtistLibrarySongRow(
     song: Song,
     allSongs: List<Song>,
     artistName: String,
+    // Row 894: the copy that plays when this row is tapped (its best twin on another source, or itself).
+    playId: String = song.id,
     mediaMetadataId: String?,
     isPlaying: Boolean,
     isTvOrCar: Boolean,
@@ -1234,19 +1302,21 @@ private fun AuraArtistLibrarySongRow(
         format = song.format,
         playedInShuffle = song.song.totalPlayTime > 0L,
         onClick = {
-            if (song.id == mediaMetadataId) {
+            ActionLog.tap(ActionId.ART_LIBRARY_SONG)
+            if (song.id == mediaMetadataId || playId == mediaMetadataId) {
                 playerConnection.togglePlayPause()
             } else {
                 playerConnection.playQueue(
                     ListQueue(
                         title = artistName,
                         items = allSongs.map { it.toMediaItem() },
-                        startIndex = allSongs.indexOfFirst { it.id == song.id }.coerceAtLeast(0),
+                        startIndex = allSongs.indexOfFirst { it.id == playId }.coerceAtLeast(0),
                     ),
                 )
             }
         },
         onLongClick = {
+            ActionLog.tap(ActionId.ART_LIBRARY_SONG_MENU)
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             menuState.show {
                 SongMenu(
@@ -1297,6 +1367,7 @@ private fun AuraArtistYtSongRow(
         format = dbSong?.format,
         playedInShuffle = (dbSong?.song?.totalPlayTime ?: 0L) > 0L,
         onClick = {
+            ActionLog.tap(ActionId.ART_TOP_SONG)
             if (song.id == mediaMetadataId) {
                 playerConnection.togglePlayPause()
             } else {
@@ -1310,6 +1381,7 @@ private fun AuraArtistYtSongRow(
             }
         },
         onLongClick = {
+            ActionLog.tap(ActionId.ART_TOP_SONG_MENU)
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             onMenu()
         },
@@ -1485,3 +1557,12 @@ private fun AuraArtistStatChip(
         )
     }
 }
+
+/** Row 894: what [BestSourcePolicy] compares of a library song (phone, cloud or online by its id). */
+private fun bestSourceCandidate(song: Song) = BestSourcePolicy.Candidate(
+    id = song.id,
+    title = song.song.title,
+    artists = song.artists.map { it.name },
+    durationSeconds = song.song.duration,
+    lossless = CloudAudioFiles.isLosslessMime(song.format?.mimeType),
+)

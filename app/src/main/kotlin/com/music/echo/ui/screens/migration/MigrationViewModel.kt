@@ -3,6 +3,7 @@ package iad1tya.echo.music.ui.screens.migration
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.datastore.preferences.core.edit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aura.migration.MigrationEngine
@@ -14,6 +15,8 @@ import com.aura.migration.model.SourceTrack
 import com.aura.migration.model.YtmCandidate
 import com.aura.migration.source.PlaylistSource
 import com.aura.migration.source.SourceError
+import com.aura.migration.source.amazon.AmazonMusicClient
+import com.aura.migration.source.amazon.AmazonMusicSource
 import com.aura.migration.source.deezer.DeezerSource
 import com.aura.migration.source.file.FileSource
 import com.aura.migration.source.tidal.TidalSource
@@ -24,12 +27,18 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.DataSaverEnabledKey
+import iad1tya.echo.music.constants.ImportFollowsAwaitingConfirmKey
+import iad1tya.echo.music.constants.ImportFollowsWrittenByImportKey
 import iad1tya.echo.music.constants.InnerTubeCookieKey
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.ArtistEntity
 import iad1tya.echo.music.db.entities.PlaylistEntity
 import iad1tya.echo.music.migration.InMemoryPlaylistSource
 import iad1tya.echo.music.migration.TidalTokenStore
+import iad1tya.echo.music.migration.amazonErrorText
+import iad1tya.echo.music.migration.amazonSpecificErrorText
+import iad1tya.echo.music.migration.expireAmazonWebCookies
+import iad1tya.echo.music.migration.isAmazonSessionGone
 import iad1tya.echo.music.models.MediaMetadata
 import iad1tya.echo.music.models.toMediaMetadata
 import iad1tya.echo.music.spotifyimport.ArtistNameMatching
@@ -113,6 +122,20 @@ data class TidalAuthUiState(
     val pendingAuthUrl: String? = null,
 )
 
+/**
+ * Amazon Music sign-in + library state, kept apart from [MigrationUiState] for the same reason as
+ * [TidalAuthUiState]: [reset]/[cancelPending] must not sign the user out. A picked collection flows into
+ * the SAME CONFIRM -> RUNNING -> DONE machinery.
+ */
+data class AmazonAuthUiState(
+    val authenticated: Boolean = false,
+    /** The marketplace host of the stored session (music.amazon.es…), shown next to «Conectado». */
+    val musicHost: String? = null,
+    val collection: List<SourcePlaylist> = emptyList(),
+    val collectionLoading: Boolean = false,
+    val error: String? = null,
+)
+
 @HiltViewModel
 class MigrationViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -120,6 +143,8 @@ class MigrationViewModel @Inject constructor(
     private val deezerSource: DeezerSource,
     private val tidalSource: TidalSource,
     private val tidalTokenStore: TidalTokenStore,
+    private val amazonClient: AmazonMusicClient,
+    private val amazonSource: AmazonMusicSource,
     private val database: MusicDatabase,
     private val syncUtils: SyncUtils,
 ) : ViewModel() {
@@ -129,6 +154,9 @@ class MigrationViewModel @Inject constructor(
 
     private val _tidalState = MutableStateFlow(TidalAuthUiState())
     val tidalState: StateFlow<TidalAuthUiState> = _tidalState.asStateFlow()
+
+    private val _amazonState = MutableStateFlow(AmazonAuthUiState())
+    val amazonState: StateFlow<AmazonAuthUiState> = _amazonState.asStateFlow()
 
     /** The running import, so a re-entry cancels the previous one instead of running two at once. */
     private var migrationJob: Job? = null
@@ -490,12 +518,108 @@ class MigrationViewModel @Inject constructor(
         _tidalState.value = _tidalState.value.copy(error = message)
     }
 
+    // ── AMAZON MUSIC (read only) ─────────────────────────────────────────
+
+    /** The running library load, cancelled by [logoutAmazon] so it cannot write into a signed-out screen. */
+    private var amazonLoadJob: Job? = null
+
+    /** Bumped (on Main) whenever the Amazon session is dropped: a result read for an older one is discarded. */
+    private var amazonGeneration = 0
+
+    /** Re-derives the Amazon sign-in from the encrypted vault, and lazily loads the library once. */
+    fun refreshAmazonAuth() {
+        val startedIn = amazonGeneration
+        viewModelScope.launch {
+            val (authed, host) = withContext(Dispatchers.IO) { amazonClient.isSignedIn() to amazonClient.musicHost() }
+            if (startedIn != amazonGeneration) return@launch
+            _amazonState.value = _amazonState.value.copy(authenticated = authed, musicHost = host)
+            if (authed && _amazonState.value.collection.isEmpty() && !_amazonState.value.collectionLoading) {
+                loadAmazonCollection()
+            }
+        }
+    }
+
+    /** Liked songs + every playlist the user owns, read to the last page (see AmazonMusicSource). */
+    fun loadAmazonCollection() {
+        _amazonState.value = _amazonState.value.copy(collectionLoading = true, error = null)
+        val startedIn = amazonGeneration
+        amazonLoadJob = viewModelScope.launch {
+            try {
+                val lists = withContext(Dispatchers.IO) { amazonSource.listPlaylists(null) }
+                if (startedIn != amazonGeneration) return@launch
+                Timber.tag("Migration").i("Amazon collection loaded: %d collections", lists.size)
+                _amazonState.value = _amazonState.value.copy(collection = lists, collectionLoading = false)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (startedIn != amazonGeneration) return@launch
+                // Only the failure KIND: never a response, cookie or list name (AGENTS rule 4).
+                Timber.tag("Migration").w("Amazon collection load failed: %s", e.javaClass.simpleName)
+                val gone = isAmazonSessionGone(e)
+                if (gone) withContext(Dispatchers.IO) { amazonClient.logout() }
+                _amazonState.value = _amazonState.value.copy(
+                    authenticated = _amazonState.value.authenticated && !gone,
+                    collection = if (gone) emptyList() else _amazonState.value.collection,
+                    collectionLoading = false,
+                    error = context.getString(amazonErrorText(e)),
+                )
+            }
+        }
+    }
+
+    /** «Cerrar sesión de Amazon»: the encrypted session and any Amazon cookie left in the WebView jar. */
+    fun logoutAmazon() {
+        amazonLoadJob?.cancel()
+        amazonGeneration++
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { amazonClient.logout() }
+            runCatching { expireAmazonWebCookies() }
+            _amazonState.value = AmazonAuthUiState()
+        }
+    }
+
+    /**
+     * Amazon rejected the session during a migration: drop it as the load path does, so the Amazon screen
+     * offers «Iniciar sesión» again instead of «Conectado» with a dead session. Called from the import (IO).
+     */
+    private suspend fun forgetRejectedAmazonSession(e: Throwable) {
+        amazonClient.logout()
+        withContext(Dispatchers.Main) {
+            amazonLoadJob?.cancel()
+            amazonGeneration++
+            _amazonState.value = _amazonState.value.copy(
+                authenticated = false,
+                collection = emptyList(),
+                collectionLoading = false,
+                error = context.getString(amazonErrorText(e)),
+            )
+        }
+    }
+
+    fun dismissAmazonError() {
+        _amazonState.value = _amazonState.value.copy(error = null)
+    }
+
+    /** The user tapped a collection of their Amazon library. -> CONFIRM (shared machinery). */
+    fun prepareAmazonPlaylist(playlist: SourcePlaylist) {
+        val name = playlist.name.ifBlank { context.getString(R.string.migrate_amazon_default_name) }
+        prepared = Prepared(
+            source = amazonSource,
+            playlistId = playlist.id,
+            name = name,
+            count = playlist.trackCount,
+            kind = playlist.kind,
+        )
+        _amazonState.value = _amazonState.value.copy(error = null)
+        toConfirm(name, playlist.trackCount, playlist.kind)
+    }
+
     // ── IMPORT ───────────────────────────────────────────────────────────
 
     fun confirmAndStart() {
         val p = prepared ?: return
         if (!_uiState.value.signedInYouTube) {
-            fail("Inicia sesión en YouTube Music (Ajustes → Cuentas) para migrar: la playlist se crea en tu cuenta de YouTube Music.")
+            fail("Inicia sesión con tu cuenta de Google (Ajustes → Cuentas) para migrar: la playlist se crea en tu biblioteca de la nube.")
             return
         }
         sourceDisplayName = p.source.displayName
@@ -561,8 +685,13 @@ class MigrationViewModel @Inject constructor(
                 is MigrationEngine.Progress.Finished ->
                     onFinished(progress.report, progress.ytmPlaylistId, p.kind)
 
-                is MigrationEngine.Progress.Failed ->
-                    fail(progress.error.message ?: "La migración falló.")
+                is MigrationEngine.Progress.Failed -> {
+                    if (isAmazonSessionGone(progress.error)) forgetRejectedAmazonSession(progress.error)
+                    fail(
+                        amazonSpecificErrorText(progress.error)?.let { context.getString(it) }
+                            ?: progress.error.message ?: "La migración falló.",
+                    )
+                }
             }
         }
     }
@@ -769,7 +898,10 @@ class MigrationViewModel @Inject constructor(
                 )
                 // One artist that fails to match NEVER sinks the rest — the engine's non-negotiable
                 // principle, applied to this path too.
-                if (runCatching { bookmarkArtist(artist) }.getOrDefault(false)) {
+                val bookmarked = runCatching { bookmarkArtist(artist) }
+                    .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                    .getOrDefault(false)
+                if (bookmarked) {
                     added++
                 } else if (artist.name.isNotBlank()) {
                     failures += ImportFailureRow(
@@ -784,9 +916,9 @@ class MigrationViewModel @Inject constructor(
             }
 
             // Push the new follows up to the account. syncArtistsSubscriptions() only pulls DOWN, so
-            // the upload pass is what actually subscribes them — and it only touches rows carrying
-            // followedByUserAt, which bookmarkArtist() above set because these came from the source
-            // account's real "followed artists" list. Bounded, batched and resumable.
+            // the upload pass is what actually subscribes them — and only once the user confirms them on
+            // the sync screen (ImportFollowsAwaitingConfirmKey, set by bookmarkArtist() above).
+            // Bounded, batched and resumable.
             runCatching { syncUtils.syncArtistsSubscriptions() }
             runCatching {
                 iad1tya.echo.music.utils.YtmSyncWorker.enqueue(
@@ -822,7 +954,10 @@ class MigrationViewModel @Inject constructor(
             ?: return false
         val match = results.items
             .filterIsInstance<ArtistItem>()
-            .firstOrNull { ArtistNameMatching.isLikelyMatch(artist.name, it.title) }
+            .firstOrNull {
+                val name = ArtistNameMatching.normalize(artist.name)
+                name.isNotEmpty() && name == ArtistNameMatching.normalize(it.title)
+            }
             ?: return false
 
         // Resolve the real channel id the same way SyncUtils / the Spotify import do: search-result
@@ -832,6 +967,14 @@ class MigrationViewModel @Inject constructor(
             else runCatching { YouTube.getChannelId(match.id) }.getOrNull()?.takeIf { it.isNotEmpty() }
 
         val existing = database.getArtistById(match.id)
+        if (existing?.unfollowedByUserAt != null) return true
+        // Recorded before the follow is written, so the upload pass never sees the follow without it.
+        if (existing?.followedByUserAt == null) {
+            context.dataStore.edit {
+                it[ImportFollowsAwaitingConfirmKey] = it[ImportFollowsAwaitingConfirmKey].orEmpty() + match.id
+                it[ImportFollowsWrittenByImportKey] = it[ImportFollowsWrittenByImportKey].orEmpty() + match.id
+            }
+        }
         database.withTransaction {
             val now = LocalDateTime.now()
             if (existing == null) {
@@ -858,8 +1001,6 @@ class MigrationViewModel @Inject constructor(
                         // Never re-stamp: keep the date the user originally followed them.
                         bookmarkedAt = existing.bookmarkedAt ?: now,
                         followedByUserAt = existing.followedByUserAt ?: now,
-                        // A fresh follow supersedes any queued unsubscribe for this artist.
-                        unfollowedByUserAt = null,
                         lastUpdateTime = now,
                     ),
                 )

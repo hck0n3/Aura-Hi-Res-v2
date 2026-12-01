@@ -147,6 +147,8 @@ internal fun youTubeServiceLoginUrl(emailHint: String? = null): String {
  * caller (the disposal safety net) has no UI left to update. The visitor/dataSync states are
  * read AFTER the propagation delay because the JavascriptInterface callbacks deliver those
  * values asynchronously during the wait.
+ *
+ * Returns false (and never calls [onFinished]) when another completion is already running.
  */
 internal fun completeLogin(
     context: Context,
@@ -155,8 +157,8 @@ internal fun completeLogin(
     visitorDataOf: () -> String,
     dataSyncIdOf: () -> String,
     onFinished: ((Boolean) -> Unit)?,
-) {
-    if (!loginCompletionRunning.compareAndSet(false, true)) return
+): Boolean {
+    if (!loginCompletionRunning.compareAndSet(false, true)) return false
     context.applicationScope.launch {
         try {
             // HALLAZGO-028: right after Google sign-in the session is still propagating on
@@ -192,6 +194,9 @@ internal fun completeLogin(
                     prefs[AccountEmailKey] = info.email.orEmpty()
                     prefs[AccountChannelHandleKey] = info.channelHandle.orEmpty()
                 }
+                // Row 808 (H13): the import lists switch to this account now, before any writer (a Follow tap, the sync screen) edits
+                // them as if they were still the previous account's.
+                iad1tya.echo.music.utils.ImportFollowsAccounts.adopt(context)
                 syncUtils.syncLibraryAfterLogin()
 
                 Timber.d("Login: Successfully logged in as ${info.name}")
@@ -205,6 +210,7 @@ internal fun completeLogin(
             loginCompletionRunning.set(false)
         }
     }
+    return true
 }
 
 @SuppressLint("SetJavaScriptEnabled")

@@ -2,11 +2,15 @@
 
 package iad1tya.echo.music.ui.screens.settings
 
+import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,15 +22,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BasicAlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Button
 import androidx.compose.material3.Surface
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
@@ -40,11 +47,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,7 +64,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
 import androidx.core.net.toUri
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavController
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.R
@@ -73,6 +88,11 @@ import iad1tya.echo.music.constants.EnablePaxsenixKey
 import iad1tya.echo.music.constants.UnisonLyricsEnabledKey
 import iad1tya.echo.music.constants.HideVideoSongsKey
 import iad1tya.echo.music.constants.HideYoutubeShortsKey
+import iad1tya.echo.music.constants.LocalArtistNameExceptionsKey
+import iad1tya.echo.music.constants.LocalArtistSeparatorsKey
+import iad1tya.echo.music.localmedia.BuiltInArtistNameExceptions
+import iad1tya.echo.music.localmedia.LocalArtistSeparator
+import iad1tya.echo.music.localmedia.LocalArtistSplitRules
 import iad1tya.echo.music.constants.LanguageCodeToName
 import iad1tya.echo.music.constants.LyricsProviderOrderKey
 import iad1tya.echo.music.constants.ProxyEnabledKey
@@ -110,8 +130,15 @@ import iad1tya.echo.music.utils.PlaybackLogManager
 import iad1tya.echo.music.ui.component.PlaybackLogsDialog
 import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import iad1tya.echo.music.playback.LocalNetworkAccess
+import timber.log.Timber
 import iad1tya.echo.music.utils.dataStore
 import java.net.Proxy
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -136,10 +163,60 @@ fun ContentSettings(
     val (showArtistVideo, onShowArtistVideoChange) = rememberPreference(key = ShowArtistVideoKey, defaultValue = true)
     val (showArtistBackgroundVideo, onShowArtistBackgroundVideoChange) = rememberPreference(key = ShowArtistBackgroundVideoKey, defaultValue = true)
     val (proxyEnabled, onProxyEnabledChange) = rememberPreference(key = ProxyEnabledKey, defaultValue = false)
+    // Row 880: what splits a local file's artist tag into several artists, and the names never split.
+    val (artistSeparatorKeys, onArtistSeparatorKeysChange) =
+        rememberPreference(key = LocalArtistSeparatorsKey, defaultValue = LocalArtistSplitRules.DefaultSeparatorKeys)
+    val (artistNameExceptions, onArtistNameExceptionsChange) =
+        rememberPreference(key = LocalArtistNameExceptionsKey, defaultValue = emptySet<String>())
+    var showArtistSeparatorsDialog by rememberSaveable { mutableStateOf(false) }
+    var showArtistExceptionsDialog by rememberSaveable { mutableStateOf(false) }
     val (proxyType, onProxyTypeChange) = rememberEnumPreference(key = ProxyTypeKey, defaultValue = Proxy.Type.HTTP)
     val (proxyUrl, onProxyUrlChange) = rememberPreference(key = ProxyUrlKey, defaultValue = "host:port")
     val (proxyUsername, onProxyUsernameChange) = rememberPreference(key = ProxyUsernameKey, defaultValue = "username")
     val (proxyPassword, onProxyPasswordChange) = rememberPreference(key = ProxyPasswordKey, defaultValue = "password")
+    // Registry row 864: on Android 17 a proxy on the LAN needs local network access («Dispositivos cercanos»), or every
+    // request through it fails. Asked when such a proxy is saved or switched on; the setting is kept whatever the answer.
+    val localNetworkLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        Timber.i("PROXY_LOCAL_NETWORK granted=%b", granted)
+    }
+    val proxyPermissionScope = rememberCoroutineScope()
+    val askLocalNetworkForProxy: (String) -> Unit = { hostPort ->
+        proxyPermissionScope.launch {
+            if (withContext(Dispatchers.IO) { LocalNetworkAccess.proxyNeedsPermission(context, hostPort) }) {
+                // launch() throws once this screen has left composition; saving must not depend on it.
+                runCatching { localNetworkLauncher.launch(LocalNetworkAccess.PERMISSION) }
+            }
+        }
+    }
+    // Registry row 864: a LAN proxy saved before the update, or a denied request, would fail silently. Re-checked when
+    // the proxy changes and when this screen resumes (back from the system settings page); nothing polled.
+    var proxyLanRecheck by remember { mutableIntStateOf(0) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) proxyLanRecheck++ }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val proxyNeedsLocalNetwork by produceState(false, proxyEnabled, proxyUrl, proxyLanRecheck) {
+        value = proxyEnabled && withContext(Dispatchers.IO) { LocalNetworkAccess.proxyNeedsPermission(context, proxyUrl) }
+    }
+    val activity = remember(context) {
+        generateSequence(context) { (it as? ContextWrapper)?.baseContext }.filterIsInstance<Activity>().firstOrNull()
+    }
+    var lanRationaleBeforeAsk by remember { mutableStateOf(false) }
+    val proxyLanTapLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val rationaleNow = activity != null &&
+            ActivityCompat.shouldShowRequestPermissionRationale(activity, LocalNetworkAccess.PERMISSION)
+        // No rationale before or after a denial: the system did not show the dialog, so open the app's settings page.
+        if (!granted && !lanRationaleBeforeAsk && !rationaleNow) {
+            runCatching {
+                context.startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")),
+                )
+            }
+        }
+        proxyLanRecheck++
+    }
     val (enableKugou, onEnableKugouChange) = rememberPreference(key = EnableKugouKey, defaultValue = true)
     val (enableLrclib, onEnableLrclibChange) = rememberPreference(key = EnableLrcLibKey, defaultValue = true)
     val (enableBetterLyrics, onEnableBetterLyricsChange) = rememberPreference(key = EnableBetterLyricsKey, defaultValue = true)
@@ -209,6 +286,98 @@ fun ContentSettings(
 
     var showProxyConfigurationDialog by rememberSaveable {
         mutableStateOf(false)
+    }
+
+    if (showArtistSeparatorsDialog) {
+        var chosen by remember { mutableStateOf(artistSeparatorKeys) }
+        iad1tya.echo.music.ui.component.AuraAlertDialog(
+            onDismissRequest = { showArtistSeparatorsDialog = false },
+            title = { Text(stringResource(R.string.local_artist_separators)) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    LocalArtistSeparator.entries.forEach { separator ->
+                        val checked = separator.key in chosen
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { chosen = if (checked) chosen - separator.key else chosen + separator.key },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(checked = checked, onCheckedChange = null)
+                            Text("«${separator.label}»")
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(stringResource(R.string.local_artist_separators_note), style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    ActionLog.tap(ActionId.SETCONT_ARTIST_SEPARATORS_SAVE)
+                    onArtistSeparatorKeysChange(chosen)
+                    showArtistSeparatorsDialog = false
+                }) {
+                    Text(stringResource(R.string.save))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    ActionLog.tap(ActionId.SETCONT_ARTIST_SEPARATORS_CANCEL)
+                    showArtistSeparatorsDialog = false
+                }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
+    if (showArtistExceptionsDialog) {
+        var exceptionsText by rememberSaveable { mutableStateOf(artistNameExceptions.joinToString("\n")) }
+        iad1tya.echo.music.ui.component.AuraAlertDialog(
+            onDismissRequest = { showArtistExceptionsDialog = false },
+            title = { Text(stringResource(R.string.local_artist_exceptions)) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    OutlinedTextField(
+                        value = exceptionsText,
+                        onValueChange = { exceptionsText = it },
+                        label = { Text(stringResource(R.string.local_artist_exceptions_hint)) },
+                        minLines = 4,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        stringResource(R.string.local_artist_exceptions_builtin, BuiltInArtistNameExceptions.joinToString(" · ")),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    ActionLog.tap(ActionId.SETCONT_ARTIST_EXCEPTIONS_SAVE)
+                    onArtistNameExceptionsChange(LocalArtistSplitRules.exceptionsFromText(exceptionsText))
+                    showArtistExceptionsDialog = false
+                }) {
+                    Text(stringResource(R.string.save))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    ActionLog.tap(ActionId.SETCONT_ARTIST_EXCEPTIONS_CANCEL)
+                    showArtistExceptionsDialog = false
+                }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
     }
 
     if (showProxyConfigurationDialog) {
@@ -311,7 +480,9 @@ fun ContentSettings(
             confirmButton = {
                 TextButton(
                     onClick = {
+                        ActionLog.tap(ActionId.SETCONT_PROXY_SAVE)
                         onProxyUrlChange(tempProxyUrl)
+                        askLocalNetworkForProxy(tempProxyUrl)
                         onProxyUsernameChange(if (authEnabled) tempProxyUsername else "")
                         onProxyPasswordChange(if (authEnabled) tempProxyPassword else "")
                         showProxyConfigurationDialog = false
@@ -322,6 +493,7 @@ fun ContentSettings(
             },
             dismissButton = {
                 TextButton(onClick = {
+                    ActionLog.tap(ActionId.SETCONT_PROXY_CANCEL)
                     showProxyConfigurationDialog = false
                 }) {
                     Text(stringResource(R.string.cancel))
@@ -525,7 +697,7 @@ fun ContentSettings(
                         horizontalArrangement = Arrangement.End,
                     ) {
                         Button(
-                            onClick = { showProviderPriorityDialog = false },
+                            onClick = { ActionLog.tap(ActionId.SETCONT_PROVIDERS_CLOSE); showProviderPriorityDialog = false },
                             shape = actionShape,
                         ) {
                             Text(text = stringResource(R.string.close))
@@ -587,6 +759,7 @@ fun ContentSettings(
             confirmButton = {
                 TextButton(
                     onClick = {
+                        ActionLog.tap(ActionId.SETCONT_TOP_LENGTH_SAVE)
                         onLengthTopChange(tempLength.toInt().toString())
                         showTopLengthDialog = false
                     }
@@ -654,7 +827,7 @@ fun ContentSettings(
                             LanguageCodeToName.getOrElse(contentLanguage) { stringResource(R.string.system_default) }
                         )
                     },
-                    onClick = { showContentLanguageDialog = true }
+                    onClick = { ActionLog.tap(ActionId.SETCONT_CONTENT_LANGUAGE); showContentLanguageDialog = true }
                 ),
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.location_on),
@@ -664,7 +837,7 @@ fun ContentSettings(
                             CountryCodeToName.getOrElse(contentCountry) { stringResource(R.string.system_default) }
                         )
                     },
-                    onClick = { showContentCountryDialog = true }
+                    onClick = { ActionLog.tap(ActionId.SETCONT_CONTENT_COUNTRY); showContentCountryDialog = true }
                 ),
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.globe_location_pin),
@@ -674,7 +847,7 @@ fun ContentSettings(
                             SuggestionRegionSlugToName.getOrElse(suggestionRegion) { "Global Charts" }
                         )
                     },
-                    onClick = { showSuggestionSheet = true }
+                    onClick = { ActionLog.tap(ActionId.SETCONT_SUGGESTION_REGION); showSuggestionSheet = true }
                 )
             )
         )
@@ -682,11 +855,11 @@ fun ContentSettings(
         Spacer(modifier = Modifier.height(27.dp))
 
         Material3SettingsGroup(
-            title = "Configuración de YouTube",
+            title = "Configuración del catálogo en línea",
             items = listOf(
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.slow_motion_video),
-                    title = { Text("Opciones de YouTube") },
+                    title = { Text("Opciones del catálogo en línea") },
                     description = { Text("Filtros, videos cortos y detalles de artista") },
                     trailingContent = {
                         Icon(
@@ -695,7 +868,7 @@ fun ContentSettings(
                             modifier = Modifier.size(24.dp)
                         )
                     },
-                    onClick = { youtubeSettingsExpanded = !youtubeSettingsExpanded }
+                    onClick = { ActionLog.tap(ActionId.SETCONT_YOUTUBE_OPTIONS); youtubeSettingsExpanded = !youtubeSettingsExpanded }
                 )
             )
         )
@@ -855,6 +1028,27 @@ fun ContentSettings(
 
         Spacer(modifier = Modifier.height(27.dp))
 
+        // Row 880: how the artist tags of the phone's own files are read (Biblioteca ▸ Local, its artists and albums).
+        Material3SettingsGroup(
+            title = stringResource(R.string.local_music_settings),
+            items = listOf(
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.artist),
+                    title = { Text(stringResource(R.string.local_artist_separators)) },
+                    description = { Text(stringResource(R.string.local_artist_separators_desc)) },
+                    onClick = { ActionLog.tap(ActionId.SETCONT_ARTIST_SEPARATORS); showArtistSeparatorsDialog = true },
+                ),
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.person),
+                    title = { Text(stringResource(R.string.local_artist_exceptions)) },
+                    description = { Text(stringResource(R.string.local_artist_exceptions_desc)) },
+                    onClick = { ActionLog.tap(ActionId.SETCONT_ARTIST_EXCEPTIONS); showArtistExceptionsDialog = true },
+                ),
+            ),
+        )
+
+        Spacer(modifier = Modifier.height(27.dp))
+
         Material3SettingsGroup(
             title = stringResource(R.string.app_language),
             items = listOf(
@@ -863,6 +1057,7 @@ fun ContentSettings(
                         icon = painterResource(R.drawable.language),
                         title = { Text(stringResource(R.string.app_language)) },
                         onClick = {
+                            ActionLog.tap(ActionId.SETCONT_APP_LANGUAGE_SYSTEM)
                             context.startActivity(
                                 Intent(
                                     Settings.ACTION_APP_LOCALE_SETTINGS,
@@ -880,7 +1075,7 @@ fun ContentSettings(
                                 LanguageCodeToName.getOrElse(appLanguage) { stringResource(R.string.system_default) }
                             )
                         },
-                        onClick = { showAppLanguageDialog = true }
+                        onClick = { ActionLog.tap(ActionId.SETCONT_APP_LANGUAGE); showAppLanguageDialog = true }
                     )
                 }
             )
@@ -903,7 +1098,7 @@ fun ContentSettings(
                             }
                         )
                     },
-                    onClick = { showIpVersionDialog = true }
+                    onClick = { ActionLog.tap(ActionId.SETCONT_NETWORK_IP_VERSION); showIpVersionDialog = true }
                 ))
                 add(
                     Material3SettingsItem(
@@ -912,7 +1107,7 @@ fun ContentSettings(
                         trailingContent = {
                             Switch(
                                 checked = proxyEnabled,
-                                onCheckedChange = onProxyEnabledChange,
+                                onCheckedChange = { onProxyEnabledChange(it); if (it) askLocalNetworkForProxy(proxyUrl) },
                                 thumbContent = {
                                     Icon(
                                         painter = painterResource(
@@ -924,15 +1119,28 @@ fun ContentSettings(
                                 }
                             )
                         },
-                        onClick = { onProxyEnabledChange(!proxyEnabled) }
+                        onClick = { onProxyEnabledChange(!proxyEnabled); if (!proxyEnabled) askLocalNetworkForProxy(proxyUrl) }
                     )
                 )
+                if (proxyEnabled && proxyNeedsLocalNetwork) {
+                    add(
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.warning),
+                            title = { Text(stringResource(R.string.proxy_local_network_needed)) },
+                            onClick = {
+                                lanRationaleBeforeAsk = activity != null &&
+                                    ActivityCompat.shouldShowRequestPermissionRationale(activity, LocalNetworkAccess.PERMISSION)
+                                runCatching { proxyLanTapLauncher.launch(LocalNetworkAccess.PERMISSION) }
+                            }
+                        )
+                    )
+                }
                 if (proxyEnabled) {
                     add(
                         Material3SettingsItem(
                             icon = painterResource(R.drawable.settings),
                             title = { Text(stringResource(R.string.config_proxy)) },
-                            onClick = { showProxyConfigurationDialog = true }
+                            onClick = { ActionLog.tap(ActionId.SETCONT_CONFIG_PROXY); showProxyConfigurationDialog = true }
                         )
                     )
                 }
@@ -1093,7 +1301,7 @@ fun ContentSettings(
                     icon = painterResource(R.drawable.lyrics),
                     title = { Text(stringResource(R.string.lyrics_provider_priority)) },
                     description = { Text(stringResource(R.string.lyrics_provider_priority_desc)) },
-                    onClick = { showProviderPriorityDialog = true },
+                    onClick = { ActionLog.tap(ActionId.SETCONT_LYRICS_PROVIDER_PRIORITY); showProviderPriorityDialog = true },
                 ),
                 // SPOTIFY LYRICS (SimpMusic "Enable Spotify Lyrics" parity): opt-in and LOGIN-GATED —
                 // SimpMusic disables the row until the user is logged into Spotify, and so do we:
@@ -1129,6 +1337,11 @@ fun ContentSettings(
                 )
             )
         )
+
+        Spacer(modifier = Modifier.height(27.dp))
+
+        // P22D: links to the other three places lyrics settings live (nothing moved).
+        LyricsSettingsLinks(navController, LyricsSettingsPlace.SOURCES)
 
 
 
@@ -1267,6 +1480,26 @@ fun ContentSettings(
                         )
                     },
                     onClick = { onRandomizeHomeOrderChange(!randomizeHomeOrder) }
+                ),
+                // Registry 811 (owner H6a): everything hidden from recommendations, with an undo per row.
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.thumb_down),
+                    title = { Text(stringResource(R.string.hidden_items_title)) },
+                    description = { Text(stringResource(R.string.hidden_items_desc)) },
+                    onClick = { navController.navigate("settings/content/hidden") }
+                ),
+                // Registry row 871: the old welcome's artists and genres steps, now reachable only from here.
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.artist),
+                    title = { Text(stringResource(R.string.content_favorite_artists)) },
+                    description = { Text(stringResource(R.string.content_favorite_artists_desc)) },
+                    onClick = { navController.navigate("onboarding_artists") }
+                ),
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.tune),
+                    title = { Text(stringResource(R.string.content_favorite_genres)) },
+                    description = { Text(stringResource(R.string.content_favorite_genres_desc)) },
+                    onClick = { navController.navigate("onboarding_genres") }
                 )
             )
         )
@@ -1326,6 +1559,7 @@ fun ContentSettings(
                     title = { Text("Evitar que el sistema cierre la app") },
                     description = { Text("Quita la app de la optimización de batería para que la música no se corte con la pantalla apagada ni en segundo plano (todas las marcas; especialmente Xiaomi, Samsung, Oppo, Vivo…).") },
                     onClick = {
+                        ActionLog.tap(ActionId.SETCONT_BATTERY_OPTIMIZATION)
                         iad1tya.echo.music.utils.BackgroundReliability.requestIgnoreBatteryOptimizations(context)
                     }
                 ),
@@ -1334,6 +1568,7 @@ fun ContentSettings(
                     title = { Text("Ajustes del sistema de la app") },
                     description = { Text("Abre la ficha de la app para activar 'Inicio automático/Autostart' (necesario en algunas capas para que no la maten).") },
                     onClick = {
+                        ActionLog.tap(ActionId.SETCONT_APP_DETAILS)
                         iad1tya.echo.music.utils.BackgroundReliability.openAppDetails(context)
                     }
                 ),
@@ -1341,7 +1576,7 @@ fun ContentSettings(
                     icon = painterResource(R.drawable.trending_up),
                     title = { Text(stringResource(R.string.top_length)) },
                     description = { Text(lengthTop) },
-                    onClick = { showTopLengthDialog = true }
+                    onClick = { ActionLog.tap(ActionId.SETCONT_TOP_LENGTH); showTopLengthDialog = true }
                 ),
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.home_outlined),
@@ -1354,7 +1589,7 @@ fun ContentSettings(
                             }
                         )
                     },
-                    onClick = { showQuickPicksDialog = true }
+                    onClick = { ActionLog.tap(ActionId.SETCONT_QUICK_PICKS); showQuickPicksDialog = true }
                 ),
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.grid_view),
@@ -1401,6 +1636,7 @@ fun ContentSettings(
                     title = { Text(stringResource(R.string.open_links_title)) },
                     description = { Text(stringResource(R.string.open_links_summary)) },
                     onClick = {
+                        ActionLog.tap(ActionId.SETCONT_OPEN_LINKS)
                         val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                             Intent(
                                 Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS,
@@ -1426,7 +1662,7 @@ fun ContentSettings(
                         }
                     }
                 )
-            )
+            ) + openLinkServiceItems()
         )
 
         Spacer(modifier = Modifier.height(27.dp))
@@ -1440,13 +1676,13 @@ fun ContentSettings(
                     icon = painterResource(R.drawable.bug_report),
                     title = { Text(stringResource(R.string.playback_logs)) },
                     description = { Text(stringResource(R.string.playback_logs_desc)) },
-                    onClick = { showPlaybackLogsDialog = true }
+                    onClick = { ActionLog.tap(ActionId.SETCONT_PLAYBACK_LOGS); showPlaybackLogsDialog = true }
                 ),
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.sync),
                     title = { Text(stringResource(R.string.service_uptime)) },
                     description = { Text(stringResource(R.string.service_uptime_desc)) },
-                    onClick = { navController.navigate("uptime") }
+                    onClick = { ActionLog.tap(ActionId.SETCONT_SERVICE_UPTIME); navController.navigate("uptime") }
                 )
             )
         )
@@ -1457,7 +1693,7 @@ fun ContentSettings(
         title = { Text(stringResource(R.string.content)) },
         navigationIcon = {
             IconButton(
-                onClick = navController::navigateUp,
+                onClick = { ActionLog.tap(ActionId.SETCONT_BACK); navController.navigateUp() },
                 onLongClick = null,
             ) {
                 Icon(

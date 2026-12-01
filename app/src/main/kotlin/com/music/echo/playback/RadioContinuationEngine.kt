@@ -15,7 +15,6 @@ import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.audiofx.AudioEffect
-import android.media.audiofx.LoudnessEnhancer
 import android.net.ConnectivityManager
 import android.os.Binder
 import android.os.Build
@@ -158,7 +157,6 @@ import iad1tya.echo.music.eq.audio.effectiveLoudnessDb
 import iad1tya.echo.music.eq.audio.isPlayingLoudnessFrozen
 import iad1tya.echo.music.eq.audio.loudnessMakeupDb
 import iad1tya.echo.music.eq.audio.normalizationMultiplier
-import iad1tya.echo.music.eq.audio.safeVolumeGainWithEqPreamp
 import iad1tya.echo.music.eq.data.EQProfileRepository
 import iad1tya.echo.music.extensions.SilentHandler
 import iad1tya.echo.music.extensions.collect
@@ -268,8 +266,19 @@ fun MusicService.startRadioSeamlessly(
      */
     earlyPrime: Boolean = false,
 ) {
-    // Offline mode: never seed radio / related / YouTube next — that is network by definition.
-    if (dataStore.get(OfflineModeKey, false)) {
+    // Offline mode (manual switch, the player's offline session, or its queue parked after a timed-out session): never seed
+    // radio / related / YouTube next — that is network by definition. Rows 705/717: the queue goes on with more offline songs.
+    if (dataStore.get(OfflineModeKey, false) || PlaybackOfflineSession.isActive || offlineQueueParkedNow()) {
+        extendOfflineQueue(resume = resumeAfterSeed || advanceIntoRadioRequested)
+        resumeAfterSeed = false
+        advanceIntoRadioRequested = false
+        return
+    }
+
+    // A Listen Together GUEST plays the host's queue: seeding its own radio at the end of that list (the transition handoff, the
+    // STATE_ENDED net, the early prime) would append songs the host never put, and a late seed could cut the room's upcoming songs.
+    // Same check PlayerConnection.startRadioSeamlessly makes for the user's own button.
+    if (runCatching { listenTogetherManager.shouldBlockPlaybackChanges() }.getOrDefault(false)) {
         resumeAfterSeed = false
         advanceIntoRadioRequested = false
         return
@@ -1218,6 +1227,36 @@ fun MusicService.startRadioSeamlessly(
             ok
         }.getOrElse { radioSourceFailed("context", it) }
 
+        // Row 651 — a «Pedir música» list of ONE artist continues with that artist's own unheard songs, never with similar
+        // artists (orderedByTaste keeps only that artist from every other source too). Nothing unheard left → the
+        // queue ends (row 656).
+        var artistCatalogue: List<MediaItem>? = null
+        // Row 656: the lock holds and the catalogue answered with nothing unheard — no other source can add a song of that
+        // artist worth the requests (each of them is reduced to that artist), so the continuation ends here.
+        var artistLockExhausted = false
+        suspend fun tryArtistCatalogue(): Boolean = runCatching {
+            if (activeMoodParams != null || exactStyle.chipSteered) return@runCatching false
+            val lock = iad1tya.echo.music.playlistimport.RequestArtistTargets.get(originContextId) ?: return@runCatching false
+            contextSteerActive = true
+            // Row 656: only an answer is kept; a failed fetch (null) is asked again on the next attempt.
+            val catalogue = artistCatalogue ?: withContext(Dispatchers.IO) { requestArtistCatalogue(lock) }
+                ?.filterExplicit(dataStore.get(HideExplicitKey, false))
+                ?.filterVideoSongs(dataStore.get(HideVideoSongsKey, false) || dataStore.get(iad1tya.echo.music.constants.DataSaverEnabledKey, false))
+                ?.filterNonMusicForAutoQueue()
+                ?.also { artistCatalogue = it }
+                ?: return@runCatching false
+            val queued = liveQueueSnapshot(afterCurrent = false)
+            val unheard = catalogue.filter { it.mediaId != currentMediaId && !it.isHeardForSmartQueue(queued) }
+            for (batch in unheard.chunked(ARTIST_CATALOGUE_BATCH).take(ARTIST_CATALOGUE_TRIES)) {
+                if (appendSeed(batch)) {
+                    currentQueue = EmptyQueue
+                    return@runCatching true
+                }
+            }
+            artistLockExhausted = true
+            false
+        }.getOrElse { radioSourceFailed("artist", it) }
+
         // Mood (if active) first, then radio, then related. If a transient hiccup left us empty, wait
         // briefly and try again — so a momentary network blip / rate-limit window at the exact
         // end-of-queue moment never permanently stops the music. THREE attempts, not two: a single
@@ -1226,29 +1265,31 @@ fun MusicService.startRadioSeamlessly(
         // last-resort instead of ever reaching real radio — even though the seed video id was
         // valid and playable moments earlier. The extra 5s attempt costs nothing on the common case
         // (mood/radio/related already succeeded and this block never runs).
-        var appended = tryMood() || tryContextRadio() || tryRadio() || tryRelated()
-        if (!appended) {
+        suspend fun trySources(): Boolean =
+            tryMood() || tryArtistCatalogue() || (!artistLockExhausted && (tryContextRadio() || tryRadio() || tryRelated()))
+        var appended = trySources()
+        if (!appended && !artistLockExhausted) {
             kotlinx.coroutines.delay(2500)
-            appended = tryMood() || tryContextRadio() || tryRadio() || tryRelated()
+            appended = trySources()
         }
-        if (!appended) {
+        if (!appended && !artistLockExhausted) {
             kotlinx.coroutines.delay(5000)
-            appended = tryMood() || tryContextRadio() || tryRadio() || tryRelated()
+            appended = trySources()
         }
         // Nothing worked with every filter on: loosen OUR OWN filters step by step (see [relaxLevel]) before
         // giving up, so the smart queue still continues the list instead of ending it.
-        if (!appended) {
+        if (!appended && !artistLockExhausted) {
             relaxLevel = 1
-            appended = tryMood() || tryContextRadio() || tryRadio() || tryRelated()
+            appended = trySources()
         }
-        if (!appended) {
+        if (!appended && !artistLockExhausted) {
             relaxLevel = 2
-            appended = tryMood() || tryContextRadio() || tryRadio() || tryRelated()
+            appended = trySources()
             if (appended) Timber.tag(TAG).i("RADIO_RELAXED continuation landed with the language gate only")
         }
-        if (!appended) {
+        if (!appended && !artistLockExhausted) {
             relaxLevel = 3
-            appended = tryMood() || tryContextRadio() || tryRadio() || tryRelated()
+            appended = trySources()
             if (appended) Timber.tag(TAG).i("RADIO_RELAXED continuation landed with the language and faith gates only")
         }
         // Autoplay chips: the seed just landed (appendSeed ran) → refresh the queue-footer
@@ -1263,6 +1304,11 @@ fun MusicService.startRadioSeamlessly(
                 "Radio seed yielded nothing after relaxed retries (hasSeed=${seedVideoId != null}, " +
                     "poolSize=${radioSeedPool.size}, mood=${activeMoodParams != null}); not repeating the list"
             )
+            // Row 655: never a silent stop. Online, once per queue: the strict no-repeat (row 650) left nothing new.
+            if (isNetworkConnected.value && queueGeneration == seedGeneration && smartQueueEndNoticeGeneration != seedGeneration) {
+                smartQueueEndNoticeGeneration = seedGeneration
+                runCatching { Toast.makeText(this@startRadioSeamlessly, R.string.smart_queue_no_new_songs, Toast.LENGTH_LONG).show() }
+            }
             resumeAfterSeed = false
             advanceIntoRadioRequested = false
         }

@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -119,6 +118,8 @@ import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 
 /**
  * # Lista de YouTube Music — "Interfaz nueva"
@@ -174,6 +175,8 @@ fun AuraOnlinePlaylistScreen(
     val hideExplicit by rememberPreference(key = HideExplicitKey, defaultValue = false)
 
     val lazyListState = rememberLazyListState()
+    // Row 876: in two columns the header has a list of its own.
+    val headerListState = rememberLazyListState()
     // Opens on the cover, never scrolled past it (see AuraOpenAtTop).
     AuraOpenAtTop(lazyListState)
     // Registry row 196: freeze the shell chrome's haze sampling while any list is mid-gesture/fling.
@@ -269,6 +272,10 @@ fun AuraOnlinePlaylistScreen(
     AuraCoverFocusEffect(screenCover)
     val bloom = rememberAuraBloomForCover(screenCover, mediaMetadata?.id)
     val currentPlaylist = playlist
+    // Row 876 (plan, phase 1 item 4): a pane wide enough for two columns keeps the phone header (cover, title, buttons,
+    // «Acerca de») in a left column that stays in view; the songs, the paging and «También te puede gustar» scroll on their
+    // own in the right one. Only once the playlist is there and outside the search, as the header itself.
+    val headerWidth = rememberAuraDetailHeaderWidth()?.takeIf { currentPlaylist != null && !isSearching }
 
     Box(modifier = Modifier.fillMaxSize().auraScreenBackground(bloom, intensity = 0.40f)) {
         Column(Modifier.fillMaxSize()) {
@@ -284,8 +291,10 @@ fun AuraOnlinePlaylistScreen(
                         .padding(start = 44.dp),
                 )
             }
-            LazyColumn(
-            state = lazyListState,
+            AuraDetailColumns(
+            headerWidth = headerWidth,
+            listState = lazyListState,
+            headerListState = headerListState,
             contentPadding = if (isSearching) {
                 LocalPlayerAwareWindowInsets.current
                     .union(WindowInsets.ime)
@@ -297,7 +306,7 @@ fun AuraOnlinePlaylistScreen(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxSize(),
-        ) {
+            header = {
             // Gated on the PLAYLIST only, never on the song list: an online playlist with 0 songs still
             // has a header, and hiding it rendered literally nothing. A terminal failure shows a retry
             // instead of a blank screen forever.
@@ -342,7 +351,7 @@ fun AuraOnlinePlaylistScreen(
                             AuraHeaderButton(
                                 icon = AuraIcons.Radio,
                                 label = stringResource(R.string.retry),
-                                onClick = { viewModel.retry() },
+                                onClick = { ActionLog.tap(ActionId.OPL_RETRY); viewModel.retry() },
                                 accent = true,
                             )
                         }
@@ -367,7 +376,10 @@ fun AuraOnlinePlaylistScreen(
                         )
                     }
                 }
-
+            }
+            },
+        ) {
+            if (currentPlaylist != null) {
                 itemsIndexed(
                     items = filteredSongs,
                     // The song's POSITION in the full list. Unique by construction; a video id is not
@@ -612,15 +624,16 @@ fun AuraOnlinePlaylistScreen(
                                     item = item,
                                     cardScale = 1f,
                                     onClick = {
+                                        ActionLog.tap(ActionId.OPL_RELATED)
                                         when (item) {
                                             is PlaylistItem ->
-                                                navController.navigate("online_playlist/${item.id}")
+                                                navController.navigateOnce("online_playlist/${item.id}")
 
                                             is AlbumItem ->
-                                                navController.navigate("album/${item.browseId}")
+                                                navController.navigateOnce("album/${item.browseId}")
 
                                             is ArtistItem ->
-                                                navController.navigate("artist/${item.id}")
+                                                navController.navigateOnce("artist/${item.id}")
 
                                             is SongItem -> playerConnection.playQueue(
                                                 YouTubeQueue(WatchEndpoint(videoId = item.id)),
@@ -628,6 +641,7 @@ fun AuraOnlinePlaylistScreen(
                                         }
                                     },
                                     onLongClick = {
+                                        ActionLog.tap(ActionId.OPL_RELATED_MENU)
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         menuState.show {
                                             when (item) {
@@ -710,6 +724,7 @@ fun AuraOnlinePlaylistScreen(
                     contentDescription = stringResource(R.string.cd_selection_actions),
                     enabled = selection.isNotEmpty(),
                     onClick = {
+                        ActionLog.tap(ActionId.OPL_SELECTION_MENU)
                         menuState.show {
                             YouTubeSelectionSongMenu(
                                 songSelection = filteredSongs
@@ -875,7 +890,7 @@ private fun AuraOnlinePlaylistHeader(
                 AuraHeaderButton(
                     icon = AuraIcons.Shuffle,
                     label = stringResource(R.string.shuffle_label),
-                    onClick = onShuffleClick,
+                    onClick = { ActionLog.tap(ActionId.OPL_SHUFFLE); onShuffleClick() },
                     accent = false,
                     enabled = songs.isNotEmpty(),
                     modifier = Modifier.weight(1f).tvFocusable(isTvOrCar, scaleFocused = 1f),
@@ -884,6 +899,7 @@ private fun AuraOnlinePlaylistHeader(
                     icon = if (playingThisPlaylist) AuraIcons.Pause else AuraIcons.Play,
                     label = stringResource(if (playingThisPlaylist) R.string.pause else R.string.play),
                     onClick = {
+                        ActionLog.tap(ActionId.OPL_PLAY)
                         if (songs.isNotEmpty()) {
                             playerConnection.playQueue(
                                 YouTubePlaylistQueue(
@@ -916,6 +932,7 @@ private fun AuraOnlinePlaylistHeader(
                     icon = if (saved) AuraIcons.HeartFilled else AuraIcons.Heart,
                     contentDescription = stringResource(if (saved) R.string.saved else R.string.save),
                     onClick = {
+                        ActionLog.tap(ActionId.OPL_SAVE)
                         coroutineScope.launch(Dispatchers.IO) {
                             context.dataStore.edit { prefs ->
                                 val current = prefs[SuppressedPlaylistIdsKey].orEmpty().split(',').filter { it.isNotBlank() && it != playlist.id }
@@ -983,6 +1000,7 @@ private fun AuraOnlinePlaylistHeader(
                     icon = if (downloadState == Download.STATE_COMPLETED) AuraIcons.Downloaded else AuraIcons.Download,
                     contentDescription = stringResource(R.string.download_or_export_title),
                     onClick = {
+                        ActionLog.tap(ActionId.OPL_DOWNLOAD)
                         coroutineScope.launch {
                             val all = if (continuation == null) {
                                 songs
@@ -1010,6 +1028,7 @@ private fun AuraOnlinePlaylistHeader(
                     icon = AuraIcons.Share,
                     contentDescription = stringResource(R.string.share),
                     onClick = {
+                        ActionLog.tap(ActionId.OPL_SHARE)
                         val intent = Intent().apply {
                             action = Intent.ACTION_SEND
                             type = "text/plain"
@@ -1022,13 +1041,14 @@ private fun AuraOnlinePlaylistHeader(
                 AuraHeaderCircleButton(
                     icon = AuraIcons.Search,
                     contentDescription = stringResource(R.string.search),
-                    onClick = onSearch,
+                    onClick = { ActionLog.tap(ActionId.OPL_SEARCH); onSearch() },
                     modifier = Modifier.tvFocusable(isTvOrCar, scaleFocused = 1f),
                 )
                 AuraHeaderCircleButton(
                     icon = AuraIcons.More,
                     contentDescription = stringResource(R.string.more_options),
                     onClick = {
+                        ActionLog.tap(ActionId.OPL_MENU)
                         menuState.show {
                             YouTubePlaylistMenu(
                                 playlist = playlist,

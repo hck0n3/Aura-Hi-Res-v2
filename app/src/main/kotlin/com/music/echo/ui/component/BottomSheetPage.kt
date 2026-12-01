@@ -60,6 +60,8 @@ import iad1tya.echo.music.ui.newui.auraWindowShadow
 import iad1tya.echo.music.ui.newui.rememberAuraSheetMaxHeight
 import iad1tya.echo.music.ui.newui.AuraSheetHandle
 import iad1tya.echo.music.ui.newui.auraSheetDragOffset
+import iad1tya.echo.music.ui.utils.AuraTvFocusScope
+import iad1tya.echo.music.ui.utils.tvModalFocusGroup
 
 val LocalBottomSheetPageState = compositionLocalOf { BottomSheetPageState() }
 
@@ -147,9 +149,16 @@ fun BottomSheetPage(
                 modifier = modifier
                     .fillMaxSize()
                     .background(auraFloatingScrimColor())
-                    .pointerInput(Unit) {
-                        detectTapGestures { focusManager.clearFocus(); state.dismiss() }
-                    },
+                    // Fading out, the scrim must not eat the next tap meant for the screen under it.
+                    .then(
+                        if (visible) {
+                            Modifier.pointerInput(Unit) {
+                                detectTapGestures { focusManager.clearFocus(); state.dismiss() }
+                            }
+                        } else {
+                            Modifier
+                        },
+                    ),
             ) {
                 val sheetMaxHeight = rememberAuraSheetMaxHeight()
                 // Cerrar arrastrando la barrita (dueño, 2026-10-18). Estado propio de ESTA apertura.
@@ -165,7 +174,7 @@ fun BottomSheetPage(
                     wide -> iad1tya.echo.music.ui.newui.AuraWindowShapeWide
                     else -> AuraShapes.Sheet
                 }
-                val wideMaxHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp *
+                val wideMaxHeight = (iad1tya.echo.music.ui.newui.auraWindowInfo().heightDp *
                     iad1tya.echo.music.ui.newui.AuraWideWindowMaxHeightFraction).dp
                 Box(
                     modifier = Modifier
@@ -220,6 +229,8 @@ fun BottomSheetPage(
                             // AUDIT P4: clip BEFORE the glass (an interior clip leaves the
                             // effect drawing with square corners over a rounded-content panel).
                             .clip(panelShape)
+                            // A tap on the panel must not reach the scrim's dismiss detector.
+                            .pointerInput(Unit) { detectTapGestures { } }
                             // Same opaque floating plate as menus and dialogs (one material everywhere).
                             .background(AuraPalette.FloatingWindowPlate)
                             .then(if (wide) Modifier.auraWindowBorder(panelShape) else Modifier)
@@ -245,9 +256,12 @@ fun BottomSheetPage(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp)
-                                    .padding(bottom = 16.dp),
+                                    .padding(bottom = 16.dp)
+                                    // Row 897 (TV remote): in-window, so the D-pad must not walk out onto the screen
+                                    // under the scrim; the page takes the focus when it opens. Nothing on touch.
+                                    .then(if (visible) Modifier.tvModalFocusGroup(state.content) else Modifier),
                             ) {
-                                state.content(this)
+                                AuraTvFocusScope { state.content(this) }
                             }
                         }
                     }
@@ -298,7 +312,7 @@ fun BottomSheetPage(
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 16.dp),
             ) {
-                state.content(this)
+                AuraTvFocusScope { state.content(this) }
             }
         }
     }
@@ -321,7 +335,9 @@ private fun AuraSpotlightHost(
     hazeState: dev.chrisbanes.haze.HazeState,
 ) {
     val focusManager = LocalFocusManager.current
-    val screenHeightDp = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+    // Phone: the 72 % cap keeps Configuration's height, as it always had (row 874); the wide card reads the window itself.
+    val window = iad1tya.echo.music.ui.newui.auraWindowInfo()
+    val screenHeightDp = window.configHeightDp
     androidx.compose.animation.AnimatedVisibility(
         visible = visible,
         enter = fadeIn(animationSpec = tween(160)),
@@ -331,9 +347,15 @@ private fun AuraSpotlightHost(
             modifier = modifier
                 .fillMaxSize()
                 .background(auraFloatingScrimColor())
-                .pointerInput(Unit) {
-                    detectTapGestures { focusManager.clearFocus(); state.dismiss() }
-                },
+                .then(
+                    if (visible) {
+                        Modifier.pointerInput(Unit) {
+                            detectTapGestures { focusManager.clearFocus(); state.dismiss() }
+                        }
+                    } else {
+                        Modifier
+                    },
+                ),
         ) {
             // El área ya descuenta barra de estado y teclado: la hoja nunca queda tapada por el teclado.
             androidx.compose.foundation.layout.BoxWithConstraints(
@@ -349,7 +371,8 @@ private fun AuraSpotlightHost(
                 val wideSpotlight = iad1tya.echo.music.ui.newui.rememberAuraWideWindows()
                 val cap = minOf(
                     maxHeight,
-                    (screenHeightDp * (if (wideSpotlight) iad1tya.echo.music.ui.newui.AuraWideWindowMaxHeightFraction else 0.72f)).dp,
+                    ((if (wideSpotlight) window.heightDp else screenHeightDp.toFloat()) *
+                        (if (wideSpotlight) iad1tya.echo.music.ui.newui.AuraWideWindowMaxHeightFraction else 0.72f)).dp,
                 )
                 androidx.compose.animation.AnimatedVisibility(
                     visible = visible,
@@ -383,9 +406,10 @@ private fun AuraSpotlightHost(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 12.dp)
-                                    .padding(top = 12.dp, bottom = 8.dp),
+                                    .padding(top = 12.dp, bottom = 8.dp)
+                                    .then(if (visible) Modifier.tvModalFocusGroup(state.content) else Modifier),
                             ) {
-                                state.content(this)
+                                AuraTvFocusScope { state.content(this) }
                             }
                         }
                     }

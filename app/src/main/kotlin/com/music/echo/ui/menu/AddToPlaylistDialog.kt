@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -68,6 +69,8 @@ import iad1tya.echo.music.viewmodels.PlaylistsViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 
 @Composable
 fun AddToPlaylistDialog(
@@ -90,6 +93,7 @@ fun AddToPlaylistDialog(
     viewModel: PlaylistsViewModel = hiltViewModel()
 ) {
     val database = LocalDatabase.current
+    val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     // Defaults MUST match PlaylistsViewModel.allPlaylists (LAST_UPDATED + descending), or the header
     // shows one sort while the list uses another. Recently-added-to playlists first by default.
@@ -183,7 +187,7 @@ fun AddToPlaylistDialog(
                     AuraGlassRow(
                         title = stringResource(R.string.create_playlist),
                         icon = R.drawable.add,
-                        onClick = { showCreatePlaylistDialog = true },
+                        onClick = { ActionLog.tap(ActionId.ADDPL_CREATE); showCreatePlaylistDialog = true },
                     )
                 }
               } else {
@@ -201,6 +205,7 @@ fun AddToPlaylistDialog(
                     },
                     shape = listItemShape(index = 0, count = totalItemsCount),
                     modifier = Modifier.clickable {
+                        ActionLog.tap(ActionId.ADDPL_CREATE_EMPTY)
                         showCreatePlaylistDialog = true
                     }
                 )
@@ -229,7 +234,7 @@ fun AddToPlaylistDialog(
                         },
                         trailingIcon = {
                             if (searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { searchQuery = "" }) {
+                                IconButton(onClick = { ActionLog.tap(ActionId.ADDPL_SEARCH_CLEAR); searchQuery = "" }) {
                                     Icon(
                                         painter = painterResource(R.drawable.close),
                                         contentDescription = null,
@@ -330,6 +335,7 @@ fun AddToPlaylistDialog(
                             Modifier
                         }
                         ).clickable {
+                        ActionLog.tap(ActionId.ADDPL_PICK)
                         selectedPlaylist = playlist
                         coroutineScope.launch(Dispatchers.IO) {
                             songIds = onGetSong(playlist)
@@ -339,6 +345,7 @@ fun AddToPlaylistDialog(
                             } else {
                                 onDismiss()
                                 database.addSongToPlaylist(playlist, songIds!!)
+                                if (songIds!!.isNotEmpty()) confirmAddedToPlaylist(context, playlist.playlist.name)
 
                                 playlist.playlist.browseId?.let { plist ->
                                     songIds?.forEach {
@@ -377,6 +384,7 @@ fun AddToPlaylistDialog(
                 buttons = {
                     TextButton(
                         onClick = {
+                            ActionLog.tap(ActionId.ADDPL_SKIP_DUPLICATES)
                             showDuplicateDialog = false
                             // Capture before dismissing: the dialog resets this state when reopened.
                             val playlist = selectedPlaylist!!
@@ -387,6 +395,7 @@ fun AddToPlaylistDialog(
                             database.transaction {
                                 addSongToPlaylist(playlist, addedIds)
                             }
+                            if (addedIds.isNotEmpty()) confirmAddedToPlaylist(context, playlist.playlist.name)
                             // Same remote sync as the no-duplicates path above, for the songs actually
                             // added — otherwise resolving a duplicate wrote locally only and the synced
                             // YouTube playlist never received them.
@@ -411,6 +420,7 @@ fun AddToPlaylistDialog(
 
                     TextButton(
                         onClick = {
+                            ActionLog.tap(ActionId.ADDPL_ADD_ANYWAY)
                             showDuplicateDialog = false
                             // Capture before dismissing: the dialog resets this state when reopened.
                             val playlist = selectedPlaylist!!
@@ -419,6 +429,7 @@ fun AddToPlaylistDialog(
                             database.transaction {
                                 addSongToPlaylist(playlist, addedIds)
                             }
+                            confirmAddedToPlaylist(context, playlist.playlist.name)
                             // Same remote sync as the no-duplicates path above.
                             playlist.playlist.browseId?.let { plist ->
                                 coroutineScope.launch(Dispatchers.IO) {
@@ -441,6 +452,7 @@ fun AddToPlaylistDialog(
 
                     TextButton(
                         onClick = {
+                            ActionLog.tap(ActionId.ADDPL_DUPLICATES_CANCEL)
                             showDuplicateDialog = false
                         }
                     ) {

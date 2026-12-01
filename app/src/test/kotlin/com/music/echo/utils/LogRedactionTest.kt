@@ -143,6 +143,98 @@ class LogRedactionTest {
         assertScrubbed(blob, "poToken generated $blob")
     }
 
+    @Test
+    fun contentDocumentPathsAreRedactedButTheAuthorityStays() {
+        val out = LogRedaction.redact(
+            "open failed: content://com.android.externalstorage.documents/document/primary%3AMusic%2FMyBand%2Fsong.flac (EACCES)"
+        )
+        assertFalse(out, out.contains("MyBand"))
+        assertFalse(out, out.contains("song.flac"))
+        assertTrue(out, out.contains("content://com.android.externalstorage.documents/<redacted>"))
+        assertTrue(out, out.contains("(EACCES)"))
+    }
+
+    @Test
+    fun mediaStoreContentUrisCarryOnlyANumberAndStay() {
+        val line = "Source error for content://media/external/audio/media/1234"
+        assertEquals(line, LogRedaction.redact(line))
+    }
+
+    @Test
+    fun credentialsInsideAUrlAreRedactedButTheHostStays() {
+        val out = LogRedaction.redact("GET https://alice:s3cretPass@music.example.org/rest/stream failed")
+        assertFalse(out, out.contains("alice"))
+        assertFalse(out, out.contains("s3cretPass"))
+        assertTrue(out, out.contains("https://<redacted>@music.example.org/rest/stream"))
+        val port = "connect to http://music.example.org:4533/rest failed"
+        assertEquals(port, LogRedaction.redact(port))
+    }
+
+    @Test
+    fun forLogKeepsYouTubeIdsAndHashesEverythingElse() {
+        assertEquals("_KZEkEb_dvA", LogRedaction.forLog("_KZEkEb_dvA"))
+        assertEquals("null", LogRedaction.forLog(null))
+        val local = "content://com.android.externalstorage.documents/document/primary%3AMusic%2FMyBand%2Fsong.flac"
+        val out = LogRedaction.forLog(local)
+        assertFalse(out, out.contains("MyBand"))
+        assertTrue(out, out.startsWith("content#"))
+        assertEquals(out, LogRedaction.forLog(local))
+        assertTrue(LogRedaction.forLog("/storage/emulated/0/Music/song.flac").startsWith("id#"))
+    }
+
+    @Test
+    fun storagePathsKeepTheVolumeRootAndLoseTheRest() {
+        val out = LogRedaction.redact(
+            "java.io.FileNotFoundException: /storage/emulated/0/Music/My Band/My Song.flac: open failed: ENOENT (No such file or directory)"
+        )
+        assertFalse(out, out.contains("My Band"))
+        assertFalse(out, out.contains("Song.flac"))
+        assertTrue(out, out.contains("/storage/emulated/0/<redacted>: open failed: ENOENT (No such file or directory)"))
+
+        val sd = LogRedaction.redact("open /storage/1A2B-3C4D/Music/song.flac failed\nnext line")
+        assertFalse(sd, sd.contains("song.flac"))
+        assertTrue(sd, sd.contains("/storage/1A2B-3C4D/<redacted>"))
+        assertTrue("swallowed the next line: $sd", sd.endsWith("\nnext line"))
+
+        val sdcard = LogRedaction.redact("read /sdcard/Download/mixtape.mp3")
+        assertEquals("read /sdcard/<redacted>", sdcard)
+    }
+
+    @Test
+    fun fileUrisAreRedacted() {
+        val storage = LogRedaction.redact("Source error for file:///storage/emulated/0/Music/song.flac")
+        assertEquals("Source error for file:///storage/emulated/0/<redacted>", storage)
+        val other = LogRedaction.redact("Source error for file:///data/user/0/pkg/files/My Song.flac")
+        assertEquals("Source error for file:///data/<redacted>", other)
+    }
+
+    @Test
+    fun pathRulesAreIdempotent() {
+        val once = LogRedaction.redact(
+            "a /storage/emulated/0/Music/x.flac: b file:///storage/emulated/0/y.flac c\n" +
+                "file:///data/user/0/z.flac /sdcard/w.mp3 /storage/1A2B-3C4D/v.flac"
+        )
+        assertFalse(once, once.contains(".flac"))
+        assertFalse(once, once.contains(".mp3"))
+        assertEquals(once, LogRedaction.redact(once))
+    }
+
+    @Test
+    fun forLogKeepsMediaStoreUrisLikeRedactDoes() {
+        val uri = "content://media/external/audio/media/1234"
+        assertEquals(uri, LogRedaction.forLog(uri))
+        assertEquals(LogRedaction.redact(uri), LogRedaction.forLog(uri))
+        assertTrue(LogRedaction.forLog("content://media/external/audio/media/1234/albumart/x").startsWith("content#"))
+    }
+
+    @Test
+    fun newRulesAreIdempotent() {
+        val once = LogRedaction.redact(
+            "https://bob:pw@host.example/x content://com.android.providers.downloads.documents/document/msf%3A12?key=abc"
+        )
+        assertEquals(once, LogRedaction.redact(once))
+    }
+
     // ── Over-redaction guards: the log must stay diagnosable ────────────────────────────────────
 
     @Test
@@ -166,6 +258,25 @@ class LogRedactionTest {
     @Test
     fun videoAndPlaylistIdsAreShortEnoughToSurviveTheOpaqueBlobRule() {
         val line = "queue seeded from PLZbXA4lyCtqoWi2FS6MKfPfmdWjs1Zj0k with videoId _KZEkEb_dvA"
+        assertEquals(line, LogRedaction.redact(line))
+    }
+
+    // ── Rows 844-845: the Amazon Music session (cookies + web-player headers) ────────────────────────
+
+    @Test
+    fun amazonMusicSessionCookiesAndHeadersAreRedacted() {
+        assertScrubbed("Atza|IwEBIA", "renewal with at-main=Atza|IwEBIA failed")
+        assertScrubbed("sessTOKEN123", "session-token=sessTOKEN123; ubid-acbes=262-1")
+        assertScrubbed("262-1234567", "ubid-acbes=262-1234567 rotated")
+        assertScrubbed("xMAINvalue", "x-main=xMAINvalue")
+        assertScrubbed("eyJkZXZpY2VJZCI6Ij/abc", "GraphQL rejected AmznMusic eyJkZXZpY2VJZCI6Ij/abc")
+        assertScrubbed("sess-9f8e", "x-amzn-session-id: sess-9f8e")
+        assertScrubbed("panda-tok", """{"accessToken":"panda-tok","expiresIn":3600}""")
+    }
+
+    @Test
+    fun aHyphenatedWordEndingInAtIsNotAnAmazonCookie() {
+        val line = "Amazon collection loaded: 12 collections, dropped-at-5=0 retried-x-1=2"
         assertEquals(line, LogRedaction.redact(line))
     }
 

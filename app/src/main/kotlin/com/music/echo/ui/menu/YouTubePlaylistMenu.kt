@@ -100,6 +100,8 @@ import iad1tya.echo.music.ui.component.rememberHeardSongIds
 import iad1tya.echo.music.ui.component.rememberPlayedShuffleSet
 import iad1tya.echo.music.ui.component.rememberShuffleMemoryPrompt
 import iad1tya.echo.music.ui.utils.resize
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.joinByBullet
 import iad1tya.echo.music.utils.makeTimeString
@@ -229,6 +231,7 @@ fun YouTubePlaylistMenu(
                 MenuLikeButton(
                     liked = dbPlaylist?.playlist?.bookmarkedAt != null,
                         onClick = {
+                            ActionLog.tap(ActionId.YTPLMENU_LIKE)
                             if (dbPlaylist?.playlist == null) {
                                 database.transaction {
                                     val playlistEntity = PlaylistEntity(
@@ -315,12 +318,13 @@ fun YouTubePlaylistMenu(
             },
             buttons = {
                 TextButton(
-                    onClick = { showRemoveDownloadDialog = false }
+                    onClick = { ActionLog.tap(ActionId.YTPLMENU_REMOVE_DOWNLOAD_CANCEL); showRemoveDownloadDialog = false }
                 ) {
                     Text(text = stringResource(android.R.string.cancel))
                 }
                 TextButton(
                     onClick = {
+                        ActionLog.tap(ActionId.YTPLMENU_REMOVE_DOWNLOAD_CONFIRM)
                         showRemoveDownloadDialog = false
                         songs.forEach { song ->
                             DownloadService.sendRemoveDownload(
@@ -429,11 +433,12 @@ fun YouTubePlaylistMenu(
                 )
             },
             buttons = {
-                TextButton(onClick = { showMp3ChoiceDialog = false }) {
+                TextButton(onClick = { ActionLog.tap(ActionId.YTPLMENU_MP3_CANCEL); showMp3ChoiceDialog = false }) {
                     Text(text = stringResource(android.R.string.cancel))
                 }
                 TextButton(
                     onClick = {
+                        ActionLog.tap(ActionId.YTPLMENU_MP3_PICK)
                         showMp3ChoiceDialog = false
                         // Nothing pre-ticked: the picker opens empty every time (owner 2026-10-19).
                         selectedMp3Ids = emptySet()
@@ -444,6 +449,7 @@ fun YouTubePlaylistMenu(
                 }
                 TextButton(
                     onClick = {
+                        ActionLog.tap(ActionId.YTPLMENU_MP3_ALL)
                         showMp3ChoiceDialog = false
                         openMp3FolderPicker(mp3SongPool)
                     },
@@ -482,6 +488,7 @@ fun YouTubePlaylistMenu(
                         )
                     },
                     modifier = Modifier.clickable {
+                        ActionLog.tap(ActionId.YTPLMENU_MP3_SELECT_ALL)
                         selectedMp3Ids =
                             if (selectedMp3Ids.size == mp3SongPool.size) emptySet()
                             else mp3SongPool.map { it.id }.toSet()
@@ -505,6 +512,7 @@ fun YouTubePlaylistMenu(
                         )
                     },
                     modifier = Modifier.clickable {
+                        ActionLog.tap(ActionId.YTPLMENU_MP3_SONG)
                         selectedMp3Ids =
                             if (checked) selectedMp3Ids - song.id else selectedMp3Ids + song.id
                     },
@@ -516,13 +524,14 @@ fun YouTubePlaylistMenu(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                 ) {
-                    TextButton(onClick = { showMp3SelectDialog = false }) {
+                    TextButton(onClick = { ActionLog.tap(ActionId.YTPLMENU_MP3_SELECT_CANCEL); showMp3SelectDialog = false }) {
                         Text(text = stringResource(android.R.string.cancel))
                     }
                     Spacer(modifier = Modifier.weight(1f))
                     TextButton(
                         enabled = selectedMp3Ids.isNotEmpty(),
                         onClick = {
+                            ActionLog.tap(ActionId.YTPLMENU_MP3_SELECT_CONTINUE)
                             showMp3SelectDialog = false
                             openMp3FolderPicker(mp3SongPool.filter { it.id in selectedMp3Ids })
                         },
@@ -573,7 +582,7 @@ fun YouTubePlaylistMenu(
                             modifier = Modifier.size(ListThumbnailSize),
                         )
                     },
-                    modifier = Modifier.clickable { showErrorPlaylistAddDialog = false },
+                    modifier = Modifier.clickable { ActionLog.tap(ActionId.YTPLMENU_PLAYLIST_ERROR_CLOSE); showErrorPlaylistAddDialog = false },
                 )
             }
 
@@ -634,6 +643,7 @@ fun YouTubePlaylistMenu(
                                     },
                                     text = stringResource(R.string.play),
                                     onClick = {
+                                        ActionLog.tap(ActionId.YTPLMENU_PLAY)
                                         playerConnection.playQueue(
                                             YouTubePlaylistQueue(
                                                 playlistId = playlist.id,
@@ -658,7 +668,7 @@ fun YouTubePlaylistMenu(
                                         )
                                     },
                                     text = stringResource(R.string.shuffle),
-                                    onClick = { onMenuShuffleClick() },
+                                    onClick = { ActionLog.tap(ActionId.YTPLMENU_SHUFFLE); onMenuShuffleClick() },
                                 )
                             )
                         }
@@ -674,6 +684,7 @@ fun YouTubePlaylistMenu(
                                     },
                                     text = stringResource(R.string.start_radio),
                                     onClick = {
+                                        ActionLog.tap(ActionId.YTPLMENU_START_RADIO)
                                         playerConnection.playQueue(YouTubeQueue(radioEndpoint))
                                         onDismiss()
                                     }
@@ -699,6 +710,7 @@ fun YouTubePlaylistMenu(
                             )
                         },
                         onClick = {
+                            ActionLog.tap(ActionId.YTPLMENU_DO_NOT_RECOMMEND)
                             coroutineScope.launch {
                                 iad1tya.echo.music.dislike.DislikeStoreEntryPoint.get(context).dislikePlaylist(playlist.id)
                             }
@@ -715,6 +727,7 @@ fun YouTubePlaylistMenu(
                                 )
                             },
                             onClick = {
+                                ActionLog.tap(ActionId.YTPLMENU_PLAY_NEXT)
                                 coroutineScope.launch {
                                     songs
                                         .ifEmpty {
@@ -747,6 +760,7 @@ fun YouTubePlaylistMenu(
                                 )
                             },
                             onClick = {
+                                ActionLog.tap(ActionId.YTPLMENU_ADD_TO_QUEUE)
                                 coroutineScope.launch {
                                     songs
                                         .ifEmpty {
@@ -775,6 +789,7 @@ fun YouTubePlaylistMenu(
                             )
                         },
                         onClick = {
+                            ActionLog.tap(ActionId.YTPLMENU_ADD_TO_PLAYLIST)
                             showChoosePlaylistDialog = true
                         }
                     ),
@@ -791,6 +806,7 @@ fun YouTubePlaylistMenu(
                             )
                         },
                         onClick = {
+                            ActionLog.tap(ActionId.YTPLMENU_SPEED_DIAL_TOGGLE)
                             coroutineScope.launch(Dispatchers.IO) {
                                 if (isPinned) {
                                     database.speedDialDao.delete(playlist.id)
@@ -830,7 +846,7 @@ fun YouTubePlaylistMenu(
                                         contentDescription = null,
                                     )
                                 },
-                                onClick = { beginMp3Export() }
+                                onClick = { ActionLog.tap(ActionId.YTPLMENU_EXPORT_MP3); beginMp3Export() }
                             )
                         )
                     }
@@ -853,6 +869,7 @@ fun YouTubePlaylistMenu(
                                         )
                                     },
                                     onClick = {
+                                        ActionLog.tap(ActionId.YTPLMENU_REMOVE_DOWNLOAD)
                                         showRemoveDownloadDialog = true
                                     }
                                 )
@@ -867,6 +884,7 @@ fun YouTubePlaylistMenu(
                                         )
                                     },
                                     onClick = {
+                                        ActionLog.tap(ActionId.YTPLMENU_CANCEL_DOWNLOAD)
                                         showRemoveDownloadDialog = true
                                     }
                                 )
@@ -881,6 +899,7 @@ fun YouTubePlaylistMenu(
                                         )
                                     },
                                     onClick = {
+                                        ActionLog.tap(ActionId.YTPLMENU_DOWNLOAD)
                                         coroutineScope.launch {
                                             val toDownload = songs.ifEmpty {
                                                 withContext(Dispatchers.IO) {
@@ -930,6 +949,7 @@ fun YouTubePlaylistMenu(
                                 )
                             },
                             onClick = {
+                                ActionLog.tap(ActionId.YTPLMENU_SHARE)
                                 val intent = Intent().apply {
                                     action = Intent.ACTION_SEND
                                     type = "text/plain"
@@ -951,6 +971,7 @@ fun YouTubePlaylistMenu(
                                     )
                                 },
                                 onClick = {
+                                    ActionLog.tap(ActionId.YTPLMENU_SELECT)
                                     onDismiss()
                                     selectAction()
                                 }

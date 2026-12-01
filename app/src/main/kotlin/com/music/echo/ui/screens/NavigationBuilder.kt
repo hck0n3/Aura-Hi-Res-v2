@@ -59,6 +59,7 @@ import iad1tya.echo.music.echomusic.changelog.ChangelogScreen
 import iad1tya.echo.music.ui.screens.equalizer.axion.AxionEqScreen
 import iad1tya.echo.music.ui.screens.ambient.AmbientModeScreen
 import iad1tya.echo.music.ui.newui.AlbumScreenHost
+import iad1tya.echo.music.ui.newui.AuraSettingsPaneFrame
 import iad1tya.echo.music.ui.newui.ArtistScreenHost
 import iad1tya.echo.music.ui.newui.AutoPlaylistScreenHost
 import iad1tya.echo.music.ui.newui.CachePlaylistScreenHost
@@ -67,6 +68,7 @@ import iad1tya.echo.music.ui.newui.ProvideNavSharedTransition
 import iad1tya.echo.music.ui.newui.LibraryScreenHost
 import iad1tya.echo.music.ui.newui.NovedadesScreenHost
 import iad1tya.echo.music.ui.newui.LocalPlaylistScreenHost
+import iad1tya.echo.music.ui.newui.MigrationAmazonScreenHost
 import iad1tya.echo.music.ui.newui.MigrationAppleScreenHost
 import iad1tya.echo.music.ui.newui.MigrationScreenHost
 import iad1tya.echo.music.ui.newui.MigrationTidalScreenHost
@@ -117,13 +119,15 @@ fun NavGraphBuilder.navigationBuilder(
     }
 
     composable(Screens.ListenTogether.route) {
-        ListenTogetherScreen(navController, showTopBar = false)
+        // Row 897: one TV-remote gate read for the whole screen (its panels read it for free).
+        iad1tya.echo.music.ui.utils.AuraTvFocusScope { ListenTogetherScreen(navController, showTopBar = false) }
     }
 
     composable(
         route = "listen_together_from_topbar",
     ) {
-        ListenTogetherScreen(navController, showTopBar = true)
+        // Row 897: one TV-remote gate read for the whole screen (its panels read it for free).
+        iad1tya.echo.music.ui.utils.AuraTvFocusScope { ListenTogetherScreen(navController, showTopBar = true) }
     }
 
     // "listen_together/chat" REMOVED with the SimpMusic port: the metroproto wire protocol has no
@@ -147,6 +151,14 @@ fun NavGraphBuilder.navigationBuilder(
 
     composable("stats") {
         StatsScreenHost(navController)
+    }
+
+    // Registry row 910: «Tu año en Aura» («2026») / «Tu mes» («2026-11»).
+    composable(
+        route = "wrapped/{period}",
+        arguments = listOf(navArgument("period") { type = NavType.StringType }),
+    ) {
+        iad1tya.echo.music.ui.newui.AuraWrappedScreen(navController)
     }
 
     composable("mood_and_genres") {
@@ -257,10 +269,15 @@ fun NavGraphBuilder.navigationBuilder(
     }
 
     composable(
-        route = "artist/{artistId}/songs",
+        route = "artist/{artistId}/songs?ownLibrary={ownLibrary}",
         arguments = listOf(
             navArgument("artistId") {
                 type = NavType.StringType
+            },
+            // Row 673: true = opened from the online artist page's «Tu biblioteca» (likes + own playlists only).
+            navArgument("ownLibrary") {
+                type = NavType.BoolType
+                defaultValue = false
             },
         ),
     ) {
@@ -381,29 +398,76 @@ fun NavGraphBuilder.navigationBuilder(
     }
 
     composable("settings") {
-        SettingsScreenHost(navController, scrollBehavior)
+        AuraSettingsPaneFrame(navController, it) {
+            SettingsScreenHost(navController, scrollBehavior)
+        }
     }
 
     composable("settings/update") {
-       UpdateSettings(navController, scrollBehavior)
+        AuraSettingsPaneFrame(navController, it) {
+            UpdateSettings(navController, scrollBehavior)
+        }
     }
 
     // IA hygiene (F0): "settings/account" (AccountSettingsScreen) de-registered — orphan, no navigate() caller.
 
     composable("settings/accounts") {
-        AccountsScreen(navController, scrollBehavior)
+        AuraSettingsPaneFrame(navController, it) {
+            AccountsScreen(navController, scrollBehavior)
+        }
+    }
+
+    // Registry row 813: «Revisar suscripciones», from Ajustes ▸ Cuentas ▸ YouTube.
+    composable("settings/accounts/subscription_cleanup") {
+        AuraSettingsPaneFrame(navController, it) {
+            iad1tya.echo.music.ui.screens.settings.SubscriptionCleanupScreen(navController, scrollBehavior)
+        }
+    }
+
+    // Registry row 907: «Iniciar sesión con el móvil» (the TV shows a one-use QR) and «Iniciar sesión en la TV» (the phone sends).
+    composable("settings/accounts/tv_link_receive") {
+        AuraSettingsPaneFrame(navController, it) {
+            iad1tya.echo.music.ui.screens.settings.TvLinkReceiveScreen(navController, scrollBehavior)
+        }
+    }
+
+    composable(
+        route = "settings/accounts/tv_link_send?code={code}",
+        arguments = listOf(
+            navArgument("code") {
+                type = NavType.StringType
+                nullable = true
+            },
+        ),
+    ) {
+        AuraSettingsPaneFrame(navController, it) {
+            iad1tya.echo.music.ui.screens.settings.TvLinkSendScreen(navController, scrollBehavior, it.arguments?.getString("code"))
+        }
+    }
+
+    // Registry row 890: «Nube (OneDrive y Dropbox)», from Ajustes ▸ Cuentas y sincronización.
+    composable("settings/cloud") {
+        AuraSettingsPaneFrame(navController, it) {
+            iad1tya.echo.music.ui.screens.settings.CloudAccountsScreen(navController, scrollBehavior)
+        }
     }
 
     composable("settings/lastfm") {
-        iad1tya.echo.music.ui.screens.settings.LastFMSettingsScreen(navController)
+        AuraSettingsPaneFrame(navController, it) {
+            iad1tya.echo.music.ui.screens.settings.LastFMSettingsScreen(navController)
+        }
     }
 
     composable("settings/appearance") {
-        AppearanceSettings(navController, scrollBehavior, activity)
+        AuraSettingsPaneFrame(navController, it) {
+            AppearanceSettings(navController, scrollBehavior, activity)
+        }
     }
 
     composable("settings/appearance/theme") {
-        ThemeScreen(navController)
+        AuraSettingsPaneFrame(navController, it) {
+            ThemeScreen(navController)
+        }
     }
 
     // Liquid Glass settings, reachable in BOTH interfaces.
@@ -415,11 +479,15 @@ fun NavGraphBuilder.navigationBuilder(
     // per-component switches for mini/nav (classic-only render sites) stay hidden on the screen
     // itself under the flag, which is where that truth belongs.
     composable(LIQUID_GLASS_ROUTE) {
-        GlassEffectSettings(navController, scrollBehavior)
+        AuraSettingsPaneFrame(navController, it) {
+            GlassEffectSettings(navController, scrollBehavior)
+        }
     }
 
     composable("settings/content") {
-        ContentSettings(navController, scrollBehavior)
+        AuraSettingsPaneFrame(navController, it) {
+            ContentSettings(navController, scrollBehavior)
+        }
     }
 
     composable("uptime") {
@@ -427,15 +495,35 @@ fun NavGraphBuilder.navigationBuilder(
     }
 
     composable("settings/content/romanization") {
-        RomanizationSettings(navController, scrollBehavior)
+        AuraSettingsPaneFrame(navController, it) {
+            RomanizationSettings(navController, scrollBehavior)
+        }
+    }
+
+    // Registry 811 (owner H6a): «Ocultos», reached from Ajustes ▸ Contenido ▸ Inicio y descubrimiento.
+    composable("settings/content/hidden") {
+        AuraSettingsPaneFrame(navController, it) {
+            iad1tya.echo.music.ui.screens.settings.HiddenItemsScreen(navController, scrollBehavior)
+        }
     }
 
     composable("settings/ai") {
-        AiSettings(navController, scrollBehavior)
+        AuraSettingsPaneFrame(navController, it) {
+            AiSettings(navController, scrollBehavior)
+        }
+    }
+
+    // Registry row 906: «Tu gusto», from Ajustes ▸ Traducción de letras con IA.
+    composable("settings/ai/taste") {
+        AuraSettingsPaneFrame(navController, it) {
+            iad1tya.echo.music.ui.screens.settings.TasteScreen(navController, scrollBehavior)
+        }
     }
     
     composable("settings/player") {
-        PlayerSettings(navController, scrollBehavior)
+        AuraSettingsPaneFrame(navController, it) {
+            PlayerSettings(navController, scrollBehavior)
+        }
     }
 
     composable("settings/youtube_decryption") {
@@ -443,15 +531,21 @@ fun NavGraphBuilder.navigationBuilder(
     }
 
     composable("settings/sound") {
-        iad1tya.echo.music.ui.screens.settings.SoundSettings(navController, scrollBehavior)
+        AuraSettingsPaneFrame(navController, it) {
+            iad1tya.echo.music.ui.screens.settings.SoundSettings(navController, scrollBehavior)
+        }
     }
 
     composable("settings/performance") {
-        iad1tya.echo.music.ui.screens.settings.PerformanceSettings(navController, scrollBehavior)
+        AuraSettingsPaneFrame(navController, it) {
+            iad1tya.echo.music.ui.screens.settings.PerformanceSettings(navController, scrollBehavior)
+        }
     }
 
     composable("settings/sound/autoeq") {
-        iad1tya.echo.music.ui.screens.equalizer.autoeq.AutoEqScreen(navController)
+        AuraSettingsPaneFrame(navController, it) {
+            iad1tya.echo.music.ui.screens.equalizer.autoeq.AutoEqScreen(navController)
+        }
     }
 
     composable(
@@ -465,11 +559,13 @@ fun NavGraphBuilder.navigationBuilder(
     ) { backStackEntry ->
         val autoOpenExportPicker =
             backStackEntry.arguments?.getBoolean("autoOpenExportPicker") ?: false
-        StorageSettings(
-            navController = navController,
-            scrollBehavior = scrollBehavior,
-            autoOpenExportPicker = autoOpenExportPicker,
-        )
+        AuraSettingsPaneFrame(navController, backStackEntry) {
+            StorageSettings(
+                navController = navController,
+                scrollBehavior = scrollBehavior,
+                autoOpenExportPicker = autoOpenExportPicker,
+            )
+        }
     }
 
     composable("settings/equalizer") {
@@ -480,11 +576,15 @@ fun NavGraphBuilder.navigationBuilder(
     }
 
     composable("settings/privacy") {
-        PrivacySettings(navController, scrollBehavior)
+        AuraSettingsPaneFrame(navController, it) {
+            PrivacySettings(navController, scrollBehavior)
+        }
     }
 
     composable("settings/backup_restore") {
-        BackupAndRestore(navController, scrollBehavior)
+        AuraSettingsPaneFrame(navController, it) {
+            BackupAndRestore(navController, scrollBehavior)
+        }
     }
 
     // IA hygiene: "settings/integrations" (IntegrationScreen) removed — its Column body was empty, so the
@@ -519,43 +619,71 @@ fun NavGraphBuilder.navigationBuilder(
         MigrationAppleScreenHost(navController)
     }
 
+    composable("migration/amazon") {
+        MigrationAmazonScreenHost(navController)
+    }
+
     composable(
         route = "settings/ytm_sync?onboarding={onboarding}",
         arguments = listOf(navArgument("onboarding") { type = NavType.BoolType; defaultValue = false }),
     ) { backStackEntry ->
-        iad1tya.echo.music.ui.screens.settings.YtmSyncScreen(
-            navController,
-            scrollBehavior,
-            onboarding = backStackEntry.arguments?.getBoolean("onboarding") ?: false,
-        )
+        AuraSettingsPaneFrame(navController, backStackEntry) {
+            iad1tya.echo.music.ui.screens.settings.YtmSyncScreen(
+                navController,
+                scrollBehavior,
+                onboarding = backStackEntry.arguments?.getBoolean("onboarding") ?: false,
+            )
+        }
     }
 
     composable(route = "settings/integrations/listen_together") {
-        ListenTogetherSettings(navController, scrollBehavior)
+        AuraSettingsPaneFrame(navController, it) {
+            ListenTogetherSettings(navController, scrollBehavior)
+        }
     }
 
     composable(route = "settings/device_sync") {
-        iad1tya.echo.music.ui.screens.settings.integrations.DeviceSyncSettings(navController, scrollBehavior)
+        AuraSettingsPaneFrame(navController, it) {
+            iad1tya.echo.music.ui.screens.settings.integrations.DeviceSyncSettings(navController, scrollBehavior)
+        }
+    }
+
+    composable(route = "settings/device_sync/held") {
+        AuraSettingsPaneFrame(navController, it) {
+            iad1tya.echo.music.ui.screens.settings.integrations.HeldRemovalsScreen(navController, scrollBehavior)
+        }
     }
 
     composable(route = "settings/aura_services") {
-        iad1tya.echo.music.ui.screens.settings.integrations.AuraServicesSettings(navController, scrollBehavior)
+        AuraSettingsPaneFrame(navController, it) {
+            iad1tya.echo.music.ui.screens.settings.integrations.AuraServicesSettings(navController, scrollBehavior)
+        }
     }
 
     composable("settings/about") {
-        AboutScreen(navController, scrollBehavior)
+        AuraSettingsPaneFrame(navController, it) {
+            AboutScreen(navController, scrollBehavior)
+        }
     }
 
     composable("settings/feedback") {
-        FeedbackScreen(navController, scrollBehavior)
+        AuraSettingsPaneFrame(navController, it) {
+            FeedbackScreen(navController, scrollBehavior)
+        }
     }
 
     composable("settings/terms") {
         iad1tya.echo.music.legal.TermsScreen(navController, scrollBehavior)
     }
 
+    composable("settings/privacy_policy") {
+        iad1tya.echo.music.legal.PrivacyPolicyScreen(navController, scrollBehavior)
+    }
+
     composable("settings/logs") {
-        LogsScreen(navController, scrollBehavior)
+        AuraSettingsPaneFrame(navController, it) {
+            LogsScreen(navController, scrollBehavior)
+        }
     }
 
     composable("update") {
@@ -602,6 +730,15 @@ fun NavGraphBuilder.navigationBuilder(
 
     composable("onboarding_youtube") {
         OnboardingYouTubeScreen(navController)
+    }
+
+    // Registry row 871: the new welcome's «Conecta tu música» and «Listo» (after the licence).
+    composable(iad1tya.echo.music.ui.screens.welcome.WELCOME_CONNECT_ROUTE) {
+        iad1tya.echo.music.ui.screens.welcome.WelcomeConnectScreen(navController)
+    }
+
+    composable(iad1tya.echo.music.ui.screens.welcome.WELCOME_DONE_ROUTE) {
+        iad1tya.echo.music.ui.screens.welcome.WelcomeDoneScreen(navController)
     }
 
     composable(

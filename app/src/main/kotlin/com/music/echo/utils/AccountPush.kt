@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.widget.Toast
+import androidx.datastore.preferences.core.edit
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -17,6 +18,9 @@ import com.music.innertube.YouTube
 import com.music.innertube.utils.parseCookieString
 import dagger.hilt.android.EntryPointAccessors
 import iad1tya.echo.music.R
+import iad1tya.echo.music.constants.ImportFollowsAwaitingConfirmKey
+import iad1tya.echo.music.constants.ImportFollowsLocalOnlyKey
+import iad1tya.echo.music.constants.ImportFollowsWrittenByImportKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -183,7 +187,7 @@ object AccountPush {
 
     /**
      * Record the user's action and send it NOW. Safe from any thread, never throws, a no-op when
-     * signed out (the sync reconciles that case by itself when they sign in).
+     * signed out (row 834: the liked-songs sync sends such a like later only with the library-upload switch on).
      */
     fun submit(op: AccountPushPolicy.Op, id: String) {
         if (appContext == null || id.isBlank()) return
@@ -240,9 +244,36 @@ object AccountPush {
         toastFailure(gaveUp = false)
     }
 
+    /**
+     * Row 835: `App.forgetAccount` (logout, account switch). Everything waiting here was queued for the account being detached:
+     * none of it may be sent, or veto a sync, under the next one.
+     */
+    fun forgetAccount() {
+        if (appContext == null) return
+        synchronized(lock) {
+            ensureLoaded()
+            if (entries.isNotEmpty()) Timber.i("SYNC_PUSH dropped %d entries of the detached account", entries.size)
+            entries.clear()
+            accountTag = null
+            persist()
+        }
+    }
+
     /** The live follow finished. Logged only: a follow that did not land is the uploader's pending SUBSCRIBE. */
     fun onLiveArtistSubscribe(confirmed: Boolean) {
         Timber.i("SYNC_PUSH kind=subscribe status=%s", if (confirmed) "ok" else "failed")
+    }
+
+    /** The user followed this artist by tap: an import no longer holds it back from the upload. */
+    suspend fun onUserFollowedArtist(artistId: String) {
+        val ctx = appContext ?: return
+        runCatching {
+            ctx.dataStore.edit {
+                it[ImportFollowsAwaitingConfirmKey] = it[ImportFollowsAwaitingConfirmKey].orEmpty() - artistId
+                it[ImportFollowsLocalOnlyKey] = it[ImportFollowsLocalOnlyKey].orEmpty() - artistId
+                it[ImportFollowsWrittenByImportKey] = it[ImportFollowsWrittenByImportKey].orEmpty() - artistId
+            }
+        }
     }
 
     /** Is a (pending, or just confirmed) action on this song vetoing a "liked" reading from the account? */
@@ -354,7 +385,9 @@ object AccountPush {
         val mutex = keyLocks.getOrPut(key) { Mutex() }
         mutex.withLock {
             while (true) {
-                val e = synchronized(lock) { ensureLoaded(); entries[key] } ?: return
+                // Row 835: the retry worker and flush reach here without a submit; an entry of the account that was signed in
+                // when it was queued is dropped (not sent with another account's cookie) the moment the account has changed.
+                val e = synchronized(lock) { ensureLoaded(); adoptAccount(); entries[key] } ?: return
                 if (e.confirmedAt != 0L) return
                 if (e.op == AccountPushPolicy.Op.ARTIST_UNSUBSCRIBE_PASS) return
                 if (!force && e.nextAttemptAt > System.currentTimeMillis()) return

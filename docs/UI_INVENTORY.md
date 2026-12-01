@@ -6,6 +6,16 @@
 > en el diseño nuevo y esté en esta lista, se habrá perdido en silencio.
 >
 > Este documento **no propone ningún diseño** y **no sugiere quitar nada**. Sólo enumera.
+>
+> **Nota (2026-11-22, D-002, decisión del dueño):** el reproductor CLÁSICO (`ui/player/Player.kt`,
+> `BottomSheetPlayer`) se borró: con `SINGLE_UI = true` ya no se podía abrir desde ningún sitio. Las filas de
+> este inventario que citan `ui/player/Player.kt` describen ese reproductor; su equivalente vivo es
+> `ui/newui/AuraPlayer.kt`. `InlineLyricsView` sigue existiendo, ahora en `ui/player/InlineLyricsView.kt`.
+>
+> Desde la reconciliación del 2026-11-23 (fila 775 del registro), cada fila que cita `ui/player/Player.kt` lleva
+> **[RETIRADO D-002]**: esa cita ya no existe. Los controles vivos del reproductor Aura que no tenían fila están en §2.3b.
+> Las filas de archivos borrados después (chat de sala, Qobuz, `Preference.kt`, `SearchBar.kt`, `IntegrationScreen.kt`,
+> visualizador de espectro) llevan **[RETIRADO: …]** con el motivo; se conservan para que se vea qué se quitó.
 
 ---
 
@@ -123,6 +133,7 @@ Definidos en `ui/screens/Screens.kt:17-47`. La etiqueta solo se dibuja en el ít
 |---|---|---|---|---|
 | **Escuchar juntos en la barra superior** | Mueve «Juntos» de la barra inferior a un icono del top bar (barra de 3 ítems) | `ListenTogetherInTopBarKey` (ON por defecto) | `ui/screens/settings/AppearanceSettings.kt:1818-1819` | `MainActivity.kt:792-799`, icono `:1273-1284` |
 | **Pestaña abierta predeterminada** (Inicio / Buscar / Biblioteca) | Cambia el destino de arranque | `DefaultOpenTabKey` (HOME) | `ui/screens/settings/AppearanceSettings.kt:1747-1754` | `MainActivity.kt:801-803`, `:1557-1562` |
+| **Tipo de aparato** (Automático / Móvil / Tablet / Plegable / TV) — NUEVO 2026-11-26, fila 895 | Elige la forma de la interfaz. «Automático» (por defecto) es la detección de siempre; con «TV» (o una Android TV real en Automático) sale el riel lateral con etiquetas y «Ajustes», sin barra de abajo, y el reproductor a pantalla completa; «Móvil» quita la interfaz ancha, «Tablet» la pone, «Plegable» la deja al pliegue. Ninguna elección apaga el anillo del mando en una TV real. Una caja de TV que no se anuncia como TV (Android normal, sin táctil) sigue en «Automático» con la interfaz de tablet/móvil y el anillo del mando: el riel lo da elegir «TV» a mano | `DeviceFormChoiceKey` (AUTO) | `ui/screens/settings/AppearanceSettings.kt` (grupo «Varios», tras «Pestaña abierta predeterminada») | `ui/utils/DeviceFormUi.kt` (`ProvideDeviceForm`, en `MainActivity` `setContent`) → `TvUi.kt` (`rememberIsTvOrCar`, `rememberIsWideShell`), `MainActivity.kt` (`tvShell`, `showRail`, `auraWideBottom`) |
 | **Vista dividida estilo Spotify** | Fuerza rail lateral + panel a cualquier ancho | `ForceSplitViewKey` | `ui/screens/settings/PerformanceSettings.kt:147` | `ui/utils/TvUi.kt:60-63`, `:98-101` |
 | **Mostrar el panel del reproductor** | Muestra/oculta `NowPlayingSidePanel` | `ShowNowPlayingPanelKey` (ON) | `ui/screens/settings/PerformanceSettings.kt:200` | `MainActivity.kt:879`, `:900-903` |
 | **Panel del reproductor a la izquierda** | Mueve el panel al lado izquierdo | `SidePanelOnLeftKey` (OFF) | `ui/screens/settings/PerformanceSettings.kt:174` | `MainActivity.kt:878`, `:1540`, `:1648` |
@@ -143,7 +154,7 @@ Todas en `app/src/main/kotlin/com/music/echo/ui/screens/NavigationBuilder.kt`.
 | 3 | `library` | `LibraryScreen` | `:96` | sí (barra/rail, atajo de app) |
 | 4 | `listen_together` | `ListenTogetherScreen` | `:100` | sí (top bar / barra) |
 | 5 | `listen_together_from_topbar` | `ListenTogetherScreen` (con top bar) | `:105` | ⚠️ **NO — ruta muerta** |
-| 6 | `listen_together/chat` | `CommentTogetherScreen` | `:110` | sí (`ListenTogetherScreen.kt:736`) |
+| **[RETIRADO: chat de sala borrado (`CommentTogether.kt`, ruta `listen_together/chat`)]** 6 | `listen_together/chat` | `CommentTogetherScreen` | `:110` | sí (`ListenTogetherScreen.kt:736`) |
 | 7 | `history` | `HistoryScreen` | `:114` | sí (`MainActivity.kt:1286`) |
 | 8 | `local_songs` | `LocalSongScreen` | `:118` | sí (Biblioteca Mix) |
 | 9 | `favorite_albums` | `FavoriteAlbumsScreen` | `:122` | sí (Biblioteca Mix) |
@@ -169,8 +180,11 @@ Todas en `app/src/main/kotlin/com/music/echo/ui/screens/NavigationBuilder.kt`.
 | 29 | `settings` | `SettingsScreen` | `:332` | sí |
 | 30 | `settings/update` | `UpdateSettings` | `:336` | sí |
 | 31 | `settings/accounts` | `AccountsScreen` | `:342` | sí |
+| 31b | `settings/accounts/subscription_cleanup` | `SubscriptionCleanupScreen` (fila 813) | NavigationBuilder | sí (Ajustes ▸ Cuentas, con sesión iniciada) |
+| 31c | `settings/accounts/tv_link_receive` | `TvLinkReceiveScreen` (fila 907) | NavigationBuilder | sí (Ajustes ▸ Cuentas ▸ «Iniciar sesión con el móvil», en la TV o sin sesión) |
+| 31d | `settings/accounts/tv_link_send?code={code}` | `TvLinkSendScreen` (fila 907) | NavigationBuilder | sí (Ajustes ▸ Cuentas ▸ «Iniciar sesión en la TV», con sesión; y el QR `echomusic://tvlogin?c=…` leído con la cámara) |
 | 32 | `settings/lastfm` | `LastFMSettingsScreen` | `:346` | sí |
-| 33 | `settings/qobuz` | `QobuzSettingsScreen` | `:350` | sí |
+| **[RETIRADO: `QobuzSettingsScreen` y la ruta `settings/qobuz` se borraron]** 33 | `settings/qobuz` | `QobuzSettingsScreen` | `:350` | sí |
 | 34 | `settings/appearance` | `AppearanceSettings` | `:354` | sí |
 | 35 | `settings/appearance/theme` | `ThemeScreen` | `:358` | sí |
 | 36 | `settings/appearance/liquidglass` | `GlassEffectSettings` | `:362` | sí (solo si el dispositivo es elegible) |
@@ -191,24 +205,30 @@ Todas en `app/src/main/kotlin/com/music/echo/ui/screens/NavigationBuilder.kt`.
 | 51 | `migration` | `MigrationScreen` | `:451` | sí |
 | 52 | `migration/tidal` | `MigrationTidalScreen` | `:455` | sí |
 | 53 | `migration/apple` | `MigrationAppleScreen` | `:459` | sí |
+| 53b | `migration/amazon` | `AuraMigrationAmazonScreen` (filas 844-845; sin gemela clásica) | NavigationBuilder | sí (Migración > «Amazon Music») |
 | 54 | `settings/ytm_sync?...` | `YtmSyncScreen` | `:463` | sí |
 | 55 | `settings/integrations/listen_together` | `ListenTogetherSettings` | `:474` | sí |
 | 56 | `settings/about` | `AboutScreen` | `:478` | sí |
 | 56b | `settings/feedback` | `FeedbackScreen` | NavigationBuilder | sí (Ajustes / Acerca de) |
 | 57 | `settings/terms` | `TermsScreen` | `:482` | sí (Acerca de) |
+| 57b | `settings/privacy_policy` | `legal/TermsScreens.kt` `PrivacyPolicyScreen` (fila 774) | NavigationBuilder | sí (Privacidad / Acerca de) |
 | 58 | `settings/logs` | `LogsScreen` | `:486` | sí |
 | 59 | `update` | `UpdateScreen` | `:490` | sí |
 | 60 | `login` | `LoginScreen` | `:494` | sí |
-| 61 | `onboarding_artists` | `OnboardingArtistsScreen` | `:498` | sí (solo primera ejecución) |
-| 62 | `onboarding_genres` | `OnboardingGenresScreen` | `:502` | sí |
-| 63 | `onboarding_spotify` | `OnboardingSpotifyScreen` | `:506` | sí |
-| 64 | `onboarding_youtube` | `OnboardingYouTubeScreen` | `:510` | sí |
+| 61 | `onboarding_artists` | `OnboardingArtistsScreen` | `:619` | sí (**desde la fila 871**: Ajustes > Contenido > «Artistas favoritos»; ya no está en la bienvenida) |
+| 62 | `onboarding_genres` | `OnboardingGenresScreen` | `:623` | sí (**desde la fila 871**: Ajustes > Contenido > «Géneros que te gustan») |
+| 63 | `onboarding_spotify` | `OnboardingSpotifyScreen` | `:627` | ⚠️ **NO desde la fila 871** — ruta registrada (la fija el guardián de la fila 494) pero nada navega a ella; lo que hacía (importar Spotify) está en «Conecta tu música» y en Ajustes > Copia de seguridad > Importar |
+| 64 | `onboarding_youtube` | `OnboardingYouTubeScreen` | `:631` | ⚠️ **NO desde la fila 871** — igual; sincronizar con la cuenta de Google está en «Conecta tu música», la hoja de cuenta y Ajustes > Copia de seguridad > Importar |
+| 64b | `onboarding_connect` | `ui/screens/welcome/WelcomeConnectScreen.kt` `WelcomeConnectScreen` («Conecta tu música», fila 871) | `:636` | sí (solo instalación nueva, tras la licencia) |
+| 64c | `onboarding_done` | `WelcomeDoneScreen` («Listo», fila 871) | `:640` | sí (desde «Conecta tu música») |
 | 65 | `podcasts?feedUrl=` | `PodcastScreen` | `:514` | sí |
 | 66 | `recognition?autoStart=` | `RecognitionScreen` | `:527` | sí (FAB micrófono, tile, widget) |
 | 67 | `recognition_history` | `RecognitionHistoryScreen` | `:542` | sí |
 | 68 | `settings/changelog` | `ChangelogScreen` | `:545` | sí |
 | 69 | `settings/commits` | `CommitScreen` | `:548` | ⚠️ **NO — ruta muerta** |
 | 70 | `ambient_mode` | `AmbientModeScreen` | `:553` | sí (menú de la cola) |
+| 71 | `settings/content/hidden` | `HiddenItemsScreen` («Ocultos», fila 811) | `:439` | sí (Ajustes > Contenido > Inicio y descubrimiento) |
+| 71b | `settings/cloud` | `ui/screens/settings/CloudAccountsScreen.kt` `CloudAccountsScreen` («Nube (OneDrive y Dropbox)», fila 890) | NavigationBuilder | sí (Ajustes ▸ Cuentas y sincronización; en pantalla ancha, en el panel derecho) |
 
 ## 1.5 Barra superior del esqueleto
 
@@ -244,6 +264,7 @@ pantalla y resetea la barra superior (`MainActivity.kt:1358-1362`, `:1503-1507`)
 | Inicio / Buscar / Juntos / Biblioteca *(solo icono, sin etiqueta)* | Rail lateral | `ui/component/AppNavigation.kt:105-121` | navegación | constante | pantalla ancha o apaisada, fuera de `update` |
 | **Mantener pulsado en «Buscar» → Reconocimiento** | Rail lateral | `ui/component/AppNavigation.kt:80-103` · handler `MainActivity.kt:1520-1527` | acción secundaria | rara | **solo en el rail — la barra inferior NO tiene este gesto** |
 | Anillo de foco D-pad | Rail lateral | `ui/utils/TvUi.kt:142-154` | informativo | — | solo TV/coche |
+| **Riel del modo TV** *(NUEVO 2026-11-26, fila 895)*: Inicio · Novedades · Biblioteca · Buscar (· Juntos si no está arriba) con **icono grande y etiqueta**, y **Ajustes** al final | Rail lateral izquierdo (el MISMO `AppNavigationRail`, `tvStyle = true`) | `ui/component/AppNavigation.kt` · `MainActivity.kt` (`tvShell`, `tvRail`, `onRailSettingsClick`) | navegación | constante | solo con «Tipo de aparato» = TV o una Android TV real en Automático; se oculta en la bienvenida, `update`, Modo Ambiente y los inicios de sesión (las pantallas de ventana completa). Recibe la MISMA lista `navigationItems` que la barra del móvil y la cápsula; la pulsación larga en «Buscar» sigue abriendo Reconocer; recuerda el último destino al volver con el mando (`tvFocusRestorer`). En el modo TV no hay barra de abajo ni cápsula, ni reproductor dividido: el minirreproductor sigue abajo, a la derecha del riel, y el reproductor se abre a pantalla completa |
 
 ## 1.8 Hoja de cuenta (`SettingDialoge`, se abre desde el avatar)
 
@@ -257,9 +278,9 @@ pantalla y resetea la barra superior (`MainActivity.kt:1358-1362`, `:1503-1507`)
 | **«Iniciar sesión»** *(hardcoded)* → `login` | Hoja de cuenta | `ui/screens/SettingDialoge.kt:119-122` | navegación | rara | solo sin sesión |
 | Grupo **«Preferences»** *(hardcoded, en inglés)* | Hoja de cuenta | `ui/screens/SettingDialoge.kt:129` | informativo | — | solo con sesión |
 | **«Usar la cuenta para explorar»** *(hardcoded)* + interruptor | Hoja de cuenta | `ui/screens/SettingDialoge.kt:132-150` | conmutador | rara | solo con sesión |
-| **«Sincronización con YouTube Music»** *(hardcoded)* + interruptor | Hoja de cuenta | `ui/screens/SettingDialoge.kt:151-162` | conmutador | rara | solo con sesión |
+| **«Sincronización con tu cuenta de Google»** *(hardcoded)* + interruptor | Hoja de cuenta | `ui/screens/SettingDialoge.kt:151-162` | conmutador | rara | solo con sesión |
 | **«Sincronizar biblioteca ahora»** *(hardcoded)* — desc. «Toda la biblioteca con tu cuenta. Sigue en segundo plano aunque cierres la app.» | Hoja de cuenta | `ui/screens/SettingDialoge.kt:302-320` | acción primaria | rara | solo con sesión; encola `YtmSyncWorker.TYPE_ALL` |
-| **«Programar sincronización»** *(hardcoded)* — desc. «Cada 3 días por defecto, o elige cuándo» → `settings/ytm_sync` | Hoja de cuenta | `ui/screens/SettingDialoge.kt:321-328` | navegación | rara | solo con sesión |
+| **«Estado y programación de la sincronización»** *(hardcoded; hasta la fila 858 «Programar sincronización»)* — desc. «Cada 3 días por defecto, o elige cuándo» → `settings/ytm_sync` | Hoja de cuenta | `ui/screens/SettingDialoge.kt:393-404` | navegación | rara | solo con sesión |
 | Grupo **«App»** *(hardcoded)* | Hoja de cuenta | `ui/screens/SettingDialoge.kt:168` | informativo | — | siempre |
 | **«Ajustes»** *(hardcoded)* → `settings` | Hoja de cuenta | `ui/screens/SettingDialoge.kt:171-175` | navegación | diaria | siempre |
 | **«Acerca de»** *(hardcoded)* + número de versión → `settings/about` | Hoja de cuenta | `ui/screens/SettingDialoge.kt:176-181` | navegación | rara | siempre |
@@ -273,10 +294,11 @@ Se muestra en la primera ejecución **y en cada actualización** (`MainActivity.
 |---|---|---|---|---|---|
 | «¡Bienvenido a AURA HI-RES» + «Tu música, tu sonido, tu estilo.» + chip de versión | Bienvenida > cabecera | `ui/screens/WelcomeDialog.kt:184-251` | informativo | rara | siempre que se muestre |
 | «Todo lo que puedes hacer» + **15 filas de características** (Música ilimitada, Audio de alta calidad, Transiciones suaves, Ecualizador a tu medida, Letras sincronizadas, Aleatorio que no repite, Descubrimiento con IA, Tu biblioteca de siempre, Migra desde otros servicios, Sin conexión y ahorro de datos, Reconocer canción y buscar por voz, Escuchar juntos, Video/fondos animados y temas, En el coche/la tele/pantalla de inicio, Podcasts y música local) | Bienvenida > cuerpo | `ui/screens/WelcomeDialog.kt:75-165` | informativo | rara | siempre |
-| **«Cerrar»** | Bienvenida | `ui/screens/WelcomeDialog.kt:167-177` · efecto `MainActivity.kt:1756-1769` | acción primaria | rara | siempre; en la PRIMERA ejecución encadena con `onboarding_artists` |
+| **«Cerrar»** | Bienvenida | `ui/screens/WelcomeDialog.kt:167-177` · efecto `MainActivity.kt:1756-1769` | acción primaria | rara | siempre. El recorrido sale AL LLEGAR A INICIO, al final de la bienvenida (fila 209 e); desde la fila 871 la primera ejecución pasa antes por «Conecta tu música» → «Listo» (`MainActivity.kt:1755`), ya no por `onboarding_artists` |
+| Viñeta «Limitador y margen automático opcional; sin «mejoras» inventadas sobre Opus» (grupo «Sonido» del recorrido) — desde la fila 773 es `R.string.welcome_sound_limiter_bullet` (es + en, mismo texto en español); el resto del recorrido sigue escrito en el código | Bienvenida > «Qué puede hacer Aura» | `ui/screens/WelcomeDialog.kt` | informativo | rara | siempre |
 
-### `BackgroundReliabilityDialog` — batería y arranque automático
-Aparece **una sola vez en la vida de la instalación**, 1,5 s tras arrancar, solo en fabricantes agresivos sin exención de batería (`MainActivity.kt:1078-1090`). **Todo hardcoded en español.**
+### `BackgroundReliabilityDialog` — batería y arranque automático — **RETIRADO 2026-11-23 (fila 677)**
+**Ya no existe:** el dueño pidió quitar el aviso automático al arrancar (el de una vez y el semanal tras una matanza del fabricante). Las dos acciones siguen en Ajustes ▸ Contenido («Evitar que el sistema cierre la app» y «Ajustes del sistema de la app») y en Ajustes ▸ Sincronizar dispositivos. Tabla conservada como histórico.
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
@@ -297,6 +319,30 @@ Aparece **una sola vez en la vida de la instalación**, 1,5 s tras arrancar, sol
 | Volver *(solo icono; **pulsación larga = volver a la pantalla principal**)* | Ajustes > Acerca de > Términos | `legal/TermsScreens.kt:257-264` | navegación | rara | siempre |
 | **«Aceptados el %1$s (términos v%2$d)»** | Ajustes > Acerca de > Términos | `legal/TermsScreens.kt:290-298` | informativo | rara | solo si ya se aceptaron |
 
+## 1.10b Paso de permisos de la bienvenida (`WelcomePermissionsGate`) — NUEVO 2026-11-25, fila 872
+
+Va **entre** la puerta legal y la de licencia (`MainActivity.kt:679`: `TermsGate` → este paso → `LicenseGate`) y, como la
+legal, se dibuja EN LUGAR de todo lo demás. **Solo en una instalación nueva** (`ui/screens/welcome/WelcomeFlow.kt`, fila 871):
+quien venía de la beta12 o anterior no lo ve nunca. Desaparece al tocar «Continuar» y no vuelve. Nada se quita ni se
+oculta: cada permiso sigue pidiéndose también donde se usa (reconocer, buscar por voz, música local, salida de audio,
+proxy/Cast en Android 17) y el aviso de notificaciones de siempre al abrir la app (`MainActivity.kt:475`) sigue igual para
+quien venía de antes; en una instalación nueva espera a que termine toda la bienvenida y no vuelve a salir si en la tarjeta
+de notificaciones se dejó sin conceder («Ahora no», «No permitir» o «Continuar» sin tocarla): se puede activar luego desde
+los ajustes de Android de la app.
+
+| Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
+|---|---|---|---|---|---|
+| **«Permisos»** *(título)* + «Aura pide cada uno solo para lo que se explica aquí. Decir que no nunca te impide seguir…» | Paso de permisos | `ui/screens/welcome/WelcomePermissionsScreen.kt:162`, `:167` | informativo | rara | solo instalación nueva, hasta «Continuar» |
+| Tarjeta **«Notificaciones»** — «Para avisarte de las descargas, las actualizaciones de la app y los estrenos de tus artistas.» | Paso de permisos | `WelcomePermissionsScreen.kt` (`WelcomeFlow.Permission.NOTIFICATIONS`) | acción primaria | rara | solo Android 13+ |
+| Tarjeta **«Música del móvil»** — «Para encontrar y reproducir las canciones guardadas en tu móvil.» | Paso de permisos | ídem (`MUSIC_FILES` en Android 13+, `MUSIC_FILES_LEGACY` hasta Android 12) | acción primaria | rara | siempre |
+| Tarjeta **«Micrófono»** — «Para reconocer la canción que suena, buscar por voz y que el visualizador siga la música.» | Paso de permisos | ídem (`MICROPHONE`) | acción primaria | rara | siempre |
+| Tarjeta **«Dispositivos Bluetooth»** — «Para mostrar tus auriculares y altavoces Bluetooth en la lista de salidas de audio.» | Paso de permisos | ídem (`BLUETOOTH`) | acción primaria | rara | solo Android 12+ |
+| Tarjeta **«Dispositivos de tu red»** — «Para conectar con aparatos de tu red de casa, como una tele o un proxy propio.» | Paso de permisos | ídem (`LOCAL_NETWORK`) | acción primaria | rara | solo Android 17+ |
+| **«Permitir»** *(en cada tarjeta; abre el diálogo del sistema)* | Paso de permisos > tarjeta | `WelcomePermissionsScreen.kt:241` | acción primaria | rara | mientras el permiso no esté concedido (también tras «Ahora no») |
+| **«Ahora no»** *(en cada tarjeta)* | Paso de permisos > tarjeta | `WelcomePermissionsScreen.kt:233` | acción secundaria | rara | mientras no esté concedido ni omitido |
+| «Concedido» (con ✓) / «Sin conceder. Puedes darlo luego en los ajustes del sistema.» | Paso de permisos > tarjeta | `WelcomePermissionsScreen.kt:213` / `:221` | informativo | rara | según la respuesta |
+| **«Continuar»** *(siempre activo: un permiso denegado nunca bloquea)* | Paso de permisos > pie | `WelcomePermissionsScreen.kt:263` | acción primaria | rara | siempre en este paso; sigue la puerta de licencia, sin cambios |
+
 ## 1.11 Puerta de licencia (`LicenseGate`) — bloquea toda la app
 
 Es la superficie que sostiene el negocio. **Todo el texto está hardcoded en español**, salvo el precio.
@@ -306,23 +352,60 @@ Con `-Pnosub=true` la puerta se salta entera (`license/LicenseGate.kt:21-24`).
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
-| «Verificando licencia…» | Carga a pantalla completa | `license/LicenseScreens.kt:187` | informativo | rara | primera ejecución, sin estado cacheado |
-| «Bienvenido» / «Tu prueba terminó» *(subtítulo)* | Activación | `license/LicenseScreens.kt:200` | informativo | rara | según sea `FIRST_RUN` o `DEMO_EXPIRED` |
-| «Prueba gratis 3 días o activa tu suscripción.» / «Tu demo de 3 días terminó…» | Activación | `license/LicenseScreens.kt:204` / `:202` | informativo | rara | igual |
-| **«Ya me suscribí»** | Activación | `license/LicenseScreens.kt:207` | acción primaria | rara | siempre en esta pantalla |
-| **«Probar gratis (3 días)»** | Activación | `license/LicenseScreens.kt:210-214` | acción primaria | rara | **solo en `FIRST_RUN`** |
-| «Activar suscripción» + explicación | Alta de suscripción | `license/LicenseScreens.kt:282-283` | informativo | rara | siempre |
-| **Clave de licencia** *(campo, teclado en mayúsculas)* | Alta de suscripción | `license/LicenseScreens.kt:290-291` | acción primaria | rara | siempre |
-| **«Activar»** / «Verificando…» | Alta de suscripción | `license/LicenseScreens.kt:302-307` | acción primaria | rara | habilitado solo con la clave escrita |
-| **«Suscribirme por $3.74/mes»** *(abre Gumroad en Chrome Custom Tab)* | Alta de suscripción | `license/LicenseScreens.kt:309-313` | acción primaria | rara | siempre |
-| **«Volver»** | Alta de suscripción | `license/LicenseScreens.kt:323` | navegación | rara | siempre |
-| «Licencia detectada, activando…» | Alta de suscripción | `license/LicenseScreens.kt:272` | informativo | rara | al volver a la app con una clave en el portapapeles |
-| Mensajes de error: cancelada/vencida, clave en otro equipo, clave inválida, sin conexión | Alta de suscripción | `license/LicenseScreens.kt:243`, `:247`, `:251`, `:255` | informativo | rara | según el resultado |
-| «Suscripción vencida» + **«Renovar en Gumroad»** + **«Ya pagué, reintentar»** | Renovación | `license/LicenseScreens.kt:335`, `:342`, `:344-358` | acción primaria | rara | solo `SUBSCRIPTION_EXPIRED` |
-| «Conéctate a internet» + **«Reintentar»** | Sin conexión | `license/LicenseScreens.kt:365-368` | acción primaria | rara | solo `NEEDS_CONNECTION` |
-| «Suscripción en otro equipo» + **«Reintentar»** + **«Suscribirme ($3.74/mes)»** | Equipo bloqueado | `license/LicenseScreens.kt:376-386` | acción primaria | rara | solo `DEVICE_BLOCKED` |
+| «Verificando licencia…» | Carga a pantalla completa | `license/LicenseScreens.kt:253` | informativo | rara | primera ejecución, sin estado cacheado |
+| «Bienvenido» / «Tu prueba terminó» *(subtítulo)* | Activación | `license/LicenseScreens.kt:266` | informativo | rara | según sea `FIRST_RUN` o `DEMO_EXPIRED` |
+| «Prueba gratis 3 días, sin tarjeta y sin cobros automáticos. Después… una suscripción: mensual, trimestral, semestral o anual.» / «Tu demo de 3 días terminó. Para seguir usando Aura…» | Activación | `license/LicenseScreens.kt:270` / `:268` | informativo | rara | igual |
+| **«Ya me suscribí»** | Activación | `license/LicenseScreens.kt:273` | acción primaria | rara | siempre en esta pantalla |
+| **«Probar gratis (3 días)»** | Activación | `license/LicenseScreens.kt:274-277` | acción primaria | rara | **solo en `FIRST_RUN`** |
+| «Activar suscripción» + explicación | Alta de suscripción | `license/LicenseScreens.kt:356-357` | informativo | rara | siempre |
+| **Clave de licencia** *(campo, teclado en mayúsculas)* | Alta de suscripción | `license/LicenseScreens.kt:359-366` | acción primaria | rara | siempre |
+| **«Correo de la compra (opcional)»** *(campo, teclado de correo)* + «Con el mismo correo puedes usar la licencia en hasta 3 equipos.» (fila 530) | Alta de suscripción | `license/LicenseScreens.kt:383-390` | acción secundaria | rara | siempre |
+| **«Activar»** / «Verificando…» | Alta de suscripción | `license/LicenseScreens.kt:409-414` | acción primaria | rara | habilitado solo con la clave escrita |
+| Lista de planes: «Mensual: US$3.74 al mes + impuestos» / «Trimestral: US$10 cada 3 meses + impuestos (US$3.33 al mes)» / «Semestral: US$15 cada 6 meses + impuestos (US$2.50 al mes)» | Alta de suscripción | `license/LicenseScreens.kt:417` | informativo | rara | siempre |
+| «Anual: US$24 al año + impuestos (US$2 al mes, casi a mitad de precio)» *(destacado en turquesa)* | Alta de suscripción | `license/LicenseScreens.kt:427` | informativo | rara | siempre |
+| **«Suscribirme (eliges el plan al pagar)»** *(abre Gumroad en Chrome Custom Tab; el periodo se elige allí)* | Alta de suscripción | `license/LicenseScreens.kt:436` | acción primaria | rara | siempre |
+| «Se renueva sola según el plan que elijas, hasta que la canceles (en Gumroad o escribiendo a aurahires@gmail.com)… No hay reembolsos.» *(nota bajo el botón)* | Alta de suscripción | `license/LicenseScreens.kt:443` | informativo | rara | siempre |
+| **«Volver»** | Alta de suscripción | `license/LicenseScreens.kt:450` | navegación | rara | siempre |
+| «Licencia detectada, activando…» | Alta de suscripción | `license/LicenseScreens.kt:346` | informativo | rara | al volver a la app con una clave en el portapapeles |
+| Mensajes de error: cancelada/vencida, clave en otro equipo (sin correo) / máximo de equipos (con correo), correo que no es el de la compra, clave inválida, sin conexión | Alta de suscripción | `license/LicenseScreens.kt:308`, `:313` / `:316`, `:321`, `:325`, `:329` | informativo | rara | según el resultado |
+| «Suscripción vencida» + «Tu suscripción no está activa. Renuévala para seguir usando Aura…» (`:463`) + **«Renovar en Gumroad»** + **«Ya pagué, reintentar»** | Renovación | `license/LicenseScreens.kt:462`, `:469`, `:471-484` | acción primaria | rara | solo `SUBSCRIPTION_EXPIRED` |
+| «Conéctate a internet» + **«Reintentar»** | Sin conexión | `license/LicenseScreens.kt:491-494` | acción primaria | rara | solo `NEEDS_CONNECTION` |
+| «Suscripción en otro equipo» + explicación (un equipo sin correo, hasta 3 con el correo de la compra) + **«Escribir el correo de la compra»** + **«Reintentar»** + **«Suscribirme (mensual, trimestral, semestral o anual: US$24 al año, renovación automática)»** | Equipo bloqueado | `license/LicenseScreens.kt:502-505`, `:507`, `:509`, `:511-516` | acción primaria | rara | solo `DEVICE_BLOCKED` |
 
-## 1.12 Onboarding (4 pasos, todo hardcoded en español)
+## 1.12 Bienvenida nueva (fila 871): Términos → Permisos → Licencia/demo → «Conecta tu música» → Listo
+
+Solo en una **instalación nueva** (`ui/screens/welcome/WelcomeFlow.kt`): quien venía de la beta12 o anterior no ve
+ningún paso (se decide con claves que solo pudo escribir una versión anterior; nada se migra). Términos (§1.10) y
+licencia/demo (§1.11) **no cambian**. Permisos: §1.10b. Después de la licencia, la primera ejecución abre
+«Conecta tu música» (`MainActivity.kt:1765`) y, desde «Listo», Inicio, donde sale el recorrido de siempre (§1.9).
+
+**Qué se movió y adónde (nada se pierde):**
+- **Artistas favoritos** y **Géneros que te gustan** (antes pasos 1/4 y 2/4) → Ajustes > Contenido > «Inicio y
+  descubrimiento» (§18.9) y en la búsqueda de Ajustes. Son las mismas pantallas; ahora «Guardar» / «Cancelar» vuelven a
+  Ajustes, y la de géneros abre con los ya guardados.
+- **Migra tu Spotify** (antes 3/4) → fila «Spotify u otro servicio» de «Conecta tu música»; sigue en Ajustes > Copia de
+  seguridad > Importar y en Biblioteca > Importar.
+- **Tu cuenta de Google** (antes 4/4) → fila «Inicia sesión con tu cuenta de Google»; sigue en la hoja de cuenta y en
+  Ajustes > Copia de seguridad > Importar.
+- **Nuevo:** «Carpeta del móvil» (abre Música local) y «Restaurar una copia» (abre Copia de seguridad y restauración).
+- **Nube privada:** todavía no existe (fase 5 del plan, beta 4); no se añade una fila sin nada detrás.
+
+| Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
+|---|---|---|---|---|---|
+| «Conecta tu música» *(título)* + «Todo es opcional: trae lo que ya tienes, ahora o más tarde desde Ajustes.» | Conecta tu música | `ui/screens/welcome/WelcomeConnectScreen.kt:80`, `:107` | informativo | rara | solo instalación nueva |
+| **«Inicia sesión con tu cuenta de Google»** — «Trae tus me gusta, listas, álbumes y artistas.» → `settings/ytm_sync?onboarding=true` | Conecta tu música | `WelcomeConnectScreen.kt:113-115` | navegación | rara | igual |
+| **«Carpeta del móvil»** — «Añade la música guardada en tu teléfono.» → `local_songs` | Conecta tu música | `WelcomeConnectScreen.kt:119-121` | navegación | rara | igual |
+| **«Spotify u otro servicio»** — «Trae tus listas de Spotify, Tidal, Deezer, Apple Music, Amazon Music o un archivo.» con **«Spotify»** → `settings/spotify_import?onboarding=true` y **«Otro servicio»** → `migration` | Conecta tu música | `WelcomeConnectScreen.kt:125-142` | navegación | rara | igual |
+| **«Restaurar una copia»** — «Recupera tu biblioteca y tus ajustes desde una copia de Aura.» → `settings/backup_restore` | Conecta tu música | `WelcomeConnectScreen.kt:148-150` | navegación | rara | igual |
+| **«Más tarde»** / **«Continuar»** *(«Continuar» en cuanto se abrió alguna opción)* → «Listo» | Conecta tu música > pie | `WelcomeConnectScreen.kt:86-89` | acción primaria | rara | igual |
+| **«Volver a Conecta tu música»** | Sincronizar con tu cuenta / Importar Spotify > pie | `ui/screens/settings/YtmSyncScreen.kt:121` · `ui/screens/SpotifyImportScreen.kt:152` | navegación | rara | solo abiertos desde la bienvenida (`onboarding=true`); sustituyen a «Comenzar a usar Aura» y «Continuar (siguiente paso)» |
+| «Listo» + «Aura está lista. Todo lo que viste aquí sigue en Ajustes; tus artistas y géneros favoritos están en Ajustes ▸ Contenido.» | Listo | `WelcomeConnectScreen.kt:243`, `:250` | informativo | rara | al llegar (marca la bienvenida como hecha) |
+| **«Empezar a escuchar»** → Inicio (y el recorrido) | Listo > pie | `WelcomeConnectScreen.kt:213-223` | acción primaria | rara | igual |
+
+### Onboarding antiguo (4 pasos, todo hardcoded en español) — **fuera de la bienvenida desde la fila 871**
+
+Las dos primeras pantallas siguen vivas desde Ajustes > Contenido (ver arriba); la tercera y la cuarta quedan registradas
+sin entrada (su contenido está en «Conecta tu música»). Tabla conservada como histórico; donde cambió algo se indica.
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
@@ -331,13 +414,13 @@ Con `-Pnosub=true` la puerta se salta entera (`license/LicenseGate.kt:21-24`).
 | 8 chips de sugerencia (Pop, Rock, Reggaetón, Hip-Hop, Electrónica, Latina, K-Pop, Cristiana) | Onboarding 1/4 | `ui/screens/OnboardingArtistsScreen.kt:60-62`, `:147-154` | acción secundaria | rara | solo con el campo vacío |
 | Rejilla de artistas (círculo + check) | Onboarding 1/4 | `ui/screens/OnboardingArtistsScreen.kt:166-211` | conmutador | rara | solo con resultados |
 | «Seleccionados: N (faltan M)» | Onboarding 1/4 | `ui/screens/OnboardingArtistsScreen.kt:91-98` | informativo | rara | siempre |
-| **«Siguiente»** / «Guardando…» | Onboarding 1/4 | `ui/screens/OnboardingArtistsScreen.kt:100-114` | acción primaria | rara | habilitado a partir de 3 artistas |
-| **«Omitir»** | Onboarding 1/4 | `ui/screens/OnboardingArtistsScreen.kt:116-120` | acción secundaria | rara | siempre |
+| **«Guardar»** / «Guardando…» *(hasta la fila 871 «Siguiente»; ahora vuelve a Ajustes)* | Artistas favoritos | `ui/screens/OnboardingArtistsScreen.kt:117` | acción primaria | rara | habilitado a partir de 3 artistas |
+| **«Cancelar»** *(hasta la fila 871 «Omitir»)* | Artistas favoritos | `ui/screens/OnboardingArtistsScreen.kt:121-124` | acción secundaria | rara | siempre |
 | «¿Qué géneros te gustan?» + **24 chips de género** | Onboarding 2/4 | `ui/screens/OnboardingGenresScreen.kt:41-45`, `:104-112` | conmutador | rara | siempre |
-| **«Continuar»** / **«Omitir»** | Onboarding 2/4 | `ui/screens/OnboardingGenresScreen.kt:83-88` / `:89-92` | acción primaria / secundaria | rara | siempre |
+| **«Guardar»** / **«Cancelar»** *(hasta la fila 871 «Continuar» / «Omitir»; ahora vuelven a Ajustes y la pantalla abre con los géneros guardados)* | Géneros que te gustan | `ui/screens/OnboardingGenresScreen.kt:99` / `:104` | acción primaria / secundaria | rara | siempre |
 | «Migra tu Spotify» + **«Conectar Spotify y elegir qué migrar»** | Onboarding 3/4 | `ui/screens/OnboardingSpotifyScreen.kt:43`, `:48-51` | acción primaria | rara | siempre |
-| **«Siguiente: YouTube Music»** | Onboarding 3/4 | `ui/screens/OnboardingSpotifyScreen.kt:53-58` | acción secundaria | rara | siempre |
-| «Migra tu YouTube Music» + **«Sincronizar YouTube Music»** | Onboarding 4/4 | `ui/screens/OnboardingYouTubeScreen.kt:45`, `:50-55` | acción primaria | rara | siempre |
+| **«Siguiente: tu cuenta de Google»** | Onboarding 3/4 | `ui/screens/OnboardingSpotifyScreen.kt:53-58` | acción secundaria | rara | siempre |
+| «Trae tu biblioteca de la nube» + **«Sincronizar con tu cuenta de Google»** | Onboarding 4/4 | `ui/screens/OnboardingYouTubeScreen.kt:45`, `:50-55` | acción primaria | rara | siempre |
 | **«Comenzar»** *(limpia todo el onboarding y va a Inicio)* | Onboarding 4/4 | `ui/screens/OnboardingYouTubeScreen.kt:57-64` | acción primaria | rara | siempre |
 
 ## 1.13 Migración (pantalla de 6 fases)
@@ -345,7 +428,7 @@ Con `-Pnosub=true` la puerta se salta entera (`license/LicenseGate.kt:21-24`).
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
 | **«Migrar lista»** + volver *(pulsación larga = ir a la principal)* | Migración > barra | `ui/screens/migration/MigrationScreen.kt:65-81` | navegación | rara | siempre |
-| Aviso «Inicia sesión en YouTube Music…» + **«Iniciar sesión en YouTube Music»** | Migración > fase Elegir | `ui/screens/migration/MigrationScreen.kt:229-235` | acción primaria | rara | solo sin sesión de YouTube; **oculta todas las fuentes** |
+| Aviso «Inicia sesión con tu cuenta de Google…» + **«Iniciar sesión con Google»** | Migración > fase Elegir | `ui/screens/migration/MigrationScreen.kt:229-235` | acción primaria | rara | solo sin sesión de YouTube; **oculta todas las fuentes** |
 | **«Archivo (CSV, M3U, JSPF)»** | Migración > fase Elegir | `ui/screens/migration/MigrationScreen.kt:249-254` | navegación | rara | solo con sesión |
 | **«Deezer»** | Migración > fase Elegir | `ui/screens/migration/MigrationScreen.kt:255-260` | navegación | rara | igual |
 | **«Tidal»** | Migración > fase Elegir | `ui/screens/migration/MigrationScreen.kt:261-266` | navegación | rara | igual |
@@ -359,13 +442,16 @@ Con `-Pnosub=true` la puerta se salta entera (`license/LicenseGate.kt:21-24`).
 | Diálogo «Error de migración» + **«Aceptar»** | Migración | `ui/screens/migration/MigrationScreen.kt:193-211` | informativo | rara | fase ERROR |
 | **Tidal**: campo Client ID, **«Abrir panel»**, **«Guardar»**, **«Cambiar»**, **«Iniciar sesión en Tidal»**, **«Cerrar sesión de Tidal»**, **«Recargar listas»**, campo de enlace, **«Importar»** | Migración > Tidal | `ui/screens/migration/MigrationTidalScreen.kt:158-370` | acción primaria | rara | según estado de sesión |
 | **Apple Music**: guía de pasos + **«Abrir privacy.apple.com»** + limitaciones | Migración > Apple | `ui/screens/migration/MigrationAppleScreen.kt:77-152` | navegación | rara | siempre |
+| **2026-11-24 (fila 844):** **«Amazon Music»** — desc. «Inicia sesión dentro de la app; solo lectura». Solo en la interfaz nueva (la clásica no se dibuja con `SINGLE_UI`) | Migración > fase Elegir, debajo de «Apple Music» | `ui/newui/AuraMigrationScreen.kt` (`auraPickerContent`, `ActionId.MIG_SOURCE_AMAZON`) | navegación | rara | solo con sesión de Google, como las demás fuentes |
+| **2026-11-24 (filas 844-845):** **Amazon Music**: texto de solo lectura, «Tienda: music.amazon.xx» + **«Cambiar tienda»** (diálogo con las 15 tiendas + **«Cancelar»**), **«Iniciar sesión en Amazon Music»**; con sesión: «Conectado a Amazon Music» + tienda, **«Cerrar sesión de Amazon»**, «Elige qué migrar» con «Canciones que te gustan» (insignia de Biblioteca → Me gusta) y cada lista propia, **«Recargar listas»**; aviso de error + **«Aceptar»** | Migración > Amazon Music | `ui/newui/AuraMigrationScreen.kt` (`AuraMigrationAmazonScreen`, `AuraAmazonConnectedCard`) | acción primaria | rara | según estado de sesión |
+| **2026-11-24 (fila 844):** ventana de inicio de sesión de Amazon: **«←»**, título «Amazon Music», **«Ya inicié sesión»**, línea de estado y la página real de Amazon | Migración > Amazon Music > Iniciar sesión | `migration/AmazonMusicLoginActivity.kt` | acción primaria | rara | al pulsar «Iniciar sesión en Amazon Music» |
 
 ## 1.14 Importación desde Spotify
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
 | **«Importar desde Spotify»** + volver *(long-press = principal)* | Spotify > barra | `ui/screens/SpotifyImportScreen.kt:102-110` | navegación | ocasional | siempre |
-| **«Continuar (siguiente paso)»** *(hardcoded)* | Spotify > barra inferior | `ui/screens/SpotifyImportScreen.kt:117-124` | acción primaria | rara | solo dentro del onboarding |
+| **«Volver a Conecta tu música»** *(hasta la fila 871 «Continuar (siguiente paso)», hardcoded)* | Spotify > barra inferior | `ui/screens/SpotifyImportScreen.kt:152` | navegación | rara | solo abierto desde la bienvenida |
 | **«Conectar Spotify»** → hoja WebView de login | Spotify | `ui/screens/SpotifyImportScreen.kt:144-150` | acción primaria | rara | solo sin sesión |
 | **«Importar lista por link»** | Spotify | `ui/screens/SpotifyImportScreen.kt:153-159`, `:189-195` | acción primaria | ocasional | con y sin sesión |
 | «Conectado como %1$s» | Spotify | `ui/screens/SpotifyImportScreen.kt:163-176` | informativo | ocasional | solo con sesión |
@@ -374,8 +460,8 @@ Con `-Pnosub=true` la puerta se salta entera (`license/LicenseGate.kt:21-24`).
 | **«Actualizar biblioteca de Spotify»** | Spotify | `ui/screens/SpotifyImportScreen.kt:203-209` | acción secundaria | ocasional | habilitado sin importación en curso |
 | **«Finalizar sesión»** | Spotify | `ui/screens/SpotifyImportScreen.kt:210-215` | destructiva | rara | solo con sesión |
 | **«Frecuencia»** *(Diaria / Semanal / Desactivada)* | Spotify > Sincronización programada | `ui/screens/SpotifyImportScreen.kt:230-236` | navegación | rara | solo con sesión |
-| **«Listas a sincronizar»** | Spotify > Sincronización programada | `ui/screens/SpotifyImportScreen.kt:237-248` | navegación | rara | habilitado solo si hay fuentes |
-| Hoja de login (WebView), diálogo de enlace, hoja de selección (**Limpiar** / **Seleccionar todo** / casillas), diálogo de frecuencia, hoja de listas programadas, diálogos de error/resumen/progreso (**Segundo plano** / **Cancelar**) | Spotify > diálogos | `ui/screens/SpotifyImportScreen.kt:266-298`, `:314-344`, `:375-398`, `:402-503`, `:546-630`, `:633-687`, `:788-854` | acción primaria | ocasional | según estado |
+| **«Listas a sincronizar»** | Spotify > Sincronización programada | `ui/screens/SpotifyImportScreen.kt:237-248` | navegación | rara | habilitado solo si hay fuentes; la hoja ofrece solo playlists y «Canciones que te gustan», nunca «Artistas que sigues» ni «Álbumes guardados» (fila 830) |
+| Hoja de login (WebView), diálogo de enlace, hoja de selección (**Limpiar** / **Seleccionar todo** / casillas; desde la fila 830 ninguna casilla viene marcada al cargar), diálogo de frecuencia, hoja de listas programadas, diálogos de error/resumen/progreso (**Segundo plano** / **Cancelar**) | Spotify > diálogos | `ui/screens/SpotifyImportScreen.kt:266-298`, `:314-344`, `:375-398`, `:402-503`, `:546-630`, `:633-687`, `:788-854` | acción primaria | ocasional | según estado |
 
 ## 1.15 Pantalla de fallo (`CrashActivity`)
 
@@ -415,22 +501,22 @@ mini reproductor), según el contenido (audio / vídeo / canvas), según la orie
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
-| Miniatura 56 dp → reproducir/pausar *(solo icono, sin contentDescription)* | Reproductor > cabecera, modo letras | `app/.../ui/player/Player.kt:1633` | acción primaria | ocasional | solo con letras abiertas (`showInlineLyrics`) **y** `isFullScreen` **y** ajuste `EnableLyricsThumbnailPlayPause` ON **y** `!hidePlayerThumbnail` |
-| Pantalla completa de letras *(solo icono `fullscreen`)* | Reproductor > cabecera | `app/.../ui/player/Player.kt:1698` | conmutador | ocasional | solo si `showInlineLyrics` **y** `useNewPlayerDesign` (por defecto true) |
-| Descargar / quitar descarga *(solo icono `download`/`offline`)* | Reproductor > cabecera | `app/.../ui/player/Player.kt:1714` | conmutador | diaria | solo si `!showInlineLyrics` **y** `useNewPlayerDesign` |
-| Menú de letras *(solo icono `more_horiz`)* | Reproductor > cabecera, modo letras | `app/.../ui/player/Player.kt:1782` | navegación | ocasional | solo si `showInlineLyrics` **y** `useNewPlayerDesign` |
-| Pantalla completa de letras — diseño antiguo | Reproductor > cabecera | `app/.../ui/player/Player.kt:1828` | conmutador | ocasional | solo si `showInlineLyrics` **y** `!useNewPlayerDesign` |
-| Menú de letras — diseño antiguo | Reproductor > cabecera | `app/.../ui/player/Player.kt:1855` | navegación | ocasional | solo si `showInlineLyrics` **y** `!useNewPlayerDesign` |
+| **[RETIRADO D-002]** Miniatura 56 dp → reproducir/pausar *(solo icono, sin contentDescription)* | Reproductor > cabecera, modo letras | `app/.../ui/player/Player.kt:1633` | acción primaria | ocasional | solo con letras abiertas (`showInlineLyrics`) **y** `isFullScreen` **y** ajuste `EnableLyricsThumbnailPlayPause` ON **y** `!hidePlayerThumbnail` |
+| **[RETIRADO D-002]** Pantalla completa de letras *(solo icono `fullscreen`)* | Reproductor > cabecera | `app/.../ui/player/Player.kt:1698` | conmutador | ocasional | solo si `showInlineLyrics` **y** `useNewPlayerDesign` (por defecto true) |
+| **[RETIRADO D-002]** Descargar / quitar descarga *(solo icono `download`/`offline`)* | Reproductor > cabecera | `app/.../ui/player/Player.kt:1714` | conmutador | diaria | solo si `!showInlineLyrics` **y** `useNewPlayerDesign` |
+| **[RETIRADO D-002]** Menú de letras *(solo icono `more_horiz`)* | Reproductor > cabecera, modo letras | `app/.../ui/player/Player.kt:1782` | navegación | ocasional | solo si `showInlineLyrics` **y** `useNewPlayerDesign` |
+| **[RETIRADO D-002]** Pantalla completa de letras — diseño antiguo | Reproductor > cabecera | `app/.../ui/player/Player.kt:1828` | conmutador | ocasional | solo si `showInlineLyrics` **y** `!useNewPlayerDesign` |
+| **[RETIRADO D-002]** Menú de letras — diseño antiguo | Reproductor > cabecera | `app/.../ui/player/Player.kt:1855` | navegación | ocasional | solo si `showInlineLyrics` **y** `!useNewPlayerDesign` |
 
 ## 2.2 Reproductor > título y artista
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
-| Título de la canción → abre el álbum | Reproductor > bloque de título | `app/.../ui/player/Player.kt:1926` | navegación | ocasional | solo si se resuelve un álbum (`rememberResolvedAlbum` ≠ null); oculto en vídeo inmersivo |
-| Copiar título *(mantener pulsado; Toast «Título copiado»)* | Reproductor > bloque de título | `app/.../ui/player/Player.kt:1932` | acción secundaria | rara | siempre que haya título |
-| Nombre del artista → abre el artista | Reproductor > bloque de título | `app/.../ui/player/Player.kt:1958` | navegación | diaria | solo si algún artista tiene id y la lista no está vacía |
-| Copiar artista *(mantener pulsado; Toast «Artista copiado»)* | Reproductor > bloque de título | `app/.../ui/player/Player.kt:1964` | acción secundaria | rara | siempre que haya artista |
-| Cambiar a vídeo / volver a audio *(solo icono `videocam`/`music_note`)* | Reproductor > fin de la fila del título | `app/.../ui/player/Player.kt:1990` | conmutador | ocasional | solo si hay vídeo (`isVideoSong` o `podcastVideoUrl`) **y** (`!highPerfMode` **o** pantalla ancha/TV) |
+| **[RETIRADO D-002]** Título de la canción → abre el álbum | Reproductor > bloque de título | `app/.../ui/player/Player.kt:1926` | navegación | ocasional | solo si se resuelve un álbum (`rememberResolvedAlbum` ≠ null); oculto en vídeo inmersivo |
+| **[RETIRADO D-002]** Copiar título *(mantener pulsado; Toast «Título copiado»)* | Reproductor > bloque de título | `app/.../ui/player/Player.kt:1932` | acción secundaria | rara | siempre que haya título |
+| **[RETIRADO D-002]** Nombre del artista → abre el artista | Reproductor > bloque de título | `app/.../ui/player/Player.kt:1958` | navegación | diaria | solo si algún artista tiene id y la lista no está vacía |
+| **[RETIRADO D-002]** Copiar artista *(mantener pulsado; Toast «Artista copiado»)* | Reproductor > bloque de título | `app/.../ui/player/Player.kt:1964` | acción secundaria | rara | siempre que haya artista |
+| **[RETIRADO D-002]** Cambiar a vídeo / volver a audio *(solo icono `videocam`/`music_note`)* | Reproductor > fin de la fila del título | `app/.../ui/player/Player.kt:1990` | conmutador | ocasional | solo si hay vídeo (`isVideoSong` o `podcastVideoUrl`) **y** (`!highPerfMode` **o** pantalla ancha/TV) |
 
 ## 2.3 Reproductor > fila de chips de acción
 
@@ -438,14 +524,36 @@ Fila con scroll horizontal y degradado en el borde derecho. **Todas las etiqueta
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
-| **Me gusta** *(mitad izquierda de un pill dividido)* | Reproductor > chips | `app/.../ui/player/Player.kt:3655` (comp.) · llamada `:2036`/`:2042` | conmutador | diaria | siempre |
-| **No me gusta** *(mitad derecha del pill)* | Reproductor > chips | `app/.../ui/player/Player.kt:3678` (comp.) · llamada `:2043` | conmutador | ocasional | siempre |
-| **Agregar** *(hardcoded)* → diálogo de listas | Reproductor > chips | `app/.../ui/player/Player.kt:2047` | acción secundaria | diaria | siempre |
-| **Compartir** *(hardcoded)* → chooser de Android | Reproductor > chips | `app/.../ui/player/Player.kt:2050` | acción secundaria | ocasional | siempre |
-| **Descargar** *(hardcoded)* → descarga / cancela | Reproductor > chips | `app/.../ui/player/Player.kt:2064` | conmutador | diaria | siempre |
-| **Mix** *(hardcoded)* → radio infinita (`startRadioSeamlessly`) | Reproductor > chips | `app/.../ui/player/Player.kt:2091` | acción primaria | diaria | siempre; el chip se rellena cuando `mixActive` |
-| **Audio** *(hardcoded)* → ecualizador (`settings/equalizer`), colapsa el reproductor | Reproductor > chips | `app/.../ui/player/Player.kt:2095` | navegación | ocasional | siempre |
-| **Más** *(hardcoded, icono `add`)* → abre `OldPlayerMenu` (§3) | Reproductor > chips | `app/.../ui/player/Player.kt:2109` | navegación | diaria | siempre |
+| **[RETIRADO D-002]** **Me gusta** *(mitad izquierda de un pill dividido)* | Reproductor > chips | `app/.../ui/player/Player.kt:3655` (comp.) · llamada `:2036`/`:2042` | conmutador | diaria | siempre |
+| **[RETIRADO D-002]** **No me gusta** *(mitad derecha del pill)* | Reproductor > chips | `app/.../ui/player/Player.kt:3678` (comp.) · llamada `:2043` | conmutador | ocasional | siempre |
+| **[RETIRADO D-002]** **Agregar** *(hardcoded)* → diálogo de listas | Reproductor > chips | `app/.../ui/player/Player.kt:2047` | acción secundaria | diaria | siempre |
+| **[RETIRADO D-002]** **Compartir** *(hardcoded)* → chooser de Android | Reproductor > chips | `app/.../ui/player/Player.kt:2050` | acción secundaria | ocasional | siempre |
+| **[RETIRADO D-002]** **Descargar** *(hardcoded)* → descarga / cancela | Reproductor > chips | `app/.../ui/player/Player.kt:2064` | conmutador | diaria | siempre |
+| **[RETIRADO D-002]** **Mix** *(hardcoded)* → radio infinita (`startRadioSeamlessly`) | Reproductor > chips | `app/.../ui/player/Player.kt:2091` | acción primaria | diaria | siempre; el chip se rellena cuando `mixActive` |
+| **[RETIRADO D-002]** **Audio** *(hardcoded)* → ecualizador (`settings/equalizer`), colapsa el reproductor | Reproductor > chips | `app/.../ui/player/Player.kt:2095` | navegación | ocasional | siempre |
+| **[RETIRADO D-002]** **Más** *(hardcoded, icono `add`)* → abre `OldPlayerMenu` (§3) | Reproductor > chips | `app/.../ui/player/Player.kt:2109` | navegación | diaria | siempre |
+
+## 2.3b Reproductor Aura > fila de acciones del artista (VIVA, añadida 2026-11-23, fila 775)
+
+Se abre al tocar el nombre del artista bajo el título y aparece DEBAJO de la fila del título; se parte en varias
+líneas (`FlowRow`) porque con «Suscribirme» hay hasta cuatro chips. Todas las etiquetas vienen de recursos. Cada
+diálogo pertenece a la canción para la que se abrió: si la canción cambia, se cierra (`chooserIsCurrent`,
+`ui/newui/AuraPlayer.kt:879-887`).
+
+| Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
+|---|---|---|---|---|---|
+| Tocar el nombre del artista → abre / cierra la fila *(mantener pulsado copia el artista)* | Reproductor Aura > bloque de título | `ui/newui/AuraPlayer.kt:1728-1731` (copiar `:1734`) | conmutador | diaria | solo si algún artista tiene nombre (`hasArtists`, `:1574`) |
+| **Ver álbum** (R.string.view_album) | Reproductor Aura > fila del artista | `ui/newui/AuraPlayer.kt:1780` | navegación | ocasional | solo si se resuelve un álbum (`resolvedAlbum != null`) |
+| **Ver artista** (R.string.view_artist) → página del artista (o búsqueda por nombre si no se resuelve) | Reproductor Aura > fila del artista | `ui/newui/AuraPlayer.kt:1790` → `goToArtist` `:1609-1630` | navegación | diaria | siempre con la fila abierta |
+| Diálogo **elegir artista** (lista de nombres) → navega a ese artista | Reproductor Aura > Ver artista | `ui/newui/AuraPlayer.kt:993-1027` | navegación | ocasional | solo con más de un artista con nombre |
+| **Suscribirme** / **Suscrito** (R.string.subscribe / subscribed) — un artista | Reproductor Aura > fila del artista | `ui/newui/AuraPlayer.kt:1808` · `ui/newui/PlayerArtistFollow.kt:128` (`toggleFollowIfStillShown`) | conmutador | ocasional | solo con UN artista con nombre; la fila sigue abierta y el chip cambia a «Suscrito» |
+| **Suscribirme** / **Suscrito a N de M** (R.string.player_artists_some_subscribed) / **Suscrito** — varios artistas → abre el selector | Reproductor Aura > fila del artista | `ui/newui/AuraPlayer.kt:1826-1845` · `PlayerArtistFollow.kt:93` (`several`) | navegación | ocasional | solo con más de un artista con nombre; el texto dice cuántos sigue ya |
+| Selector de artistas para suscribirse: nombre + chip **Suscribirme / Suscrito** por fila | Reproductor Aura > «Suscribirme» con varios artistas | `ui/newui/AuraPlayer.kt:960-992` (chip `:984`) | conmutador | ocasional | sigue abierto: cada fila cambia en su sitio, así se pueden seguir varios en una visita |
+| Diálogo **«¿Suscribirte a X?»** (R.string.player_subscribe_confirm) con la foto del canal + **Cancelar** / **Suscribirme** | Reproductor Aura > tras «Suscribirme» | `ui/newui/AuraPlayer.kt:1053-1084` (foto `:1074`) | acción primaria | rara | solo si el canal se encontró por NOMBRE y aún no se sigue (fila 646); nada se suscribe sin confirmar |
+| Toast «No se encontró en el catálogo de Aura» / «No se pudo cargar el artista. Revisa tu conexión.» | Reproductor Aura > tras «Suscribirme» | `ui/newui/AuraPlayer.kt:918` / `:921` | informativo | rara | canal no encontrado / búsqueda fallida (sin conexión) |
+| **Ir a la lista** (R.string.go_to_playlist) — una lista → la abre | Reproductor Aura > fila del artista | `ui/newui/AuraPlayer.kt:1853` · `ui/newui/PlayerPlaylistRoute.kt:38-44` (`door`) | navegación | ocasional | solo si la canción está en UNA de TUS listas (`isUsersPlaylist`, `PlayerPlaylistRoute.kt:29`), suene desde donde suene |
+| **Ir a la lista** — varias listas → selector | Reproductor Aura > fila del artista | `ui/newui/AuraPlayer.kt:1862-1871` | navegación | ocasional | solo si la canción está en más de una de tus listas |
+| Selector **Ir a la lista** (nombres de tus listas) → abre `local_playlist/{id}` | Reproductor Aura > Ir a la lista | `ui/newui/AuraPlayer.kt:1030-1050` · `PlayerPlaylistRoute.kt:36` (`route`) | navegación | ocasional | en vivo: una lista de la que sale la canción con el selector abierto desaparece de él |
 
 ## 2.4 Reproductor > barra de progreso, tiempos e indicadores
 
@@ -453,30 +561,30 @@ La barra tiene **cuatro implementaciones distintas** según el ajuste de estilo.
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
-| Barra de progreso — estilo **DEFAULT** | Reproductor > línea de tiempo | `app/.../ui/player/Player.kt:2140` | acción primaria | constante | `SliderStyle = DEFAULT`; deshabilitada si `isListenTogetherGuest` |
-| Barra ondulada **«squiggly»** | Reproductor > línea de tiempo | `app/.../ui/player/Player.kt:2178` (impl. `ui/component/SquigglySlider.kt:40`) | acción primaria | constante | `SliderStyle = WAVY` **y** `SquigglySlider` ON **y** sin Modo Rendimiento |
-| Barra ondulada **M3 «wavy»** | Reproductor > línea de tiempo | `app/.../ui/player/Player.kt:2207` (impl. `ui/component/WavySlider.kt:37`) | acción primaria | constante | `SliderStyle = WAVY` **y** `SquigglySlider` OFF (o Modo Rendimiento) |
-| Barra fina **SLIM** (engorda al tocarla) | Reproductor > línea de tiempo | `app/.../ui/player/Player.kt:2253` | acción primaria | constante | `SliderStyle = SLIM`; deshabilitada si `isListenTogetherGuest` |
-| Tiempo transcurrido | Reproductor > bajo la barra, izq. | `app/.../ui/player/Player.kt:2305` | informativo | constante | siempre |
-| Duración total | Reproductor > bajo la barra, der. | `app/.../ui/player/Player.kt:2448` | informativo | constante | solo si `duration != C.TIME_UNSET` |
-| Chip **«Fundido cruzado»** (parpadea) | Reproductor > bajo la barra, centro | `app/.../ui/player/Player.kt:2333` | informativo | ocasional | solo mientras `isCrossfading` |
-| Chip del temporizador (cuenta atrás) → abre el diálogo | Reproductor > bajo la barra, centro | `app/.../ui/player/Player.kt:2379` | navegación | rara | solo si `!useNewPlayerDesign` **y** temporizador activo |
-| Códec / bitrate / **«Lossless»** | Reproductor > bajo la barra, centro | `app/.../ui/player/Player.kt:2419-2445` | informativo | ocasional | solo si `ShowCodecOnPlayer` ON y hay texto de formato |
-| Visualizador de espectro | Reproductor > sobre la barra | `app/.../ui/player/Player.kt:2131` | informativo | rara | `SpectrumVisualizerEnabled` ON y sin throttling — ⚠️ **hoy no dibuja nada, ver §23** |
+| **[RETIRADO D-002]** Barra de progreso — estilo **DEFAULT** | Reproductor > línea de tiempo | `app/.../ui/player/Player.kt:2140` | acción primaria | constante | `SliderStyle = DEFAULT`; deshabilitada si `isListenTogetherGuest` |
+| **[RETIRADO D-002]** Barra ondulada **«squiggly»** | Reproductor > línea de tiempo | `app/.../ui/player/Player.kt:2178` (impl. `ui/component/SquigglySlider.kt:40`) | acción primaria | constante | `SliderStyle = WAVY` **y** `SquigglySlider` ON **y** sin Modo Rendimiento |
+| **[RETIRADO D-002]** Barra ondulada **M3 «wavy»** | Reproductor > línea de tiempo | `app/.../ui/player/Player.kt:2207` (impl. `ui/component/WavySlider.kt:37`) | acción primaria | constante | `SliderStyle = WAVY` **y** `SquigglySlider` OFF (o Modo Rendimiento) |
+| **[RETIRADO D-002]** Barra fina **SLIM** (engorda al tocarla) | Reproductor > línea de tiempo | `app/.../ui/player/Player.kt:2253` | acción primaria | constante | `SliderStyle = SLIM`; deshabilitada si `isListenTogetherGuest` |
+| **[RETIRADO D-002]** Tiempo transcurrido | Reproductor > bajo la barra, izq. | `app/.../ui/player/Player.kt:2305` | informativo | constante | siempre |
+| **[RETIRADO D-002]** Duración total | Reproductor > bajo la barra, der. | `app/.../ui/player/Player.kt:2448` | informativo | constante | solo si `duration != C.TIME_UNSET` |
+| **[RETIRADO D-002]** Chip **«Fundido cruzado»** (parpadea) | Reproductor > bajo la barra, centro | `app/.../ui/player/Player.kt:2333` | informativo | ocasional | solo mientras `isCrossfading` |
+| **[RETIRADO D-002]** Chip del temporizador (cuenta atrás) → abre el diálogo | Reproductor > bajo la barra, centro | `app/.../ui/player/Player.kt:2379` | navegación | rara | solo si `!useNewPlayerDesign` **y** temporizador activo |
+| **[RETIRADO D-002]** Códec / bitrate / **«Lossless»** | Reproductor > bajo la barra, centro | `app/.../ui/player/Player.kt:2419-2445` | informativo | ocasional | solo si `ShowCodecOnPlayer` ON y hay texto de formato |
+| **[RETIRADO: el visualizador de espectro (`SpectrumVisualizer`) y su ajuste se borraron]** Visualizador de espectro | Reproductor > sobre la barra | `app/.../ui/player/Player.kt:2131` | informativo | rara | `SpectrumVisualizerEnabled` ON y sin throttling — ⚠️ **hoy no dibuja nada, ver §23** |
 
 ## 2.5 Reproductor > barra de transporte
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
-| Anterior *(solo icono `skip_previous`)* | Reproductor > transporte, diseño nuevo | `app/.../ui/player/Player.kt:2513` | acción primaria | constante | `useNewPlayerDesign`; deshabilitado si `!canSkipPrevious` o invitado de Escuchar juntos |
-| Reproducir / Pausar *(o Silenciar / Activar sonido como invitado)* | Reproductor > transporte, diseño nuevo | `app/.../ui/player/Player.kt:2536` | acción primaria | constante | `useNewPlayerDesign`; como invitado de Escuchar juntos silencia en vez de pausar; con Cast controla el dispositivo remoto; si `STATE_ENDED` reinicia |
-| Siguiente *(solo icono `skip_next`)* | Reproductor > transporte, diseño nuevo | `app/.../ui/player/Player.kt:2591` | acción primaria | constante | `useNewPlayerDesign`; deshabilitado si `!canSkipNext` o invitado |
-| Anterior *(icono `apple_skip_previous`)* | Reproductor > transporte, diseño antiguo | `app/.../ui/player/Player.kt:2650` | acción primaria | constante | `!useNewPlayerDesign` |
-| Reproducir / Pausar / Reiniciar | Reproductor > transporte, diseño antiguo | `app/.../ui/player/Player.kt:2663` | acción primaria | constante | `!useNewPlayerDesign` |
-| Siguiente *(icono `apple_skip_next`)* | Reproductor > transporte, diseño antiguo | `app/.../ui/player/Player.kt:2722` | acción primaria | constante | `!useNewPlayerDesign` |
-| Volumen del sistema (deslizador) | Reproductor > bajo el transporte | `app/.../ui/player/Player.kt:2806` | acción secundaria | diaria | solo si `!useNewPlayerDesign` **y** `!hidePlayerSlider`; con Cast cambia el volumen remoto |
-| Iconos de volumen mín./máx. | Reproductor > fila de volumen | `app/.../ui/player/Player.kt:2793` y `:2832` | informativo | diaria | igual que arriba |
-| Nombre del dispositivo Bluetooth + icono (altavoz / auriculares / buds) | Reproductor > bajo el volumen | `app/.../ui/player/Player.kt:2852-2894` | informativo | ocasional | solo si `!useNewPlayerDesign` y hay dispositivo BT conectado |
+| **[RETIRADO D-002]** Anterior *(solo icono `skip_previous`)* | Reproductor > transporte, diseño nuevo | `app/.../ui/player/Player.kt:2513` | acción primaria | constante | `useNewPlayerDesign`; deshabilitado si `!canSkipPrevious` o invitado de Escuchar juntos |
+| **[RETIRADO D-002]** Reproducir / Pausar *(o Silenciar / Activar sonido como invitado)* | Reproductor > transporte, diseño nuevo | `app/.../ui/player/Player.kt:2536` | acción primaria | constante | `useNewPlayerDesign`; como invitado de Escuchar juntos silencia en vez de pausar; con Cast controla el dispositivo remoto; si `STATE_ENDED` reinicia |
+| **[RETIRADO D-002]** Siguiente *(solo icono `skip_next`)* | Reproductor > transporte, diseño nuevo | `app/.../ui/player/Player.kt:2591` | acción primaria | constante | `useNewPlayerDesign`; deshabilitado si `!canSkipNext` o invitado |
+| **[RETIRADO D-002]** Anterior *(icono `apple_skip_previous`)* | Reproductor > transporte, diseño antiguo | `app/.../ui/player/Player.kt:2650` | acción primaria | constante | `!useNewPlayerDesign` |
+| **[RETIRADO D-002]** Reproducir / Pausar / Reiniciar | Reproductor > transporte, diseño antiguo | `app/.../ui/player/Player.kt:2663` | acción primaria | constante | `!useNewPlayerDesign` |
+| **[RETIRADO D-002]** Siguiente *(icono `apple_skip_next`)* | Reproductor > transporte, diseño antiguo | `app/.../ui/player/Player.kt:2722` | acción primaria | constante | `!useNewPlayerDesign` |
+| **[RETIRADO D-002]** Volumen del sistema (deslizador) | Reproductor > bajo el transporte | `app/.../ui/player/Player.kt:2806` | acción secundaria | diaria | solo si `!useNewPlayerDesign` **y** `!hidePlayerSlider`; con Cast cambia el volumen remoto |
+| **[RETIRADO D-002]** Iconos de volumen mín./máx. | Reproductor > fila de volumen | `app/.../ui/player/Player.kt:2793` y `:2832` | informativo | diaria | igual que arriba |
+| **[RETIRADO D-002]** Nombre del dispositivo Bluetooth + icono (altavoz / auriculares / buds) | Reproductor > bajo el volumen | `app/.../ui/player/Player.kt:2852-2894` | informativo | ocasional | solo si `!useNewPlayerDesign` y hay dispositivo BT conectado |
 
 ## 2.6 Reproductor > portada y carrusel
 
@@ -490,51 +598,57 @@ La barra tiene **cuatro implementaciones distintas** según el ajuste de estilo.
 | Indicador de carga de vídeo | Reproductor > sobre la portada | `app/.../ui/player/Thumbnail.kt:437` | informativo | ocasional | `videoMode` ON y todavía sin URL |
 | Portada giratoria (forma trébol) | Reproductor > portada | `app/.../ui/player/Thumbnail.kt:774-780` | informativo | rara | `RotatingThumbnail` ON (limitado por rendimiento) |
 | **«Reproducción fallida»** + mensaje + código + **«Reintentar»** | Reproductor > sobre la portada | `app/.../ui/player/Thumbnail.kt:457` → `ui/player/PlaybackError.kt:121` | acción primaria | rara | solo si `playerConnection.error != null` |
+| Mensaje en lenguaje llano según la clase de fallo (P22A, fila 732): «Sin conexión…», «El modo sin conexión está activado…», «La conexión falló…», edad (cuenta / sin cuenta), «Tu sesión de YouTube caducó…», «YouTube no ofrece esta canción en tu país o para tu cuenta…» (+ el motivo de YouTube debajo), «YouTube rechazó esta canción…», «Aura no pudo cargar esta canción» (+ motivo), «No se pudo reproducir esta canción…» | Reproductor > tarjeta de error | `ui/player/PlaybackErrorAdvice.kt` (`kindOf`) → `ui/player/PlaybackError.kt` (`playbackErrorMessageRes`) | informativo | rara | según `PlaybackErrorClassifier`; la línea «Code: …» y el `ERR_BR` del registro no cambian |
+| **«Ver música sin conexión»** (abre Descargadas) / **«Iniciar sesión»** (abre Ajustes ▸ Cuentas) + «Reintentar» debajo como botón secundario | Reproductor > tarjeta de error | `ui/player/PlaybackError.kt` (botón principal + `TextButton`) ← `Thumbnail.kt` `onPlaybackErrorNavigate` ← `ui/newui/AuraPlayer.kt` (`navigateOnce` + `collapseAfterNavigate`) | navegación | rara | «Ver música sin conexión»: sin internet o modo sin conexión; «Iniciar sesión»: sesión rechazada o edad sin cuenta. En los demás casos el botón principal sigue siendo «Reintentar» |
+| Aviso **«Tu sesión de YouTube caducó…»** + botón **«Volver a entrar»** (abre Ajustes ▸ Cuentas) — fila 805, decisión H8; antes era un toast sin botón | Barra de avisos de la app (snackbar del `Scaffold` de `MainActivity`, el mismo de «Cola cerrada · Deshacer») | `playback/ActionNotices.kt` ← `MusicService.kt` (`onPlayerError`) → `MainActivity.kt` (colector de `ActionNotices.events`) | acción primaria | rara | tras una racha de canciones rechazadas por sesión caducada; **con la app en segundo plano, el reproductor expandido u otro aviso ya en pantalla sigue siendo el toast de siempre** (sin botón; en el reproductor la tarjeta de error ya trae «Iniciar sesión») |
+| Aviso **«No hay nada que reproducir: tus filtros de contenido…»** + botón **«Ver filtros»** (abre Ajustes ▸ Contenido, donde está «Ocultar vídeos») — fila 805, decisión H8; antes era un toast sin botón | Barra de avisos de la app (mismo snackbar) | `playback/ActionNotices.kt` ← `MusicService.kt` (`playQueue`) → `MainActivity.kt` | acción primaria | rara | cuando los filtros quitaron todas las canciones de la cola pedida (nunca al restaurar); igual: toast de siempre en segundo plano, con el reproductor expandido o con otro aviso ya en pantalla. El ahorro de datos, que también oculta vídeos, vive en Ajustes ▸ Reproductor |
 | Overlay **«−N segundos hacia atrás» / «+N segundos hacia adelante»** | Reproductor > centro de la portada | `app/.../ui/player/Thumbnail.kt:580` (impl. `:1036`) | informativo | ocasional | 1 s tras un doble toque lateral |
 
 ## 2.7 Reproductor > vídeo inmersivo (retrato)
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
-| Superficie de vídeo | Reproductor > vídeo retrato | `app/.../ui/player/Player.kt:3394` · impl. `ui/player/PlayerVideoSurface.kt:32` | informativo | ocasional | `videoMode` con URL y sin PiP |
-| Volver a audio *(solo icono `music_note`, esquina inf. der.)* | Reproductor > vídeo retrato | `app/.../ui/player/Player.kt:3401` | conmutador | ocasional | solo con controles visibles y sin PiP |
-| Título + artista sobre el vídeo | Reproductor > vídeo retrato | `app/.../ui/player/Player.kt:3356-3373` | informativo | ocasional | con controles visibles o en PiP |
-| Controles completos superpuestos (los mismos chips + barra + transporte) | Reproductor > vídeo retrato | `app/.../ui/player/Player.kt:3440` | — | ocasional | con controles visibles y sin PiP |
+| **[RETIRADO D-002]** Superficie de vídeo | Reproductor > vídeo retrato | `app/.../ui/player/Player.kt:3394` · impl. `ui/player/PlayerVideoSurface.kt:32` | informativo | ocasional | `videoMode` con URL y sin PiP |
+| **[RETIRADO D-002]** Volver a audio *(solo icono `music_note`, esquina inf. der.)* | Reproductor > vídeo retrato | `app/.../ui/player/Player.kt:3401` | conmutador | ocasional | solo con controles visibles y sin PiP |
+| **[RETIRADO D-002]** Título + artista sobre el vídeo | Reproductor > vídeo retrato | `app/.../ui/player/Player.kt:3356-3373` | informativo | ocasional | con controles visibles o en PiP |
+| **[RETIRADO D-002]** Controles completos superpuestos (los mismos chips + barra + transporte) | Reproductor > vídeo retrato | `app/.../ui/player/Player.kt:3440` | — | ocasional | con controles visibles y sin PiP |
 
 ## 2.8 Reproductor > vídeo a pantalla completa (apaisado)
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
-| Vídeo a pantalla completa (recortado, sin barras del sistema) | Reproductor > vídeo apaisado | `app/.../ui/player/Player.kt:2973` | informativo | ocasional | landscape real + `videoMode` con URL + sin PiP |
-| Anterior *(solo icono)* | Reproductor > vídeo apaisado, barra inferior | `app/.../ui/player/Player.kt:3035` | acción primaria | ocasional | con controles visibles y sin PiP |
-| Reproducir / Pausar *(solo icono)* | Reproductor > vídeo apaisado, barra inferior | `app/.../ui/player/Player.kt:3041` | acción primaria | ocasional | igual |
-| Siguiente *(solo icono)* | Reproductor > vídeo apaisado, barra inferior | `app/.../ui/player/Player.kt:3049` | acción primaria | ocasional | igual |
-| Salir del modo vídeo *(solo icono `music_note`)* | Reproductor > vídeo apaisado, barra inferior | `app/.../ui/player/Player.kt:3056` | conmutador | ocasional | igual |
-| Título + artista (vista limpia PiP) | Reproductor > vídeo apaisado en PiP | `app/.../ui/player/Player.kt:2996-3011` | informativo | rara | solo en PiP |
+| **[RETIRADO D-002]** Vídeo a pantalla completa (recortado, sin barras del sistema) | Reproductor > vídeo apaisado | `app/.../ui/player/Player.kt:2973` | informativo | ocasional | landscape real + `videoMode` con URL + sin PiP |
+| **[RETIRADO D-002]** Anterior *(solo icono)* | Reproductor > vídeo apaisado, barra inferior | `app/.../ui/player/Player.kt:3035` | acción primaria | ocasional | con controles visibles y sin PiP |
+| **[RETIRADO D-002]** Reproducir / Pausar *(solo icono)* | Reproductor > vídeo apaisado, barra inferior | `app/.../ui/player/Player.kt:3041` | acción primaria | ocasional | igual |
+| **[RETIRADO D-002]** Siguiente *(solo icono)* | Reproductor > vídeo apaisado, barra inferior | `app/.../ui/player/Player.kt:3049` | acción primaria | ocasional | igual |
+| **[RETIRADO D-002]** Salir del modo vídeo *(solo icono `music_note`)* | Reproductor > vídeo apaisado, barra inferior | `app/.../ui/player/Player.kt:3056` | conmutador | ocasional | igual |
+| **[RETIRADO D-002]** Título + artista (vista limpia PiP) | Reproductor > vídeo apaisado en PiP | `app/.../ui/player/Player.kt:2996-3011` | informativo | rara | solo en PiP |
 
 ## 2.9 Reproductor > canvas inmersivo al rotar (opcional)
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
-| Anterior *(solo icono)* | Reproductor > canvas apaisado | `app/.../ui/player/Player.kt:3121` | acción primaria | rara | hay canvas **y** `ImmersiveCanvasOnRotate` ON (por defecto OFF) **y** landscape **y** controles visibles |
-| Reproducir / Pausar *(solo icono)* | Reproductor > canvas apaisado | `app/.../ui/player/Player.kt:3127` | acción primaria | rara | igual |
-| Siguiente *(solo icono)* | Reproductor > canvas apaisado | `app/.../ui/player/Player.kt:3135` | acción primaria | rara | igual |
+| **[RETIRADO D-002]** Anterior *(solo icono)* | Reproductor > canvas apaisado | `app/.../ui/player/Player.kt:3121` | acción primaria | rara | hay canvas **y** `ImmersiveCanvasOnRotate` ON (por defecto OFF) **y** landscape **y** controles visibles |
+| **[RETIRADO D-002]** Reproducir / Pausar *(solo icono)* | Reproductor > canvas apaisado | `app/.../ui/player/Player.kt:3127` | acción primaria | rara | igual |
+| **[RETIRADO D-002]** Siguiente *(solo icono)* | Reproductor > canvas apaisado | `app/.../ui/player/Player.kt:3135` | acción primaria | rara | igual |
 
 ## 2.10 Reproductor > diseño ancho / dividido (tablet, TV, coche, plegable abierto)
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
-| Fila de la cola → salta a esa canción (o pausa/reanuda si ya es la actual) | Reproductor ancho > panel izquierdo | `app/.../ui/player/Player.kt:3736` · `:3775` | acción primaria | diaria | `isWideLayout` **y** sin letras **y** sin vídeo |
-| Portada grande (máx. 420 dp) | Reproductor ancho > panel derecho | `app/.../ui/player/Player.kt:3218` | informativo | constante | solo pantalla ancha |
-| Controles completos (mismo bloque `controlsContent`) | Reproductor ancho > panel derecho | `app/.../ui/player/Player.kt:3228` / `:3277` | — | constante | landscape real o pantalla ancha sin vídeo |
-| Letras a pantalla partida | Reproductor apaisado > panel izquierdo | `app/.../ui/player/Player.kt:3250` | informativo | ocasional | `showInlineLyrics` en landscape/ancho |
+| **[RETIRADO D-002]** Fila de la cola → salta a esa canción (o pausa/reanuda si ya es la actual) | Reproductor ancho > panel izquierdo | `app/.../ui/player/Player.kt:3736` · `:3775` | acción primaria | diaria | `isWideLayout` **y** sin letras **y** sin vídeo |
+| **[RETIRADO D-002]** Portada grande (máx. 420 dp) | Reproductor ancho > panel derecho | `app/.../ui/player/Player.kt:3218` | informativo | constante | solo pantalla ancha |
+| **[RETIRADO D-002]** Controles completos (mismo bloque `controlsContent`) | Reproductor ancho > panel derecho | `app/.../ui/player/Player.kt:3228` / `:3277` | — | constante | landscape real o pantalla ancha sin vídeo |
+| **[RETIRADO D-002]** Letras a pantalla partida | Reproductor apaisado > panel izquierdo | `app/.../ui/player/Player.kt:3250` | informativo | ocasional | `showInlineLyrics` en landscape/ancho |
+| **«Pantalla · Portada / Letra / Vídeo»** *(NUEVO 2026-11-26, fila 896)* — cambia lo que se ve: portada → letra → vídeo → portada | Reproductor Aura en modo TV > fila de datos técnicos, delante del chip «Vídeo»/«Canción» | `ui/newui/AuraPlayer.kt` (`showScreenCycle`) · `ui/newui/AuraScreenMode.kt` | conmutador | ocasional | **solo en el modo TV** (fila 895). Usa los mismos estados de siempre (letra abierta, modo vídeo): la letra y el vídeo siguen abriéndose por sus botones de siempre y nada se quita. «Vídeo» solo entra en el ciclo si la canción tiene vídeo (las mismas condiciones del chip «Vídeo»: vídeo compatible o vídeo de pódcast); sin vídeo, letra → portada. No se ofrece en vídeo cuando el audio de canción está rechazado (como el chip «Canción»). Con el vídeo a pantalla completa, el botón «Volver a audio» de esos controles es el paso vídeo → portada. El reproductor en modo TV es siempre a pantalla completa (nunca dividido), el foco inicial cae en reproducir/pausar y los controles del vídeo no se ocultan solos |
 
 ## 2.11 Reproductor > botón Cast (superpuesto)
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
-| **Cast** / **Stop casting** *(hardcoded, en inglés — contentDescription)* | Reproductor > esquina sup. der., todos los layouts | colocación `app/.../ui/player/Player.kt:3549` · onClick `app/src/gms/kotlin/com/music/echo/ui/component/CastButton.kt:138` | navegación | ocasional | **solo en la compilación `gms`** (en FOSS es un stub vacío), `EnableGoogleCast` ON, SDK disponible, sin PiP, cola no expandida, controles visibles |
+| **[RETIRADO D-002]** **Cast** / **Stop casting** *(hardcoded, en inglés — contentDescription)* | Reproductor > esquina sup. der., todos los layouts | colocación `app/.../ui/player/Player.kt:3549` · onClick `app/src/gms/kotlin/com/music/echo/ui/component/CastButton.kt:138` | navegación | ocasional | **solo en la compilación `gms`** (en FOSS es un stub vacío), `EnableGoogleCast` ON, SDK disponible, sin PiP, cola no expandida, controles visibles |
 | Selector de dispositivos Cast (hoja) | Reproductor > Cast | `app/src/gms/kotlin/com/music/echo/ui/component/CastButton.kt:186` | navegación | ocasional | igual |
+| **Permiso «Dispositivos cercanos» / red local** *(diálogo del sistema; NUEVO 2026-11-25, fila 864)* | Reproductor > Cast > al elegir una tele en el selector | `app/src/gms/kotlin/com/music/echo/ui/component/CastButton.kt:85` (lanzador) · `:219` (petición) | acción secundaria | rara | **solo gms**, **solo Android 17+** y solo si `ACCESS_LOCAL_NETWORK` no está concedido (si ya se concedió Bluetooth, mismo grupo, el sistema no pregunta). La conexión a la tele sigue sea cual sea la respuesta; sin permiso, un vídeo que la tele no puede pedir por sí misma se envía como audio con el aviso «Este vídeo no se puede enviar al TV. Se reproduce solo el audio.» (`CastConnectionHandler.kt:796`); si el permiso se concede después, el interruptor vuelve a Vídeo y la tele recibe el vídeo (`CastConnectionHandler.kt:670`). Nada se oculta ni se quita |
 | **Cast** *(overlay TopEnd; ÚNICO botón de esa esquina)* | Reproductor Aura > cabecera | `ui/newui/AuraPlayer.kt:1845-1848` | navegación | ocasional | mismas condiciones que el clásico |
 | Títulos con reserva de 40 dp para no correr bajo el Cast | Reproductor Aura > cabecera central | `ui/newui/AuraPlayer.kt:902-910` | informativo | constante | la reserva se anula con la letra abierta |
 | **⋯ Menú de la letra** *(solo con letra abierta; el «Más opciones» trasero se eliminó — petición del dueño)* | Reproductor Aura > cabecera | `ui/newui/AuraPlayer.kt:938-965` | acción secundaria | ocasional | **solo con `showInlineLyrics`**; el menú del reproductor sigue vivo vía «Más opciones» de la cola (`Queue.kt`) y el botón more de la barra de cola (`QueueHost onMore`) |
@@ -575,7 +689,7 @@ La barra tiene **cuatro implementaciones distintas** según el ajuste de estilo.
 | (Interfaz nueva, ventana ancha) El reproductor dividido NO se minimiza al navegar | Barra de abajo, «Ir al álbum», «Ir al artista», Ajustes, Ecualizador, Sonido, podcast, búsqueda rápida | `ui/component/BottomSheet.kt` (`keepOpenWhenNavigating`, `collapseAfterNavigate`, `splitBackHandler`) | navegación | constante | **2026-10-15 (beta 8):** abrir cualquiera de esos destinos con el panel dividido abierto lo muestra en la pantalla de la IZQUIERDA y deja el reproductor; solo el chevron (minimizar) y el Modo ambiente lo cierran. «Atrás» saca primero la pantalla de la izquierda. En móvil y en pantalla completa, igual que siempre. |
 | Inicio · Novedades · Biblioteca · Buscar (cualquier ventana, interfaz nueva) | Barra de abajo | `MainActivity.kt` (`onNavItemClick`, `goHomeAlways`, `navigateToTab`) | navegación | constante | **2026-10-15 (beta 8):** Inicio ya llega SIEMPRE a Inicio (antes `navigateAsTab` restauraba la pila que se acababa de dejar si Inicio no era el destino inicial del grafo). Las demás pestañas que ya están en la pila aterrizan en su raíz. |
 | Botones de la cabecera (reconocer, escuchar juntos, historial, sin conexión, cuenta) | Cabecera de Inicio, Buscar y Novedades | `AuraContent.kt` `AuraCollapsibleHeader` | botón chevrón que muestra/oculta la fila | **2026-10-15 (beta 10):** ocultos por defecto tras UN botón (orden del dueño: estorbaban al título); NO se quitó ninguno — la fila sale al pulsarlo. El saludo va debajo del nombre. |
-| Tasa de refresco | Automática (Ajustes > Apariencia > alta tasa de refresco) | `RefreshRatePlanning`, `MainActivity.applyPreferredRefreshRate` | conmutador existente | **2026-10-15 (beta 10):** máxima del panel en frío; 90 Hz con calor moderado; 60 Hz con calor severo o ahorro de batería; se reajusta al cambiar el panel. |
+| Tasa de refresco | Automática (Ajustes > Apariencia > alta tasa de refresco) | `RefreshRatePlanning`, `MainActivity.applyPreferredRefreshRate` | conmutador existente | **2026-10-15 (beta 10):** máxima del panel en frío; 90 Hz con calor moderado; 60 Hz con calor severo o ahorro de batería; se reajusta al cambiar el panel. **2026-11-26 (fila 899, beta16):** la tasa alta solo mientras se toca, se desplaza o se pulsan teclas/mando (y 3 s después); en reposo 60 Hz o el modo más bajo ≥ 60 del panel, sin cambio de modo que apague la imagen. Sigue alta mientras hay un diálogo, una hoja o un menú abiertos, con el teclado en pantalla y con un vídeo sonando; por debajo de Android 12 no baja nunca. Con el interruptor apagado, 60 Hz siempre (sin cambio). Nada se quita ni se oculta. |
 | Modo alto rendimiento («ultra rendimiento») | Ajustes > Rendimiento; se enciende solo en gama baja | `utils/LeanMode.kt` · `HighPerformanceModeKey` | conmutador | constante | **2026-10-15 (beta 10):** además de lo que ya recortaba, ahora: cambio de pantalla sin animación; sin desenfoque en héroes de álbum/artista/lista ni en el fondo del reproductor y la cola; sin transición compartida de portada; portadas de menor resolución (384/800) y sin fundido; letras refrescadas a 8 Hz; marquesina e indicador «sonando» quietos; SponsorBlock apagado; buffer de audio de 60 s; Inicio sin descargar los carruseles ocultos. Con el modo apagado, todo igual que antes. |
 | (Interfaz nueva) Cuándo se usa la interfaz ancha (cápsula, reproductor dividido, tarjetas) | Toda la app | `ui/utils/TvUi.kt` (`rememberIsWideShell`, `isWideLayoutWindow`) | informativo | constante | **2026-10-15 (beta 10):** ventana ≥ 600 dp de ancho **y** ≥ 480 dp de alto. Un móvil girado (≈ 800 × 360) conserva la interfaz de móvil; el Z Fold 7 abierto y las tabletas, en cualquier orientación, la ancha. |
 | Cabecera de pantalla: título + 5 botones (reconocer, escuchar juntos, historial, sin conexión, cuenta) | Inicio, Novedades, Buscar | `ui/newui/AuraContent.kt` (`AuraScreenHeader`, `AuraHeaderLayout`) | informativo + navegación | constante | **2026-10-15 (beta 9):** si el título cabe junto a los botones, una sola fila como siempre; si no (móvil), los botones van a su propia línea encima y el título ocupa todo el ancho, completo. No se quitó ni se encogió nada. Biblioteca ya tenía el título en su propia fila. |
@@ -592,7 +706,7 @@ La barra tiene **cuatro implementaciones distintas** según el ajuste de estilo.
 >
 > | Composable | Se abre desde | ¿Vivo? |
 > |---|---|---|
-> | `OldPlayerMenu` | chip **«Más»** del reproductor (`ui/player/Player.kt:2111`) | **SÍ — es el menú real del REPRODUCTOR** |
+> | **[RETIRADO D-002]** `OldPlayerMenu` | chip **«Más»** del reproductor (`ui/player/Player.kt:2111`) | **SÍ — es el menú real del REPRODUCTOR** |
 > | `PlayerMenu` | botón ⋮ de la barra de la cola (`ui/player/Queue.kt:475`) y ⋮ de la cabecera de la Cola (`Queue.kt:891`) | **SÍ — pero solo desde la COLA** |
 > | `MoreActionsButton` (`Player.kt:3918`) y `PlayerMoreMenuButton` (`Player.kt:3960`) | nada | **NO — huérfanos** |
 >
@@ -665,7 +779,7 @@ Es la fila de iconos que se ve siempre bajo los controles del reproductor.
 | Al finalizar la canción | Cola > diálogo del temporizador | `ui/player/Queue.kt:694-701` | acción primaria | ocasional | igual |
 | Confirmar / Cancelar / Restablecer | Cola > diálogo del temporizador | `ui/player/Queue.kt:661` / `:665` / `:668` | acción primaria / navegación / destructiva | ocasional | igual; «Restablecer» vuelve a 30 min |
 
-*(El reproductor tiene además su PROPIO diálogo de temporizador, definido en `ui/player/Player.kt:861-918`
+*(El reproductor tiene además su PROPIO diálogo de temporizador, definido en `ui/player/Player.kt:861-918` **[RETIRADO D-002]**
 con slider 5–120 min, «Al finalizar la canción» `:913` y Aceptar/Cancelar `:879`/`:885`. Son dos diálogos
 distintos para la misma función.)*
 
@@ -765,7 +879,9 @@ Se abre desde `ui/player/Queue.kt:475` (barra colapsada) y `ui/player/Queue.kt:8
 | Restablecer *(a ×1 / 0 semitonos)* | Cola > menú ⋮ > Avanzado | `ui/menu/PlayerMenu.kt:896` | destructiva | rara | siempre |
 | Aceptar | Cola > menú ⋮ > Avanzado | `ui/menu/PlayerMenu.kt:903` | acción primaria | rara | siempre |
 | **Velocidad ×0,25 … ×2,0** | Cola > menú ⋮ > Avanzado | `ui/menu/PlayerMenu.kt:909-919` | acción primaria | rara | **solo si NO estás en una sala de Escuchar juntos** |
+| «La velocidad se queda en 1,0× mientras estás en una sala de Escuchar juntos…» *(en lugar del control de velocidad; fila 744: en la sala todos suenan a 1,0× y al salir vuelve la velocidad que tenías)* | Cola > menú ⋮ > Avanzado | `ui/menu/PlayerMenu.kt` (`listen_together_tempo_locked`) | informativo | rara | **solo si estás en una sala de Escuchar juntos** |
 | **Tono ±12 semitonos** | Cola > menú ⋮ > Avanzado | `ui/menu/PlayerMenu.kt:921-930` | acción primaria | rara | siempre |
+| «El Modo Fidelidad está activo: el tempo y el tono se quedan en 1,0× para no alterar el audio. Desactívalo en Ajustes ▸ Sonido para cambiarlos.» *(NUEVO fila 902: en lugar de los dos controles, que el servicio devolvería a 1,0× al momento; los controles vuelven al apagar el modo)* | Cola > menú ⋮ > Avanzado | `ui/menu/PlayerMenu.kt` (`fidelity_mode_tempo_locked`) | informativo | rara | **solo con el Modo Fidelidad activo, también dentro de una sala** (en la sala sustituye a la nota de velocidad: el servicio deja en 1,0 el tono y mantiene la velocidad de la sala) |
 | − *(decrementar)* | Cola > menú ⋮ > Avanzado | `ui/menu/PlayerMenu.kt:956-966` | acción secundaria | rara | deshabilitado en el primer valor |
 | + *(incrementar)* | Cola > menú ⋮ > Avanzado | `ui/menu/PlayerMenu.kt:975-985` | acción secundaria | rara | deshabilitado en el último valor |
 
@@ -791,9 +907,9 @@ Se abre desde `ui/player/Queue.kt:475` (barra colapsada) y `ui/player/Queue.kt:8
 | **Salir de la sala** | Escuchar juntos > pie (en sala) | `ui/menu/PlayerMenu.kt:1878` | destructiva | ocasional | solo en sala |
 | Nombre de usuario *(campo, «Ingresar nombre de usuario»)* | Escuchar juntos > alta | `ui/menu/PlayerMenu.kt:1905-1908` | acción primaria | rara | solo fuera de sala |
 | Limpiar nombre *(solo icono)* | Escuchar juntos > alta | `ui/menu/PlayerMenu.kt:1919-1920` | acción secundaria | rara | solo si el campo no está vacío |
-| Código de sala *(campo, «ABCD1234», contador n/8)* | Escuchar juntos > alta | `ui/menu/PlayerMenu.kt:1943-1946` | acción primaria | rara | solo fuera de sala |
+| Código de sala *(campo, «ABC234», contador n/6 desde la fila 601; fila 818: pegar un código de 8 caracteres de Metrolist vacía el campo y muestra «Ese código no es de una sala de Aura…»)* | Escuchar juntos > alta | `ui/menu/PlayerMenu.kt:1943-1946` | acción primaria | rara | solo fuera de sala |
 | Crear | Escuchar juntos > alta | `ui/menu/PlayerMenu.kt:2067` | acción primaria | ocasional | `enabled` solo con nombre de usuario |
-| Unirse | Escuchar juntos > alta | `ui/menu/PlayerMenu.kt:2104` | acción primaria | ocasional | `enabled` solo con código de 8 caracteres y nombre |
+| Unirse | Escuchar juntos > alta | `ui/menu/PlayerMenu.kt:2104` | acción primaria | ocasional | `enabled` solo con código de 6 caracteres y nombre (filas 601 y 818) |
 | Cancelar | Escuchar juntos > alta | `ui/menu/PlayerMenu.kt:2114` | navegación | ocasional | solo fuera de sala |
 | Esperando la aprobación del anfitrión | Escuchar juntos > alta | `ui/menu/PlayerMenu.kt:1986` | informativo | rara | mientras te unes |
 | *(mensaje de error de unión)* | Escuchar juntos > alta | `ui/menu/PlayerMenu.kt:2013` | informativo | rara | solo si hay error |
@@ -812,6 +928,7 @@ Se abre con el ⋮ de una fila de la cola (`ui/player/Queue.kt:1376`) y con una 
 | Compartir | Cola > menú de canción > rejilla | `ui/menu/QueueMenu.kt:302` | acción secundaria | ocasional | siempre |
 | Reproducir a continuación *(«Añadir al inicio de la cola»)* | Cola > menú de canción > grupo 1 | `ui/menu/QueueMenu.kt:326` | acción primaria | diaria | siempre |
 | Añadir a la cola *(«Añadir al final de la cola»)* | Cola > menú de canción > grupo 1 | `ui/menu/QueueMenu.kt:344` | acción primaria | diaria | siempre |
+| **«Menos de esto»** *(hardcoded)* — «Se recomendará menos parecido a esto» (fila 861) | Cola > menú de canción > grupo 1 | `ui/menu/QueueMenu.kt:363-365` | conmutador (feedback) | ocasional | **solo canciones de YouTube** (mismo criterio que en `SongMenu`); no sale en archivos del teléfono. Mismo efecto y mismo aviso con «Deshacer» que en el menú online (filas 721/803/852). La canción sigue en la cola y sigue con su «me gusta» |
 | Eliminar descarga | Cola > menú de canción > grupo 2 | `ui/menu/QueueMenu.kt:375` | destructiva | ocasional | solo si `COMPLETED` |
 | Descargando *(pulsar cancela)* | Cola > menú de canción > grupo 2 | `ui/menu/QueueMenu.kt:397` | destructiva | rara | solo si `QUEUED`/`DOWNLOADING` |
 | Descargar *(«Hacer disponible para reproducir sin conexión»)* | Cola > menú de canción > grupo 2 | `ui/menu/QueueMenu.kt:417` | acción primaria | diaria | resto |
@@ -827,7 +944,7 @@ Se abre con el ⋮ de una fila de la cola (`ui/player/Queue.kt:1376`) y con una 
 
 ## 7.1 Letras > menú ⋯ — `LyricsMenu`
 
-Se abre con el botón `more_horiz` del reproductor **solo cuando las letras están visibles** (`ui/player/Player.kt:1784` diseño nuevo, `:1857` diseño antiguo).
+Se abre con el botón `more_horiz` del reproductor **solo cuando las letras están visibles** (`ui/player/Player.kt:1784` diseño nuevo, `:1857` diseño antiguo). **[RETIRADO D-002]**
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
@@ -848,7 +965,7 @@ Se abre con el botón `more_horiz` del reproductor **solo cuando las letras est�
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
-| Buscar letra *(título)* | Letras > menú ⋯ > Buscar | `ui/menu/LyricsMenu.kt:177` | informativo | ocasional | siempre en el diálogo |
+| Buscar letra *(título)* | Letras > menú ⋯ > Buscar (y, desde P22A, el botón «Buscar letra» de «Letras no encontradas») | `ui/menu/LyricsMenu.kt:177` | informativo | ocasional | siempre en el diálogo |
 | Cancelar | Letras > menú ⋯ > Buscar | `ui/menu/LyricsMenu.kt:182` | navegación | ocasional | igual |
 | **Buscar en línea** *(abre el navegador con `ACTION_WEB_SEARCH`)* | Letras > menú ⋯ > Buscar | `ui/menu/LyricsMenu.kt:204` | navegación externa | rara | igual |
 | Aceptar | Letras > menú ⋯ > Buscar | `ui/menu/LyricsMenu.kt:228` | acción primaria | ocasional | igual; toast «No hay conexión a internet» si no hay red |
@@ -874,7 +991,9 @@ Alcanzable desde el Reproductor, desde Cola > pestaña LETRA y desde el Modo Amb
 | *(mensaje de error de traducción)* | Letras > banner | `ui/component/Lyrics.kt:954` | informativo | rara | si falla |
 | Letras traducidas | Letras > banner | `ui/component/Lyrics.kt:981` | informativo | ocasional | si tuvo éxito |
 | Letras no encontradas | Letras > cuerpo | `ui/component/Lyrics.kt:1000` | informativo | ocasional | si no hay letra |
+| Letras no encontradas + **«Buscar letra»** (P22A, fila 732) — abre el menú de la letra directamente en su diálogo «Buscar letra»; cancelar ese diálogo cierra también el menú | Letras > cuerpo (Reproductor, pantalla de Letra, Cola > Letra, Modo Ambiente) | `ui/player/InlineLyricsView.kt` (rama `LYRICS_NOT_FOUND`) → `ui/menu/LyricsMenu.kt` (`startWithSearch`) | acción primaria | ocasional | si no hay letra y hay canción sonando |
 | **«Lyrics from <proveedor>»** *(hardcoded, en inglés)* | Letras > primera fila | `ui/component/Lyrics.kt:1061` | informativo | constante | si hay proveedor y no estás en selección |
+| Letra de un archivo **`.lrc`** junto a la canción del móvil (fila 884) — proveedor **«LRC»**; se usa antes que cualquier proveedor en línea y sin conexión, y encabeza la lista de «Buscar» del menú | Letras > cuerpo (y la lista de resultados del menú ⋯) | `lyrics/LyricsHelper.kt` (`localSidecarLyrics`), `lyrics/LocalLrcReader.kt`, `ui/player/InlineLyricsView.kt` (sustituye un «Letras no encontradas» guardado) | informativo | ocasional | solo canciones del móvil con un `<mismo nombre>.lrc`/`.LRC` legible en su carpeta. **En Android 11 o posterior, lo esperable es que solo se lea dentro de una carpeta concedida con el selector del sistema** (una carpeta añadida en Biblioteca ▸ Local ▸ escaneo ▸ carpetas desde la beta14, fila 881, o la carpeta de exportación MP3); el permiso de música no suele dejar ver archivos `.lrc` [NO VERIFICADO en el dispositivo] |
 | **«¿Traducir la letra?»** *(hardcoded)* | Letras > diálogo | `ui/component/Lyrics.kt:650-651` | informativo | rara | solo si `AskTranslateLyricsOnOpen` (por defecto OFF), la letra parece inglés, el idioma destino no es inglés y no se ha respondido antes esta sesión |
 | **Traducir** *(hardcoded)* | Letras > diálogo | `ui/component/Lyrics.kt:657` | acción primaria | rara | igual |
 | **No** *(hardcoded)* | Letras > diálogo | `ui/component/Lyrics.kt:663` | navegación | rara | igual |
@@ -983,6 +1102,7 @@ Caché, Lista local, Top, Búsqueda local.
 | Editar *(«Editar canción»)* | Canción > menú > grupo 1 | `ui/menu/SongMenu.kt:459-460` | navegación | ocasional | siempre |
 | Reproducir a continuación | Canción > menú > grupo 1 | `ui/menu/SongMenu.kt:473-474` | acción primaria | diaria | solo si no eres invitado |
 | Añadir a la cola | Canción > menú > grupo 1 | `ui/menu/SongMenu.kt:489-490` | acción primaria | diaria | solo si no eres invitado |
+| **«Menos de esto»** *(hardcoded)* — «Se recomendará menos parecido a esto» (fila 861) | Canción > menú > grupo 1 | `ui/menu/SongMenu.kt:692-694` | conmutador (feedback) | ocasional | **solo canciones de YouTube** (id de vídeo de YouTube de 11 caracteres y no archivo del teléfono: `SoftDislikeUndoRule.isYouTubeCatalogueSong`); no sale en canciones locales. Mismo efecto y mismo aviso «Se recomendará menos a X · Deshacer» que en el menú online (filas 721/803/852). La canción NO se quita de «Me gusta», de la biblioteca ni de la lista: Inicio y la radio la recomiendan menos, a ella y a su artista |
 | Fijar / Quitar de marcación rápida | Canción > menú > grupo 2 | `ui/menu/SongMenu.kt:516` | conmutador | ocasional | siempre |
 | Añadir / Quitar de la biblioteca | Canción > menú > grupo 2 | `ui/menu/SongMenu.kt:552-557` | conmutador | diaria | siempre |
 | Eliminar del historial | Canción > menú > grupo 2 | `ui/menu/SongMenu.kt:588` | destructiva | rara | **solo si el menú se abrió desde el Historial** |
@@ -1015,7 +1135,7 @@ Artista, Lista online, Explorar, y desde un **enlace compartido** (`MainActivity
 | Sugerir alojar | Canción online > grupo 1 | `ui/menu/YouTubeSongMenu.kt:352` | acción primaria | rara | solo como invitado en una sala |
 | Reproducir a continuación | Canción online > grupo 1 | `ui/menu/YouTubeSongMenu.kt:376-377` | acción primaria | diaria | solo si no eres invitado |
 | Añadir a la cola | Canción online > grupo 1 | `ui/menu/YouTubeSongMenu.kt:392-393` | acción primaria | diaria | solo si no eres invitado |
-| **«Menos de esto»** *(hardcoded)* — «Se recomendará menos parecido a esto» | Canción online > grupo 1 | `ui/menu/YouTubeSongMenu.kt:410-411` | conmutador (feedback) | ocasional | siempre; toast «Se mostrará menos de esto» `:424` |
+| **«Menos de esto»** *(hardcoded)* — «Se recomendará menos parecido a esto» | Canción online > grupo 1 | `ui/menu/YouTubeSongMenu.kt:410-411` | conmutador (feedback) | ocasional | siempre; **fila 803:** en vez del toast, aviso «Se recomendará menos a X · Deshacer» (6 s, desde `MainActivity`; sin artista: «Se mostrará menos de esto»; sin «Deshacer» si la canción y el artista ya estaban marcados) que quita solo lo que marcó ese toque; **fila 852:** con el reproductor abierto (también el panel derecho en pantalla ancha y la búsqueda rápida del reproductor), o si ya hay en pantalla un aviso con acción («¿Continuar la cola anterior?», «Cola cerrada · Deshacer»), ya no sale como toast sin botón: el mismo aviso con «Deshacer» aparece abajo del todo, por encima del reproductor y del menú (encima de la barra de navegación), sin apartar ese otro aviso. **Fila 861:** la misma opción, con el mismo aviso y el mismo «Deshacer», está también en el menú de canciones de la biblioteca (`SongMenu`) y en el de cada canción de la cola (`QueueMenu`), solo para canciones de YouTube; sigue sin estar en el menú del reproductor (`AuraPlayerMenu`) |
 | Eliminar del historial | Canción online > grupo 2 | `ui/menu/YouTubeSongMenu.kt:442` | destructiva | rara | solo si el ítem trae token de historial |
 | Fijar / Quitar de marcación rápida | Canción online > grupo 2 | `ui/menu/YouTubeSongMenu.kt:464` | conmutador | ocasional | siempre |
 | Añadir / Quitar de la biblioteca | Canción online > grupo 2 | `ui/menu/YouTubeSongMenu.kt:488-490` | conmutador | diaria | siempre |
@@ -1083,7 +1203,7 @@ descarga `:477`/`:500`/`:521-522`, Ver artista `:580-581` (solo si el álbum tra
 | **«Exportar playlist»** *(hardcoded)* — «Guardar las canciones en un archivo» (JSON) | Lista > menú > grupo 1 | `ui/menu/PlaylistMenu.kt:526-527` | acción secundaria | rara | siempre |
 | **«Exportar CSV»** *(hardcoded)* — «Título y artistas (para hojas de cálculo)» | Lista > menú > grupo 1 | `ui/menu/PlaylistMenu.kt:542-543` | acción secundaria | rara | siempre |
 | Iniciar radio | Lista > menú > grupo 1 | `ui/menu/PlaylistMenu.kt:560-561` | acción primaria | ocasional | solo si no eres invitado **y** la lista está sincronizada |
-| Sincronizar ahora | Lista > menú > grupo 1 | `ui/menu/PlaylistMenu.kt:589-590` | acción secundaria | ocasional | igual; sin sesión muestra «Inicia sesión en YouTube Music» |
+| Sincronizar ahora | Lista > menú > grupo 1 | `ui/menu/PlaylistMenu.kt:589-590` | acción secundaria | ocasional | igual; sin sesión muestra «Inicia sesión con tu cuenta de Google» |
 | Reproducir a continuación | Lista > menú > grupo 1 | `ui/menu/PlaylistMenu.kt:633-634` | acción primaria | diaria | solo si no eres invitado |
 | Añadir a la cola | Lista > menú > grupo 1 | `ui/menu/PlaylistMenu.kt:653-654` | acción primaria | diaria | solo si no eres invitado |
 | Editar *(«Cambiar el título o el artista»)* | Lista > menú > grupo 2 | `ui/menu/PlaylistMenu.kt:680-681` | navegación | ocasional | solo si la lista es editable, no es auto-lista y no eres invitado |
@@ -1129,7 +1249,7 @@ descarga `:477`/`:500`/`:521-522`, Ver artista `:580-581` (solo si el álbum tra
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
-| Sincronizar *(«Traer los últimos cambios de YouTube Music», hardcoded)* | Auto-lista > ⋯ | `ui/menu/PlaylistScreenMenus.kt:280-281` | acción secundaria | ocasional | solo en Me gustan / Subidas |
+| Sincronizar *(«Traer los últimos cambios de tu cuenta de Google», hardcoded)* | Auto-lista > ⋯ | `ui/menu/PlaylistScreenMenus.kt:280-281` | acción secundaria | ocasional | solo en Me gustan / Subidas |
 | Añadir a la cola | Auto-lista > ⋯ | `ui/menu/PlaylistScreenMenus.kt:296-297` | acción primaria | diaria | solo si no eres invitado |
 | Eliminar descarga / Descargando / Descargar | Auto-lista > ⋯ | `ui/menu/PlaylistScreenMenus.kt:233` / `:247` / `:261` | destructiva / destructiva / primaria | diaria | según estado |
 
@@ -1204,7 +1324,7 @@ listas sincronizadas (`:377`). Se usa desde la selección múltiple online y des
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
 | Crear lista de reproducción *(campo + Aceptar/Cancelar)* | Crear lista | `ui/component/CreatePlaylistDialog.kt:75` | acción primaria | diaria | siempre |
-| **Sincronizar lista de reproducción** *(interruptor)* — «Esto NO se puede cambiar más tarde» | Crear lista | `ui/component/CreatePlaylistDialog.kt:123-135` | conmutador | ocasional | **solo si la sincronización global con YouTube Music está DESACTIVADA**; con ella activa el interruptor no sale y la lista se sube en silencio |
+| **Sincronizar lista de reproducción** *(interruptor)* — «Esto NO se puede cambiar más tarde» | Crear lista | `ui/component/CreatePlaylistDialog.kt:123-135` | conmutador | ocasional | **solo si la sincronización global con tu cuenta de Google está DESACTIVADA**; con ella activa el interruptor no sale y la lista se sube en silencio |
 
 ### «Lista AI» (`AiPlaylistDialog`)
 
@@ -1249,6 +1369,8 @@ la app entera de golpe.
 | Toque en la portada de la fila (`onThumbnailClick`) | «Añadir música» | `ui/component/Items.kt:487` / `:1133` | acción secundaria | ocasional | **solo lo usa la hoja «Añadir música»**, donde alterna la previsualización |
 | **Deslizar fila a la derecha → «Reproducir a continuación»** *(+ toast)* | Todas las listas de canciones | `ui/component/Items.kt:1732-1736` | acción primaria | ocasional | **solo si «Deslizar canción» está ON (OFF por defecto)** |
 | **Deslizar fila a la izquierda → «Añadir a la cola»** *(+ toast)* | Todas las listas de canciones | `ui/component/Items.kt:1738-1742` | acción primaria | ocasional | igual |
+| (Interfaz nueva) Los mismos dos deslizamientos en las filas Aura (`AuraSwipeSongBox`): derecha = «Reproducir a continuación», izquierda = «Añadir a la cola» — mientras se desliza, una píldora centrada sobre la fila dice la acción con **icono y texto** («Reproducir a continuación» / «Añadir a la cola», fila 806, decisión H1) — umbral **100 dp** desde la fila 773 (antes 300 px: la distancia cambiaba con la densidad de la pantalla) | Listas de canciones de la interfaz nueva | `ui/newui/AuraContent.kt` (`AuraSwipeSongBox`) | acción primaria | ocasional | igual («Deslizar canción», OFF por defecto) |
+| (Interfaz nueva) Deslizar fila en listas de biblioteca (`AuraLibrarySwipeActionsBox`): derecha = **«Me gusta» / «Quitar me gusta»** según la canción, izquierda = **«Añadir a lista de reproducción»** — mientras se desliza, la misma píldora con **icono y texto** de la acción (fila 806, decisión H1; antes solo icono); vibra al cruzar cada umbral (200 px) | Álbum, Lista online, Lista local, Artista ▸ canciones, colecciones (`AuraCollectionScreens`) | `ui/newui/AuraContent.kt` (`AuraLibrarySwipeActionsBox`, `AuraSwipeActionLabel`) | acción primaria | ocasional | siempre que la pantalla lo active |
 | Botón ▶ sobre la portada del álbum | Rejilla de álbumes | `ui/component/Items.kt:807-819` (def. `:1679-1706`) | acción primaria | diaria | solo si el álbum no está sonando |
 | Botón ▶ sobre la portada del álbum online | Rejilla online | `ui/component/Items.kt:1243-1261` | acción primaria | diaria | solo si es álbum y no está sonando |
 | Botón ▶ **decorativo** (sin acción) | Tarjetas de canción y de miniatura local | `ui/component/Items.kt:584`, `:1238`, `:1485-1508`, `:1510-1533` | informativo | constante | ⚠️ no es pulsable; el toque lo captura la tarjeta |
@@ -1282,8 +1404,9 @@ algo. Una captura de pantalla nunca muestra más de la mitad.
 | Baldosa *(pulsación larga)* → menú según el tipo | Inicio > marcación rápida | `ui/screens/HomeScreen.kt:1355-1381` | acción secundaria | ocasional | igual |
 | Insignia de fijado | Inicio > marcación rápida | `ui/component/SpeedDialGridItem.kt:59-69` | informativo | constante | solo si está fijado |
 | **Botón «aleatorio» de 5 puntos** | Inicio > marcación rápida, última celda de la pág. 1 | `ui/screens/HomeScreen.kt:1297-1321` | acción primaria | ocasional | solo en la primera página; **pulsarlo mientras carga lo cancela** |
-| **Acceso rápido** *(4 baldosas bajo el saludo: Canciones que me gustan · Descargado · Mi top · Aleatorio)* | Inicio (interfaz nueva), justo DEBAJO de Pedir música y antes de los chips (2026-10-19, sexta ronda: baldosas verticales de alto fijo, 2×2 en móvil y una fila de cuatro en pantalla ancha) | `ui/newui/AuraHomeLayout.kt` `AuraQuickAccess` | navegación (`auto_playlist/liked`, `auto_playlist/downloaded`, `top_playlist/<n>`) | diaria | siempre en línea; 2 columnas en móvil, 1 fila de 4 en ventana ancha. **2026-10-19:** el «aleatorio» ya no existía en la interfaz nueva y vuelve aquí. **Sin redundancias:** «Historial» NO se repite aquí (sigue en las acciones de la cabecera) y su lugar lo ocupa «Mi top»; los estantes de Inicio no repiten lo que ya muestra el carrusel «Para ti» (recientes, favoritas olvidadas, mix de género) y la lista IA no sale dos veces si es el carrusel |
+| **Acceso rápido** *(4 baldosas bajo el saludo: Canciones que me gustan · Descargado · Mi top · Aleatorio)* | Inicio (interfaz nueva), justo DEBAJO de Pedir música y antes de los chips (2026-10-19, sexta ronda: baldosas verticales de alto fijo, 2×2 en móvil y una fila de cuatro en pantalla ancha) | `ui/newui/AuraHomeLayout.kt` `AuraQuickAccess` | navegación (`auto_playlist/liked`, `auto_playlist/downloaded`, `top_playlist/<n>`) | diaria | siempre en línea; 2 columnas en móvil, 1 fila de 4 en ventana ancha. **2026-10-19:** el «aleatorio» ya no existía en la interfaz nueva y vuelve aquí. **Sin redundancias:** «Historial» NO se repite aquí (sigue en las acciones de la cabecera) y su lugar lo ocupa «Mi top»; los estantes de Inicio no repiten lo que ya muestra el carrusel «Para ti» (recientes, favoritas olvidadas, mix de género) y la lista IA no sale dos veces si es el carrusel. **Fila 855 (2026-11-25):** el número de «Descargado · N canciones» cuenta las mismas filas que la lista que abre (`song.isDownloaded`, sin los vídeos si «Ocultar vídeos» está activo), no el índice de descargas de Media3, que sumaba la descarga de vídeo aparte (`<id>::video`) y registros que la biblioteca ya no lista (prueba 18 del dueño: 21 en Inicio, 20 en la lista) |
 | **Pedir música** *(tarjeta de entrada: abre la hoja con el campo, el micrófono y las sugerencias; spinner mientras busca)* | Inicio, encima del Acceso rápido (solo en línea) | `ui/newui/AuraMusicRequest.kt` `AuraMusicRequestCard` → `AuraHomeLayout.kt` `AuraHomeInviteCard` | acción primaria | diaria | 2026-10-19: mismo material que las baldosas (relleno, borde, esquinas, cuadro de icono con el degradado del botón de play) con el borde del acento; conserva todas sus acciones |
+| **«Tu AAAA en Aura ya está listo»** *(tarjeta, NUEVO 2026-11-27, fila 910)* → `wrapped/AAAA` + **✕ «Ocultar esta tarjeta»** | Inicio (interfaz Aura) > bajo el Acceso rápido, antes de los chips | `ui/newui/AuraWrappedScreen.kt` (`AuraWrappedHomeCard`) en `AuraHomeScreen.kt` | navegación / descartar | rara | solo en diciembre y los 7 primeros días de enero, si ese año tiene al menos 10 reproducciones y 30 minutos (la misma regla que la pantalla: nunca abre «Aún no hay suficiente música») y el usuario no la ocultó ese año (vuelve el diciembre siguiente); no en el modo sin conexión (Inicio se sustituye entero, 10.1), donde el resumen sigue en Estadísticas |
 | **Botón «aleatorio»** *(baldosa «Aleatorio / Algo de tu gusto»)* | Inicio > Acceso rápido | `ui/newui/AuraHomeLayout.kt` + `AuraHomeScreen.kt` (`onSurprise`) | acción primaria | ocasional | misma elección que el botón de 5 puntos (`HomeViewModel.getRandomItem`); **pulsarlo mientras carga lo cancela** |
 | Saludo con el nombre de la cuenta *(«BUENAS TARDES, ROBERTO»)* | Cabecera de Inicio | `ui/newui/AuraHomeScreen.kt` `auraGreetingFor` | informativo | constante | solo con cuenta con nombre; invitado, vacío o un correo mantienen el saludo sin nombre |
 | Filas de canción en dos columnas | Inicio > secciones de canciones, favoritas olvidadas, recomendado IA | `ui/newui/AuraHomeLayout.kt` `AuraRowsInColumns` | informativo | diaria | solo en ventana ancha (≥ 600 dp útiles); en móvil, una columna como siempre |
@@ -1334,6 +1457,7 @@ Sustituye el cuerpo entero del Inicio cuando el modo sin conexión está activo.
 |---|---|---|---|---|---|
 | **«Modo sin conexión»** *(banner)* | Inicio sin conexión | `ui/screens/OfflineHome.kt:185` (banner completo `:162-203`, colocado `:82-86`) | informativo | constante | siempre en este modo |
 | **«Solo descargas. La reproducción no usará internet.»** + botón **«Volver online»** *(desactiva el modo desde la propia pantalla)* | Inicio sin conexión | `ui/screens/OfflineHome.kt:192`, `:197-199` | informativo / acción | constante | siempre |
+| Botón **«Reintentar en línea»** *(termina la sesión sin conexión del reproductor, registro 690)* | Inicio sin conexión > banner | `ui/screens/OfflineHome.kt` `OfflineStatusCard` | acción | rara | solo automático + sesión del reproductor activa + hay red |
 | **«Aún no tienes canciones descargadas…»** — sin botón de acción | Inicio sin conexión > vacío | `ui/screens/OfflineHome.kt:88-95` | informativo | rara | sin descargas |
 | **Renglón Apple** de canción → reproducir la cola «Descargas» | Inicio sin conexión | `ui/screens/OfflineHome.kt:104-155` (fila `AuraSongRow` dentro de `AuraAppleListRowFrame`; misma estética que Local — petición del dueño, v2.0.16) | acción primaria | constante | con descargas |
 | Fila *(pulsación larga)* → menú de canción; **⋯** | Inicio sin conexión | `ui/screens/OfflineHome.kt:135-153` | acción secundaria | diaria | igual |
@@ -1412,6 +1536,7 @@ Sustituye el cuerpo entero del Inicio cuando el modo sin conexión está activo.
 | **«#rank» + «X.XM plays»** *(hardcoded, en inglés)* | Sugerencias > filas | `ui/screens/search/suggestions/TabNewsSuggestion.kt:319-329` | informativo | constante | ⚠️ **cifras fabricadas, ver §23** |
 | **«Previous» / «Next»** *(en inglés)* + **«%1$d de %2$d»** | Sugerencias > paginador | `ui/screens/search/suggestions/TabNewsSuggestion.kt:351-357` | navegación | ocasional | siempre |
 | **«Álbumes populares»** *(hardcoded)* + tarjeta → `album/{id}` + **«Más»** | Sugerencias > Álbumes | `ui/screens/search/suggestions/TabNewsSuggestion.kt:424`, `:170-177` | navegación | diaria | solo con datos |
+| (Interfaz nueva, `AuraSearchTabs`) Toast «Cargando {nombre}...» al tocar una canción, álbum o artista de las estanterías de tendencias — desde la fila 773 es `R.string.aura_trending_loading_item` (es «Cargando %1$s...», en «Loading %1$s...»); el de `TabNewsSuggestion.kt` sigue escrito en el código | Buscar > tendencias | `ui/newui/AuraSearchTabs.kt` (4 toasts) | informativo | diaria | al tocar |
 | **«Trending Artists»** *(hardcoded, en inglés)* + círculo → `artist/{id}` | Sugerencias > Artistas | `ui/screens/search/suggestions/TabNewsSuggestion.kt:372`, `:186-189` | navegación | diaria | solo con datos |
 | **«Trending Music Videos»** *(en inglés)* + **«More»** + tarjeta → reproducir | Sugerencias > Vídeos | `ui/screens/search/suggestions/TabNewsSuggestion.kt:516`, `:198-205` | acción primaria | diaria | solo con datos |
 | **«No suggestions available at the moment.»** *(en inglés)* + **«Actualizar»** | Sugerencias > vacío | `ui/screens/search/suggestions/TabNewsSuggestion.kt:218`, `:223-225` | acción primaria | rara | si todo falla |
@@ -1509,6 +1634,9 @@ Sustituye el cuerpo entero del Inicio cuando el modo sin conexión está activo.
 | **FAB aleatorio** | Estadísticas > FAB | `ui/screens/StatsScreen.kt:404-416` | acción primaria | diaria | solo con canciones y al desplazar hacia arriba |
 | Volver *(long-press = inicio)* | Estadísticas > barra | `ui/screens/StatsScreen.kt:422-430` | navegación | diaria | siempre |
 | **Resumen de escucha** *(icono historial)* → hoja | Estadísticas > barra | `ui/screens/StatsScreen.kt:433-440` | acción secundaria | ocasional | siempre |
+| **«Tu año en Aura AAAA»** y **«Tu mes»** *(chips, NUEVO 2026-11-27, fila 910)* → `wrapped/AAAA` / `wrapped/AAAA-MM` | Estadísticas (interfaz Aura) > justo debajo del selector de periodo | `ui/newui/AuraWrappedScreen.kt` (`AuraStatsWrappedEntries`) | navegación | ocasional | siempre. El año es el actual (el que acaba de terminar durante los 7 primeros días de enero); el mes, el actual (el anterior durante los 7 primeros días de un mes). Funciona sin conexión |
+| **«Tus hábitos»** *(NUEVO 2026-11-27, fila 909)*: «N días con música», «Racha actual: N días», «Racha más larga: N días», «N artistas nuevos», «La que más veces pusiste: … · N veces», barras **«Por hora del día»** (0 · 6 · 12 · 18) y **«Por día de la semana»** (iniciales del idioma del móvil), **«Géneros más escuchados»** con su tiempo; sin nada en el periodo, «Aún no has escuchado nada en este periodo.» | Estadísticas (interfaz Aura) > al final, tras los álbumes | `ui/newui/AuraStatsHabits.kt` (`AuraStatsHabits`) · cálculo `stats/ListeningStats.kt` | informativo | ocasional | para el periodo de los chips; aparece cuando termina el cálculo. «Racha actual» es la racha real de hoy (o hasta ayer), contada sobre todos los días con música, sea cual sea el chip; solo si es > 0, «artistas nuevos» solo si hay, «Géneros» solo con géneros que el móvil ya conoce (no se busca nada). Barras estáticas, sin animación |
+| **N Artistas / N Canciones / N Álbumes** y los números de la hoja «Resumen de escucha» *(cambio 2026-11-27, fila 909)* | Estadísticas | `viewmodels/StatsViewModel.kt` · `ui/newui/AuraStatsScreen.kt` | — | — | **Cambia lo que cuentan, nada se quita:** los artistas del móvil y de la nube ya salen (antes solo los de YouTube); una canción, artista o álbum que está en el móvil, la nube y en línea cuenta una vez (sus veces y su tiempo se suman). Tocar una canción del móvil o de la nube la reproduce (antes intentaba una radio de YouTube con un id que no lo es). Los chips de semana, mes y año empiezan a medianoche |
 
 ### Hoja «Resumen de escucha»
 
@@ -1519,6 +1647,19 @@ Sustituye el cuerpo entero del Inicio cuando el modo sin conexión está activo.
 | **Tiempo total de escucha** + duración del periodo | Resumen > tarjeta principal | `ui/screens/ActivityHistory.kt:122`, `:131` | informativo | constante | siempre |
 | Segmentos **Canciones / Artistas / Álbumes** | Resumen > fila segmentada | `ui/screens/ActivityHistory.kt:169-333` | informativo | constante | siempre |
 | **Desde siempre** + tiempo total histórico | Resumen > tarjeta inferior | `ui/screens/ActivityHistory.kt:369-403` | informativo | constante | siempre |
+
+### «Tu año en Aura» / «Tu mes» (`wrapped/{periodo}`, NUEVO 2026-11-27, fila 910)
+
+Pantalla completa sin barra de navegación; todo se calcula en el móvil (sin IA ni red). Funciona sin conexión.
+
+| Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
+|---|---|---|---|---|---|
+| **✕ Cerrar** | Resumen > esquina superior derecha | `ui/newui/AuraWrappedScreen.kt` (`AuraWrappedScreen`) | navegación | ocasional | siempre (también en «Aún no hay suficiente música») |
+| Barra de progreso *(un segmento por tarjeta; TalkBack: «Tarjeta N de M»)* | Resumen > arriba | `AuraWrappedScreen.kt` (`AuraWrappedPager`) | informativo | constante | con tarjetas |
+| Tarjetas, en orden: **Tu año en Aura / Tu mes en Aura** + año o mes + «Toca o desliza para seguir» · **Escuchaste N minutos** + «Reproducciones · Días con música · Canciones · Artistas» · **Tus artistas / canciones / álbumes / géneros más escuchados** (top 5 con su tiempo) · **Tu día con más música** · **Tu racha más larga** (N días seguidos + fechas) · **Artistas que descubriste** · **Tu personalidad musical** (Búho nocturno, Madrugador, Fan incondicional, Explorador, Maratoniano o Todoterreno, con su frase) · **resumen final** | Resumen > tarjeta | `AuraWrappedScreen.kt` (`AuraWrappedCard`) · datos `stats/WrappedBuilder.kt` | informativo | ocasional | géneros solo si el móvil los conoce; racha solo si es de 2 días o más; artistas descubiertos solo si hay |
+| Pasar tarjeta: **deslizar**, **tocar** el tercio izquierdo (anterior) o el resto (siguiente); mando: **← / →** y **OK** | Resumen | `AuraWrappedScreen.kt` (`AuraWrappedPager`) | navegación | constante | siempre; con «menos movimiento», sin animación |
+| **«Compartir como imagen»** + «Hecho en tu móvil. Solo sale de él esta imagen, y solo si la compartes.» | Resumen > tarjeta final | `AuraWrappedScreen.kt` (`AuraWrappedFinal`) · imagen `utils/WrappedImage.kt` | acción primaria | rara | solo en la tarjeta final; abre el menú de compartir del sistema (la imagen va en la caché privada de la app, un único archivo que se sobrescribe; nunca en Imágenes ni en la galería) |
+| **«Aún no hay suficiente música»** + texto con el mínimo (10 reproducciones y 30 minutos) + lo que hay | Resumen | `AuraWrappedScreen.kt` (`AuraWrappedTooLittle`) | informativo | rara | con menos de 10 reproducciones o 30 minutos en el periodo |
 
 ## 13.3 Cuenta
 
@@ -1549,7 +1690,7 @@ Sustituye el cuerpo entero del Inicio cuando el modo sin conexión está activo.
 | Aviso de desconexión al crear sala sin música | Juntos > aviso | `ui/screens/ListenTogetherScreen.kt:282` | informativo | ocasional | conectado y sin sala |
 | **Código de sala** *(texto grande)* — ⚠️ **no es copiable al tocarlo** | Juntos > tarjeta de sala | `ui/screens/ListenTogetherScreen.kt:707-721` | informativo | constante | solo en sala |
 | **Eres el anfitrión** / **Eres un invitado** | Juntos > tarjeta de sala | `ui/screens/ListenTogetherScreen.kt:724-727` | informativo | constante | igual |
-| **Comentarios** *(icono chat)* → `listen_together/chat` | Juntos > tarjeta de sala | `ui/screens/ListenTogetherScreen.kt:735-754` | navegación | diaria | solo en sala |
+| **[RETIRADO: chat de sala borrado (`CommentTogether.kt`, ruta `listen_together/chat`)]** **Comentarios** *(icono chat)* → `listen_together/chat` | Juntos > tarjeta de sala | `ui/screens/ListenTogetherScreen.kt:735-754` | navegación | diaria | solo en sala |
 | **Copiar enlace** | Juntos > tarjeta de sala | `ui/screens/ListenTogetherScreen.kt:768-786` | acción secundaria | ocasional | **solo el anfitrión** |
 | **Copiar código** | Juntos > tarjeta de sala | `ui/screens/ListenTogetherScreen.kt:788-804` | acción secundaria | ocasional | **solo el anfitrión** |
 | **Usuarios conectados (N)** + avatar → diálogo de gestión | Juntos > usuarios | `ui/screens/ListenTogetherScreen.kt:859-906` (llamada `:324-330`) | acción secundaria | ocasional | el avatar solo es pulsable siendo anfitrión y sobre otro usuario |
@@ -1559,26 +1700,29 @@ Sustituye el cuerpo entero del Inicio cuando el modo sin conexión está activo.
 | **Sugerencias pendientes** + **Aprobar** / **Rechazar** | Juntos > sugerencias | `ui/screens/ListenTogetherScreen.kt:1047-1100` | acción primaria / destructiva | ocasional | solo anfitrión con sugerencias |
 | Pestañas **Crear** / **Unirse** | Juntos > selector | `ui/screens/ListenTogetherScreen.kt:1146-1181` | navegación | diaria | solo fuera de sala |
 | Campo **Nombre de usuario** + borrar | Juntos > formulario | `ui/screens/ListenTogetherScreen.kt:1184-1214`, `:1196-1202` | acción primaria | diaria | igual |
-| Campo **Código de sala** *(máx. 8, mayúsculas)* + borrar | Juntos > formulario | `ui/screens/ListenTogetherScreen.kt:1221-1252` | acción primaria | diaria | **solo en la pestaña Unirse** |
+| Campo **Código de sala** *(máx. 6 desde la fila 601, mayúsculas; fila 818: pegar un código de 8 caracteres de Metrolist vacía el campo y muestra «Ese código no es de una sala de Aura…»)* + borrar | Juntos > formulario | `ui/screens/ListenTogetherScreen.kt:1221-1252` | acción primaria | diaria | **solo en la pestaña Unirse** |
 | **Esperando la aprobación del anfitrión** | Juntos > banner | `ui/screens/ListenTogetherScreen.kt:1255-1287` | informativo | ocasional | mientras te unes |
-| Banner de error: **Solicitud de unión denegada** / **Código de sala no válido** / **No se pudo conectar…** / **El anfitrión te expulsó** | Juntos > banner | `ui/screens/ListenTogetherScreen.kt:1289-1322` | informativo | ocasional | según el error |
+| Banner de error: **Solicitud de unión denegada** / **Código de sala no válido** / **No se pudo conectar…** / **El anfitrión te expulsó** / **Ese código no es de una sala de Aura…** *(fila 818: código o enlace que no es de Aura)* | Juntos > banner | `ui/screens/ListenTogetherScreen.kt:1289-1322` | informativo | ocasional | según el error |
 | **Crear** | Juntos > acción | `ui/screens/ListenTogetherScreen.kt:1328-1344` | acción primaria | diaria | habilitado solo con nombre de usuario |
-| **Unirse** | Juntos > acción | `ui/screens/ListenTogetherScreen.kt:1346-1362` | acción primaria | diaria | habilitado solo con nombre y código de 8 caracteres |
+| **Unirse** | Juntos > acción | `ui/screens/ListenTogetherScreen.kt:1346-1362` | acción primaria | diaria | habilitado solo con nombre y código de 6 caracteres (filas 601 y 818) |
 | **Salir de la sala** | Juntos > acción | `ui/screens/ListenTogetherScreen.kt:344-362` | destructiva | ocasional | solo en sala |
+| Toast **«La sala está en pausa: solo el anfitrión puede reanudar»** *(nuevo, fila 817: antes la sala volvía a pausar al invitado en silencio)* | Cualquier pantalla (lo muestra el servicio) | `listentogether/ListenTogetherPlaybackBridge.kt` (`listen_together_room_paused_host_only`) | informativo | ocasional | invitado que pulsa reproducir con la sala en pausa |
+| Toast **«No se pudo reproducir esta canción en este aparato; toca play para reintentar»** *(nuevo, fila 821: antes la sala volvía a dar play al invitado cada 15 s sin límite tras un fallo de reproducción)* | Cualquier pantalla (lo muestra el servicio) | `listentogether/ListenTogetherPlaybackBridge.kt` (`failureResumeMayPlay`, `listen_together_guest_retry_exhausted`) | informativo | rara | invitado cuyo aparato no pudo reproducir la canción de la sala: tras 3 reintentos automáticos (15 s, 30 s, 60 s) o, sin reintentos, si el sistema rechazó el arranque en primer plano; una vez por comando de la sala |
 | **Ajustes** → `settings/integrations/listen_together` | Juntos > tarjeta de ajustes | `ui/screens/ListenTogetherScreen.kt:422-426`, `:1369-1379` | navegación | ocasional | siempre |
 | **«How it Works»** + 3 pasos *(hardcoded, en inglés)* | Juntos > ayuda | `ui/screens/ListenTogetherScreen.kt:444-464` | informativo | rara | solo fuera de sala |
 | Diálogo **Administrar usuario**: **Expulsar** / **Bloquear permanentemente** / **Transferir propiedad** / **Cancelar** | Juntos > diálogo | `ui/screens/ListenTogetherScreen.kt:1399-1523` | destructiva | ocasional | ⚠️ **las tres acciones destructivas se ejecutan a un solo toque, sin confirmación** |
+| Diálogo **«¿Unirte a la sala X?»** + **Unirme** / **Cancelar** (fila 804, decisión H9) — al abrir un enlace de invitación (`echomusic://listen?code=…` o el enlace https de la sala) ya no entra solo: pregunta antes. El enlace solo lleva el código, así que el diálogo no puede nombrar al anfitrión. Atrás o tocar fuera = Cancelar | Cualquier pantalla > diálogo | `MainActivity.kt` (`pendingListenInvite`, diálogo junto a `OpenLinksDefaultPrompt`) | acción primaria | rara | solo al abrir un enlace de invitación |
 
-## 14.2 Chat de la sala
+## 14.2 Chat de la sala — **RETIRADO (`CommentTogether.kt` borrado; la ruta `listen_together/chat` ya no existe)**
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
-| **Comentarios** + **«Room: {código}»** *(hardcoded, en inglés)* | Chat > barra | `ui/screens/CommentTogether.kt:74-85` | informativo | constante | siempre |
-| Flecha atrás | Chat > barra | `ui/screens/CommentTogether.kt:88-92` | navegación | diaria | siempre |
-| Previsualización de respuesta + cancelar | Chat > barra inferior | `ui/screens/CommentTogether.kt:112-157` | acción secundaria | ocasional | solo respondiendo |
-| Campo **«Escribe un mensaje…»** *(máx. 4 líneas)* + **Enviar** | Chat > entrada | `ui/screens/CommentTogether.kt:332-366` | acción primaria | constante | siempre |
-| Enlace de YouTube Music dentro de un mensaje → reproduce | Chat > burbuja | `ui/screens/CommentTogether.kt:430-450` | navegación | ocasional | solo si el mensaje trae esa URL |
-| **«No messages yet» / «Start the conversation!»** *(en inglés)* | Chat > vacío | `ui/screens/CommentTogether.kt:400-410` | informativo | ocasional | sin mensajes |
+| **[RETIRADO: chat de sala borrado (`CommentTogether.kt`, ruta `listen_together/chat`)]** **Comentarios** + **«Room: {código}»** *(hardcoded, en inglés)* | Chat > barra | `ui/screens/CommentTogether.kt:74-85` | informativo | constante | siempre |
+| **[RETIRADO: chat de sala borrado (`CommentTogether.kt`, ruta `listen_together/chat`)]** Flecha atrás | Chat > barra | `ui/screens/CommentTogether.kt:88-92` | navegación | diaria | siempre |
+| **[RETIRADO: chat de sala borrado (`CommentTogether.kt`, ruta `listen_together/chat`)]** Previsualización de respuesta + cancelar | Chat > barra inferior | `ui/screens/CommentTogether.kt:112-157` | acción secundaria | ocasional | solo respondiendo |
+| **[RETIRADO: chat de sala borrado (`CommentTogether.kt`, ruta `listen_together/chat`)]** Campo **«Escribe un mensaje…»** *(máx. 4 líneas)* + **Enviar** | Chat > entrada | `ui/screens/CommentTogether.kt:332-366` | acción primaria | constante | siempre |
+| **[RETIRADO: chat de sala borrado (`CommentTogether.kt`, ruta `listen_together/chat`)]** Enlace de YouTube Music dentro de un mensaje → reproduce | Chat > burbuja | `ui/screens/CommentTogether.kt:430-450` | navegación | ocasional | solo si el mensaje trae esa URL |
+| **[RETIRADO: chat de sala borrado (`CommentTogether.kt`, ruta `listen_together/chat`)]** **«No messages yet» / «Start the conversation!»** *(en inglés)* | Chat > vacío | `ui/screens/CommentTogether.kt:400-410` | informativo | ocasional | sin mensajes |
 
 ## 14.3 Comentarios de YouTube
 
@@ -1663,7 +1807,7 @@ viven dentro de `LibraryScreen` y se cambian con los chips de filtro.
 | Crear lista de reproducción (FAB extendido) | Biblioteca > botones flotantes | app/src/main/kotlin/com/music/echo/ui/screens/library/LibraryScreen.kt:191-198 (texto :192) | acción primaria | diaria | solo si `filterType ∈ {LIBRARY, PLAYLISTS}` |
 | Importar lista de reproducción (FAB extendido) | Biblioteca > botones flotantes | app/src/main/kotlin/com/music/echo/ui/screens/library/LibraryScreen.kt:201-208 (texto :202) | acción secundaria | ocasional | solo si `filterType ∈ {LIBRARY, PLAYLISTS}` |
 | Importar desde Spotify | Biblioteca > menú del FAB Importar | app/src/main/kotlin/com/music/echo/ui/screens/library/LibraryScreen.kt:214-220 | acción secundaria | ocasional | solo con el menú abierto |
-| Importar desde YouTube Music | Biblioteca > menú del FAB Importar | app/src/main/kotlin/com/music/echo/ui/screens/library/LibraryScreen.kt:221-227 | acción secundaria | ocasional | solo con el menú abierto |
+| Importar desde un enlace de YouTube | Biblioteca > menú del FAB Importar | app/src/main/kotlin/com/music/echo/ui/screens/library/LibraryScreen.kt:221-227 | acción secundaria | ocasional | solo con el menú abierto |
 | Migrar lista → `migration` | Biblioteca > menú del FAB Importar | app/src/main/kotlin/com/music/echo/ui/screens/library/LibraryScreen.kt:228-234 | navegación | rara | solo con el menú abierto |
 | (Atrás del sistema → vuelve al hub) | Biblioteca | app/src/main/kotlin/com/music/echo/ui/screens/library/LibraryScreen.kt:70-72 | navegación | diaria | solo si `filterType != LIBRARY` |
 
@@ -1678,7 +1822,7 @@ viven dentro de `LibraryScreen` y se cambian con los chips de filtro.
 | "Toggle sort order" (hardcoded, sin traducir) — invertir asc/desc | Biblioteca > cabecera | app/src/main/kotlin/com/music/echo/ui/component/SortHeader.kt:85-119 | conmutador | ocasional | siempre |
 | Canciones que me gustan → `auto_playlist/liked` | Biblioteca > rejilla de auto-listas | app/src/main/kotlin/com/music/echo/ui/screens/library/LibraryMixScreen.kt:333-339 (lista) / :655-661 (cuadrícula) | navegación | diaria | solo si `ShowLikedPlaylistKey` ON |
 | Descargado → `auto_playlist/downloaded` | Biblioteca > rejilla de auto-listas | app/src/main/kotlin/com/music/echo/ui/screens/library/LibraryMixScreen.kt:342-348 / :664-670 | navegación | diaria | solo si `ShowDownloadedPlaylistKey` ON |
-| Exportado → `auto_playlist/exported` | Biblioteca > rejilla de auto-listas | app/src/main/kotlin/com/music/echo/ui/screens/library/LibraryMixScreen.kt:351-357 / :673-679 | navegación | ocasional | solo si `ShowExportedPlaylistKey` ON |
+| Exportado → `auto_playlist/exported` | Biblioteca > rejilla de auto-listas | app/src/main/kotlin/com/music/echo/ui/screens/library/LibraryMixScreen.kt:351-357 / :673-679 | navegación | ocasional | solo si `ShowExportedPlaylistKey` ON · **fila 801:** lista solo los MP3 exportados cuyo archivo sigue en el teléfono (mismo filtro que Descargadas) |
 | En caché → `cache_playlist/cached` | Biblioteca > rejilla de auto-listas | app/src/main/kotlin/com/music/echo/ui/screens/library/LibraryMixScreen.kt:360-366 / :682-688 | navegación | ocasional | solo si `ShowCachedPlaylistKey` ON |
 | Subidas → `auto_playlist/uploaded` | Biblioteca > rejilla de auto-listas | app/src/main/kotlin/com/music/echo/ui/screens/library/LibraryMixScreen.kt:369-375 / :691-697 | navegación | rara | solo si `ShowUploadedPlaylistKey` ON |
 | Mi Top {N} → `top_playlist/{N}` | Biblioteca > rejilla de auto-listas | app/src/main/kotlin/com/music/echo/ui/screens/library/LibraryMixScreen.kt:378-384 / :700-706 | navegación | ocasional | solo si `ShowTopPlaylistKey` ON |
@@ -1706,7 +1850,7 @@ viven dentro de `LibraryScreen` y se cambian con los chips de filtro.
 | Biblioteca (sub-filtro) | Canciones > chips | app/src/main/kotlin/com/music/echo/ui/screens/library/LibrarySongsScreen.kt:210 | conmutador | diaria | siempre |
 | Subido (sub-filtro) | Canciones > chips | app/src/main/kotlin/com/music/echo/ui/screens/library/LibrarySongsScreen.kt:211 | conmutador | ocasional | siempre |
 | Descargado (sub-filtro) | Canciones > chips | app/src/main/kotlin/com/music/echo/ui/screens/library/LibrarySongsScreen.kt:212 | conmutador | diaria | siempre |
-| Exportado (sub-filtro) | Canciones > chips | app/src/main/kotlin/com/music/echo/ui/screens/library/LibrarySongsScreen.kt:213 | conmutador | ocasional | siempre |
+| Exportado (sub-filtro) | Canciones > chips | app/src/main/kotlin/com/music/echo/ui/screens/library/LibrarySongsScreen.kt:213 | conmutador | ocasional | siempre · **fila 801:** solo los MP3 exportados cuyo archivo sigue en el teléfono; mientras se comprueban, la lista sale vacía (no la del filtro anterior) |
 | Buscar en la biblioteca… (campo) | Canciones > búsqueda | app/src/main/kotlin/com/music/echo/ui/screens/library/LibrarySongsScreen.kt:225-244 (placeholder :239) | acción primaria | diaria | siempre |
 | (borrar búsqueda) (solo icono, cD = null) | Canciones > búsqueda | app/src/main/kotlin/com/music/echo/ui/screens/library/LibrarySongsScreen.kt:234-236 | acción secundaria | diaria | solo si `searchQuery.isNotEmpty()` |
 | (botón de orden) | Canciones > cabecera de lista | app/src/main/kotlin/com/music/echo/ui/screens/library/LibrarySongsScreen.kt:253-266 | acción secundaria | ocasional | siempre |
@@ -1814,7 +1958,7 @@ viven dentro de `LibraryScreen` y se cambian con los chips de filtro.
 | Fecha de actualización (orden) | Local > desplegable | app/src/main/kotlin/com/music/echo/ui/screens/library/LocalSongScreen.kt:538 | conmutador | ocasional | solo con el desplegable abierto |
 | Nombre (orden) | Local > desplegable | app/src/main/kotlin/com/music/echo/ui/screens/library/LocalSongScreen.kt:539 | conmutador | ocasional | solo con el desplegable abierto |
 | Artista (orden) | Local > desplegable | app/src/main/kotlin/com/music/echo/ui/screens/library/LocalSongScreen.kt:540 | conmutador | ocasional | solo con el desplegable abierto |
-| Álbum (orden) | Local > desplegable | app/src/main/kotlin/com/music/echo/ui/screens/library/LocalSongScreen.kt:541 | conmutador | ocasional | solo con el desplegable abierto |
+| Álbum (orden) | Local > desplegable | app/src/main/kotlin/com/music/echo/ui/screens/library/LocalSongScreen.kt:541 | conmutador | ocasional | solo con el desplegable abierto. **Desde la fila 879:** dentro de cada álbum, disco y luego pista (lo que escribe el escaneo en `song_album_map.index`); «descendente» invierte solo el orden de los álbumes, nunca el de sus canciones |
 | "Toggle sort order" (hardcoded) — invertir asc/desc | Local > tarjeta de controles | app/src/main/kotlin/com/music/echo/ui/component/SortHeader.kt:85-119 | conmutador | ocasional | siempre |
 | «%d canciones» | Local > tarjeta de controles | app/src/main/kotlin/com/music/echo/ui/screens/library/LocalSongScreen.kt:548-552 | informativo | constante | siempre |
 | No se encontraron canciones locales | Local > estado vacío | app/src/main/kotlin/com/music/echo/ui/screens/library/LocalSongScreen.kt:580 | informativo | ocasional | lista vacía y búsqueda en blanco — sin botón |
@@ -1827,7 +1971,9 @@ viven dentro de `LibraryScreen` y se cambian con los chips de filtro.
 | Actualiza las canciones de este dispositivo y los metadatos de la biblioteca local. | Local > hoja de escaneo | app/src/main/kotlin/com/music/echo/ui/screens/library/LocalSongScreen.kt:725 | informativo | ocasional | solo con la hoja abierta |
 | Escaneando dispositivo… (banner) | Local > hoja de escaneo | app/src/main/kotlin/com/music/echo/ui/screens/library/LocalSongScreen.kt:750-760 | informativo | rara | solo si `scanState.isScanning` |
 | Acceso al almacenamiento + Permitido / No permitido | Local > hoja > fila de estado | app/src/main/kotlin/com/music/echo/ui/screens/library/LocalSongScreen.kt:773-820 | informativo | ocasional | siempre en la hoja |
-| Último escaneo + estado dinámico | Local > hoja | app/src/main/kotlin/com/music/echo/ui/screens/library/LocalSongScreen.kt:827-832 (texto :650-660) | informativo | ocasional | siempre en la hoja |
+| Último escaneo + estado dinámico — «Último escaneo: N canciones encontradas, M eliminadas» y, solo si las hay, «· V vídeos (en Vídeos exportados)», «· U omitidas (formato no compatible)», «· C omitidas (demasiado cortas o sin duración)» (fila 855: N son los audios que lista Local, ya no audios + vídeos) | Local > hoja | app/src/main/kotlin/com/music/echo/ui/screens/library/LocalSongScreen.kt:833-850 (texto :650-660) | informativo | ocasional | siempre en la hoja; cada añadido solo si su cuenta es > 0 |
+| «N canciones locales ya no están en el teléfono… y se conservan» (fila 694) | Local > hoja | app/src/main/kotlin/com/music/echo/ui/screens/library/LocalSongScreen.kt:1209-1216 | informativo | rara | solo si el último escaneo conservó canciones que no ve y no hay error |
+| «Quitar de Aura las canciones locales que ya no están en el teléfono» → diálogo de confirmación («Quitar» / «Cancelar») (fila 694) | Local > hoja | app/src/main/kotlin/com/music/echo/ui/screens/library/LocalSongScreen.kt:1218-1248 | acción destructiva | rara | solo si el último escaneo conservó canciones (escaneo vacío o volumen ausente); borra solo al confirmar |
 | Filtros de escaneo | Local > hoja | app/src/main/kotlin/com/music/echo/ui/screens/library/LocalSongScreen.kt:849-853 | informativo | ocasional | siempre en la hoja |
 | Los cambios se aplican la próxima vez que escanees este dispositivo. | Local > hoja | app/src/main/kotlin/com/music/echo/ui/screens/library/LocalSongScreen.kt:855-858 | informativo | ocasional | siempre en la hoja |
 | Excluir canciones cortas | Local > hoja > tarjeta de duración | app/src/main/kotlin/com/music/echo/ui/screens/library/LocalSongScreen.kt:862 | informativo | ocasional | siempre en la hoja |
@@ -1836,14 +1982,16 @@ viven dentro de `LibraryScreen` y se cambian con los chips de filtro.
 | (deslizador de duración mínima, 0-180 s, 11 pasos) | Local > hoja > tarjeta de duración | app/src/main/kotlin/com/music/echo/ui/screens/library/LocalSongScreen.kt:871-878 | conmutador | ocasional | deshabilitado mientras escanea (:876) |
 | Carpetas excluidas | Local > hoja > tarjeta de carpetas | app/src/main/kotlin/com/music/echo/ui/screens/library/LocalSongScreen.kt:883 | informativo | ocasional | siempre en la hoja |
 | Omite las canciones guardadas en carpetas que coincidan con cualquiera de estas rutas. | Local > hoja > tarjeta de carpetas | app/src/main/kotlin/com/music/echo/ui/screens/library/LocalSongScreen.kt:884 | informativo | ocasional | siempre en la hoja |
-| Añadir carpeta — abre el selector SAF | Local > hoja > tarjeta de carpetas | app/src/main/kotlin/com/music/echo/ui/screens/library/LocalSongScreen.kt:885-890 (lanzador :190-197) | acción secundaria | rara | no hace nada mientras escanea (:887) |
+| Añadir carpeta — abre el selector SAF | Local > hoja > tarjeta de carpetas | app/src/main/kotlin/com/music/echo/ui/screens/library/LocalSongScreen.kt:885-890 (lanzador :248-261) | acción secundaria | rara | no hace nada mientras escanea (:887). **Fila 881:** guarda el permiso de lectura de la carpeta elegida y el escaneo la recorre de verdad (también encuentra el audio que MediaStore no indexa, p. ej. en una carpeta con `.nomedia`); las carpetas elegidas antes de este cambio solo filtran por ruta hasta volver a elegirlas |
 | Aún no hay carpetas excluidas. | Local > hoja > tarjeta de carpetas | app/src/main/kotlin/com/music/echo/ui/screens/library/LocalSongScreen.kt:892-897 | informativo | rara | solo si no hay carpetas |
 | (chip de carpeta excluida con la ruta) | Local > hoja > tarjeta de carpetas | app/src/main/kotlin/com/music/echo/ui/screens/library/LocalSongScreen.kt:905-916 → :1114-1161 | informativo | rara | una por carpeta |
-| (✕ quitar carpeta) (solo icono, cD = null) | Local > hoja > chip de carpeta | app/src/main/kotlin/com/music/echo/ui/screens/library/LocalSongScreen.kt:908-915 / :1140-1157 | destructiva | rara | deshabilitado mientras escanea |
+| (✕ quitar carpeta) (solo icono, cD = null) | Local > hoja > chip de carpeta | app/src/main/kotlin/com/music/echo/ui/screens/library/LocalSongScreen.kt:908-915 / :1140-1157 | destructiva | rara | deshabilitado mientras escanea; quita también la carpeta de las que se recorren (fila 881, `:323-330`) |
 | Escanear dispositivo (botón principal) | Local > hoja > botón inferior | app/src/main/kotlin/com/music/echo/ui/screens/library/LocalSongScreen.kt:926-986 (texto :663) | acción primaria | ocasional | solo con permiso; deshabilitado mientras escanea |
 | Permitir (botón principal) | Local > hoja > botón inferior | app/src/main/kotlin/com/music/echo/ui/screens/library/LocalSongScreen.kt:926-986 (texto :665) | acción primaria | rara | solo si NO hay permiso |
 | **Auto-escaneo al conceder el permiso** *(sin segundo toque: conceder el permiso del sistema arranca el escaneo solo)* | Local > hoja de escaneo | app/src/main/kotlin/com/music/echo/ui/screens/library/LocalSongScreen.kt:226-234 (acción primaria de la hoja :310-317) | acción primaria | rara | solo la primera vez — añadido v2.0.16 |
 | Escaneando dispositivo… (texto del botón) | Local > hoja > botón inferior | app/src/main/kotlin/com/music/echo/ui/screens/library/LocalSongScreen.kt:977 | informativo | rara | solo si escanea |
+| **Volver a leer todos los archivos** (escaneo completo) + «El escaneo solo vuelve a abrir los archivos que cambiaron desde el anterior. Úsalo si una canción sigue mostrando datos antiguos.» (fila 881: «Escanear dispositivo» ya es incremental) | Local > hoja > bajo el botón principal | app/src/main/kotlin/com/music/echo/ui/screens/library/LocalSongScreen.kt:1189-1204 | acción secundaria | rara | solo con permiso; deshabilitado mientras escanea — añadido beta 3 de 7 |
+| **Escaneo automático** *(sin botón: al abrir la app y tras un cambio de MediaStore, 30 s después del último aviso; solo si ya usas música local y hay permiso; nunca quita canciones, solo las añade, las actualiza o las muda)* | (fondo) | app/src/main/kotlin/com/music/echo/localmedia/LocalLibraryAutoScan.kt | informativo | rara | fila 881 |
 | (banner de error crudo) | Local > hoja > pie | app/src/main/kotlin/com/music/echo/ui/screens/library/LocalSongScreen.kt:988-1019 | informativo | rara | solo si `scanState.errorMessage != null` |
 
 ### 17.1.8 Álbumes favoritos — `FavoriteAlbumsScreen` (ruta `favorite_albums`)
@@ -1865,8 +2013,9 @@ viven dentro de `LibraryScreen` y se cambian con los chips de filtro.
 | (atrás) (solo icono, cD = null) | Novedades > barra superior | app/src/main/kotlin/com/music/echo/ui/screens/library/ReleaseRadarScreen.kt:79-84 | navegación | constante | siempre |
 | Actualizando… (solo icono; es el cD del botón refrescar) | Novedades > acciones | app/src/main/kotlin/com/music/echo/ui/screens/library/ReleaseRadarScreen.kt:87-101 (cD :99) | acción secundaria | ocasional | siempre; lanza `ReleaseRadarWorker.runNow` + Toast |
 | Aún no hay novedades | Novedades > estado vacío | app/src/main/kotlin/com/music/echo/ui/screens/library/ReleaseRadarScreen.kt:117-120 | informativo | ocasional | solo si `releases.isEmpty()` — sin botón |
+| Estás al día (2026-11-23, fila 674) | Novedades > estado vacío (esta pantalla y la pestaña Novedades, `AuraNovedadesScreen`) | `ReleaseRadarScreen.kt` (`caughtUp`), `ui/newui/AuraNovedadesScreen.kt` (`radarCaughtUp`) | informativo | ocasional | en lugar de «Aún no hay novedades» cuando el radar ya tuvo estrenos y todos están vistos y escuchados o pasaron de 60 días; la pestaña conserva «Reintentar» |
 | Fila de estreno → `album/{playId}` | Novedades > lista | app/src/main/kotlin/com/music/echo/ui/screens/library/ReleaseRadarScreen.kt:128-141 (nav :137-139) | navegación | diaria | la fila es clicable siempre, pero solo navega si `playId` no está en blanco |
-| Título + "Artista · Año" (formato hardcoded) | Novedades > fila | app/src/main/kotlin/com/music/echo/ui/screens/library/ReleaseRadarScreen.kt:154-168 (:162) | informativo | constante | siempre |
+| Título + "Tipo · Artista · Año" — el tipo (Sencillo/EP/Álbum) es el MISMO texto que las tarjetas de Novedades (`novedadesTypeLabel(auraContentKind(…))` con `NovedadesShelves.typeHint(item.type)`, filas 653/710/773); es la pantalla a la que lleva la notificación del radar | Novedades > fila | app/src/main/kotlin/com/music/echo/ui/screens/library/ReleaseRadarScreen.kt (`typeLabel`) | informativo | constante | siempre |
 | Reproducir (solo icono) — reproduce el estreno completo | Novedades > fila | app/src/main/kotlin/com/music/echo/ui/screens/library/ReleaseRadarScreen.kt:176-204 (cD :202) | acción primaria | diaria | solo si `item.playId.isNotBlank()` |
 
 ---
@@ -1893,6 +2042,7 @@ viven dentro de `LibraryScreen` y se cambian con los chips de filtro.
 | Aleatorio (endpoint de YouTube) | Artista > botonera | app/src/main/kotlin/com/music/echo/ui/screens/artist/ArtistScreen.kt:662-690 (:685) | acción primaria | diaria | `!showLocal && !isGuest` y `shuffleEndpoint != null` |
 | Aleatorio (catálogo local, memoria `AR:`) | Artista > botonera (rama else) | app/src/main/kotlin/com/music/echo/ui/screens/artist/ArtistScreen.kt:738-760 (:755) | acción primaria | diaria | (`showLocal` o sin `shuffleEndpoint`) + `allLibrarySongs.isNotEmpty()` + `!isGuest` |
 | Canciones (título de sección + flecha "ver todo") | Artista > sección biblioteca | app/src/main/kotlin/com/music/echo/ui/screens/artist/ArtistScreen.kt:772-780 | navegación | diaria | `showLocal && librarySongs.isNotEmpty()` |
+| **«En tu móvil»** y **«En tu nube»** (dos títulos de sección en lugar de «Canciones», misma flecha «ver todo») (fila 894) | Artista (interfaz Aura, `ui/newui/AuraArtistScreen.kt`, rama `showLocal`) | AuraArtistScreen.kt (`songSections`) | navegación | ocasional | solo cuando el artista tiene canciones del móvil Y de la nube; si no, «Canciones» como siempre. Con las dos, las canciones en línea de la biblioteca (me gusta, listas, descargas) van en una tercera sección «Canciones», nunca bajo «En tu móvil». Todas las copias se listan; al tocar una, suena la mejor copia de esa canción (`BestSourcePolicy`) |
 | Fila de canción local → reproducir / pausar | Artista > canciones (biblioteca) | app/src/main/kotlin/com/music/echo/ui/screens/artist/ArtistScreen.kt:817-830 | acción primaria | constante | ídem; oculta explícitas si `HideExplicitKey` ON (:782-786) |
 | ⋯ de canción → `SongMenu` (solo icono, cD = null) | Artista > canciones (biblioteca) | app/src/main/kotlin/com/music/echo/ui/screens/artist/ArtistScreen.kt:798-813 | acción secundaria | diaria | ídem |
 | Álbumes (título de sección + flecha) | Artista > sección biblioteca | app/src/main/kotlin/com/music/echo/ui/screens/artist/ArtistScreen.kt:848-856 | navegación | ocasional | `showLocal && libraryAlbums.isNotEmpty()` |
@@ -2044,7 +2194,7 @@ viven dentro de `LibraryScreen` y se cambian con los chips de filtro.
 |---|---|---|---|---|---|
 | Editar / *Editar lista de reproducción* | Lista local > menú ⋯ | app/src/main/kotlin/com/music/echo/ui/menu/PlaylistScreenMenus.kt:93-108 (cableado LocalPlaylistScreen.kt:1501) | acción secundaria | ocasional | siempre |
 | Editar con IA / *Describe un cambio y revísalo antes de aplicarlo* | Lista local > menú ⋯ | app/src/main/kotlin/com/music/echo/ui/menu/PlaylistScreenMenus.kt:110-127 (gate LocalPlaylistScreen.kt:353) | acción secundaria | ocasional | `aiPlaylistEnabled && editable && browseId == null` |
-| Sincronizar / *Sincronizar lista de reproducción con YouTube Music* | Lista local > menú ⋯ | app/src/main/kotlin/com/music/echo/ui/menu/PlaylistScreenMenus.kt:130-147 | acción secundaria | ocasional | solo si `browseId != null` |
+| Sincronizar / *Sincronizar lista de reproducción con tu cuenta de Google* | Lista local > menú ⋯ | app/src/main/kotlin/com/music/echo/ui/menu/PlaylistScreenMenus.kt:130-147 | acción secundaria | ocasional | solo si `browseId != null` |
 | Añadir a la cola / *Añadir al final de la cola* | Lista local > menú ⋯ | app/src/main/kotlin/com/music/echo/ui/menu/PlaylistScreenMenus.kt:149-166 | acción secundaria | ocasional | solo si `!isGuest` |
 | Descargar / *Descargar todas las canciones para reproducirlas sin conexión* | Lista local > menú ⋯ | app/src/main/kotlin/com/music/echo/ui/menu/PlaylistScreenMenus.kt:74-87 | acción secundaria | ocasional | `downloadState` ni COMPLETED ni DOWNLOADING |
 | Descargando / *La descarga está en proceso* (tocar = cancelar) | Lista local > menú ⋯ | app/src/main/kotlin/com/music/echo/ui/menu/PlaylistScreenMenus.kt:60-73 | destructiva | rara | `downloadState == QUEUED/DOWNLOADING` |
@@ -2070,7 +2220,7 @@ viven dentro de `LibraryScreen` y se cambian con los chips de filtro.
 | Editar la portada de la lista de reproducción + Nota: Tu cuenta debe estar vinculada… + Después de seleccionar una imagen, espera… + Cancelar/Aceptar | Diálogo aviso de portada | app/src/main/kotlin/com/music/echo/ui/screens/playlist/LocalPlaylistScreen.kt:1182-1207 | informativo / acción primaria | rara | la "Nota" solo si `browseId != null` |
 | Elija de la biblioteca | Menú de portada personalizada | app/src/main/kotlin/com/music/echo/ui/menu/CustomThumbnailMenu.kt:38-52 (cableado LocalPlaylistScreen.kt:1255-1259 / :1319-1323) | acción primaria | rara | `editable` y ya hay portada personalizada |
 | Eliminar imagen personalizada | Menú de portada personalizada | app/src/main/kotlin/com/music/echo/ui/menu/CustomThumbnailMenu.kt:54-69 | destructiva | rara | ídem |
-| Inicia sesión en YouTube Music (Toast) | Menú ⋯ > Sincronizar | app/src/main/kotlin/com/music/echo/ui/screens/playlist/LocalPlaylistScreen.kt:1506-1510 | informativo | rara | `browseId != null` y NO `isLoggedIn` |
+| Inicia sesión con tu cuenta de Google (Toast) | Menú ⋯ > Sincronizar | app/src/main/kotlin/com/music/echo/ui/screens/playlist/LocalPlaylistScreen.kt:1506-1510 | informativo | rara | `browseId != null` y NO `isLoggedIn` |
 | Sincronizando… (Toast) | Menú ⋯ > Sincronizar | app/src/main/kotlin/com/music/echo/ui/screens/playlist/LocalPlaylistScreen.kt:1512-1516 | informativo | ocasional | al lanzar la sincronización |
 | Lista de reproducción sincronizada / No se pudo sincronizar (snackbar) | Menú ⋯ > Sincronizar | app/src/main/kotlin/com/music/echo/ui/screens/playlist/LocalPlaylistScreen.kt:1523-1529 | informativo | ocasional | al terminar |
 
@@ -2123,12 +2273,12 @@ Título según ruta (:140-145): `liked` → Canciones que me gustan, `uploaded` 
 | Aleatorio | Auto-lista > botonera | app/src/main/kotlin/com/music/echo/ui/screens/playlist/AutoPlaylistScreen.kt:735-765 (:758-763) | acción primaria | diaria | siempre |
 | Reproducir | Auto-lista > botonera | app/src/main/kotlin/com/music/echo/ui/screens/playlist/AutoPlaylistScreen.kt:768-804 (:799-802) | acción primaria | constante | siempre |
 | (⋯ → `AutoPlaylistMenu`) (cD = null) | Auto-lista > botonera | app/src/main/kotlin/com/music/echo/ui/screens/playlist/AutoPlaylistScreen.kt:807-869 | navegación | ocasional | siempre |
-| Sincronizar / "Traer los últimos cambios de YouTube Music" (hardcoded en español) | Auto-lista > menú ⋯ | app/src/main/kotlin/com/music/echo/ui/menu/PlaylistScreenMenus.kt:278-293 (texto :281) | acción secundaria | ocasional | `isLoggedIn` y `playlistType == LIKE \|\| UPLOADED` |
+| Sincronizar / "Traer los últimos cambios de tu cuenta de Google" (hardcoded en español) | Auto-lista > menú ⋯ | app/src/main/kotlin/com/music/echo/ui/menu/PlaylistScreenMenus.kt:278-293 (texto :281) | acción secundaria | ocasional | `isLoggedIn` y `playlistType == LIKE \|\| UPLOADED` |
 | Añadir a la cola / *Añadir al final de la cola* | Auto-lista > menú ⋯ | app/src/main/kotlin/com/music/echo/ui/menu/PlaylistScreenMenus.kt:294-309 | acción secundaria | ocasional | `!isGuest` |
 | Descargar / *Descargar todas las canciones…* | Auto-lista > menú ⋯ | app/src/main/kotlin/com/music/echo/ui/menu/PlaylistScreenMenus.kt:260-273 | acción secundaria | ocasional | ni COMPLETED ni DOWNLOADING |
 | Descargando / *La descarga está en proceso* (cancela) | Auto-lista > menú ⋯ | app/src/main/kotlin/com/music/echo/ui/menu/PlaylistScreenMenus.kt:246-259 | destructiva | rara | QUEUED/DOWNLOADING |
 | Eliminar descarga / *Eliminar todas las canciones descargadas…* | Auto-lista > menú ⋯ | app/src/main/kotlin/com/music/echo/ui/menu/PlaylistScreenMenus.kt:232-245 | destructiva | rara | COMPLETED |
-| "Sincronizando con YouTube Music…" (hardcoded, Toast) | Auto-lista | app/src/main/kotlin/com/music/echo/ui/screens/playlist/AutoPlaylistScreen.kt:361-365 | informativo | ocasional | tras pulsar Sincronizar |
+| "Sincronizando con tu cuenta de Google…" (hardcoded, Toast) | Auto-lista | app/src/main/kotlin/com/music/echo/ui/screens/playlist/AutoPlaylistScreen.kt:361-365 | informativo | ocasional | tras pulsar Sincronizar |
 | «%d canciones • Xh Ym» | Auto-lista > cabecera | app/src/main/kotlin/com/music/echo/ui/screens/playlist/AutoPlaylistScreen.kt:875-885 | informativo | constante | siempre |
 | "Aleatorio mejorado · X/Y reproducidas" (hardcoded) | Auto-lista > cabecera | app/src/main/kotlin/com/music/echo/ui/screens/playlist/AutoPlaylistScreen.kt:888-896 | informativo | constante | `EnhancedShuffleKey` ON y `total != 0` |
 | Acerca de + descripción (hardcoded en inglés) + Mostrar más/menos | Auto-lista > cabecera | app/src/main/kotlin/com/music/echo/ui/screens/playlist/AutoPlaylistScreen.kt:900-924 | informativo / conmutador | constante | siempre |
@@ -2320,6 +2470,19 @@ Comportamiento visible que el rediseño debe preservar:
 |---|---|---|---|---|---|
 | (icono + texto de estado vacío; SIN ningún botón) | Estados vacíos de 8 pantallas | app/src/main/kotlin/com/music/echo/ui/component/EmptyPlaceholder.kt:22-49 | informativo | rara | según pantalla |
 
+### 17.5.4b `AuraEmpty` (interfaz nueva) — siguiente paso de los estados vacíos (P22A, fila 732)
+
+`AuraEmpty` (`ui/newui/AuraContent.kt`) acepta `actionLabel` + `onAction`: una ficha seleccionada (la misma que «Sincronizar» de Artistas) que solo ejecuta acciones que ya existían. Los textos de los vacíos no cambian.
+
+| Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
+|---|---|---|---|---|---|
+| **«Buscar música»** (= la pestaña «Buscar» de la barra, `navigateToTab`) | Biblioteca > Álbumes > vacío | `ui/newui/AuraLibraryTabs.kt` (`aura_albums_empty`) | navegación | rara | solo si `albums.isEmpty()` |
+| **«Crear lista de reproducción»** (= el `CreatePlaylistDialog` del menú «+») | Biblioteca > Listas > vacío | `ui/newui/AuraLibraryTabs.kt` (`aura_playlists_empty`, `onCreatePlaylist`) ← `ui/newui/AuraLibraryScreen.kt` | acción primaria | rara | solo sin listas y sin texto en la búsqueda (buscando sin resultados: solo el texto, como antes) |
+| **«Ver todos los resultados»** (= la ficha «Todo») | Búsqueda > resultados con filtro > vacío (lista y cuadrícula) | `ui/newui/AuraSearchResultScreen.kt` (`aura_results_empty_filtered` ×2) | acción primaria | ocasional | solo con un filtro activo sin resultados; sin filtro sigue siendo solo «No se han encontrado resultados» |
+| **«Buscar música»** (= la pestaña «Buscar», `navigateToTab`) | Descargadas / Me gusta > vacío | `ui/newui/AuraDownloadsScreen.kt` (`emptyActionLabel`) → `ui/newui/AuraCollectionScreens.kt` (`aura_coll_empty`) | navegación | rara | solo en Descargadas y Me gusta (Exportadas, Vídeos exportados, Mi top y En caché, sin botón) |
+| «Letras no encontradas» + **«Buscar letra»** | ver §7.2 | `ui/player/InlineLyricsView.kt` | acción primaria | ocasional | ver §7.2 |
+| Novedades «Estás al día» | sin cambio (fila 674) | `ui/newui/AuraNovedadesScreen.kt` | informativo | ocasional | ya decía el siguiente paso |
+
 ### 17.5.5 `DraggableScrollBarOverlay.kt`
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
@@ -2390,21 +2553,22 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/SettingsScreen.
 | Estadísticas | Ajustes | SettingsScreen.kt:289 | navegación | ocasional | siempre |
 | Registros — desc. «Consulta, copia y comparte los registros de la app y el último informe de fallos» | Ajustes | SettingsScreen.kt:298 | navegación | rara | siempre |
 | Acerca de | Ajustes | SettingsScreen.kt:308 | navegación | rara | siempre |
-| Resultados de sub-ajustes indexados (una fila por coincidencia, ~400 entradas) | Ajustes (búsqueda) | SettingsScreen.kt:326 | navegación | ocasional | solo si `searchQuery.isNotEmpty()` |
+| Resultados de sub-ajustes indexados (una fila por coincidencia, ~400 entradas) — abre la pantalla desplazada hasta esa fila y la ilumina ~1,5 s (fila 735, `ui/utils/SettingsSearchJump.kt`) | Ajustes (búsqueda) | SettingsScreen.kt:355 | navegación | ocasional | solo si `searchQuery.isNotEmpty()` |
 | «No se encontraron ajustes para "%1$s"» | Ajustes (búsqueda) | SettingsScreen.kt:340 | informativo | rara | solo si lista vacía y hay consulta |
 | Atrás (flecha barra superior) | Ajustes | SettingsScreen.kt:369 | navegación | constante | siempre |
 
 ### 1.1 Suscripción Pro (sub-pantalla en línea, no es ruta)
 
-Archivo: `app/src/main/kotlin/com/music/echo/license/LicenseScreens.kt` (invocada desde `SettingsScreen.kt:77`)
+Archivo: `app/src/main/kotlin/com/music/echo/license/LicenseScreens.kt` (invocada desde `SettingsScreen.kt:84`)
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
-| Clave de licencia (campo de texto) (hardcoded) | Ajustes > Suscripción Pro | LicenseScreens.kt:285 | acción secundaria | rara | siempre (dentro de la sub-pantalla) |
-| Activar / «Verificando…» (hardcoded) | Ajustes > Suscripción Pro | LicenseScreens.kt:302 | acción primaria | rara | habilitado solo si `!loading && key.isNotBlank()` |
-| Suscribirme por $X/mes (hardcoded) | Ajustes > Suscripción Pro | LicenseScreens.kt:309 | acción primaria | rara | siempre |
-| Volver (hardcoded) | Ajustes > Suscripción Pro | LicenseScreens.kt:323 | navegación | rara | siempre |
-| Autodetección de clave desde el portapapeles al volver a la app | Ajustes > Suscripción Pro | LicenseScreens.kt:264 | acción automática (informativo) | rara | ON_RESUME y clave detectada distinta a la ya probada |
+| Clave de licencia (campo de texto) (hardcoded) | Ajustes > Suscripción Pro | LicenseScreens.kt:359 | acción secundaria | rara | siempre (dentro de la sub-pantalla) |
+| Correo de la compra (opcional) (campo de texto) (hardcoded, fila 530) | Ajustes > Suscripción Pro | LicenseScreens.kt:383 | acción secundaria | rara | siempre (dentro de la sub-pantalla) |
+| Activar / «Verificando…» (hardcoded) | Ajustes > Suscripción Pro | LicenseScreens.kt:409 | acción primaria | rara | habilitado solo si `!loading && key.isNotBlank()` |
+| Lista de los 4 planes (anual destacado) + Suscribirme (eliges el plan al pagar) (hardcoded) | Ajustes > Suscripción Pro | LicenseScreens.kt:417-436 | acción primaria | rara | siempre |
+| Volver (hardcoded) | Ajustes > Suscripción Pro | LicenseScreens.kt:450 | navegación | rara | siempre |
+| Autodetección de clave desde el portapapeles al volver a la app | Ajustes > Suscripción Pro | LicenseScreens.kt:338-353 | acción automática (informativo) | rara | ON_RESUME y clave detectada distinta a la ya probada |
 
 ---
 
@@ -2418,7 +2582,8 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/AppearanceSetti
 |---|---|---|---|---|---|
 | Tema — desc. «Personaliza el tema de la app» | Ajustes > Apariencia | AppearanceSettings.kt:996 | navegación | ocasional | siempre |
 | Habilitar alta frecuencia de actualización — desc. «Forzar a la pantalla a funcionar a la frecuencia de actualización más alta permitida (p. ej., 120Hz)» | Ajustes > Apariencia | AppearanceSettings.kt:1004 | conmutador | rara | siempre |
-| Respuesta háptica — desc. «Vibra al tocar y al desplazarte por toda la app» | Ajustes > Apariencia | AppearanceSettings.kt:1027 | conmutador | rara | siempre |
+| Respuesta háptica — desc. «Vibra al tocar en toda la app» (antes «…y al desplazarte»: desde la fila 806 el desplazamiento tiene su propio interruptor) | Ajustes > Apariencia | AppearanceSettings.kt (`GlobalHapticsKey`) | conmutador | rara | siempre |
+| **Vibrar al desplazarte** — desc. «Un toque suave cada 100 ms mientras arrastras una lista. Apagado por defecto; necesita «Vibración» activada» (fila 806, decisión H2) | Ajustes > Apariencia (justo debajo de «Vibración») | AppearanceSettings.kt (`ScrollHapticsKey`) | conmutador | rara | siempre visible; **atenuado y sin efecto con «Vibración» apagada**; APAGADO por defecto |
 | Habilitar tema dinámico | Ajustes > Apariencia | AppearanceSettings.kt:1053 | conmutador | ocasional | solo si `!isUsingCustomColor` (sin color personalizado elegido) |
 
 ### Grupo «Minirreproductor»
@@ -2465,11 +2630,23 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/AppearanceSetti
 | Mostrar reproducir/pausar en la miniatura — desc. «Muestra un botón de reproducir/pausar superpuesto en la miniatura…» | Ajustes > Apariencia | AppearanceSettings.kt:1695 | conmutador | rara | siempre |
 | Ocultar la barra de estado en pantalla completa — desc. «Oculta la barra de estado cuando el modo de letras a pantalla completa está activo» | Ajustes > Apariencia | AppearanceSettings.kt:1716 | conmutador | rara | siempre |
 
+### Grupo «Más ajustes de letras» (2026-11-23, fila 735)
+
+Las cuatro pantallas donde viven los ajustes de letras se enlazan entre sí; **no se movió ni se quitó nada**. Las cuatro filas aparecen en las cuatro pantallas (`LyricsSettingsLinks.kt`); la de la pantalla actual dice «Estás aquí» y no hace nada. El buscador de Ajustes devuelve las cuatro con «letras».
+
+| Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
+|---|---|---|---|---|---|
+| Letras: aspecto | Ajustes > Apariencia | AppearanceSettings.kt:1931 | informativo («Estás aquí») | rara | siempre |
+| Letras: fuentes | Ajustes > Apariencia | AppearanceSettings.kt:1931 | navegación → `settings/content` | rara | siempre |
+| Letras: romanización | Ajustes > Apariencia | AppearanceSettings.kt:1931 | navegación → `settings/content/romanization` | rara | siempre |
+| Letras: traducción con IA | Ajustes > Apariencia | AppearanceSettings.kt:1931 | navegación → `settings/ai` | rara | siempre |
+
 ### Grupo «Otros»
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
 | Pestaña abierta predeterminada | Ajustes > Apariencia | AppearanceSettings.kt:1745 | navegación (diálogo enum: Inicio/Buscar/Biblioteca…) | rara | siempre |
+| Tipo de aparato — desc. «Automático (ahora: Tablet)» o la forma elegida *(NUEVO 2026-11-26, fila 895)* | Ajustes > Apariencia | AppearanceSettings.kt (`deviceFormChoiceText`) | navegación (diálogo enum: Automático/Móvil/Tablet/Plegable/TV) | rara | siempre; también en la búsqueda de Ajustes |
 | Cambiar chip de biblioteca predeterminado | Ajustes > Apariencia | AppearanceSettings.kt:1759 | navegación (diálogo enum: Álbumes/Artistas/Listas/Canciones/Local) | rara | siempre |
 | Deslizar la canción a la derecha para reproducirla a continuación o a la izquierda para añadirla a la cola | Ajustes > Apariencia | AppearanceSettings.kt:1776 | conmutador | rara | siempre |
 | Deslizar la canción para quitarla de la lista de reproducción | Ajustes > Apariencia | AppearanceSettings.kt:1796 | conmutador | rara | siempre |
@@ -2552,63 +2729,76 @@ Botones dentro de cada diálogo de slider (Viveza / Radio / Altura lente / Canti
 
 Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/PlayerSettings.kt`
 
+> **Revisado contra el código (2026-11-23, P19):** líneas al día. Cuatro filas ya NO están en esta pantalla y se
+> conservan tachadas como histórico: «Calidad de sonido» y «Calidad de descarga» (los selectores se quitaron y
+> la pantalla fija las preferencias antiguas en YouTube/Opus, `PlayerSettings.kt:101-105`), «Búsqueda
+> progresiva» (siempre activa por orden del dueño, `PlayerSettings.kt:722-724`) y «Cargar automáticamente más
+> canciones» (fila 294). Se añade «Ofrecer volver a la cola anterior» (fila 115), que faltaba. La transición
+> suave ya no depende de `isLosslessSelected`. Título de la pantalla: «Reproductor y sonido»
+> (`R.string.player_and_audio`, `PlayerSettings.kt:1052`).
+
 ### Grupo «Ahorro de datos» (hardcoded)
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
-| Modo ahorro de datos (hardcoded) — desc. «Fuerza el audio en Opus y desactiva letras automáticas, videos, precarga, canvas y scrobbling para gastar el mínimo de datos» (hardcoded) | Ajustes > Reproductor | PlayerSettings.kt:467 | conmutador | ocasional | siempre |
+| Modo ahorro de datos (hardcoded) — desc. «Fuerza el audio en Opus y desactiva letras automáticas, videos, precarga, canvas y scrobbling para gastar el mínimo de datos» (hardcoded) | Ajustes > Reproductor | PlayerSettings.kt:415 | conmutador | ocasional | siempre |
+| **Calidad con Wi-Fi** — desc. la calidad elegida: «Alta (la mejor disponible)» o «Ahorro (gasta menos datos)»; con el modo ahorro de datos activado, «Ahorro: lo fija el modo ahorro de datos» (fila 811). Vale para toda red que no sea de datos móviles | Ajustes > Reproductor | PlayerSettings.kt:472 (diálogo 391) | navegación (EnumDialog de 2 opciones) | rara | siempre |
+| **Calidad con datos móviles** — desc. igual que la fila anterior (fila 811) | Ajustes > Reproductor | PlayerSettings.kt:478 (diálogo 391) | navegación (EnumDialog de 2 opciones) | rara | siempre |
 
 ### Grupo «Reproductor»
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
-| Calidad de sonido | Ajustes > Reproductor | PlayerSettings.kt:493 | navegación (EnumDialog) | ocasional | siempre |
-| Mostrar notificaciones de audio de respaldo (hardcoded) — desc. «Muestra una notificación cuando se baja a una calidad de transmisión inferior» (hardcoded) | Ajustes > Reproductor | PlayerSettings.kt:508 | conmutador | rara | siempre |
-| Calidad de descarga | Ajustes > Reproductor | PlayerSettings.kt:529 | navegación (EnumDialog) | ocasional | siempre |
-| Transición suave — desc. «Transición suave entre canciones» / «Desactivado porque…» | Ajustes > Reproductor | PlayerSettings.kt:546 | conmutador | ocasional | forzado a OFF si `isLosslessSelected`; al activar muestra el diálogo «Función beta» |
-| Duración de la transición suave (slider en línea, 1–15 s) | Ajustes > Reproductor | PlayerSettings.kt:592 (slider 596) | acción secundaria (slider) | ocasional | solo si `crossfadeEnabled && !isLosslessSelected` |
-| Estilo de transición (hardcoded) — desc. muestra la curva activa | Ajustes > Reproductor | PlayerSettings.kt:607 | navegación (EnumDialog de 9 curvas) | ocasional | solo si `crossfadeEnabled && !isLosslessSelected` |
-| Desactivar para álbumes sin pausas — desc. «No hacer transición suave si el álbum es sin pausas» | Ajustes > Reproductor | PlayerSettings.kt:613 | conmutador | rara | solo si `crossfadeEnabled && !isLosslessSelected` |
-| Entrada suave al cambiar de canción (hardcoded) — desc. «Al saltar o elegir otra canción a mano, la nueva entra con un fundido corto (estilo AIMP) en vez de golpe» (hardcoded) | Ajustes > Reproductor | PlayerSettings.kt:638 | conmutador | ocasional | siempre |
-| Duración del historial (slider en línea, 5–120) | Ajustes > Reproductor | PlayerSettings.kt:651 (slider 663) | acción secundaria (slider) | rara | siempre |
-| Activar descarga (offload) — desc. larga + motivos de bloqueo («Desactivado porque la transición suave está activa» / «…el ecualizador está activo» / «…el Volumen seguro está activo») | Ajustes > Reproductor | PlayerSettings.kt:684 | conmutador | rara | operable solo si `offloadBlockedReason == null` |
-| Precargar la siguiente canción (hardcoded) — desc. «Almacena en caché la siguiente canción para reproducción sin cortes» (hardcoded) | Ajustes > Reproductor | PlayerSettings.kt:710 | conmutador | ocasional | siempre |
-| Saltar segmentos sin música — desc. «Salta patrocinios, autopromoción y partes sin música usando la base comunitaria SponsorBlock…» | Ajustes > Reproductor | PlayerSettings.kt:732 | conmutador | ocasional | siempre |
-| Límite de precarga (hardcoded) (slider en línea 1–10, 9 pasos) | Ajustes > Reproductor | PlayerSettings.kt:755 (slider 758) | acción secundaria (slider) | rara | solo si `preloadNextSongEnabled` |
-| Precargar letras (hardcoded) — desc. «También almacena en caché las letras de las canciones precargadas» (hardcoded) | Ajustes > Reproductor | PlayerSettings.kt:771 | conmutador | rara | solo si `preloadNextSongEnabled` |
-| Transmitir con Google Cast — desc. «Habilitar la transmisión de audio a Chromecast y otros dispositivos compatibles con Cast» | Ajustes > Reproductor | PlayerSettings.kt:795 | conmutador | rara | solo si `BuildConfig.CAST_AVAILABLE` |
-| Búsqueda progresiva — desc. «Si está habilitado, agrega 5 segundos adicionales de forma incremental en cada salto de búsqueda» | Ajustes > Reproductor | PlayerSettings.kt:817 | conmutador | rara | siempre |
+| ~~Calidad de sonido~~ — **ya no está en la pantalla**: sin selector; `AudioQualityKey` se fuerza a `OPUS` al abrirla. Su entrada del buscador de Ajustes sigue apuntando aquí (`SearchableSettings.kt:378`) | Ajustes > Reproductor | PlayerSettings.kt:92-105 | — | — | — |
+| Mostrar notificaciones de audio de respaldo (hardcoded) — desc. «Muestra una notificación cuando se baja a una calidad de transmisión inferior» (hardcoded) | Ajustes > Reproductor | PlayerSettings.kt:441 | conmutador | rara | siempre |
+| ~~Calidad de descarga~~ — **ya no está en la pantalla**: sin selector; `DownloadQualityKey` se fuerza a `YOUTUBE` al abrirla. Su entrada del buscador sigue apuntando aquí (`SearchableSettings.kt:379`) | Ajustes > Reproductor | PlayerSettings.kt:92-105 | — | — | — |
+| Transición suave — desc. «Transición suave entre canciones» (con insignia) | Ajustes > Reproductor | PlayerSettings.kt:462 | conmutador | ocasional | siempre; al activar muestra el diálogo «Función beta» (`PlayerSettings.kt:384`) |
+| Duración de la transición suave (slider en línea, 1–15 s) | Ajustes > Reproductor | PlayerSettings.kt:497 (slider 503) | acción secundaria (slider) | ocasional | solo si `crossfadeEnabled` |
+| Estilo de transición (hardcoded) — desc. muestra la curva activa. La curva 4 (la de por defecto) se llama **«Cruce natural (una baja mientras la otra sube)»** desde la fila 812 (antes «Ascenso (entra rápido, sale lento)»); el valor guardado sigue siendo 4 | Ajustes > Reproductor | PlayerSettings.kt:561 (diálogo 377) | navegación (EnumDialog de 9 curvas) | ocasional | solo si `crossfadeEnabled` |
+| Desactivar para álbumes sin pausas — desc. «No hacer transición suave si el álbum es sin pausas» | Ajustes > Reproductor | PlayerSettings.kt:518 | conmutador | rara | solo si `crossfadeEnabled` |
+| Entrada suave al cambiar de canción (hardcoded) — desc. «Al saltar o elegir otra canción a mano, la nueva entra enseguida con un fundido muy corto (estilo AIMP) en vez de golpe» (hardcoded) | Ajustes > Reproductor | PlayerSettings.kt:543 | conmutador | ocasional | siempre |
+| «En pausa: el Modo Fidelidad está activo (Ajustes ▸ Sonido)» (NUEVO, fila 902) — línea bajo la descripción de «Transición suave» y de «Entrada suave al cambiar de canción»; los interruptores siguen visibles y editables | Ajustes > Reproductor | PlayerSettings.kt (`FidelityPausedNote`) | informativo | ocasional | solo con el Modo Fidelidad activo |
+| *(comportamiento, sin control nuevo — fila 903)* Con «Transición suave» activa, dos canciones seguidas del mismo álbum en su orden (pista n y n+1, sin aleatorio ni repetir una) pasan **sin fundido** (sin pausas), aunque «Desactivar para álbumes sin pausas» esté apagado; si no se conoce el orden del álbum, el fundido sigue como siempre | Ajustes > Reproductor | `playback/CrossfadeEngine.kt` (`isAlbumInOrderPair`) | — | — | — |
+| Duración del historial (slider en línea, 5–120 s) | Ajustes > Reproductor | PlayerSettings.kt:556 (slider 565) | acción secundaria (slider) | rara | siempre |
+| Activar descarga (offload) — desc. larga + motivos de bloqueo («Desactivado porque la transición suave está activa» / «…el ecualizador está activo» / «…el Volumen seguro está activo» / «…el audio espacial está activo» / «…mientras estás en una sala de Escuchar juntos» / «…el compresor suave, la protección del altavoz del teléfono, los graves para altavoces pequeños (fila 920) o un ancho estéreo cambiado están activos»; fila 714: el motivo sale de `AudioOffloadGate.blockReason`, la misma decisión que el servicio) | Ajustes > Reproductor | PlayerSettings.kt:589 | conmutador | rara | operable solo si `offloadBlockedReason == null` |
+| Precargar la siguiente canción (hardcoded) — desc. «Almacena en caché la siguiente canción para reproducción sin cortes» (hardcoded) | Ajustes > Reproductor | PlayerSettings.kt:615 | conmutador | ocasional | siempre |
+| Saltar segmentos sin música — desc. «Salta patrocinios, autopromoción y partes sin música usando la base comunitaria SponsorBlock…» | Ajustes > Reproductor | PlayerSettings.kt:637 | conmutador | ocasional | siempre |
+| Límite de precarga (hardcoded) (slider en línea 1–10, 9 pasos) | Ajustes > Reproductor | PlayerSettings.kt:660 (slider 664) | acción secundaria (slider) | rara | solo si `preloadNextSongEnabled` |
+| Precargar letras (hardcoded) — desc. «También almacena en caché las letras de las canciones precargadas» (hardcoded) | Ajustes > Reproductor | PlayerSettings.kt:676 | conmutador | rara | solo si `preloadNextSongEnabled` |
+| Transmitir con Google Cast — desc. «Habilitar la transmisión de audio a Chromecast y otros dispositivos compatibles con Cast» | Ajustes > Reproductor | PlayerSettings.kt:700 | conmutador | rara | solo si `BuildConfig.CAST_AVAILABLE` |
+| ~~Búsqueda progresiva~~ — **ya no es un interruptor**: siempre activa por orden del dueño (2026-09-16); el comportamiento vive en `Thumbnail.kt` | Ajustes > Reproductor | PlayerSettings.kt:722-724 | — | — | — |
 
 ### Grupo «Cola»
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
-| Cola persistente — desc. «Restaura tu última cola al iniciar la aplicación» | Ajustes > Reproductor | PlayerSettings.kt:846 | conmutador | rara | siempre |
-| Cargar automáticamente más canciones — desc. «Añade automáticamente más canciones cuando llegues al final de la cola, si es posible» | Ajustes > Reproductor | PlayerSettings.kt:867 | conmutador | ocasional | siempre |
-| Deshabilitar cargar más al repetir todo — desc. «No cargar automáticamente más canciones ni contenido similar cuando el modo repetir todo esté habilitado» | Ajustes > Reproductor | PlayerSettings.kt:888 | conmutador | rara | siempre |
-| Habilitar contenido similar — desc. «Añadir automáticamente más canciones similares cuando se alcance el final de la cola» | Ajustes > Reproductor | PlayerSettings.kt:909 | conmutador | ocasional | siempre |
-| Aleatorio mejorado (hardcoded) — desc. «El aleatorio recuerda qué canciones ya sonaron en cada lista (y en toda la biblioteca) y no repite ninguna hasta haberlas puesto todas…» (hardcoded) | Ajustes > Reproductor | PlayerSettings.kt:930 | conmutador | ocasional | siempre |
-| Aleatorio persistente — desc. «Mantener la reproducción aleatoria habilitada al iniciar nuevas canciones o listas de reproducción» | Ajustes > Reproductor | PlayerSettings.kt:951 | conmutador | ocasional | siempre |
-| Recuerda mezclar y repetir — desc. «Recuerda el modo aleatorio y repetir al reiniciar la aplicación» | Ajustes > Reproductor | PlayerSettings.kt:972 | conmutador | rara | siempre |
-| Aleatorizar lista de reproducción/álbum primero — desc. «Al reproducir aleatoriamente, reproduce primero todas las canciones de la lista/álbum original y luego el contenido similar» | Ajustes > Reproductor | PlayerSettings.kt:993 | conmutador | rara | siempre |
-| Evitar pistas duplicadas en la cola — desc. «Al agregar una pista a la cola, elimínela de su posición anterior si ya está presente» | Ajustes > Reproductor | PlayerSettings.kt:1014 | conmutador | rara | siempre |
-| Saltar automáticamente a la siguiente canción cuando se produce un error — desc. «Asegura una experiencia de reproducción continua» | Ajustes > Reproductor | PlayerSettings.kt:1035 | conmutador | rara | siempre |
+| Cola persistente — desc. «Restaura tu última cola al iniciar la aplicación» | Ajustes > Reproductor | PlayerSettings.kt:733 | conmutador | rara | siempre |
+| ~~Cargar automáticamente más canciones~~ — **ya no es un interruptor (fila 294)**: la continuación de la cola está siempre activa (`MusicService.autoLoadMoreHint` fijo en `true`) | Ajustes > Reproductor | — | — | — | — |
+| Deshabilitar cargar más al repetir todo — desc. «No cargar automáticamente más canciones ni contenido similar cuando el modo repetir todo esté habilitado» | Ajustes > Reproductor | PlayerSettings.kt:754 | conmutador | rara | siempre |
+| Habilitar contenido similar — desc. «Añadir automáticamente más canciones similares cuando se alcance el final de la cola» | Ajustes > Reproductor | PlayerSettings.kt:775 | conmutador | ocasional | siempre |
+| Aleatorio mejorado (hardcoded) — desc. «El aleatorio recuerda qué canciones ya sonaron en cada álbum, EP, playlist tuya, playlist que sigues y en la biblioteca, y no repite ninguna hasta haberlas puesto todas…» (hardcoded) | Ajustes > Reproductor | PlayerSettings.kt:796 | conmutador | ocasional | siempre |
+| Aleatorio persistente — desc. «Mantener la reproducción aleatoria habilitada al iniciar nuevas canciones o listas de reproducción» | Ajustes > Reproductor | PlayerSettings.kt:817 | conmutador | ocasional | siempre |
+| Recuerda mezclar y repetir — desc. «Recuerda el modo aleatorio y repetir al reiniciar la aplicación» | Ajustes > Reproductor | PlayerSettings.kt:838 | conmutador | rara | siempre |
+| Aleatorizar lista de reproducción/álbum primero — desc. «Al reproducir aleatoriamente, reproduce primero todas las canciones de la lista de reproducción/álbum original y luego…» | Ajustes > Reproductor | PlayerSettings.kt:859 | conmutador | rara | siempre |
+| Evitar pistas duplicadas en la cola — desc. «Al agregar una pista a la cola, elimínela de su posición anterior si ya está presente» | Ajustes > Reproductor | PlayerSettings.kt:880 | conmutador | rara | siempre |
+| Ofrecer volver a la cola anterior — desc. «Cuando dejes una lista o tu biblioteca para poner un álbum o un artista, un aviso te ofrece volver a la cola que dejaste, a la misma canción y el mismo segundo…» (fila 115) | Ajustes > Reproductor | PlayerSettings.kt:901 | conmutador | rara | siempre |
+| Saltar automáticamente a la siguiente canción cuando se produce un error — desc. «Asegura una experiencia de reproducción continua» | Ajustes > Reproductor | PlayerSettings.kt:922 | conmutador | rara | siempre |
 
 ### Grupo «Otros»
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
-| Detener la música cuando se cierre la aplicación | Ajustes > Reproductor | PlayerSettings.kt:1064 | conmutador | rara | siempre |
-| Pausar la música cuando se silencia el medio | Ajustes > Reproductor | PlayerSettings.kt:1084 | conmutador | rara | siempre |
-| Reanudar al conectar Bluetooth | Ajustes > Reproductor | PlayerSettings.kt:1104 | conmutador | rara | siempre |
-| Mantener la pantalla encendida cuando el reproductor está expandido | Ajustes > Reproductor | PlayerSettings.kt:1124 | conmutador | rara | siempre |
+| Detener la música cuando se cierre la aplicación | Ajustes > Reproductor | PlayerSettings.kt:951 | conmutador | rara | siempre |
+| Pausar la música cuando se silencia el medio | Ajustes > Reproductor | PlayerSettings.kt:971 | conmutador | rara | siempre |
+| Reanudar al conectar Bluetooth | Ajustes > Reproductor | PlayerSettings.kt:991 | conmutador | rara | siempre |
+| Mantener la pantalla encendida cuando el reproductor está expandido | Ajustes > Reproductor | PlayerSettings.kt:1011 | conmutador | rara | siempre |
 
 ### Grupo «Avanzado» (hardcoded)
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
-| Descifrado de reproducción — desc. «Descifrado autorreparable de las transmisiones» | Ajustes > Reproductor | PlayerSettings.kt:1152 | navegación | rara | siempre |
-| Atrás (tap) / Ir al inicio (mantener) | Ajustes > Reproductor | PlayerSettings.kt:1169 | navegación | constante | siempre |
+| Descifrado de reproducción — desc. «Descifrado autorreparable de las transmisiones» | Ajustes > Reproductor | PlayerSettings.kt:1039 | navegación | rara | siempre |
+| Atrás (tap; la pulsación larga «Ir al inicio» se eliminó en 0.6.145, fila 111) | Ajustes > Reproductor | PlayerSettings.kt:1054 | navegación | constante | siempre |
 
 ---
 
@@ -2620,40 +2810,50 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/SoundSettings.k
 |---|---|---|---|---|---|
 | Ecualizador — desc. «Activa o desactiva el procesamiento de audio profesional» | Ajustes > Sonido | SoundSettings.kt:69 | navegación | ocasional | siempre |
 | Auto-EQ (por auricular) (hardcoded) — desc. «Busca tu modelo y aplica su perfil AutoEq» (hardcoded) | Ajustes > Sonido | SoundSettings.kt:75 | navegación | rara | siempre |
-| Volumen seguro (hardcoded) — desc. «Baja los temas muy fuertes a un nivel parejo y agrega un limitador suave… Apagado = reproducción bit-perfect Hi-Res.» (hardcoded) | Ajustes > Sonido | SoundSettings.kt:91 | conmutador | ocasional | siempre (por defecto ON) |
+| Volumen seguro — desc. «Iguala el volumen entre temas: baja los muy fuertes y sube los silenciosos (hasta +12 dB), con un limitador suave. Activado por defecto.» (fila 713; desde la fila 773 en `res/values*/sound_texts_strings.xml`, es + en, mismo texto en español) | Ajustes > Sonido | SoundSettings.kt:125 | conmutador | ocasional | siempre (por defecto ON) |
 | ~~Simulador Tidal~~ — **movido (fila 358)**: era el mismo interruptor que «Firma de sonido Tidal» del Ecualizador (misma clave `TidalSimulationEnabledKey`, depende del interruptor del EQ). Sigue en Ajustes > Sonido > Ecualizador > Efectos y en la búsqueda de Ajustes. | — | — | — | — | — |
-| Compresor suave (pegamento) (hardcoded) | Ajustes > Sonido > Masterización | SoundSettings.kt:162 | conmutador | rara | siempre |
+| Compresor suave (pegamento) — desc. «Compresión 2:1 por encima de −12 dB, sin ganancia de compensación: baja un poco los pasajes fuertes para unir la mezcla. Apagado por defecto.» (desde la fila 773 en `res/values*/sound_texts_strings.xml`, es + en, mismo texto en español) | Ajustes > Sonido > Masterización | SoundSettings.kt:196 | conmutador | rara | siempre (por defecto **OFF**, `GlueCompressorDefault`; fila 712) |
 | Dither de salida (hardcoded) — desc. **cambia con «Procesado en 32 bits»**: apagado, explica que actúa cuando la salida es de 16 bits (lo normal con Opus/AAC/MP3) y que el Hi-Res en gama media/alta ya sale en 32 bits; encendido, que solo actúa cuando la salida vuelve a 16 bits (tempo/tono, Escuchar juntos, gama baja). **Sigue visible y activo en los dos estados** — no es un control inerte: el dither sigue actuando en esos casos (plan A3, fila 336) | Ajustes > Sonido > Masterización | SoundSettings.kt:177 | conmutador | rara | siempre (por defecto ON) |
 | **Procesado en 32 bits (experimental)** (hardcoded, NUEVO plan A3) — desc. «El ecualizador y la salida trabajan en coma flotante de 32 bits también con audio de 16 bits (Opus, AAC, MP3)… Se aplica desde la siguiente canción. Vuelve a 16 bits si cambias tempo o tono y en Escuchar juntos. Sin efecto en equipos de gama baja…» | Ajustes > Sonido > Masterización | SoundSettings.kt:204 | conmutador | rara | siempre (por defecto **OFF**, `Float32ProcessingDefault`; fila 336) |
 | Proteger el altavoz del teléfono (hardcoded) | Ajustes > Sonido > Masterización | SoundSettings.kt:225 | conmutador | rara | siempre (por defecto OFF, fila 325) |
+| **Graves para altavoces pequeños** (NUEVO, fila 920; `sound_virtual_bass_title`/`_desc`, es + en; indexada en la búsqueda de Ajustes) — desc. «Hace oír los graves que el altavoz del teléfono no puede dar: quita los que no reproduce (por debajo de ≈150 Hz) y añade sus armónicos. Solo actúa en el altavoz del teléfono; nunca con auriculares, Bluetooth, un DAC USB ni en Modo Fidelidad. Apagado por defecto.» + línea «Recomendado ahora: la música sale por el altavoz del teléfono.» (`sound_virtual_bass_suggested`) solo con el interruptor apagado y la música saliendo por el altavoz del teléfono (se relee en cada alta/baja de salida, sin sondeo) | Ajustes > Sonido > Volumen y protección (tras «Proteger el altavoz del teléfono») | SoundSettings.kt (`VirtualBassEnabledKey`) | conmutador | rara | siempre (por defecto **OFF**, `VirtualBassDefault`); lleva «En pausa» con el Modo Fidelidad |
 | Headroom automático (hardcoded) | Ajustes > Sonido > Masterización | SoundSettings.kt:240 | conmutador | rara | siempre (por defecto OFF) |
+| **Graves y agudos a volumen bajo** (NUEVO, fila 918; `loudness_comp_title`/`_desc`, es + en, indexada en la búsqueda de Ajustes) — desc. «A volumen bajo el oído pierde graves y algo de agudos (curvas de igual sonoridad ISO 226). Esto los sube según el volumen de Android: hasta +8 dB de graves y +3 dB de agudos, nada al máximo. Aura no sabe cuánto suena de verdad tu salida: con el volumen absoluto del Bluetooth o con un amplificador sigue la posición del volumen, no los decibelios reales. Con «Headroom automático» encendido baja el resto lo mismo para no saturar. Android 9 o superior.» + línea «En pausa…» del Modo Fidelidad | Ajustes > Sonido > Volumen y protección (última fila, debajo de «Proteger el altavoz del teléfono») | SoundSettings.kt (`LoudnessCompensationEnabledKey`) | conmutador | rara | siempre (por defecto **OFF**, `LoudnessCompensationDefault`) |
+| «Intensidad: N %» + deslizador 0-100 % en pasos de 10 (NUEVO, fila 918; `loudness_comp_intensity`) dentro de la misma fila | Ajustes > Sonido > Volumen y protección | SoundSettings.kt (`LoudnessCompensationIntensityKey`) | deslizador | rara | **siempre visible**; solo se puede mover con el interruptor encendido (por defecto 100 %, `LoudnessCompensationIntensityDefault`) |
 | Ancho estéreo: N % (hardcoded) — deslizador 50-150 %; tocar la fila lo devuelve a 100 % | Ajustes > Sonido > Masterización | SoundSettings.kt:255 | deslizador | rara | siempre |
+| **Modo Fidelidad** (NUEVO, fila 902, decisión H17) — desc. «Envía el audio a la salida sin tocarlo. Mientras está activo no se aplican el ecualizador, Volumen seguro, el ancho estéreo, el compresor, los graves para altavoces pequeños (fila 920), el fundido entre canciones, la entrada suave al cambiar de canción ni el tempo y el tono. El Hi-Res sigue saliendo en 32 bits en coma flotante. Con un DAC USB en Android 14 o posterior la app pide salida bit-perfect, que solo se aplica si el DAC ofrece el formato exacto de la pista: un DAC sin modo de 32 bits en coma flotante solo puede darla en las pistas de 16 bits. Tus ajustes se guardan y vuelven al apagarlo.» (`fidelity_mode_title`/`_desc`, es + en; indexada en la búsqueda de Ajustes) | Ajustes > Sonido > Calidad de salida (primera fila) | SoundSettings.kt (`FidelityModeKey`) | conmutador | rara | siempre (por defecto **OFF**) |
+| «En pausa: el Modo Fidelidad está activo (Ajustes ▸ Sonido)» (NUEVO, fila 902, `fidelity_mode_paused`) — línea bajo la descripción de Ecualizador, Volumen seguro, Headroom automático, Ancho estéreo, Compresor suave, Procesado en 32 bits, Dither de salida y (fila 920) Graves para altavoces pequeños. **Los controles siguen visibles y editables** (se guarda lo que elijas y se aplica al apagar el modo); «Proteger el altavoz del teléfono» no la lleva: el modo la conserva | Ajustes > Sonido | SoundSettings.kt (`FidelityPausedNote`) | informativo | rara | solo con el Modo Fidelidad activo |
 
 Nota: esta pantalla NO tiene barra superior ni botón Atrás propios (`SoundSettings.kt` no declara `TopAppBar`).
 
 **Fila 358 (2026-10-08) — orden nuevo de esta pantalla:** Ecualizador → **Volumen y protección** (Volumen seguro, Headroom automático, Proteger el altavoz del teléfono) → **Espacio y dinámica** (Ancho estéreo, Compresor suave) → **Calidad de salida** (Procesado en 32 bits, Dither de salida). Los números de línea de la tabla son anteriores a esta reordenación. La fila «Auto-EQ» de la tabla ya no está aquí desde antes: vive dentro del Ecualizador.
+**Fila 902 (2026-11-27):** «Calidad de salida» empieza ahora por **Modo Fidelidad** (Modo Fidelidad → Procesado en 32 bits → Dither de salida). No se quitó ni se ocultó nada.
+**Fila 918 (2026-11-27):** «Volumen y protección» suma al final **Graves y agudos a volumen bajo** (con su deslizador de intensidad); la lista de filas con la nota «En pausa» del Modo Fidelidad pasa a 8. No se quitó, movió ni ocultó nada.
 
 ---
 
 ## 18.7 Ajustes > Sonido > Ecualizador — `settings/equalizer`
 
-**Fila 358 (2026-10-08) — orden nuevo:** interruptor del ecualizador → Preamplificación (+ medidor FFT si está activo) → curva + presets de fábrica → presets guardados → Auto-EQ → Gráfico/Paramétrico + bandas → Guardar → **Efectos** (Firma de sonido Tidal, Audio espacial) → **Herramientas** (Medidor FFT en vivo, Verificar ecualizador) → EQ por dispositivo → Exportar / Importar. «Volumen Seguro» SALE de esta pantalla (era el mismo interruptor que el de Ajustes > Sonido, donde sigue). Fila 357: quedan 14 presets de fábrica (ver `FactoryPreset`). Los números de línea de la tabla son anteriores.
+**Fila 358 (2026-10-08) — orden nuevo:** interruptor del ecualizador → Preamplificación (+ medidor FFT si está activo) → curva + presets de fábrica → presets guardados → Auto-EQ → Gráfico/Paramétrico + bandas → Guardar → **Efectos** (Firma de sonido Tidal, Audio espacial) → **Herramientas** (Medidor FFT en vivo, Verificar ecualizador) → EQ por dispositivo → Exportar / Importar. «Volumen Seguro» SALE de esta pantalla (era el mismo interruptor que el de Ajustes > Sonido, donde sigue). Fila 357: quedan 14 presets de fábrica (ver `FactoryPreset`); fila 912: 15, con «Aura Referencia» al final. Los números de línea de la tabla son anteriores.
 
 Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/equalizer/axion/AxionEqScreen.kt`
-(También accesible desde el reproductor: `ui/menu/PlayerMenu.kt:838` y `ui/player/Player.kt:2100`.)
+(También accesible desde el reproductor: `ui/menu/PlayerMenu.kt:838` y `ui/player/Player.kt:2100`.) **[RETIRADO D-002]**
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
 | Atrás (barra superior «Ecualizador») | Ajustes > Sonido > Ecualizador | AxionEqScreen.kt:128 | navegación | constante | siempre |
+| «El ecualizador está en pausa» + «El Modo Fidelidad está activo, así que nada de esta pantalla cambia lo que oyes. Tus ajustes se guardan y vuelven a aplicarse al apagarlo en Ajustes ▸ Sonido.» (NUEVO, fila 902; aviso bajo el de «El ecualizador no está sonando», `ui/component/FidelityModeNotice.kt` `FidelityModeEqBanner`) | Ajustes > Sonido > Ecualizador | AxionEqScreen.kt (`FidelityModeEqBanner()`) | informativo | rara | solo con el Modo Fidelidad activo |
 | Ecualizador (activar/desactivar) — desc. «Activa o desactiva el procesamiento de audio profesional» | Ajustes > Sonido > Ecualizador | AxionEqScreen.kt:299 | conmutador | ocasional | siempre |
 | «Auto-EQ activo — tu EQ se suma encima» (chip informativo) (hardcoded) | Ajustes > Sonido > Ecualizador | AxionEqScreen.kt:346 | informativo | ocasional | solo si hay un perfil Auto-EQ aplicado |
-| Quitar Auto-EQ (hardcoded) | Ajustes > Sonido > Ecualizador | AxionEqScreen.kt:349 | destructiva | rara | solo si hay un perfil Auto-EQ aplicado |
+| Quitar Auto-EQ (hardcoded) | Ajustes > Sonido > Ecualizador | AxionEqScreen.kt:349 | destructiva | rara | solo si hay un perfil Auto-EQ aplicado · **fila 802:** devuelve el preamp que había antes de activar Auto-EQ |
 | Guardar (preajuste) | Ajustes > Sonido > Ecualizador | AxionEqScreen.kt:392 | acción primaria | ocasional | siempre |
 | Exportar perfiles (hardcoded) | Ajustes > Sonido > Ecualizador | AxionEqScreen.kt:424 | acción secundaria | rara | siempre (abre SAF `aura-eq-perfiles.json`) |
 | Importar (hardcoded) | Ajustes > Sonido > Ecualizador | AxionEqScreen.kt:429 | acción secundaria | rara | siempre (abre SAF `application/json`) |
 | EQ por dispositivo (hardcoded) | Ajustes > Sonido > Ecualizador | AxionEqScreen.kt:437 | navegación (abre diálogo) | rara | siempre |
-| Preamplificación (slider, rango −20 dB … +6 dB) | Ajustes > Sonido > Ecualizador | AxionEqScreen.kt:653 | acción secundaria (slider) | ocasional | siempre (inerte si EQ desactivado) |
+| Preamplificación (slider, rango −20 dB … +9 dB; fila 790) | Ajustes > Sonido > Ecualizador | AxionEqScreen.kt:653 | acción secundaria (slider) | ocasional | siempre (inerte si EQ desactivado) |
 | Chips de preajustes (fila con scroll horizontal; uno por preajuste) | Ajustes > Sonido > Ecualizador | AxionEqScreen.kt:719 | acción primaria (selección) | ocasional | `onClick` solo actúa `if (enabled)` |
+| Chip «Aura Referencia» (NUEVO, fila 912; `FactoryPreset.AURA_REFERENCIA`, el último de la enumeración: ahora son 15 presets de fábrica y no se quitó ninguno, «Aura Hi-Res v3» sigue) — desc. «Referencia neutra: un toque de cuerpo en los graves y ningún realce en los agudos. Voces limpias, detalle sin arena y sin cansar, también en streaming.» | Ajustes > Sonido > Ecualizador | `eq/data/EqConstants.kt` (`AURA_REFERENCIA`), mostrado por el bucle de chips de AxionEqScreen.kt | acción primaria (selección) | ocasional | siempre; es la curva con la que arranca una instalación NUEVA (las existentes no cambian) |
+| Diálogo «Verificar ecualizador», línea de headroom (CAMBIA, fila 911): «salida» es ahora el **pico real** (4x) tras el limitador de pico real; aprueba hasta −0,8 dBTP (antes −0,2 dBFS de pico de muestra) y la nota dice «el limitador de pico real (techo −1 dBTP) lo contiene en la salida» (antes «techo −0.3 dBFS») | Ajustes > Sonido > Ecualizador > Herramientas > Verificar ecualizador | `EqVerificationDialog.kt:62-69`, `AxionEqViewModel.kt` (`HEADROOM_LIMIT_DBFS`) | informativo | rara | tras pulsar «Verificar ecualizador» |
 | 10 sliders de banda: 31 / 62 / 125 / 250 / 500 / 1k / 2k / 4k / 8k / 16k Hz | Ajustes > Sonido > Ecualizador | AxionEqScreen.kt:808 (bucle) — slider en 1366; etiquetas en `eq/data/EqConstants.kt:9-12` | acción primaria (slider ×10) | diaria | modo Gráfico; inerte si EQ desactivado |
 | Restablecer (EQ gráfico) | Ajustes > Sonido > Ecualizador | AxionEqScreen.kt:821 | destructiva | ocasional | habilitado solo si EQ activo |
 | Gráfico (hardcoded) (botón segmentado) | Ajustes > Sonido > Ecualizador | AxionEqScreen.kt:838 | acción primaria (cambio de modo) | ocasional | `onClick` solo `if (enabled)` |
@@ -2666,6 +2866,10 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/equalizer/axion/AxionEqS
 | Tipo de filtro: PK / LSC / HSC (hardcoded, 3 botones segmentados) | Ajustes > Sonido > Ecualizador | AxionEqScreen.kt:1332 (bucle) | acción primaria (selección) | ocasional | `onClick` solo `if (enabled)` |
 | Personalizado — icono de editar (gestionar preajustes) | Ajustes > Sonido > Ecualizador | AxionEqScreen.kt:1423 | navegación (abre diálogo) | rara | siempre |
 | Fila de preajuste guardado (aplicar) | Ajustes > Sonido > Ecualizador | AxionEqScreen.kt:1446 (bucle) | acción primaria | ocasional | `onClick` solo `if (enabled)` |
+| **2026-11-23 (fila 793):** «De-esser (control de eses)» — desc. **(CAMBIA, fila 917)** «Baja hasta 6 dB la zona de 5 a 9 kHz solo mientras las eses sobresalen del resto de la mezcla; sin eses el sonido no se toca. Solo con el ecualizador activado.» (antes «Baja hasta 5 dB la zona de 6,5 kHz solo cuando las eses suenan fuertes…»; mismo título, misma clave, mismo valor por defecto: el interruptor no se mueve ni se oculta) Grupo **Efectos**, debajo de «Firma de sonido Tidal»; clave `DeEsserEnabledKey`, **activado por defecto** (antes no tenía interruptor y sonaba siempre con el EQ encendido). Los textos del grupo Efectos (título, Firma de sonido Tidal y su descripción) pasan a `res/values*/eq_effects_strings.xml` (ES + EN), mismo texto en español. También en la búsqueda de Ajustes | Ajustes > Sonido > Ecualizador > Efectos | AxionEqScreen.kt (grupo «Efectos», `DeEsserEnabledKey`) | conmutador | rara | siempre (solo suena con el EQ activado) |
+| **2026-11-23 (fila 793):** «De-esser (control de eses)» — desc. «Baja hasta 5 dB la zona de 6,5 kHz solo cuando las eses suenan fuertes. Solo con el ecualizador activado.» Grupo **Efectos**, debajo de «Firma de sonido Tidal»; clave `DeEsserEnabledKey`, **activado por defecto** (antes no tenía interruptor y sonaba siempre con el EQ encendido). Los textos del grupo Efectos (título, Firma de sonido Tidal y su descripción) pasan a `res/values*/eq_effects_strings.xml` (ES + EN), mismo texto en español. También en la búsqueda de Ajustes | Ajustes > Sonido > Ecualizador > Efectos | AxionEqScreen.kt (grupo «Efectos», `DeEsserEnabledKey`) | conmutador | rara | siempre (solo suena con el EQ activado) |
+| **Fila 921 (2026-11-27):** «Comparar A/B (mantén presionado para oír B)» (`eq_ab_compare_button`, ES+EN) — mientras se mantiene suena la referencia B (sin bandas, sin Firma Tidal, sin espacial, sin de-esser: lo mismo que apaga el interruptor del EQ) **con el nivel igualado** al de tu sonido A (ruido rosa sobre la curva + preamp/headroom automático); al soltar vuelve A. No guarda nada. **Sustituye** al botón «Mantén presionado para escuchar sin EQ» (texto en el código, solo en modo Gráfico, dentro del panel de la banda seleccionada, sin nivel igualado y no listado antes aquí): ahora está debajo del editor de bandas en **los dos modos** (Gráfico y Paramétrico) | Ajustes > Sonido > Ecualizador, debajo de las bandas y encima de «Guardar» | AxionEqScreen.kt:1003 (`AbCompareCard`, definido en :1719) | acción secundaria (mantener) | ocasional | operable con el EQ activado y sin Modo Fidelidad |
+| **Fila 921:** línea bajo «Comparar A/B»: en reposo «A es tu sonido. B es la misma canción sin el ecualizador ni sus efectos, al mismo nivel (igualado con ruido rosa, ±0,5 dB)… No se guarda nada.» (`eq_ab_compare_desc`); mientras se oye B «Escuchando B: sin ecualizador ni efectos, nivel igualado en ±X,X dB» (`eq_ab_compare_listening_b`); con el EQ apagado «Activa el ecualizador para comparar.» (`eq_ab_compare_needs_eq`); con el Modo Fidelidad «No disponible en Modo Fidelidad: el ecualizador y sus efectos ya están fuera, así que lo que oyes es la referencia.» (`eq_ab_compare_unavailable_fidelity`) | Ajustes > Sonido > Ecualizador | AxionEqScreen.kt (`AbCompareCard`) | informativo | ocasional | siempre (el texto depende del estado) |
 
 ---
 
@@ -2675,13 +2879,20 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/equalizer/autoeq/AutoEqS
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
-| Auto-EQ activado (tarjeta de estado, hardcoded) | Ajustes > Sonido > AutoEQ | AutoEqScreen.kt:171 | informativo | ocasional | solo si hay un perfil aplicado |
+| Auto-EQ activado (tarjeta de estado, hardcoded) | Ajustes > Sonido > AutoEQ | AutoEqScreen.kt:171 | informativo | ocasional | solo si hay un perfil aplicado · **fila 802:** al apagarlo vuelve el preamp que había antes de activar Auto-EQ; al encenderlo, el del perfil |
+| «Para corrección pura, elige el preset Bypass» (pista, `autoeq_bypass_hint` ES+EN, fila 792) | Ajustes > Sonido > AutoEQ | AutoEqScreen.kt:208 | informativo | ocasional | siempre |
 | «Catálogo: N modelos» / «Catálogo no cargado» (hardcoded) | Ajustes > Sonido > AutoEQ | AutoEqScreen.kt:191 | informativo | ocasional | siempre |
 | Actualizar base de datos / «Actualizando…» (hardcoded) | Ajustes > Sonido > AutoEQ | AutoEqScreen.kt:196 | acción secundaria | rara | siempre |
 | Buscar (ej. WH-1000XM5) (campo de texto, hardcoded) | Ajustes > Sonido > AutoEQ | AutoEqScreen.kt:204 | acción secundaria | ocasional | siempre |
 | «No se pudo cargar el catálogo AutoEq. Pulsa 'Actualizar base de datos'.» (hardcoded) | Ajustes > Sonido > AutoEQ | AutoEqScreen.kt:216 | informativo | rara | solo si el catálogo falló |
 | Favorito (estrella) por modelo | Ajustes > Sonido > AutoEQ | AutoEqScreen.kt:234 | acción secundaria (conmutador) | ocasional | una por fila del catálogo |
-| Fila de auricular (aplicar perfil) | Ajustes > Sonido > AutoEQ | AutoEqScreen.kt:242 | acción primaria | rara | `clickable(enabled = eqEnabled)` — inerte si el ecualizador está apagado |
+| Fila de auricular (aplicar perfil) | Ajustes > Sonido > AutoEQ | AutoEqScreen.kt:242 | acción primaria | rara | `clickable(enabled = eqEnabled)` — inerte si el ecualizador está apagado · **fila 916:** el perfil sale del catálogo incluido en la app (sin red); solo un modelo que no esté en él se descarga como antes |
+| **Fila 916:** «Créditos de los perfiles de auriculares: AutoEq de Jaakko Pasanen (licencia MIT), con mediciones de oratory1990, crinacle, Rtings…» (`autoeq_credits`, ES+EN) | Ajustes > Sonido > AutoEQ, debajo de la pista de Bypass | AutoEqScreen.kt:216 | informativo | rara | siempre |
+| **Fila 915:** «Este auricular» (título) + «Corrección automática: <modelo> (<fuente>)» / «Medición encontrada: <modelo> (<fuente>)» / «No hay medición para el auricular Bluetooth conectado…» (`autoeq_device_*`, ES+EN) | Ajustes > Sonido > AutoEQ, debajo de los créditos | AutoEqDeviceOffer.kt:166 (desde AutoEqScreen.kt:222) | informativo | ocasional | solo con un auricular Bluetooth como salida |
+| **Fila 915:** «Quitar» (la corrección automática de este auricular) | Ajustes > Sonido > AutoEQ > Este auricular | AutoEqDeviceOffer.kt:192 | destructiva | rara | solo si el auricular conectado tiene corrección asignada · devuelve lo que había (tu Auto-EQ o ninguno, y tu preamp) |
+| **Fila 915:** «Corregir automáticamente» | Ajustes > Sonido > AutoEQ > Este auricular | AutoEqDeviceOffer.kt:199 | acción primaria | rara | solo si el nombre del auricular está en el catálogo y no tiene corrección · sigue disponible aunque se haya rechazado el aviso · inactivo (con la nota «Aplicar automáticamente… está apagado», `autoeq_device_auto_apply_off`) si el interruptor de EQ por dispositivo está apagado |
+| **Fila 915:** «Realce máximo de la corrección automática» + chips **+3 dB / +6 dB / +9 dB** (por defecto +6) | Ajustes > Sonido > AutoEQ > Este auricular | AutoEqDeviceOffer.kt:211-214 | conmutador (selección) | rara | solo con un auricular Bluetooth como salida · cambia la corrección al momento si está encendida |
+| **Fila 915:** Diálogo **«Corregir el sonido para <modelo>»** + **Corregir** / **Ahora no** (`autoeq_offer_*`, ES+EN) | Cualquier pantalla > diálogo (`MainActivity.kt:3196` → `AutoEqDeviceOffer.kt:129`) | — | acción primaria | rara | una sola vez por auricular Bluetooth cuyo nombre está en el catálogo, sin corrección asignada y con «Aplicar automáticamente» encendido; tocar fuera = «Ahora no». La misma opción queda en Ajustes > Sonido > AutoEQ > Este auricular. **Fila 919:** no aparece si la salida Bluetooth es un altavoz, una barra de sonido o un coche (clase Bluetooth o, sin permiso, el nombre: `OutputClassifier.isHeadphones`); la sección «Este auricular» de la pantalla no cambia |
 
 ---
 
@@ -2710,6 +2921,18 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/ContentSettings
 | Mostrar video lienzo del artista — desc. «Muestra un video en bucle junto al nombre del artista en su página» | Ajustes > Contenido | ContentSettings.kt:790 | conmutador | rara | siempre |
 | Mostrar video de fondo del artista — desc. «Muestra un video artístico en movimiento en bucle detrás de la imagen del artista» | Ajustes > Contenido | ContentSettings.kt:811 | conmutador | rara | siempre |
 
+### Grupo «Música local» *(NUEVO, fila 880; entre «Configuración del catálogo en línea» e «Idioma de la aplicación»)*
+
+Cómo se leen las etiquetas de artista de los archivos del móvil (Biblioteca ▸ Local, sus artistas y álbumes). Se aplica en el
+siguiente escaneo; quien ya usa música local recibe uno automático 30 s después de cambiarlo (fila 881, sin reabrir archivos).
+
+| Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
+|---|---|---|---|---|---|
+| **Separar artistas** — desc. «Qué separa varios artistas en las etiquetas de tus archivos. Se aplica en el próximo escaneo de tu música local.» | Ajustes > Contenido > Música local | `ui/screens/settings/ContentSettings.kt` (fila del grupo «Música local») | navegación (diálogo) | rara | siempre |
+| Diálogo «Separar artistas»: una casilla por separador, escrito tal cual («;», « / », « feat. », « ft. », « & », «, », « x »); por defecto todos menos « & »; nota «« & » viene desactivado…»; Guardar / Cancelar | Ajustes > Contenido > Música local > Separar artistas | `ContentSettings.kt` (`showArtistSeparatorsDialog`) · separadores en `localmedia/LocalArtistSplit.kt` | conmutador (casillas) + acción primaria | rara | solo con el diálogo abierto |
+| **Nombres que no se separan** — desc. «AC/DC, Simon & Garfunkel… Añade los tuyos, uno por línea.» | Ajustes > Contenido > Música local | `ContentSettings.kt` (fila del grupo «Música local») | navegación (diálogo) | rara | siempre |
+| Diálogo «Nombres que no se separan»: campo de texto de varias líneas («Un nombre por línea»), la lista de los que ya vienen incluidos («Ya incluidos: …», `BuiltInArtistNameExceptions`); Guardar / Cancelar | Ajustes > Contenido > Música local > Nombres que no se separan | `ContentSettings.kt` (`showArtistExceptionsDialog`) | entrada de texto + acción primaria | rara | solo con el diálogo abierto |
+
 ### Grupo «Idioma de la aplicación»
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
@@ -2724,6 +2947,8 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/ContentSettings
 | Versión IP de la red (Automático / IPv4 forzado / IPv6 forzado) | Ajustes > Contenido | ContentSettings.kt:873 | navegación (diálogo enum) | rara | siempre |
 | Activar «proxy» | Ajustes > Contenido | ContentSettings.kt:888 | conmutador | rara | siempre |
 | Configurar proxy | Ajustes > Contenido | ContentSettings.kt:911 | navegación (diálogo) | rara | solo si `proxyEnabled` |
+| **Permiso «Dispositivos cercanos» / red local para el proxy** *(diálogo del sistema; NUEVO 2026-11-25, fila 864)* | Ajustes > Contenido > al guardar «Configurar proxy» o al activar «proxy» | `ui/screens/settings/ContentSettings.kt:156` (lanzador) · `:341` (guardar) · `:945,957` (activar) | acción secundaria | rara | **solo Android 17+**, solo si el host del proxy está en la red local (IP privada, de enlace local o IPv6 ULA, también si un nombre resuelve a una) y `ACCESS_LOCAL_NETWORK` no está concedido. El ajuste se guarda sea cual sea la respuesta; sin permiso, Android 17 bloquea el proxy y el registro compartido dice `PROXY_LAN_BLOCKED` al arrancar. Nada se oculta ni se quita |
+| **Línea «Android pide permiso de red local para usar este proxy. Toca para darlo.»** (icono de aviso; R.string.proxy_local_network_needed) *(NUEVO 2026-11-25, fila 864)* | Ajustes > Contenido > Proxy, justo bajo «Activar proxy» | `ui/screens/settings/ContentSettings.kt:998` (fila) · `:193` (lanzador) · `:186` (comprobación) | acción secundaria | rara | **solo Android 17+**, con el proxy activo, en la red local y sin `ACCESS_LOCAL_NETWORK`; desaparece en cuanto se concede (se comprueba al cambiar el proxy y al volver a la pantalla). El toque abre el diálogo del sistema; si el sistema ya no lo muestra, abre la página de Aura en los ajustes del sistema |
 
 ### Grupo «Letra»
 
@@ -2739,6 +2964,17 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/ContentSettings
 | Prioridad de proveedores de letras — desc. «Arrastra para reordenar qué proveedor se intenta primero» | Ajustes > Contenido | ContentSettings.kt:1071 | navegación (diálogo con lista arrastrable) | rara | siempre |
 | Romanización de letras | Ajustes > Contenido | ContentSettings.kt:1077 | navegación | rara | siempre |
 
+### Grupo «Más ajustes de letras» (2026-11-23, fila 735)
+
+Las cuatro pantallas donde viven los ajustes de letras se enlazan entre sí; **no se movió ni se quitó nada**. Las cuatro filas aparecen en las cuatro pantallas (`LyricsSettingsLinks.kt`); la de la pantalla actual dice «Estás aquí» y no hace nada. El buscador de Ajustes devuelve las cuatro con «letras».
+
+| Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
+|---|---|---|---|---|---|
+| Letras: aspecto | Ajustes > Contenido | ContentSettings.kt:1136 | navegación → `settings/appearance` | rara | siempre |
+| Letras: fuentes | Ajustes > Contenido | ContentSettings.kt:1136 | informativo («Estás aquí») | rara | siempre |
+| Letras: romanización | Ajustes > Contenido | ContentSettings.kt:1136 | navegación → `settings/content/romanization` | rara | siempre |
+| Letras: traducción con IA | Ajustes > Contenido | ContentSettings.kt:1136 | navegación → `settings/ai` | rara | siempre |
+
 ### Grupo «Inicio y descubrimiento» (hardcoded)
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
@@ -2748,6 +2984,19 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/ContentSettings
 | Mantener el estilo en autoplay (hardcoded) — desc. «El reproductor automático intenta seguir en la misma línea…» (hardcoded) | Ajustes > Contenido | ContentSettings.kt:1160 | conmutador | ocasional | siempre |
 | Aprender géneros con datos móviles — desc. «Usa datos móviles para aprender los géneros de tus artistas… Desactivado = solo con WiFi.» | Ajustes > Contenido | ContentSettings.kt:1181 | conmutador | rara | siempre |
 | Ordenar la pantalla de inicio al azar — desc. «Reordena al azar las secciones de inicio con prioridades ponderadas» | Ajustes > Contenido | ContentSettings.kt:1202 | conmutador | rara | siempre |
+| **Ocultos** — desc. «Lo que ocultaste con «No me gusta», «No recomendar» o «Menos de esto». Desde aquí lo deshaces» (fila 811) | Ajustes > Contenido | ContentSettings.kt:1279 | navegación → `settings/content/hidden` | rara | siempre |
+| **Artistas favoritos** — desc. «Elige artistas para afinar tu inicio y tus recomendaciones» *(NUEVO 2026-11-25, fila 871: antes solo era el paso 1 de la bienvenida)* | Ajustes > Contenido | ContentSettings.kt:1367 | navegación → `onboarding_artists` | rara | siempre |
+| **Géneros que te gustan** — desc. «Opcional: ayuda a afinar tus recomendaciones» *(NUEVO 2026-11-25, fila 871: antes solo era el paso 2 de la bienvenida)* | Ajustes > Contenido | ContentSettings.kt:1373 | navegación → `onboarding_genres` | rara | siempre |
+
+#### Pantalla «Ocultos» — `settings/content/hidden` (fila 811)
+
+Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/HiddenItemsScreen.kt`. Sigue en vivo el `DislikeStore`: un
+grupo por tipo (solo los que tienen algo), en este orden: «Canciones («No me gusta»)», «Artistas («No recomendar»)», «Álbumes
+(«No recomendar»)», «Listas («No recomendar»)», «Canciones («Menos de esto»)», «Artistas («Menos de esto»)». Cada fila muestra
+el nombre que tiene la base local o, si no lo tiene, el identificador con la nota «No está en tu biblioteca: se muestra su
+identificador»; a la derecha, el botón **Deshacer** (quita solo esa entrada; en una canción con «No me gusta» también quita el
+pulgar abajo de la cuenta, como el deshacer del reproductor). Sin nada oculto: «No has ocultado nada». Barra superior: título
+«Ocultos» y flecha atrás.
 
 ### Grupo «Otros»
 
@@ -2764,7 +3013,9 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/ContentSettings
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
-| Abrir enlaces — desc. «Establece Aura como predeterminada para abrir enlaces de YouTube Music» | Ajustes > Contenido | ContentSettings.kt:1311 | navegación (ajustes del sistema) | rara | siempre |
+| Abrir enlaces — desc. «Abre «Abrir de forma predeterminada» de Android: Android no deja que una app active sus propios enlaces» | Ajustes > Contenido | ContentSettings.kt:1400 | navegación (ajustes del sistema) | rara | siempre |
+| **2026-11-23 (fila 676):** «YouTube y YouTube Music» y «song.link y album.link» — siempre activos, sin interruptor; la descripción dice lo que Android tiene elegido en «Abrir de forma predeterminada» (todos / algunos / aún sin permitir / Android pregunta) | Ajustes > Contenido | `ui/screens/settings/OpenLinkServicesSettings.kt` | informativo | rara | siempre |
+| **2026-11-23 (fila 676):** «Enlaces de Spotify / Apple Music / Deezer / Tidal / SoundCloud / Amazon Music» — un interruptor por servicio, **apagados por defecto** (activan su `activity-alias`); encendido, la descripción dice el estado en «Abrir de forma predeterminada» | Ajustes > Contenido | `ui/screens/settings/OpenLinkServicesSettings.kt` | conmutador | rara | siempre |
 
 ### Grupo «Diagnóstico» (hardcoded)
 
@@ -2798,6 +3049,17 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/AiSettings.kt`
 | Preguntar traducir la letra al abrir (hardcoded) | Ajustes > IA | AiSettings.kt:625 | conmutador | rara | siempre |
 | Atrás (barra superior) | Ajustes > IA | AiSettings.kt:649 | navegación | constante | siempre |
 
+### Grupo «Más ajustes de letras» (2026-11-23, fila 735)
+
+Las cuatro pantallas donde viven los ajustes de letras se enlazan entre sí; **no se movió ni se quitó nada**. Las cuatro filas aparecen en las cuatro pantallas (`LyricsSettingsLinks.kt`); la de la pantalla actual dice «Estás aquí» y no hace nada. El buscador de Ajustes devuelve las cuatro con «letras».
+
+| Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
+|---|---|---|---|---|---|
+| Letras: aspecto | Ajustes > IA | AiSettings.kt:675 | navegación → `settings/appearance` | rara | siempre |
+| Letras: fuentes | Ajustes > IA | AiSettings.kt:675 | navegación → `settings/content` | rara | siempre |
+| Letras: romanización | Ajustes > IA | AiSettings.kt:675 | navegación → `settings/content/romanization` | rara | siempre |
+| Letras: traducción con IA | Ajustes > IA | AiSettings.kt:675 | informativo («Estás aquí») | rara | siempre |
+
 Texto de ayuda mostrado en la pantalla: «Opcional: usa tu propia clave/modelo; sin clave, Aura usa su IA integrada.» (`ai_key_optional_hint`).
 
 ---
@@ -2814,6 +3076,7 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/RomanizationSet
 | Romanizar letras japonesas | Ajustes > Contenido > Romanización | RomanizationSettings.kt:105 | conmutador | rara | siempre |
 | Romanizar letras coreanas | Ajustes > Contenido > Romanización | RomanizationSettings.kt:125 | conmutador | rara | siempre |
 | Romanizar letras chinas | Ajustes > Contenido > Romanización | RomanizationSettings.kt:145 | conmutador | rara | siempre |
+| ↳ Texto romanizado del chino (**fila 866**, 2026-11-25): pinyin sin tonos en minúsculas, «ü» escrita «v» (`LyricsUtils.romanizeChinese`, ahora con pinyin4j en vez de tinypinyin). Sale igual que antes salvo 这, que pasa de «zhei» a «zhe» | Letras (línea romanizada) | lyrics/LyricsUtils.kt | informativo | ocasional | con el conmutador activo y letra en chino |
 | Romanizar letras en hindi | Ajustes > Contenido > Romanización | RomanizationSettings.kt:165 | conmutador | rara | siempre |
 | Romanizar letras en panyabí | Ajustes > Contenido > Romanización | RomanizationSettings.kt:185 | conmutador | rara | siempre |
 
@@ -2831,6 +3094,17 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/RomanizationSet
 | EXPERIMENTAL: Detectar el lenguaje línea por línea — desc. «El idioma cirílico se detectará línea por línea en lugar de toda la canción.» | Ajustes > Contenido > Romanización | RomanizationSettings.kt:353 | conmutador | rara | siempre; al activarlo abre el diálogo «¿Está seguro?» |
 | Atrás (tap) / Ir al inicio (mantener) | Ajustes > Contenido > Romanización | RomanizationSettings.kt:407 | navegación | constante | siempre |
 
+### Grupo «Más ajustes de letras» (2026-11-23, fila 735)
+
+Las cuatro pantallas donde viven los ajustes de letras se enlazan entre sí; **no se movió ni se quitó nada**. Las cuatro filas aparecen en las cuatro pantallas (`LyricsSettingsLinks.kt`); la de la pantalla actual dice «Estás aquí» y no hace nada. El buscador de Ajustes devuelve las cuatro con «letras».
+
+| Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
+|---|---|---|---|---|---|
+| Letras: aspecto | Ajustes > Contenido > Romanización | RomanizationSettings.kt:388 | navegación → `settings/appearance` | rara | siempre |
+| Letras: fuentes | Ajustes > Contenido > Romanización | RomanizationSettings.kt:388 | navegación → `settings/content` | rara | siempre |
+| Letras: romanización | Ajustes > Contenido > Romanización | RomanizationSettings.kt:388 | informativo («Estás aquí») | rara | siempre |
+| Letras: traducción con IA | Ajustes > Contenido > Romanización | RomanizationSettings.kt:388 | navegación → `settings/ai` | rara | siempre |
+
 ---
 
 ## 18.12 Ajustes > Privacidad — `settings/privacy`
@@ -2844,6 +3118,7 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/PrivacySettings
 | Pausar historial de búsquedas (grupo «Historial de búsqueda») | Ajustes > Privacidad | PrivacySettings.kt:190 | conmutador | rara | siempre |
 | Borrar historial de búsquedas | Ajustes > Privacidad | PrivacySettings.kt:210 | destructiva | rara | siempre; pide confirmación |
 | Desactivar captura de pantalla — desc. «Cuando esta opción está activada, las capturas de pantalla y la vista de la aplicación en Recientes estará deshabilitada.» (grupo «Otros») | Ajustes > Privacidad | PrivacySettings.kt:223 | conmutador | rara | siempre |
+| **Política de privacidad** (grupo propio, NUEVO fila 774) — desc. «Qué datos salen de tu dispositivo, a dónde van y cómo pedir que se borren» → `settings/privacy_policy` | Ajustes > Privacidad | PrivacySettings.kt | navegación | rara | siempre |
 | Atrás (tap) / Ir al inicio (mantener) | Ajustes > Privacidad | PrivacySettings.kt:254 | navegación | constante | siempre |
 
 ---
@@ -2855,7 +3130,8 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/PerformanceSett
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
 | Modo alto rendimiento (hardcoded) (grupo «Rendimiento», hardcoded) | Ajustes > Rendimiento | PerformanceSettings.kt:96 | conmutador | rara | siempre |
-| Hardware detectado (texto variable `detected`) — desc. «Se activa solo en el primer inicio en hardware de gama realmente baja, incluidos TV boxes y pantallas de auto modestos…» (hardcoded) | Ajustes > Rendimiento | PerformanceSettings.kt:129 | informativo (`onClick = {}`, no hace nada) | rara | siempre |
+| Hardware detectado → **«Clase detectada: Entrada / Equilibrada / Premium»** (con « · Android TV» / « · pantalla de auto» en esos aparatos; traducido, `R.string.perf_class_detected*`; antes «Dispositivo detectado: gama …» fijo en español) — desc. «Se activa solo en el primer inicio en hardware de gama realmente baja, incluidos TV boxes y pantallas de auto modestos…» (hardcoded, sin cambio) | Ajustes > Rendimiento | PerformanceSettings.kt (`title = { Text(detected) }`) | informativo (`onClick = {}`, no hace nada) | rara | siempre · **fila 898 (2026-11-26):** mismo sitio, solo cambia el texto |
+| **Clase de rendimiento** — desc. «En uso: %s. Al elegir una clase se aplican sus ajustes (Modo alto rendimiento, lienzo animado y Liquid Glass); después puedes cambiar cada uno.» → diálogo **Automático (clase detectada) / Entrada / Equilibrada / Premium** | Ajustes > Rendimiento, debajo de «Clase detectada» | PerformanceSettings.kt (`perf_class_choice_title`, `EnumDialog`) | navegación → diálogo de opciones | rara | siempre · **NUEVO, fila 898 (2026-11-26).** Elegir una opción aplica a la vez: Entrada = Modo alto rendimiento ON, lienzo de portada y de álbum OFF, Liquid Glass OFF; Equilibrada = Modo alto rendimiento OFF, lienzos ON, Liquid Glass sin tocar; Premium = como Equilibrada + Liquid Glass y cristal interactivo ON donde se puede dibujar (API 31+, gama media o alta, no TV/auto; en los demás el cristal no se toca). Cada interruptor sigue en su sitio y se puede cambiar después. La búsqueda de Ajustes la encuentra. Toque registrado `UI.SETPERF.CLASS` |
 | Vista dividida estilo Spotify (hardcoded) (grupo «Pantalla grande», hardcoded) | Ajustes > Rendimiento | PerformanceSettings.kt:145 | conmutador | rara | siempre |
 | Panel del reproductor a la izquierda (hardcoded) | Ajustes > Rendimiento | PerformanceSettings.kt:172 | conmutador | rara | siempre |
 | Mostrar el panel del reproductor (hardcoded) | Ajustes > Rendimiento | PerformanceSettings.kt:198 | conmutador | rara | siempre |
@@ -2893,6 +3169,11 @@ Pantalla con dos sub-vistas (`BackupSubScreen.MAIN` / `BackupSubScreen.IMPORT`) 
 |---|---|---|---|---|---|
 | Copia de seguridad local (hardcoded) — desc. «Crea una copia de seguridad ZIP manual de tus datos» (hardcoded) | Ajustes > Copias de seguridad | BackupAndRestore.kt:220 | acción primaria (abre selector SAF) | rara | solo en `BackupSubScreen.MAIN` |
 | Migración selectiva (Aura) (hardcoded) — desc. «Elige qué playlists migrar, y/o todos los artistas y todos los presets de EQ» (hardcoded) | Ajustes > Copias de seguridad | BackupAndRestore.kt:233 | acción primaria | rara | solo en MAIN |
+| **Copia automática** + interruptor — desc. «Guarda la misma copia que «Copia de seguridad local» en una carpeta que elijas, cada día o cada semana, y conserva las 5 últimas. Sin tu sesión de Google, cookies ni licencia.» (apagada) / «Activada: la primera copia se hace en cuanto la batería y el espacio lo permitan» / «Última copia: fecha» / «La última copia no se pudo guardar: vuelve a elegir la carpeta» (NUEVA, fila 908) | Ajustes > Copias de seguridad | BackupAndRestore.kt (grupo tras «Migración selectiva») | conmutador | rara | solo en MAIN; **apagada por defecto**; encenderla sin carpeta abre antes el selector de carpeta (SAF) |
+| **Frecuencia** — «Cada día» / «Cada semana» (toque alterna; semanal por defecto) (NUEVA, fila 908) | Ajustes > Copias de seguridad | BackupAndRestore.kt | conmutador | rara | solo en MAIN |
+| **Carpeta** — nombre de la carpeta o «Elige una carpeta» (abre el selector de carpetas del sistema) (NUEVA, fila 908) | Ajustes > Copias de seguridad | BackupAndRestore.kt | acción primaria | rara | solo en MAIN |
+| Aviso (toast) «Este dispositivo no tiene selector de carpetas» (NUEVO, fila 908; el mismo texto de Almacenamiento) | Ajustes > Copias de seguridad | BackupAndRestore.kt (`pickAutoBackupFolder`) | informativo | rara | al tocar «Copia automática» sin carpeta o «Carpeta» en un aparato sin selector (algunas TV, Android Go); la copia automática sigue apagada |
+| Texto «Para restaurar una: Importar ▸ Importar desde archivo local, y elige un archivo Aura_auto.» (NUEVO, fila 908) | Ajustes > Copias de seguridad | BackupAndRestore.kt | informativo | — | solo en MAIN |
 | Importar (hardcoded) — desc. «Restaura datos desde copias de seguridad u otras fuentes» (hardcoded) | Ajustes > Copias de seguridad | BackupAndRestore.kt:245 | navegación (a la sub-vista Import) | rara | solo en MAIN |
 
 ### Sub-vista «Import» / grupo «Import Data» (hardcoded, sin traducir)
@@ -2901,7 +3182,7 @@ Pantalla con dos sub-vistas (`BackupSubScreen.MAIN` / `BackupSubScreen.IMPORT`) 
 |---|---|---|---|---|---|
 | Importar desde Spotify (hardcoded) | Ajustes > Copias de seguridad > Import | BackupAndRestore.kt:258 | navegación | rara | solo en `BackupSubScreen.IMPORT` |
 | Migrar playlists (Tidal, Deezer, archivo) (hardcoded) — desc. «Inicia sesión en Tidal para traer toda tu biblioteca, o importa por enlace/archivo» (hardcoded) | Ajustes > Copias de seguridad > Import | BackupAndRestore.kt:267 | navegación | rara | solo en IMPORT |
-| Sincronizar desde YouTube Music (hardcoded) — desc. «Trae tu me gusta, álbumes, artistas, suscripciones y playlists de tu cuenta» (hardcoded) | Ajustes > Copias de seguridad > Import | BackupAndRestore.kt:273 | navegación (`settings/ytm_sync`) | rara | solo en IMPORT |
+| Sincronizar desde tu cuenta de Google (hardcoded) — desc. «Trae tu me gusta, álbumes, artistas, suscripciones y playlists de tu cuenta» (hardcoded) | Ajustes > Copias de seguridad > Import | BackupAndRestore.kt:273 | navegación (`settings/ytm_sync`) | rara | solo en IMPORT |
 | Importar desde archivo local (hardcoded) | Ajustes > Copias de seguridad > Import | BackupAndRestore.kt:279 | acción primaria (selector SAF) | rara | solo en IMPORT |
 | Importar lista 'm3u' (hardcoded) | Ajustes > Copias de seguridad > Import | BackupAndRestore.kt:289 | acción primaria (selector SAF) | rara | solo en IMPORT |
 | Importar lista 'csv' (hardcoded) | Ajustes > Copias de seguridad > Import | BackupAndRestore.kt:296 | acción primaria (selector SAF) | rara | solo en IMPORT |
@@ -2918,14 +3199,17 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/AccountsScreen.
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
 | Atrás (tap) / Ir al inicio (mantener) | Ajustes > Cuentas | AccountsScreen.kt:130 (`onLongClick` 132) | navegación | constante | siempre |
-| Fila YouTube Music (nombre de la cuenta o «Cuenta») — grupo «YouTube Music» (hardcoded) | Ajustes > Cuentas | AccountsScreen.kt:156 | navegación | ocasional | tocar la fila navega a `settings/ytm_sync` solo si `ytLoggedIn` |
+| Fila Cuenta de Google (nombre de la cuenta o «Cuenta»; sin sesión, «Inicia sesión con tu cuenta de Google») — grupo «Cuenta de Google» (hardcoded; fila 815) | Ajustes > Cuentas | AccountsScreen.kt:156 | navegación | ocasional | tocar la fila navega a `settings/ytm_sync` solo si `ytLoggedIn` |
 | Finalizar sesión / Cuenta (botón YouTube) | Ajustes > Cuentas | AccountsScreen.kt:188 | destructiva / acción primaria | rara | «Finalizar sesión» si `ytLoggedIn`, si no «Cuenta» (login) |
+| Revisar suscripciones — desc. «Encuentra y quita las suscripciones de YouTube que probablemente no hiciste tú» — grupo «YouTube Music» (NUEVA, fila 813) | Ajustes > Cuentas | AccountsScreen.kt:203-209 | navegación (`settings/accounts/subscription_cleanup`) | rara | solo si `ytLoggedIn` |
+| **Iniciar sesión con el móvil** — desc. «Muestra un código QR: tu móvil te envía su sesión, sin escribir la contraseña en la TV» — grupo «Cuenta de Google» (NUEVA, fila 907) | Ajustes > Cuentas | AccountsScreen.kt (tras «Revisar suscripciones») | navegación (`settings/accounts/tv_link_receive`) | rara | sin sesión iniciada, o en la forma TV (`rememberIsTvShell`, fila 895) |
+| **Iniciar sesión en la TV** — desc. «Envía la sesión de este móvil a una TV que muestre un código de Aura» — grupo «Cuenta de Google» (NUEVA, fila 907) | Ajustes > Cuentas | AccountsScreen.kt (tras la anterior) | navegación (`settings/accounts/tv_link_send`) | rara | solo si `ytLoggedIn` |
 | Fila Spotify — grupo «Spotify» (hardcoded) | Ajustes > Cuentas | AccountsScreen.kt:215 | navegación | ocasional | siempre |
 | Conectar / Finalizar sesión (botón Spotify) | Ajustes > Cuentas | AccountsScreen.kt:243 | acción primaria / destructiva | rara | según estado de sesión |
 | Fila Last.fm — grupo «Last.fm» (hardcoded) | Ajustes > Cuentas | AccountsScreen.kt:269 | navegación | ocasional | siempre |
 | Conectar / Finalizar sesión (botón Last.fm) | Ajustes > Cuentas | AccountsScreen.kt:284 | acción primaria / destructiva | rara | según estado de sesión |
-| Fila Qobuz — «Hi-Res con tu suscripción — activo» / «Sesión no iniciada» — grupo «Qobuz» (hardcoded) | Ajustes > Cuentas | AccountsScreen.kt:310 | navegación (`settings/qobuz`) | rara | siempre |
-| Administrar / Conectar (botón Qobuz) | Ajustes > Cuentas | AccountsScreen.kt:326 | acción primaria | rara | `settings/qobuz` |
+| **[RETIRADO: `QobuzSettingsScreen` y la ruta `settings/qobuz` se borraron]** Fila Qobuz — «Hi-Res con tu suscripción — activo» / «Sesión no iniciada» — grupo «Qobuz» (hardcoded) | Ajustes > Cuentas | AccountsScreen.kt:310 | navegación (`settings/qobuz`) | rara | siempre |
+| **[RETIRADO: `QobuzSettingsScreen` y la ruta `settings/qobuz` se borraron]** Administrar / Conectar (botón Qobuz) | Ajustes > Cuentas | AccountsScreen.kt:326 | acción primaria | rara | `settings/qobuz` |
 | Fila ListenBrainz — grupo «ListenBrainz» (hardcoded) | Ajustes > Cuentas | AccountsScreen.kt:350 | navegación | rara | siempre |
 | Conectar / Finalizar sesión (botón ListenBrainz) | Ajustes > Cuentas | AccountsScreen.kt:371 | acción primaria / destructiva | rara | según estado |
 
@@ -2940,6 +3224,87 @@ Diálogos de cierre de sesión (título «Cerrar sesión», mensaje «¿Deseas c
 | Finalizar sesión (diálogo Spotify) | Diálogo: Cerrar sesión Spotify | AccountsScreen.kt:466 | destructiva | rara | ídem |
 | Cancelar (diálogo Last.fm) | Diálogo: Cerrar sesión Last.fm | AccountsScreen.kt:501 | acción secundaria | rara | solo si `showLastFmLogoutDialog` |
 | Finalizar sesión (diálogo Last.fm) | Diálogo: Cerrar sesión Last.fm | AccountsScreen.kt:510 | destructiva | rara | ídem |
+
+## 18.16b Ajustes > Cuentas > Revisar suscripciones — `settings/accounts/subscription_cleanup` (NUEVA, filas 813/814)
+
+Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/SubscriptionCleanupScreen.kt` (ViewModel `viewmodels/SubscriptionCleanupViewModel.kt`). Lee UNA vez, al abrir, la lista de suscripciones de la cuenta (`FEmusic_library_corpus_artists`, paginada hasta el final, tope 400 páginas; fila 837: si se corta antes, lo dice). No quita nada sin selección y confirmación. Fila 838: la tanda ya no es de la pantalla sino de la app (`utils/SubscriptionCleanupRunner.kt`): sigue aunque se salga de la pantalla o de la app, y al volver la pantalla muestra su progreso actual.
+
+| Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
+|---|---|---|---|---|---|
+| Atrás (tap) | Revisar suscripciones | SubscriptionCleanupScreen.kt:86 | navegación | constante | siempre |
+| Texto «Estos son los artistas a los que está suscrita tu cuenta de YouTube…» | Revisar suscripciones | SubscriptionCleanupScreen.kt:105 | informativo | — | siempre |
+| «Leyendo tus suscripciones…» | Revisar suscripciones | SubscriptionCleanupScreen.kt:115 | informativo | rara | mientras carga |
+| «Inicia sesión para revisar tus suscripciones.» + **Cuenta** (abre `login`) | Revisar suscripciones | SubscriptionCleanupScreen.kt:120-121 | acción primaria | rara | sin sesión |
+| «No se pudieron leer tus suscripciones…» + **Reintentar** | Revisar suscripciones | SubscriptionCleanupScreen.kt:126-127 | acción primaria | rara | si la lectura falla |
+| Cabecera «N suscripciones · S sugeridas» / «Al menos N suscripciones · S sugeridas» (NUEVA, fila 856; N = filas de la lista, S = lo que selecciona «Seleccionar las sugeridas (S)»; «Al menos» si la lectura se cortó, fila 837) | Revisar suscripciones | SubscriptionCleanupScreen.kt:133-149 | informativo | rara | con lista (no vacía), también durante una tanda |
+| «Lista incompleta: YouTube devolvió solo N; vuelve a cargar para ver el resto» (en rojo) + **Volver a cargar la lista** (NUEVO, fila 837) | Revisar suscripciones | SubscriptionCleanupScreen.kt:133-145 | informativo / acción secundaria | rara | solo si la lectura se cortó antes del final (una página falló o se llegó al tope de 400 páginas); oculto mientras se quitan |
+| «Se detuvo: X de N; toca Continuar» (en rojo) + **Continuar** / **Descartar** (NUEVO, fila 839) | Revisar suscripciones | SubscriptionCleanupScreen.kt:146-166 | acción primaria / secundaria | rara | solo si la app se cerró a la fuerza (sistema, «forzar detención») con una tanda en marcha, la cuenta es la misma y no hay tanda activa; **Continuar** habilitado con la lista leída |
+| Progreso «Quitando N de M…» / «Deteniendo…», barra, «Quitadas · Fallidas», «Sigue aunque salgas de esta pantalla o de la app; vuelve aquí para ver el progreso» (fila 838), «Ya se están quitando suscripciones; espera a que termine o detenla» (en rojo, fila 838) y **Detener** | Revisar suscripciones | SubscriptionCleanupScreen.kt:167-200 | informativo / acción secundaria | rara | mientras se quitan, también al volver a la pantalla con la tanda en marcha; el aviso en rojo solo si se pidió otra tanda con una activa |
+| Resumen «Quitadas · Fallidas · Sin intentar» + **Reintentar las fallidas** + **Volver a cargar la lista** | Revisar suscripciones | SubscriptionCleanupScreen.kt:153-173 | acción primaria / secundaria | rara | tras una tanda («Reintentar» solo si hubo fallidas); fila 838: también al volver a abrir la pantalla si la tanda terminó mientras tanto; «Volver a cargar la lista» lo quita |
+| «Tu cuenta no está suscrita a ningún artista.» / «Leyendo tus suscripciones…» (fila 838: al volver con la tanda en marcha, mientras se relee la lista) | Revisar suscripciones | SubscriptionCleanupScreen.kt:203-216 | informativo | rara | lista vacía / lista aún leyéndose con la tanda en marcha |
+| **Seleccionar las sugeridas (N)** / **Quitar la selección** | Revisar suscripciones | SubscriptionCleanupScreen.kt:182-187 | acción secundaria | rara | con lista; deshabilitados si no hay sugeridas / selección |
+| **Quitar N suscripciones** → diálogo | Revisar suscripciones | SubscriptionCleanupScreen.kt:189-195 | destructiva | rara | habilitado con al menos una seleccionada |
+| Fila de artista: casilla, avatar, nombre; «Quitada» / «Falló» (fila 838: lo que la tanda en curso o la última ya hizo con esa fila; van antes que las demás marcas; solo sobre la lista leída antes de que esa tanda acabara, nunca sobre una lectura posterior); «Probablemente no la hiciste tú» + «Sin me gusta, fuera de tus listas y de tu biblioteca, casi sin escuchas» (sugeridas) o «Ya la quitaste en Aura; falta que YouTube lo confirme» / «Ya quitada y confirmada; YouTube puede tardar en reflejarlo» (no seleccionables) o «YouTube confirmó la baja hace más de 24 h pero aún la lista; puedes seleccionarla para volver a enviarla» (seleccionable solo con su propio toque; «Seleccionar las sugeridas» no la marca; fila 829) | Revisar suscripciones | SubscriptionCleanupScreen.kt:199-253 | conmutador (selección) | rara | una por suscripción; sugeridas primero |
+| Diálogo «¿Quitar N suscripciones?» — «Se quitan de tu cuenta de YouTube una a una. Solo las que seleccionaste.» + **Quitar** / **Cancelar** | Diálogo: Revisar suscripciones | SubscriptionCleanupScreen.kt:309-327 | destructiva / acción secundaria | rara | solo tras tocar «Quitar N suscripciones» |
+| Notificación «Revisar suscripciones» — «Quitando suscripciones: X de N» / «Deteniendo…» con barra (NUEVA, fila 838; canal silencioso «Sincronización de biblioteca») + acción **Detener** (fila 839; igual que el «Detener» de la pantalla) | Barra de notificaciones | `utils/SubscriptionCleanupWorker.kt` (`foregroundInfo`) | informativo / acción secundaria | rara | solo mientras se quitan (trabajo en primer plano que termina con la tanda); **Detener** oculto mientras se detiene |
+
+
+## 18.16b2 Ajustes > Cuentas > Iniciar sesión con el móvil — `settings/accounts/tv_link_receive` (NUEVA, fila 907)
+
+Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/TvLinkScreens.kt` (`TvLinkReceiveScreen`). Pensada para la TV: un código de un solo uso (25 letras) en QR y en texto; espera la sesión del móvil por UN socket mientras la pantalla está abierta y la importa con el mismo `completeLogin` del inicio de sesión normal.
+
+| Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
+|---|---|---|---|---|---|
+| Atrás (tap) | Iniciar sesión con el móvil | TvLinkScreens.kt (`TvLinkScaffold`) | navegación | constante | siempre |
+| Texto «En tu móvil, con la sesión iniciada en Aura, escanea este QR con la cámara. O abre Ajustes ▸ Cuentas ▸ Iniciar sesión en la TV y escribe el código.» | Iniciar sesión con el móvil | TvLinkScreens.kt | informativo | — | siempre |
+| QR (`echomusic://tvlogin?c=…`) y el código en texto `ABCDE-FGHJK-…` | Iniciar sesión con el móvil | TvLinkScreens.kt | informativo | — | siempre |
+| Estado: «Conectando…» / «Esperando a tu móvil…» / «Sesión recibida de «X». Iniciando sesión…» / «El código caducó.» / «Este código ya se usó.» / «Se perdió la conexión.» / «No se pudo comprobar la sesión…» | Iniciar sesión con el móvil | TvLinkScreens.kt | informativo | — | según el estado |
+| **Reconectar** | Iniciar sesión con el móvil | TvLinkScreens.kt | acción primaria | rara | solo si se perdió la conexión (mismo código) |
+| **Código nuevo** | Iniciar sesión con el móvil | TvLinkScreens.kt | acción secundaria | rara | código caducado, ya usado, inválido, sesión que no se pudo comprobar o conexión perdida |
+| Texto «El código sirve una sola vez y caduca en 2 minutos. Solo esta TV puede abrir lo que envía tu móvil…» | Iniciar sesión con el móvil | TvLinkScreens.kt | informativo | — | siempre |
+| Aviso (toast) «Sesión iniciada con la de «X»» y vuelve a Cuentas (solo si esta pantalla sigue delante: si el usuario ya salió, no se cierra otra) | Iniciar sesión con el móvil | TvLinkScreens.kt | informativo | rara | al validarse la sesión |
+
+## 18.16b3 Ajustes > Cuentas > Iniciar sesión en la TV — `settings/accounts/tv_link_send?code={code}` (NUEVA, fila 907)
+
+Archivo: `TvLinkScreens.kt` (`TvLinkSendScreen`). El móvil escribe el código (o llega del QR leído con la cámara: `MainActivity` solo abre esta pantalla con el código puesto) y antes de enviar nada enseña qué aparato lo pide.
+
+| Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
+|---|---|---|---|---|---|
+| Atrás (tap) | Iniciar sesión en la TV | TvLinkScreens.kt (`TvLinkScaffold`) | navegación | constante | siempre |
+| «Inicia sesión con tu cuenta de Google» + **Iniciar sesión** (abre `login`) | Iniciar sesión en la TV | TvLinkScreens.kt | acción primaria | rara | sin sesión en este móvil |
+| Texto «En la TV, abre Ajustes ▸ Cuentas ▸ Iniciar sesión con el móvil; luego escanea su QR…» | Iniciar sesión en la TV | TvLinkScreens.kt | informativo | — | con sesión |
+| Campo «Código que muestra la TV» (guiones solos cada cinco letras) | Iniciar sesión en la TV | TvLinkScreens.kt | campo de texto | rara | con sesión |
+| **Continuar** / «Comprobando el código…» | Iniciar sesión en la TV | TvLinkScreens.kt | acción primaria | rara | con un código completo; al abrir desde el QR se comprueba solo |
+| ««X» quiere iniciar sesión con tu cuenta de Google. Envía la sesión solo si ese aparato es tuyo y lo tienes delante.» + **Enviar sesión** / **Cancelar** | Iniciar sesión en la TV | TvLinkScreens.kt | acción primaria / secundaria | rara | tras comprobar el código; es el ÚNICO sitio que envía la sesión |
+| «Sesión enviada a «X».» / «Sesión lista para «X»: la TV la recibe en cuanto se reconecte…» | Iniciar sesión en la TV | TvLinkScreens.kt | informativo | rara | tras enviar |
+| Errores en rojo: «Ninguna TV espera con ese código…» / «Ese código no coincide con el de la TV.» / «Ese código ya se usó…» / «No se pudo conectar con el servidor de Aura…» + **Continuar** (reintenta) | Iniciar sesión en la TV | TvLinkScreens.kt | informativo / acción primaria | rara | si falla |
+| Aviso (toast) «Ese QR no es un código de TV válido» | Fuera de la app → Aura | `MainActivity.kt` (rama `tvlogin`) | informativo | rara | QR `echomusic://tvlogin` con un código incompleto |
+
+## 18.16c Ajustes ▸ Cuentas y sincronización ▸ Nube (OneDrive y Dropbox) — `settings/cloud` (NUEVA, fila 890)
+
+Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/CloudAccountsScreen.kt` (ViewModel `viewmodels/CloudAccountsViewModel.kt`, lógica `cloud/CloudRepository.kt` y `cloud/CloudLogin.kt`). Fila del índice: Ajustes ▸ **Cuentas y sincronización** ▸ «Nube (OneDrive y Dropbox)» — desc. «Escucha la música de tu OneDrive o tu Dropbox» (`ui/newui/AuraSettingsScreen.kt`, tras Scrobbling). Al abrirla comprueba las cuentas (arranca el proceso de la nube solo mientras hace falta, fila 888). Solo lectura: nada de esta pantalla escribe en la nube. Salir de la página cancela un inicio de sesión a medias. Ola 2 (filas 891-894): por cada cuenta, «Elegir carpetas de música» y «Actualizar música de la nube»; la música de esas carpetas entra en la Biblioteca (artistas, álbumes, búsqueda), NO en Biblioteca ▸ Local, que sigue siendo lo del móvil (fila 855).
+
+| Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
+|---|---|---|---|---|---|
+| Atrás (tap) | Nube | CloudAccountsScreen.kt:94 | navegación | constante | siempre |
+| Texto «Conecta tu OneDrive o tu Dropbox… Aura solo lee tus archivos: nunca sube, cambia ni borra nada en tu nube.» | Nube | CloudAccountsScreen.kt:110-115 | informativo | — | siempre |
+| «La nube no está disponible en este aparato.» (en rojo) | Nube | CloudAccountsScreen.kt:118 | informativo | rara | solo si el paquete no trae el programa de la nube para el procesador del móvil; las filas de conectar quedan deshabilitadas |
+| «Comprobando tus cuentas…» con indicador | Nube | CloudAccountsScreen.kt:119-123 | informativo | ocasional | mientras comprueba |
+| «Algo falló. Inténtalo de nuevo.» + **Reintentar** | Nube | CloudAccountsScreen.kt:124-129 | acción secundaria | rara | si no se pudieron leer las cuentas |
+| Fila **«Conectar OneDrive»** — desc. «Aura le pide a OneDrive solo permiso de lectura» | Nube | CloudAccountsScreen.kt:204-210 | acción primaria | rara | sin cuenta de OneDrive; deshabilitada sin programa, mientras comprueba o con otro inicio de sesión en marcha |
+| Fila **«Conectar Dropbox»** — desc. «Dropbox pide acceso completo en su página; Aura igualmente solo lee» | Nube | CloudAccountsScreen.kt:204-210 | acción primaria | rara | sin cuenta de Dropbox; igual |
+| Fila **«OneDrive»** / **«Dropbox»** — desc. «Conectado» o «No se pudo comprobar ahora» + botón **Desconectar** | Nube | CloudAccountsScreen.kt:223-233 | informativo / destructiva | rara | con la cuenta conectada («No se pudo comprobar ahora»: sin red u otro fallo que no es de la cuenta) |
+| Fila **«Conectar OneDrive / Dropbox»** — desc. en rojo «Vuelve a conectar: la cuenta dejó de responder» + botón **Desconectar** | Nube | CloudAccountsScreen.kt:211-222 | acción primaria / destructiva | rara | si el permiso se retiró o caducó |
+| «Preparando el inicio de sesión…» con indicador + **Cancelar** | Nube | CloudAccountsScreen.kt:246-256 | acción secundaria | rara | tras tocar «Conectar», hasta que se abre la pestaña |
+| Pestaña del navegador con la página de inicio de sesión de Microsoft o Dropbox (se abre sola una vez) | Navegador (pestaña personalizada; si no hay, el navegador) | CloudAccountsScreen.kt:79-87, :285-289 | navegación | rara | al conectar |
+| «Inicia sesión en la pestaña del navegador que se abrió y vuelve aquí.» + **Abrir de nuevo** + **Cancelar** | Nube | CloudAccountsScreen.kt:257-263 | acción primaria / secundaria | rara | mientras se espera al navegador (máx. 5 min) |
+| «Comprobando la cuenta…» con indicador | Nube | CloudAccountsScreen.kt:246-256 | informativo | rara | tras volver del navegador |
+| «OneDrive conectado.» / «Dropbox conectado.» | Nube | CloudAccountsScreen.kt:264 | informativo | rara | al terminar bien |
+| Aviso en rojo (sin conexión · cancelado · tardó demasiado · no se dio permiso · hay que volver a conectar · algo falló) + **Reintentar** | Nube | CloudAccountsScreen.kt:265-270 | acción primaria | rara | si el inicio de sesión no salió («no disponible en este aparato» sin Reintentar) |
+| Diálogo «¿Desconectar OneDrive?» / «¿Desconectar Dropbox?» — «Aura olvida el acceso a esta cuenta. Tus archivos no se tocan…» + **Desconectar** / **Cancelar** | Diálogo: Nube | CloudAccountsScreen.kt:163-181 | destructiva / acción secundaria | rara | tras tocar «Desconectar» |
+| Fila **«Elegir carpetas de música»** (una por cuenta) — desc. «OneDrive · Ninguna carpeta elegida» / «OneDrive · Carpetas elegidas: N» (igual con Dropbox) (fila 891) | Nube | CloudAccountsScreen.kt:166-183, :276-287 | acción primaria | rara | con la cuenta conectada o «No se pudo comprobar ahora»; deshabilitada mientras se busca la música |
+| Fila **«Actualizar música de la nube»** — desc. «Busca canciones nuevas en las carpetas elegidas» · «Buscando tu música en la nube…» con indicador · «N canciones en tu nube» (+ «Algunas carpetas no se pudieron leer; se conserva lo que había.») · «Algo falló. Inténtalo de nuevo.» (fila 891) | Nube | CloudAccountsScreen.kt:176-183, :290-314 | acción primaria | rara | con al menos una carpeta elegida; deshabilitada mientras busca |
+| Diálogo **«Elegir carpetas de música»**: dónde estás («OneDrive / Música/Rock»), **Subir**, casilla **«Toda la nube»** (arriba del todo) o **«Esta carpeta»**, lista de carpetas (casilla para marcarla, tocar el nombre entra en ella; solo carpetas, como mucho 300 con el aviso «Se muestran las primeras 300 carpetas»), «No hay carpetas aquí», indicador mientras lista, «Algo falló. Inténtalo de nuevo.» si no se pudo listar + **Guardar** (guarda y busca la música) / **Cancelar** (fila 891) | Diálogo: Nube | CloudAccountsScreen.kt:189-198, :320-378 | acción primaria / secundaria | rara | tras tocar «Elegir carpetas de música» |
 
 ---
 
@@ -2990,49 +3355,55 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/LastFMSettingsS
 
 ---
 
-## 18.19 Ajustes > Cuentas > Qobuz — `settings/qobuz`
+## 18.19 Ajustes > Cuentas > Qobuz — `settings/qobuz` — **[RETIRADO: `QobuzSettingsScreen` y la ruta `settings/qobuz` se borraron]**
 
-Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/QobuzSettingsScreen.kt`
+Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/QobuzSettingsScreen.kt` **[RETIRADO: `QobuzSettingsScreen` y la ruta `settings/qobuz` se borraron]**
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
-| Atrás (tap) / Ir al inicio (mantener) | Ajustes > Cuentas > Qobuz | QobuzSettingsScreen.kt:55 (`onLongClick` 57) | navegación | constante | siempre |
-| Texto introductorio «Reproduce en calidad Qobuz (FLAC Hi-Res) con TU propia suscripción…» | Ajustes > Cuentas > Qobuz | QobuzSettingsScreen.kt:80 | informativo | — | siempre |
-| «Conectado a Qobuz» + plan («Plan: %s», «Hi-Res 24-bit disponible» / «Cuenta estándar/sin pérdida») | Ajustes > Cuentas > Qobuz | QobuzSettingsScreen.kt:86 | informativo | ocasional | solo si `state.linked` |
-| Cerrar sesión | Ajustes > Cuentas > Qobuz | QobuzSettingsScreen.kt:135 | destructiva | rara | solo si `state.linked` |
-| Usar mi suscripción Qobuz — desc. «Cuando está activo, las pistas sin pérdida se reproducen desde tu Qobuz (FLAC Hi-Res) en vez del proxy.» | Ajustes > Cuentas > Qobuz | QobuzSettingsScreen.kt:177 (Switch 186) | conmutador | rara | solo si `state.linked` |
-| Token (user_auth_token) (campo de texto) — hint «Pega tu user_auth_token de Qobuz (recomendado, sin contraseña).» | Ajustes > Cuentas > Qobuz | QobuzSettingsScreen.kt:221 | acción secundaria | rara | solo si NO hay sesión |
-| Usar token (botón) | Ajustes > Cuentas > Qobuz | QobuzSettingsScreen.kt:229 | acción primaria | rara | solo si NO hay sesión |
-| Correo electrónico (campo) — sección «O inicia sesión con tu correo y contraseña» | Ajustes > Cuentas > Qobuz | QobuzSettingsScreen.kt:253 | acción secundaria | rara | solo si NO hay sesión |
-| Contraseña (campo) | Ajustes > Cuentas > Qobuz | QobuzSettingsScreen.kt:262 | acción secundaria | rara | solo si NO hay sesión |
-| Iniciar sesión (botón) | Ajustes > Cuentas > Qobuz | QobuzSettingsScreen.kt:272 | acción primaria | rara | solo si NO hay sesión |
-| OK [SIN TRADUCIR] (diálogo de aviso, p. ej. «No activamos "Usar mi suscripción Qobuz": tu plan no incluye 24-bit…») | Diálogo: aviso Qobuz | QobuzSettingsScreen.kt:304 | acción primaria | rara | solo con el diálogo abierto |
+| **[RETIRADO: `QobuzSettingsScreen` y la ruta `settings/qobuz` se borraron]** Atrás (tap) / Ir al inicio (mantener) | Ajustes > Cuentas > Qobuz | QobuzSettingsScreen.kt:55 (`onLongClick` 57) | navegación | constante | siempre |
+| **[RETIRADO: `QobuzSettingsScreen` y la ruta `settings/qobuz` se borraron]** Texto introductorio «Reproduce en calidad Qobuz (FLAC Hi-Res) con TU propia suscripción…» | Ajustes > Cuentas > Qobuz | QobuzSettingsScreen.kt:80 | informativo | — | siempre |
+| **[RETIRADO: `QobuzSettingsScreen` y la ruta `settings/qobuz` se borraron]** «Conectado a Qobuz» + plan («Plan: %s», «Hi-Res 24-bit disponible» / «Cuenta estándar/sin pérdida») | Ajustes > Cuentas > Qobuz | QobuzSettingsScreen.kt:86 | informativo | ocasional | solo si `state.linked` |
+| **[RETIRADO: `QobuzSettingsScreen` y la ruta `settings/qobuz` se borraron]** Cerrar sesión | Ajustes > Cuentas > Qobuz | QobuzSettingsScreen.kt:135 | destructiva | rara | solo si `state.linked` |
+| **[RETIRADO: `QobuzSettingsScreen` y la ruta `settings/qobuz` se borraron]** Usar mi suscripción Qobuz — desc. «Cuando está activo, las pistas sin pérdida se reproducen desde tu Qobuz (FLAC Hi-Res) en vez del proxy.» | Ajustes > Cuentas > Qobuz | QobuzSettingsScreen.kt:177 (Switch 186) | conmutador | rara | solo si `state.linked` |
+| **[RETIRADO: `QobuzSettingsScreen` y la ruta `settings/qobuz` se borraron]** Token (user_auth_token) (campo de texto) — hint «Pega tu user_auth_token de Qobuz (recomendado, sin contraseña).» | Ajustes > Cuentas > Qobuz | QobuzSettingsScreen.kt:221 | acción secundaria | rara | solo si NO hay sesión |
+| **[RETIRADO: `QobuzSettingsScreen` y la ruta `settings/qobuz` se borraron]** Usar token (botón) | Ajustes > Cuentas > Qobuz | QobuzSettingsScreen.kt:229 | acción primaria | rara | solo si NO hay sesión |
+| **[RETIRADO: `QobuzSettingsScreen` y la ruta `settings/qobuz` se borraron]** Correo electrónico (campo) — sección «O inicia sesión con tu correo y contraseña» | Ajustes > Cuentas > Qobuz | QobuzSettingsScreen.kt:253 | acción secundaria | rara | solo si NO hay sesión |
+| **[RETIRADO: `QobuzSettingsScreen` y la ruta `settings/qobuz` se borraron]** Contraseña (campo) | Ajustes > Cuentas > Qobuz | QobuzSettingsScreen.kt:262 | acción secundaria | rara | solo si NO hay sesión |
+| **[RETIRADO: `QobuzSettingsScreen` y la ruta `settings/qobuz` se borraron]** Iniciar sesión (botón) | Ajustes > Cuentas > Qobuz | QobuzSettingsScreen.kt:272 | acción primaria | rara | solo si NO hay sesión |
+| **[RETIRADO: `QobuzSettingsScreen` y la ruta `settings/qobuz` se borraron]** OK [SIN TRADUCIR] (diálogo de aviso, p. ej. «No activamos "Usar mi suscripción Qobuz": tu plan no incluye 24-bit…») | Diálogo: aviso Qobuz | QobuzSettingsScreen.kt:304 | acción primaria | rara | solo con el diálogo abierto |
 
 ---
 
-## 18.20 Sincronizar desde YouTube Music — `settings/ytm_sync?onboarding={bool}`
+## 18.20 Sincronizar desde tu cuenta de Google — `settings/ytm_sync?onboarding={bool}`
 
 Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/YtmSyncScreen.kt`
 Se llega desde Ajustes > Cuentas (fila YouTube), Ajustes > Copias de seguridad > Import, el onboarding y `MainActivity.kt:1115`. **No está en el menú raíz de Ajustes.**
 
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
-| Atrás (tap) / Ir al inicio (mantener) | Sincronizar desde YouTube Music | YtmSyncScreen.kt:80 | navegación | constante | siempre |
-| Comenzar a usar Aura (hardcoded) | Sincronizar desde YouTube Music | YtmSyncScreen.kt:93 | acción primaria | rara | solo si `onboarding == true` |
-| Cuenta (botón de inicio de sesión) | Sincronizar desde YouTube Music | YtmSyncScreen.kt:122 | acción primaria | rara | solo si `!isLoggedIn` |
-| Sincronizar todo (hardcoded) — desc. «Me gusta, álbumes, artistas, suscripciones, playlists y biblioteca» (hardcoded) | Sincronizar desde YouTube Music | YtmSyncScreen.kt:148 | acción primaria | rara | siempre |
-| Me gusta (canciones) (hardcoded) | Sincronizar desde YouTube Music | YtmSyncScreen.kt:159 | acción primaria | rara | siempre |
-| Álbumes favoritos (hardcoded) | Sincronizar desde YouTube Music | YtmSyncScreen.kt:164 | acción primaria | rara | siempre |
-| Artistas y suscripciones (hardcoded) | Sincronizar desde YouTube Music | YtmSyncScreen.kt:169 | acción primaria | rara | siempre |
-| Playlists guardadas (hardcoded) | Sincronizar desde YouTube Music | YtmSyncScreen.kt:174 | acción primaria | rara | siempre |
-| Biblioteca (canciones) (hardcoded) — desc. «Incluye tus me gusta (favoritos)» (hardcoded) | Sincronizar desde YouTube Music | YtmSyncScreen.kt:179 | acción primaria | rara | siempre |
-| Subidas (canciones y álbumes) (hardcoded) | Sincronizar desde YouTube Music | YtmSyncScreen.kt:192 | acción primaria | rara | siempre |
-| Desactivada (frecuencia de auto-sincronización) (hardcoded) | Sincronizar desde YouTube Music | YtmSyncScreen.kt | acción primaria (selección) | rara | siempre |
-| Cada 3 días (hardcoded, recomendada; default si la clave no existe) | Sincronizar desde YouTube Music | YtmSyncScreen.kt | acción primaria (selección) | rara | siempre |
-| Cada día (hardcoded) | Sincronizar desde YouTube Music | YtmSyncScreen.kt | acción primaria (selección) | rara | siempre |
-| Cada semana (hardcoded) | Sincronizar desde YouTube Music | YtmSyncScreen.kt | acción primaria (selección) | rara | siempre |
-| Sincronizar mi biblioteca con mi cuenta — desc. «Tus playlists, artistas seguidos, me gusta y álbumes se guardan en tu cuenta de YouTube Music…» (sección «Copia de seguridad en YouTube Music») | Sincronizar desde YouTube Music | YtmSyncScreen.kt:318 | conmutador | rara | siempre |
-| Sincronizar toda mi biblioteca ahora — desc. «Sube todo lo que falte. Corre en segundo plano, por tandas, y continúa donde se quedó.» | Sincronizar desde YouTube Music | YtmSyncScreen.kt:335 | acción primaria | rara | siempre; muestra «Activa "Sincronizar mi biblioteca…"» si el conmutador está apagado y «Primero inicia sesión en YouTube Music» sin sesión |
+| Atrás (tap) / Ir al inicio (mantener) | Sincronizar desde tu cuenta de Google | YtmSyncScreen.kt:80 | navegación | constante | siempre |
+| Volver a Conecta tu música *(hasta la fila 871 «Comenzar a usar Aura», hardcoded)* | Sincronizar desde tu cuenta de Google | YtmSyncScreen.kt:121 | navegación | rara | solo si `onboarding == true` (abierta desde la bienvenida) |
+| Cuenta (botón de inicio de sesión) | Sincronizar desde tu cuenta de Google | YtmSyncScreen.kt:122 | acción primaria | rara | solo si `!isLoggedIn` |
+| Sincronizar todo (hardcoded) — desc. «Me gusta, álbumes, artistas, suscripciones, playlists y biblioteca» (hardcoded) | Sincronizar desde tu cuenta de Google | YtmSyncScreen.kt:148 | acción primaria | rara | siempre |
+| Me gusta (canciones) (hardcoded) | Sincronizar desde tu cuenta de Google | YtmSyncScreen.kt:159 | acción primaria | rara | siempre |
+| Álbumes favoritos (hardcoded) | Sincronizar desde tu cuenta de Google | YtmSyncScreen.kt:164 | acción primaria | rara | siempre |
+| Artistas y suscripciones (hardcoded) | Sincronizar desde tu cuenta de Google | YtmSyncScreen.kt:169 | acción primaria | rara | siempre |
+| Playlists guardadas (hardcoded) | Sincronizar desde tu cuenta de Google | YtmSyncScreen.kt:174 | acción primaria | rara | siempre |
+| Biblioteca (canciones) (hardcoded) — desc. «Incluye tus me gusta (favoritos)» (hardcoded) | Sincronizar desde tu cuenta de Google | YtmSyncScreen.kt:179 | acción primaria | rara | siempre |
+| Subidas (canciones y álbumes) (hardcoded) | Sincronizar desde tu cuenta de Google | YtmSyncScreen.kt:192 | acción primaria | rara | siempre |
+| Desactivada (frecuencia de auto-sincronización) (hardcoded) | Sincronizar desde tu cuenta de Google | YtmSyncScreen.kt | acción primaria (selección) | rara | siempre |
+| Cada 3 días (hardcoded, recomendada; default si la clave no existe) | Sincronizar desde tu cuenta de Google | YtmSyncScreen.kt | acción primaria (selección) | rara | siempre |
+| Cada día (hardcoded) | Sincronizar desde tu cuenta de Google | YtmSyncScreen.kt | acción primaria (selección) | rara | siempre |
+| Cada semana (hardcoded) | Sincronizar desde tu cuenta de Google | YtmSyncScreen.kt | acción primaria (selección) | rara | siempre |
+| Sincronizar mi biblioteca con mi cuenta — desc. «Tus playlists, artistas seguidos, me gusta y álbumes se guardan en tu cuenta de Google…» (sección «Copia de seguridad en tu cuenta de Google») | Sincronizar desde tu cuenta de Google | YtmSyncScreen.kt:454 (Switch `:462`) | conmutador | rara | siempre; al ENCENDER pasa por `requestUploadEnabled` (`:351`), que puede abrir el diálogo de la fila siguiente |
+| Diálogo **«Sincronizar mi biblioteca con mi cuenta»** — «%1$d artistas que sigues en Aura aún no están en tu cuenta de Google. Al activarlo, tu cuenta se suscribirá a ellos.» + **Habilitar** / **Cancelar** | Sincronizar desde tu cuenta de Google > al encender el conmutador | YtmSyncScreen.kt:370-388 | acción primaria | rara | solo si hay artistas seguidos en Aura pendientes de subir (sin contar los importados que esperan confirmación o quedaron «Solo en Aura»); si no hay ninguno, se enciende sin preguntar |
+| **«%d artistas esperan tu confirmación para suscribirse en tu cuenta»** (R.plurals.ytm_upload_import_awaiting) → abre el diálogo de la fila siguiente | Sincronizar desde tu cuenta de Google > «Copia de seguridad en tu cuenta de Google» | YtmSyncScreen.kt:470-476 | navegación | rara | solo si hay artistas importados esperando confirmación (`ImportFollowsAwaitingConfirmKey`) |
+| Diálogo de los artistas importados (fila 831): mismo texto + «Marca los artistas que quieras…» + **Marcar todos / Desmarcar todos** (un toque marca la lista entera o la vacía; dice «Desmarcar todos» cuando ya están todos marcados) + **lista de cada artista retenido por su nombre, con casilla, ninguna marcada al abrir** + **Suscribir a los marcados** (sube a tu cuenta solo los marcados) / **Descartar los marcados** (deja los marcados solo en la app, como el antiguo «Solo en Aura»; se deshace con «volver a preguntar»). Los dos botones están apagados mientras no hay ninguno marcado; los no marcados siguen esperando | Sincronizar desde tu cuenta de Google > fila «… esperan tu confirmación» | YtmSyncScreen.kt:407-495 | acción primaria | rara | igual que la fila anterior |
+| «%d artistas solo en Aura — volver a preguntar» (sección «Copia de seguridad en tu cuenta de Google») | Sincronizar desde tu cuenta de Google | YtmSyncScreen.kt:477-500 | acción secundaria | rara | solo si hay artistas importados que el usuario dejó «Solo en Aura»; los devuelve a la espera de confirmación |
+| Sincronizar toda mi biblioteca ahora — desc. «Sube todo lo que falte. Corre en segundo plano, por tandas, y continúa donde se quedó.» | Sincronizar desde tu cuenta de Google | YtmSyncScreen.kt:504 | acción primaria | rara | siempre; muestra «Activa "Sincronizar mi biblioteca…"» si el conmutador está apagado y «Primero inicia sesión con tu cuenta de Google» sin sesión |
+| Filas por categoría **Playlists / Artistas que sigues / Me gusta (canciones) / Álbumes que te gustan**: a la derecha «Sincronizando…» / «Lista incompleta» (en rojo, fila 841) / «Nada que sincronizar» / «Listo» / «faltan %1$d»; debajo «%1$d de %2$d sincronizadas» + barra de progreso, o **«Al menos %1$d sincronizadas · lista incompleta»** sin barra cuando la última lectura de esa lista en la cuenta no llegó al final (fila 841: un número que no es exacto ya no se muestra como si lo fuera) | Sincronizar desde tu cuenta de Google > «Copia de seguridad en tu cuenta de Google» | YtmSyncScreen.kt `UploadCategoryRow` | informativo | rara | siempre; la forma «al menos» solo si la lista está en `YtmAccountReadsIncompleteKey` |
+| Resumen bajo las categorías: «Sincronizando…» / **«YouTube no devolvió entera alguna de tus listas, así que esos números son un mínimo. Vuelve a sincronizar para ver los reales.»** (en rojo, fila 841, + «Faltan %1$d elementos por sincronizar» si queda algo) / «Toda tu biblioteca ya está en tu cuenta de Google» / «Faltan %1$d elementos por sincronizar» + «Continúa en segundo plano…» | Sincronizar desde tu cuenta de Google > «Copia de seguridad en tu cuenta de Google» | YtmSyncScreen.kt (tras las cuatro `UploadCategoryRow`) | informativo | rara | siempre; el aviso de lista incompleta va antes que «todo sincronizado», que ya no sale mientras alguna lista esté incompleta |
 
 ---
 
@@ -3088,6 +3459,7 @@ Pantalla mayoritariamente informativa: tarjetas de funciones sin interacción sa
 | Privacidad, control y estabilidad (hardcoded) | Ajustes > Acerca de | AboutScreen.kt:248 | informativo | rara | siempre |
 | Información legal (hardcoded) — tarjeta contenedora | Ajustes > Acerca de | AboutScreen.kt:253 | informativo | rara | siempre |
 | Términos y condiciones / Información legal — desc. «Los términos que aceptaste al empezar a usar la app…» | Ajustes > Acerca de | AboutScreen.kt:254 (fila en 273) | navegación (`settings/terms`) | rara | siempre |
+| **Política de privacidad** — desc. «Qué datos salen de tu dispositivo, a dónde van y cómo pedir que se borren» (NUEVO, fila 774) | Ajustes > Acerca de (tarjeta «Información legal», debajo de los términos) | AboutScreen.kt (`settings/privacy_policy`) | navegación | rara | siempre |
 | Motor de audio Superpowered (hardcoded) — «El ecualizador y el Volumen Seguro usan el SDK de audio de Superpowered…» | Ajustes > Acerca de | AboutScreen.kt:326 | informativo | rara | siempre |
 
 ### 23.1 Términos y condiciones — `settings/terms`
@@ -3098,6 +3470,15 @@ Archivo: `app/src/main/kotlin/com/music/echo/legal/TermsScreens.kt`
 |---|---|---|---|---|---|
 | Atrás (tap) / Ir al inicio (mantener) | Ajustes > Acerca de > Términos | TermsScreens.kt:258 | navegación | constante | siempre |
 | «Aceptados el %s (términos v%d)» (pie de página) | Ajustes > Acerca de > Términos | TermsScreens.kt:291 | informativo | rara | solo si `acceptedAt > 0` |
+
+### 23.2 Política de privacidad — `settings/privacy_policy` (NUEVO, fila 774)
+
+Archivo: `app/src/main/kotlin/com/music/echo/legal/TermsScreens.kt` (`PrivacyPolicyScreen`, el mismo lector que los términos)
+
+| Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
+|---|---|---|---|---|---|
+| Título «Política de privacidad» + texto completo, solo lectura (sin botón de aceptar ni pie) — `assets/legal/PRIVACIDAD.md` con la app en español, `assets/legal/PRIVACY_POLICY.md` en cualquier otro idioma; copias exactas de los archivos de la raíz (`PrivacyPolicyAssetTest`). Las tablas se leen fila a fila (celdas separadas por «·») | Ajustes > Privacidad / Acerca de > Política de privacidad | TermsScreens.kt (`PrivacyPolicyScreen`, `LegalReaderScreen`) | informativo | rara | siempre |
+| Atrás | Ajustes > … > Política de privacidad | TermsScreens.kt (`LegalReaderScreen`) | navegación | constante | siempre |
 
 ---
 
@@ -3140,8 +3521,8 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/integrations/Li
 | Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
 |---|---|---|---|---|---|
 | Usuarios bloqueados — desc. «%d usuario(s) bloqueado(s)» / «No hay usuarios bloqueados» (grupo «Ajustes») | Ajustes > Escuchar juntos | ListenTogetherSettings.kt:347 | navegación (diálogo) | rara | siempre |
-| **Salas de Aura** — desc. «Usa las salas propias de Aura… solo con otros usuarios de Aura» (beta 8, por defecto apagado: con el apagado todo sigue como antes, servidor compartido) | Ajustes > Escuchar juntos | ListenTogetherSettings.kt (fila antes de «URL del servidor») | conmutador | rara | bloqueado mientras se está en una sala |
-| URL del servidor — desc. valor o «No establecido» | Ajustes > Escuchar juntos | ListenTogetherSettings.kt:362 | navegación (diálogo «Elegir servidor») | rara | siempre |
+| **[RETIRADO: decisión B1 del dueño (2026-11-24, fila 818): las salas de Escuchar juntos van solo al servidor propio de Aura; ya no hay servidor compartido de Metrolist/SimpMusic que elegir]** **Salas de Aura** — desc. «Usa las salas propias de Aura… solo con otros usuarios de Aura» (beta 8, por defecto apagado: con el apagado todo sigue como antes, servidor compartido) | Ajustes > Escuchar juntos | ListenTogetherSettings.kt (fila antes de «URL del servidor») | conmutador | rara | bloqueado mientras se está en una sala |
+| **[RETIRADO: decisión B1 del dueño (2026-11-24, fila 818): las salas de Escuchar juntos van solo al servidor propio de Aura; ya no hay servidor compartido de Metrolist/SimpMusic que elegir]** URL del servidor — desc. valor o «No establecido» | Ajustes > Escuchar juntos | ListenTogetherSettings.kt:362 | navegación (diálogo «Elegir servidor») | rara | siempre |
 | Nombre de usuario | Ajustes > Escuchar juntos | ListenTogetherSettings.kt:376 | navegación (diálogo con campo) | rara | bloqueado con «No se puede editar el nombre de usuario mientras se está en una sala» |
 | Aprobar automáticamente solicitudes de conexión — desc. «…en lugar de revisarlas manualmente» | Ajustes > Escuchar juntos | ListenTogetherSettings.kt:388 (Switch 393) | conmutador | rara | siempre |
 | Sincronizar volumen del anfitrión — desc. «Los invitados siguen el nivel de volumen del anfitrión» | Ajustes > Escuchar juntos | ListenTogetherSettings.kt:414 (Switch 419) | conmutador | rara | siempre |
@@ -3159,7 +3540,7 @@ Controles dentro de los diálogos de esta pantalla:
 | Campo «Código de la sala» + Cancelar/Crear | Diálogo: Crear sala | ListenTogetherSettings.kt:240 · 211 / 215 | acción secundaria / primaria | rara | diálogo abierto |
 | Campos de unión + Cancelar/Unirse | Diálogo: Unirse a la sala | ListenTogetherSettings.kt:287, 297 · 262 / 266 | acción secundaria / primaria | rara | diálogo abierto |
 | Copiar / Limpiar / OK (registros) | Diálogo: Registros de conexión | ListenTogetherSettings.kt:510 / 531 / 535 | acción primaria / destructiva / secundaria | rara | diálogo abierto |
-| Servidor personalizado (campo + botón) | Diálogo: Elegir servidor | ListenTogetherSettings.kt:654 / 664 | acción secundaria / primaria | rara | diálogo abierto |
+| **[RETIRADO: decisión B1 del dueño (2026-11-24, fila 818): las salas de Escuchar juntos van solo al servidor propio de Aura; ya no hay servidor compartido de Metrolist/SimpMusic que elegir]** Servidor personalizado (campo + botón) | Diálogo: Elegir servidor | ListenTogetherSettings.kt:654 / 664 | acción secundaria / primaria | rara | diálogo abierto |
 | Desbloquear (por usuario) / Cerrar | Diálogo: Usuarios bloqueados | ListenTogetherSettings.kt:802 · 750 | destructiva / secundaria | rara | diálogo abierto |
 
 ---
@@ -3174,15 +3555,17 @@ Se abre desde el icono de la barra superior en `MainActivity.kt:1309` (no desde 
 | Cerrar (X) | Diálogo: Ajustes rápidos | SettingDialoge.kt:99 | acción secundaria | ocasional | siempre |
 | Iniciar sesión (hardcoded) — grupo «Cuenta» (hardcoded) | Diálogo: Ajustes rápidos | SettingDialoge.kt:119 | navegación (`login`) | rara | siempre |
 | Usar la cuenta para explorar (hardcoded) — grupo «Preferences» (hardcoded, sin traducir) | Diálogo: Ajustes rápidos | SettingDialoge.kt:133 | conmutador | rara | siempre |
-| Sincronización con YouTube Music (hardcoded) | Diálogo: Ajustes rápidos | SettingDialoge.kt:152 | conmutador | rara | siempre |
+| Sincronización con tu cuenta de Google (hardcoded) | Diálogo: Ajustes rápidos | SettingDialoge.kt:152 | conmutador | rara | siempre |
 | Sincronizar biblioteca ahora (hardcoded) | Diálogo: Ajustes rápidos | SettingDialoge.kt:302 | acción primaria | rara | solo con sesión; encola `YtmSyncWorker.TYPE_ALL` |
-| Programar sincronización (hardcoded) → `settings/ytm_sync` | Diálogo: Ajustes rápidos | SettingDialoge.kt:321 | navegación | rara | solo con sesión |
+| Estado y programación de la sincronización (hardcoded; antes «Programar sincronización», fila 858) → `settings/ytm_sync` | Diálogo: Ajustes rápidos | SettingDialoge.kt:395 | navegación | rara | solo con sesión |
 | Ajustes (hardcoded) — grupo «App» (hardcoded) | Diálogo: Ajustes rápidos | SettingDialoge.kt:172 | navegación (`settings`) | ocasional | siempre |
 | Acerca de (hardcoded) — muestra `BuildConfig.VERSION_NAME` a la derecha | Diálogo: Ajustes rápidos | SettingDialoge.kt:177 | navegación (`settings/about`) | rara | siempre |
 
 ---
 
-## 18.28 Diálogo «Que Aura no se corte en segundo plano» (`BackgroundReliabilityDialog`)
+## 18.28 Diálogo «Que Aura no se corte en segundo plano» (`BackgroundReliabilityDialog`) — **RETIRADO 2026-11-23 (fila 677)**
+
+Archivo borrado; las acciones siguen en Ajustes ▸ Contenido y Ajustes ▸ Sincronizar dispositivos. Tabla conservada como histórico.
 
 Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/BackgroundReliabilityDialog.kt`
 Se muestra desde `MainActivity.kt:1772` cuando `showBatteryReliabilityDialog` es true (fabricantes con matanza de apps en segundo plano).
@@ -3283,17 +3666,17 @@ Vive en `ui/screens/settings/` pero **no dibuja ninguna pantalla de ajustes**. S
 | `String.parseMarkdown()` | UpdaterComponents.kt:187 | — | render del changelog |
 | `ChangelogItem(text, shape)` | UpdaterComponents.kt:256 | informativo | `echomusicupdater.kt:527` |
 
-### 30.8 `ui/component/Preference.kt` — **NO SE USA EN NINGÚN SITIO** (ver sección MUERTO)
+### 30.8 `ui/component/Preference.kt` — **NO SE USA EN NINGÚN SITIO** (ver sección MUERTO) — **[RETIRADO: `ui/component/Preference.kt` borrado]**
 
 | Composable | archivo:línea | Soporta |
 |---|---|---|
-| `PreferenceEntry` | Preference.kt:46 | `trailingContent` (52), `isEnabled` (54), atenuación al 50 % si deshabilitado (64) |
-| `ListPreference` | Preference.kt:105 | `isEnabled` (113) |
-| (entrada de lista con acción) | Preference.kt:166 | `isEnabled` |
-| `SwitchPreference` | Preference.kt:181 | `isEnabled` (188), Switch en `trailingContent` (195) |
-| `EditTextPreference` | Preference.kt:217 | `isEnabled` (225) |
-| `SliderPreference` | Preference.kt:257 | `isEnabled` (263) |
-| `PreferenceGroupTitle` | Preference.kt:335 | — |
+| **[RETIRADO: `ui/component/Preference.kt` borrado]** `PreferenceEntry` | Preference.kt:46 | `trailingContent` (52), `isEnabled` (54), atenuación al 50 % si deshabilitado (64) |
+| **[RETIRADO: `ui/component/Preference.kt` borrado]** `ListPreference` | Preference.kt:105 | `isEnabled` (113) |
+| **[RETIRADO: `ui/component/Preference.kt` borrado]** (entrada de lista con acción) | Preference.kt:166 | `isEnabled` |
+| **[RETIRADO: `ui/component/Preference.kt` borrado]** `SwitchPreference` | Preference.kt:181 | `isEnabled` (188), Switch en `trailingContent` (195) |
+| **[RETIRADO: `ui/component/Preference.kt` borrado]** `EditTextPreference` | Preference.kt:217 | `isEnabled` (225) |
+| **[RETIRADO: `ui/component/Preference.kt` borrado]** `SliderPreference` | Preference.kt:257 | `isEnabled` (263) |
+| **[RETIRADO: `ui/component/Preference.kt` borrado]** `PreferenceGroupTitle` | Preference.kt:335 | — |
 
 ---
 
@@ -3307,7 +3690,7 @@ Reparto por ruta de destino (todas existen en `NavigationBuilder.kt`, ninguna ro
 | Ruta | Entradas |
 |---|---|
 | `settings/appearance` | 100 |
-| `settings/content` | 53 |
+| `settings/content` | 55 |
 | `settings/player` | 49 |
 | `settings/integrations/listen_together` | 31 |
 | `settings/ai` | 30 |
@@ -3329,7 +3712,13 @@ Reparto por ruta de destino (todas existen en `NavigationBuilder.kt`, ninguna ro
 | `settings/appearance/liquidglass` | 1 |
 | `settings/about` | 1 |
 
-Nota: el resultado navega a la **pantalla padre**, no a la fila concreta (el «scroll-to-highlight» de upstream no se portó — comentado en `SearchableSettings.kt:14-16`). 31 entradas apuntan a `settings/integrations/listen_together`, pantalla que **no tiene acceso desde el menú de Ajustes** (ver MUERTO).
+Nota (actualizada 2026-11-23, fila 735): el resultado abre la pantalla **desplazada hasta la fila concreta**
+y la ilumina ~1,5 s (`ui/utils/SettingsSearchJump.kt`; la clave es el título de la entrada, el mismo texto que
+pinta la pantalla). Vale igual en la interfaz nueva (`AuraSettingsScreen`) y en la clásica (`SettingsScreen`). El
+destello solo lo llevan las filas y cabeceras de `Material3SettingsGroup`; en pantallas hechas con otros
+componentes (Tema, Ajustes de Escuchar juntos, Sincronizar dispositivos, Servicios Aura) solo se desplaza. Si el
+texto no está en pantalla (cuerpo de un diálogo, fila oculta por un ajuste o fuera de una lista perezosa) la
+pantalla se abre arriba, como antes. 31 entradas apuntan a `settings/integrations/listen_together`, pantalla que **no tiene acceso desde el menú de Ajustes** (ver MUERTO).
 
 ---
 
@@ -3408,45 +3797,46 @@ en él. Son los candidatos número uno a desaparecer sin que nadie lo note hasta
 
 | Condición | Qué cambia | Dónde |
 |---|---|---|
-| **`useNewPlayerDesign`** (ON por defecto) | El reproductor tiene **dos maquetaciones completas** de transporte, y la barra de la Cola cambia de 7 botones a 4. En el diseño ANTIGUO aparecen: el deslizador de volumen del sistema, el nombre del dispositivo Bluetooth, el chip del temporizador y **el ÚNICO acceso al selector de salida de audio de toda la app** | `ui/player/Player.kt:2513` vs `:2650` · `ui/player/Queue.kt:366-464` vs `:513-638` |
+| **[RETIRADO D-002]** **`useNewPlayerDesign`** (ON por defecto) | El reproductor tiene **dos maquetaciones completas** de transporte, y la barra de la Cola cambia de 7 botones a 4. En el diseño ANTIGUO aparecen: el deslizador de volumen del sistema, el nombre del dispositivo Bluetooth, el chip del temporizador y **el ÚNICO acceso al selector de salida de audio de toda la app** | `ui/player/Player.kt:2513` vs `:2650` · `ui/player/Queue.kt:366-464` vs `:513-638` |
 | **`UseNewMiniPlayerDesign`** (ON por defecto) | El mini reproductor tiene dos maquetaciones (anillo de progreso vs barra inferior; con y sin botón «anterior») | `ui/player/MiniPlayer.kt:440` vs `:773` |
-| **Estilo de la barra de progreso** (4 valores) | DEFAULT / squiggly / wavy M3 / SLIM — cuatro implementaciones distintas del mismo control | `ui/player/Player.kt:2140`, `:2178`, `:2207`, `:2253` |
+| **[RETIRADO D-002]** **Estilo de la barra de progreso** (4 valores) | DEFAULT / squiggly / wavy M3 / SLIM — cuatro implementaciones distintas del mismo control | `ui/player/Player.kt:2140`, `:2178`, `:2207`, `:2253` |
 | **Modo Rendimiento** | Sustituye el carrusel héroe del Inicio y las tarjetas de mix diario por versiones compactas **sin pulsación larga (sin menú)**, y oculta secciones enteras | `ui/screens/HomeScreen.kt:1457`, `:1687`, `:1936` |
 | **«Solo mi gusto» en el Inicio** (ON por defecto) | **Oculta** las secciones crudas de YouTube, «De la comunidad» y «Estado de ánimo y géneros» | `ui/screens/HomeScreen.kt:1611`, `:2265`, `:2400` |
 | **Marcación rápida** (OFF por defecto) | Toda la sección de marcación rápida del Inicio, con su botón «aleatorio» y su paginación | `ui/screens/HomeScreen.kt:1247-1415` |
 | **«Deslizar canción»** (OFF por defecto) | Los dos gestos de deslizar filas («Reproducir a continuación» / «Añadir a la cola») en TODAS las listas | `ui/component/Items.kt:1732-1742` |
 | **`ShowCommentButton`** (OFF por defecto) | El botón de comentarios de la barra de la Cola y, con él, las 437 líneas de la hoja de comentarios | `ui/player/Queue.kt:413-426` |
-| **`ImmersiveCanvasOnRotate`** (OFF por defecto) | Los 3 controles del canvas inmersivo al girar el móvil | `ui/player/Player.kt:3121-3135` |
-| **`ShowCodecOnPlayer`** | El indicador de códec / bitrate / «Lossless» bajo la barra | `ui/player/Player.kt:2419-2445` |
+| **[RETIRADO D-002]** **`ImmersiveCanvasOnRotate`** (OFF por defecto) | Los 3 controles del canvas inmersivo al girar el móvil | `ui/player/Player.kt:3121-3135` |
+| **[RETIRADO D-002]** **`ShowCodecOnPlayer`** | El indicador de códec / bitrate / «Lossless» bajo la barra | `ui/player/Player.kt:2419-2445` |
 | **`HidePlayerThumbnail`** | Sustituye la portada por un placeholder con el logo | `ui/player/Thumbnail.kt:786` |
 | **`RotatingThumbnail`** | Portada giratoria con forma de trébol | `ui/player/Thumbnail.kt:774-780` |
 | **`CanvasThumbnailAnimation`** | Portada animada (canvas de Apple/Tidal) | `ui/player/Thumbnail.kt:938` |
 | **`SwipeThumbnail`** | El carrusel de portadas del reproductor y el deslizamiento del mini reproductor | `ui/player/Thumbnail.kt:525` · `ui/player/MiniPlayer.kt:328` |
-| **`EnableLyricsThumbnailPlayPause`** | La miniatura de 56 dp que reproduce/pausa en la cabecera de las letras | `ui/player/Player.kt:1633` |
-| **`hidePlayerSlider`** | La fila de volumen del diseño antiguo (⚠️ el nombre engaña, no es la barra de progreso) | `ui/player/Player.kt:2740` |
+| **[RETIRADO D-002]** **`EnableLyricsThumbnailPlayPause`** | La miniatura de 56 dp que reproduce/pausa en la cabecera de las letras | `ui/player/Player.kt:1633` |
+| **[RETIRADO D-002]** **`hidePlayerSlider`** | La fila de volumen del diseño antiguo (⚠️ el nombre engaña, no es la barra de progreso) | `ui/player/Player.kt:2740` |
 | **`EnableExportAsMp3`** (OFF por defecto) | Las 3 filas «Exportando / Exportado / Exportar» en 4 menús distintos | `SongMenu.kt:746-767` · `YouTubeSongMenu.kt:615-636` · `PlayerMenu.kt:637-657` · `OldPlayerMenu.kt:428-453` |
 | **`ListenTogetherInTopBar`** (ON por defecto) | **La barra inferior tiene 3 o 4 pestañas.** Con ON, «Juntos» sale como icono del top bar | `MainActivity.kt:792-799`, `:1273-1284` |
 | **`ForceSplitView`** | Fuerza el rail lateral y el panel «Sonando ahora» en cualquier tamaño de pantalla | `ui/utils/TvUi.kt:60-63` |
 | **`ShowNowPlayingPanel`** (ON por defecto) / **`SidePanelOnLeft`** | Muestra/oculta y coloca el panel lateral de reproducción | `MainActivity.kt:879`, `:1540` |
 | **Efecto Liquid Glass** (OFF por defecto) | Cambia el aspecto de 3 superficies. ⚠️ **El reproductor a pantalla completa NUNCA lo renderiza** aunque exista la opción (`ui/component/GlassEffect.kt:80-82`) | `ui/component/GlassEffect.kt:40-252` |
 | **`AskTranslateLyricsOnOpen`** (OFF por defecto) | El diálogo «¿Traducir la letra?» | `ui/component/Lyrics.kt:643-666` |
-| **`SpectrumVisualizerEnabled`** (sembrado ON) | ⚠️ Reserva espacio y **no dibuja nada** — ver la sección de placebos | `ui/player/Player.kt:2131` |
+| **[RETIRADO: el visualizador de espectro (`SpectrumVisualizer`) y su ajuste se borraron]** **`SpectrumVisualizerEnabled`** (sembrado ON) | ⚠️ Reserva espacio y **no dibuja nada** — ver la sección de placebos | `ui/player/Player.kt:2131` |
 
 ## 20.2 Por estado de sesión / cuenta
 
 | Condición | Qué aparece o desaparece |
 |---|---|
-| **Sin sesión de YouTube** | Desaparecen: chip «Remoto» del Historial, «Sus listas de reproducción de YouTube» del Inicio, la pantalla Cuenta, «Sincronizar ahora» de las listas, «Sincronizar» de las auto-listas, los grupos «Preferences» de la hoja de cuenta. En Migración se **ocultan TODAS las fuentes** y solo queda «Iniciar sesión en YouTube Music» |
+| **Sin sesión de YouTube** | Desaparecen: chip «Remoto» del Historial, «Sus listas de reproducción de YouTube» del Inicio, la pantalla Cuenta, «Sincronizar ahora» de las listas, «Sincronizar» de las auto-listas, los grupos «Preferences» de la hoja de cuenta. En Migración se **ocultan TODAS las fuentes** y solo queda «Iniciar sesión con Google» |
 | **Con sesión** | Aparece el avatar en la barra superior en lugar del engranaje, y los dos interruptores de la hoja de cuenta |
 | **Sin sesión de Spotify** | La pantalla de importación cambia de 7 filas a 2 |
 | **Sin sesión de Tidal** | La pantalla de Tidal muestra el formulario de Client ID en vez de la lista de colecciones |
+| **Sin sesión de Amazon Music** (fila 844) | La pantalla de Amazon Music muestra la tienda y «Iniciar sesión en Amazon Music» en vez de la lista; si Amazon rechaza la sesión guardada, se borra y vuelve a este estado con el aviso de sesión caducada |
 | **Sin clave de API de IA** | Desaparece «Traducción de letras con IA» del menú de letras (`ui/menu/LyricsMenu.kt:447`) |
 
 ## 20.3 Por estado de Escuchar juntos — el caso más invasivo
 
 Ser **invitado** de una sala degrada el reproductor entero. Un mockup nunca enseña este estado:
 
-- Reproducir/pausar **se convierte en silenciar/activar sonido** (`ui/player/Player.kt:2536`).
+- Reproducir/pausar **se convierte en silenciar/activar sonido** (`ui/player/Player.kt:2536`). **[RETIRADO D-002]**
 - Se deshabilitan anterior, siguiente y la barra de progreso (salvo las onduladas — ver errores).
 - Se desactiva el deslizamiento de portadas y del mini reproductor.
 - Desaparecen del menú: Iniciar radio, Aleatorio, Repetir.
@@ -3455,7 +3845,7 @@ Ser **invitado** de una sala degrada el reproductor entero. Un mockup nunca ense
 - En la Cola se ocultan el asa de arrastre, el deslizar-para-eliminar y el menú ⋮ de cada fila.
 - Aparece **«Re sincronizar»** en los dos menús del reproductor.
 - Aparece **«Sugerir alojar»** en los menús de canción.
-- La **velocidad de reproducción** se bloquea si estás en una sala (`ui/menu/PlayerMenu.kt:909-919`).
+- La **velocidad de reproducción** se bloquea si estás en una sala (`ui/menu/PlayerMenu.kt:909-919`): se fija en 1,0× al entrar, el diálogo «Tempo y tono» lo explica en su lugar y al salir vuelve la que tenías (fila 744).
 - Siendo **anfitrión** aparecen: solicitudes pendientes, sugerencias pendientes, el diálogo «Administrar usuario» (expulsar / bloquear / transferir) y los botones de copiar enlace y código.
 
 ## 20.4 Por contenido de la canción
@@ -3473,7 +3863,7 @@ Ser **invitado** de una sala degrada el reproductor entero. Un mockup nunca ense
 | **La canción es explícita** | Insignia «E» |
 | **La canción es FLAC / AAC ≥320** | Insignias «LOSSLESS» / «320KBPS» |
 | **Ya sonó en esta ronda del Aleatorio Mejorado** | Check «Ya reproducida en aleatorio» + fila atenuada al 50 % |
-| **Hay error de reproducción** | Superposición «Reproducción fallida» + «Reintentar» sobre la portada, y aviso en el mini reproductor |
+| **Hay error de reproducción** | Superposición «Reproducción fallida» + mensaje llano + «Reintentar» sobre la portada (con «Ver música sin conexión» o «Iniciar sesión» como botón principal cuando esa es la salida, P22A), y aviso en el mini reproductor |
 | **Está sonando un fundido cruzado** | Chip parpadeante «Fundido cruzado» |
 
 ## 20.5 Por contexto de origen (el mismo menú cambia según de dónde se abra)
@@ -3507,10 +3897,11 @@ desde dónde se abra (`isQueueTrigger`).
 | **Compilación con `-Pnosub=true`** | La puerta de licencia entera se salta (`license/LicenseGate.kt:21-24`) |
 | **Pantalla ancha / tablet / plegable abierto** | Aparecen el rail lateral, el panel «Sonando ahora» y el reproductor dividido con la cola en el panel izquierdo |
 | **TV o coche** | Anillos de foco por todas partes, foco inicial en reproducir/pausar, los controles de vídeo **no se auto-ocultan**, y la pulsación larga en «Buscar» del rail abre Reconocer |
+| **Modo TV** (Ajustes ▸ Apariencia ▸ «Tipo de aparato» = TV, o Android TV real en Automático; fila 895) | Riel lateral con etiquetas y «Ajustes» en vez de la barra/cápsula, reproductor a pantalla completa (nunca dividido) y, además, todo lo de «TV o coche» de la fila anterior aunque el aparato tenga pantalla táctil |
 | **Picture-in-Picture** | Vista limpia con solo título y artista, y 3 controles remotos |
 | **Android 12+ y gama media/alta** | Es el único caso en que el efecto Liquid Glass es elegible |
 | **Android 13+** | Petición de permiso de notificaciones al arrancar |
-| **Fabricante «agresivo» sin exención de batería** | El diálogo de fiabilidad en segundo plano (una sola vez en la vida de la instalación) |
+| **Fabricante «agresivo» sin exención de batería** | Nada automático desde 2026-11-23 (fila 677): la exención se pide solo desde Ajustes ▸ Contenido / Sincronizar dispositivos |
 | **Dispositivo caliente (throttling térmico)** | Se apagan solos el canvas animado, el visualizador, el vídeo de fondo del artista y el modo vídeo en gama baja — **sin avisar al usuario** |
 | **Sin conexión / modo sin conexión** | El Inicio se sustituye entero por la versión sin conexión; la búsqueda pierde la fuente online; aparece la superposición «Parece que no tienes conexión» |
 
@@ -3518,7 +3909,7 @@ desde dónde se abra (`isQueueTrigger`).
 
 Aparecen una sola vez y son invisibles para siempre después: la puerta de Términos, la puerta de
 licencia (6 pantallas), el diálogo de Bienvenida (que además **vuelve en cada actualización**), los
-4 pasos de onboarding, el diálogo de fiabilidad en segundo plano y la petición de notificaciones.
+4 pasos de onboarding y la petición de notificaciones (el diálogo de fiabilidad en segundo plano se retiró el 2026-11-23, fila 677).
 
 ---
 
@@ -3532,24 +3923,24 @@ diario descubre que ya no está. Todos los de abajo existen hoy y están verific
 
 | Gesto | Qué hace exactamente | archivo:línea | Condicional |
 |---|---|---|---|
-| **Mantener pulsado el título** | Copia el título al portapapeles + Toast «Título copiado» | `ui/player/Player.kt:1932` | siempre |
-| **Mantener pulsado el artista** | Copia el nombre del artista + Toast «Artista copiado» | `ui/player/Player.kt:1964` | siempre |
+| **[RETIRADO D-002]** **Mantener pulsado el título** | Copia el título al portapapeles + Toast «Título copiado» | `ui/player/Player.kt:1932` | siempre |
+| **[RETIRADO D-002]** **Mantener pulsado el artista** | Copia el nombre del artista + Toast «Artista copiado» | `ui/player/Player.kt:1964` | siempre |
 | **Doble toque en el centro de la portada** (35–65 % del ancho) | Reproducir / pausar | `ui/player/Thumbnail.kt:735` | no como invitado de Escuchar juntos |
 | **Doble toque en la mitad izquierda de la portada** | Retrocede 5 s. Con «segundos extra» activado y toques a menos de 1 s, se acumula: 5, 10, 15… + overlay «−N segundos hacia atrás» | `ui/player/Thumbnail.kt:757` | igual; se invierte en idiomas de derecha a izquierda |
 | **Doble toque en la mitad derecha de la portada** | Avanza 5 s con el mismo multiplicador acumulativo | `ui/player/Thumbnail.kt:760` | igual |
 | **Deslizar horizontal sobre el carrusel de portadas** | Cambia de canción con encaje (snap) | `ui/player/Thumbnail.kt:525-559` · salto `:363-371` · encaje `ui/player/ThumbnailSnapUtils.kt:16` | solo con «Deslizar miniatura» ON, reproductor expandido y sin ser invitado |
-| **Deslizar horizontal sobre la portada a pantalla completa** | Derecha = anterior, izquierda = siguiente (umbral 100 px) | `ui/player/Player.kt:3497` (retrato), `:3238`, `:3212` (apaisado) | **solo en modo pantalla completa** |
-| **Deslizar hacia ARRIBA en el cuerpo del reproductor** | Abre la hoja de la Cola arrastrando | `ui/player/Player.kt:3468-3488` | solo retrato sin vídeo, expandido, no pantalla completa y cola cerrada |
-| **Deslizar hacia ABAJO en el reproductor** | Colapsa a mini reproductor. Si se pasa del umbral inferior, **descarta la hoja: para la reproducción, limpia la cola y el automix** | `ui/component/BottomSheet.kt:92-105` · efecto `ui/player/Player.kt:1551-1555` | siempre — **es una acción destructiva escondida en un gesto** |
-| **Atrás del sistema con el reproductor abierto** | Colapsa a mini reproductor (deliberadamente NO sale del modo vídeo) | `ui/component/BottomSheet.kt:114-116` · nota `ui/player/Player.kt:3311` | mientras no esté colapsado |
+| **[RETIRADO D-002]** **Deslizar horizontal sobre la portada a pantalla completa** | Derecha = anterior, izquierda = siguiente (umbral 100 px) | `ui/player/Player.kt:3497` (retrato), `:3238`, `:3212` (apaisado) | **solo en modo pantalla completa** |
+| **[RETIRADO D-002]** **Deslizar hacia ARRIBA en el cuerpo del reproductor** | Abre la hoja de la Cola arrastrando | `ui/player/Player.kt:3468-3488` | solo retrato sin vídeo, expandido, no pantalla completa y cola cerrada |
+| **Deslizar hacia ABAJO en el reproductor** | Colapsa a mini reproductor. Si se pasa del umbral inferior, **descarta la hoja: para la reproducción, limpia la cola y el automix**. Desde la fila 733, «Cola cerrada · Deshacer» (6 s) devuelve la cola en pausa (no el automix; no con control remoto ni a un invitado de Escuchar juntos) | `ui/component/BottomSheet.kt:92-105` · efecto `ui/newui/AuraPlayer.kt` (`onDismiss`) · deshacer `playback/DismissedQueueUndo.kt` | siempre — **es una acción destructiva escondida en un gesto** |
+| **[RETIRADO D-002]** **Atrás del sistema con el reproductor abierto** | Colapsa a mini reproductor (deliberadamente NO sale del modo vídeo) | `ui/component/BottomSheet.kt:114-116` · nota `ui/player/Player.kt:3311` | mientras no esté colapsado |
 | **Deslizar horizontal sobre el MINI reproductor** | Cambia de canción, con animación de arrastre e icono direccional; umbral por velocidad (ajuste «Sensibilidad del deslizamiento», 0,73 por defecto) o por distancia | `ui/player/MiniPlayer.kt:328` (diseño nuevo), `:678` (legacy) | solo con «Deslizar miniatura» ON y sin ser invitado |
-| **Tocar el vídeo en retrato** | Alterna TODOS los controles y el título. **Sin auto-ocultado** | `ui/player/Player.kt:3316` | solo vídeo en retrato |
-| **Tocar el vídeo en apaisado** | Alterna la barra de controles; se auto-ocultan a los 3,5 s (**no en TV/coche**) | `ui/player/Player.kt:2968`, `:2985` | solo vídeo apaisado, sin PiP |
-| **Tocar el canvas en apaisado** | Alterna la barra de transporte; auto-ocultado a 3,5 s | `ui/player/Player.kt:3100` | solo con canvas inmersivo activado |
-| **Cualquier tecla del mando (TV/coche)** | Vuelve a mostrar los controles de vídeo o canvas | `ui/player/Player.kt:2964`, `:3096` | solo TV/coche |
+| **[RETIRADO D-002]** **Tocar el vídeo en retrato** | Alterna TODOS los controles y el título. **Sin auto-ocultado** | `ui/player/Player.kt:3316` | solo vídeo en retrato |
+| **[RETIRADO D-002]** **Tocar el vídeo en apaisado** | Alterna la barra de controles; se auto-ocultan a los 3,5 s (**no en TV/coche**) | `ui/player/Player.kt:2968`, `:2985` | solo vídeo apaisado, sin PiP |
+| **[RETIRADO D-002]** **Tocar el canvas en apaisado** | Alterna la barra de transporte; auto-ocultado a 3,5 s | `ui/player/Player.kt:3100` | solo con canvas inmersivo activado |
+| **[RETIRADO D-002]** **Cualquier tecla del mando (TV/coche)** | Vuelve a mostrar los controles de vídeo o canvas | `ui/player/Player.kt:2964`, `:3096` | solo TV/coche |
 | **Arrastrar o tocar las barras onduladas** | Tocar = salto directo; arrastrar = búsqueda continua (la onda se aplana al arrastrar) | `ui/component/SquigglySlider.kt:121`/`:129` · `ui/component/WavySlider.kt:86`/`:94` | según el estilo de barra elegido |
-| **Deslizar desde el borde con la barra de estado oculta** | Revela temporalmente las barras del sistema | `ui/player/Player.kt:967-969`, `:2930-2938` | pantalla completa con «ocultar barra de estado» ON |
-| **Foco inicial del mando al abrir el reproductor** | Enfoca reproducir/pausar (hasta 40 reintentos de 50 ms) | `ui/player/Player.kt:423-438` | solo TV/coche |
+| **[RETIRADO D-002]** **Deslizar desde el borde con la barra de estado oculta** | Revela temporalmente las barras del sistema | `ui/player/Player.kt:967-969`, `:2930-2938` | pantalla completa con «ocultar barra de estado» ON |
+| **[RETIRADO D-002]** **Foco inicial del mando al abrir el reproductor** | Enfoca reproducir/pausar (hasta 40 reintentos de 50 ms) | `ui/player/Player.kt:423-438` | solo TV/coche |
 
 **No existen en el reproductor:** pinza/zoom, doble toque en el mini reproductor, ni arrastre vertical
 para el volumen.
@@ -3593,7 +3984,7 @@ para el volumen.
 | **Mantener pulsada la flecha «volver»** | Vuelve DIRECTAMENTE a la pantalla principal, saltándose toda la pila | `ui/component/IconButton.kt:64-96`; usado en ~12 pantallas | ⚠️ **gesto oculto, sin ninguna pista visual** |
 | **Volver a tocar la pestaña ya seleccionada** | Hace *scroll* al principio de la pantalla en vez de navegar | `MainActivity.kt:1358-1362` (barra), `:1503-1507` (rail) | siempre |
 | **Mantener pulsado «Buscar» en el rail lateral** | Abre Reconocer música | `ui/component/AppNavigation.kt:80-103` | ⚠️ **solo en el rail; la barra inferior del móvil NO tiene este gesto** |
-| **Mantener pulsada una burbuja del chat** | Activa el modo responder (el toque simple no hace nada) | `ui/screens/CommentTogether.kt:249-252` | en el chat de la sala |
+| **[RETIRADO: chat de sala borrado (`CommentTogether.kt`, ruta `listen_together/chat`)]** **Mantener pulsada una burbuja del chat** | Activa el modo responder (el toque simple no hace nada) | `ui/screens/CommentTogether.kt:249-252` | en el chat de la sala |
 | **Atrás con un chip de mood activo en Inicio** | Desactiva el chip en vez de navegar | `ui/screens/HomeScreen.kt:700-704` | con chip activo |
 | **Atrás con un filtro de Biblioteca activo** | Vuelve al filtro «Biblioteca» | `ui/screens/library/LibraryScreen.kt:70-72` | con filtro activo |
 | **Atrás en cualquier modo selección** | Sale del modo selección | Cola, Álbum, Historial, listas, Letras — 10 pantallas | en selección |
@@ -3612,8 +4003,12 @@ para el volumen.
 | **Flechas arriba/abajo del mando en los Términos** | Desplaza el documento 260 px sin mover el foco de los botones | `legal/TermsScreens.kt:133-146` | solo con mando |
 | **Pellizco/zoom en el WebView de inicio de sesión** | Zoom de la página de Google | `ui/screens/LoginScreen.kt:229-231` | siempre |
 | **Salir de la app con vídeo reproduciéndose** | Entra en Picture-in-Picture con 3 controles remotos | `MainActivity.kt:450-471`, `:492-513` | solo en modo vídeo reproduciendo |
-| **Háptica global al pulsar y al arrastrar** | Vibración sutil en toda la app | `MainActivity.kt:751-776` | ajuste «Háptica» ON (por defecto) |
+| **Háptica global al pulsar y al arrastrar** | Vibración sutil al tocar en toda la app; el tic al arrastrar (cada 100 ms) solo con «Vibrar al desplazarte» ON, que desde la fila 806 viene APAGADO | `MainActivity.kt` (`pointerInput(globalHaptics, scrollHaptics)`) | ajuste «Háptica» ON (por defecto); el arrastre además necesita `ScrollHapticsKey` ON |
 | **Anillo de foco del mando (TV/coche)** | Halo + anillo + escala 1,06 en el elemento enfocado | `ui/utils/TvUi.kt:142-256` | solo TV/coche o vista dividida forzada |
+| **Anillo de foco en todas las pantallas Aura (fila 897)** | Las primitivas (`AuraIconButton`, `AuraRow`, `AuraMenuRow`, `AuraSwitch`, `AuraChip`, `AuraPlayButton`) y las tarjetas `AuraCoverCard`/`AuraPosterCard` dibujan el mismo anillo dentro de un `AuraTvFocusScope` (Novedades, Biblioteca, Buscar y resultados, Migrar, índice de Ajustes, menú del reproductor, toda hoja o diálogo flotante, Pedir música, Escuchar juntos); nunca dos anillos en el mismo control | `ui/utils/TvFocusExtras.kt` (`auraTvRing`, `AuraTvFocusScope`), `ui/newui/AuraPrimitives.kt`, `ui/newui/NewUiHosts.kt` | solo TV/coche o vista dividida forzada; en el móvil no cambia nada |
+| **Hojas y diálogos flotantes con mando: toman el foco y no lo dejan salir** | Al abrirse, el foco pasa al primer control (en «Añadir música», a la lista de canciones: el campo de búsqueda sacaría el teclado); la cruceta no sale al contenido de debajo del velo; Atrás cierra; al cerrarse un diálogo abierto encima de otra hoja, el foco vuelve a la hoja que queda | `ui/utils/TvFocusExtras.kt` (`tvModalFocusGroup`), `ui/newui/AuraInWindowDialog.kt`, `ui/component/BottomSheetMenu.kt`, `ui/component/BottomSheetPage.kt` | solo TV/coche o vista dividida forzada |
+| **→ del mando en una fila con ⋯ (o ✕) al final** | Pasa el foco al botón del final; con dos botones (✕ y ↖ en Buscar) → recorre los dos, ← pasa al anterior y solo desde el primero vuelve a la fila (en RTL, al revés) | `ui/utils/TvFocusExtras.kt` (`TvRowTrailingFocus`), `AuraRow` (`AuraPrimitives.kt`), `AuraGlassRow`/`AuraGlassVectorRow` (`AuraGlassSlab.kt`), filas de Pedir música | solo dentro de un ámbito de TV y en TV/coche |
+| **Foco inicial del mando en Migrar** | Al entrar, el foco cae en la primera opción de la lista | `ui/newui/AuraMigrationScreen.kt` (`tvInitialFocus`) | solo TV/coche; 20 intentos de 50 ms como máximo, solo al entrar |
 
 ## 21.6 Gestos de Biblioteca, Artista, Álbum y Listas
 
@@ -3639,6 +4034,7 @@ para el volumen.
 | Deslizar/arrastrar para cerrar la hoja | Agregar música, hoja de escaneo local | AddMusicSheet.kt:100-105 (`skipPartiallyExpanded = true`) · LocalSongScreen.kt:674-675, :147 | siempre |
 | Recorte de imagen (UCrop: pellizcar/rotar) | Lista local > editar portada | LocalPlaylistScreen.kt:1088-1108 | tras elegir imagen |
 | Toque en el texto de la descripción → expandir/contraer o abrir enlace | Artista, Álbum, las 4 listas | ExpandableText.kt:85-94 | solo si desborda 3 líneas |
+| Foco D-pad (TV/coche) — interfaz Aura (fila 897) | todas: Inicio, Novedades, Biblioteca (centro, Canciones, Álbumes, Artistas, Listas, accesos, fijados), Buscar (explorar, tendencias, resultados, panel de detalle, búsqueda sin conexión), Ajustes (índice), Migrar ×4, álbum, artista, listas, auto-listas, estadísticas, letra, cola, reproductor, menú del reproductor, búsqueda rápida, hojas de descarga/compartir/dispositivos, Pedir música, Escuchar juntos | `tvFocusRestorer()` en cada lista/rejilla/carrusel y anillo (`tvFocusable` / `auraTvRing`) en cada control; guardián `TvRemoteFocusGuardTest` | solo en TV/coche o vista dividida forzada |
 | Foco D-pad (TV/coche) | prácticamente todas | `tvFocusRestorer()` / `tvFocusable()` en LibraryMixScreen.kt:303/622, LibrarySongsScreen.kt:310/401, LibraryArtistsScreen.kt:226/283, LibraryAlbumsScreen.kt:204/262, LibraryPlaylistsScreen.kt:304/435, FavoriteAlbumsScreen.kt:85, LocalSongScreen.kt:382, ReleaseRadarScreen.kt:113, AddMusicSheet.kt:328, AlbumScreen.kt:528/586/667, LocalPlaylistScreen.kt:1414/1469/1576, SortHeader.kt:72/99/129 | solo en TV/coche |
 
 NO existen en ningún fichero asignado: doble toque; pull-to-refresh en Novedades/Local/Álbumes favoritos/Lista online/En caché/Mi Top; arrastre de reordenación fuera de la Lista local; multiselección en Biblioteca (Canciones/Artistas/Álbumes/Listas), Local, Novedades, Álbumes favoritos ni Artista.
@@ -3654,13 +4050,13 @@ NO existen en ningún fichero asignado: doble toque; pull-to-refresh en Novedade
 | **Arrastre para reordenar** proveedores de letras | Ajustes > Contenido > Prioridad de proveedores de letras (diálogo) | ContentSettings.kt:488 (`DraggableLyricsProviderList`), lista en 398-403 | cambia el orden de intento |
 | **Arrastre de bandas sobre la curva del EQ paramétrico** | Ajustes > Sonido > Ecualizador | AxionEqScreen.kt:1088 (`pointerInput` + `detectDragGestures`/`detectTapGestures`) | mueve la banda seleccionada |
 | **Arrastre de los 10 sliders de banda del EQ gráfico** | Ajustes > Sonido > Ecualizador | AxionEqScreen.kt:1366 (`EqBandSlider`) | ganancia por banda |
-| **Arrastre del slider de preamplificación** | Ajustes > Sonido > Ecualizador | AxionEqScreen.kt:653 | −20…+6 dB |
+| **Arrastre del slider de preamplificación** | Ajustes > Sonido > Ecualizador | AxionEqScreen.kt:653 | −20…+9 dB (fila 790) |
 | **Arrastre del slider Q** (paramétrico) | Ajustes > Sonido > Ecualizador | AxionEqScreen.kt:1224 | ancho de banda |
 | **Scroll horizontal** de la fila de chips de preajuste | Ajustes > Sonido > Ecualizador | AxionEqScreen.kt:~728 (`horizontalScroll(presetScrollState)`) | navegación por preajustes |
 | **Tap + arrastre** en el panel saturación/valor del selector de color | Diálogos de color (Liquid Glass) | ColorPicker.kt:335 y 343 | elige color |
 | **Tap + arrastre** en la barra de tono | Diálogos de color | ColorPicker.kt:382 y 387 | elige tono |
 | **Arrastre del slider de radio personalizado** | Ajustes > Apariencia > Radio de esquina | ThumbnailCornerRadiusSelector.kt:226 | radio en dp |
-| **Arrastre de sliders en línea** (duración de transición, historial, límite de precarga) | Ajustes > Reproductor | PlayerSettings.kt:596, 663, 758 | valor continuo |
+| **Arrastre de sliders en línea** (duración de transición, historial, límite de precarga) | Ajustes > Reproductor | PlayerSettings.kt:503, 565, 664 | valor continuo |
 | **Arrastre de sliders en diálogo** (Liquid Glass: viveza, radio, altura y cantidad de lente, opacidad) | Ajustes > Apariencia > Liquid Glass | GlassEffectSettings.kt:394, 413, 432, 451, 471 | valor continuo |
 | **Arrastre de sliders en diálogo** (tamaño y interlineado de letra, sensibilidad al deslizar) | Ajustes > Apariencia | AppearanceSettings.kt:1440-1500 (sensibilidad), 1622, 1628 | valor continuo |
 | **Arrastre de sliders en diálogo** (scrobble: duración mínima, % de retraso, minutos) | Ajustes > Scrobbling | LastFMSettingsScreen.kt:~460, ~525, ~590 | valor continuo |
@@ -3682,7 +4078,7 @@ Los diálogos del **reproductor** están en §3.8, §4.3, §5.1, §5.2, §7.1 y 
 
 | Diálogo / hoja | Qué control lo abre | archivo:línea del control |
 |---|---|---|
-| Importar lista de reproducción desde YouTube Music (`TextFieldDialog`) | Menú del FAB Importar → Importar desde YouTube Music | LibraryScreen.kt:221-227 → diálogo :242-272 |
+| Importar lista de reproducción desde un enlace de YouTube (`TextFieldDialog`) | Menú del FAB Importar → Importar desde un enlace de YouTube | LibraryScreen.kt:221-227 → diálogo :242-272 |
 | Importar lista por link (Spotify) | Menú del FAB Importar → Importar desde Spotify | LibraryScreen.kt:214-220 → diálogo :275-312 |
 | Toast «El enlace de la lista de reproducción no es válido» | Aceptar con URL inválida en cualquiera de los dos | LibraryScreen.kt:264-268 / :303-307 |
 | `CreatePlaylistDialog` | FAB Crear lista de reproducción | LibraryScreen.kt:194 → :314-324 |
@@ -3740,12 +4136,12 @@ Los diálogos del **reproductor** están en §3.8, §4.3, §5.1, §5.2, §7.1 y 
 | 5 diálogos de slider de Liquid Glass | Apariencia > Liquid Glass | GlassEffectSettings.kt:383, 402, 421, 440, 455 |
 | `ColorPickerDialog` (tinte de superficie) | Apariencia > Liquid Glass | GlassEffectSettings.kt:476 |
 | `ColorPickerDialog` (color del texto) | Apariencia > Liquid Glass | GlassEffectSettings.kt:493 |
-| `EnumDialog` de calidad de sonido | Reproductor | PlayerSettings.kt:302 |
-| `EnumDialog` de calidad de descarga | Reproductor | PlayerSettings.kt:328 |
-| `EnumDialog` de curva de transición (9 curvas) | Reproductor | PlayerSettings.kt:364 |
-| Diálogo «Función beta» del crossfade | Reproductor | PlayerSettings.kt:390 |
-| Diálogo «¿Activar Saavn (320 kbps)?» (hardcoded) | Reproductor | PlayerSettings.kt:410 |
-| Diálogo «Activar audio sin pérdida» (advertencia) | Reproductor | PlayerSettings.kt:430 |
+| ~~`EnumDialog` de calidad de sonido~~ — ya no existe (selector quitado, §18.5) | Reproductor | — |
+| ~~`EnumDialog` de calidad de descarga~~ — ya no existe (selector quitado, §18.5) | Reproductor | — |
+| `EnumDialog` de curva de transición (9 curvas) | Reproductor | PlayerSettings.kt:359 |
+| Diálogo «Función beta» del crossfade | Reproductor | PlayerSettings.kt:385 |
+| ~~Diálogo «¿Activar Saavn (320 kbps)?» (hardcoded)~~ — ya no existe (sin selector de calidad) | Reproductor | — |
+| ~~Diálogo «Activar audio sin pérdida» (advertencia)~~ — ya no existe (sin selector de calidad); sus dos entradas del buscador de Ajustes también se quitaron (fila 827) | Reproductor | — |
 | Diálogo de configuración de proxy | Contenido | ContentSettings.kt:198 |
 | Diálogo de idioma de contenido | Contenido | ContentSettings.kt:321 |
 | Diálogo de país de contenido | Contenido | ContentSettings.kt:341 |
@@ -3769,9 +4165,9 @@ Los diálogos del **reproductor** están en §3.8, §4.3, §5.1, §5.2, §7.1 y 
 | Diálogo de acceso a Last.fm (usuario + contraseña) | Scrobbling | LastFMSettingsScreen.kt:~160 |
 | 3 diálogos de slider de scrobbling | Scrobbling | LastFMSettingsScreen.kt:~460, ~525, ~590 |
 | Diálogo de token de ListenBrainz | Scrobbling | LastFMSettingsScreen.kt:713 |
-| Diálogo de aviso de Qobuz | Cuentas > Qobuz | QobuzSettingsScreen.kt:~300 |
+| **[RETIRADO: `QobuzSettingsScreen` y la ruta `settings/qobuz` se borraron]** Diálogo de aviso de Qobuz | Cuentas > Qobuz | QobuzSettingsScreen.kt:~300 |
 | Diálogo de información de «Borrar actualizaciones descargadas» | Update | UpdateSettings.kt:200 |
-| Diálogos de Escuchar juntos (nombre de usuario, crear sala, unirse, registros, elegir servidor, usuarios bloqueados) | Escuchar juntos | ListenTogetherSettings.kt:172, 209, 260, 508, 583, 748 |
+| Diálogos de Escuchar juntos (nombre de usuario, crear sala, unirse, registros, ~~elegir servidor~~ **[RETIRADO B1, fila 818]**, usuarios bloqueados) | Escuchar juntos | ListenTogetherSettings.kt:172, 209, 260, 508, 583, 748 |
 | Pantalla de suscripción en línea (no es diálogo, sustituye el contenido) | Ajustes raíz | SettingsScreen.kt:77 |
 
 ---
@@ -3788,7 +4184,7 @@ Los diálogos del **reproductor** están en §3.8, §4.3, §5.1, §5.2, §7.1 y 
 
 | Qué | Dónde | Evidencia | Certeza |
 |---|---|---|---|
-| **Visualizador de espectro: no dibuja NADA.** El composable completo es `Box(modifier = modifier)`, un contenedor vacío. Reserva el espacio sobre la barra de progreso y no pinta un solo píxel. Además la preferencia se **siembra ENCENDIDA** en dispositivos que no son de gama baja | `ui/component/SpectrumVisualizer.kt:9-14` · uso `ui/player/Player.kt:2131` · siembra `App.kt:624-625` | El archivo entero son 14 líneas; el cuerpo es un `Box` sin hijos. Hoy **no hay ningún interruptor en Ajustes** para él (`ui/screens/settings/SoundSettings.kt:29` documenta que se quitaron los imports) | **Total** |
+| **[RETIRADO: el visualizador de espectro (`SpectrumVisualizer`) y su ajuste se borraron]** **Visualizador de espectro: no dibuja NADA.** El composable completo es `Box(modifier = modifier)`, un contenedor vacío. Reserva el espacio sobre la barra de progreso y no pinta un solo píxel. Además la preferencia se **siembra ENCENDIDA** en dispositivos que no son de gama baja | `ui/component/SpectrumVisualizer.kt:9-14` · uso `ui/player/Player.kt:2131` · siembra `App.kt:624-625` | El archivo entero son 14 líneas; el cuerpo es un `Box` sin hijos. Hoy **no hay ningún interruptor en Ajustes** para él (`ui/screens/settings/SoundSettings.kt:29` documenta que se quitaron los imports) | **Total** |
 | **`applyAudioQuality` es una función vacía.** El selector de calidad de audio de la hoja de dispositivos llama a una función cuyo cuerpo no tiene nada | `echomusic/AudioDeviceBottomSheet.kt:912-914`, llamada en `:818` | Funciona igual porque el resolver lee la preferencia por su cuenta, pero la llamada es engañosa | **Total** |
 | **Deslizador cableado que nunca se dibuja.** En la hoja de dispositivos se crea un `sliderState` completo, con callbacks y una animación viva, pero no existe ningún `Slider(` en el archivo | `echomusic/AudioDeviceBottomSheet.kt:632-668` | El volumen real lo mueven los gestos de `:698-718`. El estado y su animación se mantienen vivos para nada | **Total** |
 | **Botones ▶ decorativos.** El play centrado sobre las tarjetas de canción y sobre las miniaturas locales **no tiene `onClick`**: parece un botón y no lo es (el toque lo captura la tarjeta entera) | `ui/component/Items.kt:1618-1643`, usos `:584`, `:1238`, `:1485-1508`, `:1510-1533` | Definiciones sin parámetro de clic | **Total** |
@@ -3799,7 +4195,7 @@ Los diálogos del **reproductor** están en §3.8, §4.3, §5.1, §5.2, §7.1 y 
 | **Filas de menú «Exportando» / «Exportado» con `onClick = {}`**: se dibujan como opciones pulsables y no responden | `ui/menu/SongMenu.kt:746`/`:756` · `ui/menu/YouTubeSongMenu.kt:615`/`:625` · `ui/menu/PlayerMenu.kt:637`/`:647` · `ui/menu/OldPlayerMenu.kt:428`/`:440` | Intencionalmente informativas, pero visualmente indistinguibles de una acción | **Total** |
 | **Tocar una canción de «Relacionados» en la Cola no hace nada** (`onClick = {}`); solo funcionan los dos botones de acción y la pulsación larga | `ui/player/Queue.kt:1646` | Lambda vacía | **Total** |
 | **Tocar el vídeo de fondo del artista no hace nada**, pero el `Box` es `clickable`: consume el toque y muestra ondas de pulsación | `ui/screens/artist/ArtistScreen.kt:387-391` · `artistvideo/.../ArtistVideo.kt:126` | Lambda vacía sobre un elemento clicable | **Total** |
-| **Tocar una burbuja del chat no hace nada** (solo la pulsación larga responde) | `ui/screens/CommentTogether.kt:250` | Lambda vacía | **Total** |
+| **[RETIRADO: chat de sala borrado (`CommentTogether.kt`, ruta `listen_together/chat`)]** **Tocar una burbuja del chat no hace nada** (solo la pulsación larga responde) | `ui/screens/CommentTogether.kt:250` | Lambda vacía | **Total** |
 | **Ramas vacías en Explorar genérico**: si el `browseId` devuelve canciones o vídeos, ni el toque ni la pulsación larga hacen nada | `ui/screens/BrowseScreen.kt:86-88`, `:116-118` | Bloques `{ }` literalmente vacíos | Alta en el código |
 | **Auto-foco de la barra de búsqueda muerto**: se crea y se invoca un `focusRequester` que **nunca se aplica a ningún componente**; lanza excepción y se traga en un log | `ui/screens/search/SearchScreen.kt:137`, `:574-579` | Verificado | Alta |
 | **La preferencia de «actualizaciones beta» no afecta a la comprobación**: se lee en Ajustes pero el comprobador siempre pide la última versión estable | lectura `ui/screens/settings/UpdateSettings.kt:71` · comprobador `echomusic/updater/echomusicupdater.kt:672-808` | La preferencia no aparece en el comprobador | Media-alta |
@@ -3813,7 +4209,7 @@ Los diálogos del **reproductor** están en §3.8, §4.3, §5.1, §5.2, §7.1 y 
 | **Commits** (`CommitScreen`) | `echomusic/commitscreen/commitscreen.kt:86` | Ruta `settings/commits` registrada (`NavigationBuilder.kt:548`), cero llamadas. **Además apunta al repositorio upstream ajeno** (`EchoMusicApp/Echo-Music`, `:108`), no al del dueño | **Total** |
 | **Escuchar juntos con barra superior** | ruta `listen_together_from_topbar`, `NavigationBuilder.kt:105` | Registrada, nadie navega; solo se compara como ruta actual en `MainActivity.kt:1046`. Su parámetro `showTopBar` **siempre llega apagado** | **Total** |
 | **Ajustes de cuenta** (`AccountSettingsScreen`) | `ui/screens/settings/AccountSettingsScreen.kt` | Su ruta `settings/account` está des-registrada (`NavigationBuilder.kt:340`) | **Total** |
-| **Integraciones** (`IntegrationScreen`) | `ui/screens/settings/integrations/IntegrationScreen.kt` | Ruta des-registrada (`NavigationBuilder.kt:432`) y cuerpo vacío | **Total** |
+| **[RETIRADO: `integrations/IntegrationScreen.kt` borrado]** **Integraciones** (`IntegrationScreen`) | `ui/screens/settings/integrations/IntegrationScreen.kt` | Ruta des-registrada (`NavigationBuilder.kt:432`) y cuerpo vacío | **Total** |
 | **Diálogo de canción compartida** | `MainActivity.kt:1694-1718` | El estado `sharedSong` **solo se asigna a `null`** (`:1053`, `:1697`, `:1712`); jamás recibe una canción | **Total** |
 | **«Importar lista de reproducción»** (`ImportPlaylistDialog`) | `ui/menu/ImportPlaylistDialog.kt` | Su único punto de montaje (`ui/menu/YouTubePlaylistMenu.kt:265`) nunca pone su bandera a verdadero | **Total** |
 | **Selector de dispositivo de audio desde el mini reproductor** | `ui/player/MiniPlayer.kt:252`, `:464-465` | La bandera solo se pone a `false`, nunca a `true`. **Solo se llega a la hoja desde la Cola en el diseño ANTIGUO** (`ui/player/Queue.kt:543`) | **Total** |
@@ -3831,13 +4227,13 @@ Verificado con `grep` sobre todo `app/src`: la única aparición es su propia de
 
 | Composable | Archivo:línea | Nota |
 |---|---|---|
-| **`ui/component/Preference.kt` ENTERO** | `PreferenceEntry:46`, `ListPreference:105`, `EnumListPreference:159`, `SwitchPreference:181`, `EditTextPreference:217`, `SliderPreference:257`, `PreferenceGroupTitle:335` | El sistema de preferencias heredado de InnerTune. Lo sustituyó `Material3SettingsItem` / `Material3SettingsGroup`. **Ninguna pantalla de Ajustes lo usa** |
+| **[RETIRADO: `ui/component/Preference.kt` borrado]** **`ui/component/Preference.kt` ENTERO** | `PreferenceEntry:46`, `ListPreference:105`, `EnumListPreference:159`, `SwitchPreference:181`, `EditTextPreference:217`, `SliderPreference:257`, `PreferenceGroupTitle:335` | El sistema de preferencias heredado de InnerTune. Lo sustituyó `Material3SettingsItem` / `Material3SettingsGroup`. **Ninguna pantalla de Ajustes lo usa** |
 | **`ui/component/NewMenuComponents.kt` casi entero** | `NewMenuItem:127`, `NewMenuContainer:328`, `NewIconButton`, `NewActionButton`, `NewMenuSectionHeader`, `NewMenuContent` | De este archivo solo viven `NewActionGrid` y `NewAction` (la rejilla de botones grandes de los menús). Unas 200 de sus 340 líneas están muertas |
-| **`ui/component/SearchBar.kt` ENTERO** | `TopSearch:66` + su privada `SearchBarInputField:151` | La búsqueda real usa el `SearchBar` de Material 3. Incluye un manejador de «atrás» que nunca se ejecuta |
+| **[RETIRADO: `ui/component/SearchBar.kt` borrado]** **`ui/component/SearchBar.kt` ENTERO** | `TopSearch:66` + su privada `SearchBarInputField:151` | La búsqueda real usa el `SearchBar` de Material 3. Incluye un manejador de «atrás» que nunca se ejecuta |
 | **`AppNavigationBar`** | `ui/component/AppNavigation.kt:129-218` | La barra inferior real es `FloatingNavigationToolbar`. Arrastra consigo la preferencia `SlimNavBarKey`, que **no se lee en ningún sitio** |
 | **`AutoResizeText`** | `ui/component/AutoResizeText.kt` | Sin referencias |
-| **`MoreActionsButton`** | `ui/player/Player.kt:3918` | Envoltorio de `PlayerMenu` sin puntos de llamada |
-| **`PlayerMoreMenuButton`** | `ui/player/Player.kt:3960` | Ídem |
+| **[RETIRADO D-002]** **`MoreActionsButton`** | `ui/player/Player.kt:3918` | Envoltorio de `PlayerMenu` sin puntos de llamada |
+| **[RETIRADO D-002]** **`PlayerMoreMenuButton`** | `ui/player/Player.kt:3960` | Ídem |
 | **`FavoriteButton`** | `ui/player/MiniPlayer.kt:949` | Sin referencias |
 | **`DeviceSelector`** | `echomusic/AudioDeviceBottomSheet.kt:1226-1278` | ~53 líneas de selección por chips que nadie renderiza |
 | **`ConnectionStatusCard`** | `ui/screens/ListenTogetherScreen.kt:565-684` | Tarjeta con 3 botones (Conectar / Desconectar / Reconectar); su parámetro `onReconnect` no tiene implementación en ninguna parte |
@@ -3870,8 +4266,8 @@ No son parte del inventario, pero salieron al leer el código y el dueño querr�
 | El texto de confirmación de borrar descargas de una selección inserta el literal `"selection"` | `ui/menu/SelectionSongsMenu.kt:154`, `:606` · `YouTubeSelectionSongMenu.kt:174` | «…de la lista de reproducción «selection»…» |
 | `allInLibrary` se calcula con `remember {}` sin claves | `ui/menu/SelectionSongsMenu.kt:85` | El texto «Añadir/Quitar de la biblioteca» no se actualiza tras pulsarlo |
 | «Me gusta a todo» nunca cambia a «No me gusta a todo» en el menú de la Cola (el icono sí cambia) | `ui/menu/SelectionSongsMenu.kt:781`, `:787` | Incoherente con los otros dos menús de selección |
-| Las barras onduladas **no reciben** `enabled = !esInvitado`, a diferencia de las otras dos | `ui/player/Player.kt:2178`, `:2207` vs `:2162`, `:2275` | Un invitado de Escuchar juntos SÍ puede mover la posición con el estilo ondulado |
-| `hidePlayerSlider` («ocultar la barra del reproductor») en realidad oculta la **fila de volumen**, no la barra de progreso | `ui/player/Player.kt:303`, `:2740` | ⚠️ Si el rediseño interpreta el nombre literalmente, romperá el ajuste |
+| **[RETIRADO D-002]** Las barras onduladas **no reciben** `enabled = !esInvitado`, a diferencia de las otras dos | `ui/player/Player.kt:2178`, `:2207` vs `:2162`, `:2275` | Un invitado de Escuchar juntos SÍ puede mover la posición con el estilo ondulado |
+| **[RETIRADO D-002]** `hidePlayerSlider` («ocultar la barra del reproductor») en realidad oculta la **fila de volumen**, no la barra de progreso | `ui/player/Player.kt:303`, `:2740` | ⚠️ Si el rediseño interpreta el nombre literalmente, romperá el ajuste |
 | Cifras de reproducciones **fabricadas** en la pestaña Sugerencias (`2.500.000 / (rank+2)` y `15.000.000 / (rank+8)`) | `ui/screens/search/suggestions/TabNewsSuggestion.kt:323-327`, `:403-407` | Se muestran «X.XM plays» que no vienen de ninguna fuente real |
 | La marca **«echo-music»** aparece en el pie de Sugerencias | `ui/screens/search/suggestions/TabNewsSuggestion.kt:244` | Contradice la regla de marca «solo Aura» |
 | Dos `println` de depuración en producción | `ui/player/Thumbnail.kt:830`, `:926` | Ruido en el log |
@@ -3885,16 +4281,16 @@ Kotlin, que no pasa por el sistema de traducción.
 | Dónde | Texto |
 |---|---|
 | Pantalla de actualizaciones ENTERA | `app/src/main/res/values/updater_strings.xml` (77 cadenas) **no tiene versión en español**: «Check for update», «Later», «Update», «Install», «Current version», «Released on», «Size», «Can't check for updates», «Download Failed» |
-| Reproductor | «Cast» / «Stop casting» (`gms/.../CastButton.kt:138`, `:206`), «Casting» (`MiniPlayer.kt:429`), «Hosting Listen Together» / «Listening Together» (`Thumbnail.kt:610`), mensajes de error de edad y de servidor (`PlaybackError.kt:61`, `:63`) |
-| Letras | «Lyrics from <proveedor>» (`Lyrics.kt:1061`) |
-| Información de la canción | «<etiqueta> copied» (`ShowMediaInfo.kt:363`) |
-| Desfase de la letra | «Reset», «Decrease», «Increase» (`ShowOffsetDialog.kt:180`, `:200`, `:225`) |
-| Tono de llamada | «Trim Ringtone», «Select the part of…», «Selected duration…», «Play Preview», «Setting Ringtone…», «Success!», «Failed», «Open Settings», «Close» (`RingtoneTrimmerDialog.kt:94-178`, `RingtoneProgressDialog.kt:36-83`) |
+| Reproductor | «Cast» / «Stop casting» (`gms/.../CastButton.kt:138`, `:206`), «Casting» (`MiniPlayer.kt:429`), «Hosting Listen Together» / «Listening Together» (`Thumbnail.kt:610`). ~~Mensajes de error de edad y de servidor (`PlaybackError.kt:61`, `:63`)~~ — resuelto en P22A (fila 732): la tarjeta de error lee sus textos de `playback_error_strings.xml` (es/en) |
+| Letras | ~~«Lyrics from <proveedor>» (`Lyrics.kt:1061`)~~ — resuelto en P22C (fila 734): `lyrics_from_provider` |
+| Información de la canción | ~~«<etiqueta> copied» (`ShowMediaInfo.kt:363`)~~ — resuelto en P22C (fila 734): `label_copied` |
+| Desfase de la letra | ~~«Reset», «Decrease», «Increase» (`ShowOffsetDialog.kt:180`, `:200`, `:225`)~~ — resuelto en P22C (fila 734) |
+| Tono de llamada | ~~«Trim Ringtone», «Select the part of…», «Selected duration…», «Play Preview», «Setting Ringtone…», «Success!», «Failed», «Open Settings», «Close» (`RingtoneTrimmerDialog.kt:94-178`, `RingtoneProgressDialog.kt:36-83`)~~ y los mensajes de progreso/error de `RingtoneHelper` — resuelto en P22C (fila 734) |
 | Escuchar juntos | «How it Works» + 3 pasos (`ListenTogetherScreen.kt:444-464`), «Listen Together Link», «Room Code» (`PlayerMenu.kt:1498`, `:1517`), motivos «Removed by host» / «Rejected by host» que viajan al servidor (`:222`, `:326`, `:337`) |
-| Chat de la sala | «Room: {código}», «No messages yet», «Start the conversation!» (`CommentTogether.kt:81`, `:401`, `:407`) |
+| **[RETIRADO: chat de sala borrado (`CommentTogether.kt`, ruta `listen_together/chat`)]** Chat de la sala | «Room: {código}», «No messages yet», «Start the conversation!» (`CommentTogether.kt:81`, `:401`, `:407`) |
 | Comentarios | «Replies», «Back», «N Replies» (`CommentSheet.kt:317`, `:374`, `:378`) |
-| Historial de reconocimiento | «No recognition history», «No results for …» (`RecognitionHistoryScreen.kt:281`, `:305`) |
-| Modo Ambiente | «Album Art» (`AmbientModeScreen.kt:138`) |
+| Historial de reconocimiento | ~~«No recognition history», «No results for …» (`RecognitionHistoryScreen.kt:281`, `:305`)~~ y los grupos «Today / Yesterday / This Week» — resuelto en P22C (fila 734) |
+| Modo Ambiente | ~~«Album Art» (`AmbientModeScreen.kt:138`)~~ — resuelto en P22C (fila 734): `album_art` |
 | Región de sugerencias | «Choose Suggestions Region», «System», «Countries & Regions», «Search», «Selected» (`SuggestionRegionSheet.kt:52`, `:90`, `:119`, `:69`, `:198`) |
 | Sugerencias | «Apple Music Top 100», «Trending Artists», «Trending Music Videos», «More», «Previous», «Next», «No suggestions available at the moment.», «Data from Apple Music» (`TabNewsSuggestion.kt`) |
 | Selector de dispositivo de audio | «Connected» / «Available», «Volume level», «Bluetooth Device», «USB Audio», «Wired Headphones», «External Speaker», «Phone Speaker», «Failed to load devices: …» (`AudioDeviceBottomSheet.kt:1180`, `:1210`, `:969`, `:989`, `:1075-1084`, `:1040`) |
@@ -3973,8 +4369,8 @@ todo `PodcastScreen`, todo `SettingDialoge`, «Sonido» del menú del reproducto
 | Descripciones de "Acerca de" generadas en inglés | AlbumScreen.kt:688-692 · LocalPlaylistScreen.kt:1608-1614 · AutoPlaylistScreen.kt:900-905 · CachePlaylistScreen.kt:688-694 · TopPlaylistScreen.kt:789 |
 | "Aleatorio mejorado · X/Y reproducidas" (español hardcoded, no en `values-es`) | EnhancedShuffleIndicator.kt:79 |
 | "Ya reproducida en aleatorio" (español hardcoded, cD) | Items.kt:498 |
-| "Traer los últimos cambios de YouTube Music" (español hardcoded) | PlaylistScreenMenus.kt:281 |
-| "Sincronizando con YouTube Music…" (español hardcoded, Toast) | AutoPlaylistScreen.kt:361-365 |
+| "Traer los últimos cambios de tu cuenta de Google" (español hardcoded) | PlaylistScreenMenus.kt:281 |
+| "Sincronizando con tu cuenta de Google…" (español hardcoded, Toast) | AutoPlaylistScreen.kt:361-365 |
 | `− Título — Artista` / `+ Título — Artistas` (formato hardcoded) | AiModifyPlaylistDialog.kt:219, :233 |
 | "Artista · Año" (formato hardcoded) | ReleaseRadarScreen.kt:162 |
 
@@ -3993,8 +4389,8 @@ Los ficheros `ui/menu/*.kt` no formaban parte del encargo. Aquí solo se inventa
 
 | Qué | Dónde | Evidencia |
 |---|---|---|
-| **`ui/component/Preference.kt` entero — 7 composables sin un solo invocador** | Preference.kt:46, 105, 166, 181, 217, 257, 335 | `grep -rn "PreferenceEntry\|SwitchPreference\|ListPreference\|EditTextPreference\|SliderPreference\|PreferenceGroupTitle" app/src/main/kotlin/` fuera del propio archivo devuelve **0 resultados**. Todas las pantallas usan `Material3SettingsGroup`/`Material3SettingsItem`. El rediseño NO debe partir de este archivo. |
-| **`IntegrationScreen.kt` — pantalla vacía y sin ruta** | integrations/IntegrationScreen.kt:34-40 (cuerpo `Column { }` vacío) | La ruta `settings/integrations` fue **de-registrada a propósito** en `NavigationBuilder.kt` (comentario en la línea ~468: «IA hygiene (F0): "settings/integrations" (IntegrationScreen) de-registered — empty screen body, no navigate() caller»). Solo dibuja una barra superior con Atrás. |
+| **[RETIRADO: `ui/component/Preference.kt` borrado]** **`ui/component/Preference.kt` entero — 7 composables sin un solo invocador** | Preference.kt:46, 105, 166, 181, 217, 257, 335 | `grep -rn "PreferenceEntry\|SwitchPreference\|ListPreference\|EditTextPreference\|SliderPreference\|PreferenceGroupTitle" app/src/main/kotlin/` fuera del propio archivo devuelve **0 resultados**. Todas las pantallas usan `Material3SettingsGroup`/`Material3SettingsItem`. El rediseño NO debe partir de este archivo. |
+| **[RETIRADO: `integrations/IntegrationScreen.kt` borrado]** **`IntegrationScreen.kt` — pantalla vacía y sin ruta** | integrations/IntegrationScreen.kt:34-40 (cuerpo `Column { }` vacío) | La ruta `settings/integrations` fue **de-registrada a propósito** en `NavigationBuilder.kt` (comentario en la línea ~468: «IA hygiene (F0): "settings/integrations" (IntegrationScreen) de-registered — empty screen body, no navigate() caller»). Solo dibuja una barra superior con Atrás. |
 | **Ruta `settings/commits` registrada pero sin ningún invocador** | NavigationBuilder.kt:548 | `grep -rn "settings/commits"` solo aparece en `NavigationBuilder.kt`. Inalcanzable desde la UI. |
 | **Conmutador «Reproductor de cristal» inoperable** | GlassEffectSettings.kt:309-327 | `enabled = false`, `onCheckedChange = null`, `checked = false` fijos. El propio comentario del código lo dice: nada llama a `GlassEffectConfig.isEnabledFor(GlassComponent.PLAYER)`. **No es placebo engañoso** — está etiquetado «Aún no disponible…» — pero es una fila que no hace nada. |
 | **Import muerto `EnableDynamicIconKey`** | AppearanceSettings.kt:70 | Importado y jamás usado en el cuerpo; la clave (`enableDynamicIcon`, PreferenceKeys.kt:223) no aparece en ningún otro `.kt`. Rastro de un conmutador de icono dinámico eliminado. |
@@ -4007,7 +4403,7 @@ Los ficheros `ui/menu/*.kt` no formaban parte del encargo. Aquí solo se inventa
 | `CustomAccentColorKey` (`customAccentColorArgb`, PreferenceKeys.kt:235) | ThemeScreen.kt:207 | **ninguna** en todo `app/` | **Redundante, no placebo.** El color personalizado SÍ se aplica, pero por otra vía: `CustomAccentSection.onApply` llama también a `handleColorSelection(color, ThemePreset.NONE)`, que escribe `SelectedThemeColorKey`, leída por `MainActivity.kt:661`. Esta clave es solo un registro paralelo que nadie consulta. |
 | `DensityScaleKey` (`density_scale_factor`, PreferenceKeys.kt:248) | AppearanceSettings.kt:261 | **ninguna** como clave DataStore | **Vestigial, no placebo.** El control de «Densidad de pantalla» funciona porque escribe/lee SharedPreferences con el literal `"density_scale_factor"` (AppearanceSettings.kt:259 y 269), que sí consume `com/dpi/DensityScaler.kt:18`. La clave DataStore es un duplicado inerte. |
 | `CipherManualRefreshAtKey` | YoutubeDecryptionSettings.kt:89 | ninguna | Marca de tiempo local para el enfriamiento del botón. Correcto. |
-| `YtmAutoSyncFreqDaysKey` | YtmSyncScreen.kt (`applyFreq`) | `YtmAutoSyncWorker.scheduleFromPrefs` (desde `App.scheduleNonCriticalWork` en cada arranque; default 3 días si la clave no existe) | **NO es placebo**: la frecuencia se materializa en WorkManager. `0` guardado = el usuario apagó; clave ausente = cada 3 días. |
+| `YtmAutoSyncFreqDaysKey` | YtmSyncScreen.kt (`applyFreq`) | `YtmAutoSyncWorker.scheduleFromPrefs` (desde `App.scheduleNonCriticalWork` en cada arranque; default 3 días si la clave no existe) | **NO es placebo**: la frecuencia se materializa en WorkManager. `0` guardado = el usuario apagó; clave ausente = cada 3 días. **2026-11-23 (fila 678):** una instalación NUEVA recibe `0` escrito (apagada) y la sincronización con Google desactivada; las existentes reciben escrito lo que ya tenían. |
 
 **Conclusión sobre placebos: no encontré ningún conmutador de Ajustes que mienta al usuario.** El único control que no hace nada («Reproductor de cristal») está explícitamente rotulado como no disponible y deshabilitado. Certeza: **alta** para las pantallas cubiertas; ver INCIERTO para lo que no pude cerrar.
 
@@ -4026,13 +4422,13 @@ Sin interfaz asociada, así que no son controles placebo, pero son basura que co
 | `ListenTogetherSettings` | `settings/integrations/listen_together` | Solo desde `ui/screens/ListenTogetherScreen.kt:424`. La fila «Escuchar juntos» de Ajustes (`SettingsScreen.kt:235`) navega a `Screens.ListenTogether.route` = `"listen_together"`, que es la **pantalla principal**, no estos ajustes. Sin embargo, 31 entradas del buscador de Ajustes sí apuntan aquí. |
 | `AccountSettingsScreen` | `account` | No está en el menú raíz (que va a `settings/accounts`). |
 | `YtmSyncScreen` | `settings/ytm_sync` | Desde Cuentas, Copias de seguridad, onboarding y `MainActivity.kt:1115`. |
-| `QobuzSettingsScreen` | `settings/qobuz` | Solo desde `AccountsScreen.kt:327/339`. |
-| `YoutubeDecryptionSettings` | `settings/youtube_decryption` | Solo desde `PlayerSettings.kt:1156`. |
+| **[RETIRADO: `QobuzSettingsScreen` y la ruta `settings/qobuz` se borraron]** `QobuzSettingsScreen` | `settings/qobuz` | Solo desde `AccountsScreen.kt:327/339`. |
+| `YoutubeDecryptionSettings` | `settings/youtube_decryption` | Solo desde `PlayerSettings.kt:1043`. |
 | `AxionEqScreen` | `settings/equalizer` | Desde `SoundSettings.kt:73`, `PlayerMenu.kt:838` y `Player.kt:2100`. |
 | `AutoEqScreen` | `settings/sound/autoeq` | Solo desde `SoundSettings.kt:79`. |
 | `UptimeScreen` | `uptime` | Solo desde `ContentSettings.kt:1361`. |
 | `SettingDialoge` | (diálogo) | Solo desde `MainActivity.kt:1309`. |
-| `BackgroundReliabilityDialog` | (diálogo) | Solo desde `MainActivity.kt:1772`. |
+| `BackgroundReliabilityDialog` | (diálogo) | Retirado 2026-11-23 (fila 677). |
 
 ## E. Otros detalles que el rediseño debe conocer
 
@@ -4081,8 +4477,9 @@ Este inventario prefiere decir «no lo sé» a inventarse una respuesta. Estas s
   que puede ser nulo. No verificado si algún álbum lo devuelve vacío.
 - **Formas plurales en español** (`%d de canciones`) están definidas, pero no se ha comprobado que Android
   elija la forma correcta en todos los valores.
-- **Reordenación TV/mando**: `ListenTogetherScreen` y el chat **no contienen ninguna marca de foco de TV**,
-  lo que sugiere que no están adaptados, pero no se ha confirmado leyendo la capa de navegación de TV.
+- **Reordenación TV/mando**: ~~`ListenTogetherScreen` y el chat **no contienen ninguna marca de foco de TV**~~ —
+  **resuelto (fila 897)**: la pantalla lleva `tvFocusRestorer` en su lista y anillo en cada botón, campo de borrar,
+  miembro y acción del diálogo de usuario. El chat ya no existe (el protocolo de salas no tiene mensajes de chat).
 
 ## 24.3 Dudas concretas en Ajustes
 
@@ -4124,10 +4521,17 @@ producto. Si el rediseño cambia iconografía, colores o nombres, hay que decidi
 
 | Etiqueta (ES) | Destino | Definición |
 |---|---|---|
-| **Buscar** | `search_input` | `res/xml/shortcuts.xml` → `MainActivity.kt:1801-1814` |
-| **Biblioteca** | `library` | ídem |
+| **Seguir escuchando** | reanuda la cola guardada (espera hasta 15 s a que vuelva tras un arranque en frío; si no hay cola, no hace nada) | `utils/LauncherShortcuts.kt` `ACTION_RESUME` → `MainActivity.handleDeepLinkIntent` → `LauncherShortcuts.play` (fila 810) |
+| **Aleatorio de Me gusta** | reproduce «Me gusta» en aleatorio, las no escuchadas primero (igual que el botón aleatorio de esa lista) | `ACTION_SHUFFLE_LIKED`, ídem (fila 810) |
+| **Descargado** | `auto_playlist/downloaded` | `ACTION_DOWNLOADED`, ídem (fila 810) |
+| **Buscar** | `search_input` | `utils/LauncherShortcuts.kt` (publicado en `MainActivity.onCreate`) → `MainActivity.kt:958`, `:2963` |
+| **Biblioteca** | `library` | ídem (Buscar) |
 
-No hay accesos directos dinámicos.
+Son accesos directos **dinámicos** (fila 785): aparecen tras abrir la app una vez. Se publican los cinco con rango
+explícito en el orden de la tabla (`LauncherShortcuts.LAUNCHER_ORDER`, fila 862): un lanzador que solo enseña cuatro (One UI)
+muestra los cuatro primeros y deja fuera **Biblioteca**, que sigue publicada y aparece en los lanzadores que enseñan cinco
+(y en la pestaña Biblioteca de la barra). Si el lanzador admite menos de cinco publicados, se recorta por el final. El antiguo `res/xml/shortcuts.xml` apuntaba
+al paquete de la app vieja (`iad1tya.echo.music`) y no abría esta.
 
 ## 25.4 Botones de la notificación de reproducción y de Android Auto
 
@@ -4144,8 +4548,12 @@ No hay accesos directos dinámicos.
 
 `playback/MusicService.kt:245` (`MediaLibraryService`) + `res/xml/automotive_app_desc.xml`.
 El árbol de exploración tiene 4 categorías (canciones, artistas, álbumes, listas). En «listas» se
-anteponen **Canciones que me gustan** y **Canciones descargadas**, y cada carpeta antepone un ítem
-**Aleatorio** (`playback/MediaLibrarySessionCallback.kt:722-755`).
+anteponen **Canciones que me gustan**, **Canciones descargadas** y, desde la fila 883, **Local** (los
+archivos de audio del móvil, lo mismo que Biblioteca ▸ Local; id `playlist/LP_LOCAL`, aleatorio con la
+misma memoria que esa pestaña), y cada carpeta antepone un ítem **Aleatorio**
+(`playback/MediaLibrarySessionCallback.kt:722-755`). La raíz sigue con 4 categorías: Android Auto
+enseña como mucho cuatro pestañas [NO VERIFICADO en el coche]. La búsqueda por voz o texto del coche ya
+incluía las canciones del móvil.
 
 ## 25.6 Otras entradas del manifiesto
 
@@ -4189,12 +4597,14 @@ cambian pero los nombres de composable siguen siendo válidos.*
 | Elemento | Dónde | Archivo | Tipo | Frecuencia | Condición |
 |---|---|---|---|---|---|
 | **Descargar** (hoja con sin conexión · MP3 · vídeo; en colecciones «Todas (N)» o «Elegir canciones…») | Álbum/EP/single (fila de acciones bajo la portada), lista propia, lista online, reproductor y menús de canción (fila «Exportar») | `ui/newui/AuraDownloadSheet.kt` | acción primaria | diaria | MP3 y vídeo solo con «Exportar como MP3» activo; vídeo solo si hay canciones con vídeo musical |
+| Descripción de la opción de vídeo (`export_as_video_desc`) — «MP4 para uso personal (hasta 1080p) — aparece en Vídeos exportados» (en: «MP4 for personal use…»). **Fila 774:** antes decía «MP4 para redes sociales», que contradecía la cláusula 7.3 de los términos (uso personal y privado) | Hoja Descargar / elegir formato de exportación | `ui/newui/AuraDownloadSheet.kt`, `ui/utils/ExportFormatChooser.kt` | informativo | ocasional | con la opción de vídeo disponible |
+| Exportar como vídeo — cómo se arma el MP4 (**fila 865**, 2026-11-25): copia el vídeo tal cual y pasa el audio a AAC; si esa copia falla, avisa «No se pudo crear el archivo MP4» (`export_video_ffmpeg_failed`). La opción, su texto y el aviso siguen iguales; solo se quitó la recodificación de respaldo, que nunca funcionó (ni ffmpeg-kit-full 6.0-2 ni la versión de audio que lo sustituye traen el codificador x264) | Hoja Descargar / elegir formato de exportación | `playback/AudioExportService.kt` (`buildVideoFfmpegCommand`) | informativo | ocasional | con la opción de vídeo disponible |
 
 ## Anexo 2026-10-21: lo que CAMBIÓ de sitio o de tamaño (no se quitó ni se ocultó nada)
 
 | Dónde | Qué hay ahora | Fila del registro |
 |---|---|---|
-| Barra inferior / cápsula (`MainActivity`) | No se dibuja en las rutas `onboarding_*` ni en importar Spotify / sincronizar YouTube Music abiertas desde la bienvenida; vuelve en Inicio | 494 |
+| Barra inferior / cápsula (`MainActivity`) | No se dibuja en las rutas `onboarding_*` ni en importar Spotify / sincronizar con tu cuenta de Google abiertas desde la bienvenida; vuelve en Inicio | 494 |
 | Menús desplegables (ordenar, chips, Estadísticas, Biblioteca, estilo que sigue la cola…) y diálogos de ventana (`AuraFloatingSurface`) | Misma placa traslúcida y filete que los menús ⋯; la hoja Material (`AuraModalBottomSheet`) con la esquina y el filete de las hojas ⋯ | 495 |
 | Biblioteca (Listas, Canciones, Álbumes, Artistas), tableta ≥ 900 dp | 3 / 4 / 5 columnas (Grande) o 4 / 5 / 6 (Pequeño) en vez de 7-8 portadas pequeñas; teléfono y plegable igual | 496 |
 | Artista, panel ancho (≥ 560 dp) | Cabecera `AuraWideTop`: portada cuadrada a la izquierda; nombre, cifras, «acerca de», Suscribirse / Radio / Aleatorio y el vídeo de fondo (sobre la portada) a su derecha. Panel estrecho: héroe a sangre como siempre | 497 |
@@ -4212,7 +4622,7 @@ cambian pero los nombres de composable siguen siendo válidos.*
 | Dispositivos de audio y volumen | Salida conectada (nombre, estado, volumen %), lista de salidas al desplegar, control de volumen, batería Bluetooth y «Listo», con las losas del menú ⋯ | 500 |
 | Búsqueda rápida del reproductor (lupa) | Historial y sugerencias como losa continua; ✕ borra, ↖ copia al campo, «Borrar todo»; resultados sin cambios | 501 |
 | Reconocer música (resultado) | Portada, título, artista y álbum; Reproducir en la app, Me gusta, Añadir a lista, Volver a escuchar y Cerrar como filas de una losa (Me gusta y Añadir a lista esperan a que la canción se resuelva) | 502 |
-| Menú de la cuenta (avatar de Inicio) | Perfil; Usar la cuenta para explorar, Sincronización con YouTube Music (+ sincronizar ahora, programar), Actualizaciones, Reporte de errores, Ajustes, Compartir y Acerca de, cada grupo en su losa | 502 |
+| Menú de la cuenta (avatar de Inicio) | Perfil; Usar la cuenta para explorar, Sincronización con tu cuenta de Google (+ sincronizar ahora, programar), Actualizaciones, Reporte de errores, Ajustes, Compartir y Acerca de, cada grupo en su losa | 502 |
 | Botón de descargar del reproductor | Descargando / descargada / exportada: abre la hoja (antes quitaba la descarga en silencio); la hoja avisa «ya descargada» (sin conexión · MP3 · vídeo) y las listas que la tienen; «Quitar descarga» pide confirmación | 505 |
 | Añadir a lista de reproducción | Cada lista que ya tiene la canción dice «Ya tiene esta canción» bajo el nombre, además del tick | 504 |
 | Listas de YouTube y de la biblioteca (Me gusta, Descargadas, Mi top, En caché) | Deslizar a la derecha = me gusta, a la izquierda = añadir a lista | 506 |
@@ -4239,3 +4649,266 @@ cambian pero los nombres de composable siguen siendo válidos.*
 | Ajustes ▸ Sincronizar dispositivos: «Sincronizar me gusta, no me gusta y listas» | Interruptor (activo por defecto); mientras los dispositivos están conectados, YouTube no sincroniza me gusta ni listas | 536 |
 | Reproductor ▸ «SONANDO EN <dispositivo> · CONTINUAR AQUÍ» (cabecera, arriba de la portada) y barra de tiempo / play / anterior / siguiente | Cuando otro de tus dispositivos suena y este no, el reproductor (y el mini) muestra y controla ESA reproducción con sus propios botones; tocar el aviso trae la reproducción aquí. Sustituye a la tarjeta flotante | 537 |
 | Ajustes ▸ Sincronizar dispositivos: fila «Biblioteca» | Estado real de la sincronización (al día / esperando / servidor desactualizado / fallo); tocarla sincroniza ahora | 539 |
+
+## Anexo 2026-11-23: auditoría de UX P22C — temporizador en un toque, nombres para TalkBack y textos en inglés (no se quitó ni se ocultó nada)
+
+| Dónde | Qué hay ahora | Fila del registro |
+|---|---|---|
+| Reproductor ▸ menú ⋯ (arriba, siempre visible, sin desplegar «Reproducción») | Losa «Temporizador de apagado» con 15 · 30 · 45 · 60 min · «Al finalizar la canción» y, si hay uno activo, «Apagar el temporizador»; un toque lo pone y cierra el menú (`ui/newui/AuraSleepTimer.kt`, `AuraSleepTimerPresets`). La fila «Temporizador de apagado» de «Reproducción» SIGUE ahí y abre el diálogo completo (5–120 min) | 734 |
+| Reproductor ▸ cabecera (bajo «Reproduciendo desde» / «Sonando en …») | Chip «APAGADO · 23:41» (o «· FIN DE LA CANCIÓN») solo mientras hay un temporizador; tocarlo abre el diálogo (apagar, **«+15 min»**, otra duración). Cuenta una vez por segundo y solo con el reproductor desplegado | 734 |
+| Diálogo del temporizador | Nueva pastilla «+15 min» mientras corre uno por minutos (alarga sin empezar de cero) | 734 |
+| Temporizador al llegar a cero | La música baja de volumen durante los últimos 10 s y luego se pausa (antes cortaba de golpe); el volumen del usuario vuelve solo | 734 |
+| Botones de solo icono de la interfaz nueva (reproductor, mini, cola, biblioteca, buscar, artista/álbum/lista, ajustes, estadísticas, barra de navegación sin texto) | TalkBack los nombra («Minimizar el reproductor», «Atrás», «Salida de audio»…) en vez de decir solo «Botón»; las descripciones escritas a mano en español pasan a recursos (EN + ES) | 734 |
+| Textos que salían en inglés con la app en español | «Añadida a Me gusta», «Canción quitada de la lista», «Letra de …», «…: copiado», desfase de la letra, historial de reconocimiento, portada del modo Ambiente, recortador de tono y sus mensajes | 734 |
+
+## Anexo 2026-11-23 (fila 775): avisos que la app muestra por su cuenta (no se quitó ni se ocultó nada)
+
+Toasts y mensajes que no salen de ningún botón y que, por eso, ningún mockup enseña. Textos de `values-es`.
+
+| Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
+|---|---|---|---|---|---|
+| Toast «Sin internet: sigo con lo disponible sin conexión» (R.string.offline_session_started) | Toda la app | `playback/MusicService.kt:3947` y `:4185` | informativo | ocasional | al entrar en la sesión sin conexión con música sonando; una vez por sesión |
+| Toast «Sin internet: la cola cambió a tu música sin conexión» (R.string.offline_queue_switched) | Toda la app | `playback/MusicService.kt:4185-4186` | informativo | ocasional | igual, cuando la cola se cambió a lo disponible sin conexión (fila 705) |
+| Toast «Conexión recuperada» (R.string.offline_session_ended) | Toda la app | `playback/MusicService.kt:4331-4332` | informativo | ocasional | al salir de la sesión sin conexión, solo si se avisó al entrar y la red está comprobada |
+| Toast «Conexión recuperada: volviste a tu cola» (R.string.offline_queue_restored) | Toda la app | `playback/MusicService.kt:4331-4332` | informativo | ocasional | igual, cuando se restauró la cola de antes |
+| Toast «La cola inteligente no encontró canciones nuevas para seguir (nunca repite lo que ya escuchaste), así que la cola terminó.» (R.string.smart_queue_no_new_songs) | Toda la app | `playback/RadioContinuationEngine.kt:1310` | informativo | rara | con conexión, una vez por cola, cuando la radio no encontró nada nuevo (fila 655) |
+| Toast «Solo el anfitrión puede cambiar la cola» (R.string.listen_together_guest_queue_locked) | Toda la app, como invitado de Escuchar juntos | `playback/PlayerConnection.kt:308` | informativo | ocasional | solo como invitado, al intentar cambiar la reproducción |
+| Aviso «Aún no se puede cambiar la cola de %1$s desde aquí. Toca «Continuar aquí» para añadir canciones en este dispositivo.» (R.string.device_sync_queue_edit_not_sent) | Mientras se controla otro dispositivo | `playback/MusicService.kt:6252-6254` → `devicesync/DeviceSyncHub.kt:99` | informativo | rara | al añadir a la cola mientras se controla otro dispositivo. Desde la fila 809 se ve como aviso en la parte de abajo (`MainActivity.kt:1418-1424`, el mismo `snackbarHostState` del aviso de «Borrados retenidos»), igual que los demás `DeviceSyncHub.notice(…)` («Ese dispositivo no está conectado ahora.», «Sin conexión con la sincronización.», «… no responde…»); hasta entonces no tenían colector y no se veían |
+| Tarjeta de error del escaneo local: «Aura no tiene permiso para leer tu música: no se ha escaneado ni quitado nada de tu biblioteca.» / «No se encontró ninguna canción en este dispositivo, así que se conservan tus %1$d canciones locales…» / «No se ha quitado nada de tu biblioteca.» (R.string.local_songs_scan_no_permission / local_songs_scan_empty_kept / local_songs_scan_nothing_removed) | Biblioteca > Local | `viewmodels/LocalSongsViewModel.kt:111-113` → `ui/screens/library/LocalSongScreen.kt:1197` | informativo | rara | solo cuando un escaneo se negó a borrar (fila 694): sin permiso, sin pistas con canciones guardadas, o cualquier otro fallo del escáner |
+| Aviso «Android bloquea tu proxy de la red local hasta que des el permiso: sin él, no carga nada en línea.» + botón **«Ver proxy»** (abre Ajustes ▸ Contenido, donde está la línea del permiso del grupo «Proxy») (R.string.proxy_local_network_notice / notice_action_view_proxy) *(NUEVO 2026-11-25, fila 864)* | Barra de avisos de la app (snackbar del `Scaffold` de `MainActivity`, el de «Volver a entrar») | `App.kt:770` → `playback/ActionNotices.kt:28,38` → `MainActivity.kt` (colector de `ActionNotices.events`) | acción primaria | rara | **solo Android 17+**: una vez por arranque, si el proxy activo está en la red local sin `ACCESS_LOCAL_NETWORK`; espera a la primera pantalla tras las puertas, sin bloquear el arranque. Con el reproductor expandido u otro aviso ya en pantalla sale como toast, sin botón |
+
+## Anexo 2026-11-24 (fila 795): aviso «Sin conexión» en el reproductor y en el mini (no se quitó ni se ocultó nada)
+
+Textos de `values-es`. Los toasts de entrar y salir de la sesión sin conexión (anexo de la fila 775) SIGUEN igual.
+
+| Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
+|---|---|---|---|---|---|
+| Chip «SIN CONEXIÓN · SONANDO TU MÚSICA SIN CONEXIÓN» (icono de nube tachada) → abre la explicación | Reproductor Aura > cabecera, bajo «Reproduciendo desde» / «Sonando en …», tras el chip del temporizador | `ui/newui/AuraPlayer.kt:1349` → `ui/newui/AuraOfflinePlaybackNotice.kt:51` | informativo / navegación | ocasional | mientras la sesión sin conexión del reproductor está activa, **o** su cola sin conexión sigue aparcada tras caducar (fila 717), **o** el modo sin conexión manual está encendido (`MusicService.offlinePlaybackNotice`); nunca mientras se envía a Cast o se controla otro dispositivo (fila 537) |
+| Diálogo «Sonando sin conexión»: explicación + «Cerrar» | Al tocar el chip | `ui/newui/AuraOfflinePlaybackNotice.kt` (`AuraOfflinePlaybackDialog`) | informativo | rara | igual; se cierra solo si el aviso desaparece |
+| «Volver online» (apaga el modo sin conexión manual) | Diálogo «Sonando sin conexión» | `ui/newui/AuraOfflinePlaybackNotice.kt` (`AuraOfflinePlaybackDialog`) | conmutador | rara | solo con el modo manual encendido; con la sesión automática no hay botón (vuelve sola) |
+| «SIN CONEXIÓN» (icono de nube tachada) en la línea del artista | Mini reproductor Aura | `ui/newui/AuraShell.kt:1271` → `ui/newui/AuraOfflinePlaybackNotice.kt:107` | informativo | ocasional | igual que el chip; sin toque propio (tocar la píldora abre el reproductor, donde está el chip) |
+
+## Anexo 2026-11-24 (filas 807-809): decisiones H10, H13 y H24 (no se quitó ni se ocultó nada)
+
+| Dónde | Qué hay ahora | Fila del registro |
+|---|---|---|
+| Ajustes ▸ Sincronizar dispositivos: fila «Borrados retenidos» (siempre visible, también en el buscador de ajustes) | «Ninguno: no hay nada esperándote» o «N retenidos · toca para revisarlos»; abre la pantalla de abajo | 807 |
+| Pantalla «Borrados retenidos» (`settings/device_sync/held`) | Explicación, cuántos hay de cada tipo (canciones que te gustan, listas, canciones en listas, álbumes guardados, fijados, no me gusta; sin títulos) y dos botones: «Descartar» (se conservan y vuelven a los otros dispositivos) y «Aplicar» (se quitan también aquí). Sin nada retenido solo dice «Ninguno» | 807 |
+| Aviso «Otro dispositivo quitó N elementos de golpe; no los quité aquí por seguridad.» con el botón «Revisar» (toda la app) | Sale una vez por cada tanda que el freno retiene; «Revisar» abre «Borrados retenidos». Antes este aviso se emitía pero ninguna pantalla lo mostraba | 807 |
+| «Reproducir a continuación» y «Añadir a la cola» (todos los menús) mientras se controla otro dispositivo | Las canciones se ponen en la cola del OTRO dispositivo (el que suena). Cuando ese dispositivo confirma, sale el toast de siempre con el nombre de la opción («Reproducir a continuación» / «Añadir a la cola», como en la fila 733); si tiene una versión vieja de la app, no la acepta (controla a otro, o es invitado de Escuchar juntos) y no confirma en 5 s, o no hay conexión, sale el aviso «Aún no se puede cambiar la cola de %1$s desde aquí…» / «Sin conexión con la sincronización.» abajo en la pantalla. El automix y los rellenos automáticos siguen sin tocar la cola del otro | 809 |
+| Sincronizar desde YouTube Music: filas «N artistas esperan tu confirmación para suscribirse en tu cuenta» y «N artistas solo en Aura — volver a preguntar» | Ahora son de la cuenta de Google conectada: al entrar con otra cuenta se ven las suyas (una cuenta nueva ve como «esperan confirmación» todo lo que la otra tenía retenido); al volver, las de la primera. Las filas, sus textos y sus botones no cambian | 808 |
+
+## Anexo 2026-11-24 (filas 834-836): orden K2 del dueño, nada llega a la cuenta de YouTube sin su permiso (no se quitó ni se ocultó nada)
+
+| Dónde | Qué hay ahora | Fila del registro |
+|---|---|---|
+| Reproductor Aura > fila del artista: chip **Suscribirme / Suscrito** (un artista) y cada fila del selector de varios artistas | Mismo chip, mismo sitio, mismo texto. Ahora solo responde a un toque limpio (`ui/newui/AuraPlayer.kt:1837` y `:993`, `firstTap = false`): un deslizamiento que termina encima del chip ya no suscribe | 836 |
+| Diálogo **«¿Emparejar este aparato con otra sala de sincronización?»** + **Unirme** / **Cancelar** — al abrir un enlace o QR de emparejamiento (`echomusic://pair?code=…`) ya no se empareja solo: pregunta antes. Atrás o tocar fuera = Cancelar. «Unirme» muestra el toast «Dispositivo emparejado» de siempre | Cualquier pantalla > diálogo (`MainActivity.kt:3003`, junto al de «¿Unirte a la sala X?») | 836 |
+| Ajustes ▸ Sincronizar dispositivos ▸ escribir el código: ejemplo del campo | Pasa de `AAAA-BBBB-CCCC-DDDD-EEEE` (que era un código válido) a `ABCD-EFGH-…` | 836 |
+| Ajustes ▸ Sincronizar dispositivos ▸ «Mostrar código QR»: texto de ayuda | «…Aura se abre y pregunta antes de emparejar» (antes: «…y se empareja sola») | 836 |
+| Biblioteca ▸ Canciones | Sincronizar una lista de YouTube ya no mete sus canciones en Biblioteca ▸ Canciones (siguen en la lista). Las que ya estaban se quedan | 834 |
+| Sincronizar desde YouTube Music: categoría «Me gusta (canciones)» del informe de subida (`YtmSyncScreen.kt:538`) | Mientras la biblioteca se sincroniza entre aparatos, esa categoría no se sube y sale sin pendientes | 834 |
+
+## Anexo 2026-11-24 (filas 848-849): el invitado de una sala de Escuchar juntos no pone el aleatorio (no se quitó ni se ocultó nada)
+
+| Dónde | Qué hay ahora | Fila del registro |
+|---|---|---|
+| Reproductor Aura > transporte: **Aleatorio** (`ui/newui/AuraPlayer.kt:2065`) | Siendo invitado sigue atenuado, como antes, pero ahora responde al toque con el aviso «En una sala solo el anfitrión decide el orden» (antes, deshabilitado, no hacía nada). El anfitrión y fuera de una sala, igual que siempre | 848 |
+| Cola Aura > cabecera: **Aleatorio** (`ui/newui/AuraQueue.kt:592`) | Igual: atenuado para el invitado y con el mismo aviso al tocarlo | 848 |
+| Reproductor Aura > menú «Más» > Reproducción: **Aleatorio** (`ui/newui/AuraPlayerMenu.kt:512`) | Sin cambios: para el invitado ya estaba oculto (junto a Repetir) antes de esta fila | 848 |
+| Notificación de reproducción y Android Auto: **Activar aleatorio** (§25.4, `CommandToggleShuffle`) | El botón sigue ahí; siendo invitado no cambia nada y sale el mismo aviso | 848 |
+| Al entrar en una sala como invitado (sin botón: lo hace la app) | El aleatorio se apaga solo mientras dure la sala y su icono se ve apagado en el reproductor, la cola y la notificación; al salir, o al pasar a anfitrión, vuelve como lo tenías | 849 |
+## Anexo 2026-11-24 (fila 851): orden O2 del dueño, la clave maestra no se empareja sola por correo (no se quitó ni se ocultó nada)
+
+| Dónde | Qué hay ahora | Fila del registro |
+|---|---|---|
+| Ajustes ▸ Sincronizar dispositivos ▸ «Emparejamiento» (descripción, solo con «Emparejar con mi licencia» encendido y sin código) | Con una clave maestra dice «Con una clave maestra los aparatos no se emparejan solos: usa un código de emparejamiento» en vez de pedir el correo de la compra. Con licencia de Gumroad, igual que antes. El interruptor, el código, el QR y todo lo demás siguen igual | 851 |
+
+## Anexo 2026-11-25 (fila 853): el aviso «Sin conexión» sale en cuanto el aparato pierde la red (no se quitó ni se ocultó nada)
+
+| Dónde | Qué hay ahora | Fila del registro |
+|---|---|---|
+| Reproductor Aura > cabecera: chip «SIN CONEXIÓN · …» (anexo de la fila 795) y Mini reproductor Aura: «SIN CONEXIÓN» en la línea del artista | Los mismos dos avisos, ahora también en cuanto el aparato se queda sin ninguna red (modo avión, sin cobertura ni wifi; ~2,5 s de espera contra parpadeos, la misma que Inicio) y con «que se ponga solo» encendido, sin esperar a la sesión sin conexión del reproductor. Se quitan en cuanto vuelve la red. Siguen sin salir mientras se envía a Cast o se controla otro dispositivo. Con VPN, IPv6 puro o un portal ya firmado (hay red, sin validar) salen solo como antes, cuando el reproductor detecta fallos reales | 853 |
+
+## Anexo 2026-11-25 (fila 854): el chip «Sin conexión» dice la verdad en sus dos fases (no se quitó ni se ocultó nada)
+
+| Dónde | Qué hay ahora | Fila del registro |
+|---|---|---|
+| Reproductor Aura > cabecera: chip «SIN CONEXIÓN · …» (mismo sitio, icono y toque que en el anexo de la fila 795) | Mientras sigue la canción que sonaba al cortarse la red: «SIN CONEXIÓN · ESTA CANCIÓN SIGUE DESDE LO CARGADO; DESPUÉS, TU MÚSICA SIN CONEXIÓN» (TalkBack: «Sin conexión: esta canción sigue desde lo cargado y después suena tu música sin conexión. Toca para ver más»). Solo si esa canción estaba sonando de verdad cuando salió el aviso (no si estaba en pausa o recién restaurada al abrir la app sin red), y deja de decirlo si esa canción falla o el reproductor se para por un error. En cuanto empieza otra canción, o en esos casos: «SIN CONEXIÓN · SONANDO TU MÚSICA SIN CONEXIÓN», como antes. Con el modo sin conexión manual, siempre el de antes. El mini sigue diciendo «SIN CONEXIÓN» y el diálogo «Sonando sin conexión» no cambia | 854 |
+
+## Anexo 2026-11-25 (filas 857-859): prueba del dueño en el Galaxy Z Fold7 — Ajustes se encuentra mejor (no se quitó ni se ocultó nada)
+
+| Dónde | Qué hay ahora | Fila del registro |
+|---|---|---|
+| Ajustes ▸ MÁS ▸ sección **«Acerca de»** (`ui/newui/AuraSettingsScreen.kt:417-425`) | Al tocarla se despliega en su sitio (el chevrón gira) y enseña sus dos filas, **«Actualizaciones»** → `settings/update` y **«Acerca de»** → `settings/about`, como las secciones de arriba; solo una abierta a la vez. Antes el toque no hacía nada. Las demás secciones de MÁS (Apariencia, Estadísticas, Registros, Comentarios) tienen una sola fila y siguen navegando al tocarlas | 857 |
+| Hoja de la cuenta ▸ desplegable de sincronización: **«Estado y programación de la sincronización»** (`ui/screens/SettingDialoge.kt:395`) | Misma fila, misma descripción y mismo destino (`settings/ytm_sync`); antes se llamaba «Programar sincronización» | 858 |
+| Ajustes ▸ **Cuentas y sincronización** ▸ **«Estado y programación de la sincronización»** — desc. «Cada 3 días por defecto, o elige cuándo» (`ui/newui/AuraSettingsScreen.kt:213-220`) | **Fila nueva**, detrás de «Cuentas» → `settings/ytm_sync` (la pantalla con los números por categoría, la sincronización automática y la última sincronización). Sale también sin sesión: la pantalla explica el inicio de sesión y lo ofrece. Los títulos de las filas desplegadas de Ajustes pueden ocupar dos líneas (antes una, cortada con «…»), para que este nombre se lea entero en una pantalla estrecha | 858 |
+| Ajustes ▸ buscar: «Sincronizar desde tu cuenta de Google» y «Sincronización automática», sección «Sincronización con la cuenta» (`ui/screens/settings/SearchableSettings.kt:585-586`) | Resultados nuevos → `settings/ytm_sync`. La fila nueva de Ajustes también sale al buscar «estado», «programación» o «sincronización» | 858 |
+| Reproductor Aura > fila del artista: chip **Suscribirme / Suscrito** (`ui/newui/AuraPlayer.kt:1826-1871`) | Sin cambios; solo se aclara cuándo se ve: la fila de acciones del artista está cerrada y se abre **tocando la línea del artista** bajo el título (`:1748-1752`); ahí sale el chip en las dos formas del reproductor, con o sin sesión. El menú ⋮ tiene «Ver artista» pero no «Suscribirme» | 859 |
+
+## Anexo 2026-11-25 (fila 860): «Suscribirme» también en el menú ⋮ del reproductor (no se quitó ni se ocultó nada)
+
+| Dónde | Qué hay ahora | Fila del registro |
+|---|---|---|
+| Reproductor Aura > menú ⋮ (el de la barra de la cola y el de la cabecera de la cola abierta) > losa fija: **«Suscribirme» / «Suscrito» / «Suscrito a N de M»** (`ui/newui/AuraPlayerMenu.kt:431-469`) | **Fila nueva**, justo detrás de «Ver artista» y antes de «Ver álbum». Mismos textos que el chip (R.string.subscribe / subscribed / player_artists_some_subscribed); icono «+», o «✓» en verde azulado cuando se sigue a todos. Un artista: conmuta ahí mismo y la fila cambia a «Suscrito» (si el canal se halló por nombre, antes sale el mismo «¿Suscribirte a X?» del chip); varios: se cierra el menú y se abre el mismo selector del chip, con «Suscribirme / Suscrito» por artista. Solo si la canción tiene algún artista con nombre y sigue sonando la canción del menú. Responde solo a un toque (un desplazamiento del menú no suscribe) | 860 |
+| Reproductor Aura > fila del artista: chip **Suscribirme / Suscrito** (`ui/newui/AuraPlayer.kt:1837-1885`) | Sin cambios: mismo sitio, mismo texto, mismo toque. La fila nueva del menú usa su misma función (`followArtistFromPlayer`, a través de `PlayerFollowDoor`) | 860 |
+
+## Anexo 2026-11-25 (fila 867): textos sin «YouTube» donde el nombre no es funcional — Fase 3a (no se quitó ni se ocultó nada)
+
+Solo cambia el **texto** (español de `values-es`, que también hereda es-419 por la fila 784; entre paréntesis el inglés de `values`). Mismas claves, mismos sitios, mismas condiciones. Las filas de este inventario que todavía citan el texto anterior (§ pantalla de error del reproductor, diálogo **Eliminar lista**, «Sus listas de reproducción de YouTube» de Inicio, Revisar suscripciones, resumen de la sincronización, estados «Sin sesión de YouTube» / «Lista sincronizada con YouTube») quedan corregidas por esta tabla. Se mantienen a propósito, porque el usuario tiene que encontrar, abrir o elegir algo llamado YouTube: `open_links_youtube_title`, `open_links_prompt_body`, `migrate_apple_intro`, `listen_on_youtube_music` (sin uso), `playback_error_age_restricted` (verificar la edad en youtube.com), `import_from_youtube` / `import_youtube_playlist_title` / `import_youtube_playlist_hint` (se pega un enlace de YouTube), `youtube_url_column` (columna del CSV con enlaces de YouTube) y `login_manual_cookie_body` (la cookie se copia de music.youtube.com).
+
+| Clave | Dónde se ve | Antes → ahora |
+|---|---|---|
+| `not_logged_in_youtube` | Aviso al activar «Sincronizar lista» sin sesión (`ui/component/CreatePlaylistDialog.kt`) | «No has iniciado sesión en YouTube» → **«No has iniciado sesión con tu cuenta de Google»** (Not logged in to YouTube → You are not signed in with your Google account) |
+| `send_playback_metrics_description` | Ajustes ▸ Scrobbling ▸ «Enviar métricas de reproducción a Google» y su resultado en la búsqueda de Ajustes | «…informa a los servidores de YouTube qué se reprodujo…» → **«…informa a los servidores de Google qué se reprodujo…»** (YouTube's servers → Google's servers) |
+| `feedback_howto_body` | Ajustes ▸ Comentarios ▸ instrucciones | ejemplo «…en una playlist de YouTube desde Inicio» → **«…en una playlist en línea desde Inicio»** (a YouTube playlist → an online playlist) |
+| `decryption_library_newpipe_desc` | Sin uso en la app hoy (ninguna referencia `R.string`) | «…con los cambios de YouTube…» → **«…con los cambios del proveedor de streaming…»** |
+| `device_sync_library_desc` | Ajustes ▸ Sincronizar dispositivos ▸ biblioteca | «…Mientras estén conectados, YouTube no los sincroniza» → **«…tu cuenta de Google no los sincroniza»** |
+| `ytm_upload_incomplete_summary` | Estado y programación de la sincronización ▸ resumen en rojo (fila 841) | «YouTube no devolvió entera alguna de tus listas…» → **«Tu cuenta de Google no devolvió entera alguna de tus listas…»** |
+| `playback_error_not_available` | Reproductor ▸ mensaje de error | «YouTube no ofrece esta canción…» → **«El catálogo en línea no ofrece esta canción…»** |
+| `playback_error_access_rejected` | Reproductor ▸ mensaje de error | «YouTube rechazó esta canción…» → **«El catálogo en línea rechazó esta canción…»** |
+| `your_youtube_playlists` | Inicio ▸ encabezado de las listas de la cuenta (Inicio clásico y Aura) | «Sus listas de reproducción de YouTube» → **«Tus listas de la nube»** (Your YouTube playlists → Your cloud playlists) |
+| `delete_playlist_from_youtube_too` | Diálogo **Eliminar lista** (menú de la lista y pantalla de lista local) | «Eliminar también de YouTube» → **«Eliminar también de tu cuenta de Google»** |
+| `delete_playlist_only_local_note` | Diálogo **Eliminar lista** de una lista solo de Aura | «…con tu cuenta de YouTube…» → **«…con tu cuenta de Google…»** |
+| `delete_playlist_youtube_failed` | Aviso tras eliminar | «…pero YouTube rechazó eliminarla de tu cuenta.» → **«…pero tu cuenta de Google rechazó eliminarla.»** |
+| `login_manual_cookie_title` | Título del diálogo de cookie manual (inicio de sesión de Google **y** de Spotify, que usaba este mismo título) | «Pegar cookie de YouTube» → **«Pegar cookie»** (Paste YouTube cookie → Paste cookie) |
+| `sub_cleanup_desc` | Ajustes ▸ Cuentas ▸ Revisar suscripciones (y la búsqueda de Ajustes) | «…las suscripciones de YouTube que…» → **«…las suscripciones de tu cuenta de Google que…»** |
+| `sub_cleanup_intro`, `sub_cleanup_pending_badge`, `sub_cleanup_confirm_message`, `sub_cleanup_confirmed_badge`, `sub_cleanup_resend_badge`, `sub_cleanup_incomplete` | Revisar suscripciones: texto de arriba, marcas de cada fila, diálogo «¿Quitar N suscripciones?» y aviso de lista incompleta | «tu cuenta de YouTube» / «YouTube» → **«tu cuenta de Google»** en los seis |
+## Anexo 2026-11-25 (fila 868): fase 3b, textos escritos en Kotlin sin «YouTube» donde no hace falta (no se quitó ni se ocultó nada)
+
+Solo cambian palabras: mismo sitio, mismo toque, misma clave de ajustes y mismo código de `ActionId`. Los textos de `res/values*` son de otro paquete de esta beta.
+
+| Dónde | Antes → ahora | Fila del registro |
+|---|---|---|
+| Ajustes ▸ Contenido: título del grupo (`ui/screens/settings/ContentSettings.kt:691`) | «Configuración de YouTube» → «Configuración del catálogo en línea» | 868 |
+| Ajustes ▸ Contenido: fila que despliega los filtros (`ContentSettings.kt:695`, `UI.SETCONT.YOUTUBE_OPTIONS`) | «Opciones de YouTube» → «Opciones del catálogo en línea» (la descripción «Filtros, videos cortos y detalles de artista» no cambia) | 868 |
+| Ajustes ▸ Acerca de ▸ «Radar de novedades» (`ui/screens/settings/AboutScreen.kt:82`) | «…sin ella, YouTube solo da el año…» → «…sin ella, el catálogo en línea solo da el año…» | 868 |
+| Ajustes ▸ Acerca de ▸ «Sincronizar una playlist a mano» (`AboutScreen.kt:99`) | «…vinculada a tu cuenta de YouTube…» → «…vinculada a tu cuenta de Google…» | 868 |
+| Ajustes ▸ Acerca de ▸ «Podcasts» (`AboutScreen.kt:102`) | «…sin depender de YouTube…» → «…sin depender del catálogo en línea…» | 868 |
+| Ajustes ▸ Acerca de ▸ «Descifrado de reproducción que se repara solo» (`AboutScreen.kt:146`) | «Cuando YouTube cambia su reproductor…» → «Cuando el catálogo en línea cambia su reproductor…» | 868 |
+| Estado y programación de la sincronización: motivo de parada de la subida (`utils/LibraryUploadSync.kt:442`, se pinta en `ui/screens/settings/YtmSyncScreen.kt:658`) | «YouTube no está aceptando más suscripciones ahora mismo; se reintentará más tarde» → «Tu cuenta de Google no está aceptando más suscripciones ahora mismo; se reintentará más tarde» | 868 |
+| **Se quedan como están, a propósito:** Acerca de ▸ «Búsqueda por voz y filtros» (`AboutScreen.kt:132`, «Si pegas un enlace de YouTube…»: el buscador solo reconoce enlaces de YouTube); el aviso de edad (`utils/AgeGateChain.kt:66`: la edad se confirma en youtube.com); la guía de Apple Music (`migration/…/AppleMusicGuide.kt:25`, `:37`: la página de Apple pide elegir YouTube Music como destino); `settings/AccountSettingsScreen.kt:233`, `:340` (pantalla sin ruta, no se ve; ver «Visto, sin tocar» de la fila 868) | Sin cambios | 868 |
+
+## Anexo 2026-11-25 (fila 870): Fase 1.3, nada sale cortado — textos de una línea, diálogos de alto fijo y letra grande (no se quitó ni se ocultó nada)
+
+Solo cambia **cómo termina** un texto que no cabe o **cuánto mide** un hueco cuando no cabe lo que lleva: mismos textos, mismos sitios, mismos toques. Con la letra al 100 % y en un móvil normal todo se ve igual que antes.
+
+| Dónde | Antes → ahora | Fila del registro |
+|---|---|---|
+| Insignias y chips de una línea: tipo sobre la carátula (`ui/newui/AuraContent.kt:1191`), «Hoy / Ayer / Esta semana / Este mes» y «E» de Novedades (`ui/newui/AuraNovedadesScreen.kt:808`, `:827`, `:1061`, `:1081`), chip de pestaña (`ui/newui/AuraPrimitives.kt:628`), tipo en Buscar ancho (`ui/newui/AuraSearchWide.kt:176`), «Buscar un ajuste» (`ui/newui/AuraSettingsScreen.kt:702`), «Eres el anfitrión» en Escuchar juntos (`ui/screens/ListenTogetherScreen.kt:757`), proveedor en el menú de letras (`ui/menu/LyricsMenu.kt:338`), «• meta» de la cabecera de los menús (`ui/component/NewMenuComponents.kt:266`), autor de las listas de la comunidad (`ui/screens/HomeScreen.kt:503`, la tarjeta la usa Inicio Aura), título de Actualizaciones (`echomusic/updater/echomusicupdater.kt:326`) | Cortados a media letra → terminan en «…» | 870 |
+| Botones con texto corto: «Listo» del selector de salida de audio (`echomusic/AudioDeviceBottomSheet.kt:916`), «Mostrar más/menos» de descripciones (`ui/newui/AuraAlbumScreen.kt:1643`, `ui/newui/AuraCollectionScreens.kt:894`), «Editar / Listo» de los fijados de Biblioteca (`ui/newui/AuraLibraryPins.kt:336`), «Restablecer» del panel de letras (`ui/newui/AuraLyricsScreen.kt:663`), la acción «… ›» de la cabecera de cada estante de Novedades (`ui/newui/AuraNovedadesScreen.kt:720`), «Radio» de la cola (`ui/newui/AuraQueue.kt:1462`) | Una línea cortada → hasta **dos líneas** y después «…» (el botón crece en alto; ninguno tenía alto fijo) | 870 |
+| Losas del panel de Buscar ancho (`ui/newui/AuraSearchDetailPane.kt:497`) | Ya admitían dos líneas; si no caben, terminan en «…» en vez de cortarse | 870 |
+| Inicio de sesión de Google, Spotify y Amazon Music: botones de la barra de arriba («←», «Usar cuenta del teléfono», «Cookie manual», «Abrir en el navegador», «Ya inicié sesión») y título de Amazon (`ui/screens/YouTubeLoginActivity.kt:180`, `spotify/SpotifyLoginActivity.kt:157`, `migration/AmazonMusicLoginActivity.kt:130`, `:141`) | Una línea cortada → hasta dos líneas y «…»; el título de Amazon termina en «…» como los otros dos | 870 |
+| Inicio de sesión de Spotify: segunda fila de la barra, **«Cookie manual»** y **«Abrir en el navegador»** (`spotify/SpotifyLoginActivity.kt:88`) | La barra medía 56 dp fijos y la primera fila ya los llenaba: la segunda fila **no se veía**. Ahora la barra mide lo que sus dos filas | 870 |
+| Diálogo **Registros de reproducción** (Ajustes ▸ Contenido, `ui/component/PlaybackLogsDialog.kt:96`), **Región de los podcasts** (`ui/screens/PodcastScreen.kt:931`), **Usuarios bloqueados** de Escuchar juntos (`ui/screens/settings/integrations/ListenTogetherSettings.kt:303`) | La lista de alto fijo (400 / 360 / 280 dp) empujaba **Copiar/Borrar/Aceptar, Cerrar, Aceptar** fuera de una ventana baja (pantalla exterior del Fold en horizontal, letra grande). Ahora los botones se ven siempre; la lista conserva su alto si cabe y, si no, se acorta (ya se desplazaba) | 870 |
+| Diálogo **Selector de color** (Ajustes ▸ Tema y Efecto cristal, `ui/component/ColorPicker.kt:215-220`) | Mismo contenido; si la ventana es baja, el cuerpo se desplaza y **Restablecer / Cancelar / Aceptar** siguen visibles (antes se salían) | 870 |
+| Página de artista: «Canciones populares» y las páginas de 4 canciones (`ui/newui/AuraContent.kt:1315-1360`) | Cada fila tenía 66 dp fijos y con letra grande se cortaba la línea del artista; ahora la fila crece con la letra (al 100 % sigue midiendo 66 dp) | 870 |
+| **No se tocan en este paquete** (con su motivo en la fila 870): `MainActivity.kt`, `ui/newui/AuraHomeScreen.kt`, `ui/newui/AuraTrackColumns.kt`, `ui/player/Thumbnail.kt` y `ui/component/Lyrics.kt` (medidas de ventana, paquete 1.1 / ola 2); `ui/screens/equalizer/axion/AxionEqScreen.kt` (ecualizador, regla 6); las losas rápidas de Inicio (`ui/newui/AuraHomeLayout.kt:267`, Inicio es de la ola 2); los botones de los pasos de bienvenida (paquete de la bienvenida) | Sin cambios | 870 |
+
+## Anexo 2026-11-25 (fila 873): Fase 1.2, Ajustes en dos paneles en la pantalla ancha (no se quitó ni se ocultó nada)
+
+Solo en una ventana ancha (panel de contenido ≥ 600 dp y alto ≥ 480 dp: la pantalla interior del Fold, una tableta). En el
+móvil, en la pantalla exterior del Fold (también girada) y con el reproductor dividido dejando menos de 600 dp, Ajustes es
+exactamente el de antes. Todas las filas, textos, toques y códigos de `ActionId` son los mismos.
+
+| Dónde | Antes → ahora | Fila del registro |
+|---|---|---|
+| Ajustes (`settings`, `ui/newui/AuraSettingsScreen.kt:134`) en ventana ancha | Índice a todo el ancho → **índice a la izquierda** (40 % del ancho, entre 300 y 360 dp; mismos grupos, MÁS, búsqueda, «Interfaz nueva», flecha de volver) y **a la derecha el texto nuevo «Elige un ajuste de la lista»** (`settings_pane_pick`) hasta que se elige una página | 873 |
+| Las 19 páginas que abre el índice (Reproductor, Sonido, Rendimiento, Contenido, Traducción con IA, Cuentas, Estado y programación de la sincronización, Scrobbling, Almacenamiento, Ajustes de Escuchar juntos, Sincronizar dispositivos, Servicios Aura, Copias, Privacidad, Apariencia, Registros, Comentarios, Actualizaciones, Acerca de) y 7 que se abren desde ellas (Tema, Efecto cristal, Romanización, Ocultos, Auto-EQ, Revisar suscripciones, Borrados retenidos) | Abrían encima a todo el ancho → se abren **en el panel derecho**, con el índice a la izquierda y su fila (o la de su página madre) **resaltada en turquesa** (TalkBack la lee como seleccionada). La página es la misma, con su barra de arriba, su flecha y sus diálogos; su barra se pliega con el scroll de la página, no con el del índice | 873 |
+| Elegir otra fila del índice con una página abierta | Apilaba la página nueva encima → **sustituye** a la del panel derecho (Atrás ya no recorre todas las páginas vistas). Elegir la que ya se ve no hace nada | 873 |
+| Búsqueda de Ajustes en ventana ancha | Igual: sus resultados abren la página en el panel derecho, desplazada hasta la fila y con el destello de siempre; el texto buscado, el grupo abierto y el punto hasta el que se bajó el índice se conservan al elegir | 873 |
+| Atrás (gesto, botón o flecha) en ventana ancha | Igual que antes: desde una página vuelve a Ajustes (índice con el panel derecho vacío) y desde ahí sale de Ajustes | 873 |
+| Cambio de página dentro de Ajustes en ventana ancha | Barrido de pantalla completa → **sin animación** (solo cambia el panel derecho). Entrar y salir de Ajustes conserva su barrido | 873 |
+| Siguen a pantalla completa también en ventana ancha | Ecualizador, Importar de Spotify, Términos, Política de privacidad, Novedades, Descifrado de reproducción, Estadísticas, Migrar listas, Escuchar juntos (pantalla principal), Suscripción Pro, y cualquier página en su modo de bienvenida o abierta desde «Conecta tu música» (también «Restaurar copia») | 873 |
+
+## Anexo 2026-11-25 (fila 874): Fase 1.2, diálogos y hojas centrados en la pantalla ancha (no se quitó ni se ocultó nada)
+
+Solo en una ventana ancha (≥ 600 dp de ancho y ≥ 480 dp de alto). En el móvil y en la pantalla exterior del Fold, todo igual.
+
+| Dónde | Antes → ahora | Fila del registro |
+|---|---|---|
+| Diálogos que salen como ventana propia (`DefaultDialog`: confirmaciones de Ajustes, «Crear lista» abierto desde «Añadir a lista», los `AuraAlertDialog` —inicio de sesión de Last.fm, tempo y tono…—, `ui/component/Dialog.kt:168`) | Ocupaban todo el ancho de la pantalla interior menos 24 dp → **tarjeta centrada de hasta 520 dp**, el mismo ancho que esos diálogos tienen cuando salen dentro de la ventana | 874 |
+| Listas en diálogo como ventana propia (`ListDialog`, `Dialog.kt:368`) | Todo el ancho → **tarjeta centrada de hasta 460 dp**, como la lista dentro de la ventana | 874 |
+| Hojas y menús (`BottomSheetMenu`, `BottomSheetPage`, hojas de Material, búsqueda rápida) y diálogos dentro de la ventana | Sin cambios visibles: ya eran tarjetas centradas con tope. Ahora deciden «ventana ancha» y su alto máximo en ancho con la misma medida de la ventana que el resto del cromo ancho, así que nunca sale una tarjeta sobre el cromo de móvil ni al revés. En el móvil, el alto máximo de las hojas (85 %) y de la búsqueda rápida (72 %) sigue midiéndose como siempre | 874 |
+## Anexo 2026-11-25 (filas 875-876): Fase 1.4a, Biblioteca en columnas y detalle en dos columnas en ventana ancha (no se quitó ni se ocultó nada)
+
+En una ventana compacta (móvil, pantalla exterior del Fold7, cualquier ventana de menos de 600 dp) **todo se ve exactamente como antes**. Solo cambia la COLOCACIÓN en ventanas anchas: mismos elementos, mismos textos, mismos toques y menús.
+
+| Dónde | Antes → ahora | Fila del registro |
+|---|---|---|
+| Biblioteca ▸ Canciones, Álbumes, Artistas y Listas, **vista de lista** (`ui/newui/AuraLibraryTabs.kt`) | Una sola columna de filas a todo el ancho → desde 800 dp de panel, **2 columnas** de filas (3 desde 1200 dp); una ventana baja (< 480 dp de alto: un móvil tumbado) sigue en una columna. Siguen arriba, a todo el ancho: subfiltros, orden, buscador, recuento, interruptor lista/cuadrícula, aleatorio y las losas Me gusta/Exportados. La vista de cuadrícula no cambia | 875 |
+| Biblioteca ▸ hub ▸ **Fijados en vista de lista** (`AuraLibraryTabs.kt`, `AuraLibraryHub`) | Igual que arriba: 2-3 columnas de las mismas filas (tipo, toque, ⋯). **«Editar»** (arrastrar para reordenar y ✕) sigue en una sola columna | 875 |
+| «Añadir a lista» (los dos selectores), fila amplia con portada de 72 dp (`ui/component/ListItemSizing.kt`) | Se activaba desde 560 dp de ventana; ahora desde 600 dp, la misma línea que el resto de la app. Entre 560 y 599 dp sale la fila normal (portada de 48 dp), con el nombre entero como siempre | 875 |
+| Página de **álbum / EP / sencillo**, **lista local**, **lista en línea**, **artista** y las colecciones automáticas (**Me gusta, Exportados, Descargado, Mi top, En caché**) (`ui/newui/AuraDetailColumns.kt`) | Desde 720 dp de panel (y sin ser una ventana baja): la cabecera de móvil (portada a sangre con su ✎, vídeo o lienzo, título, artista, línea de datos, Reproducir/Aleatorio/descargar/⋯/buscar, «Aleatorio mejorado», «Acerca de», estadísticas y botones del artista) queda en una **columna izquierda** (40 % del panel, entre 320 y 430 dp) que no se va al bajar; a la derecha, **las canciones y los estantes** (otras versiones, más del artista, también te puede gustar, aparece en, tarjetas de Descargado, «Añadir música», sugeridas, artistas destacados) con su propio desplazamiento. La barra flotante de arriba (atrás, título, compartir, ⋯, modo selección) y el desplazador rápido son los mismos. Entre 560 y 719 dp sigue la cabecera ancha de siempre (portada al lado del título); por debajo, la de móvil | 876 |
+| Esas mismas páginas mientras **cargan, fallan, están vacías o se busca** dentro | Sin cambios: una sola columna como antes | 876 |
+| Columna izquierda de álbum y artista con el **lienzo animado** o el **vídeo de fondo** sonando | El vídeo se ve entero, con su oscurecido y su disolvencia, pero **sin el cristal borroso** de la parte baja (como en la cabecera ancha de 560-719 dp, que tampoco lo tenía): esa columna no sale de pantalla y el cristal re-desenfocaba cada fotograma. Con portada fija el cristal sigue; en el móvil no cambia nada | 876 |
+## Anexo 2026-11-25 (filas 877 y 878): Fase 1.4b, Inicio, Búsqueda, Estadísticas y Novedades en pantallas anchas, cámara en horizontal y posturas del plegable (no se quitó ni se ocultó nada)
+
+Mismos textos, mismos botones, mismos toques y mismas rutas. En la pantalla exterior del Fold (y en cualquier móvil en vertical) con la letra al 100 % todo se ve igual que antes; lo único que cambia en compacto es que con letra grande las losas de Inicio crecen en vez de cortar el texto, y que cuatro textos de una línea terminan en «…» en vez de cortarse.
+
+| Dónde | Antes → ahora | Fila del registro |
+|---|---|---|
+| Inicio ▸ las cuatro losas de acceso rápido («Me gusta», «Descargado», «Mi top», aleatorio) y «Pedir música» (`ui/newui/AuraHomeLayout.kt:169`, `:283-311`) | 72 dp fijos: con letra grande el subtítulo (nº de canciones, qué hace el aleatorio) se cortaba → la tarjeta crece con la letra, todas a la misma altura; al 100 % siguen en 72 dp y el bloque de color conserva su ancho | 877 |
+| Inicio sin conexión ▸ sus losas (`OfflineTileCard`, `ui/screens/OfflineHome.kt:694-706`) | Lo mismo: con letra grande el nº de descargas se cortaba → crecen con la letra como las de Inicio; al 100 %, igual | 877 |
+| Inicio ▸ insignias de tipo/calidad de las tarjetas (`ui/newui/AuraHomeScreen.kt:1130`, `:2096`, `:2248`) y la marca «AURA Hi-Res» de la barra (`MainActivity.kt:2207`) | Si no caben, terminan en «…» en vez de cortarse a media letra | 877 |
+| Inicio y Novedades ▸ carrusel ancho (`AuraHomeScreen.kt:1838`, `ui/newui/AuraNovedadesScreen.kt:328`) | Misma regla (≥ 560 dp de ancho y alto ≥ 480 dp), ahora medida con la misma ventana que el resto del cromo ancho; en el Fold no cambia cuál se ve | 877 |
+| Inicio ▸ «aún no hay nada» y «sin conexión» (`AuraHomeScreen.kt:907`, `:1590`); Novedades ▸ «Estás al día» / «no hay novedades» con «Reintentar» (`AuraNovedadesScreen.kt:386`) | En pantalla ancha la frase ya no cruza toda la ventana: centrada y como mucho 560 dp; en un móvil, igual | 877 |
+| Todas las pantallas, en horizontal con la cámara a un lado (`MainActivity.kt:2705-2708`, `:2745-2752`) | El contenido y las cabeceras de detalle (álbum, artista, listas, colecciones) dibujaban bajo la cámara → se apartan juntos de ella, alineados con la barra superior, solo en el lado que toca el borde de la ventana (no junto al riel, a un panel lateral ni al reproductor dividido); en vertical, igual | 877 |
+| Modo Ambiente, en horizontal con la cámara a un lado | Sin cambio: el resplandor llega a todos los bordes, también bajo la cámara, y la portada y las letras se apartan de ella como siempre (`AmbientModeScreen.kt:127`) | 877 |
+| Buscar ▸ resultados, sugerencias y búsqueda de Biblioteca con el panel de detalle, en el plegable medio abierto como un libro (`ui/newui/AuraSearchWide.kt:529-577`) | El pliegue partía la lista de resultados (detalle al ~46 %) → la lista en una página y el detalle en la otra; mientras la pantalla entra o sale deslizándose conserva la división que tenía y se coloca en el pliegue al terminar; abierto del todo, plegado o sin pliegue, la división de siempre | 878 |
+| Letras ▸ «Compartir como imagen» (`ui/component/Lyrics.kt:2714-2715`) | Sin cambio visible: la imagen sigue siendo de 2160 × 2160; solo se corrige el tamaño que se le pasaba (estaba multiplicado dos veces por la densidad) | 878 |
+| **No cambia, con motivo (fila 878):** Inicio, Estadísticas y Novedades con el plegable en mesa o libro (listas que se desplazan: cada fila cruza el pliegue al desplazarse) y el reproductor en mesa (propuesta en la fila 878; `AuraPlayer.kt` fuera de este paquete) | Sin cambios | 878 |
+
+## Anexo 2026-11-26 (fila 890): Fase 5.1, la nube privada — conectar OneDrive y Dropbox (no se quitó ni se ocultó nada)
+
+| Qué | Cambio | Fila |
+|---|---|---|
+| Ajustes ▸ **Cuentas y sincronización** ▸ **«Nube (OneDrive y Dropbox)»** — desc. «Escucha la música de tu OneDrive o tu Dropbox» (`ui/newui/AuraSettingsScreen.kt`) | **Fila nueva** tras Scrobbling → `settings/cloud` (sección 18.16c); en pantalla ancha se abre en el panel derecho (`AURA_SETTINGS_PANE_ROUTES`). La búsqueda de Ajustes encuentra la fila del índice, «Conectar OneDrive», «Conectar Dropbox» y el texto de la página | 890 |
+
+## Anexo 2026-11-26 (fila 891): Fase 5.2, carpetas de música de la nube y su índice (no se quitó ni se ocultó nada)
+
+| Qué | Cambio | Fila |
+|---|---|---|
+| Nube ▸ **«Elegir carpetas de música»** (una fila por cuenta conectada) y su diálogo (Subir, «Toda la nube» / «Esta carpeta», carpetas con casilla, Guardar / Cancelar) | **Nuevo** (sección 18.16c). La búsqueda de Ajustes lo encuentra | 891 |
+| Nube ▸ **«Actualizar música de la nube»** | **Nuevo** (sección 18.16c), con lo que encontró la última vez. La búsqueda de Ajustes lo encuentra | 891 |
+| Biblioteca ▸ **Local** y la carpeta «Local» de Android Auto | **Sin cambio visible:** siguen listando solo los archivos del móvil; las canciones de la nube (que se guardan como música propia) se apartan a propósito para que el número del escaneo siga cuadrando (fila 855) | 891 |
+| Reproductor ▸ botón **Descargar** con una canción de la nube | **Cambia lo que hace:** antes la daba por «Descargada» y no hacía nada (la tomaba por un archivo del móvil); ahora la descarga como cualquier canción en línea, con su progreso y su «Descargado». Nada se quita ni se oculta | 893 |
+| «Descargar» del menú de canción, de un álbum o de una lista con canciones de la nube | **Sin cambio visible:** el mismo botón; ahora la descarga funciona (antes fallaba) y la canción aparece en «Descargado» y en la tarjeta de Inicio | 893 |
+| **«Compartir»** (botón del reproductor, menú «Más» del reproductor, rejilla del menú de canción, menú de una canción de la cola, menús del reproductor clásico) y el grupo **«Compartir» / «Exportar»** del menú de canción y de los menús del reproductor clásico, con una canción de la NUBE | **No se ofrecen para una canción de la nube** (siguen igual para todas las demás): no tiene enlace del catálogo ni archivo en el móvil, y antes mandaban un enlace roto que dejaba ver el nombre de la cuenta, o no hacían nada. Nunca existieron para la nube, así que nada que funcionara se pierde. Pendiente: compartir el archivo de una canción de la nube | 893 |
+| Artista ▸ **«En tu móvil» / «En tu nube»** | **Nuevo** (sección 17.2.1): con canciones de los dos orígenes, las del móvil y las de la nube en secciones separadas; con uno solo, «Canciones» como antes. Nada se oculta: cada copia sigue en la lista; al tocar una suena la mejor copia de esa canción (y «Aleatorio» usa una copia por canción) | 894 |
+| Búsqueda de la Biblioteca | **Sin cambio visible:** encuentra también las canciones, álbumes y artistas de la nube | 894 |
+
+## Anexo 2026-11-27 (filas 900 y 901): Fase 8, sincronización diferencial entre aparatos (no se quitó ni se ocultó nada)
+
+| Qué | Cambio | Fila |
+|---|---|---|
+| Aviso **«Este dispositivo aún tenía N elementos que tus otros dispositivos ya habían quitado; no los quité aquí por seguridad.»** con el botón «Revisar» (toda la app, `MainActivity`, el mismo aviso de abajo de la fila 807) | **Nuevo texto** (`device_sync_held_notice_new_here`, inglés y español): sale una vez cuando un aparato recién emparejado (o que cambia de sala) trae cosas que los otros ya habían quitado; en vez de borrarlas, quedan en «Borrados retenidos» (Aplicar / Descartar, la misma pantalla). El aviso de un borrado masivo («Otro dispositivo quitó N elementos de golpe…») no cambia | 901 |
+| Listas propias: **orden de las canciones** | **Cambia lo que hace:** al reordenar una lista en un aparato, el otro la muestra en el mismo orden (antes las canciones nuevas iban al final y el orden no viajaba). Sin botones nuevos | 900 |
+| Ajustes ▸ Sincronizar dispositivos (estado «Sincronizado», pendientes, «Borrados retenidos») | **Sin cambio visible:** las posiciones de las canciones no cuentan como elementos ni como borrados | 900 |
+| Aviso **«Tu biblioteca sincronizada está llena: los cambios nuevos de este dispositivo no llegan a tus otros dispositivos.»** (toda la app, `MainActivity`, por `DeviceSyncHub.notice`) | **Nuevo texto** (`device_sync_room_full`, inglés y español): sale una vez por conexión cuando la sala del Worker está llena (150 000 elementos) y rechaza altas nuevas de este aparato; esas altas siguen pendientes aquí (no se pierde nada) y se vuelven a ofrecer en la siguiente conexión o al cabo de una hora | 900 |
+
+## Anexo 2026-11-27 (fila 905): Fase 9, limpiar los artistas que no siguió el usuario (no se quitó ni se ocultó nada)
+
+| Qué | Cambio | Fila |
+|---|---|---|
+| Revisar suscripciones ▸ sección **«N artistas seguidos solo en Aura»** + texto «Los añadió una importación (Spotify, Tidal o Deezer) y nunca los confirmaste. Quitarlos solo cambia Aura: tu cuenta de Google no se toca y puedes deshacerlo.» (`ui/screens/settings/SubscriptionCleanupScreen.kt:123`, `localFollowSection`) | **Nuevo**, encima de la lista de la cuenta; el título y el texto solo salen si hay alguno (con solo un «Deshacer» pendiente o un fallo al quitar, sale solo esa línea). En cualquier estado de la lista de la cuenta (cargando, sin sesión, fallo, lista). Solo lista lo que siguió una importación hecha con esta versión o una posterior (`ImportFollowsWrittenByImportKey`): nunca lo elegido al empezar, lo seguido sin sesión ni lo que trae una copia restaurada | 905 |
+| **Seleccionar todos (N)** / **Seleccionar los sugeridos (N)** / **Quitar la selección** (en fila que se parte en dos si no cabe) y **Quitar N de Aura** → vista previa | **Nuevos**; deshabilitados sin sugeridos / sin selección / mientras se escribe | 905 |
+| Fila de artista seguido solo en Aura: casilla, avatar, nombre, «Probablemente no lo seguiste tú» (si no hay ninguna escucha, me gusta, lista ni biblioteca) + «Lo añadió una importación; sin confirmar» (+ «Sin me gusta, fuera de tus listas y de tu biblioteca, casi sin escuchas» en los sugeridos) | **Nueva**, una por canal, sugeridos primero | 905 |
+| Diálogo **«¿Quitar N artistas de Aura?»** — «Solo cambia Aura: dejas de seguirlos aquí y salen de Biblioteca ▸ Artistas. Tu cuenta de Google no se toca. Puedes deshacerlo.» + «Estas son las que se quitarán:» con los nombres (lista que se desplaza, 240 dp como mucho) + **Quitar de Aura** / **Cancelar** | **Nuevo** (`SubscriptionCleanupScreen.kt:386`) | 905 |
+| «N artistas quitados de Aura» + **Deshacer** | **Nuevo**, tras quitar; el número es el de la última limpieza aunque se salga y se vuelva a entrar a la pantalla (vive junto al deshacer, no en la pantalla); desaparece al deshacer (o si el sistema cierra la app) | 905 |
+| «No se pudieron quitar. No ha cambiado nada; inténtalo de nuevo.» (en rojo) | **Nuevo**, solo si «Quitar de Aura» no pudo escribir nada; el «Deshacer» anterior, si lo había, se queda | 905 |
+| «No se pudieron leer los artistas seguidos solo en Aura.» + **Reintentar** | **Nuevo**, solo si falla esa lectura | 905 |
+| Diálogo **«¿Quitar N suscripciones?»** (cuenta) | **Añade** «Estas son las que se quitarán:» y los nombres de exactamente lo que se va a quitar, debajo del texto de siempre (`SubscriptionCleanupScreen.kt:371`); botones y comportamiento iguales | 905 |
+| Ajustes ▸ Cuentas ▸ «Revisar suscripciones» | **Sin cambio**: sigue saliendo solo con sesión iniciada | 905 |
+
+## Anexo 2026-11-27 (fila 906): Fase 9, «Tu gusto» y su IA apagada hasta aceptar (no se quitó ni se ocultó nada)
+
+| Qué | Cambio | Fila |
+|---|---|---|
+| Ajustes ▸ Traducción de letras con IA ▸ grupo **«Tu gusto»** con la fila **«Tu gusto»** — desc. «Un resumen de lo que escuchas, hecho en tu móvil. IA opcional, apagada hasta que la aceptes» (`ui/screens/settings/AiSettings.kt:491-502`) | **Nueva**, entre «Recomendado para ti (IA)» y «Proveedor» → `settings/ai/taste`; en pantalla ancha se abre en el panel derecho con «Traducción de letras con IA» resaltada. La búsqueda de Ajustes la encuentra | 906 |
+| Pantalla **«Tu gusto»** (`ui/screens/settings/TasteScreen.kt`): Atrás; «Leyendo tus escuchas…» mientras carga; «Aún no has escuchado lo suficiente en Aura para resumir tu gusto.» sin historial | **Nueva** | 906 |
+| «Resumen»: párrafo «Lo que más suena en tu Aura: …. Tus artistas de cabecera: …. Tu década: Años 1990.» (solo las frases con datos), etiquetas (géneros, décadas, artistas; no se pueden tocar) y «Hecho en tu móvil con tus escuchas. No se envía nada.» | **Nuevo**, siempre que haya historial; no usa la red | 906 |
+| «Con IA (opcional)»: sin permiso, «Apagada. La IA puede escribir un resumen más personal; antes verás exactamente qué se enviaría.» + **Ver qué se envía y activarla** | **Nuevo** (estado por defecto) | 906 |
+| Diálogo **«Antes de usar la IA»** — lo que se envía (hasta 8 artistas y sus escuchas, hasta 5 géneros, hasta 4 décadas, el idioma), lo que no (fechas u horas, títulos, cuenta, correo, identificadores), que el servidor no guarda el contenido y la IP como mucho 48 h, «Lo que se enviaría ahora: …» con los nombres y números reales + **Aceptar** / **Ahora no** | **Nuevo** (`TasteScreen.kt:168`) | 906 |
+| Con permiso: **Describir con IA** (deshabilitado mientras pregunta), «Preguntando a la IA…», el párrafo y las etiquetas que escribió la IA + «Escrito por IA a partir de los números que aceptaste enviar.», o «La IA no respondió. Tu resumen de arriba sigue valiendo.» (en rojo), y **Retirar el permiso** | **Nuevo** | 906 |
+

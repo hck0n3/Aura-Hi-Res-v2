@@ -195,7 +195,8 @@ when {
 android {
     namespace = "iad1tya.echo.music"
     compileSdk = 37
-    ndkVersion = "27.0.12077973"
+    compileSdkMinor = 1
+    ndkVersion = "27.3.13750724"
 
     externalNativeBuild {
         cmake {
@@ -226,12 +227,14 @@ android {
         if (noSub) versionNameSuffix = "-nosub"
         buildConfigField("Boolean", "REQUIRE_SUBSCRIPTION", (!noSub).toString())
         minSdk = 26
-        targetSdk = 36
+        // Owner decision H18 (docs/plan/DECISIONES_2026-11-24.md): Android 17. Every API 37 behaviour change is listed,
+        // affected or not, in registry row 864 (local network permission for the Cast video relay, background audio).
+        targetSdk = 37
         // Aura Hi-Res v2 (owner decision, 2026-08-25): fresh public identity 2.0.0 for the new
         // repository/app "Aura Hi-Res v2" — the old published app (iad1tya.echo.music) is frozen
         // and never receives another update. versionCode stays monotonic (never below the last
         // shipped 954) so sideload-install-over-existing keeps working.
-        versionCode = 1099
+        versionCode = 1120
         // BETA 2.0.64-beta3 — SOLO EL DUEÑO (sobre la 2.0.64-beta1 que tiene instalada). Filas 323-328:
         // Pedir música (artista + género, "afro gospel"), cola por patrón con género heredado de la
         // semilla, sonido (protección del altavoz y headroom automático apagados, perfil Aura Hi-Res v3),
@@ -260,7 +263,7 @@ android {
         // plegable, «Añadir a lista» legible, sugerencias en listas seguidas, Inicio más personal, Novedades por tu
         // biblioteca, historial borrable, años como rango en Pedir música (comprobado por canción y conservado por la
         // cola), géneros nuevos y subgéneros, segunda opción deslizable y portadas en el listado.
-        versionName = "2.0.68"
+        versionName = "2.0.69-beta21"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
@@ -490,12 +493,20 @@ android {
         generateLocaleConfig = true
     }
 
+    // Private cloud (plan phase 5.1, row 886): the trimmed rclone executable as lib/<abi>/librclone.so, built from
+    // source by scripts/build-rclone-android.sh and never committed. Android 10+ only execs from nativeLibraryDir,
+    // hence a "library" (extracted thanks to useLegacyPackaging below). Not built → not packaged, the build still
+    // succeeds and the private cloud reports itself unavailable on that device.
+    sourceSets.getByName("main").jniLibs.directories.add(rootProject.file("tools/rclone-android/out/jniLibs").path)
+
     packaging {
         jniLibs {
             useLegacyPackaging = true
             keepDebugSymbols += listOf(
                 "**/libandroidx.graphics.path.so",
-                "**/libdatastore_shared_counter.so"
+                "**/libdatastore_shared_counter.so",
+                // Already stripped by the Go linker; shipped byte-for-byte as built and verified (row 886).
+                "**/librclone.so"
             )
         }
         resources {
@@ -535,7 +546,11 @@ ksp {
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
     compilerOptions {
         freeCompilerArgs.addAll(
-            "-opt-in=kotlin.RequiresOptIn"
+            "-opt-in=kotlin.RequiresOptIn",
+            // Material 3 1.5.0 stable re-marked MaterialShapes, LoadingIndicator and the tooltips as
+            // experimental; the app used them as stable APIs under 1.5.0-alpha18 (row 747).
+            "-opt-in=androidx.compose.material3.ExperimentalMaterial3Api",
+            "-opt-in=androidx.compose.material3.ExperimentalMaterial3ExpressiveApi",
         )
         suppressWarnings.set(false)
     }
@@ -573,6 +588,7 @@ dependencies {
 
     implementation(libs.compose.runtime)
     implementation(libs.compose.foundation)
+    implementation(libs.compose.material.ripple)
     implementation(libs.compose.ui)
     implementation(libs.compose.ui.util)
     // HALLAZGO-025 (FASE 22): ui-tooling arrastraba PreviewActivity exportada al APK release sin
@@ -589,6 +605,7 @@ dependencies {
     implementation(libs.androidx.adaptive.layout)
     implementation(libs.androidx.adaptive.navigation)
     implementation(libs.palette)
+    implementation(libs.documentfile)
     implementation(libs.materialKolor)
 
     implementation(libs.appcompat)
@@ -613,7 +630,7 @@ dependencies {
 
     implementation(libs.room.runtime)
     implementation(libs.kuromoji.ipadic)
-    implementation(libs.tinypinyin)
+    implementation(libs.pinyin4j)
     ksp(libs.room.compiler)
     implementation(libs.room.ktx)
 
@@ -624,7 +641,7 @@ dependencies {
     ksp(libs.hilt.compiler)
 
     implementation(project(":innertube"))
-    // PipePipeExtractor f8982ca9e7 exposes YoutubeJavaScriptDecoder/YoutubeApiDecoder, which
+    // PipePipeExtractor bba8d84453 exposes YoutubeJavaScriptDecoder/YoutubeApiDecoder, which
     // PipePipeLocalCipherDecoder (app) implements as the on-device cipher tier. innertube declares
     // it `implementation` (not api), so the app needs its own declaration to see the interfaces.
     // Same version + same protobuf exclusion as innertube's to keep ONE copy on the classpath.
@@ -666,6 +683,9 @@ dependencies {
     implementation(libs.timber)
     // Row 615: draws the QR of a pairing code / room invite (pure Java, no camera, no Google services).
     implementation(libs.zxing.core)
+    // Row 899 (plan phase 7): JankStats frame/jank COUNTS per screen, started in DEBUG builds only (utils/JankReport.kt).
+    // NEW dependency: app/gradle.lockfile must be regenerated (test-build.yml with write_locks) before this builds.
+    implementation(libs.androidx.metrics.performance)
     // Reliable cold app-restart (used after Google login) — replaces the flaky AlarmManager relaunch.
     implementation("com.jakewharton:process-phoenix:3.0.0")
     // In-app browser (Chrome Custom Tabs) for the in-app Gumroad checkout (no leaving the app).
@@ -684,5 +704,5 @@ dependencies {
     // list it, and the build failed with "not part of the dependency lock state" — a lock this
     // container cannot regenerate, since the proxy blocks Maven. BaselineProfilePackagedTest guards
     // that the transitive never disappears without anyone noticing.
-    implementation(libs.ffmpeg.kit.full)
+    implementation(libs.ffmpeg.kit.audio)
 }

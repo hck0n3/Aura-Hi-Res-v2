@@ -130,6 +130,7 @@ object EdgeClient {
         try {
             // The log rotates: what happened a few minutes ago may already be in the backup file, so send both, oldest first
             // (owner 2026-10-30: the first upload held 9 minutes and missed the library sync that had run before).
+            AppLogger.flushBlocking()
             val files = listOf(AppLogger.backupFile(context), AppLogger.logFile(context)).filter { it.exists() && it.length() > 0L }
             if (files.isEmpty()) return@withContext Result.failure(IllegalStateException("empty"))
             val all = ByteArrayOutputStream()
@@ -373,7 +374,7 @@ object EdgeClient {
         val app = appContext ?: return@withContext null
         val s = settings(app)
         if (!s.enabled || s.base.isBlank() || context.isEmpty() || candidates.isEmpty()) return@withContext null
-        if (app.dataStore.data.first()[QueueAiJudgeKey] == false) return@withContext null
+        if (app.dataStore.data.first()[QueueAiJudgeKey] != true) return@withContext null
         var conn: HttpURLConnection? = null
         try {
             val bytes = EdgeJudge.body(context, candidates, styles, language, faith).toByteArray(Charsets.UTF_8)

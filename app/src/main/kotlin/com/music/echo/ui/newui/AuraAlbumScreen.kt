@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -130,6 +129,8 @@ import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
 
 /**
  * # Álbum — "Interfaz nueva"
@@ -199,6 +200,8 @@ fun AuraAlbumScreen(
     val descriptionRuns by viewModel.descriptionRuns.collectAsState()
     val hasFailed by viewModel.hasFailed.collectAsState()
     val notFound by viewModel.notFound.collectAsState()
+    val radarType by viewModel.radarType.collectAsState()
+    val youTubeType by viewModel.youTubeType.collectAsState()
 
     val hideExplicit by rememberPreference(key = HideExplicitKey, defaultValue = false)
     // Ahorro de datos, exactly as the classic screen reads it: video songs hidden and the album canvas
@@ -210,7 +213,8 @@ fun AuraAlbumScreen(
         key = AlbumCanvasEnabledKey,
         defaultValue = false,
     )
-    val albumCanvasEnabled = if (dataSaverEnabled) false else albumCanvasEnabledPref
+    val powerSave = iad1tya.echo.music.utils.rememberPowerSaveMode()
+    val albumCanvasEnabled = if (dataSaverEnabled || powerSave) false else albumCanvasEnabledPref
 
     val canvasArtwork = rememberAlbumCanvas(
         albumTitle = albumWithSongs?.album?.title,
@@ -285,6 +289,8 @@ fun AuraAlbumScreen(
     }
 
     val listState = rememberLazyListState()
+    // Row 876: in two columns the header has a list of its own (the hero's parallax follows it there).
+    val headerListState = rememberLazyListState()
     // Opens on the cover, never scrolled past it (see AuraOpenAtTop).
     AuraOpenAtTop(listState)
     // Registry row 196: freeze the shell chrome's haze sampling while any list is mid-gesture/fling.
@@ -310,21 +316,30 @@ fun AuraAlbumScreen(
         // Wide pane (an unfolded foldable, a tablet): the cover on the left and the title / actions on its right,
         // songs right below — instead of a stacked hero that pushed the track list off the first screen.
         val wideTop = maxWidth >= AURA_WIDE_HERO_MIN_WIDTH
-        LazyColumn(
-            state = listState,
+        // Row 876 (plan, phase 1 item 4): a pane wide enough for two columns keeps the phone header (hero + header) in a
+        // left column that stays in view, and the songs and shelves scroll on their own in the right one. Only once the
+        // album is there: the skeleton, the error and «no longer available» keep the single column.
+        val headerWidth = rememberAuraDetailHeaderWidth()?.takeIf { album != null && album.songs.isNotEmpty() }
+        val heroListState = if (headerWidth != null) headerListState else listState
+        AuraDetailColumns(
+            headerWidth = headerWidth,
+            listState = listState,
+            headerListState = headerListState,
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(insets.only(WindowInsetsSides.Horizontal)),
             // Top = 0: the hero is full-bleed and scrolls under the status bar. See AuraDetailChrome
             // for why the redesigned pushed screens never consume the 64 dp app-bar reserve.
             contentPadding = PaddingValues(bottom = bottomClearance + 56.dp),
-        ) {
+            header = {
             if (album != null && album.songs.isNotEmpty()) {
                 // One header, two placements: centred under the full-bleed hero (phone) or beside the cover (wide).
                 val albumHeader: @Composable (Boolean) -> Unit = { startAligned ->
                     AuraAlbumHeader(
                         startAligned = startAligned,
                         album = album,
+                        radarType = radarType,
+                        youTubeType = youTubeType,
                         filteredSongs = filteredSongs,
                         playlistId = playlistId,
                         isPlaying = isPlaying,
@@ -333,7 +348,7 @@ fun AuraAlbumScreen(
                         description = description,
                         descriptionRuns = descriptionRuns,
                         isTvOrCar = isTvOrCar,
-                        onOpenArtist = { artistId -> navController.navigate("artist/$artistId") },
+                        onOpenArtist = { artistId -> navController.navigateOnce("artist/$artistId") },
                         onToggleSave = {
                             val willLike = album.album.bookmarkedAt == null
                             database.query { update(album.album.toggleLike()) }
@@ -351,7 +366,7 @@ fun AuraAlbumScreen(
                     )
                 }
 
-                if (wideTop) {
+                if (wideTop && headerWidth == null) {
                     item(key = "aura_album_hero", contentType = "aura_album_wide_top") {
                         val lean = rememberLeanMode()
                         AuraWideTop(
@@ -386,7 +401,8 @@ fun AuraAlbumScreen(
                             canvasFallbackUrl = canvasArtwork?.videoUrl,
                             canvasEnabled = albumCanvasEnabled,
                             isPlaying = isPlaying,
-                            listState = listState,
+                            listState = heroListState,
+                            blurMovingMedia = headerWidth == null,
                         )
                     }
 
@@ -394,7 +410,10 @@ fun AuraAlbumScreen(
                         albumHeader(false)
                     }
                 }
-
+            }
+            },
+        ) {
+            if (album != null && album.songs.isNotEmpty()) {
                 if (filteredSongs.isNotEmpty()) {
                     item(key = "aura_album_songs_label", contentType = "aura_album_songs_label") {
                         AuraSectionHeader(
@@ -459,6 +478,7 @@ fun AuraAlbumScreen(
                                 selected = selected.takeIf { inSelectMode },
                                 onSelectedChange = if (inSelectMode) onCheckedChange else null,
                                 onClick = {
+                                    ActionLog.tap(ActionId.ALBUM_SONG)
                                     when {
                                         inSelectMode -> onCheckedChange(!selected)
                                         song.id == mediaMetadata?.id -> playerConnection.togglePlayPause()
@@ -477,6 +497,7 @@ fun AuraAlbumScreen(
                                     }
                                 },
                                 onLongClick = {
+                                    ActionLog.tap(ActionId.ALBUM_SONG_SELECT)
                                     if (!inSelectMode) {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         inSelectMode = true
@@ -524,8 +545,9 @@ fun AuraAlbumScreen(
                                     cardScale = 1f,
                                     isActive = mediaMetadata?.album?.id == item.id,
                                     isPlaying = isPlaying,
-                                    onClick = { navController.navigate("album/${item.id}") },
+                                    onClick = { ActionLog.tap(ActionId.ALBUM_OTHER_VERSION); navController.navigateOnce("album/${item.id}") },
                                     onLongClick = {
+                                        ActionLog.tap(ActionId.ALBUM_OTHER_VERSION_MENU)
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         menuState.show {
                                             YouTubeAlbumMenu(
@@ -673,6 +695,7 @@ fun AuraAlbumScreen(
                     contentDescription = stringResource(R.string.more_options),
                     enabled = selection.isNotEmpty(),
                     onClick = {
+                        ActionLog.tap(ActionId.ALBUM_SELECTION_MENU)
                         menuState.show {
                             SelectionSongMenu(
                                 songSelection = selection.mapNotNull { songId ->
@@ -692,6 +715,7 @@ fun AuraAlbumScreen(
                         icon = AuraIcons.Share,
                         contentDescription = stringResource(R.string.share),
                         onClick = {
+                            ActionLog.tap(ActionId.ALBUM_SHARE)
                             val intent = android.content.Intent(android.content.Intent.ACTION_SEND)
                                 .apply {
                                     type = "text/plain"
@@ -715,6 +739,7 @@ fun AuraAlbumScreen(
                         icon = AuraIcons.More,
                         contentDescription = stringResource(R.string.more_options),
                         onClick = {
+                            ActionLog.tap(ActionId.ALBUM_MENU)
                             menuState.show {
                                 AlbumMenu(
                                     originalAlbum = Album(album.album, album.artists),
@@ -763,6 +788,11 @@ internal fun AuraAlbumHero(
     mosaic: List<String?>? = null,
     /** Drawn over the finished hero (a playlist's ✎ button). */
     overlay: (@Composable BoxScope.() -> Unit)? = null,
+    /**
+     * `false` in the two-column header (registry row 876), where the hero stays in view while the songs scroll: the
+     * progressive blur is dropped while the canvas video plays, as [AuraWideTop] never had one. A still cover keeps it.
+     */
+    blurMovingMedia: Boolean = true,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         // Hoisted: inside the inner Box the closest implicit receiver is BoxScope, not
@@ -861,6 +891,9 @@ internal fun AuraAlbumHero(
                     .then(
                         if (lean) {
                             Modifier
+                        } else if (!blurMovingMedia && canvasEnabled && (canvasPrimaryUrl != null || canvasFallbackUrl != null)) {
+                            // Row 876: a hero that never scrolls away must not re-blur every canvas frame (rule 7).
+                            Modifier
                         } else {
                             Modifier.hazeEffect(heroHaze) {
                                 blurRadius = 32.dp
@@ -904,6 +937,8 @@ internal fun AuraAlbumHero(
 @Composable
 private fun AuraAlbumHeader(
     album: iad1tya.echo.music.db.entities.AlbumWithSongs,
+    radarType: String?,
+    youTubeType: String?,
     filteredSongs: List<iad1tya.echo.music.db.entities.Song>,
     playlistId: String,
     isPlaying: Boolean,
@@ -987,7 +1022,7 @@ private fun AuraAlbumHeader(
                 modifier = Modifier
                     .clip(AuraShapes.Pill)
                     .auraClickableInternal(
-                        onClick = { onOpenArtist(singleArtist.id) },
+                        onClick = { ActionLog.tap(ActionId.ALBUM_ARTIST); onOpenArtist(singleArtist.id) },
                         contentDescription = singleArtist.name,
                     )
                     .tvFocusable(isTvOrCar, AuraShapes.Pill, scaleFocused = 1f)
@@ -1015,8 +1050,9 @@ private fun AuraAlbumHeader(
         // "ÁLBUM · 2019 · 12 CANCIONES · 48:31" — the classic meta line, as the redesign's technical
         // type. The track word is the app's own plural (the classic literal was English "Tracks").
         val totalSeconds = remember(album) { album.songs.sumOf { it.song.duration } }
+        val releaseType = albumReleaseType(album, radarType, youTubeType)
         val metaLine = listOfNotNull(
-            stringResource(R.string.album_text),
+            stringResource(albumTypeLabelRes(releaseType)),
             album.album.year?.toString(),
             pluralStringResource(R.plurals.n_song, album.songs.size, album.songs.size),
             makeTimeString(totalSeconds * 1000L),
@@ -1086,7 +1122,7 @@ private fun AuraAlbumHeader(
                     stringResource(R.string.save)
                 },
                 tint = if (album.album.bookmarkedAt != null) AuraPalette.Teal else AuraPalette.OnGround,
-                onClick = onToggleSave,
+                onClick = { ActionLog.tap(ActionId.ALBUM_SAVE); onToggleSave() },
                 modifier = Modifier.tvFocusable(isTvOrCar, AuraShapes.Pill, scaleFocused = 1f),
             )
 
@@ -1094,7 +1130,7 @@ private fun AuraAlbumHeader(
                 icon = if (downloadState == Download.STATE_COMPLETED) AuraIcons.Downloaded else AuraIcons.Download,
                 contentDescription = stringResource(R.string.download_or_export_title),
                 tint = if (downloadState == Download.STATE_COMPLETED) AuraPalette.Teal else AuraPalette.OnGround,
-                onClick = { showDownloadSheet = true },
+                onClick = { ActionLog.tap(ActionId.ALBUM_DOWNLOAD); showDownloadSheet = true },
                 modifier = Modifier.tvFocusable(isTvOrCar, AuraShapes.Pill, scaleFocused = 1f),
             )
 
@@ -1107,10 +1143,12 @@ private fun AuraAlbumHeader(
                 },
                 accent = true,
                 onClick = {
+                    ActionLog.tap(ActionId.ALBUM_PLAY)
                     if (isPlaying && isCurrentAlbum) {
                         playerConnection.player.pause()
                     } else if (isCurrentAlbum) {
-                        playerConnection.player.play()
+                        // Review C3: through PlayerConnection, so it reaches the controlled device like the mini player does.
+                        playerConnection.play()
                     } else {
                         playerConnection.service.getAutomix(playlistId)
                         // RAW album in disc order. MusicService.playQueue re-applies hide-explicit /
@@ -1128,7 +1166,7 @@ private fun AuraAlbumHeader(
             AuraDetailCircleButton(
                 icon = AuraIcons.Shuffle,
                 contentDescription = stringResource(R.string.shuffle_label),
-                onClick = onShuffleClick,
+                onClick = { ActionLog.tap(ActionId.ALBUM_SHUFFLE); onShuffleClick() },
                 modifier = Modifier.tvFocusable(isTvOrCar, AuraShapes.Pill, scaleFocused = 1f),
             )
         }
@@ -1137,11 +1175,7 @@ private fun AuraAlbumHeader(
 
         // "Acerca de este álbum". The fallback sentence is the classic one, kept so an album with no
         // fetched description still says something instead of showing an empty block.
-        val staticDescription = remember(album) {
-            "${album.album.title} is an album by ${album.artists.joinToString { it.name }}${
-                if (album.album.year != null) ", released in ${album.album.year}" else ""
-            }. This collection features ${album.songs.size} tracks showcasing their musical artistry."
-        }
+        val staticDescription = albumStaticDescription(album, releaseType)
         Column(Modifier.fillMaxWidth()) {
             AuraSectionLabel(text = stringResource(R.string.about_album).uppercase(Locale.ROOT))
             Spacer(Modifier.height(6.dp))
@@ -1188,6 +1222,36 @@ private fun AuraAlbumHeader(
             offlineState = downloadState,
             onDismiss = { showDownloadSheet = false },
         )
+    }
+}
+
+/** Row 710: the album page's type (Sencillo/EP/Álbum), shared with the classic AlbumScreen. */
+internal fun albumReleaseType(
+    album: iad1tya.echo.music.db.entities.AlbumWithSongs,
+    radarType: String?,
+    youTubeType: String? = null,
+): String =
+    iad1tya.echo.music.releaseradar.ReleaseRadarMatching
+        .albumPageType(radarType, album.album.songCount, album.album.title, youTubeType)
+
+internal fun albumTypeLabelRes(releaseType: String): Int = when (releaseType) {
+    iad1tya.echo.music.releaseradar.ReleaseRadarMatching.TYPE_SINGLE -> R.string.novedades_type_single
+    iad1tya.echo.music.releaseradar.ReleaseRadarMatching.TYPE_EP -> R.string.novedades_type_ep
+    else -> R.string.album_text
+}
+
+/** The «Acerca de» fallback sentence when nothing was fetched, worded for [releaseType]. */
+@Composable
+internal fun albumStaticDescription(album: iad1tya.echo.music.db.entities.AlbumWithSongs, releaseType: String): String {
+    val year = album.album.year?.let { stringResource(R.string.about_release_year, it) }.orEmpty()
+    val title = album.album.title
+    val artists = album.artists.joinToString { it.name }
+    return when (releaseType) {
+        iad1tya.echo.music.releaseradar.ReleaseRadarMatching.TYPE_SINGLE ->
+            stringResource(R.string.about_release_single, title, artists, year)
+        iad1tya.echo.music.releaseradar.ReleaseRadarMatching.TYPE_EP ->
+            stringResource(R.string.about_release_ep, title, artists, year, album.songs.size)
+        else -> stringResource(R.string.about_release_album, title, artists, year, album.songs.size)
     }
 }
 
@@ -1265,7 +1329,7 @@ internal fun AuraDetailTopBar(
             .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
             .padding(horizontal = 6.dp, vertical = 4.dp),
     ) {
-        AuraDetailBackButton(onClick = onBack)
+        AuraDetailBackButton(onClick = { ActionLog.tap(ActionId.ALBUM_BACK); onBack() })
         Text(
             text = if (inSelectMode) {
                 pluralStringResource(R.plurals.n_selected, selectionCount, selectionCount)
@@ -1320,10 +1384,11 @@ private fun androidx.compose.foundation.lazy.LazyListScope.auraAlbumRelatedShelf
                     isActive = mediaMetadata?.album?.id == item.id || mediaMetadata?.id == item.id,
                     isPlaying = isPlaying,
                     onClick = {
+                        ActionLog.tap(ActionId.ALBUM_RELATED)
                         when (item) {
-                            is AlbumItem -> navController.navigate("album/${item.id}")
-                            is ArtistItem -> navController.navigate("artist/${item.id}")
-                            is PlaylistItem -> navController.navigate("online_playlist/${item.id}")
+                            is AlbumItem -> navController.navigateOnce("album/${item.id}")
+                            is ArtistItem -> navController.navigateOnce("artist/${item.id}")
+                            is PlaylistItem -> navController.navigateOnce("online_playlist/${item.id}")
                             // AUDIT FIX (2026-09-04): was `Unit` — a SONG card in the related
                             // shelves ("Más para escuchar" / "Aparece en") did nothing on tap
                             // (only long-press worked). Play it immediately, the same pattern
@@ -1337,6 +1402,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.auraAlbumRelatedShelf
                         }
                     },
                     onLongClick = {
+                        ActionLog.tap(ActionId.ALBUM_RELATED_MENU)
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         menuState.show {
                             when (item) {
@@ -1527,7 +1593,8 @@ internal fun AuraDetailCircleButton(
             .clip(CircleShape)
             .background(AuraPalette.SurfaceFill)
             .border(1.dp, AuraPalette.SurfaceLine, CircleShape)
-            .auraClickableInternal(onClick = onClick, contentDescription = contentDescription),
+            .auraClickableInternal(onClick = onClick, contentDescription = contentDescription)
+            .auraButtonName(contentDescription),
         contentAlignment = Alignment.Center,
     ) {
         AuraIconGlyph(
@@ -1593,12 +1660,13 @@ internal fun AuraDetailDescription(
                 text = stringResource(if (expanded) R.string.show_less else R.string.show_more),
                 style = AuraType.Chip,
                 color = AuraPalette.Teal,
-                maxLines = 1,
+                maxLines = 2,
+                overflow = AuraDefaultOverflow,
                 modifier = Modifier
                     .padding(top = 4.dp)
                     .clip(AuraShapes.Pill)
                     .auraClickableInternal(
-                        onClick = { expanded = !expanded },
+                        onClick = { ActionLog.tap(ActionId.ALBUM_DESCRIPTION); expanded = !expanded },
                         contentDescription = null,
                     )
                     .padding(vertical = 8.dp, horizontal = 4.dp),
@@ -1633,7 +1701,7 @@ internal fun AuraDetailErrorState(
             icon = AuraIcons.Repeat,
             label = stringResource(R.string.retry),
             accent = false,
-            onClick = onRetry,
+            onClick = { ActionLog.tap(ActionId.ALBUM_RETRY); onRetry() },
             modifier = Modifier.width(180.dp),
         )
     }
