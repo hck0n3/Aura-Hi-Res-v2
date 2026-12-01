@@ -518,7 +518,18 @@ fun Thumbnail(
         val newIndex = playerConnection.player.currentMediaItemIndex
         val newId = mediaMetadata?.id
         if (newId != lastMediaId) {
-            transitionDirection = if (newIndex >= lastMediaIndex) 1 else -1
+            // Owner 2026-12-01: «cuando estoy en aleatorio y cambio las canciones, a veces va para adelante y se anima como si
+            // fuera atrás». The direction compared list indexes; with shuffle «next» is often a lower index. It now follows
+            // the play order (shuffle-aware, wrapping like repeat-all), and the index only when the jump is neither.
+            val p = playerConnection.player
+            val tl = p.currentTimeline
+            transitionDirection = when {
+                tl.isEmpty || lastMediaIndex !in 0 until tl.windowCount -> if (newIndex >= lastMediaIndex) 1 else -1
+                tl.getNextWindowIndex(lastMediaIndex, Player.REPEAT_MODE_ALL, p.shuffleModeEnabled) == newIndex -> 1
+                tl.getPreviousWindowIndex(lastMediaIndex, Player.REPEAT_MODE_ALL, p.shuffleModeEnabled) == newIndex -> -1
+                p.shuffleModeEnabled -> 1
+                else -> if (newIndex >= lastMediaIndex) 1 else -1
+            }
             lastMediaIndex = newIndex
             lastMediaId = newId
         }
