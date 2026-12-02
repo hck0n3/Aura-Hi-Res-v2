@@ -4036,6 +4036,10 @@ class MusicService :
             player.pause()
         }
         decision.volume?.let { player.volume = it * sleepFadeGain }
+        // Owner 2026-12-02 («el volumen se baja un momento y vuelve» on Bluetooth): Android lowers the music under a
+        // notification / navigation prompt (focus -3) and gives it back (focus 1). Logged so the shared log tells those
+        // dips apart from the audio chain's own; no user data.
+        if (decision.volume != null) Timber.tag(TAG).i("AUDIO_FOCUS change=%d volume=%.2f", focusChange, decision.volume)
 
         if (decision.scheduleResume && !reentrantFocusGain) {
             reentrantFocusGain = true
