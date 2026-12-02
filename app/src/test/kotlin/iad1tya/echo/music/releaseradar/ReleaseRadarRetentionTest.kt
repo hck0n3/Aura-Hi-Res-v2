@@ -157,7 +157,12 @@ class ReleaseRadarRetentionTest {
         assertTrue(screen.contains(".onVisibilityChanged(minFractionVisible = SEEN_MIN_FRACTION_VISIBLE) { if (it) onShown(album.id) }"))
         assertTrue(screen.contains("Box(Modifier.onVisibilityChanged(minFractionVisible = SEEN_MIN_FRACTION_VISIBLE) { if (it) onShown(id) }) {"))
         assertFalse("vuelve a marcar al componer", Regex("""LaunchedEffect\([^)]*\)\s*\{\s*(markShown|onShown)""").containsMatchIn(screen))
-        assertTrue(screen.contains("DisposableEffect(Unit) { onDispose { viewModel.endRadarVisit() } }"))
+        // Owner 2026-12-02 (Back returns exactly where it was): the visit still ends on leaving Novedades, but opening an album on
+        // top is not leaving — only an entry that is off the back stack ends it (a release heard there goes on the NEXT visit).
+        assertTrue(screen.contains("if (novedadesVisitEnds(visitEntryId, navController.currentBackStack.value.map { it.id })) viewModel.endRadarVisit()"))
+        assertTrue(screen.substringAfter("val visitEntryId =").substringBefore("viewModel.endRadarVisit()").contains("DisposableEffect(Unit) {\n        onDispose {"))
+        assertFalse("un álbum abierto encima no termina la visita", iad1tya.echo.music.ui.newui.novedadesVisitEnds("nov", listOf("home", "nov", "album")))
+        assertTrue("Atrás desde Novedades u otra pestaña sí", iad1tya.echo.music.ui.newui.novedadesVisitEnds("nov", listOf("home")))
         val classic = kt("ui/screens/library/ReleaseRadarScreen.kt")
         assertTrue(classic.contains(".onVisibilityChanged { if (it) viewModel.markReleaseShown(item.playId) }"))
         assertTrue(classic.contains("DisposableEffect(Unit) { onDispose { viewModel.endRadarVisit() } }"))

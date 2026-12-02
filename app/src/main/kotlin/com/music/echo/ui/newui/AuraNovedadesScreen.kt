@@ -64,6 +64,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 import com.music.innertube.YouTube
 import com.music.innertube.models.AlbumItem
@@ -149,8 +151,15 @@ fun AuraNovedadesScreen(
     val radarCaughtUp by viewModel.radarCaughtUp.collectAsState()
     val upcoming by viewModel.upcoming.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
-    // Row 675: a release seen and played during this visit stays on screen until Novedades is left.
-    DisposableEffect(Unit) { onDispose { viewModel.endRadarVisit() } }
+    // Row 675: a release seen and played during this visit stays on screen until Novedades is left. Owner 2026-12-02 (Back
+    // returns exactly where it was): opening an album on top is not leaving — the visit ends only once this entry is off the
+    // back stack (Back from Novedades, another tab), so a release heard from its album page is retired on the NEXT visit.
+    val visitEntryId = (LocalLifecycleOwner.current as? NavBackStackEntry)?.id
+    DisposableEffect(Unit) {
+        onDispose {
+            if (novedadesVisitEnds(visitEntryId, navController.currentBackStack.value.map { it.id })) viewModel.endRadarVisit()
+        }
+    }
     // Row 675: a release is seen when ITS card is on screen (SeenWhenVisible), not when a lazy list precomposes it.
     val markShown: (String) -> Unit = viewModel::markReleaseShown
     val (homeRichLayout) = rememberPreference(HomeRichLayoutKey, true)
@@ -1244,3 +1253,7 @@ private fun NovedadesWideCarousel(
         }
     }
 }
+
+/** Row 675 + owner 2026-12-02: the Novedades visit ends when its entry has left the back stack, not when a screen opens on top. */
+internal fun novedadesVisitEnds(entryId: String?, backStackIds: List<String>): Boolean =
+    entryId == null || entryId !in backStackIds
