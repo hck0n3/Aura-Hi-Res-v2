@@ -157,14 +157,25 @@ fun AiPlaylistDialog(
             style = MaterialTheme.typography.labelLarge,
         )
         Spacer(Modifier.height(8.dp))
+        // The Aura chip on the Aura (dark) ground; a light-themed dialog keeps Material's chip, whose colours read there.
+        val darkGround = iad1tya.echo.music.ui.newui.rememberAuraPanelSkin().darkGround
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(10, 20, 30, 50).forEach { option ->
-                AuraChip(
-                    text = option.toString(),
-                    selected = count == option,
-                    onClick = { ActionLog.tap(ActionId.AIPL_COUNT); count = option },
-                    enabled = !busy,
-                )
+                if (darkGround) {
+                    AuraChip(
+                        text = option.toString(),
+                        selected = count == option,
+                        onClick = { ActionLog.tap(ActionId.AIPL_COUNT); count = option },
+                        enabled = !busy,
+                    )
+                } else {
+                    androidx.compose.material3.FilterChip(
+                        selected = count == option,
+                        onClick = { ActionLog.tap(ActionId.AIPL_COUNT); count = option },
+                        label = { Text(option.toString()) },
+                        enabled = !busy,
+                    )
+                }
             }
         }
 

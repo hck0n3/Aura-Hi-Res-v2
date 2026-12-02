@@ -60,6 +60,7 @@ import iad1tya.echo.music.ui.newui.AuraDefaultOverflow
 import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.AuraType
 import iad1tya.echo.music.ui.newui.rememberAuraPanelSkin
+import androidx.compose.ui.graphics.graphicsLayer
 import iad1tya.echo.music.ui.utils.rememberAuraTvFocus
 import iad1tya.echo.music.ui.utils.tvFocusable
 @Composable
@@ -91,6 +92,8 @@ fun AnimatedActionButton(
             modifier = modifier
                 .tvFocusable(enabled = rememberAuraTvFocus(), shape = shape, scaleFocused = 1.06f)
                 .height(buttonHeight)
+                // Disabled: the whole pill at 40 % (not only its text), so it never reads as tappable.
+                .then(if (enabled) Modifier else Modifier.graphicsLayer { alpha = 0.4f })
                 .clip(shape)
                 .then(
                     if (isOutlined) {
@@ -113,7 +116,7 @@ fun AnimatedActionButton(
             Text(
                 text = text,
                 style = AuraType.Chip,
-                color = ink.copy(alpha = if (enabled) 1f else 0.4f),
+                color = ink,
                 maxLines = 1,
                 overflow = AuraDefaultOverflow,
             )
