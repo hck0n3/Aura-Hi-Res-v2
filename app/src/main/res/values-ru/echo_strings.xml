@@ -247,7 +247,6 @@
     <string name="refetch_desc">Обновить метаданные из Aura Hi-Res</string>
     <string name="share_desc">Поделиться ссылкой на этот элемент</string>
     <string name="delete_desc">Безвозвратно удалить этот элемент</string>
-    <string name="advanced_desc">Изменить темп и высоту тона трека</string>
     <string name="equalizer_desc">Настроить эквалайзер</string>
     <string name="enable_dynamic_icon">Включить динамический значок</string>
     <string name="mini_player">Мини-плеер</string>

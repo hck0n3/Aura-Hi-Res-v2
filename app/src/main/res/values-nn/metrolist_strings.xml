@@ -276,7 +276,6 @@
     <string name="refetch_desc">Henta dei siste metadataa frå Aura Hi-Res</string>
     <string name="share_desc">Del ei lenkje til denne songen</string>
     <string name="delete_desc">Tak bort denne songen permanent</string>
-    <string name="advanced_desc">Brigd snøggleiken og tonehøgd på songen</string>
     <string name="equalizer_desc">Juster audioutjamnaren</string>
     <string name="enable_dynamic_icon">Slå på dynamisk ikon</string>
     <string name="mini_player">Minispelar</string>

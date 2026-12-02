@@ -321,7 +321,6 @@
     <string name="refetch_desc">Obtener los metadatos más recientes de Aura Hi-Res</string>
     <string name="share_desc">Compartir un enlace a este elemento</string>
     <string name="delete_desc">Eliminar este elemento de forma permanente</string>
-    <string name="advanced_desc">Cambiar el tempo y el tono de la canción</string>
     <string name="equalizer_desc">Ajustar el ecualizador de audio</string>
     <string name="enable_dynamic_icon">Habilitar icono dinámico</string>
     <string name="mini_player">Minirreproductor</string>
@@ -740,7 +739,6 @@
     <string name="tab_album">Álbum</string>
     <string name="trending_billboard">Billboard Hot 100</string>
     <string name="top_artists">Artistas destacados</string>
-    <string name="page_indicator">%1$d de %2$d</string>
     <string name="parsed_from_link">Desde enlace</string>
     <string name="album_text">Álbum</string>
     <string name="by_text">Por </string>
@@ -762,9 +760,7 @@
     <string name="rotating_thumbnail">Miniatura giratoria</string>
     <string name="rotating_thumbnail_desc">Activa un efecto de animación de miniatura giratoria</string>
     <string name="continue_playing_next_in_queue">Continuar reproduciendo lo siguiente en la cola</string>
-    <string name="next_in_queue">Siguiente en la cola</string>
     <string name="upcoming_recommendations">Próximas recomendaciones</string>
-    <string name="continue_playing">Continuar reproduciendo</string>
     <string name="glow_animated">Brillo animado</string>
     <string name="live_mesh">Live Mesh</string>
     <string name="display_density">Densidad de pantalla</string>
@@ -779,7 +775,6 @@
     <string name="logout_clear_data">Borrar datos</string>
     <string name="action_export">Exportar MP3 o vídeo</string>
     <string name="export_desc">Guarda MP3 o MP4 en una carpeta — el vídeo va a Vídeos exportados</string>
-    <string name="export_choose_format_title">¿Cómo quieres exportar?</string>
     <string name="download_or_export_title">¿Descargar o exportar?</string>
     <string name="download_or_export">Descargar o exportar…</string>
     <string name="download_offline_only">Descargar sin conexión</string>
@@ -791,7 +786,6 @@
     <string name="export_done_audio">Audio exportado: %1$s</string>
     <string name="export_as_mp3">Como MP3</string>
     <string name="export_as_mp3_desc">Archivo de audio con etiquetas y portada</string>
-    <string name="export_vs_download_hint">Exportar escribe un archivo en tu carpeta. Descargar solo lo deja offline dentro de la app.</string>
     <string name="export_as_video">Como vídeo</string>
     <string name="export_as_video_desc">MP4 para uso personal (hasta 1080p) — aparece en Vídeos exportados</string>
     <string name="export_video_unavailable">Esta pista no tiene vídeo para exportar</string>

@@ -20,7 +20,6 @@
     <string name="trending">ترندها</string>
     <string name="trending_billboard">۱۰۰ آهنگ داغ بیلبورد</string>
     <string name="top_artists">هنرمندان برتر</string>
-    <string name="page_indicator">%1$d از %2$d</string>
     <string name="top_result">بهترین نتیجه</string>
     <string name="other_results">سایر نتایج</string>
     <string name="parsed_from_link">از طریق لینک</string>
@@ -129,9 +128,7 @@
     <string name="seek_seconds_addup_description">در صورت فعال بودن، با هر بار زدن متوالی روی دکمه جلو/عقب، ۵ ثانیه بیشتر اعمال می‌شود</string>
 
     <string name="continue_playing_next_in_queue">ادامه پخش آیتم بعدی در صف</string>
-    <string name="next_in_queue">آیتم بعدی در صف</string>
     <string name="upcoming_recommendations">پیشنهادهای بعدی</string>
-    <string name="continue_playing">ادامه پخش</string>
     <string name="similar_content">محتوای مشابه</string>
 
     <string name="login_settings">تنظیمات ورود</string>
@@ -405,7 +402,6 @@
     <string name="refetch_desc">دریافت آخرین متاداده‌ها از Aura Hi-Res</string>
     <string name="share_desc">اشتراک‌گذاری لینک این آیتم</string>
     <string name="delete_desc">حذف دائمی این آیتم</string>
-    <string name="advanced_desc">تغییر سرعت و گام (Pitch) آهنگ</string>
     <string name="equalizer_desc">تنظیم اکولایزر صدا</string>
     <string name="enable_dynamic_icon">فعال‌سازی آیکون پویای برنامه</string>
     <string name="mini_player">مینی‌پلیر</string>

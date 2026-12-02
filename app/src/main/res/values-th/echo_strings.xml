@@ -288,7 +288,6 @@
     <string name="refetch_desc">ดึงข้อมูลล่าสุดจาก Aura Hi-Res</string>
     <string name="share_desc">แชร์ลิงก์ของรายการนี้</string>
     <string name="delete_desc">ลบรายการนี้อย่างถาวร</string>
-    <string name="advanced_desc">ปรับความเร็วและคีย์เสียงของเพลง</string>
     <string name="equalizer_desc">ปรับอีควอไลเซอร์เสียง</string>
     <string name="enable_dynamic_icon">เปิดใช้งานไอคอนไดนามิก</string>
     <string name="mini_player">มินิเพลเยอร์</string>

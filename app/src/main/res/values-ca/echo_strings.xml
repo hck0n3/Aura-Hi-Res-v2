@@ -257,7 +257,6 @@
     <string name="refetch_desc">Obtindre les últimes metadades de Aura Hi-Res</string>
     <string name="share_desc">Compartir un enllaç a aquest element</string>
     <string name="delete_desc">Eliminar element de manera permanent</string>
-    <string name="advanced_desc">Canviar tempo i to de la cançó</string>
     <string name="equalizer_desc">Ajustar l\'equalitzador d\'àudio</string>
     <string name="enable_dynamic_icon">Habilitar icona dinàmica</string>
     <string name="mini_player">Mini Reproductor</string>

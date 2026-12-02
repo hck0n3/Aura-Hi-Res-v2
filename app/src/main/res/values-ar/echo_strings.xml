@@ -253,7 +253,6 @@
     <string name="refetch_desc">استخراج أحدث البيانات الوصفية من Aura Hi-Res</string>
     <string name="share_desc">شارك رابط هذا العنصر</string>
     <string name="delete_desc">قم بإزالة هذا العنصر نهائيا</string>
-    <string name="advanced_desc">غير ايقاع الأغنية ودرجة صوتها</string>
     <string name="equalizer_desc">اضبط معادل الصوت</string>
     <string name="enable_dynamic_icon">تفعيل الأيقونات الديناميكية</string>
     <string name="mini_player">مشغل مصغر</string>

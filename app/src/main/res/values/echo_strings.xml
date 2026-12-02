@@ -20,7 +20,6 @@
     <string name="trending">Trending</string>
     <string name="trending_billboard">Billboard Hot 100</string>
     <string name="top_artists">Top Artists</string>
-    <string name="page_indicator">%1$d of %2$d</string>
     <string name="top_result">Top result</string>
     <string name="other_results">Other</string>
     <string name="parsed_from_link">From link</string>
@@ -129,9 +128,7 @@
     <string name="seek_seconds_addup_description">If enabled,  Adds up 5 extra seconds incrementally on each seek skip</string>
 
     <string name="continue_playing_next_in_queue">Continue playing next in queue</string>
-    <string name="next_in_queue">Next in Queue</string>
     <string name="upcoming_recommendations">Upcoming Recommendations</string>
-    <string name="continue_playing">Continue Playing</string>
     <string name="similar_content">Similar content</string>
 
     <string name="login_settings">Login settings</string>
@@ -475,7 +472,6 @@
     <string name="download_desc">Save in the app for offline playback (not the Exported videos list)</string>
     <string name="action_export">Export MP3 or video</string>
     <string name="export_desc">Save as MP3 audio or MP4 video to a folder — video goes to Exported videos</string>
-    <string name="export_choose_format_title">How do you want to export?</string>
     <string name="download_or_export_title">Download or export?</string>
     <string name="download_or_export">Download or export…</string>
     <string name="download_offline_only">Download offline</string>
@@ -485,7 +481,6 @@
     <string name="exporting_audio">Exporting audio…</string>
     <string name="export_done_video">Video exported: %1$s</string>
     <string name="export_done_audio">Audio exported: %1$s</string>
-    <string name="export_vs_download_hint">Export writes a file to your folder. Download keeps it offline inside the app only.</string>
     <string name="export_as_mp3">As MP3</string>
     <string name="export_as_mp3_desc">Audio file with tags and cover</string>
     <string name="export_as_video">As video</string>
@@ -523,7 +518,6 @@
     <string name="refetch_desc">Fetch the latest metadata from Aura Hi-Res</string>
     <string name="share_desc">Share a link to this item</string>
     <string name="delete_desc">Permanently remove this item</string>
-    <string name="advanced_desc">Change the song\'s tempo and pitch</string>
     <string name="equalizer_desc">Adjust the audio equalizer</string>
     <string name="enable_dynamic_icon">Enable dynamic app icon</string>
     <string name="mini_player">Mini-player</string>

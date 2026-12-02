@@ -120,9 +120,7 @@
     <string name="seek_seconds_addup_description">Si cette option est activée, cela ajoute 5 secondes supplémentaires à chaque saut de recherche.</string>
 
     <string name="continue_playing_next_in_queue">Continuer la lecture suivant dans la file d\'attente</string>
-    <string name="next_in_queue">Suivant dans la file d\'attente</string>
     <string name="upcoming_recommendations">Recommandations à venir</string>
-    <string name="continue_playing">Continuer la lecture</string>
     <string name="similar_content">Contenu similaire</string>
 
     <string name="login_settings">Paramètres de connexion</string>
@@ -373,7 +371,6 @@
     <string name="refetch_desc">Récupérer les dernières métadonnées depuis Aura Hi-Res</string>
     <string name="share_desc">Partager le lien vers cet article</string>
     <string name="delete_desc">Supprimer définitivement cet élément</string>
-    <string name="advanced_desc">Modifier le tempo et la hauteur tonale du titre</string>
     <string name="equalizer_desc">Régler l\'égaliseur audio</string>
     <string name="enable_dynamic_icon">Activer l\'icône d\'application dynamique</string>
     <string name="mini_player">Mini-lecteur</string>

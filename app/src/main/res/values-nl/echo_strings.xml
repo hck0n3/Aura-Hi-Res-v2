@@ -195,7 +195,6 @@
     <string name="download_desc">Beschikbaar maken voor offline afspelen</string>
     <string name="add_to_playlist_desc">Toevoegen aan afspeellijst</string>
     <string name="refetch_desc">Opnieuw Aura Hi-Res metadata ophalen</string>
-    <string name="advanced_desc">Nummer tempo en toonhoogte aanpassen</string>
     <string name="equalizer_desc">Audio equalizer aanpassen</string>
     <string name="enable_dynamic_icon">Dynamisch app pictogram</string>
     <string name="mini_player">Mini-speler</string>

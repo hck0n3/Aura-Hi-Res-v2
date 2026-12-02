@@ -205,7 +205,6 @@
     <string name="refetch_desc">Gauti naujausią informaciją iš „Aura Hi-Res”</string>
     <string name="share_desc">Dalintis nuoroda šiam elementui</string>
     <string name="delete_desc">Panaikinti šį elementą visam laikui</string>
-    <string name="advanced_desc">Pakeisti dainos tempą ir aukštį</string>
     <string name="equalizer_desc">Koreguoti garso ekvalaizerį</string>
     <string name="enable_dynamic_icon">Įjungti prisitaikančią ikonėlę</string>
     <string name="mini_player">Mini-grotuvas</string>

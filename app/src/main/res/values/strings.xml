@@ -173,7 +173,6 @@
     <string name="share">Share</string>
     <string name="more_options">More options</string>
     <string name="more_label">More</string>
-    <string name="releases_for_you">Releases for you</string>
     <string name="delete">Delete</string>
     <string name="remove_from_history">Remove from history</string>
     <string name="remove_from_playlist">Remove from playlist</string>
@@ -218,7 +217,6 @@
     <string name="hide_player_volume">Hide volume control</string>
     <string name="hide_player_volume_desc">Hides the volume control in the player</string>
     <string name="apple_music_inspired">Apple Music inspired</string>
-    <string name="apple_music_inspired_desc">Use the Apple Music-style player layout</string>
     <string name="apple_music_inspired_desc_new_ui">Only restyles the cover (fuller artwork). Buttons and controls stay the same</string>
     <string name="player_background_style_desc_new_ui">Repaints the ground of the player and its queue. Everything drawn on top — the cover, the title, the controls — keeps the new design. "Default" is the ambient background. The mini player has its own style, in the Mini-player group</string>
     <string name="miniplayer_background_style_desc_new_ui">Repaints the ground of the mini-player pill, separately from the player</string>
@@ -383,7 +381,6 @@
     <string name="liquid_glass">Liquid Glass (Beta)</string>
     <string name="player_background_liquid_glass">Liquid Glass</string>
     <string name="liquid_glass_settings">Liquid Glass (Beta)</string>
-    <string name="liquid_glass_settings_desc">Glass surfaces for the player, mini player and navigation bar</string>
     <string name="liquid_glass_global_enabled">Enable Liquid Glass</string>
     <string name="liquid_glass_interactive">Interactive glass</string>
     <string name="liquid_glass_interactive_desc">Another take on liquid glass, ported from SimpMusic: the blur and the darkening follow the brightness of whatever is behind, the refraction is sized to the surface, and the pill responds to your finger</string>
@@ -394,10 +391,7 @@
     <string name="liquid_glass_vibrancy_desc">Boost saturation of the glass backdrop</string>
     <string name="liquid_glass_blur_radius">Blur radius</string>
     <string name="liquid_glass_blur_radius_desc">Amount of blur on the glass surface</string>
-    <string name="liquid_glass_lens_height">Lens refraction height</string>
-    <string name="liquid_glass_lens_amount">Lens refraction amount</string>
     <string name="liquid_glass_chromatic_aberration">Chromatic aberration</string>
-    <string name="liquid_glass_depth_effect">Depth effect</string>
     <string name="liquid_glass_surface_opacity">Surface opacity</string>
     <string name="liquid_glass_surface_opacity_desc">Opacity of the glass tint overlay for readability</string>
     <string name="liquid_glass_surface_tint">Surface tint</string>
@@ -675,7 +669,6 @@
 
     <!-- 0.6.92 Modo Ambiente -->
     <string name="ambient_mode">Ambient Mode</string>
-    <string name="ambient_mode_desc">Full-screen lean-back view with an animated glow</string>
 
     <!-- 0.6.92 Descifrado de YouTube -->
     <string name="youtube_decryption_settings">Playback decryption</string>

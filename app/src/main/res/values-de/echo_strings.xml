@@ -255,7 +255,6 @@
     <string name="refetch_desc">Die aktuellen Metadaten von Aura Hi-Res abrufen</string>
     <string name="share_desc">Link zum teilen</string>
     <string name="delete_desc">Diese Playlist dauerhaft entfernen</string>
-    <string name="advanced_desc">Ändere das Tempo und die Tonhöhe des Songs.</string>
     <string name="equalizer_desc">Den Audio-Equalizer einstellen</string>
     <string name="enable_dynamic_icon">Dynamische Symbole aktivieren</string>
     <string name="mini_player">Mini-Player</string>

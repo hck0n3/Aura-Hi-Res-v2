@@ -234,7 +234,6 @@
     <string name="auto_scroll">Sinkron Ulang</string>
     <string name="share_desc">Bagikan link ke item ini</string>
     <string name="delete_desc">Hapus item ini secara permanen</string>
-    <string name="advanced_desc">Ubah tempo dan tinggi nada lagu</string>
     <string name="equalizer_desc">Sesuaikan ekualiser audio</string>
     <string name="enable_dynamic_icon">Aktifkan ikon dinamis</string>
     <string name="mini_player">Pemutar mini</string>

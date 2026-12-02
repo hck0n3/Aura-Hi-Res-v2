@@ -277,7 +277,6 @@
     <string name="refetch_desc">Λήψη των πιο πρόσφατων μεταδεδομένων από το Aura Hi-Res</string>
     <string name="share_desc">Μοιραστείτε έναν σύνδεσμο για αυτό το στοιχείο</string>
     <string name="delete_desc">Μόνιμη διαγραφή αυτού του στοιχείου</string>
-    <string name="advanced_desc">Αλλαγή του τέμπο και του τόνου του τραγουδιού</string>
     <string name="equalizer_desc">Ρύθμιση του ισοσταθμιστή ήχου</string>
     <string name="enable_dynamic_icon">Ενεργοποίηση δυναμικού εικονιδίου</string>
     <string name="cache_size_warning_title">Περιμένετε!</string>

@@ -244,7 +244,6 @@
     <string name="refetch_desc">Ottieni gli ultimi metadata da Aura Hi-Res</string>
     <string name="share_desc">Condividi un collegamento con questo elemento</string>
     <string name="delete_desc">Rimuovi definitivamente questo elemento</string>
-    <string name="advanced_desc">Cambia il tempo e la tonalità del brano</string>
     <string name="equalizer_desc">Regola l\'equalizzatore audio</string>
     <string name="enable_dynamic_icon">Attiva l\'icona dinamica</string>
     <string name="mini_player">Mini lettore</string>
