@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -488,12 +487,9 @@ private fun AuraStatsRangeSelector(
                     tint = AuraPalette.OnGroundFaint,
                 )
             }
-            DropdownMenu(
+            AuraGlassMenu(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
-                shape = AuraShapes.Card,
-                containerColor = AuraPalette.FloatingWindowPlate,
-                border = AuraMenuBorder,
             ) {
                 modes.forEach { (mode, label) ->
                     DropdownMenuItem(
