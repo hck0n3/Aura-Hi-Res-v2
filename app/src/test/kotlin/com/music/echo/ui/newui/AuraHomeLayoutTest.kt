@@ -76,16 +76,19 @@ class AuraHomeLayoutTest {
     private fun res(path: String) = File(root, "app/src/main/res/$path").also { assertTrue("$path se movió", it.isFile) }.readText()
 
     @Test
-    fun `Inicio opens on the quick access and the hero, before the podcasts and the recents shelf`() {
+    fun `Inicio opens on the quick access and the hero, before the podcasts`() {
         val home = main("ui/newui/AuraHomeScreen.kt")
         val quick = home.indexOf("key = \"aura_home_quick_access\"")
         val hero = home.indexOf("key = \"aura_quick_picks\"")
         val podcasts = home.indexOf("key = \"aura_home_podcasts\"")
-        val recent = home.indexOf("key = \"aura_home_recent\"")
-        assertTrue(quick > 0 && hero > 0 && podcasts > 0 && recent > 0)
+        assertTrue(quick > 0 && hero > 0 && podcasts > 0)
         assertTrue("el acceso rápido va primero", quick < hero)
-        assertTrue("el héroe va antes que los podcasts y los recientes", hero < podcasts && hero < recent)
+        assertTrue("el héroe va antes que los podcasts", hero < podcasts)
         assertTrue(home.contains("AuraQuickAccess("))
+        // Owner 2026-12-02 («no quiero contenido repetitivo»): «Reproducido recientemente» is no longer a shelf of its own
+        // (the hero falls back to it, row 405, and «Seguir escuchando» covers what was played lately).
+        assertFalse(home.contains("key = \"aura_home_recent\""))
+        assertTrue("row 405: with nothing better the hero shows the recents", home.contains("?: shown.claim(recents) { it.id }?.also { heroKind = AuraHeroKind.RECENTS }"))
     }
 
     @Test
@@ -119,22 +122,33 @@ class AuraHomeLayoutTest {
         assertTrue(res("values-es/echo_strings.xml").contains("name=\"home_quick_surprise_hint\""))
     }
 
+    /**
+     * Row 459 (2026-10-19) deduped every shelf against the hero only, and a shelf that would lose everything KEPT its list.
+     * Owner 2026-12-02 («no quiero contenido repetitivo») changed that rule on purpose: one «already shown» set for the whole
+     * Inicio, filled top to bottom, and a shelf left with fewer than three items is hidden, never refilled with duplicates.
+     * What row 459 also protects stays: Historial is not repeated, and the AI list never shows twice (the hero claims it first).
+     */
     @Test
-    fun `Historial is not repeated in the quick access and the shelves do not repeat what the hero shows`() {
+    fun `Historial is not repeated in the quick access and no shelf repeats what is already on Inicio`() {
         val layout = main("ui/newui/AuraHomeLayout.kt")
         assertFalse("el historial ya está en las acciones de la cabecera", layout.contains("navigate(\"history\")"))
+        assertFalse("the per-pair dedupe that brought duplicates back is gone", layout.contains("auraDedupedAgainst"))
         val home = main("ui/newui/AuraHomeScreen.kt")
-        assertTrue(home.contains("val heroIds"))
-        assertTrue("recientes sin lo que ya muestra el héroe", home.contains("filterNot { it.id in heroIds }"))
-        assertTrue(home.contains("auraDedupedAgainst(heroIds)"))
-        assertTrue("la lista IA no sale dos veces", home.contains("if (!aiRecsEnabled || heroIsAi) return@forEach"))
+        assertTrue(home.contains("val shown = iad1tya.echo.music.viewmodels.AuraHomeShown()"))
+        assertTrue("the pins of the quick access are claimed first", home.contains("shown.markAll(pins.map { it.id })"))
+        assertTrue("the hero is claimed before every section", home.indexOf("val hero = shown.claim(ytm?.forYou)") < home.indexOf("for (section in sections)"))
+        assertTrue("la lista IA no sale dos veces: es un estante más del mismo conjunto", home.contains("aiShown = shown.claim(aiSongs, limit = AURA_AI_ROWS_SHOWN) { it.id }"))
+        assertFalse(home.contains("auraDedupedAgainst") || home.contains("heroIds"))
+        val vm = main("viewmodels/HomeViewModel.kt")
+        assertFalse("no `ifEmpty` fallback that shows a duplicate again", vm.contains(".ifEmpty { picks }") || vm.contains(".ifEmpty { keep }") || vm.contains(".ifEmpty { mix.songs }"))
     }
 
     @Test
-    fun `a deduped shelf is shorter but never empty`() {
-        assertEquals(listOf("c"), listOf("a", "b", "c").auraDedupedAgainst(setOf("a", "b")) { it })
-        assertEquals("all shown above: the shelf keeps its list", listOf("a", "b"), listOf("a", "b").auraDedupedAgainst(setOf("a", "b")) { it })
-        assertEquals(listOf("a"), listOf("a").auraDedupedAgainst(emptySet()) { it })
+    fun `a deduped shelf is shorter, and hidden when fewer than three are left`() {
+        val shown = iad1tya.echo.music.viewmodels.AuraHomeShown()
+        shown.markAll(listOf("a", "b"))
+        assertEquals(listOf("c", "d", "e"), shown.claim(listOf("a", "c", "d", "e")) { it })
+        assertNull("only one left: hidden, not refilled", shown.claim(listOf("a", "b", "c", "f")) { it })
     }
 
     @Test

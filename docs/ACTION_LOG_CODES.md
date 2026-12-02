@@ -930,9 +930,10 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.HOME.CHIP` | Chip de ánimo de Inicio |
 | `UI.HOME.SPEED_DIAL_SONG` | Tocar una canción (estante de canciones de YouTube) |
 | `UI.HOME.PODCAST` | Abrir un podcast (Inicio) |
-| `UI.HOME.DAILY_TOP` | Cabecera «Top diario» (abre la lista) |
-| `UI.HOME.DAILY_TOP_SONG` | Tocar una canción del Top diario |
-| `UI.HOME.MOMENT_SONG` | Tocar una canción del estante del momento |
+| `UI.HOME.DAILY_TOP` | *(retirado 2026-12-02: Inicio ya no tiene «Top diario»; ver `UI.HOME.MONTH_TOP_SONG`)* Cabecera «Top diario» (abre la lista) |
+| `UI.HOME.DAILY_TOP_SONG` | *(retirado 2026-12-02: ver `UI.HOME.MONTH_TOP_SONG`)* Tocar una canción del Top diario |
+| `UI.HOME.MOMENT_SONG` | *(retirado 2026-12-02: Inicio ya no tiene «Canciones del momento»)* Tocar una canción del estante del momento |
+| `UI.HOME.MONTH_TOP_SONG` | Tocar una canción de «Lo más escuchado este mes» (Inicio) |
 | `UI.HOME.COMMUNITY` | Abrir una lista de la comunidad |
 | `UI.HOME.ACCOUNT_PLAYLISTS` | «Sus listas de reproducción de YouTube» |
 | `UI.HOME.AI_RECS` | Abrir la lista «Recomendadas por IA» |

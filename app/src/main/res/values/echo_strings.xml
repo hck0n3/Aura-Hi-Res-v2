@@ -368,6 +368,9 @@
     <string name="home_mix_night">Night mix</string>
     <string name="home_your_podcasts">Your podcasts</string>
     <string name="home_for_you">For you</string>
+    <string name="home_your_mixes">Your mixes</string>
+    <string name="home_discover">Discover</string>
+    <string name="home_month_top">Most played this month</string>
     <string name="home_offline_no_internet">Looks like you don\'t have an internet connection.</string>
     <string name="home_offline_downloads_hint">You can keep listening to your downloaded music offline.</string>
     <string name="home_offline_continue">Continue offline</string>

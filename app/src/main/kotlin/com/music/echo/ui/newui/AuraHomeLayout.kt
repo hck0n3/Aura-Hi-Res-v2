@@ -2,6 +2,7 @@ package iad1tya.echo.music.ui.newui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -119,19 +120,6 @@ internal fun AuraRowsInColumns(
 internal val AURA_ROWS_TWO_COLUMNS_MIN_WIDTH = 600.dp
 private val AURA_ROWS_COLUMN_GAP = 20.dp
 
-// ── Cross-shelf dedupe ────────────────────────────────────────────────────────────────────────────────────────────
-
-/**
- * This shelf's songs without the ones already shown above it ([shownAbove]). A shelf that would lose EVERYTHING keeps its
- * original list — the same guard the view model's own cross-section dedupe uses — so a dedupe can make a shelf shorter, never
- * empty or missing.
- */
-internal fun <T> List<T>.auraDedupedAgainst(shownAbove: Set<String>, idOf: (T) -> String): List<T> =
-    if (shownAbove.isEmpty()) this else filterNot { idOf(it) in shownAbove }.ifEmpty { this }
-
-internal fun List<iad1tya.echo.music.db.entities.Song>.auraDedupedAgainst(shownAbove: Set<String>) =
-    auraDedupedAgainst(shownAbove) { it.id }
-
 // ── Pedir música + Acceso rápido: un solo lenguaje ─────────────────────────────────────────────────────────────────
 
 /**
@@ -177,6 +165,9 @@ private class AuraQuickTile(
     val loading: Boolean = false,
     /** Fila 499: which of the cover-driven tones of [AuraTileTone] this tile wears. */
     val tone: Int = 0,
+    /** A pinned playlist (owner 2026-12-02: the pins join this block): its cover fills the block instead of [icon]. */
+    val thumbnailUrl: String? = null,
+    val onLongClick: (() -> Unit)? = null,
     val onClick: () -> Unit,
 )
 
@@ -262,6 +253,7 @@ internal fun AuraHomeInviteCard(
  * play button's own gradient (so it follows the cover's colours, with its own ink guaranteed to read); at the right the title
  * ([titleMaxLines] lines at most) and the subtitle.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun AuraBlockCard(
     title: String,
@@ -274,6 +266,7 @@ private fun AuraBlockCard(
     onClick: () -> Unit,
     isTvOrCar: Boolean,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
     icon: @Composable () -> Unit,
 ) {
     val toneOf = rememberAuraTileTone(tone)
@@ -297,7 +290,19 @@ private fun AuraBlockCard(
                 androidx.compose.ui.graphics.lerp(AuraPalette.SurfaceLine, toneOf.wash.copy(alpha = 0.45f), 0.5f),
                 AuraShapes.Card,
             )
-            .auraClickableInternal(onClick = onClick, contentDescription = contentDescription),
+            .then(
+                if (onLongClick == null) {
+                    Modifier.auraClickableInternal(onClick = onClick, contentDescription = contentDescription)
+                } else {
+                    // A pinned playlist keeps the menu its old shelf gave it on a long press (unpin, play, …).
+                    Modifier.combinedClickable(
+                        onClickLabel = contentDescription,
+                        role = androidx.compose.ui.semantics.Role.Button,
+                        onLongClick = onLongClick,
+                        onClick = onClick,
+                    )
+                },
+            ),
     ) {
         // The play button's own gradient with its own ink: the one pair that is already guaranteed to read on
         // whatever accent the cover gives the app. Full-bleed: the card's clip rounds its outer corners.
@@ -347,7 +352,8 @@ private fun AuraBlockCard(
 
 /**
  * "Acceso rápido": four tiles right under «Pedir música», the way Spotify and YouTube Music open on the things you go back
- * to — Canciones que me gustan, Descargado, Mi top and the shuffle button.
+ * to — Canciones que me gustan, Descargado, Mi top and the shuffle button — followed, in the same grid, by the playlists the
+ * user pinned to Inicio ([pins], owner 2026-12-02: «Fijadas en inicio» is no longer a shelf of its own).
  *
  * Why these four. They are the user's OWN places, one tap from Inicio instead of two or three through Biblioteca, and they
  * cost no network and no image decoding (an icon and two lines of text each), so the block is free for the thermal budget.
@@ -366,6 +372,10 @@ internal fun AuraQuickAccess(
     tasteMixCount: Int = 0,
     /** The library was too small to mix: the tile played one random song + its radio. */
     tasteMixFallback: Boolean = false,
+    /** Playlists pinned to Inicio, in pin order. */
+    pins: List<com.music.innertube.models.YTItem> = emptyList(),
+    onPinClick: (com.music.innertube.models.YTItem) -> Unit = {},
+    onPinLongClick: (com.music.innertube.models.YTItem) -> Unit = {},
 ) {
     val database = LocalDatabase.current
     val likedCount by remember(database) { database.likedSongsCount() }.collectAsState(initial = 0)
@@ -387,6 +397,7 @@ internal fun AuraQuickAccess(
     val topCount = topSize.toIntOrNull() ?: 50
     val topSubtitle = pluralStringResource(R.plurals.n_song, topCount, topCount)
     val shuffleTitle = stringResource(R.string.shuffle)
+    val pinnedLabel = stringResource(R.string.speed_dial)
     // The subtitle says what the tile DOES (owner 2026-10-20: «él hace referencia a algo de mi gusto y no sé cómo estará
     // funcionando»): a mix weighted by the user's taste, then how many songs the last tap put in it; and when the library
     // was too small to mix, that it was just something random.
@@ -401,7 +412,17 @@ internal fun AuraQuickAccess(
         AuraQuickTile(AuraIcons.Downloaded, downloadedTitle, downloadedSubtitle, tone = 2, onClick = { ActionLog.tap(ActionId.HOME_QUICK_DOWNLOADED); navController.navigate("auto_playlist/downloaded") }),
         AuraQuickTile(AuraIcons.Music, topTitle, topSubtitle, tone = 3, onClick = { ActionLog.tap(ActionId.HOME_QUICK_TOP); navController.navigate("top_playlist/$topSize") }),
         AuraQuickTile(AuraIcons.Shuffle, shuffleTitle, shuffleSubtitle, loading = surprising, tone = 4, onClick = onSurprise),
-    )
+    ) + pins.mapIndexed { i, pin ->
+        AuraQuickTile(
+            icon = AuraIcons.Pin,
+            title = pin.title,
+            subtitle = pinnedLabel,
+            tone = 1 + i % 4,
+            thumbnailUrl = pin.thumbnail,
+            onLongClick = { onPinLongClick(pin) },
+            onClick = { onPinClick(pin) },
+        )
+    }
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val columns = auraQuickAccessColumns(maxWidth - AuraSpacing.Gutter * 2)
@@ -442,13 +463,23 @@ private fun AuraQuickTileCard(tile: AuraQuickTile, isTvOrCar: Boolean, modifier:
         onClick = tile.onClick,
         isTvOrCar = isTvOrCar,
         modifier = modifier,
+        onLongClick = tile.onLongClick,
     ) {
-        AuraIconGlyph(
-            icon = tile.icon,
-            contentDescription = null,
-            size = AURA_QUICK_TILE_GLYPH,
-            tint = AuraPalette.OnAccent,
-        )
+        if (tile.thumbnailUrl != null) {
+            AuraCover(
+                thumbnailUrl = tile.thumbnailUrl,
+                size = AURA_QUICK_TILE_HEIGHT,
+                seed = tile.title,
+                shape = androidx.compose.ui.graphics.RectangleShape,
+            )
+        } else {
+            AuraIconGlyph(
+                icon = tile.icon,
+                contentDescription = null,
+                size = AURA_QUICK_TILE_GLYPH,
+                tint = AuraPalette.OnAccent,
+            )
+        }
     }
 }
 

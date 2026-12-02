@@ -1,58 +1,83 @@
 package iad1tya.echo.music.ui.screens
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
  * Registry row 432 (owner 2026-10-18): «el apartado de Inicio… que el usuario se sienta identificado, que sienta que esa
  * parte lo conoce muy bien». What is built from the user comes before what is the same for everybody.
+ *
+ * Updated 2026-12-02 by the owner's order for Inicio («no quiero contenido repetitivo», with the new section list): the
+ * quick access (with the pinned playlists) and the «Para ti» hero are drawn above this list, «Top diario», «Canciones del
+ * momento», «Reproducido recientemente» and «Tu mix de %s» are no longer shelves of their own, and the order is the owner's.
+ * The row-432 rule (personal before generic) is unchanged.
  */
 class HomeSectionOrderTest {
-    private fun order(): List<HomeSection> = computeHomeSections(
-        randomizeHomeOrder = false,
-        randomSeed = 0L,
-        tasteOnlyHome = false,
-        showSpeedDial = true,
-        perfOn = false,
-        speedDialCount = 1,
-        quickPickCount = 5,
-        dailyMixItemCounts = listOf(5, 5, 5),
-        timeOfDayMixSongCount = 5,
-        aiRecommendedSongCount = 5,
-        keepListeningCount = 5,
-        accountPlaylistCount = 3,
-        forgottenFavoritesCount = 5,
-        communityPlaylistCount = 3,
-        newFromArtistsCount = 3,
-        genreMixSongCount = 5,
-        similarRecommendationCount = 3,
-        homePageSectionCount = 3,
+    private fun order(
+        randomize: Boolean = false,
+        seed: Long = 0L,
+        tasteOnly: Boolean = false,
+        perfOn: Boolean = false,
+    ): List<HomeSection> = computeHomeSections(
+        randomizeHomeOrder = randomize,
+        randomSeed = seed,
+        tasteOnlyHome = tasteOnly,
+        perfOn = perfOn,
+        hasKeepListening = true,
+        hasNewFromArtists = true,
+        hasMixes = true,
+        hasDiscover = true,
+        hasForgottenFavorites = true,
+        hasMonthTop = true,
+        hasAiRecommended = true,
+        hasPodcasts = true,
+        hasAccountPlaylists = true,
+        hasCommunity = true,
+        homePageSectionIndexes = listOf(2, 5, 6),
         hasMoodAndGenres = true,
-        newReleaseAlbumCount = 5,
+    )
+
+    private val personal = listOf(
+        HomeSection.KeepListening, HomeSection.NewFromArtists, HomeSection.Mixes, HomeSection.Discover,
+        HomeSection.ForgottenFavorites, HomeSection.MonthTop, HomeSection.AiRecommended, HomeSection.Podcasts,
+        HomeSection.AccountPlaylists,
+    )
+    private val generic = listOf(
+        HomeSection.FromTheCommunity, HomeSection.HomePageSection(2), HomeSection.HomePageSection(5),
+        HomeSection.HomePageSection(6), HomeSection.MoodAndGenres,
     )
 
     @Test
     fun `every personal shelf comes before every generic one`() {
-        val sections = order()
-        fun at(s: HomeSection) = sections.indexOf(s).also { assertTrue("$s missing", it >= 0) }
-        val personal = listOf(
-            HomeSection.QuickPicks, HomeSection.KeepListening, HomeSection.AiRecommended, HomeSection.TimeOfDayMix,
-            HomeSection.DailyMix(0), HomeSection.DailyMix(2), HomeSection.GenreMix, HomeSection.SimilarRecommendation(0),
-            HomeSection.SimilarRecommendation(2), HomeSection.ForgottenFavorites, HomeSection.NewFromArtists,
-            HomeSection.AccountPlaylists,
-        )
-        val generic = listOf(
-            HomeSection.NewReleases, HomeSection.FromTheCommunity, HomeSection.HomePageSection(0), HomeSection.MoodAndGenres,
-        )
-        val lastPersonal = personal.maxOf { at(it) }
-        val firstGeneric = generic.minOf { at(it) }
-        assertTrue("a generic shelf ($firstGeneric) sits above a personal one ($lastPersonal)", lastPersonal < firstGeneric)
+        for (randomize in listOf(false, true)) {
+            for (seed in 0L..20L) {
+                val sections = order(randomize, seed)
+                fun at(s: HomeSection) = sections.indexOf(s).also { assertTrue("$s missing", it >= 0) }
+                val lastPersonal = personal.maxOf { at(it) }
+                val firstGeneric = generic.minOf { at(it) }
+                assertTrue("a generic shelf ($firstGeneric) sits above a personal one ($lastPersonal)", lastPersonal < firstGeneric)
+                assertEquals("moods stay last", HomeSection.MoodAndGenres, sections.last())
+            }
+        }
     }
 
     @Test
-    fun `quick access still leads`() {
-        val sections = order()
-        assertTrue(sections.first() == HomeSection.SpeedDial)
-        assertTrue(sections.indexOf(HomeSection.QuickPicks) < sections.indexOf(HomeSection.KeepListening))
+    fun `the default order is the owner's`() {
+        assertEquals(
+            listOf(
+                HomeSection.KeepListening, HomeSection.NewFromArtists, HomeSection.Mixes, HomeSection.Discover,
+                HomeSection.ForgottenFavorites, HomeSection.MonthTop,
+            ),
+            order().take(6),
+        )
+    }
+
+    @Test
+    fun `taste-only keeps the generic shelves out and perf mode keeps only the mixes`() {
+        val tasteOnly = order(tasteOnly = true)
+        // Owner 2026-12-02: the moods close Inicio even with «Solo mi gusto» on.
+        assertEquals(personal + HomeSection.MoodAndGenres, tasteOnly)
+        assertEquals(listOf(HomeSection.Mixes), order(perfOn = true))
     }
 }

@@ -1395,11 +1395,11 @@ algo. Una captura de pantalla nunca muestra más de la mitad.
 | Chips de estado de ánimo de YouTube *(texto dinámico)* | Inicio > fila de chips | `ui/screens/HomeScreen.kt:1094-1100` | conmutador | diaria | solo si YouTube devuelve chips |
 | **Tus podcasts** *(cabecera)* | Inicio > podcasts fijados | `ui/screens/HomeScreen.kt:1107` | informativo | diaria | solo con podcasts fijados |
 | Tarjeta de podcast fijado → `podcasts?feedUrl=` | Inicio > podcasts fijados | `ui/screens/HomeScreen.kt:1121-1123` | navegación | diaria | igual |
-| **Reproducido recientemente** *(cabecera)* | Inicio > recientes | `ui/screens/HomeScreen.kt:1149` | informativo | constante | solo si hay recientes |
+| **Reproducido recientemente** *(cabecera)* | Inicio > recientes | `ui/screens/HomeScreen.kt:1149` | informativo | constante | solo si hay recientes. **2026-12-02 (Aura): ya no es un estante, solo el último respaldo del héroe — ver el anexo de esa fecha** |
 | **Reproducir todo** | Inicio > recientes | `ui/screens/HomeScreen.kt:1152-1159` | acción primaria | diaria | igual |
 | Portada reciente → reproducir / pausar | Inicio > recientes | `ui/screens/HomeScreen.kt:1180-1184` | acción primaria | diaria | igual |
 | Portada reciente *(pulsación larga)* → menú de canción | Inicio > recientes | `ui/screens/HomeScreen.kt:1185-1194` | acción secundaria | ocasional | igual |
-| **Marcación rápida** *(cabecera)* | Inicio > marcación rápida | `ui/screens/HomeScreen.kt:1247` | informativo | diaria | **solo si el ajuste está ON (por defecto OFF)** y hay elementos |
+| **Marcación rápida** *(cabecera)* | Inicio > marcación rápida | `ui/screens/HomeScreen.kt:1247` | informativo | diaria | **solo si el ajuste está ON (por defecto OFF)** y hay elementos. **2026-12-02 (Aura): las listas fijadas son baldosas del Acceso rápido (con su pulsación larga) — ver el anexo de esa fecha** |
 | Baldosa de marcación rápida → reproducir / abrir álbum, artista o lista | Inicio > marcación rápida | `ui/screens/HomeScreen.kt:1341-1354` | acción primaria | diaria | igual |
 | Baldosa *(pulsación larga)* → menú según el tipo | Inicio > marcación rápida | `ui/screens/HomeScreen.kt:1355-1381` | acción secundaria | ocasional | igual |
 | Insignia de fijado | Inicio > marcación rápida | `ui/component/SpeedDialGridItem.kt:59-69` | informativo | constante | solo si está fijado |
@@ -4629,11 +4629,11 @@ cambian pero los nombres de composable siguen siendo válidos.*
 | Listas de YouTube y de la biblioteca (Me gusta, Descargadas, Mi top, En caché) | Deslizar a la derecha = me gusta, a la izquierda = añadir a lista | 506 |
 | Búsqueda del reproductor (ventana ancha) | Tocar una pista de un álbum / artista / lista abre «reproducir · a continuación · cola · lista»; la búsqueda general sigue reproduciendo | 507 |
 | Cabecera de Biblioteca | Título + UN chevrón (y el avatar); los cinco botones (reconocer, escuchar juntos, historial, sin conexión, cuenta) detrás del chevrón, como Inicio/Buscar/Novedades — no se quitó ninguno | 513 |
-| Top diario | Estante de Inicio (cabecera → «Mi top»); ya no está en Novedades, que solo trae estrenos | 513 |
+| Top diario | Estante de Inicio (cabecera → «Mi top»); ya no está en Novedades, que solo trae estrenos. **2026-12-02: quitado de Inicio, lo sustituye «Lo más escuchado este mes» (ver el anexo de esa fecha)** | 513 |
 | Reproductor desplegado: botón pantalla completa/dividida y minimizar | Disparan al levantar el dedo (como reproducir/pausa) | 513 |
 | Reproducción en modo audio | Si YouTube rechaza las dos identidades de `/player`, el extractor NewPipe resuelve el audio antes de dar la canción por no disponible (sin cambio visible; línea `NEWPIPE_AUDIO_RESCUE` en Registros) | 514 |
 | Novedades | Solo estrenos de artistas seguidos (héroe, «Más estrenos», radar, «Próximamente»); ya no hay «Lo más nuevo», «Álbumes recién lanzados», «Canciones del momento» ni «Lo que escucha todo el mundo» (orden del dueño) | 517 |
-| Canciones del momento | Estante de Inicio (lo más reproducido en 7 días, sin repetir «Top diario») | 517 |
+| Canciones del momento | Estante de Inicio (lo más reproducido en 7 días, sin repetir «Top diario»). **2026-12-02: quitado de Inicio, lo sustituye «Lo más escuchado este mes» (ver el anexo de esa fecha)** | 517 |
 | Pantallas de Explorar (estados de ánimo y géneros, listas de una categoría, nuevos lanzamientos, explorar) | El contenido empieza debajo del título; antes la primera fila quedaba tapada por la barra | 518 |
 | «Me gusta» (corazón y menús) | Descarga la canción para usarla sin conexión: adopta la copia de la caché de escucha (también con datos), descarga con Wi-Fi o espera a Wi-Fi; sin cambio visible | 519 |
 | «Compartir» de una canción (reproductor, menú ⋯, cola) | Ventana que pregunta Enlace · MP3 · Vídeo (si lo tiene); lo no guardado se guarda al elegir y luego se abre el menú de compartir del sistema | 520 |
@@ -4934,3 +4934,30 @@ Auditoría de cada interruptor hasta lo que de verdad se ejecuta hoy. Quitados (
 
 Arreglado en lugar de quitado: **«Idioma de la aplicación»** en Android 13+ abría la pantalla de idioma del sistema, que la app ignoraba; ahora usa el selector propio en todas las versiones y aplica el idioma al momento.
 | Fila **«Karaoke (sin voz)»** con interruptor (mismo ajuste que el de bajo la letra) | Menú ⋮ de la letra (`LyricsMenu`) | `ui/menu/LyricsMenu.kt` | conmutador | siempre |
+
+## Anexo 2026-12-02: Inicio sin contenido repetido y con lo que ya trae la portada personalizada — orden del dueño
+
+Orden del dueño: *«Inicio: recomiéndame qué contenido debe haber; no quiero contenido repetitivo»* y, sobre la propuesta,
+*«aplica todo»* + *«todo lo que puedas tomar directamente de YouTube Music para el inicio — sin que la pantalla diga que viene
+de YouTube Music — úsalo»*. Orden nuevo de Inicio (interfaz Aura): Pedir música y chips (igual) · Acceso rápido **con las
+listas fijadas** · «Para ti» · «Seguir escuchando» · «Novedades de tus artistas» · «Tus mixes» · «Descubre» · «Favoritos
+olvidados» · «Lo más escuchado este mes» · Recomendado (IA) · Tus podcasts · Listas de la cuenta · (solo sin «solo mi gusto»)
+De la comunidad, secciones crudas sobrantes de la portada y Estado de ánimo y géneros. Un solo conjunto «ya mostrado» para
+toda la pantalla, de arriba abajo: cada canción, álbum, lista o artista sale una vez y un estante que se queda con menos de
+3 elementos se oculta (antes se rellenaba con los repetidos). Código: `ui/newui/AuraHomeScreen.kt` (`buildAuraHomeFeed`),
+`ui/screens/HomeScreen.kt` (`computeHomeSections`), `viewmodels/HomeFeedRules.kt`, `viewmodels/HomeViewModel.kt`.
+
+| Qué | Antes | Ahora |
+|---|---|---|
+| **Fijadas en inicio** (marcación rápida) | Estante propio de tarjetas, con pulsación larga → menú | **Fusionado** en el Acceso rápido: una baldosa más por lista fijada (portada en el bloque, «Fijadas en inicio» debajo del nombre); tocar abre la lista y la **pulsación larga abre el mismo menú** (quitar de inicio, etc.). Mismo ajuste `ShowSpeedDialKey` |
+| **Para ti** (héroe) | Selecciones rápidas locales → lista IA → recientes | Primero la cuadrícula de canciones de la portada personalizada (con sesión); si no hay: selecciones locales → mix de la mañana/tarde/noche (con su título) → lista IA → recientes (fila 405). Mismo carrusel, puntos, ⋯ y «Reproducir todo» |
+| **Reproducido recientemente** | Estante propio + Reproducir todo + pulsación larga | **Ya no es un estante**: solo es el último respaldo del héroe (fila 405). Lo reciente lo cubre «Seguir escuchando». Las canciones siguen en Historial |
+| **Seguir escuchando** | Canciones, álbumes y artistas + Reproducir todo | Primero el estante «volver a escuchar» de la portada personalizada; si no, solo álbumes y artistas escuchados últimamente (sin canciones sueltas). Sin «Reproducir todo» (no hay canciones que reproducir); las tarjetas abren álbum/artista/lista y la pulsación larga abre su menú |
+| **Novedades de tus artistas** | Se calculaba pero Aura no la dibujaba | **Se dibuja**: los estrenos del radar aún no escuchados (mismas reglas que Novedades); la tarjeta abre el lanzamiento y la pulsación larga su menú |
+| **Mix diario 1-3** + **Tu mix de %s** | Estantes propios | Dentro de **«Tus mixes»**: primero el estante de mixes de la portada personalizada (listas `RDTMAK`/`RDAMPL`/`RDCLAK`); si no, hasta 3 mixes locales (los diarios y el de género, cada uno con su título, «Porque escuchas…» y «Reproducir todo»), sin canciones escuchadas en las últimas 48 h. Con el Modo Rendimiento, uno |
+| **Mix de la mañana / de la tarde / de la noche** | Estante propio | Respaldo del héroe «Para ti» (se omite si el héroe viene de la portada) |
+| **Similares a** | Hasta 3 filas | Dentro de **«Descubre»**: primero hasta 2 estantes más de la portada personalizada (sin título propio de la portada); si no, hasta 2 filas «Similares a…» con su cabecera navegable y «Reproducir todo». En ambos casos sin canciones de la biblioteca ni escuchadas en 48 h |
+| **Top diario** (fila 513) y **Canciones del momento** (fila 517) | Dos estantes | **Quitados** y sustituidos por **«Lo más escuchado este mes»** (últimos 30 días, 12 tarjetas, «Reproducir todo»; tocar una reproduce la lista desde ella). «Mi top» sigue en el Acceso rápido |
+| **Tus podcasts** | Bajo el héroe | Igual, más abajo (tras «Lo más escuchado este mes» y la lista IA) |
+| Secciones crudas de la portada | Todas (solo sin «solo mi gusto») | Igual, menos las que ya usan las secciones de arriba |
+| Recarga | Al volver, el Inicio del mismo día no se recargaba | Igual, y además la portada y los mixes se recargan al volver a Inicio pasadas 4 h (sin temporizador). Deslizar para actualizar sigue |

@@ -11,7 +11,6 @@ import com.music.innertube.models.AlbumItem
 import com.music.innertube.models.Artist
 import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.SongItem
-import kotlinx.coroutines.flow.combine
 import com.music.innertube.models.WatchEndpoint
 import com.music.innertube.models.BrowseEndpoint
 import com.music.innertube.models.YTItem
@@ -29,7 +28,6 @@ import iad1tya.echo.music.constants.InnerTubeCookieKey
 import iad1tya.echo.music.constants.OnboardingArtistsDoneKey
 import iad1tya.echo.music.constants.QuickPicks
 import iad1tya.echo.music.constants.QuickPicksKey
-import iad1tya.echo.music.constants.ShowSpeedDialKey
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.Album
 import iad1tya.echo.music.db.entities.LocalItem
@@ -91,6 +89,19 @@ data class DailyMix(
 data class TimeOfDayMix(
     val bucket: Int,
     val songs: List<Song>
+)
+
+/**
+ * The signed-in home feed's shelves that Inicio draws under its own titles: the songs grid as the «Para ti» hero (already
+ * resolved to [Song] rows so the hero card is the same), the listen-again shelf, the mixes shelf and up to two discover
+ * shelves (without songs in the library or played in the last 48 h). [usedSections] are their indexes in `homePage.sections`.
+ */
+data class YtmHomeShelves(
+    val forYou: List<Song>,
+    val listenAgain: List<YTItem>,
+    val mixes: List<YTItem>,
+    val discover: List<List<YTItem>>,
+    val usedSections: Set<Int>,
 )
 
 data class CommunityPlaylistItem(
@@ -160,36 +171,17 @@ class HomeViewModel @Inject constructor(
     val dailyMixes = MutableStateFlow<List<DailyMix>?>(null)
     // "Reproducido recientemente": strict chronological history (most recent listen first).
     val recentlyPlayed = MutableStateFlow<List<Song>?>(null)
-    // «Canciones del momento» (owner 2026-10-29: «en Novedades no quiero canciones del momento, también lo quiero en el
-    // inicio»): what was played most in the last week. Moved here from Novedades; same database read, no network.
+    // «Lo más escuchado este mes» (owner 2026-12-02: no repeated shelves): the most-played songs of the last 30 days. It
+    // replaces «Top diario» (all time) and «Canciones del momento» (7 days), which repeated each other and «Para ti».
+    // Straight from the database, no network, and WhileSubscribed so nothing is queried while Inicio is not on screen.
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    val momentSongs: kotlinx.coroutines.flow.StateFlow<List<Song>> =
+    val monthTop: kotlinx.coroutines.flow.StateFlow<List<Song>> =
         context.dataStore.data
             .map { (it[HideExplicitKey] ?: false) to (it[HideVideoSongsKey] ?: false) }
             .distinctUntilChanged()
             .flatMapLatest { (hideExplicit, hideVideoSongs) ->
-                database.mostPlayedSongs(iad1tya.echo.music.constants.MyTopFilter.WEEK.toTimeMillis(), limit = 12).map { songs ->
-                    songs
-                        .let { if (hideExplicit) it.filterExplicitSongs() else it }
-                        .let { if (hideVideoSongs) it.filter { song -> !song.song.isVideo } else it }
-                }
-            }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    // «Top diario» (owner 2026-10-29: «en el radar de novedades solo quiero los estrenos, el top diario lo quiero en el
-    // inicio»): the most-played songs, as many as «Mi top» is set to show. Straight from the database, no network, and
-    // WhileSubscribed so nothing is queried while Inicio is not on screen.
-    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    val dailyTop: kotlinx.coroutines.flow.StateFlow<List<Song>> =
-        combine(
-            context.dataStore.data.map { it[iad1tya.echo.music.constants.TopSize] ?: "50" }.distinctUntilChanged(),
-            context.dataStore.data
-                .map { (it[HideExplicitKey] ?: false) to (it[HideVideoSongsKey] ?: false) }
-                .distinctUntilChanged(),
-        ) { size, flags -> size to flags }
-            .flatMapLatest { (size, flags) ->
-                val (hideExplicit, hideVideoSongs) = flags
-                val limit = size.toIntOrNull()?.coerceIn(1, 200) ?: 50
-                database.mostPlayedSongs(0L, limit).map { songs ->
+                val from = java.time.LocalDateTime.now().minusDays(30).toInstant(java.time.ZoneOffset.UTC).toEpochMilli()
+                database.mostPlayedSongs(from, limit = 30).map { songs ->
                     songs
                         .let { if (hideExplicit) it.filterExplicitSongs() else it }
                         .let { if (hideVideoSongs) it.filter { song -> !song.song.isVideo } else it }
@@ -210,6 +202,9 @@ class HomeViewModel @Inject constructor(
     val newFromArtists = MutableStateFlow<List<AlbumItem>?>(null)
     // "Tu mix de [Género]": your own songs from your top genre (via on-device GenreCache), ranked by taste.
     val genreMix = MutableStateFlow<GenreMix?>(null)
+    // Owner 2026-12-02: the signed-in home feed's shelves by role (see [planYtmHome]); null when signed out, in lean
+    // mode or when the feed failed — Inicio then uses its own local shelves.
+    val ytmShelves = MutableStateFlow<YtmHomeShelves?>(null)
     val selectedChip = MutableStateFlow<HomePage.Chip?>(null)
     private val previousHomePage = MutableStateFlow<HomePage?>(null)
     val isChipLoading = MutableStateFlow(false)
@@ -220,9 +215,38 @@ class HomeViewModel @Inject constructor(
     @Volatile
     private var tasteProfile: iad1tya.echo.music.reco.TasteProfile? = null
 
+    // Owner 2026-12-02: the mixes and «Descubre» never offer what was played in the last 48 h.
+    @Volatile
+    private var played48hIds: Set<String> = emptySet()
+
+    /** Event timestamps are local wall-clock time, so they are compared with the local now. */
+    private fun played48hFrom(events: List<iad1tya.echo.music.db.entities.EventWithSong>): Set<String> {
+        val since = java.time.LocalDateTime.now().minusHours(48)
+        return events.asSequence().filter { it.event.timestamp.isAfter(since) }.mapTo(HashSet()) { it.event.songId }
+    }
+
+    /** Songs «Descubre» must not offer: played in the last 48 h, or already in the library (one bounded id lookup). */
+    private suspend fun discoverExclusions(songIds: Collection<String>): Set<String> {
+        val ids = songIds.distinct()
+        if (ids.isEmpty()) return played48hIds
+        val inLibrary = ids.chunked(900)
+            .flatMap { runCatching { database.getSongsByIds(it) }.getOrDefault(emptyList()) }
+            .filter { it.song.inLibrary != null }
+            .mapTo(HashSet()) { it.id }
+        return played48hIds + inLibrary
+    }
+
+    // When the feed shelves were last (re)loaded; 0 = not yet. Drives [reloadFeedIfStale].
+    @Volatile
+    private var feedLoadedAtMs = 0L
+
+    @Volatile
+    private var feedReloading = false
+
     /** Rebuild the taste profile from the latest listening history + dislikes. Cheap, fully on-device. */
     private suspend fun refreshTasteProfile() {
         val events = runCatching { database.recentEventsWithSong(3000).first() }.getOrDefault(emptyList())
+        played48hIds = played48hFrom(events)
         val library = runCatching {
             database.librarySongsForTaste(iad1tya.echo.music.reco.AffinityEngine.MAX_LIBRARY).first()
         }.getOrDefault(emptyList())
@@ -377,42 +401,8 @@ class HomeViewModel @Inject constructor(
             }
             .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
-    // ---- Cross-section dedup (top of the home) -------------------------------------------------
-    // When the pinned-playlists shelf is visible, avoid repeating the same covers in Quick Picks /
-    // Keep Listening. Ids are playlist browse/local ids — song shelves rarely collide, but the
-    // filter is cheap and keeps the contract if a future pin type shares an id space.
-
-    private val showSpeedDialFlow = context.dataStore.data
-        // ON by default: pinning a playlist must surface it on Home without a hidden settings toggle.
-        .map { it[ShowSpeedDialKey] ?: true }
-        .distinctUntilChanged()
-
-    /** Ids on SpeedDial's first pager page (~the tiles actually visible without swiping). Empty when
-     *  the SpeedDial shelf is disabled, so nothing is deduped against a hidden section. */
-    private val speedDialVisibleIds: StateFlow<Set<String>> =
-        combine(speedDialItems, showSpeedDialFlow) { items, shown ->
-            if (!shown) emptySet()
-            else items.take(SPEED_DIAL_VISIBLE_TILES).map { it.id }.toSet()
-        }.stateIn(viewModelScope, SharingStarted.Lazily, emptySet())
-
-    /** QuickPicks as displayed: excludes songs already visible on SpeedDial. Never empties a populated
-     *  shelf — if dedup would remove everything, the original list is shown instead. */
-    val quickPicksDisplay: StateFlow<List<Song>?> =
-        combine(quickPicks, speedDialVisibleIds) { picks, sdIds ->
-            if (picks == null || sdIds.isEmpty()) picks
-            else picks.filterNot { it.id in sdIds }.ifEmpty { picks }
-        }.stateIn(viewModelScope, SharingStarted.Lazily, null)
-
-    /** KeepListening as displayed: excludes SpeedDial's visible tiles ∪ the QuickPicks head. */
-    val keepListeningDisplay: StateFlow<List<LocalItem>?> =
-        combine(keepListening, speedDialVisibleIds, quickPicksDisplay) { keep, sdIds, picks ->
-            if (keep == null) null
-            else {
-                val shownAbove = sdIds + picks.orEmpty().take(10).map { it.id }
-                if (shownAbove.isEmpty()) keep
-                else keep.filterNot { it.id in shownAbove }.ifEmpty { keep }
-            }
-        }.stateIn(viewModelScope, SharingStarted.Lazily, null)
+    // Cross-shelf dedupe lives in Inicio itself now (owner 2026-12-02: one «already shown» set for the whole screen, see
+    // AuraHomeShown); the per-pair filters that brought the duplicates back with `ifEmpty` are gone.
 
     // ---- "Recomendado para ti (IA)" ------------------------------------------------------------
     // The ONE persistent AI-recommendations playlist (fixed id), rebuilt daily by the opt-in
@@ -429,21 +419,6 @@ class HomeViewModel @Inject constructor(
         database.playlistSongs(iad1tya.echo.music.reco.AutoRecoPlaylistWorker.PLAYLIST_ID)
             .map { playlistSongs -> playlistSongs.map { it.song } }
             .stateIn(viewModelScope, SharingStarted.Lazily, null)
-
-    /** TimeOfDayMix as displayed: its pool IS quickPicks + forgottenFavorites + keepListening, and the
-     *  shelf renders right under QuickPicks, so the raw mix duplicated the first screenful (worst in
-     *  perf mode, where it's 1 of only 4 shelves). Same pattern + ifEmpty guard as above: excludes
-     *  SpeedDial's visible tiles ∪ the QuickPicks head; total overlap shows the original mix instead
-     *  of emptying the shelf. */
-    val timeOfDayMixDisplay: StateFlow<TimeOfDayMix?> =
-        combine(timeOfDayMix, speedDialVisibleIds, quickPicksDisplay) { mix, sdIds, picks ->
-            if (mix == null) null
-            else {
-                val shownAbove = sdIds + picks.orEmpty().take(10).map { it.id }
-                if (shownAbove.isEmpty()) mix
-                else mix.copy(songs = mix.songs.filterNot { it.id in shownAbove }.ifEmpty { mix.songs })
-            }
-        }.stateIn(viewModelScope, SharingStarted.Lazily, null)
 
     suspend fun getRandomItem(): YTItem? {
         try {
@@ -706,7 +681,7 @@ class HomeViewModel @Inject constructor(
                             // would crash TimSort).
                             val rndPick = java.util.Random()
                             val picks = recommendations
-                                .filter { it.id != seed.id }
+                                .filter { it.id != seed.id && it.id !in played48hIds }
                                 .distinctBy { it.id }
                                 .map { it to (tasteScoreYt(it) + rndPick.nextDouble() * 0.15) }
                                 .sortedByDescending { it.second }
@@ -989,6 +964,7 @@ class HomeViewModel @Inject constructor(
         val library = runCatching { database.librarySongsForTaste(400).first() }.getOrDefault(emptyList())
         val hideVideoSongs = runCatching { context.dataStore.get(HideVideoSongsKey, false) }.getOrDefault(false)
         val candidates = (played + library).distinctBy { it.id }.filterVideoSongs(hideVideoSongs)
+            .filter { it.id !in played48hIds }
         if (candidates.isEmpty()) return
         // Group each song under the genre of its first artist we know a genre for.
         val byGenre = HashMap<String, MutableList<Song>>()
@@ -1157,6 +1133,10 @@ class HomeViewModel @Inject constructor(
 
             val results = (artistDeferreds + songDeferreds + albumDeferreds).awaitAll()
             val dislikedNow = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
+            // These rows are «Descubre»'s fallback: nothing already in the library or played in the last 48 h.
+            val excluded = discoverExclusions(
+                results.filterNotNull().flatMap { it.items }.filterIsInstance<SongItem>().map { it.id },
+            )
             similarRecommendations.value = results.filterNotNull()
                 .filterNot { rec ->
                     // Drop a whole "Similar a X" row if its seed is something the user disliked.
@@ -1168,7 +1148,7 @@ class HomeViewModel @Inject constructor(
                     }
                 }
                 .mapNotNull { rec ->
-                    val items = rec.items.filterDisliked(dislikedNow)
+                    val items = rec.items.filterDisliked(dislikedNow).filterNot { it is SongItem && it.id in excluded }
                     if (items.isEmpty()) null else rec.copy(items = items)
                 }
                 .shuffled()
@@ -1194,11 +1174,70 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    private suspend fun loadNetworkDataPhase() {
+    /**
+     * The home feed (personalised when the account cookie is set). Kept as [homePage] (chips, the raw shelves) — or as the
+     * page a mood chip goes back to when one is open — and, signed in, split by role into [ytmShelves].
+     */
+    private suspend fun fetchYouTubeHome() {
         val hideExplicit = context.dataStore.get(HideExplicitKey, false)
         val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
         val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, false)
         val dislikedNow = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
+        val page = YouTube.home().onFailure { reportException(it) }.getOrNull() ?: return
+        val filtered = page.copy(
+            sections = page.sections.mapNotNull { section ->
+                val filteredItems = section.items
+                    .filterExplicit(hideExplicit)
+                    .filterVideoSongs(hideVideoSongs)
+                    .filterYoutubeShorts(hideYoutubeShorts)
+                    .filterDisliked(dislikedNow)
+                if (filteredItems.isEmpty()) null else section.copy(items = filteredItems)
+            }
+        )
+        if (selectedChip.value != null) previousHomePage.value = filtered else homePage.value = filtered
+        ytmShelves.value = if (YouTube.cookie != null) buildYtmShelves(filtered) else null
+    }
+
+    private fun YTItem.ytmKind(): YtmItemKind = when (this) {
+        is SongItem -> YtmItemKind.SONG
+        is AlbumItem -> YtmItemKind.ALBUM
+        is PlaylistItem -> YtmItemKind.PLAYLIST
+        is com.music.innertube.models.ArtistItem -> YtmItemKind.ARTIST
+        else -> YtmItemKind.OTHER
+    }
+
+    private suspend fun buildYtmShelves(page: HomePage): YtmHomeShelves {
+        val sections = page.sections
+        val plan = planYtmHome(sections.map { s -> YtmShelfShape(s.items.map { it.ytmKind() }, s.items.map { it.id }) })
+        val forYou = plan.forYou?.let { i -> resolveFeedSongs(sections[i].items.filterIsInstance<SongItem>()) }.orEmpty()
+        val excluded = discoverExclusions(
+            plan.discover.flatMap { sections[it].items }.filterIsInstance<SongItem>().map { it.id },
+        )
+        return YtmHomeShelves(
+            forYou = forYou,
+            listenAgain = plan.listenAgain?.let { sections[it].items }.orEmpty(),
+            mixes = plan.mixes?.let { sections[it].items }.orEmpty(),
+            discover = plan.discover.map { i -> sections[i].items.filterNot { it is SongItem && it.id in excluded } },
+            usedSections = plan.used,
+        )
+    }
+
+    /** The hero card draws a [Song] row: store the feed's songs the same way the «Para ti» enrichment does (IGNORE insert). */
+    private suspend fun resolveFeedSongs(items: List<SongItem>): List<Song> {
+        val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
+        val out = ArrayList<Song>(items.size)
+        for (yt in items.distinctBy { it.id }) {
+            if (yt.unavailable) continue
+            runCatching { database.insert(yt.toMediaMetadata()) }
+            val resolved = runCatching { database.song(yt.id).first() }.getOrNull() ?: continue
+            if (hideVideoSongs && resolved.song.isVideo) continue
+            out += resolved
+        }
+        return out
+    }
+
+    private suspend fun loadNetworkDataPhase() {
+        val hideExplicit = context.dataStore.get(HideExplicitKey, false)
 
         // Hard ceiling so a throttled/hung YouTube call (e.g. while a big Spotify import is hammering
         // the network) can NEVER leave the home stuck "loading forever" — whatever arrived in time is
@@ -1215,20 +1254,7 @@ class HomeViewModel @Inject constructor(
             launch(Dispatchers.IO) { getDailyMixes() }
             if (!lean) launch(Dispatchers.IO) { getCommunityPlaylists() }
             if (!lean) launch(Dispatchers.IO) { loadSimilarRecommendations() }
-            if (!lean) launch(Dispatchers.IO) {
-                YouTube.home().onSuccess { page ->
-                    homePage.value = page.copy(
-                        sections = page.sections.mapNotNull { section ->
-                            val filteredItems = section.items
-                                .filterExplicit(hideExplicit)
-                                .filterVideoSongs(hideVideoSongs)
-                                .filterYoutubeShorts(hideYoutubeShorts)
-                                .filterDisliked(dislikedNow)
-                            if (filteredItems.isEmpty()) null else section.copy(items = filteredItems)
-                        }
-                    )
-                }.onFailure { reportException(it) }
-            }
+            if (!lean) launch(Dispatchers.IO) { fetchYouTubeHome() }
             if (!lean) launch(Dispatchers.IO) {
                 YouTube.explore().onSuccess { page ->
                     // Owner: "Álbumes recién lanzados" must only show releases from subscribed /
@@ -1254,6 +1280,7 @@ class HomeViewModel @Inject constructor(
 
     private suspend fun load() {
         isLoading.value = true
+        feedLoadedAtMs = System.currentTimeMillis()
         val hasHistory = database.lastEvent().first() != null
         hasPlayHistory.value = hasHistory
 
@@ -1311,8 +1338,42 @@ class HomeViewModel @Inject constructor(
         explorePage.value = null
         newFromArtists.value = emptyList()
         genreMix.value = null
+        ytmShelves.value = null
         allLocalItems.value = emptyList()
         allYtItems.value = emptyList()
+    }
+
+    /**
+     * Owner 2026-12-02: returning to Inicio more than [AURA_HOME_FEED_STALE_MS] after the last load reloads the feed shelves
+     * (the personalised feed and the mixes); the rest stays as it is until a pull to refresh. Called when Inicio resumes:
+     * one check per return, no timer.
+     */
+    fun reloadFeedIfStale() {
+        val now = System.currentTimeMillis()
+        if (!auraHomeFeedIsStale(feedLoadedAtMs, now)) return
+        if (feedReloading || isLoading.value || isRefreshing.value || !hasPlayHistory.value) return
+        feedReloading = true
+        feedLoadedAtMs = now
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                runCatching { reloadFeedShelves() }.onFailure { reportException(it) }
+                saveSnapshot()
+            } finally {
+                feedReloading = false
+            }
+        }
+    }
+
+    private suspend fun reloadFeedShelves() {
+        played48hIds = played48hFrom(runCatching { database.recentEventsWithSong(3000).first() }.getOrDefault(emptyList()))
+        val lean = iad1tya.echo.music.utils.LeanMode.isOn()
+        withTimeoutOrNull(25_000) {
+            coroutineScope {
+                launch(Dispatchers.IO) { getDailyMixes() }
+                if (!lean) launch(Dispatchers.IO) { fetchYouTubeHome() }
+            }
+        }
+        if (!lean) runCatching { getGenreMix() }.onFailure { reportException(it) }
     }
 
     /** Cache the loaded home at process level so returning to Home / resuming restores it instantly. */
@@ -1340,22 +1401,20 @@ class HomeViewModel @Inject constructor(
             communityPlaylists = communityPlaylists.value,
             newFromArtists = newFromArtists.value,
             genreMix = genreMix.value,
+            ytmShelves = ytmShelves.value,
             allLocalItems = allLocalItems.value,
             allYtItems = allYtItems.value,
         )
     }
 
     companion object {
-        // How many SpeedDial tiles count as "visible" (≈ the first pager page on a phone) for the
-        // cross-section dedup above — cheap approximation, layout-independent.
-        private const val SPEED_DIAL_VISIBLE_TILES = 12
-
         // Process-level snapshot of the loaded home. A recreated ViewModel (returning to the Home tab
         // or resuming the app from the background) restores from this INSTANTLY and does NOT auto-reload
         // — after that, refreshing is manual (pull to refresh). Only a cold app start (fresh process =
         // null snapshot) loads from scratch. Exception: if the snapshot is from a PREVIOUS calendar
         // day, treat it as missing so "Para ti" / mixes rotate without requiring pull-to-refresh
-        // (Xiaomi/etc. keep the process alive for days with a frozen snapshot).
+        // (Xiaomi/etc. keep the process alive for days with a frozen snapshot). Owner 2026-12-02: the feed shelves (the
+        // personalised feed and the mixes) also reload when Inicio comes back after 4 h ([reloadFeedIfStale]).
         @Volatile
         private var snapshot: HomeSnapshot? = null
 
@@ -1374,6 +1433,7 @@ class HomeViewModel @Inject constructor(
             val communityPlaylists: List<CommunityPlaylistItem>?,
             val newFromArtists: List<AlbumItem>?,
             val genreMix: GenreMix?,
+            val ytmShelves: YtmHomeShelves?,
             val allLocalItems: List<LocalItem>,
             val allYtItems: List<YTItem>,
         ) {
@@ -1506,6 +1566,8 @@ class HomeViewModel @Inject constructor(
             communityPlaylists.value = restored.communityPlaylists
             newFromArtists.value = restored.newFromArtists
             genreMix.value = restored.genreMix
+            ytmShelves.value = restored.ytmShelves
+            feedLoadedAtMs = restored.savedAtMs
             allLocalItems.value = restored.allLocalItems
             allYtItems.value = restored.allYtItems
             // Stale process snapshot may still hold onboarding-seeded taste from before cold-home.
@@ -1533,6 +1595,7 @@ class HomeViewModel @Inject constructor(
                             communityPlaylists = communityPlaylists.value,
                             newFromArtists = newFromArtists.value,
                             genreMix = genreMix.value,
+                            ytmShelves = ytmShelves.value,
                             allLocalItems = allLocalItems.value,
                             allYtItems = allYtItems.value,
                         )
@@ -1549,6 +1612,7 @@ class HomeViewModel @Inject constructor(
             buildTimeOfDayMix()
         } else {
             if (snapshot != null && restored == null) snapshot = null
+            feedLoadedAtMs = System.currentTimeMillis()
             viewModelScope.launch(Dispatchers.IO) {
                 context.dataStore.data
                     .map { it[InnerTubeCookieKey] }

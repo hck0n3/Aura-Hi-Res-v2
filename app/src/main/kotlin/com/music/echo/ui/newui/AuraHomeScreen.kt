@@ -86,7 +86,6 @@ import iad1tya.echo.music.constants.GridItemsSizeKey
 import iad1tya.echo.music.constants.HighPerformanceModeKey
 import iad1tya.echo.music.constants.HomeRichLayoutKey
 import iad1tya.echo.music.constants.HomeTasteOnlyKey
-import iad1tya.echo.music.constants.TopSize
 import iad1tya.echo.music.constants.OfflineModeKey
 import iad1tya.echo.music.constants.RandomizeHomeOrderKey
 import iad1tya.echo.music.constants.ShowSpeedDialKey
@@ -180,19 +179,18 @@ fun AuraHomeScreen(
     val isPlaying by playerConnection.isEffectivelyPlaying.collectAsState()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
 
-    val quickPicks by viewModel.quickPicksDisplay.collectAsState()
+    val quickPicks by viewModel.quickPicks.collectAsState()
     val forgottenFavorites by viewModel.forgottenFavorites.collectAsState()
-    val keepListening by viewModel.keepListeningDisplay.collectAsState()
+    val keepListening by viewModel.keepListening.collectAsState()
     val similarRecommendations by viewModel.similarRecommendations.collectAsState()
     val accountPlaylists by viewModel.accountPlaylists.collectAsState()
     val homePage by viewModel.homePage.collectAsState()
     val explorePage by viewModel.explorePage.collectAsState()
     val dailyMixes by viewModel.dailyMixes.collectAsState()
     val recentlyPlayed by viewModel.recentlyPlayed.collectAsState()
-    val dailyTop by viewModel.dailyTop.collectAsState()
-    val momentSongs by viewModel.momentSongs.collectAsState()
-    val (topSize) = rememberPreference(TopSize, "50")
-    val timeOfDayMix by viewModel.timeOfDayMixDisplay.collectAsState()
+    val monthTop by viewModel.monthTop.collectAsState()
+    val ytmShelves by viewModel.ytmShelves.collectAsState()
+    val timeOfDayMix by viewModel.timeOfDayMix.collectAsState()
     val aiRecommendedPlaylist by viewModel.aiRecommendedPlaylist.collectAsState()
     val aiRecommendedSongs by viewModel.aiRecommendedSongs.collectAsState()
     val communityPlaylists by viewModel.communityPlaylists.collectAsState()
@@ -305,55 +303,73 @@ fun AuraHomeScreen(
         }
     }
 
+    // Owner 2026-12-02: back on Inicio more than four hours after the last load, the feed shelves reload. One check per
+    // resume, no timer (rule 7).
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        viewModel.reloadFeedIfStale()
+        onPauseOrDispose { }
+    }
+
     val (aiRecsEnabled) = rememberPreference(AiRecommendedPlaylistKey, false)
+    val pins = if (showSpeedDial) speedDialItems else emptyList()
+    val aiSongs = if (aiRecsEnabled) aiRecommendedSongs else null
     val homeSections = remember(
-        randomizeHomeOrder, randomSeed, tasteOnlyHome, speedDialItems, quickPicks, dailyMixes,
-        timeOfDayMix, aiRecommendedSongs, aiRecsEnabled, keepListening, accountPlaylists, forgottenFavorites,
-        communityPlaylists, newFromArtists, genreMix, similarRecommendations, homePage?.sections,
-        explorePage?.moodAndGenres, explorePage?.newReleaseAlbums, perfOn, showSpeedDial,
+        randomizeHomeOrder, randomSeed, tasteOnlyHome, perfOn, ytmShelves, keepListening, newFromArtists, dailyMixes,
+        genreMix, similarRecommendations, forgottenFavorites, monthTop, aiSongs, pinnedPodcasts, accountPlaylists,
+        communityPlaylists, homePage?.sections, explorePage?.moodAndGenres,
     ) {
+        val used = ytmShelves?.usedSections.orEmpty()
         computeHomeSections(
             randomizeHomeOrder = randomizeHomeOrder,
             randomSeed = randomSeed,
             tasteOnlyHome = tasteOnlyHome,
-            showSpeedDial = showSpeedDial,
             perfOn = perfOn,
-            speedDialCount = speedDialItems.size,
-            quickPickCount = quickPicks?.size ?: 0,
-            dailyMixItemCounts = dailyMixes?.map { it.items.size }.orEmpty(),
-            timeOfDayMixSongCount = timeOfDayMix?.songs?.size ?: 0,
-            // Settings toggle must win: a leftover AI playlist in the DB must not keep the shelf alive.
-            aiRecommendedSongCount = if (aiRecsEnabled) aiRecommendedSongs?.size ?: 0 else 0,
-            keepListeningCount = keepListening?.size ?: 0,
-            accountPlaylistCount = accountPlaylists?.size ?: 0,
-            forgottenFavoritesCount = forgottenFavorites?.size ?: 0,
-            communityPlaylistCount = communityPlaylists?.size ?: 0,
-            newFromArtistsCount = newFromArtists?.size ?: 0,
-            genreMixSongCount = genreMix?.songs?.size ?: 0,
-            similarRecommendationCount = similarRecommendations?.size ?: 0,
-            homePageSectionCount = homePage?.sections?.size ?: 0,
+            hasKeepListening = !ytmShelves?.listenAgain.isNullOrEmpty() || keepListening.orEmpty().any { it !is Song },
+            hasNewFromArtists = !newFromArtists.isNullOrEmpty(),
+            hasMixes = !ytmShelves?.mixes.isNullOrEmpty() || !dailyMixes.isNullOrEmpty() || genreMix != null,
+            hasDiscover = ytmShelves?.discover.orEmpty().any { it.isNotEmpty() } || !similarRecommendations.isNullOrEmpty(),
+            hasForgottenFavorites = !forgottenFavorites.isNullOrEmpty(),
+            hasMonthTop = monthTop.isNotEmpty(),
+            hasAiRecommended = !aiSongs.isNullOrEmpty(),
+            hasPodcasts = pinnedPodcasts.isNotEmpty(),
+            hasAccountPlaylists = !accountPlaylists.isNullOrEmpty(),
+            hasCommunity = !communityPlaylists.isNullOrEmpty(),
+            homePageSectionIndexes = homePage?.sections.orEmpty().indices.filter { it !in used },
             hasMoodAndGenres = explorePage?.moodAndGenres != null,
-            newReleaseAlbumCount = explorePage?.newReleaseAlbums?.size ?: 0,
         )
     }
 
-    // No picks yet (new account, offline, still loading) used to leave Inicio WITHOUT its hero, so the screen
-    // opened on a plain shelf — the "se siente básico" the owner reported (2026-10-18). With nothing better, the
-    // hero shows what was played recently; that same list is then NOT drawn a second time as a shelf below
-    // ([heroIsRecents]), so nothing is lost and nothing is shown twice.
-    val heroIsRecents = quickPicks.isNullOrEmpty() && aiRecommendedSongs.isNullOrEmpty() &&
-        !recentlyPlayed.isNullOrEmpty()
-    val heroCarouselSongs = remember(quickPicks, aiRecommendedSongs, recentlyPlayed) {
-        quickPicks?.takeIf { it.isNotEmpty() }
-            ?: aiRecommendedSongs?.takeIf { it.isNotEmpty() }
-            ?: recentlyPlayed?.takeIf { it.isNotEmpty() }
+    // Owner 2026-12-02 («no quiero contenido repetitivo»): ONE «already shown» set for the whole Inicio, filled in the order
+    // the screen draws — pins, the hero, then each section. Every song / album / playlist / artist appears once; a shelf
+    // left with fewer than three items is hidden (see [buildAuraHomeFeed]).
+    val feed = remember(
+        homeSections, pins, ytmShelves, quickPicks, timeOfDayMix, aiRecommendedSongs, aiSongs, recentlyPlayed,
+        keepListening, newFromArtists, dailyMixes, genreMix, similarRecommendations, forgottenFavorites, monthTop,
+        accountPlaylists, communityPlaylists, homePage?.sections, perfOn,
+    ) {
+        buildAuraHomeFeed(
+            sections = homeSections,
+            pins = pins,
+            ytm = ytmShelves,
+            quickPicks = quickPicks,
+            timeOfDayMix = timeOfDayMix,
+            aiHeroSongs = aiRecommendedSongs,
+            aiSongs = aiSongs,
+            recents = recentlyPlayed,
+            keepListening = keepListening,
+            newFromArtists = newFromArtists,
+            dailyMixes = dailyMixes,
+            genreMix = genreMix,
+            similar = similarRecommendations,
+            forgotten = forgottenFavorites,
+            monthTop = monthTop,
+            accountPlaylists = accountPlaylists,
+            community = communityPlaylists,
+            homePageSections = homePage?.sections,
+            perfOn = perfOn,
+        )
     }
-    // The same rule for the AI list: with no picks the hero shows it, so its own shelf below would be the same list twice.
-    val heroIsAi = quickPicks.isNullOrEmpty() && !aiRecommendedSongs.isNullOrEmpty()
-    // Owner 2026-10-19 («verifica que no haya cosas redundantes en el inicio»): what the hero shows is not repeated as a
-    // card in the shelves under it. Each shelf drops those ids but, like the view model's own dedupe, never empties itself
-    // for it: a shelf that would lose EVERYTHING keeps its list (see [auraDedupedAgainst]).
-    val heroIds = remember(heroCarouselSongs) { heroCarouselSongs.orEmpty().mapTo(HashSet()) { it.id } }
+    val heroCarouselSongs = feed.hero
 
     // ── Shared item actions (the SAME lambdas the classic Home installs) ──────────────────────────
 
@@ -584,6 +600,10 @@ fun AuraHomeScreen(
                             onSurprise = onSurprise,
                             tasteMixCount = tasteMixCount,
                             tasteMixFallback = tasteMixFallback,
+                            // Owner 2026-12-02: the playlists pinned to Inicio («Fijadas en inicio») join this block.
+                            pins = pins,
+                            onPinClick = openYtItem,
+                            onPinLongClick = ytItemMenu,
                             modifier = Modifier
                                 .animateItem()
                                 .padding(top = AURA_QUICK_TILE_GAP),
@@ -718,20 +738,31 @@ fun AuraHomeScreen(
                     }
                 } else {
 
-                // Apple Music style: Hero carousel "Para ti" — right under the quick access, before the podcasts and the recents shelf (it was
-                // drawn after them, so Inicio opened on a plain shelf instead of on its hero).
+                // Apple Music style: Hero carousel "Para ti" — right under the quick access, before every other shelf (it was
+                // drawn after them, so Inicio opened on a plain shelf instead of on its hero). Owner 2026-12-02: the songs grid of
+                // the personalised feed first; then the local picks, the time-of-day mix, the AI list and, with nothing else, what
+                // was played recently (row 405: Inicio never opens without its hero).
                 if (!heroCarouselSongs.isNullOrEmpty()) {
                     item(key = "aura_quick_picks", contentType = "aura_quick_picks") {
-                        val forYouTitle = stringResource(
-                            if (heroIsRecents) R.string.home_recently_played else R.string.home_for_you,
-                        )
+                        val heroIsRecents = feed.heroKind == AuraHeroKind.RECENTS
+                        val forYouTitle = when (feed.heroKind) {
+                            AuraHeroKind.RECENTS -> stringResource(R.string.home_recently_played)
+                            AuraHeroKind.TIME_OF_DAY -> stringResource(
+                                when (timeOfDayMix?.bucket) {
+                                    0 -> R.string.home_mix_morning
+                                    1 -> R.string.home_mix_afternoon
+                                    else -> R.string.home_mix_night
+                                },
+                            )
+                            else -> stringResource(R.string.home_for_you)
+                        }
                         val distinctQuickPicks = remember(heroCarouselSongs) { heroCarouselSongs.distinctBy { it.id } }
                         val carouselWidth = (auraWindowInfo().configWidthDp.dp * 0.58f).coerceIn(220.dp, 340.dp)
                         Column(Modifier.animateItem()) {
                             Spacer(Modifier.height(AuraSpacing.SectionGap))
                             AuraSectionHeader(
                                 title = forYouTitle,
-                                label = if (heroIsRecents) null else stringResource(R.string.quick_picks),
+                                label = if (heroIsRecents || feed.heroKind == AuraHeroKind.TIME_OF_DAY) null else stringResource(R.string.quick_picks),
                                 accent = AuraPalette.Teal,
                                 onPlayAll = { playAllSongs(forYouTitle, heroCarouselSongs) },
                             )
@@ -743,137 +774,6 @@ fun AuraHomeScreen(
                                 onClick = playSong,
                                 onLongClick = songMenu,
                             )
-                        }
-                    }
-                }
-
-                // Tus podcasts (fijados)
-                if (pinnedPodcasts.isNotEmpty()) {
-                    item(key = "aura_home_podcasts", contentType = "aura_home_podcasts") {
-                        Column(Modifier.animateItem()) {
-                            AuraSectionHeader(title = stringResource(R.string.home_your_podcasts))
-                            AuraShelf {
-                                items(pinnedPodcasts, key = { it.id }) { show ->
-                                    val visual = auraTypeVisual(AuraContentKind.Podcast)
-                                    AuraCoverCard(
-                                        title = show.title,
-                                        thumbnailUrl = show.artworkUrl,
-                                        seed = show.id,
-                                        width = visual.shelfWidth * cardScale,
-                                        ratio = visual.ratio,
-                                        shape = visual.shape,
-                                        onClick = {
-                                            ActionLog.tap(ActionId.HOME_PODCAST)
-                                            navController.navigate(
-                                                "podcasts?feedUrl=" +
-                                                    java.net.URLEncoder.encode(show.feedUrl, "UTF-8"),
-                                            )
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Reproducido recientemente — pinned outside homeSections, exactly as in the classic Home.
-                recentlyPlayed?.takeIf { it.isNotEmpty() && !heroIsRecents }
-                    ?.let { all -> all.filterNot { it.id in heroIds } }
-                    ?.takeIf { it.isNotEmpty() }
-                    ?.let { recentSongs ->
-                    item(key = "aura_home_recent", contentType = "aura_home_recent") {
-                        val recentTitle = stringResource(R.string.home_recently_played)
-                        Column(Modifier.animateItem()) {
-                            AuraSectionHeader(
-                                title = recentTitle,
-                                onPlayAll = { playAllSongs(recentTitle, recentSongs) },
-                            )
-                            AuraShelf {
-                                items(recentSongs.distinctBy { it.id }, key = { it.id }) { song ->
-                                    AuraSongShelfCard(
-                                        song = song,
-                                        cardScale = cardScale,
-                                        isActive = song.id == mediaMetadata?.id,
-                                        isPlaying = isPlaying,
-                                        onClick = { playSong(song) },
-                                        onLongClick = { songMenu(song) },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Top diario: moved here from Novedades (owner 2026-10-29: «en el radar de novedades solo quiero los
-                // estrenos, el top diario lo quiero en el inicio»). Same songs «Mi top» lists; the header opens that screen.
-                dailyTop.takeIf { it.isNotEmpty() }?.let { all ->
-                    item(key = "aura_home_daily_top", contentType = "aura_home_daily_top") {
-                        val topTitle = stringResource(R.string.novedades_daily_top)
-                        val shown = remember(all) { all.distinctBy { it.id }.take(12) }
-                        Column(Modifier.animateItem()) {
-                            AuraSectionHeader(
-                                title = topTitle,
-                                onClick = { ActionLog.tap(ActionId.HOME_DAILY_TOP); navController.navigate("top_playlist/$topSize") },
-                                onPlayAll = { playAllSongs(topTitle, all) },
-                            )
-                            AuraShelf {
-                                items(shown, key = { it.id }) { song ->
-                                    AuraSongShelfCard(
-                                        song = song,
-                                        cardScale = cardScale,
-                                        isActive = song.id == mediaMetadata?.id,
-                                        isPlaying = isPlaying,
-                                        onClick = {
-                                            ActionLog.tap(ActionId.HOME_DAILY_TOP_SONG)
-                                            val queue = all.distinctBy { it.id }
-                                            playerConnection.playQueue(
-                                                ListQueue(
-                                                    title = topTitle,
-                                                    items = queue.map { it.toMediaItem() },
-                                                    startIndex = queue.indexOfFirst { it.id == song.id }.coerceAtLeast(0),
-                                                ),
-                                            )
-                                        },
-                                        onLongClick = { songMenu(song) },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Canciones del momento: moved here from Novedades (owner 2026-10-29). Nothing that «Top diario» just showed.
-                momentSongs.takeIf { it.isNotEmpty() }?.let { all ->
-                    val topIds = dailyTop.distinctBy { it.id }.take(12).map { it.id }.toSet()
-                    val shown = all.distinctBy { it.id }.filterNot { it.id in topIds }
-                    if (shown.isNotEmpty()) item(key = "aura_home_moment", contentType = "aura_home_moment") {
-                        val momentTitle = stringResource(R.string.novedades_songs_of_the_moment)
-                        Column(Modifier.animateItem()) {
-                            AuraSectionHeader(
-                                title = momentTitle,
-                                onPlayAll = { playAllSongs(momentTitle, shown) },
-                            )
-                            AuraShelf {
-                                items(shown, key = { it.id }) { song ->
-                                    AuraSongShelfCard(
-                                        song = song,
-                                        cardScale = cardScale,
-                                        isActive = song.id == mediaMetadata?.id,
-                                        isPlaying = isPlaying,
-                                        onClick = {
-                                            ActionLog.tap(ActionId.HOME_MOMENT_SONG)
-                                            playerConnection.playQueue(
-                                                ListQueue(
-                                                    title = momentTitle,
-                                                    items = shown.map { it.toMediaItem() },
-                                                    startIndex = shown.indexOfFirst { it.id == song.id }.coerceAtLeast(0),
-                                                ),
-                                            )
-                                        },
-                                        onLongClick = { songMenu(song) },
-                                    )
-                                }
-                            }
                         }
                     }
                 }
@@ -927,227 +827,226 @@ fun AuraHomeScreen(
 
                 homeSections.forEach { section ->
                     when (section) {
-                        HomeSection.SpeedDial -> {
-                            speedDialItems.takeIf { it.isNotEmpty() }?.let { items ->
-                                item(key = "aura_speed_dial", contentType = "aura_speed_dial") {
+                        // «Seguir escuchando»: the feed's listen-again shelf, or the albums / artists played lately.
+                        HomeSection.KeepListening -> {
+                            val listenAgain = feed.keepListeningYt
+                            if (listenAgain != null) {
+                                item(key = "aura_keep_listening", contentType = "aura_keep_listening") {
                                     Column(Modifier.animateItem()) {
-                                        AuraSectionHeader(
-                                            title = stringResource(R.string.speed_dial),
-                                            accent = AuraPalette.Teal,
-                                            leading = {
-                                                AuraIconGlyph(
-                                                    icon = AuraIcons.Pin,
-                                                    contentDescription = null,
-                                                    size = 18.dp,
-                                                    tint = AuraPalette.Teal,
-                                                )
-                                            },
+                                        AuraSectionHeader(title = stringResource(R.string.keep_listening))
+                                        AuraGroupedYtItemShelves(
+                                            items = listenAgain,
+                                            cardScale = cardScale,
+                                            isPlaying = isPlaying,
+                                            activeId = mediaMetadata?.id,
+                                            activeAlbumId = mediaMetadata?.album?.id,
+                                            onClick = openYtItem,
+                                            onLongClick = ytItemMenu,
                                         )
-                                        // Playlists the user pinned to Home — no song backfill, no random tile.
-                                        val pinW = auraTypeVisual(AuraContentKind.Playlist).shelfWidth * cardScale
-                                        AuraDoubleRowShelf(
-                                            rowHeight = auraShelfCardStackHeight(pinW),
-                                            // The shelf is exactly as tall as what the user pinned. Without this
-                                            // it always reserved TWO rows, so pinning one playlist drew one card
-                                            // and a card-sized hole under it (owner: "abajo de lo que fijo queda
-                                            // un súper espacio inutilizado"). This is the shelf the user curates
-                                            // by hand, so it is the one that is short most often.
-                                            itemCount = items.size,
-                                            cardWidth = pinW,
-                                        ) {
-                                            lazyGridItems(items, key = { it.id }) { item ->
-                                                AuraTypedYtCoverCard(
-                                                    item = item,
-                                                    cardScale = cardScale,
-                                                    isActive = item.id == mediaMetadata?.id ||
-                                                        item.id == mediaMetadata?.album?.id,
-                                                    isPlaying = isPlaying,
-                                                    onClick = { openYtItem(item) },
-                                                    onLongClick = { ytItemMenu(item) },
-                                                )
-                                            }
-                                        }
                                     }
                                 }
-                            }
-                        }
-
-                        // HomeSection.QuickPicks is now rendered at the top of the list unconditionally.
-                        HomeSection.QuickPicks -> {}
-
-                        HomeSection.FromTheCommunity -> {
-                            communityPlaylists?.takeIf { it.isNotEmpty() }?.let { playlists ->
-                                item(key = "aura_community", contentType = "aura_community") {
-                                    Column(Modifier.animateItem()) {
-                                        AuraSectionHeader(title = stringResource(R.string.from_the_community))
-                                        LazyRow(
-                                            contentPadding = PaddingValues(horizontal = AuraSpacing.Gutter),
-                                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                                            modifier = Modifier
-                                                .padding(top = AuraSpacing.SectionGap)
-                                                .tvFocusRestorer(),
-                                        ) {
-                                            items(playlists, key = { it.playlist.id }) { item ->
-                                                CommunityPlaylistCard(
-                                                    item = item,
-                                                    onClick = {
-                                                        ActionLog.tap(ActionId.HOME_COMMUNITY)
-                                                        navController.navigate(
-                                                            "online_playlist/${item.playlist.id.removePrefix("VL")}",
-                                                        )
-                                                    },
-                                                    onSongClick = { song ->
-                                                        playerConnection.playQueue(
-                                                            YouTubeQueue(
-                                                                song.endpoint ?: WatchEndpoint(videoId = song.id),
-                                                                song.toMediaMetadata(),
+                            } else {
+                                feed.keepListeningLocal?.let { items ->
+                                    item(key = "aura_keep_listening", contentType = "aura_keep_listening") {
+                                        val klTitle = stringResource(R.string.keep_listening)
+                                        Column(Modifier.animateItem()) {
+                                            // Albums, playlists and artists only (no single songs): nothing to «play all».
+                                            AuraSectionHeader(title = klTitle)
+                                            val klGroups = remember(items) {
+                                                items.groupedByAuraKind { auraContentKind(it) }
+                                            }
+                                            val showKlLabels = klGroups.size > 1
+                                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                klGroups.forEach { (kind, group) ->
+                                                    if (showKlLabels) {
+                                                        AuraSectionLabel(
+                                                            text = auraTypeLabel(kind).uppercase(),
+                                                            modifier = Modifier.padding(
+                                                                start = AuraSpacing.Gutter,
+                                                                end = AuraSpacing.Gutter,
+                                                                top = 10.dp,
                                                             ),
                                                         )
-                                                    },
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        is HomeSection.DailyMix -> {
-                            dailyMixes?.getOrNull(section.index)?.takeIf { it.items.isNotEmpty() }?.let { mix ->
-                                item(key = "aura_daily_mix_${section.index}", contentType = "aura_daily_mix") {
-                                    val title = stringResource(R.string.home_daily_mix, section.index + 1)
-                                    val seedLine = stringResource(
-                                        R.string.daily_discover_because_you_listen_to,
-                                        "${mix.seed.title} • ${mix.seed.artists.joinToString(", ") { it.name }}",
-                                    )
-                                    Column(Modifier.animateItem()) {
-                                        AuraSectionHeader(
-                                            title = title,
-                                            label = seedLine,
-                                            onPlayAll = {
-                                                val queueItems = mix.items
-                                                    .mapNotNull { (it.recommendation as? SongItem)?.toMediaMetadata() }
-                                                    .map { it.toMediaItem() }
-                                                if (queueItems.isNotEmpty()) {
-                                                    playerConnection.playQueue(
-                                                        ListQueue(title = title, items = queueItems),
-                                                    )
-                                                }
-                                            },
-                                        )
-                                        AuraShelf {
-                                            items(mix.items, key = { it.recommendation.id }) { entry ->
-                                                val yt = entry.recommendation
-                                                AuraTypedYtCoverCard(
-                                                    item = yt,
-                                                    cardScale = cardScale,
-                                                    isActive = yt.id == mediaMetadata?.id ||
-                                                        yt.id == mediaMetadata?.album?.id,
-                                                    isPlaying = isPlaying,
-                                                    onClick = {
-                                                        when (yt) {
-                                                            is SongItem -> {
-                                                                playerConnection.playQueue(
-                                                                    YouTubeQueue(
-                                                                        yt.endpoint
-                                                                            ?: WatchEndpoint(videoId = yt.id),
-                                                                        yt.toMediaMetadata(),
-                                                                    ),
-                                                                )
-                                                            }
-                                                            else -> openYtItem(yt)
-                                                        }
-                                                    },
-                                                    onLongClick = if (perfOn) null else ({ ytItemMenu(yt) }),
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        HomeSection.KeepListening -> {
-                            keepListening?.takeIf { it.isNotEmpty() }?.let { items ->
-                                item(key = "aura_keep_listening", contentType = "aura_keep_listening") {
-                                    val klTitle = stringResource(R.string.keep_listening)
-                                    Column(Modifier.animateItem()) {
-                                        AuraSectionHeader(
-                                            title = klTitle,
-                                            onPlayAll = {
-                                                playAllSongs(klTitle, items.filterIsInstance<Song>())
-                                            },
-                                        )
-                                        val klGroups = remember(items) {
-                                            items.groupedByAuraKind { auraContentKind(it) }
-                                        }
-                                        val showKlLabels = klGroups.size > 1
-                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            klGroups.forEach { (kind, group) ->
-                                                if (showKlLabels) {
-                                                    AuraSectionLabel(
-                                                        text = auraTypeLabel(kind).uppercase(),
-                                                        modifier = Modifier.padding(
-                                                            start = AuraSpacing.Gutter,
-                                                            end = AuraSpacing.Gutter,
-                                                            top = 10.dp,
-                                                        ),
-                                                    )
-                                                }
-                                                AuraShelf {
-                                                    items(group, key = { it.id }) { item ->
-                                                        val visual = auraTypeVisual(item)
-                                                        AuraCoverCard(
-                                                            title = auraLocalTitle(item),
-                                                            subtitle = auraLocalSubtitle(item),
-                                                            explicit = (item as? Song)?.song?.explicit == true ||
-                                                                (item as? Album)?.album?.explicit == true,
-                                                            thumbnailUrl = auraLocalThumbnail(item),
-                                                            seed = item.id,
-                                                            width = visual.shelfWidth * cardScale,
-                                                            ratio = visual.ratio,
-                                                            shape = visual.shape,
-                                                            isActive = item.id == mediaMetadata?.id,
-                                                            isPlaying = isPlaying,
-                                                            onClick = {
-                                                                when (item) {
-                                                                    is Song -> playSong(item)
-                                                                    is Album -> navController.navigateOnce("album/${item.id}")
-                                                                    is Artist -> navController.navigateOnce("artist/${item.id}")
-                                                                    else -> Unit
-                                                                }
-                                                            },
-                                                            badge = if (visual.kind == AuraContentKind.Video) {
-                                                                {
-                                                                    Box(
-                                                                        modifier = Modifier
-                                                                            .align(Alignment.TopStart)
-                                                                            .padding(8.dp)
-                                                                            .clip(AuraShapes.Pill)
-                                                                            .background(AuraPalette.Ground.copy(alpha = 0.72f))
-                                                                            .padding(horizontal = 7.dp, vertical = 4.dp),
-                                                                    ) {
-                                                                        Row(
-                                                                            verticalAlignment = Alignment.CenterVertically,
-                                                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                    }
+                                                    AuraShelf {
+                                                        items(group, key = { it.id }) { item ->
+                                                            val visual = auraTypeVisual(item)
+                                                            AuraCoverCard(
+                                                                title = auraLocalTitle(item),
+                                                                subtitle = auraLocalSubtitle(item),
+                                                                explicit = (item as? Song)?.song?.explicit == true ||
+                                                                    (item as? Album)?.album?.explicit == true,
+                                                                thumbnailUrl = auraLocalThumbnail(item),
+                                                                seed = item.id,
+                                                                width = visual.shelfWidth * cardScale,
+                                                                ratio = visual.ratio,
+                                                                shape = visual.shape,
+                                                                isActive = item.id == mediaMetadata?.id,
+                                                                isPlaying = isPlaying,
+                                                                onClick = {
+                                                                    when (item) {
+                                                                        is Song -> playSong(item)
+                                                                        is Album -> navController.navigateOnce("album/${item.id}")
+                                                                        is Artist -> navController.navigateOnce("artist/${item.id}")
+                                                                        else -> Unit
+                                                                    }
+                                                                },
+                                                                badge = if (visual.kind == AuraContentKind.Video) {
+                                                                    {
+                                                                        Box(
+                                                                            modifier = Modifier
+                                                                                .align(Alignment.TopStart)
+                                                                                .padding(8.dp)
+                                                                                .clip(AuraShapes.Pill)
+                                                                                .background(AuraPalette.Ground.copy(alpha = 0.72f))
+                                                                                .padding(horizontal = 7.dp, vertical = 4.dp),
                                                                         ) {
-                                                                            AuraIconGlyph(
-                                                                                icon = visual.icon,
-                                                                                contentDescription = visual.label,
-                                                                                size = 11.dp,
-                                                                                tint = AuraPalette.Teal,
-                                                                            )
-                                                                            Text(
-                                                                                text = visual.label,
-                                                                                style = AuraType.QualityBadge,
-                                                                                color = AuraPalette.Teal,
-                                                                                maxLines = 1,
-                                                                                overflow = AuraDefaultOverflow,
-                                                                            )
+                                                                            Row(
+                                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                                            ) {
+                                                                                AuraIconGlyph(
+                                                                                    icon = visual.icon,
+                                                                                    contentDescription = visual.label,
+                                                                                    size = 11.dp,
+                                                                                    tint = AuraPalette.Teal,
+                                                                                )
+                                                                                Text(
+                                                                                    text = visual.label,
+                                                                                    style = AuraType.QualityBadge,
+                                                                                    color = AuraPalette.Teal,
+                                                                                    maxLines = 1,
+                                                                                    overflow = AuraDefaultOverflow,
+                                                                                )
+                                                                            }
                                                                         }
                                                                     }
+                                                                } else null,
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // «Novedades de tus artistas»: the radar's releases not heard yet; a card opens the release, as in Novedades.
+                        HomeSection.NewFromArtists -> {
+                            feed.newFromArtists?.let { releases ->
+                                item(key = "aura_new_from_artists", contentType = "aura_new_from_artists") {
+                                    Column(Modifier.animateItem()) {
+                                        AuraSectionHeader(title = stringResource(R.string.home_new_from_artists))
+                                        AuraShelf {
+                                            items(releases, key = { it.id }) { album ->
+                                                AuraTypedYtCoverCard(
+                                                    item = album,
+                                                    cardScale = cardScale,
+                                                    isActive = album.id == mediaMetadata?.album?.id,
+                                                    isPlaying = isPlaying,
+                                                    onClick = { openYtItem(album) },
+                                                    onLongClick = { ytItemMenu(album) },
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // «Tus mixes»: the feed's mixes shelf, or up to three local mixes (the daily mixes and the genre mix).
+                        HomeSection.Mixes -> {
+                            val feedMixes = feed.mixesYt
+                            if (feedMixes != null) {
+                                item(key = "aura_mixes", contentType = "aura_mixes") {
+                                    Column(Modifier.animateItem()) {
+                                        AuraSectionHeader(title = stringResource(R.string.home_your_mixes))
+                                        AuraGroupedYtItemShelves(
+                                            items = feedMixes,
+                                            cardScale = cardScale,
+                                            isPlaying = isPlaying,
+                                            activeId = mediaMetadata?.id,
+                                            activeAlbumId = mediaMetadata?.album?.id,
+                                            onClick = openYtItem,
+                                            onLongClick = ytItemMenu,
+                                        )
+                                    }
+                                }
+                            } else {
+                                feed.localMixes.forEach { localMix ->
+                                    val mix = localMix.daily
+                                    val genreShelf = localMix.genre
+                                    if (mix != null) {
+                                        item(key = "aura_daily_mix_${localMix.dailyIndex}", contentType = "aura_daily_mix") {
+                                            val title = stringResource(R.string.home_daily_mix, localMix.dailyIndex + 1)
+                                            val seedLine = stringResource(
+                                                R.string.daily_discover_because_you_listen_to,
+                                                "${mix.seed.title} • ${mix.seed.artists.joinToString(", ") { it.name }}",
+                                            )
+                                            Column(Modifier.animateItem()) {
+                                                AuraSectionHeader(
+                                                    title = title,
+                                                    label = seedLine,
+                                                    onPlayAll = {
+                                                        val queueItems = mix.items
+                                                            .mapNotNull { (it.recommendation as? SongItem)?.toMediaMetadata() }
+                                                            .map { it.toMediaItem() }
+                                                        if (queueItems.isNotEmpty()) {
+                                                            playerConnection.playQueue(
+                                                                ListQueue(title = title, items = queueItems),
+                                                            )
+                                                        }
+                                                    },
+                                                )
+                                                AuraShelf {
+                                                    items(mix.items, key = { it.recommendation.id }) { entry ->
+                                                        val yt = entry.recommendation
+                                                        AuraTypedYtCoverCard(
+                                                            item = yt,
+                                                            cardScale = cardScale,
+                                                            isActive = yt.id == mediaMetadata?.id ||
+                                                                yt.id == mediaMetadata?.album?.id,
+                                                            isPlaying = isPlaying,
+                                                            onClick = {
+                                                                when (yt) {
+                                                                    is SongItem -> {
+                                                                        playerConnection.playQueue(
+                                                                            YouTubeQueue(
+                                                                                yt.endpoint
+                                                                                    ?: WatchEndpoint(videoId = yt.id),
+                                                                                yt.toMediaMetadata(),
+                                                                            ),
+                                                                        )
+                                                                    }
+                                                                    else -> openYtItem(yt)
                                                                 }
-                                                            } else null,
+                                                            },
+                                                            onLongClick = if (perfOn) null else ({ ytItemMenu(yt) }),
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    } else if (genreShelf != null) {
+                                        item(key = "aura_genre_mix", contentType = "aura_genre_mix") {
+                                            val mix = genreShelf
+                                            val mixTitle = stringResource(R.string.home_genre_mix, mix.genre)
+                                            Column(Modifier.animateItem()) {
+                                                AuraSectionHeader(
+                                                    title = mixTitle,
+                                                    onPlayAll = { playAllSongs(mixTitle, mix.songs) },
+                                                )
+                                                AuraShelf {
+                                                    items(mix.songs.distinctBy { it.id }, key = { it.id }) { song ->
+                                                        AuraSongShelfCard(
+                                                            song = song,
+                                                            cardScale = cardScale,
+                                                            isActive = song.id == mediaMetadata?.id,
+                                                            isPlaying = isPlaying,
+                                                            onClick = { playSong(song) },
+                                                            onLongClick = { songMenu(song) },
                                                         )
                                                     }
                                                 }
@@ -1158,134 +1057,74 @@ fun AuraHomeScreen(
                             }
                         }
 
-                        HomeSection.AccountPlaylists -> {
-                            accountPlaylists?.takeIf { it.isNotEmpty() }?.let { playlists ->
-                                item(key = "aura_account_playlists", contentType = "aura_account_playlists") {
+                        // «Descubre»: up to two other feed shelves, or up to two «Similares a…» rows.
+                        HomeSection.Discover -> {
+                            if (feed.discoverYt.isNotEmpty()) {
+                                item(key = "aura_discover", contentType = "aura_discover") {
                                     Column(Modifier.animateItem()) {
-                                        AuraSectionHeader(
-                                            title = stringResource(R.string.your_youtube_playlists),
-                                            label = accountName,
-                                            onClick = { ActionLog.tap(ActionId.HOME_ACCOUNT_PLAYLISTS); navController.navigate("account") },
-                                            // Row 349 (C2 decision 5): the account avatar next to its name,
-                                            // as on the classic Home.
-                                            leading = accountAvatarUrl?.let { url ->
-                                                {
-                                                    coil3.compose.AsyncImage(
-                                                        model = url,
-                                                        contentDescription = null,
-                                                        modifier = Modifier
-                                                            .size(32.dp)
-                                                            .clip(CircleShape),
-                                                    )
-                                                }
-                                            },
-                                        )
-                                        val playlistW = auraTypeVisual(AuraContentKind.Playlist).shelfWidth * cardScale
-                                        val uniquePlaylists = remember(playlists) { playlists.distinctBy { it.id } }
-                                        AuraDoubleRowShelf(
-                                            rowHeight = auraShelfCardStackHeight(playlistW),
-                                            itemCount = uniquePlaylists.size,
-                                            cardWidth = playlistW,
-                                        ) {
-                                            lazyGridItems(uniquePlaylists, key = { it.id }) { item ->
-                                                AuraTypedYtCoverCard(
-                                                    item = item,
-                                                    cardScale = cardScale,
-                                                    onClick = { openYtItem(item) },
-                                                    onLongClick = { ytItemMenu(item) },
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        HomeSection.NewFromArtists -> Unit
-                        HomeSection.NewReleases -> Unit
-
-                        HomeSection.TimeOfDayMix -> {
-                            timeOfDayMix?.takeIf { it.songs.isNotEmpty() }?.let { mix ->
-                                item(key = "aura_time_of_day_mix", contentType = "aura_time_of_day_mix") {
-                                    val mixTitle = stringResource(
-                                        when (mix.bucket) {
-                                            0 -> R.string.home_mix_morning
-                                            1 -> R.string.home_mix_afternoon
-                                            else -> R.string.home_mix_night
-                                        },
-                                    )
-                                    Column(Modifier.animateItem()) {
-                                        AuraSectionHeader(
-                                            title = mixTitle,
-                                            onPlayAll = { playAllSongs(mixTitle, mix.songs) },
-                                        )
-                                        AuraShelf {
-                                            items(mix.songs.distinctBy { it.id }, key = { it.id }) { song ->
-                                                AuraSongShelfCard(
-                                                    song = song,
-                                                    cardScale = cardScale,
-                                                    isActive = song.id == mediaMetadata?.id,
-                                                    isPlaying = isPlaying,
-                                                    onClick = { playSong(song) },
-                                                    onLongClick = { songMenu(song) },
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        HomeSection.AiRecommended -> {
-                            if (!aiRecsEnabled || heroIsAi) return@forEach
-                            aiRecommendedSongs?.takeIf { it.isNotEmpty() }?.let { recommended ->
-                                item(key = "aura_ai_recommended", contentType = "aura_ai_recommended") {
-                                    val recEntity = aiRecommendedPlaylist?.playlist
-                                    val recTitle = recEntity?.name ?: AutoRecoPlaylistWorker.PLAYLIST_NAME
-                                    Column(Modifier.animateItem()) {
-                                        AuraSectionHeader(
-                                            // The render's own "RECOMENDADO PARA TI · IA" rule, in violet.
-                                            title = recTitle,
-                                            accent = AuraPalette.Violet,
-                                            label = recEntity?.lastUpdateTime?.let { updated ->
-                                                "Actualizado: " + DateUtils.getRelativeTimeSpanString(
-                                                    updated.atZone(ZoneId.systemDefault()).toInstant()
-                                                        .toEpochMilli(),
-                                                    System.currentTimeMillis(),
-                                                    DateUtils.MINUTE_IN_MILLIS,
-                                                )
-                                            },
-                                            onClick = {
-                                                ActionLog.tap(ActionId.HOME_AI_RECS)
-                                                navController.navigate(
-                                                    "local_playlist/${AutoRecoPlaylistWorker.PLAYLIST_ID}",
-                                                )
-                                            },
-                                            onPlayAll = { playAllSongs(recTitle, recommended) },
-                                        )
-                                        // The render draws THIS section as rows, not as a shelf.
-                                        val songRows = recommended.distinctBy { it.id }.take(6)
-                                        AuraRowsInColumns(
-                                            count = songRows.size,
-                                            modifier = Modifier.padding(horizontal = AuraSpacing.Gutter, vertical = AuraSpacing.SectionGap),
-                                        ) { index ->
-                                            val song = songRows[index]
-                                            AuraSongRow(
-                                                title = song.song.title,
-                                                subtitle = song.artists.joinToString { it.name },
-                                                thumbnailUrl = song.song.thumbnailUrl,
-                                                seed = song.id,
-                                                isActive = song.id == mediaMetadata?.id,
+                                        AuraSectionHeader(title = stringResource(R.string.home_discover))
+                                        feed.discoverYt.forEach { shelf ->
+                                            AuraGroupedYtItemShelves(
+                                                items = shelf,
+                                                cardScale = cardScale,
                                                 isPlaying = isPlaying,
-                                                liked = song.song.liked,
-                                                explicit = song.song.explicit,
-                                                downloadId = song.id,
-                                                format = song.format,
-                                                playedInShuffle = song.song.totalPlayTime > 0L,
-                                                swipeMediaItem = song.toMediaItem(),
-                                                onClick = { playSong(song) },
-                                                onLongClick = { songMenu(song) },
-                                                onMenuClick = { songMenu(song) },
+                                                activeId = mediaMetadata?.id,
+                                                activeAlbumId = mediaMetadata?.album?.id,
+                                                onClick = openYtItem,
+                                                onLongClick = ytItemMenu,
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                feed.discoverLocal.forEachIndexed { index, recommendation ->
+                                    item(key = "aura_similar_$index", contentType = "aura_similar") {
+                                        // Only offer a destination that exists — a song with no album falls
+                                        // back to its artist; with neither, the header is not clickable.
+                                        val similarDest: String? = when (val t = recommendation.title) {
+                                            is Song -> t.album?.id?.let { "album/$it" }
+                                                ?: t.artists.firstOrNull()?.id?.let { "artist/$it" }
+
+                                            is Album -> "album/${t.id}"
+                                            is Artist -> "artist/${t.id}"
+                                            is Playlist -> null
+                                        }
+                                        Column(Modifier.animateItem()) {
+                                            AuraSectionHeader(
+                                                title = stringResource(R.string.similar_to),
+                                                label = recommendation.title.title,
+                                                onClick = similarDest?.let { d -> { navController.navigate(d) } },
+                                                onPlayAll = {
+                                                    val items = recommendation.items
+                                                        .filterIsInstance<SongItem>()
+                                                        .map { it.toMediaMetadata().toMediaItem() }
+                                                    if (items.isNotEmpty()) {
+                                                        playerConnection.playQueue(
+                                                            ListQueue(
+                                                                title = recommendation.title.title,
+                                                                items = items,
+                                                            ),
+                                                        )
+                                                    }
+                                                },
+                                                leading = {
+                                                    AuraCover(
+                                                        thumbnailUrl = recommendation.title.thumbnailUrl,
+                                                        size = 34.dp,
+                                                        seed = recommendation.title.id,
+                                                        shape = if (recommendation.title is Artist) CircleShape
+                                                        else AuraShapes.Artwork,
+                                                    )
+                                                },
+                                            )
+                                            AuraGroupedYtItemShelves(
+                                                items = recommendation.items,
+                                                cardScale = cardScale,
+                                                isPlaying = isPlaying,
+                                                activeId = mediaMetadata?.id,
+                                                activeAlbumId = mediaMetadata?.album?.id,
+                                                onClick = openYtItem,
+                                                onLongClick = ytItemMenu,
                                             )
                                         }
                                     }
@@ -1293,38 +1132,8 @@ fun AuraHomeScreen(
                             }
                         }
 
-                        HomeSection.GenreMix -> {
-                            genreMix?.takeIf { it.songs.isNotEmpty() }
-                                ?.let { gm -> gm.copy(songs = gm.songs.auraDedupedAgainst(heroIds)) }
-                                ?.let { mix ->
-                                item(key = "aura_genre_mix", contentType = "aura_genre_mix") {
-                                    val mixTitle = stringResource(R.string.home_genre_mix, mix.genre)
-                                    Column(Modifier.animateItem()) {
-                                        AuraSectionHeader(
-                                            title = mixTitle,
-                                            onPlayAll = { playAllSongs(mixTitle, mix.songs) },
-                                        )
-                                        AuraShelf {
-                                            items(mix.songs.distinctBy { it.id }, key = { it.id }) { song ->
-                                                AuraSongShelfCard(
-                                                    song = song,
-                                                    cardScale = cardScale,
-                                                    isActive = song.id == mediaMetadata?.id,
-                                                    isPlaying = isPlaying,
-                                                    onClick = { playSong(song) },
-                                                    onLongClick = { songMenu(song) },
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
                         HomeSection.ForgottenFavorites -> {
-                            forgottenFavorites?.takeIf { it.isNotEmpty() }
-                                ?.let { all -> all.auraDedupedAgainst(heroIds) }
-                                ?.let { favorites ->
+                            feed.forgotten?.let { favorites ->
                                 item(key = "aura_forgotten_favorites", contentType = "aura_forgotten_favorites") {
                                     val title = stringResource(R.string.forgotten_favorites)
                                     val distinctFavorites = remember(favorites) { favorites.distinctBy { it.id } }
@@ -1376,67 +1185,217 @@ fun AuraHomeScreen(
                             }
                         }
 
-                        is HomeSection.SimilarRecommendation -> {
-                            similarRecommendations?.getOrNull(section.index)?.let { recommendation ->
-                                item(key = "aura_similar_${section.index}", contentType = "aura_similar") {
-                                    // Only offer a destination that exists — a song with no album falls
-                                    // back to its artist; with neither, the header is not clickable.
-                                    val similarDest: String? = when (val t = recommendation.title) {
-                                        is Song -> t.album?.id?.let { "album/$it" }
-                                            ?: t.artists.firstOrNull()?.id?.let { "artist/$it" }
-
-                                        is Album -> "album/${t.id}"
-                                        is Artist -> "artist/${t.id}"
-                                        is Playlist -> null
-                                    }
+                        // «Lo más escuchado este mes» (it replaces «Top diario» and «Canciones del momento»).
+                        HomeSection.MonthTop -> {
+                            feed.monthTop?.let { shown ->
+                                item(key = "aura_home_month_top", contentType = "aura_home_month_top") {
+                                    val monthTitle = stringResource(R.string.home_month_top)
                                     Column(Modifier.animateItem()) {
                                         AuraSectionHeader(
-                                            title = stringResource(R.string.similar_to),
-                                            label = recommendation.title.title,
-                                            onClick = similarDest?.let { d -> { navController.navigate(d) } },
-                                            onPlayAll = {
-                                                val items = recommendation.items
-                                                    .filterIsInstance<SongItem>()
-                                                    .map { it.toMediaMetadata().toMediaItem() }
-                                                if (items.isNotEmpty()) {
-                                                    playerConnection.playQueue(
-                                                        ListQueue(
-                                                            title = recommendation.title.title,
-                                                            items = items,
-                                                        ),
+                                            title = monthTitle,
+                                            onPlayAll = { playAllSongs(monthTitle, shown) },
+                                        )
+                                        AuraShelf {
+                                            items(shown, key = { it.id }) { song ->
+                                                AuraSongShelfCard(
+                                                    song = song,
+                                                    cardScale = cardScale,
+                                                    isActive = song.id == mediaMetadata?.id,
+                                                    isPlaying = isPlaying,
+                                                    onClick = {
+                                                        ActionLog.tap(ActionId.HOME_MONTH_TOP_SONG)
+                                                        playerConnection.playQueue(
+                                                            ListQueue(
+                                                                title = monthTitle,
+                                                                items = shown.map { it.toMediaItem() },
+                                                                startIndex = shown.indexOfFirst { it.id == song.id }.coerceAtLeast(0),
+                                                            ),
+                                                        )
+                                                    },
+                                                    onLongClick = { songMenu(song) },
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        HomeSection.AiRecommended -> {
+                            val recommended = aiSongs.orEmpty()
+                            feed.ai?.let { shownRows ->
+                                item(key = "aura_ai_recommended", contentType = "aura_ai_recommended") {
+                                    val recEntity = aiRecommendedPlaylist?.playlist
+                                    val recTitle = recEntity?.name ?: AutoRecoPlaylistWorker.PLAYLIST_NAME
+                                    Column(Modifier.animateItem()) {
+                                        AuraSectionHeader(
+                                            // The render's own "RECOMENDADO PARA TI · IA" rule, in violet.
+                                            title = recTitle,
+                                            accent = AuraPalette.Violet,
+                                            label = recEntity?.lastUpdateTime?.let { updated ->
+                                                "Actualizado: " + DateUtils.getRelativeTimeSpanString(
+                                                    updated.atZone(ZoneId.systemDefault()).toInstant()
+                                                        .toEpochMilli(),
+                                                    System.currentTimeMillis(),
+                                                    DateUtils.MINUTE_IN_MILLIS,
+                                                )
+                                            },
+                                            onClick = {
+                                                ActionLog.tap(ActionId.HOME_AI_RECS)
+                                                navController.navigate(
+                                                    "local_playlist/${AutoRecoPlaylistWorker.PLAYLIST_ID}",
+                                                )
+                                            },
+                                            onPlayAll = { playAllSongs(recTitle, recommended) },
+                                        )
+                                        // The render draws THIS section as rows, not as a shelf.
+                                        val songRows = shownRows
+                                        AuraRowsInColumns(
+                                            count = songRows.size,
+                                            modifier = Modifier.padding(horizontal = AuraSpacing.Gutter, vertical = AuraSpacing.SectionGap),
+                                        ) { index ->
+                                            val song = songRows[index]
+                                            AuraSongRow(
+                                                title = song.song.title,
+                                                subtitle = song.artists.joinToString { it.name },
+                                                thumbnailUrl = song.song.thumbnailUrl,
+                                                seed = song.id,
+                                                isActive = song.id == mediaMetadata?.id,
+                                                isPlaying = isPlaying,
+                                                liked = song.song.liked,
+                                                explicit = song.song.explicit,
+                                                downloadId = song.id,
+                                                format = song.format,
+                                                playedInShuffle = song.song.totalPlayTime > 0L,
+                                                swipeMediaItem = song.toMediaItem(),
+                                                onClick = { playSong(song) },
+                                                onLongClick = { songMenu(song) },
+                                                onMenuClick = { songMenu(song) },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Tus podcasts (fijados)
+                        HomeSection.Podcasts -> {
+                            if (pinnedPodcasts.isNotEmpty()) {
+                                item(key = "aura_home_podcasts", contentType = "aura_home_podcasts") {
+                                    Column(Modifier.animateItem()) {
+                                        AuraSectionHeader(title = stringResource(R.string.home_your_podcasts))
+                                        AuraShelf {
+                                            items(pinnedPodcasts, key = { it.id }) { show ->
+                                                val visual = auraTypeVisual(AuraContentKind.Podcast)
+                                                AuraCoverCard(
+                                                    title = show.title,
+                                                    thumbnailUrl = show.artworkUrl,
+                                                    seed = show.id,
+                                                    width = visual.shelfWidth * cardScale,
+                                                    ratio = visual.ratio,
+                                                    shape = visual.shape,
+                                                    onClick = {
+                                                        ActionLog.tap(ActionId.HOME_PODCAST)
+                                                        navController.navigate(
+                                                            "podcasts?feedUrl=" +
+                                                                java.net.URLEncoder.encode(show.feedUrl, "UTF-8"),
+                                                        )
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        HomeSection.AccountPlaylists -> {
+                            feed.accountPlaylists?.let { playlists ->
+                                item(key = "aura_account_playlists", contentType = "aura_account_playlists") {
+                                    Column(Modifier.animateItem()) {
+                                        AuraSectionHeader(
+                                            title = stringResource(R.string.your_youtube_playlists),
+                                            label = accountName,
+                                            onClick = { ActionLog.tap(ActionId.HOME_ACCOUNT_PLAYLISTS); navController.navigate("account") },
+                                            // Row 349 (C2 decision 5): the account avatar next to its name,
+                                            // as on the classic Home.
+                                            leading = accountAvatarUrl?.let { url ->
+                                                {
+                                                    coil3.compose.AsyncImage(
+                                                        model = url,
+                                                        contentDescription = null,
+                                                        modifier = Modifier
+                                                            .size(32.dp)
+                                                            .clip(CircleShape),
                                                     )
                                                 }
                                             },
-                                            leading = {
-                                                AuraCover(
-                                                    thumbnailUrl = recommendation.title.thumbnailUrl,
-                                                    size = 34.dp,
-                                                    seed = recommendation.title.id,
-                                                    shape = if (recommendation.title is Artist) CircleShape
-                                                    else AuraShapes.Artwork,
+                                        )
+                                        val playlistW = auraTypeVisual(AuraContentKind.Playlist).shelfWidth * cardScale
+                                        val uniquePlaylists = remember(playlists) { playlists.distinctBy { it.id } }
+                                        AuraDoubleRowShelf(
+                                            rowHeight = auraShelfCardStackHeight(playlistW),
+                                            itemCount = uniquePlaylists.size,
+                                            cardWidth = playlistW,
+                                        ) {
+                                            lazyGridItems(uniquePlaylists, key = { it.id }) { item ->
+                                                AuraTypedYtCoverCard(
+                                                    item = item,
+                                                    cardScale = cardScale,
+                                                    onClick = { openYtItem(item) },
+                                                    onLongClick = { ytItemMenu(item) },
                                                 )
-                                            },
-                                        )
-                                        AuraGroupedYtItemShelves(
-                                            items = recommendation.items,
-                                            cardScale = cardScale,
-                                            isPlaying = isPlaying,
-                                            activeId = mediaMetadata?.id,
-                                            activeAlbumId = mediaMetadata?.album?.id,
-                                            onClick = openYtItem,
-                                            onLongClick = ytItemMenu,
-                                        )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        HomeSection.FromTheCommunity -> {
+                            feed.community?.let { playlists ->
+                                item(key = "aura_community", contentType = "aura_community") {
+                                    Column(Modifier.animateItem()) {
+                                        AuraSectionHeader(title = stringResource(R.string.from_the_community))
+                                        LazyRow(
+                                            contentPadding = PaddingValues(horizontal = AuraSpacing.Gutter),
+                                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                            modifier = Modifier
+                                                .padding(top = AuraSpacing.SectionGap)
+                                                .tvFocusRestorer(),
+                                        ) {
+                                            items(playlists, key = { it.playlist.id }) { item ->
+                                                CommunityPlaylistCard(
+                                                    item = item,
+                                                    onClick = {
+                                                        ActionLog.tap(ActionId.HOME_COMMUNITY)
+                                                        navController.navigate(
+                                                            "online_playlist/${item.playlist.id.removePrefix("VL")}",
+                                                        )
+                                                    },
+                                                    onSongClick = { song ->
+                                                        playerConnection.playQueue(
+                                                            YouTubeQueue(
+                                                                song.endpoint ?: WatchEndpoint(videoId = song.id),
+                                                                song.toMediaMetadata(),
+                                                            ),
+                                                        )
+                                                    },
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
 
                         is HomeSection.HomePageSection -> {
-                            homePage?.sections?.getOrNull(section.index)?.let { sectionData ->
+                            val shelfItems = feed.rawSections[section.index]
+                            val sectionData = homePage?.sections?.getOrNull(section.index)
+                            if (shelfItems != null && sectionData != null) {
                                 item(key = "aura_yt_section_${section.index}", contentType = "aura_yt_section") {
-                                    val sectionSongs = sectionData.items.filterIsInstance<SongItem>()
-                                    val isSongsOnly = sectionData.items.isNotEmpty() &&
-                                        sectionData.items.all { it is SongItem }
+                                    val sectionSongs = shelfItems.filterIsInstance<SongItem>()
+                                    val isSongsOnly = shelfItems.all { it is SongItem }
                                     // Video tracks need the 16:9 typed shelf — not the compact song rows.
                                     val preferVideoShelf = sectionSongs.any { it.isVideoSong }
                                     Column(Modifier.animateItem()) {
@@ -1507,7 +1466,7 @@ fun AuraHomeScreen(
                                             // Mixed artists / videos / albums / songs: group by kind so
                                             // 16:9 and squares never share one grid (owner: desorden + huecos).
                                             AuraGroupedYtItemShelves(
-                                                items = sectionData.items,
+                                                items = shelfItems,
                                                 cardScale = cardScale,
                                                 isPlaying = isPlaying,
                                                 activeId = mediaMetadata?.id,
@@ -1628,6 +1587,159 @@ fun AuraHomeScreen(
             }
         }
     }
+}
+
+// ── The feed of Inicio, deduped top to bottom ─────────────────────────────────────────────────────────────────
+
+/** What the «Para ti» hero shows: the feed's songs grid / local picks / the AI list, the time-of-day mix, or the recents. */
+private enum class AuraHeroKind { FOR_YOU, TIME_OF_DAY, AI, RECENTS }
+
+/** One local mix of «Tus mixes»: a daily mix ([daily], its index for the title) or the genre mix ([genre]). */
+private class AuraLocalMix(
+    val daily: iad1tya.echo.music.viewmodels.DailyMix?,
+    val dailyIndex: Int,
+    val genre: iad1tya.echo.music.models.GenreMix?,
+)
+
+/** Every shelf of Inicio after the one «already shown» set: null / empty = not drawn. */
+private class AuraHomeFeed(
+    val hero: List<Song>?,
+    val heroKind: AuraHeroKind,
+    val keepListeningYt: List<YTItem>?,
+    val keepListeningLocal: List<LocalItem>?,
+    val newFromArtists: List<AlbumItem>?,
+    val mixesYt: List<YTItem>?,
+    val localMixes: List<AuraLocalMix>,
+    val discoverYt: List<List<YTItem>>,
+    val discoverLocal: List<iad1tya.echo.music.models.SimilarRecommendation>,
+    val forgotten: List<Song>?,
+    val monthTop: List<Song>?,
+    val ai: List<Song>?,
+    val accountPlaylists: List<PlaylistItem>?,
+    val community: List<iad1tya.echo.music.viewmodels.CommunityPlaylistItem>?,
+    val rawSections: Map<Int, List<YTItem>>,
+)
+
+/** Local mixes «Tus mixes» shows at most (one in perf mode, as the old daily-mix cap). */
+private const val AURA_LOCAL_MIXES_MAX = 3
+
+/** Rows «Lo más escuchado este mes» and the AI list show. */
+private const val AURA_MONTH_TOP_SHOWN = 12
+private const val AURA_AI_ROWS_SHOWN = 6
+
+/**
+ * Owner 2026-12-02 («no quiero contenido repetitivo»): Inicio is claimed top to bottom against ONE «already shown» set
+ * ([AuraHomeShown]) — first the pinned playlists of the quick access, then the hero, then each section in [sections] order.
+ * Each id appears once; a shelf left with fewer than three items is hidden, never refilled with what was already shown.
+ * The feed's shelves go first and the local ones are their fallback. The user's own collections (pins, account playlists)
+ * are deduped but never hidden for their size. Pure list work: no I/O, no clock.
+ */
+private fun buildAuraHomeFeed(
+    sections: List<HomeSection>,
+    pins: List<YTItem>,
+    ytm: iad1tya.echo.music.viewmodels.YtmHomeShelves?,
+    quickPicks: List<Song>?,
+    timeOfDayMix: iad1tya.echo.music.viewmodels.TimeOfDayMix?,
+    aiHeroSongs: List<Song>?,
+    aiSongs: List<Song>?,
+    recents: List<Song>?,
+    keepListening: List<LocalItem>?,
+    newFromArtists: List<AlbumItem>?,
+    dailyMixes: List<iad1tya.echo.music.viewmodels.DailyMix>?,
+    genreMix: iad1tya.echo.music.models.GenreMix?,
+    similar: List<iad1tya.echo.music.models.SimilarRecommendation>?,
+    forgotten: List<Song>?,
+    monthTop: List<Song>,
+    accountPlaylists: List<PlaylistItem>?,
+    community: List<iad1tya.echo.music.viewmodels.CommunityPlaylistItem>?,
+    homePageSections: List<com.music.innertube.pages.HomePage.Section>?,
+    perfOn: Boolean,
+): AuraHomeFeed {
+    val shown = iad1tya.echo.music.viewmodels.AuraHomeShown()
+    shown.markAll(pins.map { it.id })
+
+    var heroKind = AuraHeroKind.FOR_YOU
+    val hero = shown.claim(ytm?.forYou) { it.id }
+        ?: shown.claim(quickPicks) { it.id }
+        ?: shown.claim(timeOfDayMix?.songs) { it.id }?.also { heroKind = AuraHeroKind.TIME_OF_DAY }
+        ?: shown.claim(aiHeroSongs) { it.id }?.also { heroKind = AuraHeroKind.AI }
+        ?: shown.claim(recents) { it.id }?.also { heroKind = AuraHeroKind.RECENTS }
+
+    var keepYt: List<YTItem>? = null
+    var keepLocal: List<LocalItem>? = null
+    var newReleases: List<AlbumItem>? = null
+    var mixesYt: List<YTItem>? = null
+    val localMixes = ArrayList<AuraLocalMix>()
+    val discoverYt = ArrayList<List<YTItem>>()
+    val discoverLocal = ArrayList<iad1tya.echo.music.models.SimilarRecommendation>()
+    var forgottenShown: List<Song>? = null
+    var monthTopShown: List<Song>? = null
+    var aiShown: List<Song>? = null
+    var accountShown: List<PlaylistItem>? = null
+    var communityShown: List<iad1tya.echo.music.viewmodels.CommunityPlaylistItem>? = null
+    val raw = HashMap<Int, List<YTItem>>()
+
+    for (section in sections) {
+        when (section) {
+            HomeSection.KeepListening -> {
+                keepYt = shown.claim(ytm?.listenAgain) { it.id }
+                if (keepYt == null) keepLocal = shown.claim(keepListening?.filter { it !is Song }) { it.id }
+            }
+            // Owner 2026-12-02: a single new release of an artist the user follows is still shown (min 1).
+            HomeSection.NewFromArtists -> newReleases = shown.claim(newFromArtists, min = 1) { it.id }
+            HomeSection.Mixes -> {
+                mixesYt = shown.claim(ytm?.mixes) { it.id }
+                if (mixesYt == null) {
+                    val cap = if (perfOn) 1 else AURA_LOCAL_MIXES_MAX
+                    dailyMixes.orEmpty().forEachIndexed { i, mix ->
+                        if (localMixes.size >= cap) return@forEachIndexed
+                        shown.claim(mix.items) { it.recommendation.id }
+                            ?.let { localMixes += AuraLocalMix(mix.copy(items = it), i, null) }
+                    }
+                    if (genreMix != null && localMixes.size < cap) {
+                        shown.claim(genreMix.songs) { it.id }
+                            ?.let { localMixes += AuraLocalMix(null, 0, genreMix.copy(songs = it)) }
+                    }
+                }
+            }
+            HomeSection.Discover -> {
+                ytm?.discover.orEmpty().forEach { shelf -> shown.claim(shelf) { it.id }?.let { discoverYt += it } }
+                if (discoverYt.isEmpty()) {
+                    similar.orEmpty().forEach { rec ->
+                        if (discoverLocal.size >= iad1tya.echo.music.viewmodels.YTM_DISCOVER_MAX) return@forEach
+                        shown.claim(rec.items) { it.id }?.let { discoverLocal += rec.copy(items = it) }
+                    }
+                }
+            }
+            HomeSection.ForgottenFavorites -> forgottenShown = shown.claim(forgotten) { it.id }
+            HomeSection.MonthTop -> monthTopShown = shown.claim(monthTop, limit = AURA_MONTH_TOP_SHOWN) { it.id }
+            HomeSection.AiRecommended -> aiShown = shown.claim(aiSongs, limit = AURA_AI_ROWS_SHOWN) { it.id }
+            HomeSection.Podcasts -> Unit
+            HomeSection.AccountPlaylists -> accountShown = shown.claim(accountPlaylists, min = 1) { it.id }
+            HomeSection.FromTheCommunity -> communityShown = shown.claim(community) { it.playlist.id }
+            is HomeSection.HomePageSection -> homePageSections?.getOrNull(section.index)
+                ?.let { s -> shown.claim(s.items) { it.id } }
+                ?.let { raw[section.index] = it }
+            HomeSection.MoodAndGenres -> Unit
+        }
+    }
+    return AuraHomeFeed(
+        hero = hero,
+        heroKind = heroKind,
+        keepListeningYt = keepYt,
+        keepListeningLocal = keepLocal,
+        newFromArtists = newReleases,
+        mixesYt = mixesYt,
+        localMixes = localMixes,
+        discoverYt = discoverYt,
+        discoverLocal = discoverLocal,
+        forgotten = forgottenShown,
+        monthTop = monthTopShown,
+        ai = aiShown,
+        accountPlaylists = accountShown,
+        community = communityShown,
+        rawSections = raw,
+    )
 }
 
 // ── Home-local pieces ─────────────────────────────────────────────────────────────────────────────
@@ -1810,7 +1922,7 @@ private val AuraHeroScrim: Brush = Brush.verticalGradient(
  *
  * ## The re-key is load-bearing, not decoration
  * `HorizontalCenteredHeroCarousel` is experimental and lays out BLANK when `pageCount` changes under a
- * live `CarouselState` — and `quickPicksDisplay` re-emits a re-filtered list two or three times after
+ * live `CarouselState` — and the hero list re-emits (local picks, then the feed or the enrichment) two or three times after
  * first paint, so the count DOES change while the user is looking at it. `key(songs.size)` rebuilds a
  * fresh `CarouselState` on every size change, which is the only reason the shelf is not intermittently
  * empty. Do not "simplify" it away; the classic Home carries the same guard for the same reason.

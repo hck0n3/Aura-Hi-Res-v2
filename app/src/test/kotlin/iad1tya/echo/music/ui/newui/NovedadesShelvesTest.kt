@@ -149,8 +149,11 @@ class NovedadesShelvesTest {
         for (gone in listOf("newAlbums", "featuredSongs", "momentSongs", "viewModel.listening", "NovedadesLocalSongCard")) {
             assertFalse("Novedades ya no lleva $gone", src.contains(gone))
         }
+        // Owner 2026-12-02 (Inicio «sin contenido repetitivo»): «Canciones del momento» and «Top diario» left Inicio too; their
+        // place is «Lo más escuchado este mes» (last 30 days). They must not come back to Novedades either (checked above/below).
         val homeSrc = File(root, "app/src/main/kotlin/com/music/echo/ui/newui/AuraHomeScreen.kt").readText()
-        assertTrue(homeSrc.contains("aura_home_moment") && homeSrc.contains("viewModel.momentSongs.collectAsState()"))
+        assertFalse(homeSrc.contains("aura_home_moment") || homeSrc.contains("momentSongs"))
+        assertTrue(homeSrc.contains("aura_home_month_top") && homeSrc.contains("viewModel.monthTop.collectAsState()"))
         assertTrue(src.contains("seen.claimUnique("))
         // Actualizar (tirar), reselección, estados, menús y navegación.
         assertTrue(src.contains("onRefresh = viewModel::refresh"))
@@ -161,10 +164,11 @@ class NovedadesShelvesTest {
         assertTrue(src.contains("YouTubeAlbumMenu(") && src.contains("YouTubeSongMenu(") && src.contains("YouTubePlaylistMenu(") && src.contains("SongMenu("))
         assertTrue(src.contains("navController.navigate(\"album/"))
         assertTrue(src.contains("navController.navigate(\"artist/"))
-        // Fila 513: el «Top diario» vive en Inicio, no en Novedades (orden del dueño 2026-10-29).
+        // Fila 513: el «Top diario» no vuelve a Novedades (orden del dueño 2026-10-29). Desde el 2026-12-02 tampoco está en
+        // Inicio: lo sustituye «Lo más escuchado este mes» (orden del dueño, «no quiero contenido repetitivo»).
         assertFalse(src.contains("daily_top") || src.contains("topSongs") || src.contains("top_playlist/"))
         val home = File(root, "app/src/main/kotlin/com/music/echo/ui/newui/AuraHomeScreen.kt").readText()
-        assertTrue(home.contains("aura_home_daily_top") && home.contains("viewModel.dailyTop.collectAsState()"))
+        assertFalse(home.contains("aura_home_daily_top") || home.contains("viewModel.dailyTop"))
         assertTrue(src.contains("viewModel.togglePresave(item)"))
         assertTrue(src.contains("collapseTrailing = true"))
         // El botón ▶ del héroe resuelve el álbum en el toque (los del radar no traen playlistId), nunca por fotograma.

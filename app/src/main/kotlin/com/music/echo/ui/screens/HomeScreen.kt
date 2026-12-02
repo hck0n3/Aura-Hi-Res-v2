@@ -194,206 +194,93 @@ import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 
 
-sealed class HomeSection(val id: String, val baseWeight: Int) {
-    data object SpeedDial : HomeSection("speed_dial", 100)
-    data object QuickPicks : HomeSection("quick_picks", 90)
-    // "Mix diario N": the old single DailyDiscover carousel split into up to 3 per-seed mixes.
-    data class DailyMix(val index: Int) : HomeSection("daily_mix_$index", 80)
-    // "Mix de la mañana/tarde/noche": light local row, near QuickPicks.
-    data object TimeOfDayMix : HomeSection("time_of_day_mix", 85)
+/**
+ * The shelves of Inicio under the quick access and the «Para ti» hero (both drawn above them, outside this list).
+ *
+ * Owner 2026-12-02 («no quiero contenido repetitivo» and the comparison with the big streaming apps): «Top diario»,
+ * «Canciones del momento», «Reproducido recientemente» and «Tu mix de %s» are no longer shelves of their own — the month's
+ * most played replaces the first two, the hero and «Seguir escuchando» cover the recents, and the genre mix is one of «Tus
+ * mixes» — and the pinned playlists («Fijadas en inicio») join the quick-access block.
+ */
+sealed class HomeSection(val id: String) {
+    // «Seguir escuchando»: the feed's listen-again shelf, or the albums / artists played lately.
+    data object KeepListening : HomeSection("keep_listening")
+    // «Novedades de tus artistas»: the release radar's releases not heard yet (the same rules as Novedades).
+    data object NewFromArtists : HomeSection("new_from_artists")
+    // «Tus mixes»: the feed's mixes shelf, or up to three daily / genre mixes.
+    data object Mixes : HomeSection("mixes")
+    // «Descubre»: up to two other feed shelves, or up to two «Similares a…» rows.
+    data object Discover : HomeSection("discover")
+    data object ForgottenFavorites : HomeSection("forgotten_favorites")
+    // «Lo más escuchado este mes».
+    data object MonthTop : HomeSection("month_top")
     // "Recomendado para ti (IA)": the persistent daily AI playlist (AutoRecoPlaylistWorker).
-    data object AiRecommended : HomeSection("ai_recommended", 88)
-    data object NewFromArtists : HomeSection("new_from_artists", 65)
-    // "Nuevos lanzamientos": explorePage.newReleaseAlbums (previously fetched but never rendered).
-    data object NewReleases : HomeSection("new_releases", 60)
-    data object GenreMix : HomeSection("genre_mix", 45)
-    data object KeepListening : HomeSection("keep_listening", 50)
-    data object AccountPlaylists : HomeSection("account_playlists", 40)
-    data object ForgottenFavorites : HomeSection("forgotten_favorites", 30)
-    data object FromTheCommunity : HomeSection("from_the_community", 20)
-    data class SimilarRecommendation(val index: Int) : HomeSection("similar_recommendation_$index", 10)
-    data class HomePageSection(val index: Int) : HomeSection("home_page_section_$index", 10)
-    data object MoodAndGenres : HomeSection("mood_and_genres", 5)
+    data object AiRecommended : HomeSection("ai_recommended")
+    data object Podcasts : HomeSection("podcasts")
+    data object AccountPlaylists : HomeSection("account_playlists")
+    data object FromTheCommunity : HomeSection("from_the_community")
+    // A feed shelf no section above took (index into `homePage.sections`).
+    data class HomePageSection(val index: Int) : HomeSection("home_page_section_$index")
+    data object MoodAndGenres : HomeSection("mood_and_genres")
 }
 
 /**
- * Which Home shelves exist, and in which order.
+ * Which Inicio shelves exist, and in which order.
  *
- * Pure function of the feed's shape (how many items each source produced) and the four preferences
- * that reorder or cap the home. Extracted from `HomeScreen`'s `remember` block so the classic Home and
- * the "Interfaz nueva" Home share ONE copy: both screens must agree on what a user sees and in which
- * order, and a second copy of these weights would drift the first time one of them is tuned.
- *
- * Behaviour is unchanged from the inline version — same guards, same weights, same perf-mode cap.
+ * Pure function of the feed's shape (whether each source produced something) and the preferences that reorder or cap the
+ * home. The default order is the owner's (2026-12-02): what is built from the user first, then what is the same for anybody,
+ * moods last. Whether a shelf is finally drawn is decided afterwards by the one «already shown» set of Inicio
+ * (`AuraHomeShown`): a shelf left with fewer than three items is hidden.
  */
 internal fun computeHomeSections(
     randomizeHomeOrder: Boolean,
     randomSeed: Long,
     tasteOnlyHome: Boolean,
-    showSpeedDial: Boolean,
     perfOn: Boolean,
-    speedDialCount: Int,
-    quickPickCount: Int,
-    dailyMixItemCounts: List<Int>,
-    timeOfDayMixSongCount: Int,
-    aiRecommendedSongCount: Int,
-    keepListeningCount: Int,
-    accountPlaylistCount: Int,
-    forgottenFavoritesCount: Int,
-    communityPlaylistCount: Int,
-    newFromArtistsCount: Int,
-    genreMixSongCount: Int,
-    similarRecommendationCount: Int,
-    homePageSectionCount: Int,
+    hasKeepListening: Boolean,
+    hasNewFromArtists: Boolean,
+    hasMixes: Boolean,
+    hasDiscover: Boolean,
+    hasForgottenFavorites: Boolean,
+    hasMonthTop: Boolean,
+    hasAiRecommended: Boolean,
+    hasPodcasts: Boolean,
+    hasAccountPlaylists: Boolean,
+    hasCommunity: Boolean,
+    homePageSectionIndexes: List<Int>,
     hasMoodAndGenres: Boolean,
-    newReleaseAlbumCount: Int,
 ): List<HomeSection> {
-    val list = mutableListOf<HomeSection>()
+    // Perf mode (ULTRA): cap the home to the light shelves (the quick access and the hero above, and the first mix) so a
+    // weak / TV / car GPU doesn't choke scrolling a long tail of carousels.
+    if (perfOn) return if (hasMixes) listOf(HomeSection.Mixes) else emptyList()
 
-    if (showSpeedDial && speedDialCount > 0) list.add(HomeSection.SpeedDial)
-    if (quickPickCount > 0) list.add(HomeSection.QuickPicks)
-    // "Mix de la mañana/tarde/noche" — light local row, only when there's enough history.
-    if (timeOfDayMixSongCount > 0) list.add(HomeSection.TimeOfDayMix)
-    // "Recomendado para ti (IA)" IS the user's taste (built from their own history) — shown even in
-    // taste-only mode; only exists once the opt-in worker has produced a non-empty playlist.
-    if (aiRecommendedSongCount > 0) list.add(HomeSection.AiRecommended)
-    // "From the community" is generic (not the user's taste) — hidden in taste-only mode.
-    if (!tasteOnlyHome && communityPlaylistCount > 0) list.add(HomeSection.FromTheCommunity)
-    // Up to 3 "Mix diario N" shelves, one per seed.
-    dailyMixItemCounts.take(3).forEachIndexed { i, itemCount ->
-        if (itemCount > 0) list.add(HomeSection.DailyMix(i))
+    val personal = buildList {
+        if (hasKeepListening) add(HomeSection.KeepListening)
+        // «Novedades de tus artistas» IS the user's taste (releases from artists they follow / play) — shown even in
+        // taste-only mode.
+        if (hasNewFromArtists) add(HomeSection.NewFromArtists)
+        if (hasMixes) add(HomeSection.Mixes)
+        if (hasDiscover) add(HomeSection.Discover)
+        if (hasForgottenFavorites) add(HomeSection.ForgottenFavorites)
+        if (hasMonthTop) add(HomeSection.MonthTop)
+        // Built from the user's own history: shown even in taste-only mode.
+        if (hasAiRecommended) add(HomeSection.AiRecommended)
+        if (hasPodcasts) add(HomeSection.Podcasts)
+        if (hasAccountPlaylists) add(HomeSection.AccountPlaylists)
     }
-    // "Novedades de tus artistas" IS the user's taste (releases from artists they follow/play) — shown
-    // even in taste-only mode (no tasteOnlyHome guard).
-    if (newFromArtistsCount > 0) list.add(HomeSection.NewFromArtists)
-    // "Nuevos lanzamientos": the explore feed's new-release albums (generic-ish but musical news) —
-    // only when non-empty; gated off in perf mode below (heavy carousel).
-    if (newReleaseAlbumCount > 0) list.add(HomeSection.NewReleases)
-    if (keepListeningCount > 0) list.add(HomeSection.KeepListening)
-    if (accountPlaylistCount > 0) list.add(HomeSection.AccountPlaylists)
-    if (forgottenFavoritesCount > 0) list.add(HomeSection.ForgottenFavorites)
-    // "Tu mix de [Género]" IS the user's taste (their own songs from their top genre) — shown even in
-    // taste-only mode (no tasteOnlyHome guard).
-    if (genreMixSongCount > 0) list.add(HomeSection.GenreMix)
-
-    // Cap the "Similar a…" shelves: more than a few near-identical rows just makes a long,
-    // monotonous tail at the bottom of the home.
-    (0 until similarRecommendationCount).take(3).forEach { i ->
-        list.add(HomeSection.SimilarRecommendation(i))
+    // Generic shelves (the same for anybody) stay out of a taste-only home, as before.
+    val generic = buildList {
+        if (!tasteOnlyHome && hasCommunity) add(HomeSection.FromTheCommunity)
+        if (!tasteOnlyHome) homePageSectionIndexes.forEach { add(HomeSection.HomePageSection(it)) }
     }
+    // Owner 2026-12-02: «Estado de ánimo y géneros» always closes Inicio, «Solo mi gusto» or not (it is a door to browse,
+    // not a shelf of somebody else's picks).
+    val moods = if (hasMoodAndGenres) listOf(HomeSection.MoodAndGenres) else emptyList()
 
-    // Raw YouTube home feed = the same generic suggestions YouTube shows everyone. In taste-only
-    // mode it stays OUT of the home (the user only wants their own taste here); it's still
-    // available under Search/Explore. The taste-based YouTube recommendations come from
-    // SimilarRecommendation + DailyDiscover (seeded from the user's followed artists, history,
-    // favourites and albums).
-    if (!tasteOnlyHome) {
-        (0 until homePageSectionCount).forEach { i ->
-            list.add(HomeSection.HomePageSection(i))
-        }
-    }
-
-    // Generic genre/mood browse grid — hidden in taste-only mode.
-    if (!tasteOnlyHome && hasMoodAndGenres) list.add(HomeSection.MoodAndGenres)
-
-    val ordered: List<HomeSection> = if (randomizeHomeOrder) {
-        list.sortedByDescending { section ->
-            val sectionRandom = Random(randomSeed + section.id.hashCode())
-
-            val base = when (section) {
-                HomeSection.QuickPicks -> 10000
-                HomeSection.SpeedDial,
-                HomeSection.NewFromArtists,
-                is HomeSection.DailyMix -> 500
-
-                HomeSection.TimeOfDayMix,
-                HomeSection.AiRecommended,
-                HomeSection.KeepListening,
-                HomeSection.AccountPlaylists,
-                HomeSection.ForgottenFavorites,
-                HomeSection.GenreMix,
-                HomeSection.NewReleases,
-                HomeSection.FromTheCommunity -> 300
-
-                else -> 100
-            }
-
-            val modifier = when (section) {
-                HomeSection.QuickPicks -> 0
-                HomeSection.SpeedDial,
-                HomeSection.NewFromArtists -> sectionRandom.nextInt(-200, 400)
-
-                // The up-to-3 "Mix diario N" shelves shuffle as ONE group: a single shared weight
-                // seeded by the group key (per-section ids "daily_mix_N" gave each mix an
-                // independent weight, rendering them out of order / interleaved), tie-broken by
-                // index so 1/2/3 stay contiguous and in order wherever the group lands.
-                is HomeSection.DailyMix ->
-                    Random(randomSeed + "daily_mix".hashCode()).nextInt(-200, 400) - section.index
-
-                HomeSection.TimeOfDayMix,
-                HomeSection.AiRecommended,
-                HomeSection.KeepListening,
-                HomeSection.AccountPlaylists,
-                HomeSection.ForgottenFavorites,
-                HomeSection.GenreMix,
-                HomeSection.NewReleases,
-                HomeSection.FromTheCommunity -> sectionRandom.nextInt(-100, 400)
-
-                else -> sectionRandom.nextInt(-50, 50)
-            }
-            base + modifier
-        }
-    } else {
-        // Logical reading order (the stable default): quick access -> for you -> time-of-day mix
-        // (light row) -> daily mixes -> new from your artists -> new releases -> continue -> your
-        // library -> re-engage -> more like X. The light TimeOfDayMix row sits between the QuickPicks
-        // hero and the "Mix diario" carousels so heavy carousels are never adjacent.
-        val defaultOrder = mapOf<HomeSection, Int>(
-            HomeSection.SpeedDial to 1000,
-            HomeSection.QuickPicks to 900,
-            // Apple Listen Now: recents sit near the top, then Made for You, then new music.
-            HomeSection.KeepListening to 880,
-            HomeSection.AiRecommended to 860,
-            HomeSection.TimeOfDayMix to 850,
-            // Row 432 (owner 2026-10-18: «que Inicio sea más personal que nunca, que sienta que me conoce»): everything
-            // that is BUILT FROM THE USER now sits above everything that is the same for anybody. "Tu mix de [género]",
-            // "Porque escuchaste…" and "Favoritas olvidadas" used to sit BELOW the generic new-releases and community
-            // shelves (480 / 400 / 500 against 620 / 450), i.e. the most personal rows were the last ones anyone
-            // scrolled to. Order now: quick access → made for you → daily mixes → genre mix → "similar to" → forgotten
-            // favourites → new from your artists → your playlists → then the shared, generic shelves.
-            HomeSection.GenreMix to 690,
-            HomeSection.ForgottenFavorites to 670,
-            HomeSection.NewFromArtists to 650,
-            HomeSection.AccountPlaylists to 600,
-            HomeSection.NewReleases to 420,
-            HomeSection.FromTheCommunity to 300,
-            HomeSection.MoodAndGenres to 10
-        )
-
-        list.sortedByDescending { section ->
-            when (section) {
-                is HomeSection.DailyMix -> 700 - section.index
-                is HomeSection.SimilarRecommendation -> 680 - section.index
-                is HomeSection.HomePageSection -> 200 - section.index
-                else -> defaultOrder[section] ?: 0
-            }
-        }
-    }
-
-    // Perf mode (ULTRA): cap the home to a few light shelves so a weak / TV / car GPU doesn't choke
-    // scrolling a long tail of carousels. Keep the taste shelves that have dedicated light LazyRow
-    // paths (QuickPicks + the FIRST daily mix — matching the old DailyDiscover gating) plus the cheap
-    // SpeedDial tiles and the light TimeOfDayMix row; drop the rest (incl. the NewReleases carousel).
-    return if (perfOn) {
-        listOfNotNull(
-            ordered.firstOrNull { it == HomeSection.SpeedDial },
-            ordered.firstOrNull { it == HomeSection.QuickPicks },
-            ordered.firstOrNull { it == HomeSection.TimeOfDayMix },
-            ordered.firstOrNull { it is HomeSection.DailyMix && it.index == 0 },
-        )
-    } else {
-        ordered
-    }
+    if (!randomizeHomeOrder) return personal + generic + moods
+    // «Orden aleatorio»: each group shuffles within itself (seeded, so a recomposition keeps the order); the personal
+    // shelves still come before the generic ones and the moods stay last.
+    return personal.shuffled(Random(randomSeed)) + generic.shuffled(Random(randomSeed + 1)) + moods
 }
 
 @Composable
