@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
+import dev.chrisbanes.haze.hazeSource
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
@@ -168,6 +169,12 @@ fun AuraLibraryScreen(navController: NavController) {
         }
     }
 
+    // Owner 2026-12-02 («el botón flotante que está en la biblioteca» con el cristal que muestra los colores de atrás): the «+»
+    // lives INSIDE the NavHost, where the shell's haze is a no-op, so it showed only its plate. The list gets its own source
+    // here and the button (a SIBLING of it, never a descendant) samples it with the shell's glass — the album hero's pattern.
+    // Liquid Glass off or lean mode (registry 395): no source, the plate as before.
+    val fabHaze = remember { dev.chrisbanes.haze.HazeState() }
+    val fabGlass = isPlaylists && LocalShellHazeState.current != null && !iad1tya.echo.music.utils.rememberLeanMode()
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -176,6 +183,7 @@ fun AuraLibraryScreen(navController: NavController) {
         Column(
             Modifier
                 .fillMaxSize()
+                .then(if (fabGlass) Modifier.hazeSource(fabHaze) else Modifier)
                 .windowInsetsPadding(topInsetOnly),
         ) {
             // Same header as Inicio, Buscar and Novedades (owner 2026-10-29: «en biblioteca los botones que tienen que
@@ -292,6 +300,7 @@ fun AuraLibraryScreen(navController: NavController) {
                     AuraFab(
                         icon = AuraIcons.Plus,
                         label = null,
+                        glassState = if (fabGlass) fabHaze else null,
                         contentDescription = stringResource(R.string.create_playlist),
                         onClick = { ActionLog.tap(ActionId.LIB_ADD_MENU); showImportMenu = true },
                     )
@@ -565,6 +574,8 @@ private fun auraLibraryChips(): List<Pair<LibraryFilter, Int>> = listOf(
 private fun AuraFab(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String?,
+    /** The list's own haze source (see the caller), or null for the plate alone. */
+    glassState: dev.chrisbanes.haze.HazeState?,
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -594,13 +605,12 @@ private fun AuraFab(
     // 🔴 CERRADO POR EL DUEÑO (2026-09-17): *"el punto dos omítelo"*. Después de que esto le cerrara
     // la app al entrar en la biblioteca en la beta 2.0.45-beta2, decidió quitarlo de la lista. No se
     // vuelve a intentar salvo que él lo pida: queda con la placa + haze de siempre.
-    val shellHazeState = LocalShellHazeState.current
     val base = modifier
         .auraTvRing(AuraShapes.Pill, scaleFocused = 1.06f)
         .height(52.dp)
         .clip(AuraShapes.Pill)
         .then(
-            if (shellHazeState != null) {
+            if (glassState != null) {
                 // AUDIT 2026-08-31 (fix P3): these FABs live INSIDE the NavHost, i.e. DESCENDANTS
                 // of the haze source — in haze 1.7.2 the descendant filter is a silent no-op (the
                 // glass never draws) and the opaque plate was dropped when the glass arrived, so
@@ -609,7 +619,8 @@ private fun AuraFab(
                 // it's a no-op, the plate IS the button. Same material as the no-source fallback.
                 Modifier
                     .background(AuraPalette.FloatingFill)
-                    .shellGlass(shellHazeState)
+                    .shellGlass(glassState)
+                    .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill)
             } else {
                 Modifier
                     .background(AuraPalette.FloatingFill)
