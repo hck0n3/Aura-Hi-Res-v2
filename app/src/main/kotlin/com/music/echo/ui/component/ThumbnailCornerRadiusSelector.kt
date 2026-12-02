@@ -21,6 +21,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import iad1tya.echo.music.ui.newui.AuraDivider
 import kotlin.math.roundToInt
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.ThumbnailCornerRadiusKey
@@ -263,10 +264,8 @@ fun ThumbnailCornerRadiusModal(
                     }
 
                     Spacer(modifier = Modifier.height(24.dp))
-                    HorizontalDivider(
+                    AuraDivider(
                         modifier = Modifier.fillMaxWidth(),
-                        thickness = 1.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant
                     )
 
                     Spacer(modifier = Modifier.height(16.dp))

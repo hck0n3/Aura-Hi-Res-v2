@@ -2,6 +2,7 @@
 
 package iad1tya.echo.music.ui.menu
 
+import iad1tya.echo.music.ui.newui.AuraDivider
 import iad1tya.echo.music.utils.ShareLinks
 
 import android.content.Context
@@ -28,7 +29,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -939,7 +939,7 @@ fun ListenTogetherDialog(
                 if (isHost && pendingJoinRequests.isNotEmpty()) {
                     item {
                         Spacer(modifier = Modifier.height(16.dp))
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        AuraDivider(modifier = Modifier.padding(horizontal = 16.dp))
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
                             text = stringResource(R.string.pending_requests),
@@ -1025,7 +1025,7 @@ fun ListenTogetherDialog(
                 if (isHost && pendingSuggestions.isNotEmpty()) {
                     item {
                         Spacer(modifier = Modifier.height(16.dp))
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        AuraDivider(modifier = Modifier.padding(horizontal = 16.dp))
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
                             text = stringResource(R.string.pending_suggestions),
@@ -1198,7 +1198,7 @@ fun ListenTogetherDialog(
                             modifier = Modifier.fillMaxWidth()
                         )
                         
-                        HorizontalDivider()
+                        AuraDivider()
                         
                         Text(
                             text = stringResource(R.string.join_existing_room),

@@ -41,7 +41,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -97,6 +96,7 @@ import iad1tya.echo.music.constants.SelectedThemeColorKey
 import iad1tya.echo.music.ui.component.ColorPickerConversions
 import iad1tya.echo.music.ui.component.ColorPickerDialog
 import iad1tya.echo.music.ui.component.DefaultDialog
+import iad1tya.echo.music.ui.newui.AuraDivider
 import iad1tya.echo.music.ui.theme.AccentVividness
 import iad1tya.echo.music.ui.theme.CustomThemeRoles
 import iad1tya.echo.music.ui.theme.DefaultThemeColor
@@ -381,10 +381,7 @@ fun ThemeScreen(
             }
 
             item {
-                HorizontalDivider(
-                    modifier = Modifier.padding(vertical = 12.dp, horizontal = 16.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
-                )
+                AuraDivider(modifier = Modifier.padding(vertical = 12.dp, horizontal = 16.dp))
             }
 
             item {

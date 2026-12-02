@@ -18,7 +18,6 @@ import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +46,7 @@ import com.music.innertube.YouTube
 import com.music.innertube.models.comment.CommentRenderer
 import com.music.innertube.models.comment.CommentThreadRenderer
 import iad1tya.echo.music.R
+import iad1tya.echo.music.ui.newui.AuraDivider
 import iad1tya.echo.music.ui.newui.LocalAuraFloatingChrome
 import iad1tya.echo.music.ui.newui.auraFloatingContainerColor
 import iad1tya.echo.music.ui.newui.auraFloatingScrimColor
@@ -148,7 +148,7 @@ fun CommentSheet(
                 }
             }
 
-            HorizontalDivider()
+            AuraDivider()
 
             when {
                 isLoading && comments.isEmpty() -> {
@@ -403,7 +403,7 @@ fun CommentDetailPane(
             )
         }
 
-        HorizontalDivider()
+        AuraDivider()
 
         LazyColumn(
             modifier = Modifier.fillMaxHeight(),
