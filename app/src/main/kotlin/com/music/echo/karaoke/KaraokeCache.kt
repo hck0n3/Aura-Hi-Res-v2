@@ -18,6 +18,7 @@ object KaraokeCache {
     private const val MAGIC = 0x41524B31 // "ARK1"
     private const val HEADER_BYTES = 12
     const val DEFAULT_MAX_BYTES = 1L shl 30
+    private const val MIN_FREE_BYTES = 64L * 1024 * 1024
 
     private fun dir(context: Context): File = File(context.cacheDir, "karaoke").apply { mkdirs() }
 
@@ -54,6 +55,8 @@ object KaraokeCache {
 
         fun finish(context: Context, maxBytes: Long) {
             map.force()
+            // «Borrar modelos y canciones preparadas» while it was being made: the user's choice, not a failure.
+            if (!part.exists()) throw KaraokeCancelled()
             if (!part.renameTo(target)) {
                 part.delete()
                 error("could not store the instrumental")
@@ -71,6 +74,9 @@ object KaraokeCache {
         val target = file(context, model, mediaId)
         val part = File(target.path + ".part")
         val bytes = HEADER_BYTES + frames * 4L
+        // The file is mapped and written over minutes: on a full disk that write would end the app (SIGBUS) instead of
+        // failing this one song, so the room is checked first.
+        if (dir(context).usableSpace < bytes + MIN_FREE_BYTES) error("no space")
         try {
             val map = RandomAccessFile(part, "rw").use { raf ->
                 raf.setLength(bytes)

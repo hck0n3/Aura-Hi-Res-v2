@@ -28,7 +28,7 @@ val KaraokeModelKey = stringPreferencesKey("karaokeModel")
 val KaraokePowerKey = stringPreferencesKey("karaokePower")
 
 enum class KaraokePower(val key: String) {
-    /** Every fast core but one, XNNPACK, 60 s pieces: fastest, warmer. The default. */
+    /** Every core but one, XNNPACK, 60 s pieces (when the heap has room): fastest, warmer. The default. */
     MAX("max"),
 
     /** Half the cores (up to 4), 30 s pieces: as before 2026-12-02, cooler and lighter on the battery. */
@@ -165,9 +165,14 @@ object KaraokeEngine {
             val frames44 = pcm.frames.toLong() * MODEL_RATE / sourceRate
             val power = KaraokePower.fromKey(PrefsBridge.peek(KaraokePowerKey))
             val max = power == KaraokePower.MAX
-            val segmentFrames = if (max) SEGMENT_FRAMES_MAX else SEGMENT_FRAMES
             // Peak: the mix and the instrumental at 44.1 kHz (four arrays the length of the song) plus one piece's separator
             // buffers — the song is separated in pieces (separateInSegments), so the piece, not the song, sets that part.
+            // «Máxima» takes 60 s pieces only when the heap has room for them; otherwise the 30 s ones (the Fold7 fix).
+            val segmentFrames = if (max && heapHasRoom(frames44 * 4L * 4L + segmentHeapBytes(SEGMENT_FRAMES_MAX))) {
+                SEGMENT_FRAMES_MAX
+            } else {
+                SEGMENT_FRAMES
+            }
             if (!heapHasRoom(frames44 * 4L * 4L + segmentHeapBytes(segmentFrames))) {
                 _status.update { it + (mediaId to Status.Failed(Reason.NO_MEMORY)) }
                 Timber.tag(TAG).w("KARAOKE no memory id=%s seconds=%d", mediaId, seconds)
@@ -213,12 +218,19 @@ object KaraokeEngine {
                                 writer.write(written, bufL, bufR, count)
                                 written += count
                             }
-                            // Handed to the player only when it is made faster than the song plays (with a margin): then
-                            // the voice, once gone, never comes back mid-song. Slower, the whole song is waited for.
+                            // Handed to the player only when, at 2/3 of the speed measured so far (a phone that heats up
+                            // slows down), the rest is made before a playhead that started with this preparation reaches
+                            // the end, and what is made is already ahead of that playhead. Otherwise the whole song is
+                            // waited for, as before.
                             if (streaming == null && finalUntil < n44) {
-                                val elapsed = System.currentTimeMillis() - separationStarted
+                                val now = System.currentTimeMillis()
+                                val sepElapsed = (now - separationStarted).coerceAtLeast(1)
                                 val madeMs = finalUntil * 1000L / MODEL_RATE
-                                if (madeMs * 10 > elapsed * LIVE_SPEED_TENTHS) {
+                                val songMs = n44 * 1000L / MODEL_RATE
+                                val leftMs = songMs - madeMs
+                                // Time the rest takes at 2/3 of the measured speed (madeMs per sepElapsed).
+                                val leftWallMs = leftMs * sepElapsed * LIVE_PESSIMISM_TENTHS / (madeMs.coerceAtLeast(1) * 10)
+                                if (madeMs >= now - started && now + leftWallMs <= started + songMs) {
                                     streaming = Triple(mediaId, model, writer.instrumental)
                                     version.incrementAndGet()
                                 }
@@ -317,6 +329,6 @@ object KaraokeEngine {
     /** Frames resampled and written per step while a song is made. */
     private const val WRITE_CHUNK = 65_536
 
-    /** The player takes a song still being made once it is made at least 1.2× faster than it plays. */
-    private const val LIVE_SPEED_TENTHS = 12
+    /** The rest of a song still being made is assumed to take 1.5× as long as the speed measured so far says. */
+    private const val LIVE_PESSIMISM_TENTHS = 15
 }

@@ -23,6 +23,7 @@ class KaraokeAudioProcessor : BaseAudioProcessor() {
     private var seenVersion = -1
     private var reported: String? = null
     private var failed = false
+    private var fellBehind = false
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         // Without a model on the phone it takes no part in the chain at all (rule 7: no copy per buffer while music plays).
@@ -34,6 +35,7 @@ class KaraokeAudioProcessor : BaseAudioProcessor() {
 
     override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
         failed = false
+        fellBehind = false
         mediaId = mediaIdOf(streamMetadata)
         frame = streamMetadata.positionOffsetUs.coerceAtLeast(0) * inputAudioFormat.sampleRate / 1_000_000L
         seenVersion = -1
@@ -96,7 +98,11 @@ class KaraokeAudioProcessor : BaseAudioProcessor() {
         val out = replaceOutputBuffer(inputBuffer.remaining())
         // Read once per buffer: an instrumental still being made grows while the song plays.
         val ready = inst?.readyFrames ?: 0
-        val substituting = inst != null && frame < ready && KaraokeEngine.enabled
+        // If the song catches up with what is made (a phone that slowed down), the vocals come back ONCE and stay until it
+        // is all made, instead of coming and going at every piece.
+        if (inst != null && reported != null && frame >= ready && ready < inst.frames) fellBehind = true
+        if (inst != null && ready >= inst.frames) fellBehind = false
+        val substituting = inst != null && frame < ready && !fellBehind && KaraokeEngine.enabled
         val now = if (substituting) mediaId else null
         if (now != reported) {
             reported = now
@@ -150,6 +156,7 @@ class KaraokeAudioProcessor : BaseAudioProcessor() {
             KaraokeEngine.reportSubstituting(null)
         }
         failed = false
+        fellBehind = false
         mediaId = null
         frame = 0
         instrumental = null
