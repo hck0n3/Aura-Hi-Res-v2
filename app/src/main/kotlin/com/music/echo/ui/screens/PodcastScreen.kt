@@ -91,7 +91,6 @@ import iad1tya.echo.music.ui.newui.AuraType
 import iad1tya.echo.music.ui.newui.auraScreenBackground
 import iad1tya.echo.music.ui.newui.rememberAuraBloom
 import iad1tya.echo.music.ui.newui.rememberAuraPanelSkin
-import iad1tya.echo.music.ui.theme.BrandAccent
 import iad1tya.echo.music.viewmodels.PodcastViewModel
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
@@ -937,7 +936,7 @@ private fun ClassicRegionDialog(
                         .clickable { ActionLog.tap(ActionId.PODCAST_REGION_DIALOG_PICK); onSelect(code) }
                         .padding(vertical = 12.dp),
                     fontWeight = if (code == region) FontWeight.Bold else FontWeight.Normal,
-                    color = if (code == region) BrandAccent else MaterialTheme.colorScheme.onSurface,
+                    color = if (code == region) AuraPalette.Teal else AuraPalette.OnGround,
                 )
             }
         }
