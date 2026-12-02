@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -29,7 +28,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -54,6 +52,8 @@ import androidx.navigation.NavController
 import coil3.compose.AsyncImage
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.R
+import iad1tya.echo.music.ui.component.AuraAlertDialog
+import iad1tya.echo.music.ui.component.AuraOutlinedButton
 import iad1tya.echo.music.ui.component.AuraTopAppBar
 import iad1tya.echo.music.ui.component.IconButton
 import iad1tya.echo.music.utils.LocalFollowCleanupPolicy
@@ -168,7 +168,7 @@ fun SubscriptionCleanupScreen(
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.error,
                                 )
-                                OutlinedButton(onClick = { ActionLog.tap(ActionId.SUBCLEAN_RELOAD); viewModel.load() }) { Text(stringResource(R.string.sub_cleanup_reload)) }
+                                AuraOutlinedButton(onClick = { ActionLog.tap(ActionId.SUBCLEAN_RELOAD); viewModel.load() }) { Text(stringResource(R.string.sub_cleanup_reload)) }
                             }
                         }
                     }
@@ -186,7 +186,7 @@ fun SubscriptionCleanupScreen(
                                         onClick = { ActionLog.tap(ActionId.SUBCLEAN_CONTINUE); viewModel.continueInterrupted() },
                                         enabled = state.phase == Phase.READY,
                                     ) { Text(stringResource(R.string.sub_cleanup_continue)) }
-                                    OutlinedButton(onClick = { ActionLog.tap(ActionId.SUBCLEAN_DISCARD); viewModel.discardInterrupted() }) {
+                                    AuraOutlinedButton(onClick = { ActionLog.tap(ActionId.SUBCLEAN_DISCARD); viewModel.discardInterrupted() }) {
                                         Text(stringResource(R.string.sub_cleanup_discard))
                                     }
                                 }
@@ -222,7 +222,7 @@ fun SubscriptionCleanupScreen(
                                         color = MaterialTheme.colorScheme.error,
                                     )
                                 }
-                                OutlinedButton(onClick = { ActionLog.tap(ActionId.SUBCLEAN_STOP); viewModel.stop() }, enabled = !state.stopping) {
+                                AuraOutlinedButton(onClick = { ActionLog.tap(ActionId.SUBCLEAN_STOP); viewModel.stop() }, enabled = !state.stopping) {
                                     Text(stringResource(R.string.sub_cleanup_stop))
                                 }
                             }
@@ -246,7 +246,7 @@ fun SubscriptionCleanupScreen(
                                             Text(stringResource(R.string.sub_cleanup_retry_failed))
                                         }
                                     }
-                                    OutlinedButton(onClick = { ActionLog.tap(ActionId.SUBCLEAN_RELOAD); viewModel.load() }) { Text(stringResource(R.string.sub_cleanup_reload)) }
+                                    AuraOutlinedButton(onClick = { ActionLog.tap(ActionId.SUBCLEAN_RELOAD); viewModel.load() }) { Text(stringResource(R.string.sub_cleanup_reload)) }
                                 }
                             }
                         }
@@ -358,7 +358,7 @@ fun SubscriptionCleanupScreen(
     }
 
     if (confirmCount > 0) {
-        AlertDialog(
+        AuraAlertDialog(
             onDismissRequest = { confirmCount = 0 },
             title = { Text(pluralStringResource(R.plurals.sub_cleanup_confirm_title, confirmCount, confirmCount)) },
             text = {
@@ -386,7 +386,7 @@ fun SubscriptionCleanupScreen(
     if (localPreview) {
         // Row 905: the preview of a local removal — what changes (Aura only) and the names, before anything is written.
         val plan = LocalFollowCleanupPolicy.plan(localState.candidates, localState.selected)
-        AlertDialog(
+        AuraAlertDialog(
             onDismissRequest = { localPreview = false },
             title = { Text(pluralStringResource(R.plurals.sub_cleanup_local_confirm_title, plan.size, plan.size)) },
             text = {
@@ -452,7 +452,7 @@ private fun LazyListScope.localFollowSection(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.sub_cleanup_local_failed), color = MaterialTheme.colorScheme.error)
-                OutlinedButton(onClick = { ActionLog.tap(ActionId.SUBCLEAN_LOCAL_RETRY); viewModel.load() }) {
+                AuraOutlinedButton(onClick = { ActionLog.tap(ActionId.SUBCLEAN_LOCAL_RETRY); viewModel.load() }) {
                     Text(stringResource(R.string.retry))
                 }
             }
@@ -508,7 +508,7 @@ private fun LazyListScope.localFollowSection(
                         Text(stringResource(R.string.sub_cleanup_clear_selection))
                     }
                 }
-                OutlinedButton(
+                AuraOutlinedButton(
                     onClick = { ActionLog.tap(ActionId.SUBCLEAN_LOCAL_REMOVE); onPreview() },
                     enabled = planned > 0 && !state.working,
                     modifier = Modifier.fillMaxWidth(),
