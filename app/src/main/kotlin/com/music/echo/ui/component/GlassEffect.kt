@@ -106,13 +106,6 @@ enum class GlassComponent {
  */
 internal const val LENS_MAX_DP = 48f
 
-/**
- * The full screen player uses a much heavier blur than the glass pills, matching
- * Apple Music where the now playing background is a deep-blurred material while
- * only the small controls are clear liquid glass.
- */
-internal const val PLAYER_BLUR_MULTIPLIER = 4f
-
 /** Lowest resolution fraction glass surfaces are rendered at (heavy blur hides it). */
 internal const val MIN_GLASS_RESOLUTION_SCALE = 0.33f
 

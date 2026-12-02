@@ -51,12 +51,6 @@ val MuestreoViolet = Color(0xFF6A5BFF)
 /** The icon's ground: near-black with a blue bias. NOT pure black, NOT grey. */
 val MuestreoGround = Color(0xFF080D18)
 
-/**
- * The soft radial bloom behind the mark: [MuestreoBlue] at 38% fading to 0. Exposed so a surface that
- * wants the icon's glow uses the icon's actual glow instead of re-inventing one.
- */
-val MuestreoGlow = Color(0x612FA6F0)
-
 /** Stops of the icon gradient, teal -> blue -> violet, in the icon's own order. */
 val MuestreoGradientStops = listOf(MuestreoTeal, MuestreoBlue, MuestreoViolet)
 

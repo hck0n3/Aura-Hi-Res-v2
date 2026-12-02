@@ -70,9 +70,6 @@ fun clearDownloadedApksDetailed(context: Context): ClearResult {
     )
 }
 
-/** Compatibility wrapper: true when nothing was left behind. */
-fun clearDownloadedApks(context: Context): Boolean = clearDownloadedApksDetailed(context).allDeleted
-
 /**
  * Frees what the update installer has already used: every update file (private and in Downloads) whose version is the
  * one running now or an older one. A newer file — the pending update — and its resumable partial stay. Runs at startup;

@@ -80,33 +80,6 @@ fun AuraTopAppBar(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun AuraCenterAlignedTopAppBar(
-    title: @Composable () -> Unit,
-    modifier: Modifier = Modifier,
-    navigationIcon: @Composable () -> Unit = {},
-    actions: @Composable RowScope.() -> Unit = {},
-    windowInsets: WindowInsets = TopAppBarDefaults.windowInsets,
-    colors: TopAppBarColors = TopAppBarDefaults.centerAlignedTopAppBarColors(),
-    scrollBehavior: TopAppBarScrollBehavior? = null,
-) {
-    val premium = auraPremium()
-    CenterAlignedTopAppBar(
-        title = if (premium) {
-            { ProvideTextStyle(AuraType.SheetTitle) { title() } }
-        } else {
-            title
-        },
-        modifier = modifier,
-        navigationIcon = navigationIcon,
-        actions = actions,
-        windowInsets = windowInsets,
-        colors = if (premium) auraTopBarColors() else colors,
-        scrollBehavior = scrollBehavior,
-    )
-}
-
 /**
  * Outlined action button with Material's parameters. New UI: one pill for every secondary action
  * (the equalizer mixed medium-rounded boxes and pills of random widths, 2026-09-14) — soft surface

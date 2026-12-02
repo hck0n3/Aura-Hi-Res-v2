@@ -37,12 +37,6 @@ import iad1tya.echo.music.utils.ActionLog
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
-@Immutable
-private data class NavItemState(
-    val isSelected: Boolean,
-    val iconRes: Int
-)
-
 @Stable
 private fun isRouteSelected(currentRoute: String?, screenRoute: String, navigationItems: List<Screens>): Boolean {
     if (currentRoute == null) return false

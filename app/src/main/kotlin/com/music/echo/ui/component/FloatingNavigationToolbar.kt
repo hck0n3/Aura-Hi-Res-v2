@@ -568,13 +568,3 @@ private fun floatingToolbarItemContentColor(pureBlack: Boolean): Color {
         MaterialTheme.colorScheme.onSurfaceVariant
     }
 }
-
-@Composable
-private fun floatingToolbarMenuIconContainerColor(pureBlack: Boolean): Color {
-    return if (pureBlack) Color.White.copy(alpha = 0.12f) else MaterialTheme.colorScheme.secondaryContainer
-}
-
-@Composable
-private fun floatingToolbarMenuIconContentColor(pureBlack: Boolean): Color {
-    return if (pureBlack) Color.White else MaterialTheme.colorScheme.onSecondaryContainer
-}

@@ -141,13 +141,6 @@ fun reportException(throwable: Throwable) {
     }
 }
 
-@Suppress("DEPRECATION")
-fun setAppLocale(context: Context, locale: Locale) {
-    val config = Configuration(context.resources.configuration)
-    config.setLocale(locale)
-    context.resources.updateConfiguration(config, context.resources.displayMetrics)
-}
-
 /**
  * The device's real region (country) code, lowercased — read from the SYSTEM resources so it is NOT
  * affected by the app forcing its UI language. Forcing "es" blanks out Locale.getDefault().country,

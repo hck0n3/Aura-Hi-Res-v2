@@ -128,10 +128,6 @@ fun flushAllPendingSongDownloads(context: Context) {
     }
 }
 
-/** @deprecated Use [flushPendingSongDownload]. Kept name as thin alias for call-site grep. */
-fun flushPendingVideoCompanionDownload(context: Context, songId: String?) =
-    flushPendingSongDownload(context, songId)
-
 /** Remove audio and, for video songs, the companion video download. */
 fun removeSongDownloads(
     context: Context,

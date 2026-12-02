@@ -789,11 +789,6 @@ fun saveLastCheckedTime(context: Context, timestamp: String) {
     sharedPrefs.edit().putString(KEY_LAST_CHECKED_TIME, timestamp).apply()
 }
 
-fun getLastCheckedTime(context: Context): String {
-    val sharedPrefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    return sharedPrefs.getString(KEY_LAST_CHECKED_TIME, "") ?: ""
-}
-
 fun getBetaUpdatesSetting(context: Context): Boolean {
     val sharedPrefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     return sharedPrefs.getBoolean(KEY_BETA_UPDATES, false)
@@ -1039,18 +1034,6 @@ private fun newestReleaseIncludingBetas(): JSONObject? = runCatching {
     }
     best
 }.getOrNull()
-
-/** Semver-ish numeric compare: "6.3" vs "5.10" → handles each dotted part numerically. */
-fun compareVersions(a: String, b: String): Int {
-    val pa = a.split(".").map { it.trim().toIntOrNull() ?: 0 }
-    val pb = b.split(".").map { it.trim().toIntOrNull() ?: 0 }
-    for (i in 0 until maxOf(pa.size, pb.size)) {
-        val x = pa.getOrElse(i) { 0 }
-        val y = pb.getOrElse(i) { 0 }
-        if (x != y) return x - y
-    }
-    return 0
-}
 
 fun String.extractUrls(): List<Pair<IntRange, String>> {
     val urlPattern = Pattern.compile(

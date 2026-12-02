@@ -34,31 +34,6 @@ import androidx.compose.ui.unit.dp
 import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
 import iad1tya.echo.music.ui.utils.tvFocusable
 
-@Composable
-fun ResizableIconButton(
-    @DrawableRes icon: Int,
-    modifier: Modifier = Modifier,
-    color: Color = MaterialTheme.colorScheme.onSurface,
-    enabled: Boolean = true,
-    indication: Indication? = null,
-    onClick: () -> Unit = {},
-) {
-    Image(
-        painter = painterResource(icon),
-        contentDescription = null,
-        colorFilter = ColorFilter.tint(color),
-        modifier = modifier
-            .tvFocusable(rememberIsTvOrCar(), CircleShape)
-            .clickable(
-                indication = indication ?: ripple(bounded = false),
-                interactionSource = remember { MutableInteractionSource() },
-                enabled = enabled,
-                onClick = onClick,
-            )
-            .alpha(if (enabled) 1f else 0.5f),
-    )
-}
-
 /**
  * [onLongClick] is nullable, and `null` means "no long-press handler at all".
  *

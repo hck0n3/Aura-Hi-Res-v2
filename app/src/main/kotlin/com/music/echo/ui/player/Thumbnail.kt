@@ -203,12 +203,6 @@ private val WIDE_MAX_THUMBNAIL_SIZE = 420.dp
 internal const val TABLET_COVER_MIN_WINDOW_DP = 1000
 
 /**
- * Breathing room left around the artwork of an [ThumbnailHost.OPAQUE_DARK] host when its slot is SHORTER
- * than it is wide, so the elevation below has somewhere to fall. Classic hosts never see it.
- */
-private val OPAQUE_DARK_COVER_INSET = 8.dp
-
-/**
  * Side margin of the new player's cover — TIDAL's now-playing proportions (owner directive 2026-09-13):
  * a near edge-to-edge square with a thin margin, instead of the classic 32 dp inset.
  */
@@ -277,13 +271,6 @@ private fun Modifier.coverLift(shape: androidx.compose.ui.graphics.Shape, glow: 
         }
         .border(COVER_RIM_WIDTH, COVER_RIM_BRUSH, shape)
 
-/**
- * Scale the artwork of an [ThumbnailHost.OPAQUE_DARK] host starts from when the track changes, before it
- * settles back to 1 through [iad1tya.echo.music.ui.newui.AuraMotion.standard]. 3.5 % — a settle, not a pop.
- */
-private const val OPAQUE_DARK_COVER_SETTLE_FROM = 0.965f
-
-
 @Stable
 private fun getMediaItems(
     player: Player,
@@ -324,15 +311,6 @@ private fun getMediaItems(
 
     return MediaItemsData(items, currentMediaIndex)
 }
-
-
-// The queue window is a fixed [prev, current, next] slice, so two adjacent slots can hold the SAME song
-// (e.g. a song queued twice in a row). Keying LazyHorizontalGrid items by mediaId alone then yields a
-// duplicate key and Compose crashes ("Key ... was already used"). Folding the (stable) window index into
-// the key guarantees uniqueness while staying stable across recompositions.
-@Stable
-private fun thumbnailItemKey(index: Int, item: MediaItem): String =
-    "${index}_${item.mediaId.ifEmpty { "unknown_${item.hashCode()}" }}"
 
 
 @Stable

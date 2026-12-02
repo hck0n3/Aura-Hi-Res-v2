@@ -2117,44 +2117,6 @@ internal fun AuraSongShelfCard(
     )
 }
 
-/**
- * "Botón aleatorio": the five-dot tile that plays / opens something at random. Tapping it WHILE it is
- * loading cancels the pending pick — the same behaviour the inventory records for the classic tile.
- */
-@Composable
-private fun AuraRandomizeTile(
-    isLoading: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    width: androidx.compose.ui.unit.Dp = 118.dp,
-) {
-    Box(
-        modifier = modifier
-            .width(width)
-            .padding(vertical = 4.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(width)
-                .clip(AuraShapes.Artwork)
-                .background(AuraPalette.SurfaceFill)
-                .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Artwork)
-                .auraClickableInternal(
-                    onClick = onClick,
-                    contentDescription = stringResource(R.string.shuffle),
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            AuraIconGlyph(
-                icon = AuraIcons.Shuffle,
-                contentDescription = null,
-                size = 26.dp,
-                tint = if (isLoading) AuraPalette.OnGroundDisabled else AuraPalette.Teal,
-            )
-        }
-    }
-}
-
 /** "BUENOS DÍAS / BUENAS TARDES / BUENAS NOCHES" — the render's greeting rule. New UI string. */
 @Composable
 private fun auraGreeting(): String = remember(LocalTime.now().hour) {

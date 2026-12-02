@@ -1040,10 +1040,6 @@ internal fun groundTransitionProgress(elapsedMs: Long): Float {
  */
 fun auraArtworkGround(seed: Color): Color = Color(AuraCoverMix.colouredGroundArgb(seed.toArgb()))
 
-// History: 2026-10-07 HSV value 0.18 / saturation 0.50 (rows 341/342); 2026-10-09 Oklab L 0.22, chroma
-// ≤ 0.05 in the cover's hue (AuraCoverMix), measured to keep the same text contrast on every hue.
-internal const val COVER_GLASS_ACCENT_ALPHA = 0.10f
-
 /** Brightness (HSV value) of the cover-coloured glass: deep enough that light labels stay AA on it. */
 internal const val COVER_GLASS_VALUE = 0.30f
 

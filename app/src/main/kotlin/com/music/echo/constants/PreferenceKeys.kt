@@ -388,7 +388,6 @@ val HidePlayerSliderKey = booleanPreferencesKey("hidePlayerSlider")
 val HidePlayerThumbnailKey = booleanPreferencesKey("hidePlayerThumbnail")
 val ThumbnailCornerRadiusKey = floatPreferencesKey("thumbnailCornerRadius")
 val CropAlbumArtKey = booleanPreferencesKey("cropAlbumArt")
-val SeekExtraSeconds = booleanPreferencesKey("seekExtraSeconds")
 val PauseOnMute = booleanPreferencesKey("pauseOnMute")
 val ResumeOnBluetoothConnectKey = booleanPreferencesKey("resumeOnBluetoothConnect")
 val KeepScreenOn = booleanPreferencesKey("keepScreenOn")
@@ -605,17 +604,11 @@ val ListenTogetherAuraRoomsKey = booleanPreferencesKey("listenTogetherAuraRooms"
 /** Row 818: the one-time rewrite of [ListenTogetherAuraRoomsKey] to true has run. */
 val ListenTogetherAuraOnlyAppliedKey = booleanPreferencesKey("listen_together_aura_only_applied")
 val ListenTogetherAutoApprovalKey = booleanPreferencesKey("listenTogetherAutoApproval")
-val ListenTogetherSyncVolumeKey = booleanPreferencesKey("listenTogetherSyncVolume")
-val ListenTogetherSmartResyncKey = booleanPreferencesKey("listenTogetherSmartResync")
 val ListenTogetherBlockedUsersKey = stringPreferencesKey("listenTogetherBlockedUsers")
 val ListenTogetherInTopBarKey = booleanPreferencesKey("listenTogetherInTopBar")
 
 val ListenTogetherSessionTokenKey = stringPreferencesKey("listenTogetherSessionToken")
 val ListenTogetherRoomCodeKey = stringPreferencesKey("listenTogetherRoomCode")
-val ListenTogetherUserIdKey = stringPreferencesKey("listenTogetherUserId")
-val ListenTogetherIsHostKey = booleanPreferencesKey("listenTogetherIsHost")
-val ListenTogetherSessionTimestampKey = longPreferencesKey("listenTogetherSessionTimestamp")
-
 val LastFMSessionKey = stringPreferencesKey("lastfmSession")
 val LastFMUsernameKey = stringPreferencesKey("lastfmUsername")
 val EnableLastFMScrobblingKey = booleanPreferencesKey("lastfmScrobblingEnable")
@@ -661,7 +654,6 @@ val MixSortTypeKey = stringPreferencesKey("mixSortType")
 val MixSortDescendingKey = booleanPreferencesKey("mixSortDescending")
 
 val LocalSongsMinDurationSecondsKey = intPreferencesKey("local_songs_min_duration_seconds")
-val LocalSongsExcludedFoldersKey = stringSetPreferencesKey("local_songs_excluded_folders")
 /** When non-empty, the local scanner imports ONLY tracks under these folders (MediaStore relative paths). */
 val LocalSongsIncludedFoldersKey = stringSetPreferencesKey("local_songs_included_folders")
 /** Row 881: the SAF tree uris of those folders (read permission persisted), walked for the audio MediaStore does not index. */
@@ -701,7 +693,6 @@ val ShowExportedPlaylistKey = booleanPreferencesKey("show_exported_playlist")
 val ShowExportedVideosPlaylistKey = booleanPreferencesKey("show_exported_videos_playlist")
 val ShowTopPlaylistKey = booleanPreferencesKey("show_top_playlist")
 val ShowCachedPlaylistKey = booleanPreferencesKey("show_cached_playlist")
-val ShowUploadedPlaylistKey = booleanPreferencesKey("show_uploaded_playlist")
 // Pinned playlists on Home (was "showSpeedDial" / marcación rápida). New key so old OFF default
 // does not hide playlists the user just pinned.
 val ShowSpeedDialKey = booleanPreferencesKey("showPinnedPlaylistsOnHome")
@@ -747,13 +738,6 @@ enum class SongSortType {
 
 enum class PlaylistSongSortType {
     CUSTOM,
-    CREATE_DATE,
-    NAME,
-    ARTIST,
-    PLAY_TIME,
-}
-
-enum class AutoPlaylistSongSortType {
     CREATE_DATE,
     NAME,
     ARTIST,

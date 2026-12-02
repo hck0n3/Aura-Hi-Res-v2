@@ -11,15 +11,6 @@ package iad1tya.echo.music.ui.newui
  */
 
 /**
- * Narrowest a column of list rows may get: the same 400 dp a 4-row song page needs side by side on the artist page
- * (`AURA_SONG_PAGE_MIN_WIDTH`, registry row 522), so a row keeps its title, artist and trailing icons readable.
- */
-internal const val AURA_LIBRARY_LIST_MIN_COLUMN_DP = 400f
-
-/** Never more than three columns of rows: past that a row is a stamp and the eye loses its line. */
-internal const val AURA_LIBRARY_LIST_MAX_COLUMNS = 3
-
-/**
  * Pure: columns of the Biblioteca LIST view (songs, albums, artists, playlists, the pinned hub) for a pane [paneWidthDp]
  * wide. One on a compact window or a compact-height one ([compactHeight]: a phone on its side keeps its list), as always;
  * from the medium width, as many 400 dp columns as fit (two from 800 dp, three from 1200 dp). The GRID view is not decided
@@ -30,18 +21,6 @@ internal fun auraLibraryListColumns(paneWidthDp: Float, compactHeight: Boolean):
     // Owner 2026-12-01: «la interfaz plegable me gusta como estaba antes, en la versión 2.0.68, pero solo a la hora de explorar
     // la música» — one column on every window, as in 2.0.68 (rows 875/876 are undone for browsing; Ajustes keeps its two panes).
     1
-
-/** Share of the pane the header column takes on a detail page (plan: «~40 %»). */
-internal const val AURA_DETAIL_HEADER_FRACTION = 0.4f
-
-/** The header column is the phone header: never narrower than the narrowest phone it is drawn for… */
-internal const val AURA_DETAIL_HEADER_MIN_DP = 320f
-
-/** …and never wider than the widest phone (`AURA_HOME_REFERENCE_MAX_WIDTH`, 430 dp), so its square cover stays a cover. */
-internal const val AURA_DETAIL_HEADER_MAX_DP = 430f
-
-/** The track column must keep at least one readable column of rows. */
-internal const val AURA_DETAIL_BODY_MIN_DP = AURA_LIBRARY_LIST_MIN_COLUMN_DP
 
 /**
  * Pure: width (dp) of the header column of a detail page in a pane [paneWidthDp] wide, or `null` = one column, exactly as

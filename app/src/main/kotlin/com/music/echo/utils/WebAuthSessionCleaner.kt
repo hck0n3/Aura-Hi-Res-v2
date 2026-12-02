@@ -17,14 +17,6 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 
-fun clearPlaybackWebAuthSession(context: Context) {
-    clearWebAuthStorage(context)
-    val cookieManager = CookieManager.getInstance()
-    cookieManager.removeSessionCookies(null)
-    cookieManager.removeAllCookies(null)
-    cookieManager.flush()
-}
-
 suspend fun clearWebAuthSession(context: Context) {
     withContext(Dispatchers.Main.immediate) {
         clearWebAuthStorage(context)

@@ -2775,10 +2775,4 @@ fun Lyrics(
  */
 private val LYRICS_MAX_WIDTH = 560.dp
 
-private const val echomusic_AUTO_SCROLL_DURATION = 1500L
-private const val echomusic_INITIAL_SCROLL_DURATION = 1000L 
-private const val echomusic_SEEK_DURATION = 800L 
-private const val echomusic_FAST_SEEK_DURATION = 600L 
-
-
 val LyricsPreviewTime = 2.seconds

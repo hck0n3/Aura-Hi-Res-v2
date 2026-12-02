@@ -16,30 +16,6 @@ fun <T> MutableList<T>.move(
     return this
 }
 
-fun <T : Any> List<T>.mergeNearbyElements(
-    key: (T) -> Any = { it },
-    merge: (first: T, second: T) -> T = { first, _ -> first },
-): List<T> {
-    if (isEmpty()) return emptyList()
-
-    val mergedList = mutableListOf<T>()
-    var currentItem = this[0]
-
-    for (i in 1 until size) {
-        val nextItem = this[i]
-        if (key(currentItem) == key(nextItem)) {
-            currentItem = merge(currentItem, nextItem)
-        } else {
-            mergedList.add(currentItem)
-            currentItem = nextItem
-        }
-    }
-    mergedList.add(currentItem)
-
-    return mergedList
-}
-
-
 // Explicit content is never hidden (owner 2026-10-20): no-op on purpose, [enabled] ignored.
 @Suppress("UNUSED_PARAMETER")
 fun List<Song>.filterExplicit(enabled: Boolean = true): List<Song> = this
