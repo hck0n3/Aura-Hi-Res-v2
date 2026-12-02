@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -523,11 +522,9 @@ private fun AuraLyricsAppearancePanel(
     var pendingTextSize by remember(textSize) { mutableFloatStateOf(textSize) }
     var pendingLineSpacing by remember(lineSpacing) { mutableFloatStateOf(lineSpacing) }
 
-    val sliderColors = SliderDefaults.colors(
-        thumbColor = AuraPalette.Teal,
-        activeTrackColor = AuraPalette.Teal,
-        inactiveTrackColor = AuraPalette.TrackEmpty,
-    )
+    // Owner 2026-12-02 («quitar restos clásicos»): the player timeline's Aura tint, which also hides Material's
+    // step dots on the track. Same ranges, steps and saving as before.
+    val sliderColors = auraSliderColors()
 
     Column(
         modifier = Modifier
