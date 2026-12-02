@@ -4,7 +4,6 @@ import android.app.ActivityManager
 import android.content.Context
 import android.text.format.Formatter
 import android.widget.Toast
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -26,6 +25,7 @@ import iad1tya.echo.music.karaoke.KaraokePower
 import iad1tya.echo.music.karaoke.KaraokePowerKey
 import iad1tya.echo.music.karaoke.KaraokeModelStore
 import iad1tya.echo.music.karaoke.fitsMemory
+import iad1tya.echo.music.ui.component.AuraAlertDialog
 import iad1tya.echo.music.ui.component.Material3SettingsGroup
 import iad1tya.echo.music.ui.component.Material3SettingsItem
 import iad1tya.echo.music.utils.ActionId
@@ -132,7 +132,7 @@ fun KaraokeSettingsSection() {
 
     asking?.let { model ->
         val gb = gigabytes(model.ramMb.toLong())
-        AlertDialog(
+        AuraAlertDialog(
             onDismissRequest = { asking = null },
             title = { Text(stringResource(R.string.karaoke_download_title, modelName(model))) },
             text = {
