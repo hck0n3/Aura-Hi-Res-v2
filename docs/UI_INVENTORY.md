@@ -5074,3 +5074,53 @@ Orden del dueño: *«no quiero que dejes nada pendiente»*. Lo que quedaba eran 
 - **2026-12-02 (dueño: «ese estilo de las tarjetas no tiene nada que ver con el diseño del app… siempre el mismo estilo»)**: las tarjetas de **Estado de ánimo y géneros** (al final de Inicio y la pantalla «Estado de ánimo y géneros») usan ahora la tarjeta Aura de Buscar ▸ Explorar (`AuraGenreTile`: superficie Aura con filo, texto Aura), con las cabeceras de sección Aura y el mismo margen. Mismas entradas, mismo destino al tocar; desaparece el botón Material clásico `MoodAndGenresButton`.
 
 - **2026-12-02 (dueño: «la portada exacto como las de Tidal… en la más alta calidad posible»)**: la portada del reproductor pierde el filo de luz, el brillo y el resplandor de color; lleva una sola sombra oscura suave como Tidal. Fuera de Ahorro de datos y del modo rendimiento se pide a 2048 px (antes 1200) y, en vídeos, a 1280×720 (antes 480×360), con vuelta a la de siempre si no existe. Debajo de la portada ya no se corta el sombreado en línea recta. El radio de las esquinas sigue siendo el ajuste del usuario.
+
+## Anexo 2026-12-02: mismo diseño Aura en toda la app
+
+Orden del dueño: *«Todo en esta app tiene que seguir con el mismo diseño en todos lados; no tiene que tener otro estilo,
+siempre mantener el mismo estilo y diseño en la app para que se vea lo más premium posible»*, más *«el cristal de los menús
+desplegables no muestra los colores de lo que tienen atrás de fondo»* y *«los botones flotantes… también los quiero así. Y así
+mismo el botón flotante que está en la biblioteca»*. **Solo cambia el aspecto: no se quitó ni se ocultó ninguna acción, texto,
+opción ni destino**; los toques siguen registrando el mismo `ActionLog`.
+
+| Pantalla / ventana | Qué cambia de aspecto (antes → ahora) |
+|---|---|
+| Todos los avisos `AuraAlertDialog` | Su texto cede sitio a los botones en una ventana baja (como el `AlertDialog` de Material); nada más. |
+| Ajustes ▸ Tu gusto | Diálogo de consentimiento, botón «Revisar con IA» y píldoras de géneros/décadas: Material → diálogo Aura, botón Aura, píldora Aura (superficie + filo). |
+| Ajustes ▸ Nube (OneDrive y Dropbox) | Confirmación de desconexión y selector de carpetas: diálogo Aura. Reintentar / Desconectar / Cancelar: botón Aura. |
+| Ajustes ▸ Vincular TV | «Nuevo código», «Omitir», «Cancelar»: botón Aura. |
+| Ajustes ▸ Sincronización ▸ Borrados retenidos | «Descartar»: botón Aura. |
+| Ajustes ▸ Revisar suscripciones | Las dos confirmaciones (con su lista): diálogo Aura. Los seis botones secundarios: botón Aura. |
+| Ajustes ▸ Reproductor ▸ Karaoke | Confirmación de descarga del modelo: diálogo Aura. |
+| Ajustes ▸ Registros | Pestañas App / Último fallo / Salidas del sistema: chip Aura. «Borrar todo»: diálogo Aura. |
+| Ajustes ▸ Reportar y sugerir | Barra superior con los colores Aura (como Registros); «Error / Sugerencia»: chip Aura. |
+| Ajustes ▸ Contenido ▸ Proxy | El desplegable «Tipo de proxy»: menú de cristal Aura dentro de la ventana. |
+| Ajustes ▸ Apariencia ▸ Tema | Separador: línea Aura. |
+| Ajustes ▸ Apariencia ▸ Radio de esquina | Valores y «Custom»: chip Aura; separador: línea Aura. |
+| Acerca de ▸ Novedades de versión (changelog) | Barra superior Aura; versiones: chips Aura en vez del grupo de botones Material. |
+| Historial | Chips de origen: chip Aura (cristal). Botón flotante «Aleatorio»: botón flotante de cristal Aura (muestra lo que hay detrás). |
+| Canciones del artista | Botón flotante «Aleatorio»: botón flotante de cristal Aura. |
+| Cuenta (listas/álbumes/artistas) | Chips: chip Aura. Mientras carga: la línea «CARGANDO…» de Aura en vez de baldosas grises. |
+| Cola ▸ chips de reproducción automática | Chip Aura (cristal). |
+| Cola ▸ «Seguir el estilo» | Su menú desplegable: menú de cristal Aura dentro de la ventana. |
+| Explorar categoría / Nuevos lanzamientos / Navegar | Mientras carga: la línea «CARGANDO…» de Aura en vez de baldosas grises. |
+| Añadir canciones a una lista ▸ sugerencias | Mientras carga: filas esqueleto Aura en vez de las clásicas. |
+| Añadir a lista ▸ orden | Su menú desplegable: menú de cristal Aura. |
+| Biblioteca | Menú de orden: menú de cristal Aura. Botón flotante «+»: ahora su cristal sí muestra lo que hay detrás (lista con fuente de cristal propia). |
+| Colecciones (Me gusta, Descargas…) | Menú de orden: menú de cristal Aura. |
+| Estadísticas | Menú del periodo: menú de cristal Aura. |
+| Historial de reconocimiento | Cabeceras de fecha: cabecera de sección Aura (como Historial). |
+| Música local (página propia) | Barra superior, tarjetas del estado vacío y de la hoja de escaneo, iconos y separadores: Aura. «Quitar las que faltan»: diálogo Aura. |
+| Reproductor ▸ menú ▸ Escuchar juntos | Separadores: línea Aura. |
+| Comentarios | Separadores: línea Aura. |
+| Temporizador de apagado | «+N min», minutos y «Al terminar la canción»: chip Aura. |
+| Letra | Avisos «Traduciendo… / Traducida / error»: píldora flotante Aura. Compartir como imagen ▸ estilo de fondo: chip Aura. |
+| Letra ▸ ⋮ ▸ Buscar letra ▸ resultados | Etiqueta del proveedor: etiqueta Aura (píldora con filo). |
+| Podcasts ▸ Región | Región elegida en turquesa Aura y el resto en tinta Aura. |
+| Ajustes ▸ Contenido ▸ Tus artistas / Tus géneros | Chips de géneros y sugerencias: chip Aura; anillo, insignia y contador de seleccionados: turquesa Aura. |
+
+**Pendiente (no se tocó):** el botón flotante «Guardar» del ecualizador (la pantalla del ecualizador está protegida; espera la
+orden directa del dueño), la pantalla de Actualización (botones Material Expressive que se deforman al pulsar), la barra
+superior global de Escuchar juntos (`MainActivity`), la pantalla de fallo (`CrashActivity`), los chips de cantidad de «Lista
+con IA» (se desactivan mientras genera y el chip Aura no tiene estado desactivado) y las etiquetas de estado de la hoja de
+escaneo local (colores de estado sin equivalente Aura).
