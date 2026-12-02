@@ -4923,3 +4923,13 @@ Mismos textos, mismos botones, mismos toques y mismas rutas. En la pantalla exte
 | Aviso **«¿Descargar …?»** con su tamaño, la memoria que necesita, lo que exige y, si el teléfono tiene poca memoria, «puede que este modelo no funcione en él» — **Descargar** / **Cancelar** | diálogo | `KaraokeSettings.kt` | acción primaria / secundaria | al tocar un modelo no descargado |
 | **Borrar modelos y canciones preparadas** (con lo que ocupan) | mismo grupo | `KaraokeSettings.kt` | acción destructiva | deshabilitado si no hay nada o mientras descarga |
 | Interruptor **«Karaoke (sin voz)»** y su estado para la canción que suena («Preparando… %», «Sonando sin voz», «Elige un modelo…», «Demasiado larga…», «No se pudo preparar…») | Letra a pantalla completa (Aura), encima de los controles | `ui/newui/AuraLyricsScreen.kt` (`AuraKaraokeSwitch`) | conmutador | siempre; el estado solo con el interruptor encendido |
+
+## Anexo 2026-12-02: ajustes que no hacían nada en Aura, quitados por orden del dueño («los ajustes que no hacen nada, elimínalos»)
+
+Auditoría de cada interruptor hasta lo que de verdad se ejecuta hoy. Quitados (control y fila del buscador):
+- Ajustes ▸ Rendimiento: **«Panel del reproductor a la izquierda»** y **«Mostrar el panel del reproductor»** — movían/ocultaban el `NowPlayingSidePanel` de la interfaz clásica, que en Aura nunca se dibuja (`showSideNowPlaying` exige el carril clásico).
+- Ajustes ▸ Apariencia ▸ Liquid Glass: **«Color del texto sobre cristal»** (solo lo leía la barra flotante clásica) y el grupo **«Por componente»** (su único control visible, «Reproductor de cristal», estaba desactivado y nada lo leía; los otros dos ya estaban ocultos en Aura).
+- Ajustes ▸ Apariencia ▸ Minirreproductor: la opción **«Liquid Glass»** del estilo de fondo — Aura la dibuja como «Brillo animado»; un valor guardado se muestra como «Brillo animado».
+- Ajustes ▸ Apariencia ▸ Tema: las tarjetas **«Tema del sistema»** y **«Light»** (siempre desactivadas: Aura se dibuja en oscuro) y el texto que lo explicaba. Quedan «Dark» y «AMOLED».
+
+Arreglado en lugar de quitado: **«Idioma de la aplicación»** en Android 13+ abría la pantalla de idioma del sistema, que la app ignoraba; ahora usa el selector propio en todas las versiones y aplica el idioma al momento.

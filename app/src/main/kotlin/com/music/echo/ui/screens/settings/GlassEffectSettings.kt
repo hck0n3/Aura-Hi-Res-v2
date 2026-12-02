@@ -52,11 +52,8 @@ import iad1tya.echo.music.constants.LiquidGlassGlobalEnabledKey
 import iad1tya.echo.music.constants.LiquidGlassInteractiveKey
 import iad1tya.echo.music.constants.LiquidGlassLensAmountKey
 import iad1tya.echo.music.constants.LiquidGlassLensHeightKey
-import iad1tya.echo.music.constants.LiquidGlassMiniPlayerEnabledKey
-import iad1tya.echo.music.constants.LiquidGlassNavBarEnabledKey
 import iad1tya.echo.music.constants.LiquidGlassSurfaceOpacityKey
 import iad1tya.echo.music.constants.LiquidGlassSurfaceTintColorKey
-import iad1tya.echo.music.constants.LiquidGlassTextColorKey
 import iad1tya.echo.music.constants.LiquidGlassVibrancyKey
 import iad1tya.echo.music.ui.component.ColorPickerDialog
 import iad1tya.echo.music.ui.component.DefaultDialog
@@ -139,26 +136,6 @@ fun GlassEffectSettings(
     val (surfaceOpacity, onSurfaceOpacityChange) = rememberPreference(
         LiquidGlassSurfaceOpacityKey, defaultValue = 0.4f
     )
-    // 0 marks the theme-adaptive default text color (dark text on light glass, white on
-    // dark) — deliberately NOT a hardcoded white default, which was illegible on light themes.
-    val (textColorInt, onTextColorChange) = rememberPreference(
-        LiquidGlassTextColorKey, defaultValue = 0
-    )
-    val adaptiveTextColor = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
-        Color(0xFF1B1B1B)
-    } else {
-        Color.White
-    }
-    val textColor = if (textColorInt == 0) adaptiveTextColor else Color(textColorInt)
-    // LiquidGlassPlayerEnabledKey is intentionally NOT read here: the player glass surface is not
-    // implemented, so this screen has nothing to toggle (see the disabled row below). The key is still
-    // read in MainActivity, so a previously stored choice is preserved.
-    val (miniPlayerEnabled, onMiniPlayerEnabledChange) = rememberPreference(
-        LiquidGlassMiniPlayerEnabledKey, defaultValue = true
-    )
-    val (navBarEnabled, onNavBarEnabledChange) = rememberPreference(
-        LiquidGlassNavBarEnabledKey, defaultValue = true
-    )
     // READ-ONLY notes. With "Interfaz nueva" on, the two per-component switches below still have no
     // CLASSIC renderer (see each bullet), so they stay hidden under the flag — but the screen itself is
     // now reachable and meaningful in BOTH interfaces (owner directive 2026-08-29): the master switch
@@ -189,7 +166,6 @@ fun GlassEffectSettings(
     var showLensAmountDialog by rememberSaveable { mutableStateOf(false) }
     var showSurfaceOpacityDialog by rememberSaveable { mutableStateOf(false) }
     var showSurfaceTintDialog by rememberSaveable { mutableStateOf(false) }
-    var showTextColorDialog by rememberSaveable { mutableStateOf(false) }
 
     Column(
         Modifier
@@ -379,89 +355,6 @@ fun GlassEffectSettings(
                     description = { Text(stringResource(R.string.liquid_glass_surface_opacity_desc)) },
                     onClick = { ActionLog.tap(ActionId.GLASS_SURFACE_OPACITY); showSurfaceOpacityDialog = true }
                 ),
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.palette),
-                    title = { Text(stringResource(R.string.liquid_glass_text_color)) },
-                    description = { Text(stringResource(R.string.liquid_glass_text_color_desc)) },
-                    onClick = { ActionLog.tap(ActionId.GLASS_TEXT_COLOR); showTextColorDialog = true }
-                ),
-            )
-        )
-
-        Spacer(modifier = Modifier.height(27.dp))
-
-        Material3SettingsGroup(
-            title = stringResource(R.string.liquid_glass_per_component),
-            items = listOfNotNull(
-                // The full screen player does not render a glass surface yet (nothing calls
-                // GlassEffectConfig.isEnabledFor(GlassComponent.PLAYER)), so the switch is shown as
-                // unavailable instead of pretending to control something. The preference is kept so the
-                // user's choice survives until the player surface is actually implemented.
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.music_note),
-                    title = { Text(stringResource(R.string.liquid_glass_player)) },
-                    description = { Text(stringResource(R.string.liquid_glass_player_not_available)) },
-                    enabled = false,
-                    trailingContent = {
-                        Switch(
-                            checked = false,
-                            onCheckedChange = null,
-                            enabled = false,
-                            thumbContent = {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.close),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                )
-                            }
-                        )
-                    }
-                ),
-                // Both hidden with "Interfaz nueva" on — see the comment on `newUiEnabled` above.
-                if (!newUiEnabled) {
-                    Material3SettingsItem(
-                        icon = painterResource(R.drawable.music_note),
-                        title = { Text(stringResource(R.string.liquid_glass_mini_player)) },
-                        trailingContent = {
-                            Switch(
-                                checked = miniPlayerEnabled,
-                                onCheckedChange = onMiniPlayerEnabledChange,
-                                thumbContent = {
-                                    Icon(
-                                        painter = painterResource(
-                                            id = if (miniPlayerEnabled) R.drawable.check else R.drawable.close
-                                        ),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(SwitchDefaults.IconSize)
-                                    )
-                                }
-                            )
-                        },
-                        onClick = { onMiniPlayerEnabledChange(!miniPlayerEnabled) }
-                    )
-                } else null,
-                if (!newUiEnabled) {
-                    Material3SettingsItem(
-                        icon = painterResource(R.drawable.nav_bar),
-                        title = { Text(stringResource(R.string.liquid_glass_nav_bar)) },
-                        trailingContent = {
-                            Switch(
-                                checked = navBarEnabled,
-                                onCheckedChange = onNavBarEnabledChange,
-                                thumbContent = {
-                                    Icon(
-                                        painter = painterResource(
-                                            id = if (navBarEnabled) R.drawable.check else R.drawable.close
-                                        ),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(SwitchDefaults.IconSize)
-                                    )
-                                }
-                            )
-                        },
-                        onClick = { onNavBarEnabledChange(!navBarEnabled) }
-                    )
-                } else null,
             )
         )
 
@@ -581,24 +474,6 @@ fun GlassEffectSettings(
             onReset = {
                 onSurfaceTintColorChange(0)
                 showSurfaceTintDialog = false
-            },
-        )
-    }
-
-    if (showTextColorDialog) {
-        ColorPickerDialog(
-            initialColor = textColor,
-            title = stringResource(R.string.liquid_glass_text_color),
-            onDismiss = { showTextColorDialog = false },
-            onConfirm = { color ->
-                onTextColorChange(color.toArgb())
-                showTextColorDialog = false
-            },
-            // Reset restores the theme-adaptive default (0), not hardcoded white: text must stay
-            // legible over glass in light AND dark themes.
-            onReset = {
-                onTextColorChange(0)
-                showTextColorDialog = false
             },
         )
     }

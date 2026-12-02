@@ -344,9 +344,14 @@ fun AppearanceSettings(
             (it != PlayerBackgroundStyle.LIQUID_GLASS || glassEligible || newUiEnabled)
     }
 
-    val availableMiniPlayerBackgroundStyles = availableBackgroundStyles.filter { 
-        it != PlayerBackgroundStyle.APPLE_MUSIC && it != PlayerBackgroundStyle.GRADIENT
+    // Owner 2026-12-02 («los ajustes que no hacen nada, elimínalos»): «Liquid Glass» is gone from the mini player's choices —
+    // AuraMiniPlayer draws a stored LIQUID_GLASS as «Brillo animado» (AuraShell.kt), so the two options looked the same and
+    // the row promised a frosted cover that never appeared. A stored LIQUID_GLASS is shown as what is drawn.
+    val availableMiniPlayerBackgroundStyles = availableBackgroundStyles.filter {
+        it != PlayerBackgroundStyle.APPLE_MUSIC && it != PlayerBackgroundStyle.GRADIENT && it != PlayerBackgroundStyle.LIQUID_GLASS
     }
+    val shownMiniPlayerBackground =
+        if (miniPlayerBackground == PlayerBackgroundStyle.LIQUID_GLASS) PlayerBackgroundStyle.GLOW_ANIMATED else miniPlayerBackground
 
 
 
@@ -622,7 +627,7 @@ fun AppearanceSettings(
                 showMiniPlayerBackgroundDialog = false
             },
             title = stringResource(R.string.miniplayer_background_style),
-            current = miniPlayerBackground,
+            current = shownMiniPlayerBackground,
             values = availableMiniPlayerBackgroundStyles,
             valueText = {
                 when (it) {
@@ -1114,13 +1119,12 @@ fun AppearanceSettings(
                         description = {
                             Column {
                                 Text(
-                                    when (miniPlayerBackground) {
+                                    when (shownMiniPlayerBackground) {
                                         PlayerBackgroundStyle.DEFAULT -> stringResource(R.string.follow_theme)
                                         PlayerBackgroundStyle.GRADIENT -> stringResource(R.string.gradient)
                                         PlayerBackgroundStyle.BLUR -> stringResource(R.string.player_background_blur)
                                         PlayerBackgroundStyle.GLOW_ANIMATED -> stringResource(R.string.glow_animated)
                                         PlayerBackgroundStyle.LIVE_MESH -> stringResource(R.string.live_mesh)
-                                        PlayerBackgroundStyle.LIQUID_GLASS -> stringResource(R.string.player_background_liquid_glass)
                                         else -> stringResource(R.string.follow_theme)
                                     }
                                 )

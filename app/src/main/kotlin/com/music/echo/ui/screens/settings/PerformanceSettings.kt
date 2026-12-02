@@ -31,8 +31,6 @@ import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.ForceSplitViewKey
 import iad1tya.echo.music.constants.HighPerformanceModeKey
 import iad1tya.echo.music.constants.ImmersiveCanvasOnRotateKey
-import iad1tya.echo.music.constants.ShowNowPlayingPanelKey
-import iad1tya.echo.music.constants.SidePanelOnLeftKey
 import iad1tya.echo.music.ui.component.IconButton
 import iad1tya.echo.music.ui.component.Material3SettingsGroup
 import iad1tya.echo.music.ui.component.Material3SettingsItem
@@ -75,8 +73,6 @@ fun PerformanceSettings(
     val context = LocalContext.current
     val (highPerfMode, onHighPerfModeChange) = rememberPreference(HighPerformanceModeKey, defaultValue = false)
     val (forceSplit, onForceSplitChange) = rememberPreference(ForceSplitViewKey, defaultValue = false)
-    val (sidePanelLeft, onSidePanelLeftChange) = rememberPreference(SidePanelOnLeftKey, defaultValue = false)
-    val (showNowPlayingPanel, onShowNowPlayingPanelChange) = rememberPreference(ShowNowPlayingPanelKey, defaultValue = true)
     val (immersiveCanvasOnRotate, onImmersiveCanvasOnRotateChange) =
         rememberPreference(ImmersiveCanvasOnRotateKey, defaultValue = false)
 
@@ -249,59 +245,6 @@ fun PerformanceSettings(
                         )
                     },
                     onClick = { onForceSplitChange(!forceSplit) }
-                ),
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.speed),
-                    title = { Text("Panel del reproductor a la izquierda") },
-                    description = {
-                        Text(
-                            "En la vista dividida, mueve la cola/reproductor al lado IZQUIERDO (por defecto va a la " +
-                                "derecha). Útil en pantallas de auto donde se prefiere de un lado."
-                        )
-                    },
-                    trailingContent = {
-                        Switch(
-                            checked = sidePanelLeft,
-                            onCheckedChange = onSidePanelLeftChange,
-                            thumbContent = {
-                                Icon(
-                                    painter = painterResource(
-                                        id = if (sidePanelLeft) R.drawable.check else R.drawable.close
-                                    ),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                )
-                            }
-                        )
-                    },
-                    onClick = { onSidePanelLeftChange(!sidePanelLeft) }
-                ),
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.speed),
-                    title = { Text("Mostrar el panel del reproductor") },
-                    description = {
-                        Text(
-                            "En la vista dividida, muestra el panel lateral con la carátula y los controles del " +
-                                "tema actual. Desactívalo para dejar la lista/biblioteca a todo el ancho (solo la " +
-                                "barra lateral y el contenido). Solo aplica en pantallas anchas."
-                        )
-                    },
-                    trailingContent = {
-                        Switch(
-                            checked = showNowPlayingPanel,
-                            onCheckedChange = onShowNowPlayingPanelChange,
-                            thumbContent = {
-                                Icon(
-                                    painter = painterResource(
-                                        id = if (showNowPlayingPanel) R.drawable.check else R.drawable.close
-                                    ),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                )
-                            }
-                        )
-                    },
-                    onClick = { onShowNowPlayingPanelChange(!showNowPlayingPanel) }
                 ),
                 // Registry #48: rotating to landscape with the animated canvas active used to swallow the whole
                 // interface. That immersive view is now opt-in; strings live in resources (the literals above are

@@ -139,9 +139,12 @@ class PerformanceClassTest {
         assertTrue(page.contains("PerformanceClassChoice.entries.toList()"))
         // Premium never stores a glass switch the tier cannot draw (isGlassEligible: raw tier MID or HIGH).
         assertTrue(page.contains("DeviceCapabilities.tier(context).let { it == iad1tya.echo.music.utils.DeviceTier.MID || it == iad1tya.echo.music.utils.DeviceTier.HIGH }"))
-        // The rows that were there stay.
-        for (row in listOf("Modo alto rendimiento", "Vista dividida estilo Spotify", "Panel del reproductor a la izquierda", "Mostrar el panel del reproductor")) {
+        // The rows that were there stay. Owner 2026-12-02 removed the two classic side-panel switches (they did nothing in Aura).
+        for (row in listOf("Modo alto rendimiento", "Vista dividida estilo Spotify")) {
             assertTrue("$row se perdió", page.contains(row))
+        }
+        for (row in listOf("Panel del reproductor a la izquierda", "Mostrar el panel del reproductor")) {
+            assertTrue("$row vuelve a estar y no hace nada en Aura", !page.contains(row))
         }
     }
 }

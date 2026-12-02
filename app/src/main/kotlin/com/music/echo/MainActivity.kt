@@ -199,7 +199,6 @@ import iad1tya.echo.music.constants.PauseSearchHistoryKey
 import iad1tya.echo.music.constants.PureBlackKey
 import iad1tya.echo.music.constants.SYSTEM_DEFAULT
 import iad1tya.echo.music.constants.SelectedThemeColorKey
-import iad1tya.echo.music.constants.ShowNowPlayingPanelKey
 import iad1tya.echo.music.constants.StopMusicOnTaskClearKey
 import iad1tya.echo.music.constants.UseNewMiniPlayerDesignKey
 import iad1tya.echo.music.db.MusicDatabase
@@ -297,7 +296,6 @@ import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.get
 import iad1tya.echo.music.ui.newui.navigateOnce
 import iad1tya.echo.music.utils.rememberEnumPreference
-import iad1tya.echo.music.constants.SidePanelOnLeftKey
 import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.utils.reportException
 import android.content.Context
@@ -1264,8 +1262,9 @@ class MainActivity : ComponentActivity() {
                 // orientation, and an unfolded foldable has that room in portrait. What actually protects the
                 // content pane from being crushed is the `contentHasRoom` (>= 560dp) guard below — that is the
                 // real invariant, and it stays.
-                val sidePanelOnLeft by rememberPreference(SidePanelOnLeftKey, false)
-                val showNowPlayingPanel by rememberPreference(ShowNowPlayingPanelKey, true)
+                // Owner 2026-12-02 («los ajustes que no hacen nada, elimínalos»): the classic side panel's two switches are gone;
+                // the panel itself never draws in Aura (showSideNowPlaying needs the classic rail), so it keeps its old default side.
+                val sidePanelOnLeft = false
                 // Flexible split-panel width: ~30% of the REAL current window width, clamped so it never
                 // squeezes the content pane (the old FIXED 340dp left a ~600dp screen with only ~180dp of
                 // content) nor grows unwieldy on a huge display. maxWidth is the real window width here
@@ -1288,7 +1287,6 @@ class MainActivity : ComponentActivity() {
                 // split when the content pane would end up cramped.
                 // Not in the TV shell: the classic panel left with the classic shell (row 377); its mini player stays.
                 val showSideNowPlaying = showRail && !tvShell &&
-                    showNowPlayingPanel &&
                     contentHasRoom &&
                     isWideLayout
 

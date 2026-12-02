@@ -558,6 +558,12 @@ fun ContentSettings(
             onSelect = {
                 onAppLanguageChange(it)
                 showAppLanguageDialog = false
+                // The language is applied when a screen is created (attachBaseContext reads the app_prefs mirror App.kt keeps):
+                // write the mirror now, synchronously, then recreate this screen so it shows at once.
+                context.getSharedPreferences("app_prefs", android.content.Context.MODE_PRIVATE).edit()
+                    .putString("app_language", it).commit()
+                (context as? android.app.Activity ?: (context as? android.content.ContextWrapper)?.baseContext as? android.app.Activity)
+                    ?.recreate()
             },
             title = stringResource(R.string.app_language),
             current = appLanguage,
@@ -1061,32 +1067,19 @@ fun ContentSettings(
         Material3SettingsGroup(
             title = stringResource(R.string.app_language),
             items = listOf(
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    Material3SettingsItem(
-                        icon = painterResource(R.drawable.language),
-                        title = { Text(stringResource(R.string.app_language)) },
-                        onClick = {
-                            ActionLog.tap(ActionId.SETCONT_APP_LANGUAGE_SYSTEM)
-                            context.startActivity(
-                                Intent(
-                                    Settings.ACTION_APP_LOCALE_SETTINGS,
-                                    "package:${context.packageName}".toUri()
-                                )
-                            )
-                        }
-                    )
-                } else {
-                    Material3SettingsItem(
-                        icon = painterResource(R.drawable.language),
-                        title = { Text(stringResource(R.string.app_language)) },
-                        description = {
-                            Text(
-                                LanguageCodeToName.getOrElse(appLanguage) { stringResource(R.string.system_default) }
-                            )
-                        },
-                        onClick = { ActionLog.tap(ActionId.SETCONT_APP_LANGUAGE); showAppLanguageDialog = true }
-                    )
-                }
+                // Owner 2026-12-02 («los ajustes que no hacen nada, elimínalos»): on Android 13+ this row opened the system's
+                // per-app language screen, but every component forces the stored language (utils localeAwareContext), so the
+                // system choice never applied. The app's own picker is used on every version now.
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.language),
+                    title = { Text(stringResource(R.string.app_language)) },
+                    description = {
+                        Text(
+                            LanguageCodeToName.getOrElse(appLanguage) { stringResource(R.string.system_default) }
+                        )
+                    },
+                    onClick = { ActionLog.tap(ActionId.SETCONT_APP_LANGUAGE); showAppLanguageDialog = true }
+                )
             )
         )
 

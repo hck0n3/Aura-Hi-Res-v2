@@ -1671,7 +1671,6 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.SETCONT.CONTENT_COUNTRY` | «País de contenido predeterminado» |
 | `UI.SETCONT.SUGGESTION_REGION` | «Región de sugerencias» |
 | `UI.SETCONT.YOUTUBE_OPTIONS` | «Opciones del catálogo en línea» (despliega; antes «Opciones de YouTube», fila 868) |
-| `UI.SETCONT.APP_LANGUAGE_SYSTEM` | «Idioma de la aplicación» (ajustes del sistema) |
 | `UI.SETCONT.APP_LANGUAGE` | «Idioma de la aplicación» (lista) |
 | `UI.SETCONT.NETWORK_IP_VERSION` | «Versión IP de la red» |
 | `UI.SETCONT.CONFIG_PROXY` | «Configurar proxy» |
@@ -1711,7 +1710,6 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.GLASS.LENS_AMOUNT` | «Cantidad de refracción de la lente» |
 | `UI.GLASS.SURFACE_TINT` | «Tinte de la superficie» |
 | `UI.GLASS.SURFACE_OPACITY` | «Opacidad de la superficie» |
-| `UI.GLASS.TEXT_COLOR` | «Color del texto sobre cristal» |
 | `UI.GLASS.VIBRANCY_RESET` | «Restablecer» en «Viveza» |
 | `UI.GLASS.VIBRANCY_CANCEL` | «Cancelar» en «Viveza» |
 | `UI.GLASS.VIBRANCY_CONFIRM` | «Aceptar» en «Viveza» |

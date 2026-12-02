@@ -34,10 +34,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -218,7 +216,6 @@ fun ThemeScreen(
     // `AuraPalette.Ground` directly and used to keep `#060A12` — so dragging the queue up went pure
     // black and the player behind it stayed blue-black, in one gesture. `AuraPalette.Ground` now reads
     // PureBlackKey too (`AuraPaletteSync`, ui/newui/AuraPalette.kt), so this card repaints everything.
-    val newUiForcesDark = rememberNewUiForcesDarkTheme()
     val (pureBlack, onPureBlackChangeRaw) = rememberPreference(PureBlackKey, defaultValue = false)
     val (_, onPureBlackMiniPlayerChange) = rememberPreference(
         PureBlackMiniPlayerKey,
@@ -376,30 +373,8 @@ fun ThemeScreen(
                 )
                 
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        ThemeModeCard(
-                            modifier = Modifier.weight(1f),
-                            title = stringResource(R.string.dark_theme_follow_system),
-                            icon = Icons.Rounded.BrightnessAuto,
-                            // Mutually exclusive with AMOLED: pureBlack forces a dark look, so it can never
-                            // be "follow system" at the same time. Without !pureBlack this card lit up
-                            // together with AMOLED.
-                            isSelected = darkMode == DarkMode.AUTO && !pureBlack,
-                            enabled = !newUiForcesDark,
-                            onClick = { onDarkModeChange(DarkMode.AUTO); onPureBlackChange(false) }
-                        )
-                        ThemeModeCard(
-                            modifier = Modifier.weight(1f),
-                            title = "Light",
-                            icon = Icons.Rounded.LightMode,
-                            isSelected = darkMode == DarkMode.OFF && !pureBlack,
-                            enabled = !newUiForcesDark,
-                            onClick = { onDarkModeChange(DarkMode.OFF); onPureBlackChange(false) }
-                        )
-                    }
+                    // Owner 2026-12-02 («los ajustes que no hacen nada, elimínalos»): «Tema del sistema» and «Light» are gone —
+                    // Aura is always drawn dark, so both cards were permanently disabled.
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(16.dp)
@@ -420,23 +395,6 @@ fun ThemeScreen(
                         )
                     }
 
-                    // Says WHY the first row is dim and that nothing was lost. Without it the row is
-                    // half-live: AMOLED genuinely repaints the app under the new UI, which is exactly
-                    // what made the two inert cards look as if they worked too. The first card is named
-                    // through its own string resource so the prose can never quote a label the card is
-                    // not showing; "Light" is a literal in the card above.
-                    if (newUiForcesDark) {
-                        Text(
-                            text = "La interfaz nueva se dibuja siempre en oscuro: su paleta " +
-                                "todavía no tiene versión clara. Por eso las dos opciones claras " +
-                                "(«${stringResource(R.string.dark_theme_follow_system)}» y «Light») " +
-                                "están desactivadas. Tu preferencia se conserva tal cual y vuelve a " +
-                                "aplicarse en cuanto apagues «Interfaz nueva» en Ajustes.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 4.dp)
-                        )
-                    }
                 }
             }
 
