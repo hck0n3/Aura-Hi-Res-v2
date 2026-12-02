@@ -1301,11 +1301,7 @@ fun AppearanceSettings(
                         Text(
                             stringResource(
                                 if (glassEligible) {
-                                    if (newUiEnabled) {
-                                        R.string.liquid_glass_classic_only_desc
-                                    } else {
-                                        R.string.liquid_glass_settings_desc
-                                    }
+                                    R.string.liquid_glass_classic_only_desc
                                 } else {
                                     R.string.liquid_glass_forced_description
                                 }

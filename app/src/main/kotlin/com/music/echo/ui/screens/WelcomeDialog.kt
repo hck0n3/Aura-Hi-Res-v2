@@ -71,8 +71,7 @@ fun WelcomeDialog(
                 iconRes = R.drawable.music_note,
                 title = "Nueva interfaz Aura",
                 body = "Esta versión estrena la apariencia premium: Inicio, Biblioteca, Buscar y el " +
-                    "reproductor comparten la misma piel oscura con tipografía y portadas más claras. " +
-                    "Viene activada de fábrica; puedes desactivarla cuando quieras.",
+                    "reproductor comparten la misma piel oscura con tipografía y portadas más claras.",
             ),
             WelcomeTourPage(
                 iconRes = R.drawable.home_outlined,

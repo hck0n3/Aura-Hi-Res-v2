@@ -71,7 +71,6 @@ private val SOUND_FEATURES = listOf(
 )
 
 private val DISCOVERY_FEATURES = listOf(
-    Feature(R.drawable.discover_tune, "Interfaz nueva (reversible)", "La apariencia premium Aura viene activada de fábrica en instalaciones nuevas. Si prefieres la anterior, desactívala en Ajustes ▸ Interfaz nueva — vuelves al instante sin perder música ni cola. Si ya la apagaste a mano, la app respeta esa elección"),
     Feature(R.drawable.videocam, "Vídeo de un toque", "Al tocar un vídeo musical se reproduce en modo vídeo. El top de un artista y Tu biblioteca siguen la cola de esa lista. En el artista, las populares y Tu biblioteca van de 4 en 4; álbumes, EP, singles y playlists muestran todas las canciones en renglones hacia abajo. El mini cambia la portada con la canción. Audio espacial: Surround amplio y Crossfeed (estudio)"),
     Feature(R.drawable.discover_tune, "Recomendación calculada en tu teléfono", "Un motor de afinidad aprende de lo que escuchas hace poco, de lo que saltas, de la hora del día, de tu biblioteca importada y de los géneros que elegiste al empezar, y con eso ordena Inicio, la reproducción automática, la radio y el aleatorio. Tu perfil de gustos se calcula y se guarda en tu teléfono: no se sube a ningún servidor. Para saber el género de un artista que no conoce sí consulta el catálogo público de iTunes (solo el nombre del artista, y solo por wifi salvo que lo permitas en datos)"),
     Feature(R.drawable.shuffle, "Aleatorio Mejorado", "Aleatorio que no repite: recorre toda la lista antes de volver a ninguna canción, y esa memoria es persistente por lista — álbum, EP, playlist tuya, playlist que sigues, artista o toda tu biblioteca. Si vuelves días después, recuerda cuáles ya oíste. Cada vez que tocas el botón vuelve a revolver de verdad lo que aún no ha sonado. Separa a los artistas: el mismo no vuelve hasta pasadas al menos dos canciones (salvo tramos donde solo hay canciones suyas), y el azar manda sobre tus gustos en una proporción de 4 a 1 para que se sienta aleatorio. Al agotar la lista, la música sigue sola con la radio infinita. Se apaga en Ajustes ▸ Reproductor ▸ 'Aleatorio mejorado'. El visto de ya oída se muestra aunque esta opción esté apagada"),
@@ -186,7 +185,6 @@ private val ICON_LEGEND_LIBRARY = listOf(
     Feature(R.drawable.bug_report, "Reporte y sugerencias", "Envía errores o ideas por correo"),
     Feature(R.drawable.ic_push_pin, "Fijar", "Fija una playlist en el inicio"),
     Feature(R.drawable.mic, "Reconocer", "Identifica la canción que suena a tu alrededor"),
-    Feature(R.drawable.offline, "Sin conexión / descargada", "En la interfaz clásica: indica contenido disponible offline"),
     Feature(R.drawable.auto_awesome, "IA", "Listas o recomendaciones generadas con inteligencia artificial"),
     Feature(R.drawable.info, "Información", "Detalles, Acerca de, o ayuda contextual"),
     Feature(R.drawable.arrow_back, "Atrás", "Vuelve a la pantalla anterior (mantener a veces lleva al inicio)"),
@@ -194,7 +192,7 @@ private val ICON_LEGEND_LIBRARY = listOf(
 
 private val ICON_LEGEND_STATUS = listOf(
     Feature(R.drawable.check, "Ya reproducida", "Check = esa canción ya sonó en Aleatorio mejorado / esa lista. NO significa «descargada»"),
-    Feature(R.drawable.download, "Descargada (interfaz nueva)", "Misma flecha de descarga en color de acento: la pista está completa offline. El anillo que se llena = progreso de descarga o de exportación MP3/vídeo"),
+    Feature(R.drawable.download, "Descargada", "Misma flecha de descarga en color de acento: la pista está completa offline. El anillo que se llena = progreso de descarga o de exportación MP3/vídeo"),
     Feature(R.drawable.explicit, "Explícito", "La pista tiene letra o contenido marcado como explícito"),
     Feature(R.drawable.favorite, "En Me gusta", "Corazón relleno en filas: está en tus favoritos"),
 )
