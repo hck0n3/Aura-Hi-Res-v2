@@ -1,10 +1,15 @@
-# Aura Hi-Res v2.0.69-beta30 — beta privada: el karaoke ya no dice «sin memoria» en el Fold
+# Aura Hi-Res v2.0.69-beta30 — beta privada: el karaoke ya no dice «sin memoria» en el Fold y Ajustes no te saca de la pantalla dividida
 
 Beta para probar, sobre la 2.0.69-beta29 (que se incluye entera; sus notas siguen abajo). Te llega por el actualizador con «Recibir versiones beta» encendido.
 
 ## Karaoke
 
 - **Ya no dice que no hay memoria suficiente en teléfonos que sí la tienen (como el Galaxy Z Fold7):** la canción se preparaba entera de una vez y eso pedía más memoria de la que Android deja usar a una sola app. Ahora se prepara por partes de 30 segundos, unidas sin cortes, así que necesita mucha menos memoria con cualquier modelo.
+
+
+## Ajustes
+
+- **Con el móvil desplegado, nada de Ajustes te saca de la pantalla dividida:** el ecualizador, el descifrado de reproducción, las novedades y el actualizador, los términos y la política de privacidad, importar de Spotify, migrar listas (Amazon, Tidal, Apple), las estadísticas y los selectores de artistas y géneros se abren ahora a la derecha, con su sección marcada a la izquierda. Si los abres desde otro sitio (el ecualizador desde el reproductor, por ejemplo) siguen abriéndose a pantalla completa.
 
 ---
 
