@@ -11,6 +11,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -142,60 +145,68 @@ private fun AuraGlassMenuPanel(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .onGloballyPositioned { origin = it.positionInWindow() }
             // A tap outside closes it, like the popup's dismiss-on-outside (no scrim: a dropdown dims nothing).
             .pointerInput(Unit) { detectTapGestures { currentOnDismiss() } },
     ) {
-        val at = origin ?: return@Box
-        Layout(
-            content = {
-                AnimatedVisibility(
-                    visibleState = appear,
-                    enter = fadeIn(tween(120)) + scaleIn(initialScale = 0.92f, animationSpec = tween(160)),
-                ) {
-                    Column(
-                        modifier = modifier
-                            .clip(shape)
-                            // A tap on the menu itself never reaches the outside-tap detector.
-                            .pointerInput(Unit) { detectTapGestures { } }
-                            // The ported glass of AuraInWindowDialog: the plate only shows before the first sample.
-                            .background(AuraPalette.FloatingWindowPlate)
-                            .floatingWindowGlass(hazeState)
-                            .border(AuraMenuBorder, shape)
-                            // Row 897: the TV remote's focus goes into the menu and stays there until it closes.
-                            .tvModalFocusGroup()
-                            .then(
-                                if (matchAnchorWidth) {
-                                    Modifier.width(with(density) { anchor.width.toDp() })
-                                } else {
-                                    Modifier.width(IntrinsicSize.Max)
-                                },
-                            )
-                            .verticalScroll(rememberScrollState())
-                            .padding(vertical = 8.dp),
+        // Fresh review 2026-12-02: the menu is placed inside the safe area (status bar, cutout, navigation bar and the
+        // keyboard), as the popup was, so a long menu near an edge never runs under them. The outside tap stays full-screen.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .onGloballyPositioned { origin = it.positionInWindow() },
+        ) {
+            val at = origin ?: return@Box
+            Layout(
+                content = {
+                    AnimatedVisibility(
+                        visibleState = appear,
+                        enter = fadeIn(tween(120)) + scaleIn(initialScale = 0.92f, animationSpec = tween(160)),
                     ) {
-                        AuraTvFocusScope { this@Column.content() }
+                        Column(
+                            modifier = modifier
+                                .clip(shape)
+                                // A tap on the menu itself never reaches the outside-tap detector.
+                                .pointerInput(Unit) { detectTapGestures { } }
+                                // The ported glass of AuraInWindowDialog: the plate only shows before the first sample.
+                                .background(AuraPalette.FloatingWindowPlate)
+                                .floatingWindowGlass(hazeState)
+                                .border(AuraMenuBorder, shape)
+                                // Row 897: the TV remote's focus goes into the menu and stays there until it closes.
+                                .tvModalFocusGroup()
+                                .then(
+                                    if (matchAnchorWidth) {
+                                        Modifier.width(with(density) { anchor.width.toDp() })
+                                    } else {
+                                        Modifier.width(IntrinsicSize.Max)
+                                    },
+                                )
+                                .verticalScroll(rememberScrollState())
+                                .padding(vertical = 8.dp),
+                        ) {
+                            AuraTvFocusScope { this@Column.content() }
+                        }
                     }
+                },
+            ) { measurables, constraints ->
+                val width = constraints.maxWidth
+                val height = constraints.maxHeight
+                val top = (anchor.top - at.y).roundToInt()
+                val bottom = (anchor.bottom - at.y).roundToInt()
+                val below = height - bottom - margin
+                val above = top - margin
+                // Below the control when it fits (or when there is more room below), over it otherwise — DropdownMenu's rule.
+                val room = maxOf(below, above).coerceAtLeast(0)
+                val placeable = measurables.first().measure(
+                    Constraints(maxWidth = (width - 2 * margin).coerceAtLeast(0), maxHeight = room),
+                )
+                layout(width, height) {
+                    val x = (anchor.left - at.x).roundToInt()
+                        .coerceAtMost(width - margin - placeable.width)
+                        .coerceAtLeast(margin)
+                    val y = if (placeable.height <= below || below >= above) bottom else top - placeable.height
+                    placeable.place(x, y)
                 }
-            },
-        ) { measurables, constraints ->
-            val width = constraints.maxWidth
-            val height = constraints.maxHeight
-            val top = (anchor.top - at.y).roundToInt()
-            val bottom = (anchor.bottom - at.y).roundToInt()
-            val below = height - bottom - margin
-            val above = top - margin
-            // Below the control when it fits (or when there is more room below), over it otherwise — DropdownMenu's rule.
-            val room = maxOf(below, above).coerceAtLeast(0)
-            val placeable = measurables.first().measure(
-                Constraints(maxWidth = (width - 2 * margin).coerceAtLeast(0), maxHeight = room),
-            )
-            layout(width, height) {
-                val x = (anchor.left - at.x).roundToInt()
-                    .coerceAtMost(width - margin - placeable.width)
-                    .coerceAtLeast(margin)
-                val y = if (placeable.height <= below || below >= above) bottom else top - placeable.height
-                placeable.place(x, y)
             }
         }
     }
