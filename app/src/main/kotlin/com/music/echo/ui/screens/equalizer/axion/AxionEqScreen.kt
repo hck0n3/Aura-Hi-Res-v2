@@ -109,6 +109,12 @@ import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.AuraPanelSkin
 import iad1tya.echo.music.ui.newui.AuraShapes
 import iad1tya.echo.music.ui.newui.AuraVisualizerHub
+import iad1tya.echo.music.ui.newui.AuraDefaultOverflow
+import iad1tya.echo.music.ui.newui.AuraType
+import iad1tya.echo.music.ui.newui.auraClickableInternal
+import iad1tya.echo.music.ui.newui.shellGlass
+import iad1tya.echo.music.ui.utils.tvFocusable
+import dev.chrisbanes.haze.hazeSource
 import iad1tya.echo.music.ui.newui.LocalAuraFloatingChrome
 import iad1tya.echo.music.ui.newui.auraScreenBackground
 import iad1tya.echo.music.ui.newui.rememberAuraBloom
@@ -299,11 +305,20 @@ fun AxionEqScreen(
                     .asPaddingValues()
                     .calculateBottomPadding(),
             )
+            // Owner 2026-12-02 («El botón flotante "Guardar" del ecualizador… → Cristal real, acepto el gasto»): the page is
+            // its own haze source and «Guardar» (a SIBLING, never a descendant) samples it with the shell's glass — the
+            // Library «+» pattern. Cost accepted by the owner: the FFT meter repaints this column every frame, so the glass
+            // re-blurs every frame while the meter runs. Liquid Glass off or lean mode (registry 395): no source, the plate.
+            val saveHaze = remember { dev.chrisbanes.haze.HazeState() }
+            val saveGlass = enabled &&
+                iad1tya.echo.music.ui.newui.LocalShellHazeState.current != null &&
+                !iad1tya.echo.music.utils.rememberLeanMode()
             Column(
                 modifier = Modifier
                     .width(contentWidth)
                     .align(Alignment.TopCenter)
                     .fillMaxHeight()
+                    .then(if (saveGlass) Modifier.hazeSource(saveHaze) else Modifier)
                     .nestedScroll(freezePageScroll)
                     .verticalScroll(pageScroll, enabled = !sliderDragActive)
                     .padding(innerPadding)
@@ -365,11 +380,36 @@ fun AxionEqScreen(
                 enter = fadeIn() + expandVertically(),
                 exit = fadeOut() + shrinkVertically(),
             ) {
-                androidx.compose.material3.ExtendedFloatingActionButton(
-                    onClick = { ActionLog.tap(ActionId.EQ_PROFILE_SAVE); showSaveDialog = true },
-                    icon = { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    text = { Text(stringResource(R.string.eq_save), style = MaterialTheme.typography.labelLarge) },
-                )
+                Box(
+                    modifier = Modifier
+                        .tvFocusable(
+                            enabled = iad1tya.echo.music.ui.utils.rememberAuraTvFocus(),
+                            shape = AuraShapes.Pill,
+                            scaleFocused = 1.06f,
+                        )
+                        .height(52.dp)
+                        .clip(AuraShapes.Pill)
+                        .background(AuraPalette.FloatingFill)
+                        .then(if (saveGlass) Modifier.shellGlass(saveHaze) else Modifier)
+                        .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill)
+                        .auraClickableInternal(onClick = { ActionLog.tap(ActionId.EQ_PROFILE_SAVE); showSaveDialog = true }),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                    ) {
+                        Icon(Icons.Rounded.Check, contentDescription = null, tint = AuraPalette.Teal, modifier = Modifier.size(18.dp))
+                        Text(
+                            stringResource(R.string.eq_save),
+                            style = AuraType.Chip,
+                            color = AuraPalette.OnGround,
+                            maxLines = 1,
+                            overflow = AuraDefaultOverflow,
+                        )
+                    }
+                }
             }
         }
     }
