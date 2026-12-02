@@ -711,6 +711,12 @@ fun Thumbnail(
                                 .togetherWith(
                                     slideOutHorizontally(animationSpec = androidx.compose.animation.core.tween(320, easing = androidx.compose.animation.core.FastOutSlowInEasing), targetOffsetX = outOffset) + fadeOut(androidx.compose.animation.core.tween(220))
                                 )
+                                // Owner 2026-12-02 (screenshot: «abajo de la portada se ve un corte en el diseño»): AnimatedContent
+                                // clips to its bounds by default, and the cover's coloured glow (coverLift) is drawn OUTSIDE the
+                                // cover — on a phone the glow reached past the slot and ended in a straight line (row 538 came back
+                                // with a larger glow spread than the 14 dp reserved). Not clipping lets it fade out on its own; the
+                                // slide is horizontal inside a full-width slot, so nothing else leaves it.
+                                .using(androidx.compose.animation.SizeTransform(clip = false))
                         },
                         modifier = (if (isLandscape) {
                             Modifier.size(dimensions.thumbnailSize + (PlayerHorizontalPadding * 2))

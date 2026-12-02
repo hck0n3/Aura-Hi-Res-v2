@@ -54,5 +54,7 @@ class CoverShadowGuardTest {
         val glow = dp(s, "COVER_GLOW_ELEVATION")
         assertTrue("el resplandor cabe en el margen reservado (con holgura)", glow <= room)
         assertTrue(s.contains("val slotCap = (maxHeight - COVER_SHADOW_ROOM * 2).coerceAtLeast(0.dp)"))
+        // Owner 2026-12-02: the song-change container must not clip the glow either.
+        assertTrue(s.contains(".using(androidx.compose.animation.SizeTransform(clip = false))"))
     }
 }
