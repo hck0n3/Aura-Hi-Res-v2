@@ -5058,3 +5058,15 @@ Lo único visible que cambia en esta pasada:
 - **Liquid Glass ▸ «Cristal interactivo»**: la descripción ya no termina en «Funciona en las dos apariencias».
 - **Buscador de Ajustes**: «Altura de refracción de la lente», «Cantidad de refracción de la lente» y «Efecto de
   profundidad» ya no aparecen (llevaban a la pantalla de Liquid Glass, donde esas filas no estaban).
+
+### Tercera pasada (2026-12-02)
+
+Orden del dueño: *«no quiero que dejes nada pendiente»*. Lo que quedaba eran interruptores internos que ya siempre valían
+«Aura» y código sin llamadores; **nada de lo que el usuario ve cambia** (no se quitó ni se ocultó nada):
+
+| Clásico borrado | Aura (lo que se abre hoy) |
+|---|---|
+| La rama clásica de las pieles de filas, grupos de ajustes y paneles (`if (skin.enabled) … else …` en ~45 archivos; el campo `enabled` de `AuraSettingsSkin` y `AuraPanelSkin`; los parámetros `classicShape` / `classicColors` / `classicElevation` de `AuraPanel`) | La rama Aura, que ya era la única que se dibujaba. Las portadas sueltas de las cabeceras de los menús ⋯ siguen con su forma de siempre (`OutsideRowItemSkin`) |
+| `Modifier.liquidGlass` (el cristal de la barra y el mini clásicos) y sus ajustes sin lector: altura y cantidad de lente, efecto de profundidad, color del texto sobre cristal y «reproductor de cristal» (las claves dejan de leerse; el valor guardado no se toca) | `liquidGlassInteractive` («Cristal interactivo») con viveza, desenfoque, aberración cromática, tinte y opacidad, como hasta ahora |
+| El interruptor «Interfaz nueva»: `NewUiEnabledKey`, `SINGLE_UI` / `NewUiAvailability.kt`, `NewUiGate.kt` y las migraciones de arranque que solo escribían esa clave | Cada anfitrión de `NewUiHosts.kt` dibuja su pantalla Aura directamente |
+| Los títulos de Inicio, Novedades, Buscar y Biblioteca de la barra superior global | Nada: esa barra solo se ve en Escuchar juntos (las otras cuatro pantallas dibujan su propia cabecera Aura) |
