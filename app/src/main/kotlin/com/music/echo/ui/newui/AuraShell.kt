@@ -396,7 +396,9 @@ fun AuraNavigationBar(
     // Leído AQUÍ y no más abajo porque el motor de la pastilla lo necesita antes: en Kotlin un val
     // local no existe hasta su línea, y tenerlo declarado después de su primer uso no compila.
     val glassConfig = LocalGlassEffectConfig.current
-    val interactiveGlass = glassConfig.interactive && glassConfig.globalEnabled && isGlassSupported()
+    // Owner 2026-12-02: «Barra de navegación de cristal» off = this bar has no glass at all.
+    val interactiveGlass = glassConfig.interactive && glassConfig.globalEnabled && isGlassSupported() &&
+        glassConfig.navBarEnabled
 
     // ── "Cristal interactivo": la pastilla deja de ser un rectángulo que se desliza ────────────────
     // Orden del dueño (2026-09-16): *"que todo lo que pones en cristal interactivo tenga una apariencia
@@ -502,7 +504,7 @@ fun AuraNavigationBar(
         // los iconos.
         interactiveGlass -> modifier.fillMaxWidth()
 
-        navHazeState != null ->
+        navHazeState != null && glassConfig.navBarEnabled ->
             modifier
                 .fillMaxWidth()
                 .then(
@@ -833,7 +835,8 @@ fun AuraWideNavCapsule(
     // liquid glass como el del reproductor». Same switch the mini pill and the phone's bar read: the REAL liquid
     // glass (refraction + light rim) whenever the user has it on and the device supports it; the haze film /
     // frozen tint / opaque ground fallbacks are unchanged underneath.
-    val liquidGlass = glass.interactive && glass.globalEnabled && isGlassSupported()
+    // Owner 2026-12-02: «Barra de navegación de cristal» governs this capsule too.
+    val liquidGlass = glass.interactive && glass.globalEnabled && isGlassSupported() && glass.navBarEnabled
     // Owner 2026-12-02: a capsule, like the mini pill beside it and the phone's floating capsule.
     val capsuleShape = AuraShapes.Pill
     Row(
@@ -850,7 +853,7 @@ fun AuraWideNavCapsule(
                         pressedScale = 1.04f,
                         interactive = true,
                     )
-                    hazeState == null -> base.background(shellGlassTint)
+                    hazeState == null || !glass.navBarEnabled -> base.background(shellGlassTint)
                     inPerformanceMode -> base.freezeGlass(hazeState)
                     else -> base.shellGlass(hazeState)
                 }
@@ -1142,8 +1145,10 @@ fun AuraMiniPlayer(
         // SimpMusic usa en su minirreproductor: el 1.12 de los botones redondos abomba demasiado una
         // superficie ancha. El gesto no consume eventos, así que arrastrar la píldora para expandir o
         // cambiar de canción sigue funcionando igual.
+        // Owner 2026-12-02: «Mini reproductor de cristal» off = the pill keeps its own ground, no glass.
         val pillInteractiveGlass =
-            pillGlassConfig.interactive && pillGlassConfig.globalEnabled && isGlassSupported()
+            pillGlassConfig.interactive && pillGlassConfig.globalEnabled && isGlassSupported() &&
+                pillGlassConfig.miniPlayerEnabled
         // Owner 2026-12-02: the pill is a capsule like the navigation capsule. ONE shape for the clip,
         // the edge and the glass (row 254: the glass places its rim by the shape it is given).
         val pillShape = AuraShapes.Pill
@@ -1189,7 +1194,7 @@ fun AuraMiniPlayer(
                             // player under it none of those touches.
                             interactive = gesturesEnabled,
                         )
-                    } else if (pillHazeState != null) {
+                    } else if (pillHazeState != null && pillGlassConfig.miniPlayerEnabled) {
                         // ALWAYS-SAMPLING chrome (owner 2026-08-31) — same contract as the nav
                         // bar: live glass through scrolls; freezeGlass only under Performance
                         // Mode. No source → SurfaceFill, byte-identical.

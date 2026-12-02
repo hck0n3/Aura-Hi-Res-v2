@@ -555,6 +555,8 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple(stringResource(R.string.liquid_glass_global_enabled), "Liquid Glass", "settings/appearance/liquidglass"),
             Triple(stringResource(R.string.liquid_glass_interactive), "Liquid Glass", "settings/appearance/liquidglass"),
             Triple(stringResource(R.string.liquid_glass_interactive_desc), "Liquid Glass", "settings/appearance/liquidglass"),
+            Triple(stringResource(R.string.liquid_glass_mini_player), "Liquid Glass", "settings/appearance/liquidglass"),
+            Triple(stringResource(R.string.liquid_glass_nav_bar), "Liquid Glass", "settings/appearance/liquidglass"),
             Triple(stringResource(R.string.liquid_glass_vibrancy), "Liquid Glass", "settings/appearance/liquidglass"),
             Triple(stringResource(R.string.liquid_glass_vibrancy_desc), "Liquid Glass", "settings/appearance/liquidglass"),
             Triple(stringResource(R.string.liquid_glass_blur_radius), "Liquid Glass", "settings/appearance/liquidglass"),

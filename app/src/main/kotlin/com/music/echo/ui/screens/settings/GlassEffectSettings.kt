@@ -52,6 +52,8 @@ import iad1tya.echo.music.constants.LiquidGlassGlobalEnabledKey
 import iad1tya.echo.music.constants.LiquidGlassInteractiveKey
 import iad1tya.echo.music.constants.LiquidGlassLensAmountKey
 import iad1tya.echo.music.constants.LiquidGlassLensHeightKey
+import iad1tya.echo.music.constants.LiquidGlassMiniPlayerEnabledKey
+import iad1tya.echo.music.constants.LiquidGlassNavBarEnabledKey
 import iad1tya.echo.music.constants.LiquidGlassSurfaceOpacityKey
 import iad1tya.echo.music.constants.LiquidGlassSurfaceTintColorKey
 import iad1tya.echo.music.constants.LiquidGlassVibrancyKey
@@ -137,6 +139,13 @@ fun GlassEffectSettings(
     val (surfaceOpacity, onSurfaceOpacityChange) = rememberPreference(
         LiquidGlassSurfaceOpacityKey, defaultValue = 0.4f
     )
+    // Same defaults as MainActivity's GlassEffectConfig.
+    val (miniPlayerEnabled, onMiniPlayerEnabledChange) = rememberPreference(
+        LiquidGlassMiniPlayerEnabledKey, defaultValue = true
+    )
+    val (navBarEnabled, onNavBarEnabledChange) = rememberPreference(
+        LiquidGlassNavBarEnabledKey, defaultValue = true
+    )
     // READ-ONLY notes. With "Interfaz nueva" on, the two per-component switches below still have no
     // CLASSIC renderer (see each bullet), so they stay hidden under the flag — but the screen itself is
     // now reachable and meaningful in BOTH interfaces (owner directive 2026-08-29): the master switch
@@ -155,10 +164,8 @@ fun GlassEffectSettings(
     // eleven, which stayed live-looking and inert.
     //
     // 2026-08-29: the route bounce is GONE (NavigationBuilder.kt composes this screen in both
-    // interfaces) and the search index points at the real route again. The `!newUiEnabled` guards on
-    // the two per-component rows remain the honest statement of which CLASSIC switches have a
-    // renderer; the shell surfaces they would control under the new UI are governed by the master
-    // switch alone.
+    // interfaces) and the search index points at the real route again. 2026-12-02: the two per-component
+    // rows are shown in both interfaces — the new shell honours them too (see the group below).
     val newUiEnabled = iad1tya.echo.music.ui.newui.rememberNewUiEnabled()
 
     var showVibrancyDialog by rememberSaveable { mutableStateOf(false) }
@@ -249,6 +256,57 @@ fun GlassEffectSettings(
                     },
                     onClick = { if (globalEnabled) onInteractiveGlassChange(!interactiveGlass) }
                 )
+            )
+        )
+
+        Spacer(modifier = Modifier.height(27.dp))
+
+        // Owner 2026-12-02 (design audit, item 7): the two per-surface switches are back because the new shell now
+        // honours them (AuraShell.kt: AuraMiniPlayer, AuraNavigationBar, AuraWideNavCapsule) — off, that surface draws
+        // its non-glass ground. The classic interface reads them through GlassEffectConfig.isEnabledFor as before.
+        Material3SettingsGroup(
+            title = stringResource(R.string.liquid_glass_per_component),
+            items = listOf(
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.music_note),
+                    title = { Text(stringResource(R.string.liquid_glass_mini_player)) },
+                    trailingContent = {
+                        Switch(
+                            checked = miniPlayerEnabled,
+                            onCheckedChange = onMiniPlayerEnabledChange,
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (miniPlayerEnabled) R.drawable.check else R.drawable.close
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                                )
+                            }
+                        )
+                    },
+                    onClick = { onMiniPlayerEnabledChange(!miniPlayerEnabled) }
+                ),
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.nav_bar),
+                    title = { Text(stringResource(R.string.liquid_glass_nav_bar)) },
+                    trailingContent = {
+                        Switch(
+                            checked = navBarEnabled,
+                            onCheckedChange = onNavBarEnabledChange,
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (navBarEnabled) R.drawable.check else R.drawable.close
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                                )
+                            }
+                        )
+                    },
+                    onClick = { onNavBarEnabledChange(!navBarEnabled) }
+                ),
             )
         )
 
