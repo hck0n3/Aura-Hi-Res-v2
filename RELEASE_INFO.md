@@ -8,8 +8,6 @@ Beta para probar, sobre la 2.0.69-beta24 (que se incluye entera; sus notas sigue
 
 ---
 
-# Aura Hi-Res v2.0.69-beta24 — beta privada: acciones siempre a la vista, cola que respeta religión y época, y canciones que arrancan a la primera
-
 Beta para probar, sobre la 2.0.69-beta23 (que se incluye entera; sus notas siguen abajo). Te llega por el actualizador con «Recibir versiones beta» encendido.
 
 ## Reproductor
