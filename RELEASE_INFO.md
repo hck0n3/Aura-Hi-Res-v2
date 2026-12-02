@@ -14,8 +14,8 @@ Beta para probar, sobre la 2.0.69-beta23 (que se incluye entera; sus notas sigue
 ## Cola inteligente sin IA
 
 - **Con la IA apagada, la cola ya no mete canciones de cualquier estilo:** las que no se pueden comprobar solo entran si son de artistas de la lista que escuchas o de un estilo conocido que encaja, y nunca se queda sin canciones.
-- **Respeta la religión también al revés:** si lo que escuchas no es cristiano, la cola ya no mete canciones cristianas (salvo de los mismos artistas de tu lista). Si es cristiano, sigue igual: solo cristianas.
-- **Respeta la época:** la cola mira los años de los discos de lo que escuchas y deja fuera las canciones de años muy lejanos (por ejemplo, reguetón actual detrás de baladas de los 80). Si tu lista mezcla todas las décadas, no se aplica.
+- **Respeta la religión también al revés:** si lo que escuchas no es cristiano, la cola ya no mete canciones de artistas cristianos conocidos (salvo los de tu propia lista). Si es cristiano, sigue igual: solo cristianas.
+- **Respeta la época:** la cola mira los años de los discos de lo que escuchas y pone primero las canciones de esa misma época; las de años muy lejanos solo entran si no hay suficientes del mismo estilo. Si tu lista mezcla todas las décadas, o tienes el ahorro de datos activado, no se aplica.
 - Siguen igual: nada repetido (ni la misma canción en otro vídeo o remasterizada), el género, el idioma y no dos canciones seguidas del mismo artista.
 
 ## Ajustes

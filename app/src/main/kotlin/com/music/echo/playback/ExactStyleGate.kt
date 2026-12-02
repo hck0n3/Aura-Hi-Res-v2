@@ -174,13 +174,14 @@ internal fun songEraYear(albumTitle: String?, year: Int?): Int? {
 }
 
 /**
- * Which of the songs outside the era leave: the farthest from it first, and never so many that fewer than [floor] playable
- * songs stay. [outside] pairs each song's index with its distance in years from the era; [playable] counts every playable
- * song, those outside included.
+ * The era RANKS, it never excludes (review: genre comes first, and a song one year off must not lose to one whose style is
+ * unknown): a song outside the era steps down one place among the style-proven steps (0 → 1, 1 → 2), and an unproven one goes
+ * to the catch-all step, which [ContextLane.choose] only reaches when nothing better is left.
  */
-internal fun eraDropOrder(outside: List<Pair<Int, Int>>, playable: Int, floor: Int): List<Int> {
-    val canDrop = (playable - floor).coerceAtLeast(0)
-    return outside.sortedByDescending { it.second }.take(canDrop).map { it.first }
+internal fun eraTier(tier: Int?, outside: Boolean): Int? = when {
+    tier == null || !outside -> tier
+    tier <= 1 -> tier + 1
+    else -> ContextLane.MAX_TIER
 }
 
 /**
@@ -512,11 +513,11 @@ internal suspend fun MusicService.exactStyleFilter(
     // song that is provably Christian does not belong to it — unless it is by one of the context's own artists. A third of the batch
     // being Christian also counts as evidence (the context's artists may simply have no tags yet), and once this queue has shown any,
     // it is never secular again until a new queue starts. A request keeps its own rules.
-    // Review: only what the SONG says (its title or album) or what is KNOWN of its artist (iTunes genre, Last.fm tags) proves it
-    // Christian here — never the artist's NAME («Christian Nodal», «Cristian Castro», row 41).
+    // Review: only what is KNOWN of the artist (iTunes genre, Last.fm tags) proves a song Christian here — never a name or a
+    // word that merely contains a marker («Christian Nodal», «Cristian Castro», row 41).
+    // Not the title either: «(feat. Christian Nodal)», «Adiós es…» or a video titled with the artist's name read as markers.
     fun provenChristian(t: TrackText): Boolean =
-        GenreLane.laneOf(t.text) == GenreLane.CHRISTIAN ||
-            GenreLane.lookupGenre(genres, t.primary)?.let { GenreLane.normalizeGenre(it) } == GenreLane.CHRISTIAN ||
+        GenreLane.lookupGenre(genres, t.primary)?.let { GenreLane.normalizeGenre(it) } == GenreLane.CHRISTIAN ||
             ArtistStyleMemory.key(t.primary)?.let { christianTags[it] } == true
     val faithInView = gateTarget.christian ||
         (if (collection) poolTexts.any { christianEvidence(it) } else anchor != null && christianEvidence(anchor.trackText())) ||
@@ -539,7 +540,8 @@ internal suspend fun MusicService.exactStyleFilter(
                 ERA_PREFETCH_MS,
             )
             val minKnown = if (collection) CONTEXT_ERA_MIN_KNOWN else 1
-            val years = context.mapNotNull { m ->
+            // Years per ALBUM: three songs of one album are one piece of evidence, not three.
+            val years = context.distinctBy { it.album?.id }.mapNotNull { m ->
                 songEraYear(m.album?.title, iad1tya.echo.music.playlistimport.MusicRequestEraYears.yearOf(m.id, m.album?.id, m.album?.title))
             }
             if (years.size >= minKnown) {
@@ -650,10 +652,7 @@ internal suspend fun MusicService.exactStyleFilter(
     // Row 650: a song the smart queue's no-repeat drops afterwards (orderedByTaste strict) must not stop the fill.
     val heardInBatch: Set<String> =
         if (allowSearch) items.filter { it.isHeardForSmartQueue(null) }.mapTo(HashSet<String>()) { it.mediaId } else emptySet()
-    // Owner 2026-12-02 (review): a song the era step will drop does not count as exact either, or the fill stops too early.
-    fun exactCount(): Int = judged.indices.count { i ->
-        all[i].mediaId !in heardInBatch && ContextLane.tier(lane, judged[i].candidate) == 0 && !outsideEra(i)
-    }
+    fun exactCount(): Int = judged.indices.count { i -> all[i].mediaId !in heardInBatch && ContextLane.tier(lane, judged[i].candidate) == 0 }
     // Row 503: a Christian context may still SEARCH at the relaxed levels (it asks for Christian songs, never for
     // anything else), so the faith gate never starves the queue.
     if (allowSearch && (!languageOnly || lane.christian) && exactCount() < minMatches) {
@@ -679,7 +678,7 @@ internal suspend fun MusicService.exactStyleFilter(
                 .filterExplicit(hideExplicit)
                 .filterVideoSongs(hideVideos)
                 .filterNonMusicForAutoQueue()
-            if (gateTarget.era != null || (contextEra != null && !dataSaver)) {
+            if (gateTarget.era != null) {
                 iad1tya.echo.music.playlistimport.MusicRequestEraYears.prefetch(
                     playable.mapNotNull { it.metadata?.album?.id }, ERA_PREFETCH_MS,
                 )
@@ -773,22 +772,12 @@ internal suspend fun MusicService.exactStyleFilter(
         }
         Timber.tag(TAG).i("STYLE_GATE %s: AI second opinion asked=%d dropped=%d", site, doubtful.size, dropped)
     }
-    // Owner 2026-12-02 («también debe evaluar … año»): a song whose KNOWN year is outside the context's era leaves — never one of the
-    // context's own artists, and only while enough songs stay, so the queue never runs dry. Unknown years say nothing.
-    if (contextEra != null) {
-        val playable = judged.indices.filter { i -> all[i].mediaId !in heardInBatch && ContextLane.tier(lane, judged[i].candidate) != null }
-        val outside = playable.filter { outsideEra(it) }.map { i ->
-            val year = eraYearOf(all[i]) ?: 0
-            i to if (year < contextEra.from) contextEra.from - year else year - contextEra.to
-        }
-        val drop = eraDropOrder(outside, playable.size, minOf(minMatches, StyleContinuity.ENOUGH_TO_DROP_UNKNOWN))
-        if (drop.isNotEmpty()) {
-            drop.forEach { i -> judged[i] = Judged(StyleContinuity.Verdict.OFF, judged[i].candidate.copy(verdict = StyleContinuity.Verdict.OFF)) }
-            Timber.tag(TAG).i("STYLE_GATE %s: era %d-%d outside=%d dropped=%d", site, contextEra.from, contextEra.to, outside.size, drop.size)
-        }
-    }
     // Row 655: what the strict no-repeat drops afterwards never counts toward `enough` nor the widening cut.
-    val tiers = judged.mapIndexed { i, j -> if (all[i].mediaId in heardInBatch) null else ContextLane.tier(lane, j.candidate) }
+    // Owner 2026-12-02 («también debe evaluar … año»): a song whose KNOWN year is outside the context's era ranks lower ([eraTier]).
+    val tiers = judged.mapIndexed { i, j -> if (all[i].mediaId in heardInBatch) null else eraTier(ContextLane.tier(lane, j.candidate), outsideEra(i)) }
+    if (contextEra != null) {
+        Timber.tag(TAG).i("STYLE_GATE %s: era %d-%d outside=%d", site, contextEra.from, contextEra.to, all.indices.count { outsideEra(it) })
+    }
     // With the second-to-last relaxation (languageOnly) every non-excluded candidate is welcome, best step first.
     val enough = if (languageOnly) Int.MAX_VALUE else minOf(minMatches, StyleContinuity.ENOUGH_TO_DROP_UNKNOWN)
     val tierById = HashMap<String, Int?>()

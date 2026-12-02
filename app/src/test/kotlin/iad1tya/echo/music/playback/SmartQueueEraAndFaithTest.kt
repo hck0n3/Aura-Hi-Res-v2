@@ -42,12 +42,12 @@ class SmartQueueEraAndFaithTest {
     }
 
     @Test
-    fun theFarthestLeaveFirstAndTheQueueNeverRunsDry() {
-        // 8 playable, 7 outside the era: all but the floor's worth may go, the farthest first
-        val outside = listOf(1 to 3, 2 to 20, 3 to 9, 4 to 1, 5 to 15, 6 to 2, 7 to 30)
-        assertEquals(listOf(7, 2, 5, 3, 1, 6), eraDropOrder(outside, playable = 8, floor = 2))
-        // already at the floor: nothing leaves
-        assertTrue(eraDropOrder(listOf(0 to 5), playable = 2, floor = 2).isEmpty())
+    fun theEraRanksAndNeverExcludes() {
+        assertEquals(0, eraTier(0, outside = false))
+        assertEquals(1, eraTier(0, outside = true))
+        assertEquals(2, eraTier(1, outside = true))
+        assertEquals(iad1tya.echo.music.reco.ContextLane.MAX_TIER, eraTier(3, outside = true))
+        assertNull("an excluded song stays excluded, the era never brings one in", eraTier(null, outside = true))
     }
 
     private val gate by lazy { File("src/main/kotlin/com/music/echo/playback/ExactStyleGate.kt").readText() }
@@ -55,9 +55,10 @@ class SmartQueueEraAndFaithTest {
     @Test
     fun aSecularContextRejectsOnlyProvablyChristianSongsNeverByTheArtistsName() {
         val proven = gate.substringAfter("fun provenChristian(t: TrackText): Boolean =").substringBefore("val faithInView")
-        // row 41: «Christian Nodal», «Cristian Castro» — the artist's NAME never proves anything here
-        assertTrue(proven.contains("GenreLane.laneOf(t.text)"))
+        // row 41: «Christian Nodal», «Cristian Castro», «(feat. Christian Nodal)» — no name or title word proves anything here
         assertFalse(proven.contains("laneOfTrack"))
+        assertFalse(proven.contains("laneOf("))
+        assertTrue(proven.contains("christianTags"))
         assertTrue(gate.contains("(secularContext && provenChristian(t) && !t.artists.any { it.trim().lowercase() in ownArtists })"))
         // once the queue showed any faith it is never secular again (rows 503/554)
         assertTrue(gate.contains("if (faithInView) st.faithSeen = true"))
@@ -65,10 +66,10 @@ class SmartQueueEraAndFaithTest {
     }
 
     @Test
-    fun theEraIsDecidedOnceAndTheFillDoesNotCountWhatItWillDrop() {
+    fun theEraIsDecidedOnceFromDistinctAlbumsAndOnlyRanks() {
         assertTrue(gate.contains("st.lockedEra = contextEraOf(years, minKnown)"))
-        assertTrue(gate.contains("&& !outsideEra(i)"))
-        assertTrue(gate.contains("eraDropOrder(outside, playable.size, minOf(minMatches, StyleContinuity.ENOUGH_TO_DROP_UNKNOWN))"))
+        assertTrue(gate.contains("context.distinctBy { it.album?.id }"))
+        assertTrue(gate.contains("eraTier(ContextLane.tier(lane, j.candidate), outsideEra(i))"))
         assertTrue(gate.contains("val contextEra = if (requested != null || override != null || languageOnly || gateTarget.era != null) null"))
         assertTrue("no album is asked for with Data Saver on", gate.contains("if (!st.eraDecided && !dataSaver)"))
     }
