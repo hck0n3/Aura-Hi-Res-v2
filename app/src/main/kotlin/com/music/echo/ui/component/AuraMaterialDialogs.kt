@@ -1,6 +1,7 @@
 package iad1tya.echo.music.ui.component
 
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.material3.AlertDialogDefaults
@@ -90,8 +91,12 @@ fun AuraAlertDialog(
         },
     ) {
         if (text != null) {
-            CompositionLocalProvider(LocalContentColor provides AuraPalette.OnGroundMuted) {
-                ProvideTextStyle(MaterialTheme.typography.bodyMedium) { text() }
+            // As in Material's AlertDialog, the body yields to the buttons on a short window (row 870): a tall list
+            // in it (folder chooser, removal previews) must not push «Guardar»/«Cancelar» off the Fold's cover screen.
+            Box(Modifier.weight(1f, fill = false)) {
+                CompositionLocalProvider(LocalContentColor provides AuraPalette.OnGroundMuted) {
+                    ProvideTextStyle(MaterialTheme.typography.bodyMedium) { text() }
+                }
             }
         }
     }
