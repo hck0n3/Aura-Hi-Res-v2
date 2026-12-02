@@ -26,7 +26,9 @@ import androidx.core.content.FileProvider
 import androidx.navigation.NavController
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.R
+import iad1tya.echo.music.ui.component.AuraAlertDialog
 import iad1tya.echo.music.ui.component.IconButton
+import iad1tya.echo.music.ui.newui.AuraChip
 import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.AuraPanel
 import iad1tya.echo.music.ui.newui.AuraType
@@ -147,35 +149,20 @@ fun LogsScreen(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                FilterChip(
+                AuraChip(
+                    text = stringResource(R.string.app_log),
                     selected = tab == LogTab.APP,
                     onClick = { ActionLog.tap(ActionId.LOGS_TAB_APP); tab = LogTab.APP },
-                    label = { Text(stringResource(R.string.app_log)) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = skin.accent.copy(alpha = 0.16f),
-                        selectedLabelColor = skin.accent,
-                        labelColor = skin.inkMuted,
-                    ),
                 )
-                FilterChip(
+                AuraChip(
+                    text = stringResource(R.string.last_crash),
                     selected = tab == LogTab.CRASH,
                     onClick = { ActionLog.tap(ActionId.LOGS_TAB_CRASH); tab = LogTab.CRASH },
-                    label = { Text(stringResource(R.string.last_crash)) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = skin.accent.copy(alpha = 0.16f),
-                        selectedLabelColor = skin.accent,
-                        labelColor = skin.inkMuted,
-                    ),
                 )
-                FilterChip(
+                AuraChip(
+                    text = stringResource(R.string.system_exits),
                     selected = tab == LogTab.SYSTEM_EXITS,
                     onClick = { ActionLog.tap(ActionId.LOGS_TAB_EXITS); tab = LogTab.SYSTEM_EXITS },
-                    label = { Text(stringResource(R.string.system_exits)) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = skin.accent.copy(alpha = 0.16f),
-                        selectedLabelColor = skin.accent,
-                        labelColor = skin.inkMuted,
-                    ),
                 )
             }
 
@@ -222,7 +209,7 @@ fun LogsScreen(
         }
     }
     if (showDeleteConfirm) {
-        AlertDialog(
+        AuraAlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
             title = { Text(stringResource(R.string.logs_delete_all)) },
             text = { Text(stringResource(R.string.logs_delete_confirm)) },
