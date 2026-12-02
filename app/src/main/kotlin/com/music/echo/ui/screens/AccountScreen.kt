@@ -35,11 +35,10 @@ import iad1tya.echo.music.ui.component.ChipsRow
 import iad1tya.echo.music.ui.component.IconButton
 import iad1tya.echo.music.ui.component.LocalMenuState
 import iad1tya.echo.music.ui.component.YouTubeGridItem
-import iad1tya.echo.music.ui.component.shimmer.GridItemPlaceHolder
-import iad1tya.echo.music.ui.component.shimmer.ShimmerHost
 import iad1tya.echo.music.ui.menu.YouTubeAlbumMenu
 import iad1tya.echo.music.ui.menu.YouTubeArtistMenu
 import iad1tya.echo.music.ui.menu.YouTubePlaylistMenu
+import iad1tya.echo.music.ui.newui.AuraLoadingLine
 import iad1tya.echo.music.utils.rememberEnumPreference
 import iad1tya.echo.music.viewmodels.AccountContentType
 import iad1tya.echo.music.viewmodels.AccountViewModel
@@ -111,10 +110,9 @@ fun AccountScreen(
                 }
 
                 if (playlists == null) {
-                    items(8) {
-                        ShimmerHost {
-                            GridItemPlaceHolder(fillMaxWidth = true)
-                        }
+                    // The Aura loading line (Buscar ▸ Explorar, Estado de ánimo y géneros) instead of the classic grey tiles.
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        AuraLoadingLine()
                     }
                 }
             }
@@ -149,10 +147,9 @@ fun AccountScreen(
                 }
 
                 if (albums == null) {
-                    items(8) {
-                        ShimmerHost {
-                            GridItemPlaceHolder(fillMaxWidth = true)
-                        }
+                    // The Aura loading line (Buscar ▸ Explorar, Estado de ánimo y géneros) instead of the classic grey tiles.
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        AuraLoadingLine()
                     }
                 }
             }
@@ -186,10 +183,9 @@ fun AccountScreen(
                 }
 
                 if (artists == null) {
-                    items(8) {
-                        ShimmerHost {
-                            GridItemPlaceHolder(fillMaxWidth = true)
-                        }
+                    // The Aura loading line (Buscar ▸ Explorar, Estado de ánimo y géneros) instead of the classic grey tiles.
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        AuraLoadingLine()
                     }
                 }
             }

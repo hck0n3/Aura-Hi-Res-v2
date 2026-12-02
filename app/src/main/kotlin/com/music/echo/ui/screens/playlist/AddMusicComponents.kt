@@ -48,8 +48,8 @@ import iad1tya.echo.music.models.toMediaMetadata
 import iad1tya.echo.music.playback.PlayerConnection
 import iad1tya.echo.music.playback.queues.YouTubeQueue
 import iad1tya.echo.music.ui.component.SongListItem
-import iad1tya.echo.music.ui.component.shimmer.ListItemPlaceHolder
 import iad1tya.echo.music.ui.component.shimmer.ShimmerHost
+import iad1tya.echo.music.ui.newui.AuraDetailSkeletonRow
 import iad1tya.echo.music.ui.utils.resize
 import iad1tya.echo.music.utils.listItemShape
 import iad1tya.echo.music.viewmodels.LocalPlaylistViewModel
@@ -139,8 +139,9 @@ fun SuggestedSongsSection(
         }
 
         if (showShimmer) {
+            // The Aura skeleton row (album, artist, search) instead of the classic Material placeholder.
             ShimmerHost {
-                repeat(5) { ListItemPlaceHolder() }
+                repeat(5) { AuraDetailSkeletonRow() }
             }
             return@Column
         }

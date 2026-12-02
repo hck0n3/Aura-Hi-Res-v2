@@ -35,13 +35,13 @@ package iad1tya.echo.music.ui.screens
  import iad1tya.echo.music.ui.component.IconButton
  import iad1tya.echo.music.ui.component.LocalMenuState
  import iad1tya.echo.music.ui.component.YouTubeGridItem
- import iad1tya.echo.music.ui.component.shimmer.GridItemPlaceHolder
- import iad1tya.echo.music.ui.component.shimmer.ShimmerHost
- import iad1tya.echo.music.ui.menu.YouTubeAlbumMenu
+   import iad1tya.echo.music.ui.menu.YouTubeAlbumMenu
  import iad1tya.echo.music.ui.menu.YouTubeArtistMenu
  import iad1tya.echo.music.ui.menu.YouTubePlaylistMenu
  import iad1tya.echo.music.utils.rememberEnumPreference
  import iad1tya.echo.music.viewmodels.BrowseViewModel
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import iad1tya.echo.music.ui.newui.AuraLoadingLine
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 
@@ -130,10 +130,9 @@ import iad1tya.echo.music.utils.ActionLog
              }
  
              if (items.isEmpty()) {
-                 items(8) {
-                     ShimmerHost {
-                         GridItemPlaceHolder(fillMaxWidth = true)
-                     }
+                 // The Aura loading line (Buscar ▸ Explorar, Estado de ánimo y géneros) instead of the classic grey tiles.
+                 item(span = { GridItemSpan(maxLineSpan) }) {
+                     AuraLoadingLine()
                  }
              }
          }
