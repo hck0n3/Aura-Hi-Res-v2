@@ -1,4 +1,15 @@
-# Aura Hi-Res v2.0.69-beta32 — beta privada: karaoke mucho más rápido, reproductor estilo Tidal y cristal como el de Apple
+# Aura Hi-Res v2.0.69-beta33 — beta privada: adiós a la interfaz clásica
+
+Beta para probar, sobre la 2.0.69-beta32 (que se incluye entera; sus notas siguen abajo). Te llega por el actualizador con «Recibir versiones beta» encendido.
+
+## Interfaz
+
+- **La interfaz clásica se ha eliminado por completo:** Aura es la única interfaz. Todas las pantallas que usas siguen igual; desaparece el código de la apariencia antigua (unas 17.000 líneas), lo que hace la app más ligera y con menos sitios donde algo pueda fallar.
+- **La bienvenida ya no ofrece volver a la interfaz anterior** («¿Prefieres la anterior?»), porque ya no existe; tampoco «Acerca de» ni Ajustes la mencionan.
+- **Ajustes ▸ Liquid Glass:** desaparecen «Altura de la lente», «Intensidad de la lente» y «Efecto de profundidad», que solo cambiaban la interfaz clásica.
+- **Ajustes ▸ Rendimiento ▸ «Lienzo inmersivo al girar» vuelve a verse:** funcionaba en el reproductor pero estaba oculto.
+
+---
 
 Beta para probar, sobre la 2.0.69-beta31 (que se incluye entera; sus notas siguen abajo). Te llega por el actualizador con «Recibir versiones beta» encendido.
 
