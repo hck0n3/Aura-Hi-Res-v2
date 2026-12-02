@@ -119,6 +119,8 @@ class ReleaseRadarWorker(
             // Whether an empty result is a trustworthy "no releases" vs a transient fetch failure.
             // Guards the one-time replacement below so a flaky network never nukes a good list down to empty.
             val emptyIsTrusted: Boolean
+            // Year-only YouTube rows replaced by an exact-date source this pass (see the iTunes path below).
+            var dropYtIds: List<String> = emptyList()
             val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
 
             if (ensureSpotifyToken()) {
@@ -141,9 +143,19 @@ class ReleaseRadarWorker(
                     emptyIsTrusted = items.isNotEmpty()
                 }
             } else {
-                // FALLBACK: Spotify not connected → YouTube-only (release YEAR, no exact dates).
-                items = gatherYouTubeFallback(database, today)
-                emptyIsTrusted = items.isNotEmpty()
+                // FALLBACK: Spotify not connected → exact dates from iTunes (owner 2026-12-02: «la tarjeta de novedades nunca
+                // cambia, ya lleva más de un mes con el mismo álbum»). The YouTube-only path pinned every release of the year to
+                // 1 January, so they all tied and the same one stayed first for months; it is used only if iTunes answered for
+                // nobody (no network), and the year-only rows it left go once iTunes answers.
+                val itunes = gatherItunes(database, today, windowStart, known)
+                if (itunes.feedOk) {
+                    items = itunes.items
+                    emptyIsTrusted = true
+                    dropYtIds = known.values.filter { it.source == ReleaseRadarRetention.SOURCE_YT }.map { it.id }
+                } else {
+                    items = gatherYouTubeFallback(database, today)
+                    emptyIsTrusted = items.isNotEmpty()
+                }
             }
 
             val upgrade = ReleaseRadarRetention.upgradeYtRows(known.values, items)
@@ -163,6 +175,7 @@ class ReleaseRadarWorker(
                 } else {
                     // A Spotify row replaces the fallback row of the same release (exact date + real type, row 653).
                     if (upgrade.deleteIds.isNotEmpty()) deleteReleasesByIds(upgrade.deleteIds)
+                    if (dropYtIds.isNotEmpty()) deleteReleasesByIds(dropYtIds)
                     if (upgrade.upserts.isNotEmpty()) upsertReleases(upgrade.upserts)
                     val toInsert = ReleaseRadarRetention.withoutDuplicateAlbums(known.values, items)
                     if (toInsert.isNotEmpty()) insertNewReleasesIgnore(toInsert)
@@ -178,6 +191,8 @@ class ReleaseRadarWorker(
             val heldAlbums = known.values.mapNotNull { it.playId.takeIf(String::isNotBlank) }.toSet()
             val newCount = items.count { it.id !in existingIds && it.playId !in heldAlbums }
             if (newCount > 0) postNotification(newCount)
+            // Counts only (rule 4): which source answered and what the pass changed.
+            Timber.tag(TAG).i("RADAR_PASS items=%d new=%d droppedYearOnly=%d", items.size, newCount, dropYtIds.size)
 
             // Record a successful completion so the on-entry opportunistic refresh (refreshIfStale) can
             // gate itself: a run that finished — even with no new drop — resets the 6h staleness clock.
@@ -369,6 +384,69 @@ class ReleaseRadarWorker(
         }
         prefs.edit().putStringSet(SPOTIFY_IDS_KEY, cache.map { (k, v) -> "$k\t$v" }.toSet()).apply()
         return found
+    }
+
+    /**
+     * The radar without Spotify: the artists subscribed in Aura, their releases with an EXACT date from the public iTunes
+     * Search API ([iad1tya.echo.music.utils.iTunesDiscography.fetchAlbumMeta], the same source the discographies use), only
+     * those inside [windowStart]..[today], the newest per artist, each resolved to a playable YouTube Music album with the
+     * same strict match as the Spotify path. A release already stored reuses its album; one older than
+     * [ReleaseRadarRetention.LOOKUP_RETRY_DAYS] is searched once. [SpotifyGather.feedOk] is false when iTunes answered for
+     * no artist at all (no network): then the caller falls back to YouTube and keeps the table.
+     */
+    private suspend fun gatherItunes(
+        database: MusicDatabase,
+        today: LocalDate,
+        windowStart: LocalDate,
+        known: Map<String, ReleaseRadarItem>,
+    ): SpotifyGather {
+        val artists = database.artistsBookmarkedByNameAsc().first().map { it.artist }
+            .filter { it.name.isNotBlank() }
+            .distinctBy { normalizeForMatch(it.name) }
+            .take(MAX_ARTISTS_SCAN)
+        if (artists.isEmpty()) return SpotifyGather(emptyList(), feedOk = true)
+        val semaphore = Semaphore(MAX_CONCURRENCY)
+        val answered = java.util.concurrent.atomic.AtomicInteger(0)
+        val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
+        val lookups = java.util.concurrent.ConcurrentHashMap(
+            ReleaseRadarRetention.readLookups(prefs.getStringSet(LOOKED_UP_KEY, null).orEmpty(), today),
+        )
+        val candidates = coroutineScope {
+            artists.map { artist ->
+                async {
+                    semaphore.withPermit {
+                        val hits = iad1tya.echo.music.utils.iTunesDiscography.fetchAlbumMeta(artist.name)
+                        if (hits.isNotEmpty()) answered.incrementAndGet()
+                        val newest = hits.mapNotNull { hit -> parseExactDate(hit.releaseDate)?.let { hit to it } }
+                            .filter { (_, date) -> !date.isBefore(windowStart) && !date.isAfter(today) }
+                            .maxByOrNull { (_, date) -> date }
+                            ?: return@withPermit null
+                        val (hit, date) = newest
+                        val title = iad1tya.echo.music.utils.ExternalCatalog.itunesCollectionTitle(hit.title)
+                        val type = ReleaseRadarMatching.releaseType(null, hit.trackCount, hit.title)
+                        val key = ReleaseRadarMatching.dedupeKey(artist.name, title)
+                        val stored = known[key]
+                        if (stored != null && stored.playId.isNotBlank()) {
+                            return@withPermit ReleaseCandidate(title, artist.name, date, "itunes", stored.artworkUri, stored.playId, true, type)
+                        }
+                        if (!ReleaseRadarRetention.needsLookup(date, today, lookups.containsKey(key))) return@withPermit null
+                        val yt = runCatching {
+                            matchSpotifyToYoutubeAlbum(title, artist.name) { lookups[key] = today.toEpochDay() }
+                        }.getOrNull() ?: return@withPermit null
+                        ReleaseCandidate(title, artist.name, date, "itunes", yt.thumbnail, yt.id, true, type)
+                    }
+                }
+            }.awaitAll().filterNotNull()
+        }
+        prefs.edit().putStringSet(LOOKED_UP_KEY, ReleaseRadarRetention.writeLookups(lookups)).apply()
+        val ranked = ReleaseRadarMatching.rankForRadar(
+            ReleaseRadarMatching.onePerArtist(ReleaseRadarMatching.dedupe(candidates)),
+            cap = MAX_ITEMS,
+        )
+        return SpotifyGather(
+            items = ranked.map { it.toEntity(artistIdFor(it, artists)) },
+            feedOk = answered.get() > 0,
+        )
     }
 
     /** Pages the user's followed Spotify artists (bounded by [MAX_ARTISTS_SCAN]). */

@@ -8,6 +8,7 @@ Beta para probar, sobre la 2.0.69-beta22 (que se incluye entera; sus notas sigue
 - **Cada banda muestra sus números reales:** la ganancia con un decimal (antes redondeaba: +0,8 salía «+1») y su Q debajo de la frecuencia.
 - **«Suscribirme / Suscrito» va al lado del corazón de me gusta**, en la misma fila que el título.
 - **Las listas migradas ya no salen vacías** (Amazon, Spotify, Tidal, Apple): la lista se creaba, pero sus canciones solo llegaban al descargarla de YouTube, y eso no se hace mientras tus dispositivos sincronizan la biblioteca. Ahora las canciones encontradas se guardan directamente en la lista, en su orden.
+- **Novedades con estrenos de verdad, también sin Spotify:** sin sesión de Spotify el radar solo sabía el AÑO de cada disco (YouTube no da la fecha), así que todos los del año empataban y el mismo álbum seguía primero durante meses. Ahora toma la fecha exacta de cada lanzamiento de tus artistas suscritos (de iTunes), muestra solo los de los últimos 60 días, del más nuevo al más viejo, y quita los que solo tenían el año.
 - **La nube (OneDrive / Dropbox):** el mensaje «Algo falló» ahora deja su causa en el registro. Si te vuelve a salir, mándame el registro justo después.
 
 ---
