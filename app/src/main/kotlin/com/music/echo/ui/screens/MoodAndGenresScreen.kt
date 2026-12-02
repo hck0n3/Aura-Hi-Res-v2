@@ -3,43 +3,38 @@
 package iad1tya.echo.music.ui.screens
 
 import android.content.res.Configuration.ORIENTATION_LANDSCAPE
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.add
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.R
 import iad1tya.echo.music.ui.component.IconButton
-import iad1tya.echo.music.ui.component.NavigationTitle
-import iad1tya.echo.music.ui.component.shimmer.ListItemPlaceHolder
-import iad1tya.echo.music.ui.component.shimmer.ShimmerHost
+import iad1tya.echo.music.ui.newui.AuraGenreTile
+import iad1tya.echo.music.ui.newui.AuraLoadingLine
+import iad1tya.echo.music.ui.newui.AuraSectionHeader
+import iad1tya.echo.music.ui.newui.AuraSpacing
 import iad1tya.echo.music.viewmodels.MoodAndGenresViewModel
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
@@ -56,46 +51,38 @@ fun MoodAndGenresScreen(
 
     val moodAndGenresList by viewModel.moodAndGenres.collectAsState()
 
+    // Owner 2026-12-02 («todo en esta app tiene que seguir con el mismo diseño… lo más premium posible»): the same Aura
+    // layout as Buscar ▸ Explorar — section headers, the Aura tile, the gutter — instead of the classic Material buttons.
     LazyColumn(
         contentPadding = LocalPlayerAwareWindowInsets.current
             .add(androidx.compose.foundation.layout.WindowInsets(top = iad1tya.echo.music.constants.AppBarHeight))
             .asPaddingValues(),
     ) {
         if (moodAndGenresList == null) {
-            item(key = "mood_and_genres_shimmer") {
-                ShimmerHost(
-                    modifier = Modifier.animateItem()
-                ) {
-                    repeat(8) {
-                        ListItemPlaceHolder()
-                    }
-                }
+            item(key = "mood_and_genres_loading") {
+                AuraLoadingLine(Modifier.animateItem())
             }
         }
 
         moodAndGenresList?.forEachIndexed { index, moodAndGenres ->
             item(key = "mood_and_genres_section_$index") {
-                Column(
-                    modifier = Modifier
-                        .animateItem()
-                        .padding(horizontal = 6.dp),
-                ) {
-                    NavigationTitle(
-                        title = moodAndGenres.title,
-                    )
+                Column(modifier = Modifier.animateItem()) {
+                    AuraSectionHeader(title = moodAndGenres.title)
                     moodAndGenres.items.chunked(itemsPerRow).forEach { row ->
-                        Row {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = AuraSpacing.Gutter, vertical = 5.dp),
+                        ) {
                             row.forEach {
-                                MoodAndGenresButton(
-                                    title = it.title,
+                                AuraGenreTile(
+                                    label = it.title,
                                     onClick = {
                                         ActionLog.tap(ActionId.MOODS_ITEM)
                                         navController.navigate("youtube_browse/${it.endpoint.browseId}?params=${it.endpoint.params}")
                                     },
-                                    modifier =
-                                    Modifier
-                                        .weight(1f)
-                                        .padding(6.dp),
+                                    modifier = Modifier.weight(1f),
                                 )
                             }
 
@@ -124,31 +111,3 @@ fun MoodAndGenresScreen(
         },
     )
 }
-
-@Composable
-fun MoodAndGenresButton(
-    title: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        contentAlignment = Alignment.CenterStart,
-        modifier =
-        modifier
-            .height(MoodAndGenresButtonHeight)
-            .clip(RoundedCornerShape(6.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp),
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelLarge,
-            color = iad1tya.echo.music.ui.theme.BrandAccent,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-val MoodAndGenresButtonHeight = 48.dp

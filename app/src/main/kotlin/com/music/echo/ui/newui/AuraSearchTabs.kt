@@ -88,7 +88,7 @@ import iad1tya.echo.music.ui.utils.tvFocusRestorer
 
 /** The loading line the whole redesign uses. Cheap, no spinner, no per-frame work. */
 @Composable
-private fun AuraLoadingLine(modifier: Modifier = Modifier) {
+internal fun AuraLoadingLine(modifier: Modifier = Modifier) {
     AuraTechnicalText(
         text = "CARGANDO…",
         color = AuraPalette.OnGroundGhost,
@@ -281,7 +281,7 @@ fun AuraExploreTab(
 
 /** A mood/genre entry: a `SurfaceFill` card with a hairline and the label. */
 @Composable
-private fun AuraGenreTile(
+internal fun AuraGenreTile(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,

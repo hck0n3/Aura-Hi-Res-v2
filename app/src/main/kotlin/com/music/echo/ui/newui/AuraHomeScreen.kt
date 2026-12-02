@@ -112,7 +112,6 @@ import iad1tya.echo.music.ui.menu.YouTubeSongMenu
 import iad1tya.echo.music.ui.screens.CommunityPlaylistCard
 import iad1tya.echo.music.ui.screens.DownloadedOnlyView
 import iad1tya.echo.music.ui.screens.HomeSection
-import iad1tya.echo.music.ui.screens.MoodAndGenresButton
 import iad1tya.echo.music.ui.screens.NetworkReload
 import iad1tya.echo.music.ui.screens.computeHomeSections
 import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
@@ -1497,8 +1496,10 @@ fun AuraHomeScreen(
                                                 .tvFocusRestorer(),
                                         ) {
                                             items(moodAndGenres, key = { it.title }) {
-                                                MoodAndGenresButton(
-                                                    title = it.title,
+                                                // Owner 2026-12-02 («ese estilo de las tarjetas no tiene nada que ver con el
+                                                // diseño del app»): the same Aura tile as Buscar ▸ Explorar.
+                                                AuraGenreTile(
+                                                    label = it.title,
                                                     onClick = {
                                                         ActionLog.tap(ActionId.HOME_MOOD)
                                                         navController.navigate(
