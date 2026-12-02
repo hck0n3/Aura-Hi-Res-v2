@@ -1,4 +1,12 @@
-# Aura Hi-Res v2.0.69-beta26 — beta privada: la cola infinita ya no se detiene
+# Aura Hi-Res v2.0.69-beta27 — beta privada: los submenús de Ajustes ya no se cierran en el plegable
+
+Beta para probar, sobre la 2.0.69-beta26 (que se incluye entera; sus notas siguen abajo). Te llega por el actualizador con «Recibir versiones beta» encendido.
+
+## Ajustes
+
+- **Con el plegable abierto, el submenú ya no se cierra al tocar una de sus opciones:** se queda desplegado a la izquierda, con la opción marcada, y la página se abre a la derecha.
+
+---
 
 Beta para probar, sobre la 2.0.69-beta25 (que se incluye entera; sus notas siguen abajo). Te llega por el actualizador con «Recibir versiones beta» encendido.
 
