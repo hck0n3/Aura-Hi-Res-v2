@@ -220,17 +220,12 @@ import iad1tya.echo.music.ui.component.backdrop.backdrops.rememberLayerBackdrop
 import iad1tya.echo.music.ui.component.isGlassEligible
 import iad1tya.echo.music.constants.LiquidGlassBlurRadiusKey
 import iad1tya.echo.music.constants.LiquidGlassChromaticAberrationKey
-import iad1tya.echo.music.constants.LiquidGlassDepthEffectKey
 import iad1tya.echo.music.constants.LiquidGlassGlobalEnabledKey
-import iad1tya.echo.music.constants.LiquidGlassLensAmountKey
-import iad1tya.echo.music.constants.LiquidGlassLensHeightKey
 import iad1tya.echo.music.constants.LiquidGlassMiniPlayerEnabledKey
 import iad1tya.echo.music.constants.LiquidGlassNavBarEnabledKey
 import iad1tya.echo.music.constants.LiquidGlassInteractiveKey
-import iad1tya.echo.music.constants.LiquidGlassPlayerEnabledKey
 import iad1tya.echo.music.constants.LiquidGlassSurfaceOpacityKey
 import iad1tya.echo.music.constants.LiquidGlassSurfaceTintColorKey
-import iad1tya.echo.music.constants.LiquidGlassTextColorKey
 import iad1tya.echo.music.constants.LiquidGlassVibrancyKey
 import iad1tya.echo.music.ui.component.LocalBottomSheetPageState
 import iad1tya.echo.music.ui.component.LocalMenuState
@@ -2060,25 +2055,16 @@ class MainActivity : ComponentActivity() {
                 val (liquidGlassGlobalEnabled) = rememberPreference(LiquidGlassGlobalEnabledKey, defaultValue = false)
                 val (liquidGlassVibrancy) = rememberPreference(LiquidGlassVibrancyKey, defaultValue = 1f)
                 val (liquidGlassBlurRadius) = rememberPreference(LiquidGlassBlurRadiusKey, defaultValue = 8f)
-                val (liquidGlassLensHeight) = rememberPreference(LiquidGlassLensHeightKey, defaultValue = 0.5f)
-                val (liquidGlassLensAmount) = rememberPreference(LiquidGlassLensAmountKey, defaultValue = 0.5f)
                 // Owner 2026-12-02: chromatic aberration OFF by default; a value the user saved still wins.
                 val (liquidGlassChromaticAberration) = rememberPreference(LiquidGlassChromaticAberrationKey, defaultValue = false)
-                val (liquidGlassDepthEffect) = rememberPreference(LiquidGlassDepthEffectKey, defaultValue = true)
                 val (liquidGlassSurfaceTintColorInt) = rememberPreference(LiquidGlassSurfaceTintColorKey, defaultValue = 0)
                 val (liquidGlassSurfaceOpacity) = rememberPreference(LiquidGlassSurfaceOpacityKey, defaultValue = 0.4f)
-                // 0 = theme-adaptive text color (dark on light glass, white on dark). Deliberately NOT
-                // upstream's hardcoded-white default, which was illegible on light themes.
-                val (liquidGlassTextColorInt) = rememberPreference(LiquidGlassTextColorKey, defaultValue = 0)
-                val (liquidGlassPlayerEnabled) = rememberPreference(LiquidGlassPlayerEnabledKey, defaultValue = true)
                 val (liquidGlassMiniPlayerEnabled) = rememberPreference(LiquidGlassMiniPlayerEnabledKey, defaultValue = true)
                 val (liquidGlassNavBarEnabled) = rememberPreference(LiquidGlassNavBarEnabledKey, defaultValue = true)
                 val (liquidGlassInteractive) = rememberPreference(LiquidGlassInteractiveKey, defaultValue = false)
                 val glassEffectConfig = remember(
                     liquidGlassGlobalEnabled, glassRuntimeAllowed, liquidGlassVibrancy, liquidGlassBlurRadius,
-                    liquidGlassLensHeight, liquidGlassLensAmount, liquidGlassChromaticAberration,
-                    liquidGlassDepthEffect, liquidGlassSurfaceTintColorInt,
-                    liquidGlassSurfaceOpacity, liquidGlassTextColorInt, liquidGlassPlayerEnabled,
+                    liquidGlassChromaticAberration, liquidGlassSurfaceTintColorInt, liquidGlassSurfaceOpacity,
                     liquidGlassMiniPlayerEnabled, liquidGlassNavBarEnabled, liquidGlassInteractive,
                 ) {
                     GlassEffectConfig(
@@ -2087,14 +2073,9 @@ class MainActivity : ComponentActivity() {
                         globalEnabled = liquidGlassGlobalEnabled && glassRuntimeAllowed,
                         vibrancy = liquidGlassVibrancy,
                         blurRadius = liquidGlassBlurRadius,
-                        lensHeight = liquidGlassLensHeight,
-                        lensAmount = liquidGlassLensAmount,
                         chromaticAberration = liquidGlassChromaticAberration,
-                        depthEffect = liquidGlassDepthEffect,
                         surfaceTintColor = if (liquidGlassSurfaceTintColorInt == 0) Color.Unspecified else Color(liquidGlassSurfaceTintColorInt),
                         surfaceOpacity = liquidGlassSurfaceOpacity,
-                        textColor = if (liquidGlassTextColorInt == 0) Color.Unspecified else Color(liquidGlassTextColorInt),
-                        playerEnabled = liquidGlassPlayerEnabled,
                         miniPlayerEnabled = liquidGlassMiniPlayerEnabled,
                         navBarEnabled = liquidGlassNavBarEnabled,
                         interactive = liquidGlassInteractive,

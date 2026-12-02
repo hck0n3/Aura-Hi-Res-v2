@@ -54,8 +54,7 @@ enum class AccentVividness(
 
 /**
  * WCAG relative-luminance contrast ratio between two opaque colours, 1.0 (identical) .. 21.0
- * (black on white). Uses [Color.luminance], the same signal
- * [iad1tya.echo.music.ui.component.glassContentColor] already trusts for Liquid Glass.
+ * (black on white). Uses [Color.luminance].
  */
 fun contrastRatio(a: Color, b: Color): Float {
     val la = a.luminance()
@@ -64,9 +63,9 @@ fun contrastRatio(a: Color, b: Color): Float {
 }
 
 /**
- * Text/icon colour guaranteed to read on top of [background]. Deliberately the SAME luminance rule
- * (and the same near-black constant) as [iad1tya.echo.music.ui.component.glassContentColor], so a
- * user who types #FFFFF0 or #050505 gets legible content on their accent instead of invisible text.
+ * Text/icon colour guaranteed to read on top of [background] (luminance above 0.5 → near-black,
+ * otherwise white), so a user who types #FFFFF0 or #050505 gets legible content on their accent
+ * instead of invisible text.
  */
 fun onColorFor(background: Color): Color =
     if (background.luminance() > 0.5f) Color(0xFF1B1B1B) else Color.White
