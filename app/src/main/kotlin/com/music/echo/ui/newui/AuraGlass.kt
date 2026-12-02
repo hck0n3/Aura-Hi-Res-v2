@@ -133,6 +133,14 @@ object ShellScrollBus {
 }
 
 /**
+ * The colour of the shell chrome's glass. Row 341 (owner 2026-10-07): with a cover playing the frost carries
+ * the cover's colour ([AuraPalette.CoverGlassTint]); with none it is the raised ground it always was. The chrome
+ * paints this same colour when it has no glass to draw (owner 2026-12-02), so it keeps its tint either way.
+ */
+val shellGlassTint: Color
+    get() = AuraPalette.CoverGlassTint ?: AuraPalette.GroundRaised
+
+/**
  * The shell chrome's glass style: the render's frosted film — GroundRaised tinted over a modest
  * blur, with the design's hairline kept by the caller. `fallbackTint` = the same opaque
  * GroundRaised, so sub-API-31 devices see today's bar, not a hole.
@@ -143,9 +151,7 @@ object ShellScrollBus {
  */
 @Composable
 fun shellGlassStyle(): HazeStyle {
-    // Row 341 (owner 2026-10-07): with a cover playing the frost carries the cover's colour
-    // ([AuraPalette.CoverGlassTint]); with none it is the raised ground it always was.
-    val tint = AuraPalette.CoverGlassTint ?: AuraPalette.GroundRaised
+    val tint = shellGlassTint
     return HazeStyle(
         backgroundColor = tint,
         blurRadius = 18.dp,
@@ -219,8 +225,10 @@ fun Modifier.shellGlass(state: HazeState?): Modifier {
 @Composable
 fun Modifier.freezeGlass(state: HazeState?): Modifier {
     if (state == null) return this
+    // Owner 2026-12-02: the same style as [shellGlass], so the frozen chrome keeps its tint.
+    val style = shellGlassStyle()
     val scrolling = ShellScrollBus.active.value
-    return hazeChild(state = state) {
+    return hazeChild(state = state, style = style) {
         blurEnabled = !scrolling
     }
 }
