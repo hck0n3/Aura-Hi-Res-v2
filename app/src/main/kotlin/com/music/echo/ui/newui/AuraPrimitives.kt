@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -610,6 +611,8 @@ fun AuraChip(
     glass: Boolean = false,
     /** See [AuraIconButton.firstTap]. */
     firstTap: Boolean = false,
+    /** False: no taps, announced as disabled, dimmed to 40 % like a disabled [AuraMenuRow]. */
+    enabled: Boolean = true,
 ) {
     val transition = updateTransition(targetState = selected, label = "auraChip")
     val fillColor by transition.animateColor(
@@ -627,6 +630,7 @@ fun AuraChip(
             .padding(vertical = 6.dp)
             // After the touch padding: the ring hugs the drawn pill, not the 48 dp touch box.
             .auraTvRing(AuraShapes.Pill, scaleFocused = 1.06f)
+            .then(if (enabled) Modifier else Modifier.alpha(0.4f))
             .clip(AuraShapes.Pill)
             .drawBehind { drawRect(fillColor) }
             .then(
@@ -634,9 +638,9 @@ fun AuraChip(
             )
             .then(
                 if (firstTap) {
-                    Modifier.auraFirstTap(action = onClick, enabled = true, contentDescription = text)
+                    Modifier.auraFirstTap(action = onClick, enabled = enabled, contentDescription = text)
                 } else {
-                    Modifier.auraClickable(onClick = onClick, role = Role.Tab, contentDescription = text)
+                    Modifier.auraClickable(onClick = onClick, enabled = enabled, role = Role.Tab, contentDescription = text)
                 },
             )
             .padding(horizontal = 16.dp, vertical = 7.dp),

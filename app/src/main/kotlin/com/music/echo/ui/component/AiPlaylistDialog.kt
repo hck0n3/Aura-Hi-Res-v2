@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -38,6 +37,7 @@ import iad1tya.echo.music.constants.OpenRouterApiKey
 import iad1tya.echo.music.constants.OpenRouterBaseUrlKey
 import iad1tya.echo.music.constants.OpenRouterModelKey
 import iad1tya.echo.music.playlistimport.AiPlaylistGenerator
+import iad1tya.echo.music.ui.newui.AuraChip
 import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.viewmodels.AiPlaylistUiState
 import iad1tya.echo.music.viewmodels.AiPlaylistViewModel
@@ -159,11 +159,11 @@ fun AiPlaylistDialog(
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(10, 20, 30, 50).forEach { option ->
-                FilterChip(
+                AuraChip(
+                    text = option.toString(),
                     selected = count == option,
                     onClick = { ActionLog.tap(ActionId.AIPL_COUNT); count = option },
                     enabled = !busy,
-                    label = { Text(option.toString()) },
                 )
             }
         }

@@ -5119,8 +5119,8 @@ opción ni destino**; los toques siguen registrando el mismo `ActionLog`.
 | Podcasts ▸ Región | Región elegida en turquesa Aura y el resto en tinta Aura. |
 | Ajustes ▸ Contenido ▸ Tus artistas / Tus géneros | Chips de géneros y sugerencias: chip Aura; anillo, insignia y contador de seleccionados: turquesa Aura. |
 | Ecualizador | Botón flotante «Guardar» (mismo texto, icono ✓, toque, registro y anillo de TV): botón Material → botón flotante de cristal Aura (placa + cristal + filo + icono turquesa), como el «+» de Biblioteca: la página es su propia fuente de cristal. Solo con Liquid Glass encendido y fuera del modo rendimiento; si no, la placa Aura sola. **Gasto aceptado por el dueño (2026-12-02, «Cristal real, acepto el gasto»):** el medidor FFT redibuja la página en cada fotograma, así que el cristal se recalcula en cada fotograma mientras el medidor se mueve (en pausa el medidor se detiene, fila 770). Ninguna línea del ecualizador ni del motor cambió. |
+| Lista con IA | Chips de cantidad (10 / 20 / 30 / 50): chip Material → chip Aura. Mientras genera siguen desactivados como antes (sin toques, atenuados y anunciados como desactivados): el chip Aura ganó ese estado (`enabled`, por defecto activado, así que los demás chips no cambian). |
 
 **Pendiente (no se tocó):** la pantalla de Actualización (botones Material Expressive que se deforman al pulsar), la barra
-superior global de Escuchar juntos (`MainActivity`), la pantalla de fallo (`CrashActivity`), los chips de cantidad de «Lista
-con IA» (se desactivan mientras genera y el chip Aura no tiene estado desactivado) y las etiquetas de estado de la hoja de
+superior global de Escuchar juntos (`MainActivity`), la pantalla de fallo (`CrashActivity`) y las etiquetas de estado de la hoja de
 escaneo local (colores de estado sin equivalente Aura).
