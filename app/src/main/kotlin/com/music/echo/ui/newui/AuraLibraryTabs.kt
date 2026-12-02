@@ -54,7 +54,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
@@ -232,12 +231,9 @@ private fun <T : Enum<T>> AuraSortControl(
                     tint = AuraPalette.OnGroundMuted,
                 )
             }
-            DropdownMenu(
+            AuraGlassMenu(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
-                shape = AuraShapes.Card,
-                containerColor = AuraPalette.FloatingWindowPlate,
-                border = AuraMenuBorder,
             ) {
                 options.forEach { (option, labelRes) ->
                     DropdownMenuItem(
