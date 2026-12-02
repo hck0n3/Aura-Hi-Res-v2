@@ -1779,30 +1779,9 @@ private fun AuraPlayerShape(
                         )
                     }
                     }
-                    val titleRowLiked = currentSong?.song?.liked == true
-                    val heartGlyph = if (dense) 24.dp else 26.dp
-                    AuraIconButton(
-                        icon = if (titleRowLiked) AuraIcons.HeartFilled else AuraIcons.Heart,
-                        contentDescription = stringResource(R.string.action_like),
-                        onClick = { ActionLog.tap(ActionId.PLR_LIKE); playerConnection.toggleLike() },
-                        firstTap = true,
-                        size = heartGlyph,
-                        tint = if (titleRowLiked) transportAccent else AuraPalette.OnGround.copy(alpha = 0.85f),
-                        // Optical alignment (see [auraHeartOpticalOffset]): the 48 dp touch target is kept,
-                        // only where the glyph lands moves — onto the cover/timeline edge and the centre
-                        // of the title+artist block.
-                        modifier = Modifier
-                            .offset(
-                                x = auraHeartOpticalOffset(heartGlyph).first,
-                                y = auraHeartOpticalOffset(heartGlyph).second,
-                            )
-                            .tvFocusable(isTvOrCar, CircleShape),
-                    )
-                    }
-                    // Owner 2026-12-01: «la acción de suscribirme siempre la quiero visible en el reproductor» — out of the
-                    // hidden artist row, always shown under the title.
+                    // Owner 2026-12-01: «la acción de suscribirme siempre la quiero visible en el reproductor»; 2026-12-02: «puede salir
+                    // antes del corazón de me gusta, al par de él, para aprovechar mejor los espacios» — in the title row, left of the heart.
                     if (hasArtists) {
-                        Row(modifier = Modifier.fillMaxWidth()) {
                         // Owner 2026-11-22: «Suscribirme» from the player, the same tap as the artist page's button.
                         // One artist toggles here and the chip shows «Suscrito»; several open the chooser.
                         val followable = meta.artists.filter { it.name.isNotBlank() }.distinctBy { it.id to it.name }
@@ -1851,7 +1830,26 @@ private fun AuraPlayerShape(
                                 firstTap = true,
                             )
                         }
-                        }
+                    }
+                    val titleRowLiked = currentSong?.song?.liked == true
+                    val heartGlyph = if (dense) 24.dp else 26.dp
+                    AuraIconButton(
+                        icon = if (titleRowLiked) AuraIcons.HeartFilled else AuraIcons.Heart,
+                        contentDescription = stringResource(R.string.action_like),
+                        onClick = { ActionLog.tap(ActionId.PLR_LIKE); playerConnection.toggleLike() },
+                        firstTap = true,
+                        size = heartGlyph,
+                        tint = if (titleRowLiked) transportAccent else AuraPalette.OnGround.copy(alpha = 0.85f),
+                        // Optical alignment (see [auraHeartOpticalOffset]): the 48 dp touch target is kept,
+                        // only where the glyph lands moves — onto the cover/timeline edge and the centre
+                        // of the title+artist block.
+                        modifier = Modifier
+                            .offset(
+                                x = auraHeartOpticalOffset(heartGlyph).first,
+                                y = auraHeartOpticalOffset(heartGlyph).second,
+                            )
+                            .tvFocusable(isTvOrCar, CircleShape),
+                    )
                     }
                     // The artist actions open BELOW the title row, not inside it: inside, the row grew and
                     // the CenterVertically heart slid down to the middle of the chips (owner 2026-10-09).
