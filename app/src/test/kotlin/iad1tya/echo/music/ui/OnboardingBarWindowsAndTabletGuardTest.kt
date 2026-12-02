@@ -61,16 +61,24 @@ class OnboardingBarWindowsAndTabletGuardTest {
 
     @Test
     fun `dropdown menus wear the same plate and hairline as the sheets`() {
-        listOf(
-            "ui/newui/AuraStatsScreen.kt", "ui/newui/AuraLibraryTabs.kt", "ui/newui/AuraStyleFollow.kt",
-            "ui/newui/AuraLibraryScreen.kt", "ui/newui/AuraCollectionScreens.kt",
-        ).forEach {
+        listOf("ui/newui/AuraLibraryScreen.kt", "ui/newui/AuraGlassMenu.kt").forEach {
             val s = main(it)
             assertTrue(it, s.contains("containerColor = AuraPalette.FloatingWindowPlate,"))
             assertTrue(it, s.contains("border = AuraMenuBorder,"))
         }
-        listOf("ui/component/SortHeader.kt").forEach {
-            assertTrue(it, main(it).contains("AuraMenuBorder"))
+        // Owner 2026-12-02 («el cristal de los menús desplegables no muestra los colores de lo que tienen atrás»): the other
+        // dropdowns go through AuraGlassMenu — the same plate and hairline, ported in-window with the ⋯ menu's glass.
+        val glassMenu = main("ui/newui/AuraGlassMenu.kt")
+        assertTrue(glassMenu.contains(".background(AuraPalette.FloatingWindowPlate)"))
+        assertTrue(glassMenu.contains(".floatingWindowGlass(hazeState)"))
+        assertTrue(glassMenu.contains(".border(AuraMenuBorder, shape)"))
+        listOf(
+            "ui/newui/AuraStatsScreen.kt", "ui/newui/AuraLibraryTabs.kt", "ui/newui/AuraStyleFollow.kt",
+            "ui/newui/AuraCollectionScreens.kt", "ui/component/SortHeader.kt", "ui/screens/settings/ContentSettings.kt",
+        ).forEach {
+            val s = main(it)
+            assertTrue(it, s.contains("AuraGlassMenu("))
+            assertFalse("$it: no popup-window dropdown left", Regex("(?<![A-Za-z])DropdownMenu\\(").containsMatchIn(s))
         }
         assertTrue(main("ui/newui/AuraFloatingChrome.kt").contains(".background(AuraPalette.FloatingWindowPlate, shape)"))
     }

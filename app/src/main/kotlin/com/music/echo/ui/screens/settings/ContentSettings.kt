@@ -33,7 +33,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
@@ -424,9 +423,11 @@ fun ContentSettings(
                                 .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                                 .fillMaxWidth()
                         )
-                        ExposedDropdownMenu(
+                        // Owner 2026-12-02: the menu's glass shows what is behind (in-window, not a popup window).
+                        iad1tya.echo.music.ui.newui.AuraGlassMenu(
                             expanded = expandedDropdown,
-                            onDismissRequest = { expandedDropdown = false }
+                            onDismissRequest = { expandedDropdown = false },
+                            matchAnchorWidth = true,
                         ) {
                             listOf(Proxy.Type.HTTP, Proxy.Type.SOCKS).forEach { type ->
                                 DropdownMenuItem(
