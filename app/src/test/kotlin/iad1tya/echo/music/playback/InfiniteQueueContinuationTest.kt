@@ -30,12 +30,12 @@ class InfiniteQueueContinuationTest {
     @Test
     fun theEngineSearchesByWhatTheQueueFollowsBeforeItEnds() {
         val engine = File("src/main/kotlin/com/music/echo/playback/RadioContinuationEngine.kt").readText()
-        val search = engine.indexOf("appended = tryContinuationSearch()")
+        val search = engine.lastIndexOf("appended = tryContinuationSearch()")
         assertTrue("the continuation search runs", search > 0)
-        assertTrue("after the relaxed levels", search > engine.indexOf("relaxLevel = 3\n"))
+        assertTrue("after the relaxed levels", search > engine.lastIndexOf("            relaxLevel = 3\n            appended = trySources()"))
         assertTrue("and before the end-of-queue notice", search < engine.indexOf("R.string.smart_queue_no_new_songs"))
         // every filter first, then the language and faith only — never the artist
-        assertTrue(engine.contains("for (level in intArrayOf(0, 2)) {"))
+        assertTrue(engine.contains("val levels = if (exactStyle.continuationLevel == 2) intArrayOf(2) else intArrayOf(0, 2)"))
         val gate = File("src/main/kotlin/com/music/echo/playback/ExactStyleGate.kt").readText()
         val query = gate.substringAfter("internal fun MusicService.continuationQuery(): String? {").substringBefore("\n}\n")
         assertTrue(query.contains("StyleContinuity.searchQuery(style, language, christian)"))
@@ -48,13 +48,13 @@ class InfiniteQueueContinuationTest {
     @Test
     fun youtubesOwnAutoplayIsTheLastSourceBeforeTheQueueEnds() {
         val engine = File("src/main/kotlin/com/music/echo/playback/RadioContinuationEngine.kt").readText()
-        val autoplay = engine.indexOf("appended = tryYouTubeAutoplay()")
-        assertTrue(autoplay > engine.indexOf("appended = tryContinuationSearch()"))
+        val autoplay = engine.lastIndexOf("appended = tryYouTubeAutoplay()")
+        assertTrue(autoplay > engine.lastIndexOf("appended = tryContinuationSearch()"))
         assertTrue(autoplay < engine.indexOf("R.string.smart_queue_no_new_songs"))
         val body = engine.substringAfter("suspend fun tryYouTubeAutoplay(): Boolean = runCatching {").substringBefore("radioSourceFailed(\"youtube autoplay\"")
         // the song playing NOW, YouTube's own picks (our style gate stands down), still never a repeat (appendSeed)
-        assertTrue(body.contains("val seed = currentMediaId"))
-        assertTrue(body.contains("contextSteerActive = false"))
+        assertTrue(body.contains("val seed = seedVideoId"))
+        assertTrue(body.contains("contextSteerActive = !gateOff"))
         assertTrue(body.contains("appendSeed(items)"))
         assertTrue("YouTube keeps paginating it", body.contains("currentQueue = radioQueue"))
         // review: in a Christian context the faith stays a gate even here (row 503); elsewhere the gate's last level goes first

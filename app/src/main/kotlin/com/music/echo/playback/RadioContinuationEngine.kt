@@ -1268,16 +1268,23 @@ fun MusicService.startRadioSeamlessly(
         suspend fun tryContinuationSearch(): Boolean = runCatching {
             if (!lastSourcesApply()) return@runCatching false
             val query = continuationQuery() ?: return@runCatching false
-            for (level in intArrayOf(0, 2)) {
-                relaxLevel = level
-                repeat(CONTINUATION_SEARCH_PAGES) {
-                    if (queueGeneration != seedGeneration) return@runCatching false
-                    val page = continuationSearchPage(query).withUserFilters()
-                    if (page.isNotEmpty() && appendSeed(page)) {
+            // The gate judges these pages (a YouTube-autoplay round may have stood it down before).
+            contextSteerActive = true
+            // Each page is tried at every filter level before the next one is fetched, starting at the level that last landed
+            // (rule 7: a page rejected at level 0 is not thrown away, and a context only level 2 fits pays no level-0 pages).
+            val levels = if (exactStyle.continuationLevel == 2) intArrayOf(2) else intArrayOf(0, 2)
+            repeat(CONTINUATION_SEARCH_PAGES) { n ->
+                if (queueGeneration != seedGeneration) return@runCatching false
+                val page = continuationSearchPage(query).withUserFilters()
+                if (page.isEmpty()) return@repeat
+                for (level in levels) {
+                    relaxLevel = level
+                    if (appendSeed(page)) {
                         // Finite, like the context sources: the next end of the queue asks every source again.
                         currentQueue = EmptyQueue
                         exactStyle.fallbackLanded = true
-                        Timber.tag(TAG).i("RADIO_CONTINUATION_SEARCH landed level=%d page=%d", level, it + 1)
+                        exactStyle.continuationLevel = level
+                        Timber.tag(TAG).i("RADIO_CONTINUATION_SEARCH landed level=%d page=%d", level, n + 1)
                         return@runCatching true
                     }
                 }
@@ -1290,11 +1297,11 @@ fun MusicService.startRadioSeamlessly(
         // seeds from the song the queue started from), page after page. First through the gate at its last level (language and
         // faith only, row 503); if even that keeps nothing, YouTube's picks as they come — except in a Christian context, where
         // the faith stays a gate (row 503). No-repeat, dislikes and the explicit/video/non-music filters stay on. It stays the
-        // current queue, so YouTube keeps paginating it while it plays.
+        // current queue, so its next pages come from YouTube (judged by the queue's usual gate while they load).
         suspend fun tryYouTubeAutoplay(): Boolean = runCatching {
             if (!lastSourcesApply()) return@runCatching false
-            val seed = currentMediaId.takeIf { !it.isLocalMediaId() && !it.startsWith("http", ignoreCase = true) }
-                ?: return@runCatching false
+            // The song playing now — for a local file or a podcast, its YouTube match (the same seed tryRadio would use).
+            val seed = seedVideoId ?: return@runCatching false
             val radioQueue = YouTubeQueue(endpoint = WatchEndpoint(videoId = seed), automaticRadio = true)
             val pages = ArrayList<List<MediaItem>>()
             suspend fun pageAt(n: Int): List<MediaItem>? {
@@ -1312,7 +1319,7 @@ fun MusicService.startRadioSeamlessly(
             val keepFaith = exactStyle.follow.value?.christian == true
             for (gateOff in if (keepFaith) listOf(false) else listOf(false, true)) {
                 relaxLevel = 3
-                if (gateOff) contextSteerActive = false
+                contextSteerActive = !gateOff
                 for (n in 0 until YOUTUBE_AUTOPLAY_PAGES) {
                     val items = pageAt(n) ?: break
                     if (items.isNotEmpty() && appendSeed(items)) {

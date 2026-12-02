@@ -99,6 +99,9 @@ internal class ExactStyleState {
 
     /** Owner 2026-12-02 — a last source (continuation search, YouTube autoplay) fed this queue: its radio sources are spent. */
     @Volatile var fallbackLanded = false
+
+    /** The filter level the continuation search last landed at (0 = every filter, 2 = language and faith). */
+    @Volatile var continuationLevel = 0
     val skippedArtists: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
     val skippedStyles: ConcurrentHashMap<String, Int> = ConcurrentHashMap()
     val confirmedStyles: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
@@ -126,6 +129,7 @@ internal class ExactStyleState {
         eraDecided = false
         faithSeen = false
         fallbackLanded = false
+        continuationLevel = 0
         continuationFill.reset()
         skippedArtists.clear()
         skippedStyles.clear()
@@ -951,7 +955,8 @@ internal fun MusicService.continuationQuery(): String? {
     val follow = st.follow.value
     val language = follow?.language ?: ContextLane.languageOfText(currentMediaMetadata.value?.title)
     val christian = follow?.christian == true
-    val style = follow?.applied?.takeIf { it.isNotEmpty() }?.random(randomSeedSource)
+    // One style per queue (the first, in a fixed order): a query that changed at every batch restarted the playlists and the search.
+    val style = follow?.applied?.sorted()?.firstOrNull()
     val base = StyleContinuity.searchQuery(style, language, christian)
         ?: (if (christian) StyleContinuity.christianQuery(language) else continuationHitsQuery(language))
         ?: return null
