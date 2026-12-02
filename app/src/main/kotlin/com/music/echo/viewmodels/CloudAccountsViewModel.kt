@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import timber.log.Timber
 
 /**
  * Registry row 890 — Ajustes ▸ Cuentas y sincronización ▸ «Nube (OneDrive y Dropbox)». Lives as long as the page: leaving
@@ -194,6 +195,9 @@ class CloudAccountsViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
+                // Owner 2026-12-02: «cuando intento conectar OneDrive y Dropbox me dice algo falló» — this generic error left no
+                // trace in the shared log. The exception class only (rule 4: never a path, account or response).
+                Timber.tag("Cloud").w("cloud: account listing failed (%s)", e.javaClass.simpleName)
                 _ui.update { it.copy(loading = false, problem = CloudFailure.OTHER) }
             }
         }
