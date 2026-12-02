@@ -31,6 +31,21 @@ class AuraAmbientMotionTest {
     }
 
     @Test
+    fun `under the shell glass the clock runs at half rate`() {
+        // Owner 2026-12-02 (glass battery): each step re-blurs the nav bar and the mini pill.
+        assertEquals(AuraAmbientMotion.TICK_MS, AuraAmbientMotion.tickMs(behindGlass = false))
+        assertEquals(AuraAmbientMotion.GLASS_TICK_MS, AuraAmbientMotion.tickMs(behindGlass = true))
+        assertTrue(AuraAmbientMotion.GLASS_TICK_MS >= 2 * AuraAmbientMotion.TICK_MS)
+    }
+
+    @Test
+    fun `the shell glass luminance is quantized to 0.05 steps within 0..1`() {
+        assertEquals(0f, quantizeGlassLuminance(-1f), 0f)
+        assertEquals(0.05f, quantizeGlassLuminance(0.06f), 1e-6f)
+        assertEquals(1f, quantizeGlassLuminance(2f), 0f)
+    }
+
+    @Test
     fun `the clock is slow, not the panel's refresh rate`() {
         // 15 fps or less: more steps would not be visible on soft gradients and only cost battery.
         assertTrue(AuraAmbientMotion.TICK_MS >= 60)

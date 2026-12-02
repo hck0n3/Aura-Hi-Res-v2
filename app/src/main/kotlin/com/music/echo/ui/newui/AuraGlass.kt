@@ -231,30 +231,13 @@ fun Modifier.shellHazeSource(state: HazeState?): Modifier =
  * source, haze#276's forbidden pattern) and died with them (row 196) + the 1.0.2→1.7.2 upgrade
  * (the Samsung shader fix, #528). The freeze was defense-in-depth while the root cause was
  * uncertain; with haze 1.7.2 this is exactly the pattern SimpMusic runs in production (its one
- * persistent glass surface samples over scrolling lists). The scroll bus stays wired for
- * Performance Mode (see [freezeGlass]) but the chrome no longer rides it.
+ * persistent glass surface samples over scrolling lists). The chrome does not ride the scroll bus.
  */
 @Composable
 fun Modifier.shellGlass(state: HazeState?): Modifier {
     if (state == null) return this
     val style = shellGlassStyle()
     return hazeChild(state = state, style = style)
-}
-
-/**
- * PERFORMANCE-MODE-ONLY variant: identical node to [shellGlass] but the blur turns off in-place
- * while any screen scrolls AND the app is in Performance Mode (the owner accepted that trade
- * there). NOT used by the default chrome anymore — kept wired to the bus for the perf toggle.
- */
-@Composable
-fun Modifier.freezeGlass(state: HazeState?): Modifier {
-    if (state == null) return this
-    // Owner 2026-12-02: the same style as [shellGlass], so the frozen chrome keeps its tint.
-    val style = shellGlassStyle()
-    val scrolling = ShellScrollBus.active.value
-    return hazeChild(state = state, style = style) {
-        blurEnabled = !scrolling
-    }
 }
 
 /**
@@ -354,7 +337,7 @@ fun ScrollStateBusReporter(isScrolling: () -> Boolean) {
 
 /*
  * RETIRED 2026-08-31 (owner's final direction): the cover-blur skins (AuraFabCoverSkin + the
- * cover plates) are gone — the owner chose REAL liquid glass for the FABs (freezeGlass: same
+ * cover plates) are gone — the owner chose REAL liquid glass for the FABs (the shell glass: same
  * haze source the nav bar samples, no-flicker row-196 contract) and the translucent frost for
  * the menus. This block stays only as the tombstone; the functions below were the cover-skin
  * resolver chain (fabBlurSkinActive / currentFabCoverUrl / fabBlurSkinOn / FabSkinBlur /

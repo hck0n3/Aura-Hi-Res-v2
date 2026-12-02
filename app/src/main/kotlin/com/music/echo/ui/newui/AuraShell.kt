@@ -465,12 +465,10 @@ fun AuraNavigationBar(
     // ALWAYS-SAMPLING CHROME (owner directive 2026-08-31: "si me desplazo se desactiva y eso no
     // tiene que ser así"): shellGlass stays live through every scroll — the row-196 sig-11 never
     // came from the chrome (the stable ran it for weeks); it came from the detail bars, which are
-    // gone from the sampling path, and haze 1.7.2 carries the Samsung shader fix. freezeGlass
-    // remains available for Performance Mode (where sampling pauses in-place, never unmounts).
+    // gone from the sampling path, and haze 1.7.2 carries the Samsung shader fix. (Performance Mode never reaches the
+    // glass: it turns Liquid Glass off — MainActivity glassRuntimeAllowed — so there is no source to sample.)
     // AUDIT P6: the dead rememberShellScrollActive() read is GONE — it subscribed the nav bar to
     // every fling of every screen (a recomposition per gesture for a value nothing consumed).
-    // Owner 2026-12-02: the REAL Performance Mode, not "Liquid Glass off".
-    val inPerformanceMode = iad1tya.echo.music.utils.rememberLeanMode()
     // "Cristal interactivo" (SimpMusic) — la MISMA barra, otra receta: desenfoque y oscurecido que se
     // adaptan a la luminancia de lo que pasa por debajo, y lente proporcional. Muestrea `appBackdrop`,
     // que MainActivity graba con esta apariencia solo cuando esta opción está encendida.
@@ -507,13 +505,7 @@ fun AuraNavigationBar(
         navHazeState != null && glassConfig.navBarEnabled ->
             modifier
                 .fillMaxWidth()
-                .then(
-                    if (inPerformanceMode) {
-                        Modifier.freezeGlass(navHazeState)
-                    } else {
-                        Modifier.shellGlass(navHazeState)
-                    },
-                )
+                .then(Modifier.shellGlass(navHazeState))
 
         else ->
             modifier
@@ -831,7 +823,6 @@ fun AuraWideNavCapsule(
     AuraPaletteSync()
     val hazeState = LocalShellHazeState.current
     val glass = LocalGlassEffectConfig.current
-    val inPerformanceMode = iad1tya.echo.music.utils.rememberLeanMode()
     // Owner 2026-10-15 (beta5 screenshot): «el flotante de la barra que explora la biblioteca también lo quiero
     // liquid glass como el del reproductor». Same switch the mini pill and the phone's bar read: the REAL liquid
     // glass (refraction + light rim) whenever the user has it on and the device supports it; the haze film /
@@ -856,7 +847,6 @@ fun AuraWideNavCapsule(
                         backgroundLuminance = rememberShellBackdropLuminance(),
                     )
                     hazeState == null || !glass.navBarEnabled -> base.background(shellGlassTint)
-                    inPerformanceMode -> base.freezeGlass(hazeState)
                     else -> base.shellGlass(hazeState)
                 }
             }
@@ -1142,7 +1132,6 @@ fun AuraMiniPlayer(
         // with the film frozen the idle-animated ground under the pill no longer re-blurs either.
         // AUDIT P6: dead bus read removed — no consumer; it recomposed the pill per gesture.
         val pillGlassConfig = LocalGlassEffectConfig.current
-        val inPerformanceMode = iad1tya.echo.music.utils.rememberLeanMode()
         // "Cristal interactivo" (SimpMusic) en la píldora. Aquí SÍ reacciona al tacto — es una cápsula,
         // el caso para el que se diseñó el efecto — pero con el escalado suave (1.04) que el propio
         // SimpMusic usa en su minirreproductor: el 1.12 de los botones redondos abomba demasiado una
@@ -1200,13 +1189,8 @@ fun AuraMiniPlayer(
                         )
                     } else if (pillHazeState != null && pillGlassConfig.miniPlayerEnabled) {
                         // ALWAYS-SAMPLING chrome (owner 2026-08-31) — same contract as the nav
-                        // bar: live glass through scrolls; freezeGlass only under Performance
-                        // Mode. No source → SurfaceFill, byte-identical.
-                        if (inPerformanceMode) {
-                            Modifier.freezeGlass(pillHazeState)
-                        } else {
-                            Modifier.shellGlass(pillHazeState)
-                        }
+                        // bar: live glass through scrolls. No source → SurfaceFill, byte-identical.
+                        Modifier.shellGlass(pillHazeState)
                     } else {
                         Modifier.background(AuraPalette.SurfaceFill)
                     },

@@ -318,38 +318,68 @@ fun GlassEffectSettings(
 
         Spacer(modifier = Modifier.height(27.dp))
 
+        // Owner 2026-12-02 («no quiero que dejes nada pendiente»): the Aura glass with «Cristal interactivo» on DOES read
+        // three of these values (vibrancy, blur radius, chromatic aberration — GlassEffect.kt liquidGlassInteractive), so
+        // they are offered there and work; lens height/amount and depth only ever drove the classic glass and stay out.
+        val fineEffectsLive = globalEnabled && interactiveGlass
+        val vibrancyRow = Material3SettingsItem(
+            icon = painterResource(R.drawable.tune),
+            title = { Text(stringResource(R.string.liquid_glass_vibrancy)) },
+            description = { Text(stringResource(R.string.liquid_glass_vibrancy_desc)) },
+            enabled = !newUiEnabled || fineEffectsLive,
+            onClick = { ActionLog.tap(ActionId.GLASS_VIBRANCY); showVibrancyDialog = true }
+        )
+        val blurRadiusRow = Material3SettingsItem(
+            icon = painterResource(R.drawable.tune),
+            title = { Text(stringResource(R.string.liquid_glass_blur_radius)) },
+            description = { Text(stringResource(R.string.liquid_glass_blur_radius_desc)) },
+            enabled = !newUiEnabled || fineEffectsLive,
+            onClick = { ActionLog.tap(ActionId.GLASS_BLUR_RADIUS); showBlurRadiusDialog = true }
+        )
+        val chromaticRow = Material3SettingsItem(
+            icon = painterResource(R.drawable.tune),
+            title = { Text(stringResource(R.string.liquid_glass_chromatic_aberration)) },
+            enabled = !newUiEnabled || fineEffectsLive,
+            trailingContent = {
+                Switch(
+                    checked = chromaticAberration,
+                    onCheckedChange = onChromaticAberrationChange,
+                    enabled = !newUiEnabled || fineEffectsLive,
+                    thumbContent = {
+                        Icon(
+                            painter = painterResource(
+                                id = if (chromaticAberration) R.drawable.check else R.drawable.close
+                            ),
+                            contentDescription = null,
+                            modifier = Modifier.size(SwitchDefaults.IconSize)
+                        )
+                    }
+                )
+            },
+            onClick = { onChromaticAberrationChange(!chromaticAberration) }
+        )
         Material3SettingsGroup(
             title = stringResource(R.string.liquid_glass_effects),
-            // Row 349 (owner 2026-10-08, C2 decision 4 — "haz lo que consideres conveniente"): these nine
-            // tuning values only drive `Modifier.liquidGlass`, which only the CLASSIC nav bar and mini player
-            // draw. Under the new UI they changed nothing (a placebo). The Aura glass is tinted by the cover
-            // on its own (AuraPalette.CoverGlassTint), so instead of nine dead rows the screen says so.
             items = if (newUiEnabled) listOf(
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.palette),
                     title = { Text("El cristal de Aura se ajusta solo") },
                     description = {
                         Text(
-                            "En la interfaz Aura el cristal del reproductor, el mini reproductor y la barra de " +
-                                "abajo toma los colores de la portada automáticamente. Los ajustes finos " +
-                                "(viveza, desenfoque, lente, tinte…) solo cambian la interfaz clásica.",
+                            "El cristal del reproductor, el mini reproductor y la barra de abajo toma los colores de " +
+                                "la portada automáticamente. Con «Cristal interactivo» encendido, la viveza, el " +
+                                "desenfoque y la aberración cromática de abajo también lo cambian.",
                         )
                     },
                     enabled = false,
+                    keepDescriptionLegible = true,
                 ),
+                vibrancyRow,
+                blurRadiusRow,
+                chromaticRow,
             ) else listOf(
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.tune),
-                    title = { Text(stringResource(R.string.liquid_glass_vibrancy)) },
-                    description = { Text(stringResource(R.string.liquid_glass_vibrancy_desc)) },
-                    onClick = { ActionLog.tap(ActionId.GLASS_VIBRANCY); showVibrancyDialog = true }
-                ),
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.tune),
-                    title = { Text(stringResource(R.string.liquid_glass_blur_radius)) },
-                    description = { Text(stringResource(R.string.liquid_glass_blur_radius_desc)) },
-                    onClick = { ActionLog.tap(ActionId.GLASS_BLUR_RADIUS); showBlurRadiusDialog = true }
-                ),
+                vibrancyRow,
+                blurRadiusRow,
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.tune),
                     title = { Text(stringResource(R.string.liquid_glass_lens_height)) },
@@ -360,26 +390,7 @@ fun GlassEffectSettings(
                     title = { Text(stringResource(R.string.liquid_glass_lens_amount)) },
                     onClick = { ActionLog.tap(ActionId.GLASS_LENS_AMOUNT); showLensAmountDialog = true }
                 ),
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.tune),
-                    title = { Text(stringResource(R.string.liquid_glass_chromatic_aberration)) },
-                    trailingContent = {
-                        Switch(
-                            checked = chromaticAberration,
-                            onCheckedChange = onChromaticAberrationChange,
-                            thumbContent = {
-                                Icon(
-                                    painter = painterResource(
-                                        id = if (chromaticAberration) R.drawable.check else R.drawable.close
-                                    ),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                )
-                            }
-                        )
-                    },
-                    onClick = { onChromaticAberrationChange(!chromaticAberration) }
-                ),
+                chromaticRow,
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.tune),
                     title = { Text(stringResource(R.string.liquid_glass_depth_effect)) },

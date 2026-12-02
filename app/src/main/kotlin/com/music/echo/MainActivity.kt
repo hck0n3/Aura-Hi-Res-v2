@@ -2253,7 +2253,9 @@ class MainActivity : ComponentActivity() {
                         // rate while the shell glass samples the screens (its haze source exists exactly when glass is on
                         // in the new UI) and the player sheet does not cover them.
                         AuraAmbientMotionTicker(
-                            behindGlass = glassEffectConfig.globalEnabled && !playerBottomSheetState.isExpanded,
+                            behindGlass = glassEffectConfig.globalEnabled &&
+                                (glassEffectConfig.navBarEnabled || glassEffectConfig.miniPlayerEnabled) &&
+                                !playerBottomSheetState.isExpanded,
                         )
                     }
 
@@ -2913,8 +2915,7 @@ class MainActivity : ComponentActivity() {
                             // source while the chrome's hazeChildren stayed composed left them
                             // sampling NOTHING mid-gesture — the flat/wrong tint the owner read
                             // as broken transparency. The source stays mounted for the whole
-                            // session; the ShellScrollBus stays wired for Performance Mode
-                            // (freezeGlass turns the CHILD's blur off in-place there).
+                            // session (Performance Mode turns Liquid Glass off altogether).
                             Box(
                                 Modifier
                                     .weight(1f)
