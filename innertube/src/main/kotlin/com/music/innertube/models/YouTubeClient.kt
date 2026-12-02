@@ -157,11 +157,14 @@ data class YouTubeClient(
          * the rest of the Echo Music inheritance. SimpMusic plays fine with IOS 19.45.4 on
          * iPhone16,2 / iOS 18.1; copied verbatim.
          */
+        // 2026-12-02: 19.45.4 answered HTTP 400 to every player request (the owner's log: «client=IOS … http=400» on every
+        // song, 15 of 15). Probed live the same day: 19.45.4 → 400; 21.03.3 (the version IPADOS below already uses), same
+        // device fields → 200 OK with 27 adaptive formats and direct URLs.
         val IOS = YouTubeClient(
             clientName = "IOS",
-            clientVersion = "19.45.4",
+            clientVersion = "21.03.3",
             clientId = "5",
-            userAgent = "com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X;)",
+            userAgent = "com.google.ios.youtube/21.03.3 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X;)",
             osVersion = "18.1.0",
         )
 

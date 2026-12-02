@@ -355,7 +355,7 @@ object YTPlayerUtils {
     //   MOBILE   — Echo Music-era ANDROID persona, never observed winning
     //   WEB      — same web lineage, useSignatureTimestamp + no direct URLs
     //   ANDROID_VR_NO_AUTH — exact duplicate of MAIN_CLIENT
-    // ANDROID_VR_1_65_10 (MAIN_CLIENT) and IOS 19.45.4 are SimpMusic's own fingerprints, copied
+    // ANDROID_VR_1_65_10 (MAIN_CLIENT) and IOS (19.45.4 until 2026-12-02, now 21.03.3) are SimpMusic's own fingerprints, copied
     // verbatim from its APK dex; both return direct stream URLs (no cipher, no web poToken), which
     // removes the whole cipher/poToken attack surface from the audio path.
     private val STREAM_FALLBACK_CLIENTS: Array<YouTubeClient> = arrayOf(
