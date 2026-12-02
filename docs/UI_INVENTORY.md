@@ -4995,3 +4995,41 @@ Orden del dueño (2026-12-02): «Reproductor estilo Tidal (5)» y «Quitar resto
 | Fondo animado de colores con música sonando y cristal encendido | 15 pasos por segundo | 7,5 pasos por segundo mientras la barra y la píldora de cristal están en pantalla (con el reproductor abierto, como antes) |
 
 - **2026-12-02 (dueño: «no quiero que dejes nada pendiente»)**: Ajustes ▸ Rendimiento ▸ **«Lienzo inmersivo al girar»** vuelve a mostrarse. Estaba oculto desde la fila 349 (solo el reproductor clásico tenía esa vista), pero el reproductor Aura lo usa (`AuraImmersiveCanvas`, guardián F-012 de `HotZoneAuditGuardTest`): era un ajuste que funcionaba y no se podía alcanzar.
+
+## Anexo 2026-12-02: interfaz clásica eliminada
+
+Orden del dueño (2026-12-01): *«borra la interfaz clásica completa, tanto del código como visual»*. Desde la fila 350
+(`SINGLE_UI = true`) ningún anfitrión dibuja la versión clásica: cada ruta abre su pantalla Aura (`ui/newui/NewUiHosts.kt`).
+El código clásico que ya nada llamaba se ha borrado. **Ninguna de estas pantallas se podía abrir hoy**, así que el usuario no
+pierde nada: lo que veía y sigue viendo es la columna «Aura (lo que se abre hoy)». Las filas de este inventario que citan los
+archivos de la izquierda describen la interfaz clásica y quedan como historia.
+
+| Clásico borrado | Aura (lo que se abre hoy) |
+|---|---|
+| `ui/screens/AlbumScreen.kt` | `AuraAlbumScreen` (`AlbumScreenHost`) |
+| `ui/screens/artist/ArtistScreen.kt` | `AuraArtistScreen` (`ArtistScreenHost`) |
+| `ui/screens/library/LibraryScreen.kt` y sus pestañas `LibrarySongsScreen`, `LibraryArtistsScreen`, `LibraryAlbumsScreen`, `LibraryPlaylistsScreen`, `LibraryMixScreen` | `AuraLibraryScreen` + `AuraLibraryTabs` (`LibraryScreenHost`) |
+| `ui/screens/library/FavoriteAlbumsScreen.kt` | `AuraFavoriteAlbumsScreen` (`FavoriteAlbumsScreenHost`) |
+| `ui/screens/search/SearchScreen.kt`, `OnlineSearchScreen.kt`, `LocalSearchScreen.kt`, `suggestions/TabNewsSuggestion.kt` | `AuraSearchScreen` + `AuraSearchSuggestions` (`SearchScreenHost`) |
+| `ui/screens/search/OnlineSearchResult.kt` | `AuraSearchResultScreen` (`SearchResultHost`) |
+| `ui/screens/settings/SettingsScreen.kt` | `AuraSettingsScreen` (`SettingsScreenHost`) |
+| `ui/player/Queue.kt` (cola clásica, secciones 4.x) | `AuraQueue` (`QueueHost`) |
+| `ui/menu/OldPlayerMenu.kt` (sección 3) y el menú `PlayerMenu` de `ui/menu/PlayerMenu.kt` («Cola > menú ⋮») | `AuraPlayerMenu` (`PlayerMenuHost`). En `PlayerMenu.kt` siguen `TempoPitchDialog` y `ListenTogetherDialog`, que Aura usa |
+| `ExportFormatChooserDialog` (elegir formato al exportar) | `AuraDownloadSheet` / `AuraShareSheet` |
+| `ui/screens/LoginScreen.kt` › la pantalla `LoginScreen` | `YouTubeLoginActivity` (la ruta de inicio de sesión ya abría la actividad) |
+| Piezas que solo usaban esas pantallas: filas y cuadrículas clásicas de `Items.kt` y `Library.kt`, `LibraryViewToggle`, `AutoPlaylistButton`, `RandomizeGridItem`, `SpeedDialGridItem`, `ChoiceChipsRow`, `ExpandableText`, `AlbumGradient`, `ButtonPlaceholder` | Las filas, tarjetas y cabeceras Aura de cada pantalla |
+
+Lo único visible que cambia:
+- **Bienvenida**: se quita la última página, **«¿Prefieres la anterior?»**, que mandaba a desactivar «Interfaz nueva» para
+  volver a la apariencia clásica. Ese interruptor ya no existe (fila 350), así que la página prometía algo imposible. Las
+  demás páginas no cambian.
+- **Ajustes ▸ Apariencia ▸ «Inspirado en Apple Music»**: el texto ya no dice que «elige qué reproductor clásico vuelve
+  cuando apagues la beta»; queda «Solo cambia la portada (más a pantalla). Los botones y controles no cambian». La fila
+  hace lo mismo que antes en Aura y ahora también la encuentra el buscador de ajustes por ese texto.
+- **Ajustes ▸ Apariencia ▸ Tema ▸ colores por función**: el texto ya no dice «Vale en la interfaz clásica y en la nueva».
+- **Ajustes ▸ Apariencia ▸ «Estilo de fondo del reproductor»** y **«Estilo de fondo del minirreproductor»**: su segunda línea ya no
+  empieza por «Con la interfaz nueva activada»; el resto del texto y lo que hacen no cambian.
+- **Buscador de Ajustes**: buscar «interfaz nueva» o «clásica» ya no deja la lista vacía sin mensaje (contaba el aviso
+  «Interfaz nueva», que no se dibujaba); ahora dice que no hay resultados, como cualquier otra búsqueda sin coincidencias.
+- Se quita del código el aviso violeta **«Interfaz nueva — Apágala y vuelve a la clásica»** de Ajustes, que no se dibujaba
+  desde la fila 350 (`NEW_UI_SWITCH_SHOWN` es `false`).
