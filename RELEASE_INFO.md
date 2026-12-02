@@ -1,4 +1,29 @@
-# Aura Hi-Res v2.0.69-beta23 — beta privada: Guardar visible, números reales en el ecualizador y listas migradas con canciones
+# Aura Hi-Res v2.0.69-beta24 — beta privada: acciones siempre a la vista, reproductor a la derecha en la TV y canciones que arrancan a la primera
+
+Beta para probar, sobre la 2.0.69-beta23 (que se incluye entera; sus notas siguen abajo). Te llega por el actualizador con «Recibir versiones beta» encendido.
+
+## Reproductor
+
+- **Las acciones están siempre a la vista**, debajo del título: «Ver álbum», «Ir al artista», «Suscribirme / Suscrito» y, si la canción está en una de tus listas, «Ir a la lista». Ya no hay que tocar el nombre del artista para verlas; tocarlo te lleva al artista.
+
+## Reproducción
+
+- **Las canciones arrancan antes:** uno de los caminos que Aura prueba con YouTube (el cliente de iPhone) usaba una versión que YouTube ya rechaza en todas las canciones; se cambió por una que responde bien, comprobada en vivo.
+- **Primera canción tras instalar o restaurar una copia:** ahora espera unos segundos a la sesión de YouTube antes de pedirla, en lugar de fallar y pasar a la siguiente.
+
+## Cola inteligente sin IA
+
+- **Con la IA apagada, la cola ya no mete canciones de cualquier estilo:** las que no se pueden comprobar solo entran si son de artistas de la lista que escuchas o de un estilo conocido que encaja, y nunca se queda sin canciones.
+
+## TV
+
+- **El reproductor se abre a la derecha** y lo que estás explorando se queda a la izquierda, como en una pantalla ancha. Desde el botón del reproductor puedes pasarlo a pantalla completa.
+
+## Limpieza
+
+- **Borrados 14 archivos de la interfaz clásica** que ya nada usaba.
+
+---
 
 Beta para probar, sobre la 2.0.69-beta22 (que se incluye entera; sus notas siguen abajo). Te llega por el actualizador con «Recibir versiones beta» encendido.
 
