@@ -1607,7 +1607,6 @@ private fun AuraPlayerShape(
                     // Owner 2026-10-09 ("el me gusta del corazón lo veo desalineado"): the reveal state and
                     // the two navigations are hoisted above the row so the artist chips can open UNDER it.
                     val hasArtists = meta.artists.any { it.name.isNotBlank() }
-                    var showArtistActions by remember(meta.id) { mutableStateOf(false) }
                     // One door for every navigation that starts in the player (album, artist, playlist). Owner 2026-10-18:
                     // «que la exploración sea lo más lógica posible». Going to the page you are ALREADY on used to push a
                     // second copy of it, so Back needed two presses to leave; now the player just folds away over it.
@@ -1764,9 +1763,8 @@ private fun AuraPlayerShape(
                                     role = Role.Button,
                                     onClick = {
                                         ActionLog.tap(ActionId.PLR_ARTISTS)
-                                        if (meta.artists.any { it.name.isNotBlank() }) {
-                                            showArtistActions = !showArtistActions
-                                        }
+                                        // The actions are always under the title now (owner 2026-12-02): the name opens the artist.
+                                        if (meta.artists.any { it.name.isNotBlank() }) goToArtist()
                                     },
                                     // GESTURE: long-press copies the artist.
                                     onLongClick = {
@@ -1778,58 +1776,6 @@ private fun AuraPlayerShape(
                                 ),
                         )
                     }
-                    }
-                    // Owner 2026-12-01: «la acción de suscribirme siempre la quiero visible en el reproductor»; 2026-12-02: «puede salir
-                    // antes del corazón de me gusta, al par de él, para aprovechar mejor los espacios» — in the title row, left of the heart.
-                    if (hasArtists) {
-                        // Owner 2026-11-22: «Suscribirme» from the player, the same tap as the artist page's button.
-                        // One artist toggles here and the chip shows «Suscrito»; several open the chooser.
-                        val followable = meta.artists.filter { it.name.isNotBlank() }.distinctBy { it.id to it.name }
-                        if (followable.size == 1) {
-                            val artist = followable.single()
-                            val followed by rememberPlayerArtistFollowed(
-                                database,
-                                followChannelIds[PlayerArtistFollow.key(artist)] ?: artist.id?.takeIf { PlayerArtistFollow.isChannelId(it) },
-                            )
-                            AuraChip(
-                                text = stringResource(if (followed) R.string.subscribed else R.string.subscribe),
-                                selected = followed,
-                                onClick = { followArtistFromPlayer(artist, followed) },
-                                // Row 836: a plain tap only (see the chooser row above).
-                                firstTap = false,
-                            )
-                        } else if (followable.isNotEmpty()) {
-                            // The chip says what the chooser will show: «Suscrito» when all are followed, «Suscrito a N
-                            // de M» when some, «Suscribirme» when none.
-                            val followedEach = followable.map { artist ->
-                                androidx.compose.runtime.key(PlayerArtistFollow.key(artist)) {
-                                    rememberPlayerArtistFollowed(
-                                        database,
-                                        followChannelIds[PlayerArtistFollow.key(artist)] ?: artist.id?.takeIf { PlayerArtistFollow.isChannelId(it) },
-                                    ).value
-                                }
-                            }
-                            val several = PlayerArtistFollow.several(followedEach)
-                            AuraChip(
-                                text = when (several) {
-                                    PlayerArtistFollow.Several.ALL -> stringResource(R.string.subscribed)
-                                    PlayerArtistFollow.Several.SOME -> stringResource(
-                                        R.string.player_artists_some_subscribed,
-                                        followedEach.count { it },
-                                        followedEach.size,
-                                    )
-                                    PlayerArtistFollow.Several.NONE -> stringResource(R.string.subscribe)
-                                },
-                                selected = several == PlayerArtistFollow.Several.ALL,
-                                onClick = {
-                                    ActionLog.tap(ActionId.PLR_SUBSCRIBE_PICK)
-                                    chooserSongId = meta.id
-                                    selectArtistToFollow = true
-                                    showSelectArtistDialog = true
-                                },
-                                firstTap = true,
-                            )
-                        }
                     }
                     val titleRowLiked = currentSong?.song?.liked == true
                     val heartGlyph = if (dense) 24.dp else 26.dp
@@ -1854,11 +1800,9 @@ private fun AuraPlayerShape(
                     // The artist actions open BELOW the title row, not inside it: inside, the row grew and
                     // the CenterVertically heart slid down to the middle of the chips (owner 2026-10-09).
                     if (hasArtists) {
-                        AnimatedVisibility(
-                            visible = showArtistActions,
-                            enter = expandVertically() + fadeIn(),
-                            exit = shrinkVertically() + fadeOut(),
-                        ) {
+                        // Owner 2026-12-02: «que siempre estén visibles» — ir al artista, ir al álbum, suscribirme y, cuando la canción
+                        // está en una de tus listas, ir a la lista. The row no longer waits for a tap on the artist line.
+                        run {
                             // Wraps instead of a Row: with «Suscribirme» there are up to four chips, more than a phone's width,
                             // and a Row would squeeze the last one out of sight.
                             androidx.compose.foundation.layout.FlowRow(
@@ -1873,7 +1817,6 @@ private fun AuraPlayerShape(
                                         selected = false,
                                         onClick = {
                                             ActionLog.tap(ActionId.PLR_VIEW_ALBUM)
-                                            showArtistActions = false
                                             goToAlbumFromArtists()
                                         },
                                         firstTap = true,
@@ -1884,14 +1827,63 @@ private fun AuraPlayerShape(
                                     selected = false,
                                     onClick = {
                                         ActionLog.tap(ActionId.PLR_VIEW_ARTIST)
-                                        showArtistActions = false
                                         goToArtist()
                                     },
                                     firstTap = true,
                                 )
+                                // Owner 2026-12-01: «la acción de suscribirme siempre la quiero visible en el reproductor» (this row is now
+                                // always shown, owner 2026-12-02).
+                                // Owner 2026-11-22: «Suscribirme» from the player, the same tap as the artist page's button.
+                                // One artist toggles here and the chip shows «Suscrito»; several open the chooser.
+                                val followable = meta.artists.filter { it.name.isNotBlank() }.distinctBy { it.id to it.name }
+                                if (followable.size == 1) {
+                                    val artist = followable.single()
+                                    val followed by rememberPlayerArtistFollowed(
+                                        database,
+                                        followChannelIds[PlayerArtistFollow.key(artist)] ?: artist.id?.takeIf { PlayerArtistFollow.isChannelId(it) },
+                                    )
+                                    AuraChip(
+                                        text = stringResource(if (followed) R.string.subscribed else R.string.subscribe),
+                                        selected = followed,
+                                        onClick = { followArtistFromPlayer(artist, followed) },
+                                        // Row 836: a plain tap only (see the chooser row above).
+                                        firstTap = false,
+                                    )
+                                } else if (followable.isNotEmpty()) {
+                                    // The chip says what the chooser will show: «Suscrito» when all are followed, «Suscrito a N
+                                    // de M» when some, «Suscribirme» when none.
+                                    val followedEach = followable.map { artist ->
+                                        androidx.compose.runtime.key(PlayerArtistFollow.key(artist)) {
+                                            rememberPlayerArtistFollowed(
+                                                database,
+                                                followChannelIds[PlayerArtistFollow.key(artist)] ?: artist.id?.takeIf { PlayerArtistFollow.isChannelId(it) },
+                                            ).value
+                                        }
+                                    }
+                                    val several = PlayerArtistFollow.several(followedEach)
+                                    AuraChip(
+                                        text = when (several) {
+                                            PlayerArtistFollow.Several.ALL -> stringResource(R.string.subscribed)
+                                            PlayerArtistFollow.Several.SOME -> stringResource(
+                                                R.string.player_artists_some_subscribed,
+                                                followedEach.count { it },
+                                                followedEach.size,
+                                            )
+                                            PlayerArtistFollow.Several.NONE -> stringResource(R.string.subscribe)
+                                        },
+                                        selected = several == PlayerArtistFollow.Several.ALL,
+                                        onClick = {
+                                            ActionLog.tap(ActionId.PLR_SUBSCRIBE_PICK)
+                                            chooserSongId = meta.id
+                                            selectArtistToFollow = true
+                                            showSelectArtistDialog = true
+                                        },
+                                        firstTap = true,
+                                    )
+                                }
                                 // Owner 2026-11-22 (replaces the 2026-10-18 rule of row 445): «Ir a la lista» only while the song is
                                 // in one of YOUR playlists, wherever it plays from. One list opens it; several ask which.
-                                // Collected only while this row is open, so a closed row costs nothing.
+                                // The row is always shown (owner 2026-12-02): one Room flow per song, no polling.
                                 val songPlaylists by remember(meta.id) { database.playlistsContainingSong(meta.id) }
                                     .collectAsState(initial = emptyList())
                                 when (val door = PlayerPlaylistRoute.door(songPlaylists)) {
@@ -1901,7 +1893,6 @@ private fun AuraPlayerShape(
                                         selected = false,
                                         onClick = {
                                             ActionLog.tap(ActionId.PLR_GO_PLAYLIST)
-                                            showArtistActions = false
                                             navigateFromPlayer(door.route)
                                         },
                                         firstTap = true,
@@ -1911,7 +1902,6 @@ private fun AuraPlayerShape(
                                         selected = false,
                                         onClick = {
                                             ActionLog.tap(ActionId.PLR_GO_PLAYLIST)
-                                            showArtistActions = false
                                             chooserSongId = meta.id
                                             showSongPlaylistChooser = true
                                         },

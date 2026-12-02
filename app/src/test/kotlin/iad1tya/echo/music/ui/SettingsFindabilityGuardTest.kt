@@ -87,21 +87,21 @@ class SettingsFindabilityGuardTest {
         assertFalse("INDEX-ECHO RULE: an Ajustes row is not repeated in the index", index.contains("Triple(\"$syncLabel\""))
     }
 
-    // Row 859: «no hay chip Suscribirme» in the full player. Owner 2026-12-01: «esa acción siempre la quiero visible en el
-    // reproductor» — the chip left the artist actions and is always shown under the title, in every player shape.
+    // Row 859: «no hay chip Suscribirme» in the full player. Owner 2026-12-02: the action row under the title (ir al álbum, ir al
+    // artista, suscribirme, ir a la lista) is always shown, in every player shape — no tap on the artist line first.
     @Test
-    fun `the player's Suscribirme chip is always visible, in every shape, with no sign-in or width gate`() {
+    fun `the player's action row with Suscribirme is always visible, in every shape, with no sign-in or width gate`() {
         val player = src("ui/newui/AuraPlayer.kt")
         val controls = player.substringAfter("val controlsContent: @Composable (Boolean) -> Unit = { dense ->")
         assertTrue("one controls block for every device class", player.contains("ONE block for every device class."))
         assertTrue(controls.contains("val hasArtists = meta.artists.any { it.name.isNotBlank() }"))
-        assertTrue("closed for each new song", controls.contains("var showArtistActions by remember(meta.id) { mutableStateOf(false) }"))
-        assertTrue("the artist line opens it", controls.contains("ActionLog.tap(ActionId.PLR_ARTISTS)"))
-        assertTrue(controls.contains("showArtistActions = !showArtistActions"))
-        // Owner 2026-12-02: the chip sits in the title row, just before the like heart.
-        val actions = controls.substringAfter("Owner 2026-12-01: «la acción de suscribirme siempre la quiero visible").substringBefore("val titleRowLiked = currentSong")
-        assertTrue("before the heart", controls.indexOf("Owner 2026-12-01: «la acción de suscribirme") in 0 until controls.indexOf("val titleRowLiked = currentSong"))
-        assertFalse("not behind the artist line", controls.substringAfter("visible = showArtistActions,").contains("val followable = meta.artists"))
+        assertFalse("no hidden state left", controls.contains("showArtistActions"))
+        assertTrue("the artist line opens the artist", controls.contains("if (meta.artists.any { it.name.isNotBlank() }) goToArtist()"))
+        val row = controls.substringAfter("// Owner 2026-12-02: «que siempre estén visibles»").substringBefore("PlayerPlaylistRoute.door(songPlaylists)")
+        assertTrue("the row is under the title, after the heart", controls.indexOf("val titleRowLiked = currentSong") in 0 until controls.indexOf("// Owner 2026-12-02: «que siempre estén visibles»"))
+        assertTrue(row.contains("run {"))
+        assertTrue(row.contains("R.string.view_album") && row.contains("R.string.go_to_artist"))
+        val actions = row.substringAfter("R.string.go_to_artist")
         assertTrue(actions.contains("val followable = meta.artists.filter { it.name.isNotBlank() }.distinctBy { it.id to it.name }"))
         assertTrue("one artist: the chip itself", actions.contains("if (followable.size == 1) {"))
         assertTrue("several: the chip that opens the chooser", actions.contains("} else if (followable.isNotEmpty()) {"))
