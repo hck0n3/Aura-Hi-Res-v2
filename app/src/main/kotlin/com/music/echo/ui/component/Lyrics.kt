@@ -1083,12 +1083,14 @@ fun Lyrics(
             ) {
             when (val status = translationStatus) {
                 is LyricsTranslationHelper.TranslationStatus.Translating -> {
+                    // The Aura floating pill (the FABs' plate and hairline), not a tonal Material card.
                     Card(
                         colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer
+                            containerColor = iad1tya.echo.music.ui.newui.AuraPalette.FloatingFill
                         ),
-                        shape = RoundedCornerShape(16.dp),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+                        shape = iad1tya.echo.music.ui.newui.AuraShapes.Pill,
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, iad1tya.echo.music.ui.newui.AuraPalette.SurfaceLine),
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -1098,23 +1100,25 @@ fun Lyrics(
                             androidx.compose.material3.CircularProgressIndicator(
                                 modifier = Modifier.size(16.dp),
                                 strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                color = iad1tya.echo.music.ui.newui.AuraPalette.Teal
                             )
                             Text(
                                 text = stringResource(R.string.ai_translating_lyrics),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                color = iad1tya.echo.music.ui.newui.AuraPalette.OnGround
                             )
                         }
                     }
                 }
                 is LyricsTranslationHelper.TranslationStatus.Error -> {
+                    // The Aura floating pill (the FABs' plate and hairline), not a tonal Material card.
                     Card(
                         colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer
+                            containerColor = iad1tya.echo.music.ui.newui.AuraPalette.FloatingFill
                         ),
-                        shape = RoundedCornerShape(16.dp),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+                        shape = iad1tya.echo.music.ui.newui.AuraShapes.Pill,
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, iad1tya.echo.music.ui.newui.AuraPalette.SurfaceLine),
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -1124,24 +1128,26 @@ fun Lyrics(
                             Icon(
                                 painter = painterResource(R.drawable.error),
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                tint = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
                                 text = status.message,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onErrorContainer
+                                color = iad1tya.echo.music.ui.newui.AuraPalette.OnGround
                             )
                         }
                     }
                 }
                 is LyricsTranslationHelper.TranslationStatus.Success -> {
+                    // The Aura floating pill (the FABs' plate and hairline), not a tonal Material card.
                     Card(
                         colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.tertiaryContainer
+                            containerColor = iad1tya.echo.music.ui.newui.AuraPalette.FloatingFill
                         ),
-                        shape = RoundedCornerShape(16.dp),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+                        shape = iad1tya.echo.music.ui.newui.AuraShapes.Pill,
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, iad1tya.echo.music.ui.newui.AuraPalette.SurfaceLine),
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -1151,13 +1157,13 @@ fun Lyrics(
                             Icon(
                                 painter = painterResource(R.drawable.check),
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                tint = iad1tya.echo.music.ui.newui.AuraPalette.Teal,
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
                                 text = stringResource(R.string.ai_lyrics_translated),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer
+                                color = iad1tya.echo.music.ui.newui.AuraPalette.OnGround
                             )
                         }
                     }
@@ -2617,10 +2623,10 @@ fun Lyrics(
                             }
                             val selected = previewBackgroundStyle == style
                             
-                            androidx.compose.material3.FilterChip(
+                            iad1tya.echo.music.ui.newui.AuraChip(
+                                text = label,
                                 selected = selected,
                                 onClick = { ActionLog.tap(ActionId.LYR_IMAGE_STYLE); previewBackgroundStyle = style },
-                                label = { Text(label) }
                             )
                         }
                     }
