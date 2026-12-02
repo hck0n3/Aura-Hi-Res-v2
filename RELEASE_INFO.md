@@ -1,4 +1,12 @@
-# Aura Hi-Res v2.0.69-beta28 — beta privada: karaoke (quitar la voz) y ajustes que no hacían nada, fuera
+# Aura Hi-Res v2.0.69-beta29 — beta privada: la cola infinita mantiene el género hasta el final
+
+Beta para probar, sobre la 2.0.69-beta28 (que se incluye entera; sus notas siguen abajo). Te llega por el actualizador con «Recibir versiones beta» encendido.
+
+## Cola infinita
+
+- **Después de un álbum de rap cristiano ya no sigue con salsa:** cuando la radio de lo que escuchabas se agotaba, la cola aflojaba sus filtros (solo idioma y religión) antes de buscar más del mismo estilo, y así entraba cualquier canción cristiana en español. Ahora el orden es: primero tu cola con todos los filtros, luego buscar más del mismo estilo, luego la radio de YouTube de la canción que suena (en una cola cristiana, solo cristiana), y solo al final, si nada de eso da canciones, se aflojan los filtros. Vale para cualquier género, álbum o lista.
+
+---
 
 Beta para probar, sobre la 2.0.69-beta27 (que se incluye entera; sus notas siguen abajo). Te llega por el actualizador con «Recibir versiones beta» encendido.
 
