@@ -2553,14 +2553,26 @@ interface DatabaseDao {
      * songs was PLAYED. A song belongs to the release when its album id (the song row, or the album page's
      * song map) is the release's `playId` (the YouTube album browseId); a play is any `event` row — this device
      * or one synced from another. Indexed lookups on a table of at most a few hundred rows.
+     * Owner 2026-12-02 («cuando ya haya escuchado el álbum, el single o el EP, apártalos; no quiero ver contenido
+     * repetido»): a release played from ANOTHER YouTube copy (the single's own page, the artist's page, a search, a
+     * playlist) has another album id, so it never left. A play also counts when the song's album title — or, for a
+     * single, its own title — is the release's title AND one of its artists is the release's artist (by id or name).
      */
     @Query(
         """
         SELECT r.id FROM release_radar r
-        WHERE r.seen = 1 AND r.playId != ''
+        WHERE r.seen = 1
           AND (
-            EXISTS (SELECT 1 FROM song s JOIN event e ON e.songId = s.id WHERE s.albumId = r.playId)
-            OR EXISTS (SELECT 1 FROM song_album_map m JOIN event e ON e.songId = m.songId WHERE m.albumId = r.playId)
+            (r.playId != '' AND EXISTS (SELECT 1 FROM song s JOIN event e ON e.songId = s.id WHERE s.albumId = r.playId))
+            OR (r.playId != '' AND EXISTS (SELECT 1 FROM song_album_map m JOIN event e ON e.songId = m.songId WHERE m.albumId = r.playId))
+            OR EXISTS (
+              SELECT 1 FROM song s JOIN event e ON e.songId = s.id
+              WHERE (s.albumName = r.title COLLATE NOCASE OR s.title = r.title COLLATE NOCASE)
+                AND EXISTS (
+                  SELECT 1 FROM song_artist_map sam JOIN artist a ON a.id = sam.artistId
+                  WHERE sam.songId = s.id AND (sam.artistId = r.artistId OR a.name = r.artist COLLATE NOCASE)
+                )
+            )
           )
         """,
     )

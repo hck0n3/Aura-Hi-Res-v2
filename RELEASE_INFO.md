@@ -8,6 +8,10 @@ Beta para probar, sobre la 2.0.69-beta29 (que se incluye entera; sus notas sigue
 - **El karaoke también se enciende desde el menú ⋮ de la letra** («Karaoke (sin voz)»): es el mismo interruptor que el de debajo de la letra.
 
 
+## Novedades
+
+- **Lo que ya escuchaste se aparta para dejar sitio a lo nuevo, aunque no lo hayas escuchado desde Novedades:** antes un álbum, single o EP solo salía si lo ponías desde su propia tarjeta (la misma copia de YouTube). Ahora también sale si lo escuchaste desde la página del artista, una búsqueda o una lista: basta con que una canción sea de ese lanzamiento (mismo título y mismo artista).
+
 ## Ajustes
 
 - **Con el móvil desplegado, nada de Ajustes te saca de la pantalla dividida:** el ecualizador, el descifrado de reproducción, las novedades y el actualizador, los términos y la política de privacidad, importar de Spotify, migrar listas (Amazon, Tidal, Apple), las estadísticas y los selectores de artistas y géneros se abren ahora a la derecha, con su sección marcada a la izquierda. Si los abres desde otro sitio (el ecualizador desde el reproductor, por ejemplo) siguen abriéndose a pantalla completa.
