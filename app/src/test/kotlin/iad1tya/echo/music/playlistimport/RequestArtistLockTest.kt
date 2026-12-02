@@ -98,7 +98,8 @@ class RequestArtistLockTest {
         val engine = main("playback/RadioContinuationEngine.kt")
         val chain = "tryMood() || tryArtistCatalogue() || (!artistLockExhausted && (tryContextRadio() || tryRadio() || tryRelated()))"
         assertEquals("una sola escalera, el catálogo antes que las radios", 1, engine.split(chain).size - 1)
-        assertEquals("los seis intentos la usan", 6, engine.split("appended = trySources()").size - 1)
+        // Owner 2026-12-02 («si la cola es secular continúa secular»): the family-less level 3 is gone, one attempt less.
+        assertEquals("los cinco intentos la usan", 5, engine.split("appended = trySources()").size - 1)
         assertFalse(engine.contains("tryMood() || tryContextRadio()"))
         val catalogue = main("playback/RequestArtistCatalogue.kt")
         assertTrue(catalogue.contains("RequestArtistTargets.admits(lock, song.artists.map { it.name to it.id })"))
@@ -114,7 +115,8 @@ class RequestArtistLockTest {
         val engine = main("playback/RadioContinuationEngine.kt")
         val body = engine.substringAfter("suspend fun tryArtistCatalogue(): Boolean").substringBefore("radioSourceFailed(\"artist\", it)")
         assertTrue(body.indexOf("artistLockExhausted = true") > body.indexOf("for (batch in unheard.chunked(ARTIST_CATALOGUE_BATCH)"))
-        assertEquals("los cinco reintentos se saltan", 5, engine.split("if (!appended && !artistLockExhausted) {").size - 1)
+        // Owner 2026-12-02: no level 3 any more, so one relaxed retry less to skip.
+        assertEquals("los cuatro reintentos se saltan", 4, engine.split("if (!appended && !artistLockExhausted) {").size - 1)
         assertTrue("el aviso único de «cola terminada» sigue ahí", engine.contains("smartQueueEndNoticeGeneration = seedGeneration"))
     }
 
