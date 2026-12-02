@@ -2249,8 +2249,12 @@ class MainActivity : ComponentActivity() {
                     // HALLAZGO-050).
                     if (newUiShell) {
                         AuraPaletteSync()
-                        // Row 342: the ONE clock that animates the cover colours on every screen.
-                        AuraAmbientMotionTicker()
+                        // Row 342: the ONE clock that animates the cover colours on every screen. Owner 2026-12-02: at half
+                        // rate while the shell glass samples the screens (its haze source exists exactly when glass is on
+                        // in the new UI) and the player sheet does not cover them.
+                        AuraAmbientMotionTicker(
+                            behindGlass = glassEffectConfig.globalEnabled && !playerBottomSheetState.isExpanded,
+                        )
                     }
 
                     // SHELL GLASS (A1): the one haze source the shell chrome samples — nav bar, mini

@@ -56,6 +56,17 @@ object AuraAmbientMotion {
     /** Paso del reloj: 15 fps. */
     const val TICK_MS = 66L
 
+    /**
+     * Paso del reloj mientras la barra y la píldora de cristal están en pantalla (dueño 2026-12-02): 7,5 fps. Cada
+     * paso invalida el fondo, que es la fuente que muestrean, así que cada paso les cuesta volver a desenfocar;
+     * a mitad de pasos, la mitad de desenfoques. El lóbulo más rápido avanza ~13 px por paso sobre un degradado de
+     * ~700 px de radio.
+     */
+    const val GLASS_TICK_MS = 133L
+
+    /** Pura, para test: el paso del reloj según haya cristal muestreando el fondo o no. */
+    fun tickMs(behindGlass: Boolean): Long = if (behindGlass) GLASS_TICK_MS else TICK_MS
+
     /** Cada cuántos pasos se vuelve a mirar el ahorro de batería (~5 s): una llamada al sistema barata. */
     private const val POWER_CHECK_TICKS = 75
 
@@ -84,7 +95,7 @@ object AuraAmbientMotion {
     internal fun powerSave(context: Context): Boolean = ReducedMotion.powerSave(context)
 
     @Composable
-    internal fun Ticker() {
+    internal fun Ticker(behindGlass: Boolean) {
         val context = LocalContext.current
         val lifecycle = LocalLifecycleOwner.current.lifecycle
         val highPerformanceMode by rememberPreference(HighPerformanceModeKey, false)
@@ -95,8 +106,9 @@ object AuraAmbientMotion {
         val playerConnection = LocalPlayerConnection.current
         val playing by (playerConnection?.isEffectivelyPlaying?.collectAsState() ?: remember { mutableStateOf(false) })
 
-        LaunchedEffect(highPerformanceMode, deviceHot, lowTier, playing, lifecycle) {
+        LaunchedEffect(highPerformanceMode, deviceHot, lowTier, playing, lifecycle, behindGlass) {
             if (highPerformanceMode || deviceHot || lowTier || !playing) return@LaunchedEffect
+            val tick = tickMs(behindGlass)
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 var ticks = 0
                 var still = !motionAllowed(
@@ -108,14 +120,14 @@ object AuraAmbientMotion {
                 )
                 var last = android.os.SystemClock.uptimeMillis()
                 while (true) {
-                    delay(TICK_MS)
+                    delay(tick)
                     val now = android.os.SystemClock.uptimeMillis()
                     if (++ticks >= POWER_CHECK_TICKS) {
                         ticks = 0
                         still = powerSave(context) || systemAnimationsOff(context)
                     }
                     // Clamp: after a long suspension the lobes continue from where they were, no jump.
-                    if (!still) advance((now - last).coerceAtMost(TICK_MS * 3))
+                    if (!still) advance((now - last).coerceAtMost(tick * 3))
                     last = now
                 }
             }
@@ -128,4 +140,4 @@ object AuraAmbientMotion {
  * reloj de los fondos animados de toda la app.
  */
 @Composable
-fun AuraAmbientMotionTicker() = AuraAmbientMotion.Ticker()
+fun AuraAmbientMotionTicker(behindGlass: Boolean = false) = AuraAmbientMotion.Ticker(behindGlass)
