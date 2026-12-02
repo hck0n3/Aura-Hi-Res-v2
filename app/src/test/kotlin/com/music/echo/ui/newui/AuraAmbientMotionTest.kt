@@ -39,7 +39,7 @@ class AuraAmbientMotionTest {
     }
 
     @Test
-    fun `the shell glass luminance is quantized to 0.05 steps within 0..1`() {
+    fun `the shell glass luminance is quantized to twentieths within zero and one`() {
         assertEquals(0f, quantizeGlassLuminance(-1f), 0f)
         assertEquals(0.05f, quantizeGlassLuminance(0.06f), 1e-6f)
         assertEquals(1f, quantizeGlassLuminance(2f), 0f)
