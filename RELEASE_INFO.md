@@ -1,4 +1,12 @@
-# Aura Hi-Res v2.0.69-beta29 — beta privada: la cola infinita mantiene el género hasta el final
+# Aura Hi-Res v2.0.69-beta30 — beta privada: el karaoke ya no dice «sin memoria» en el Fold
+
+Beta para probar, sobre la 2.0.69-beta29 (que se incluye entera; sus notas siguen abajo). Te llega por el actualizador con «Recibir versiones beta» encendido.
+
+## Karaoke
+
+- **Ya no dice que no hay memoria suficiente en teléfonos que sí la tienen (como el Galaxy Z Fold7):** la canción se preparaba entera de una vez y eso pedía más memoria de la que Android deja usar a una sola app. Ahora se prepara por partes de 30 segundos, unidas sin cortes, así que necesita mucha menos memoria con cualquier modelo.
+
+---
 
 Beta para probar, sobre la 2.0.69-beta28 (que se incluye entera; sus notas siguen abajo). Te llega por el actualizador con «Recibir versiones beta» encendido.
 
