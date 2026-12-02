@@ -1,4 +1,16 @@
-# Aura Hi-Res v2.0.69-beta25 — beta privada: las acciones del reproductor en una sola fila
+# Aura Hi-Res v2.0.69-beta26 — beta privada: la cola infinita ya no se detiene
+
+Beta para probar, sobre la 2.0.69-beta25 (que se incluye entera; sus notas siguen abajo). Te llega por el actualizador con «Recibir versiones beta» encendido.
+
+## Cola infinita
+
+- **Ya no se detiene cuando ya escuchaste todo lo de la radio:** antes, tras dos o tres tandas, salía el aviso de que no encontró canciones nuevas. Ahora, cuando la radio de lo que escuchas se agota, busca canciones nuevas del mismo estilo, idioma, religión y época, aunque sean de otros artistas.
+- **Último recurso, la radio de YouTube** de la canción que suena, para que la cola se siga completando sola. En una cola cristiana sigue siendo solo cristiana.
+- **Nunca repite:** ni lo que ya sonó (en esta sesión o antes), ni la misma canción en otro vídeo, ni lo que ya está en tu cola. Vale para álbumes, listas, artistas y canciones sueltas.
+- Respeta tus ajustes de ocultar contenido explícito y vídeos.
+- Si la IA de la cola no responde o llega a su límite, la cola sigue con su propio algoritmo, sin cortarse.
+
+---
 
 Beta para probar, sobre la 2.0.69-beta24 (que se incluye entera; sus notas siguen abajo). Te llega por el actualizador con «Recibir versiones beta» encendido.
 
