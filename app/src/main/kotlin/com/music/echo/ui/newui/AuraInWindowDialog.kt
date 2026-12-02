@@ -61,7 +61,7 @@ import iad1tya.echo.music.ui.utils.tvModalFocusGroup
  * — the same film, noise, tint and hairline as the mini pill. Without a host it composes in place,
  * where the glass is a no-op and the double plate carries it (the 2026-09-04 contrast step).
  *
- * WITHOUT a haze source (glass OFF / classic shell): the panel composes with the premium frost
+ * WITHOUT a haze source (glass OFF): the panel composes with the premium frost
  * (auraFloatingContainerColor) — the same translucent family, never a hard window. Returns
  * without composing anything when the premium skin is OFF (callers keep their classic window).
  */

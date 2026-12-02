@@ -182,8 +182,7 @@ import kotlin.math.roundToInt
  *  2. **The queue's ⋮ goes through [PlayerMenuHost].** The classic queue opens `PlayerMenu` — the only
  *     menu in the app with *Modo ambiente*, *Ecualizador* and *Velocidad y tono*. The host resolves to
  *     the merged `AuraPlayerMenu`, which carries all three (plus everything `OldPlayerMenu` had), so
- *     the render's single-menu intent holds without deleting anything. This screen only ever exists
- *     with the flag ON, so the host never falls back here.
+ *     the render's single-menu intent holds without deleting anything.
  *
  * ## Thermal / battery
  * The bloom is resolved once per track ([rememberAuraBloom]) and drawn without `Modifier.blur`. The

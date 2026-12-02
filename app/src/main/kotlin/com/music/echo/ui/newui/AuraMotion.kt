@@ -27,12 +27,12 @@ import kotlin.math.abs
 /**
  * The motion grammar of the redesigned interface.
  *
- * THE POINT OF THIS FILE: the app already speaks two coherent motion dialects — the floating
- * toolbar's springs ([iad1tya.echo.music.ui.component.FloatingNavigationToolbar]) and the classic
- * player's transport weight — and the redesign was using neither, so every new surface either
- * snapped with no transition at all or picked a linear `tween` of its own. Three constants, lifted
- * VERBATIM from what already ships, so the new UI joins an existing dialect instead of inventing a
- * third one. Do not add a curve here without a call site that needs something these cannot express.
+ * THE POINT OF THIS FILE: the app spoke two coherent motion dialects — the classic floating toolbar's
+ * springs and the classic player's transport weight (both deleted with the classic interface on
+ * 2026-12-02) — and the redesign was using neither, so every new surface either snapped with no
+ * transition at all or picked a linear `tween` of its own. Three constants, lifted VERBATIM from what
+ * shipped, so the Aura surfaces share one dialect instead of inventing a third one. Do not add a curve
+ * here without a call site that needs something these cannot express.
  *
  * No `tween` anywhere: a spring settles on its own and costs nothing once it has, which is what
  * keeps this side of the standing heat/battery gate. Springs are also display-refresh-rate native —

@@ -93,8 +93,8 @@ import androidx.compose.foundation.shape.CircleShape
  * menu are the classic ones:
  *  · [AutoPlaylistViewModel] — the same `hiltViewModel()`, so the same DataStore-driven flow decides
  *    which songs are in the list, in which order, with the same explicit/video filters.
- *  · `contextId = "AP:<playlist>"` — the SAME no-repeat bucket, so toggling "Interfaz nueva" does not
- *    hand the user a second shuffle memory and make songs repeat.
+ *  · `contextId = "AP:<playlist>"` — the SAME no-repeat bucket, so the user keeps one shuffle memory
+ *    and songs do not repeat.
  *  · [SongMenu] / [AutoPlaylistMenu] — the classic sheets, which is where per-song *Descargar /
  *    Descargando (cancela) / Eliminar descarga* and every bulk action live.
  *

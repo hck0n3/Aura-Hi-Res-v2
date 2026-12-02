@@ -290,7 +290,7 @@ fun CommunityPlaylistCard(
     val playerConnection = LocalPlayerConnection.current
     val context = LocalContext.current
     // Card fill picked by dark/light. This site never read DarkModeKey — it asks the SYSTEM only — so it
-    // is left as it was plus the "Interfaz nueva" term: the redesign forces the app dark, and the light
+    // is left as it was plus the forced-dark term: Aura forces the app dark, and the light
     // branch here (surfaceVariant at 50% alpha) is a pale card on the redesign's near-black ground.
     val isDark = rememberNewUiForcesDarkTheme() || isSystemInDarkTheme()
 

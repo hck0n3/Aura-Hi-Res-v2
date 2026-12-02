@@ -83,8 +83,6 @@ fun NavGraphBuilder.navigationBuilder(
     sharedTransitionScope: SharedTransitionScope,
 ) {
     composable(Screens.Home.route) {
-        // "Interfaz nueva" beta: the Host picks the new Inicio when the flag is ON and a new
-        // implementation exists, and falls back to this exact classic screen otherwise.
         // Ronda 5: origen de la transición hero de portada de álbum — ver AuraSharedTransition.kt.
         ProvideNavSharedTransition(sharedTransitionScope, this) {
             HomeScreenHost(navController = navController, snackbarHostState = snackbarHostState)
@@ -98,7 +96,7 @@ fun NavGraphBuilder.navigationBuilder(
     composable(Screens.Search.route) {
         val pureBlackEnabled by rememberPreference(PureBlackKey, defaultValue = false)
         // The APP's dark/light — see [rememberEffectiveDarkTheme]. AMOLED only paints black over a dark
-        // app, and "Interfaz nueva" forces the app dark. Same term-for-term expression with the flag off.
+        // app, and Aura forces the app dark.
         val useDarkTheme = rememberEffectiveDarkTheme()
         val pureBlack = remember(pureBlackEnabled, useDarkTheme) {
             pureBlackEnabled && useDarkTheme
@@ -229,7 +227,7 @@ fun NavGraphBuilder.navigationBuilder(
         },
     ) {
         // Same AMOLED expression as the Buscar tab above: PureBlackKey only paints black over a dark
-        // app, and "Interfaz nueva" forces the app dark. Term-for-term identical with the flag off.
+        // app, and Aura forces the app dark.
         val pureBlackEnabled by rememberPreference(PureBlackKey, defaultValue = false)
         val useDarkTheme = rememberEffectiveDarkTheme()
         val pureBlack = remember(pureBlackEnabled, useDarkTheme) { pureBlackEnabled && useDarkTheme }
@@ -245,8 +243,7 @@ fun NavGraphBuilder.navigationBuilder(
         ),
     ) {
         // Reached from the NEW player's title, from Inicio, Biblioteca, Buscar and from every artist
-        // and playlist screen. The Host picks the redesign when the flag is on; with the flag off this
-        // is the same AlbumScreen(navController, scrollBehavior) call as before.
+        // and playlist screen.
         // Ronda 5: destino de la transición hero de portada de álbum — ver AuraSharedTransition.kt.
         ProvideNavSharedTransition(sharedTransitionScope, this) {
             AlbumScreenHost(navController, scrollBehavior)
@@ -467,14 +464,8 @@ fun NavGraphBuilder.navigationBuilder(
         }
     }
 
-    // Liquid Glass settings, reachable in BOTH interfaces.
-    //
-    // FORCED GOVERNOR (owner directive 2026-08-29): the previous new-UI bounce is GONE — the master
-    // switch inside drives the shell haze source (nav bar + mini pill + global top bar) when
-    // "Interfaz nueva" is on, and the classic shader surfaces (FloatingNavigationToolbar / classic
-    // MiniPlayer) when it is off, so the screen has a real renderer to configure either way. The
-    // per-component switches for mini/nav (classic-only render sites) stay hidden on the screen
-    // itself under the flag, which is where that truth belongs.
+    // Liquid Glass settings. FORCED GOVERNOR (owner directive 2026-08-29): the master switch inside drives
+    // the shell haze source (nav bar + mini pill + global top bar).
     composable(LIQUID_GLASS_ROUTE) {
         AuraSettingsPaneFrame(navController, it) {
             GlassEffectSettings(navController, scrollBehavior)

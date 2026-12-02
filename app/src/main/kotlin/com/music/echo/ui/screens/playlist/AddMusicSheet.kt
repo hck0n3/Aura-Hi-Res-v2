@@ -158,9 +158,9 @@ private fun AddMusicSheetBody(
     val libraryTitle = stringResource(R.string.your_library)
 
     // The BODY renders bare — the wrapper chose the container: the in-window overlay host
-    // (glass/back/handle) or nothing here; for the CLASSIC path the wrapper must wrap this in
-    // the window. To keep one body, the classic path wraps at the call site (see the wrapper:
-    // AddMusicSheetBody is only invoked bare from the overlay; the classic path is BELOW).
+    // (glass/back/handle) or nothing here; for the WINDOW path the wrapper must wrap this in
+    // the window. To keep one body, the window path wraps at the call site (see the wrapper:
+    // AddMusicSheetBody is only invoked bare from the overlay; the window path is BELOW).
     Column(modifier = Modifier.fillMaxHeight()) {
         CompositionLocalProvider(LocalAuraFloatingChrome provides premium) {
         Text(

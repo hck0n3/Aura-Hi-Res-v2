@@ -65,46 +65,12 @@ import iad1tya.echo.music.R
 // adds one inside its "Escuchar juntos" group.
 //
 // ---------------------------------------------------------------------------------------------------
-// ORPHAN RULE ("Interfaz nueva"): this index is a SECOND DOOR into every settings destination, and it
-// was left ungated while rows were being hidden on the screens themselves. The GHOST-ENTRY RULE above
-// says a row is a promise that the text is visible on the destination -- that promise is conditional on
-// the UI flag for three rows, so the filter at the end of this function drops exactly those three while
-// the new UI is on. With the flag OFF the list is returned untouched, in the same order.
-//
-// The leaks are the same shape and each was reachable ONLY through this index, which is why hiding the
-// visible entry rows did not close them:
-//
-//  1. LIQUID GLASS ("settings/appearance/liquidglass"). This index mapped "Liquid Glass" straight to
-//     the ROUTE -- so typing "glass" into Ajustes landed the user on ~11 live-looking, wholly inert
-//     controls. The glass system has exactly two render sites in the app (FloatingNavigationToolbar,
-//     composed only on the !newUiShell branch, and MiniPlayer.kt, replaced by AuraMiniPlayer under the
-//     flag), so nothing on that screen can do anything, and the destination itself bounces
-//     (NavigationBuilder.kt). Still filtered BY ROUTE, so a future row pointing at the same guarded
-//     destination dies with it.
-//     0.6.148 UPDATE -- the filter alone was half an answer. The Apariencia entry row is no longer
-//     hidden: it is on screen, DISABLED, carrying a line that says the shader configures the classic
-//     interface and that the frosted look is picked in "Fondo del reproductor". So the TEXT is visible
-//     on settings/appearance again, and a search for it must lead there rather than nowhere -- the row
-//     below re-adds it under the flag, pointed at the screen where it can actually be read. Under the
-//     flag the two rows are never both present, so the DUPLICATE RULE is not touched.
-//
-//  2. THE MINI-PLAYER BACKGROUND ROW and its group heading ("Mini reproductor" /
-//     "Estilo de fondo del minirreproductor"). These were filtered because AppearanceSettings.kt hid
-//     that whole group under the flag, MiniPlayerBackgroundStyleKey having had no renderer left.
-//     NO LONGER FILTERED (0.6.148): the key has a renderer again -- `AuraMiniPlayer` reads it and
-//     paints the pill's ground from it (ui/newui/AuraShell.kt) -- so the group is on screen in both
-//     interfaces and both strings are once more a promise the destination keeps. Hiding a control was
-//     never the same as removing a lie; it was just a quieter loss.
-//
-//  3. "TEMA DEL SISTEMA" (dark_theme_follow_system -> "settings/appearance/theme"). The third of the
-//     family, and the GREYED-OUT half of it rather than the absent half: ThemeScreen disables that card
-//     and the "Light" one while the flag is on (`enabled = !newUiForcesDark`), because the redesign is
-//     drawn dark-only. The card is still on screen with a line of prose under it explaining why -- so a
-//     user who WALKS to Apariencia > Tema is told the truth. A user who SEARCHES "tema del sistema"
-//     is not: the hit is a promise of a control, and the control cannot be operated. "Light" needs no
-//     row of its own, it was never indexed. The group heading ("theme_mode", :246) is NOT filtered: the
-//     other two cards under it, Oscuro and AMOLED, are live -- AMOLED in particular now repaints the
-//     redesign's own ground (AuraPalette.kt) -- so that heading still leads somewhere that works.
+// ORPHAN RULE: this index is a SECOND DOOR into every settings destination. The GHOST-ENTRY RULE above
+// says a row is a promise that the text is usable on the destination, so the filter at the end of this
+// function drops the one row the destination cannot keep: "Tema del sistema" on settings/appearance/theme,
+// whose card ThemeScreen greys out because Aura is drawn dark-only (it explains why in a line of prose; a
+// SEARCH hit would promise a control that cannot be operated). Liquid Glass and the mini-player background
+// rows are live and stay indexed.
 @Composable
 fun getAllSearchableSettings(): List<Triple<String, String, String>> {
     val liquidGlassTitle = stringResource(R.string.liquid_glass)
@@ -757,18 +723,14 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple(stringResource(R.string.force_update_cipher_desc), "Descifrado de reproducción", "settings/youtube_decryption"),
     )
 
-    // Drop the two rows the new UI still orphans, then RE-POINT Liquid Glass at the screen
-    // where its text is now readable. `filterNot` preserves the order of everything it keeps, and the
-    // replacement row is appended rather than spliced, so no surviving row moves.
+    // Drop the one orphaned row. `filterNot` preserves the order of everything it keeps.
     //
     // The theme match is ALSO pinned to its route: it is only on THAT screen that the string is dead,
     // so a row carrying the same text under any other destination is not a ghost and must survive.
     // Matching on title alone would have been a filter wider than the leak.
     //
-    // The mini-player filter is GONE: its rows are live again on settings/appearance (see rule 2).
-    // The Liquid Glass route is NO LONGER filtered (owner directive 2026-08-29): the destination
-    // opens in both interfaces and its master switch governs the shell haze source, so the real
-    // settings/appearance/liquidglass route stays indexed. Only the dead theme string is dropped.
+    // The Liquid Glass route is NOT filtered (owner directive 2026-08-29): its master switch governs
+    // the shell haze source, so the real settings/appearance/liquidglass route stays indexed.
     return all.filterNot { (title, _, route) ->
         route == THEME_ROUTE && title == followSystemThemeTitle
     }
@@ -784,7 +746,7 @@ const val LIQUID_GLASS_ROUTE = "settings/appearance/liquidglass"
  * The Tema destination. Named for the same reason as [LIQUID_GLASS_ROUTE]: the filter above matches it
  * by value, and a typo there would silently stop filtering instead of failing.
  *
- * Unlike Liquid Glass this route is NOT guarded — the screen is more than half live under the flag (the
+ * Unlike Liquid Glass this route is NOT guarded — the screen is more than half live (the
  * accent swatches, the intensity cards, the custom hex, the reset button, Oscuro and AMOLED all work),
  * so only the one dead row is dropped from the index.
  */

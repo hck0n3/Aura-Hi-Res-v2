@@ -590,7 +590,7 @@ private fun micHalo(skin: AuraPanelSkin): Brush =
         )
     }
 
-/** Off the new skin this IS `Modifier.background(MaterialTheme.colorScheme.primary)`, unchanged. */
+/** On a light ground this IS `Modifier.background(MaterialTheme.colorScheme.primary)`. */
 @Composable
 private fun Modifier.micFill(skin: AuraPanelSkin): Modifier =
     if (skin.darkGround) background(AuraPalette.PlayButtonGradient)
@@ -939,7 +939,7 @@ private fun SuccessState(
             Spacer(modifier = Modifier.height(16.dp))
 
             // Row 502: on the premium skin the actions are the glass slab of the ⋯ menus (owner 2026-10-21), one row each; the
-            // Material buttons below stay for the classic skin. Same five actions, same enabled rules.
+            // Material buttons below stay for a light ground. Same five actions, same enabled rules.
             if (skin.darkGround) {
                 AuraGlassSlab {
                     AuraGlassRow(

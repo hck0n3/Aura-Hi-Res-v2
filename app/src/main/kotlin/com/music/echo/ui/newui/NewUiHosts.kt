@@ -63,7 +63,7 @@ fun BottomSheetPlayerHost(
  * entries from BOTH or those three vanish. The audio-output picker is likewise reachable only from the
  * Queue in the old player design — carry it too.
  *
- * The classic fallback is `OldPlayerMenu`, i.e. exactly what the player opens today.
+ * `AuraPlayerMenu` carries the entries of both.
  */
 @Composable
 fun PlayerMenuHost(
@@ -159,10 +159,7 @@ fun LibraryScreenHost(navController: NavController) {
 
 // ── 6. Ajustes ────────────────────────────────────────────────────────────────────────────────────
 
-/**
- * The settings index. Whatever replaces it MUST keep the "Interfaz nueva" switch on screen — it is the
- * only way back to the classic UI, and a new settings screen that loses it traps the user in the beta.
- */
+/** The settings index. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreenHost(

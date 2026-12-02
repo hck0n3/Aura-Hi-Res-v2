@@ -49,9 +49,8 @@ fun echomusicTheme(
      */
     selectedThemeColor: Color? = null,
     /**
-     * "Interfaz nueva" is on, so the WHOLE app must stand on the redesign's ground — see
-     * [ColorScheme.auraGround]. Default false, which makes every existing caller (and the flag-off path)
-     * take the exact `when` the theme has always taken.
+     * The WHOLE app must stand on the redesign's ground — see [ColorScheme.auraGround]. `MainActivity`
+     * passes true; default false, which the secondary screens (the crash screen…) keep.
      */
     newUiGround: Boolean = false,
     content: @Composable () -> Unit,
@@ -130,8 +129,7 @@ fun echomusicTheme(
  * Which surface substitution the scheme gets. Lifted out of [echomusicTheme] verbatim so it can be
  * unit-tested — a `when` inside a composable is a `when` nobody can pin.
  *
- * With [newUiGround] false (every caller before "Interfaz nueva", and the whole flag-off path) the new
- * branch is dead and the chain reduces term for term to the one that shipped.
+ * With [newUiGround] false (the callers other than `MainActivity`) the Aura branch is skipped.
  */
 internal fun surfacesFor(
     base: ColorScheme,
@@ -146,10 +144,10 @@ internal fun surfacesFor(
     // the Aura ground too: it is an explicit, separate user toggle, and #060A12 vs #000000 is six
     // levels of red — invisible next to the new screens' own ground.
     darkTheme && pureBlack -> base.pureBlack(true)
-    // "Interfaz nueva" wins over a preset because the redesign's screens paint [AuraPalette.Ground]
+    // The Aura ground wins over a preset because the redesign's screens paint [AuraPalette.Ground]
     // unconditionally; a preset's ground (Muestreo's #080D18) would put a second canvas next to it.
     // The preset still supplies the ACCENT roles, because it is the base scheme here.
-    // `darkTheme` is belt and braces: the caller already forces dark whenever the flag is on.
+    // `darkTheme` is belt and braces: `MainActivity` already forces dark.
     newUiGround && darkTheme -> base.auraGround()
     // A preset brings its OWN surfaces (the icon's ground is the whole point), so the generic
     // deep-teal / soft-light substitutions must not overwrite them. AMOLED still wins above:
@@ -159,11 +157,11 @@ internal fun surfacesFor(
     else -> base.softLight(surfaceSeed)
 }
 
-// ── "Interfaz nueva": the ground the whole app has to stand on ────────────────────────────────────
+// ── Aura: the ground the whole app has to stand on ────────────────────────────────────────────────────
 //
 // The redesign paints its own ground unconditionally (`auraScreenBackground` -> `drawRect(
 // AuraPalette.Ground)`) and reaches for `AuraPalette.*` ~300 times across 25 files while reading
-// `MaterialTheme.colorScheme` in four places. So with the flag on, the rebuilt screens were #060A12
+// `MaterialTheme.colorScheme` in four places. So the rebuilt screens were #060A12
 // and the ~89 classic screens plus EVERY dialog were whatever the app theme said — white, for anyone
 // on the light theme. That was never a half-finished conversion: the two halves were reading two
 // different palettes, which is why one screen could show both (AuraLibraryScreen embeds

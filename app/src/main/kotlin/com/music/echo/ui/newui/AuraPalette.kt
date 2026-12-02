@@ -75,13 +75,11 @@ import kotlinx.coroutines.delay
  *  · [Teal] / [Blue] / [Violet] and everything derived from them read [accent], a snapshot-backed value.
  *  · [Ground] / [GroundRaised] read [pureBlackGround], likewise.
  *  · [AuraPaletteSync] resolves both ONCE per theme change and writes them. It is called from
- *    [NewUiGate] (so every gated surface has them before it composes) and from the shell
- *    (`AuraNavigationBar`, `AuraMiniPlayer`), which `MainActivity` composes outside any gate.
+ *    every host in `NewUiHosts.kt` (so each screen has them before it composes), from the root of
+ *    `MainActivity` and from the shell (`AuraNavigationBar`, `AuraMiniPlayer`).
  *
  * Because the reads happen inside composition and inside draw lambdas, a theme change repaints every
- * new surface with no per-frame work and no call-site edits. **With the flag off [AuraPaletteSync]
- * never runs, nothing is ever written, and every value below is the literal that shipped** — which is
- * what makes this reversible term for term.
+ * surface with no per-frame work and no call-site edits.
  */
 object AuraPalette {
 
@@ -656,7 +654,7 @@ object AuraPalette {
  * The redesign's two cover radii, already cut into shapes.
  *
  * Read through `AuraShapes.Artwork` / `AuraShapes.PlayerArtwork`, which is where every cover in the new
- * UI — and, through `Items.AuraItemSkin`, every classic list thumbnail while the flag is on — takes its
+ * UI — and, through `Items.AuraItemSkin`, every list-row thumbnail — takes its
  * shape from. Built once per settings change so the getters hand back an existing object instead of
  * allocating a `RoundedCornerShape` on every row of every list.
  */
@@ -668,9 +666,7 @@ class AuraCoverCorners(val scale: Float) {
      * CAPPED, and the cap is load-bearing. `RoundedCornerShape` silently clamps a radius to HALF the
      * box, so the smallest artwork the app draws (48 dp rows) turns into a perfect circle from 24 dp up
      * — which the preference reaches at 7 of 10 (11 × 7/3 ≈ 26 dp). The user asking for "more rounded"
-     * is not asking for circles, and because `Items.AuraItemSkin` hands this same shape to every
-     * CLASSIC list row while the flag is on, the same stored value would otherwise render differently
-     * in the two interfaces. 16 dp keeps a visible corner on a 48 dp thumbnail (a third of the box) and
+     * is not asking for circles. 16 dp keeps a visible corner on a 48 dp thumbnail (a third of the box) and
      * still reads as fully rounded at the top of the scale.
      */
     val row: RoundedCornerShape = RoundedCornerShape((11f * scale).coerceAtMost(16f).dp)

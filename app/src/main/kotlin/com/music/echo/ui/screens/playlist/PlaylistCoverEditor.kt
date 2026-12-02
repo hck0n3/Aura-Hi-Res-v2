@@ -115,7 +115,7 @@ fun rememberPlaylistCoverEditor(
     val cropColor = MaterialTheme.colorScheme
     // The APP's dark/light — see [rememberEffectiveDarkTheme]. Its ONE consumer is
     // `setStatusBarLight(!darkTheme)` below, while the cropper's toolbar and root come from
-    // `cropColor` (the live ColorScheme, already forced dark under "Interfaz nueva").
+    // `cropColor` (the live ColorScheme, already forced dark by Aura).
     val darkTheme = rememberEffectiveDarkTheme()
 
     val pickLauncher = rememberLauncherForActivityResult(

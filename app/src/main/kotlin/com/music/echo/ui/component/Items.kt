@@ -141,7 +141,7 @@ import iad1tya.echo.music.utils.ActionLog
 
 const val ActiveBoxAlpha = 0.6f
 
-// ── "Interfaz nueva" skin for every row and card ──────────────────────────────────────────────────
+// ── The Aura skin for every row and card ──────────────────────────────────────────────────────────
 //
 // This file is the single owner of every song / album / artist / playlist row and card in the app:
 // 56 call sites across 27 screen files (search, álbum, artista, historial, sin conexión, every
@@ -153,13 +153,10 @@ const val ActiveBoxAlpha = 0.6f
 //  · ONE resolution point. [rememberAuraItemSkin] is read exactly once per row / per card, published
 //    down through [LocalAuraItemSkin], and every downstream piece (the thumbnail's corner radius, the
 //    badges, the `Icon.*` glyphs — including the badge lambdas the 27 screens pass in themselves)
-//    reads it for free. Scattering `if (newUi)` through the layout, or calling `rememberPreference`
-//    again in each helper, would both bloat the classic path and add a DataStore subscription per row.
-//  · With the flag OFF every expression below reduces to the original literal, so the classic path is
-//    provably unchanged rather than merely believed to be.
+//    reads it for free. Resolving it again in each helper would add work per glyph.
 //  · The redesign is a DARK design (AuraPalette has no light variant, and all six rebuilt screens
 //    paint `AuraPalette.Ground`). These rows, unlike those screens, are drawn on whatever background
-//    the classic screen has. So the skin resolves its ink against the ambient surface: on a dark
+//    their host screen has. So the skin resolves its ink against the ambient surface: on a dark
 //    ground it is the render's `#EAF2FF` / teal; on a light one it keeps Material's ink and only the
 //    type, the rhythm and the corner radii change. Painting `OnGround` unconditionally would have put
 //    near-white text on a near-white surface for anyone running the beta in light mode.
@@ -181,7 +178,7 @@ data class AuraItemSkin(
     val accent: Color = Color.Unspecified,
     /**
      * Resting row fill. The render's list is a FLAT sheet, so this is the SCREEN's own surface rather
-     * than the classic per-row `surfaceContainer` card — but it is still OPAQUE, never transparent: a
+     * than a per-row card — but it is still OPAQUE, never transparent: a
      * see-through row shows the list underneath it while it is being dragged in a playlist, and shows
      * the sheet behind it in the queue.
      */
@@ -206,8 +203,7 @@ private val OutsideRowItemSkin = AuraItemSkin()
 val LocalAuraItemSkin = staticCompositionLocalOf { OutsideRowItemSkin }
 
 /**
- * Resolves the skin. The ONLY place in this file that reads the flag — one DataStore subscription per
- * row instead of one per glyph.
+ * Resolves the skin, once per row instead of once per glyph.
  */
 @Composable
 fun rememberAuraItemSkin(): AuraItemSkin {
@@ -242,7 +238,7 @@ fun rememberAuraItemSkin(): AuraItemSkin {
 /**
  * The artwork corner radius of the redesign (`border-radius:8px` in the render, ×1.4 = 11 dp), applied
  * to whatever [shape] the caller asked for — except a circle, which is an ARTIST avatar and must stay
- * one. Off the new skin the caller's shape is returned untouched.
+ * one. Outside a row ([AuraItemSkin.inRow] false) the caller's shape is returned untouched.
  */
 private fun AuraItemSkin.thumbnailShape(shape: Shape): Shape =
     if (inRow && shape != CircleShape) AuraShapes.Artwork else shape
@@ -277,7 +273,7 @@ fun ListItem(
     val skin = rememberAuraItemSkin()
     // The render's sounding row is a rounded 10 px card (×1.4 = `AuraShapes.Highlight`). Only the
     // DEFAULT `RectangleShape` is upgraded: a caller that asked for a shape of its own (the grouped
-    // playlist cards) chose it deliberately and keeps it. Off the new skin this IS `shape`.
+    // playlist cards) chose it deliberately and keeps it.
     val rowShape = if (shape == RectangleShape) AuraShapes.Highlight else shape
     val sizing = LocalListItemSizing.current
     CompositionLocalProvider(LocalAuraItemSkin provides skin) {
@@ -296,9 +292,8 @@ fun ListItem(
                 .padding(horizontal = horizontalPadding)
                 .clip(rowShape)
                 .background(
-                    // New skin: the render's list is a FLAT sheet — the resting row takes the screen's
-                    // own surface instead of the classic `surfaceContainer` card — with the sounding row
-                    // lifted by the "SONANDO" teal wash. Classic: the three Material fills, unchanged.
+                    // The render's list is a FLAT sheet — the resting row takes the screen's own surface —
+                    // with the sounding row lifted by the "SONANDO" teal wash.
                     color = when {
                         isActive -> skin.activeFill
                         isSelected == true && drawHighlight -> skin.selectedFill
@@ -306,7 +301,6 @@ fun ListItem(
                     }
                 )
                 .then(
-                    // `.then(Modifier)` is identity, so the classic chain is byte-for-byte the old one.
                     if (isActive) Modifier.border(1.dp, skin.activeLine, rowShape)
                     else Modifier
                 )
@@ -381,9 +375,8 @@ fun ListItem(
     title = title,
     subtitle = {
         // The render puts the per-row markers at the RIGHT edge ("Calidad a la derecha. Marca de
-        // verificación = descargada"), so on the new skin `badges` is composed in the trailing cluster
-        // below instead of ahead of the subtitle. Both lambdas run INSIDE `ListItem`, i.e. inside the
-        // skin provider, so this costs no extra preference read. Off the skin, the order is the old one.
+        // verificación = descargada"), so `badges` is composed in the trailing cluster below instead of
+        // ahead of the subtitle. Both lambdas run INSIDE `ListItem`, i.e. inside the skin provider.
         if (subtitle != null) {
             val skin = LocalAuraItemSkin.current
             Text(
@@ -425,8 +418,8 @@ fun ListItem(
 ) = ListItem(
     title = title,
     subtitle = {
-        // See the AnnotatedString overload above: on the new skin the badges move to the trailing
-        // cluster, which is where the render draws them.
+        // See the AnnotatedString overload above: the badges sit in the trailing cluster, which is
+        // where the render draws them.
         if (!subtitle.isNullOrEmpty()) {
             val skin = LocalAuraItemSkin.current
             Text(
@@ -564,7 +557,7 @@ fun SongListItem(
         // right edge ("24/96" teal for hi-res, "16/44" dimmed). `AuraQualityBadge` is the SAME badge the
         // rebuilt screens already use — it prints only what `FormatEntity` actually knows, so no number
         // is invented. It carries the render's own low-opacity ink, so it is used only where that ink is
-        // legible; on a light ground the classic pill stays.
+        // legible; on a light ground the bordered pill stays.
         val qualitySkin = LocalAuraItemSkin.current
         if (qualitySkin.darkGround) {
             AuraQualityBadge(
@@ -1175,11 +1168,11 @@ fun ItemThumbnail(
     // (like the working Onboarding "pick artists" screen). Default true keeps album/song behavior.
     resize: Boolean = true
 ) {
-    // "Recortar las portadas" (default OFF) keeps deciding Crop vs Fit on BOTH skins — the redesign only
-    // changes the FRAME the cover sits in, never whether the image is cropped inside it.
+    // "Recortar las portadas" (default OFF) keeps deciding Crop vs Fit — the skin only changes the FRAME
+    // the cover sits in, never whether the image is cropped inside it.
     val cropAlbumArt by rememberPreference(CropAlbumArtKey, false)
-    // Render: `border-radius:8px` on the artwork (×1.4 = 11 dp) instead of the classic 6 dp. Artist
-    // avatars stay circular. Resolved once and used for every clip below; off the new skin it IS `shape`.
+    // Render: `border-radius:8px` on the artwork (×1.4 = 11 dp) instead of the caller's 6 dp. Artist
+    // avatars stay circular. Resolved once and used for every clip below; outside a row it IS `shape`.
     val frameShape = LocalAuraItemSkin.current.thumbnailShape(shape)
 
     Box(
@@ -1189,7 +1182,7 @@ fun ItemThumbnail(
             .aspectRatio(thumbnailRatio)
             .clip(frameShape)
             .background(MaterialTheme.colorScheme.surfaceVariant)
-            // Apple Music's hairline over the cover — only on the new skin and never on circular artist avatars.
+            // Apple Music's hairline over the cover — only inside a row and never on circular artist avatars.
             .then(
                 if (LocalAuraItemSkin.current.inRow && frameShape != CircleShape) {
                     Modifier.auraArtworkEdge(frameShape)
@@ -1280,9 +1273,9 @@ fun PlaylistThumbnail(
     fallbackThumbnails: List<String> = emptyList()
 ) {
     val cropAlbumArt by rememberPreference(CropAlbumArtKey, false)
-    // Same 11 dp artwork radius as `ItemThumbnail`; identity off the new skin.
+    // Same 11 dp artwork radius as `ItemThumbnail`; identity outside a row.
     val frameShape = LocalAuraItemSkin.current.thumbnailShape(shape)
-    // Apple Music's cover hairline: new skin only, never on circular avatars.
+    // Apple Music's cover hairline: inside a row only, never on circular avatars.
     val coverEdge = LocalAuraItemSkin.current.inRow && frameShape != CircleShape
 
     // A single non-null thumbnailUrl can still be DEAD (purged content:// custom cover, rotted

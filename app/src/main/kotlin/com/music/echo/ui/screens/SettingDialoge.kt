@@ -64,7 +64,7 @@ import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 
 /**
- * Account flyout from the avatar / gear. With "Interfaz nueva" ON it uses the same frosted
+ * Account flyout from the avatar / gear. On the dark ground it uses the same frosted
  * translucent plate as other premium dialogs ([AuraFloatingSurface] + [AuraDialogWindowEffects])
  * so the home behind shows through — owner request for launch.
  */

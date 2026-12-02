@@ -140,8 +140,7 @@ import iad1tya.echo.music.utils.ActionLog
  *
  * ## Presentation only
  * Every list, order, filter and action below is the classic one: the same `hiltViewModel()`, the same
- * `"AP:"` shuffle-memory context ids (so toggling "Interfaz nueva" never hands the user a second
- * no-repeat memory), the same [SongMenu] / [SelectionSongMenu] / per-collection sheets, the same
+ * `"AP:"` shuffle-memory context ids (so the user keeps one no-repeat memory), the same [SongMenu] / [SelectionSongMenu] / per-collection sheets, the same
  * `DownloadService` calls.
  */
 

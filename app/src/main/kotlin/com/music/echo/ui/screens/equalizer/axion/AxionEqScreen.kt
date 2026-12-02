@@ -185,7 +185,7 @@ fun AxionEqScreen(
     val skin = rememberAuraPanelSkin()
     // HALLAZGO-049: the EQ screen wears the artwork bloom like the rest of the redesign, so its
     // ground follows the cover LIVE instead of the static brand fill it painted before. Chrome
-    // keeps GroundRaised on scroll; the classic surface stays as fallback when the skin is off.
+    // keeps GroundRaised on scroll; the Material surface stays as fallback on a light ground.
     val playerConnection = LocalPlayerConnection.current
     val mediaMetadata by playerConnection?.mediaMetadata?.collectAsState()
         ?: remember { mutableStateOf(null) }

@@ -171,7 +171,7 @@ import iad1tya.echo.music.utils.ActionLog
  *    the header, i.e. the classic [LocalPlaylistMenu] with the classic lambdas.
  *  · **Añadir música, Sugeridas, Artistas destacados** — the classic footer sections, reused as they
  *    are: they own a real state machine (shimmer, per-row "+", preview) and `SongListItem` already
- *    adopts the Aura palette under the flag.
+ *    adopts the Aura palette.
  *
  * Presentation only: every action is the classic lambda, and the queue keeps the classic
  * `contextId = "PL:<id>"`, so the "Aleatorio mejorado" memory is the same bucket in both UIs.

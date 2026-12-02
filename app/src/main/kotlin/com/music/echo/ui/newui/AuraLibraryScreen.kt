@@ -80,8 +80,7 @@ import iad1tya.echo.music.ui.utils.tvFocusRestorer
  *
  * ## Same shell, same state, same actions as the classic Library
  * The five tabs are not five routes — they are one screen switched by [ChipSortTypeKey], and this
- * screen reads and writes THAT key, so which tab you were on survives toggling "Interfaz nueva" in
- * either direction. The floating actions open the SAME `CreatePlaylistDialog` / `AiPlaylistDialog` /
+ * screen reads and writes THAT key, so which tab you were on is remembered. The floating actions open the SAME `CreatePlaylistDialog` / `AiPlaylistDialog` /
  * `TextFieldDialog` with the same parse rules and the same navigation targets.
  *
  * ## Surfaces reused as-is

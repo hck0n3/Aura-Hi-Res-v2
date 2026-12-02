@@ -1240,46 +1240,13 @@ fun AppearanceSettings(
                 // disabled with an "unavailable on this device" subtitle instead of hidden,
                 // so users know why the option is missing.
                 //
-                // VISIBLE IN BOTH INTERFACES. It used to be hidden with the new UI on, and that was
-                // the third thing the owner noticed missing. It is back, but honestly: with the new
-                // interface on the row is SHOWN DISABLED with a line saying what it configures and
-                // where the frosted look lives instead. That is the pattern this screen's own Tema
-                // sibling already uses (ThemeScreen greys the Claro/Sistema cards and explains why),
-                // and it is the difference between "the user learns the truth by walking there" and
-                // "the user finds a gap and assumes we broke it".
-                //
-                // Why disabled rather than live — the measurement, not a preference:
-                //  · The glass system has exactly TWO render sites in the app. `FloatingNavigationToolbar`
-                //    is composed only on the `!newUiShell` branch (MainActivity.kt) — the new shell draws
-                //    `AuraNavigationBar`, and landscape uses the rail, so there is no orientation that
-                //    brings it back. The classic `NewMiniPlayer` is replaced by `AuraMiniPlayer` in every
-                //    orientation. The full-screen player was NEVER a render site in either interface:
-                //    nothing calls `isEnabledFor(GlassComponent.PLAYER)` (GlassEffect.kt:75-79).
-                //  · Both of those sites are surfaces that are on screen for the WHOLE of every song, and
-                //    `Modifier.liquidGlass` is not a still image: it forces the entire NavHost to be
-                //    re-recorded into an offscreen layer (`Modifier.layerBackdrop`, MainActivity.kt) and
-                //    then runs a RenderEffect chain — saturation, blur, lens refraction with chromatic
-                //    aberration — over that sample on every frame that draws. That is a live full-screen
-                //    backdrop sample during playback, which is exactly and only what the redesign's
-                //    thermal contract rules out (AuraBloom.kt, rule 2). Re-pointing it at Aura's pills
-                //    would not make it cheaper; it is the same shader on the same always-on surfaces.
-                //
-                // So the SHADER is classic-only for a structural reason, and the row says so. The LOOK
-                // is not lost: "Fondo del reproductor" → "Liquid Glass" paints a real frosted ground
-                // (still blurred cover + film + hairline, one decode per track, API-31 guarded) on the
-                // player, the queue and — now that the mini-player row above is live again — the pill.
-                //
-                // Nothing is written or cleared in either interface: turn the beta off and the row, the
-                // screen and every stored value are back exactly as they were.
                 // Liquid Glass: the master gate for the shell glass (nav bar, mini pill and the
-                // global top bar under "Interfaz nueva") plus the classic shader surfaces. FORCED
-                // GOVERNOR (owner directive 2026-08-29): the row is always enabled and always
-                // navigates — the previous behavior (disabled on ineligible devices, bounced under
-                // the new UI) left the owner with a dead-looking toggle while the shell glass
+                // global top bar). FORCED GOVERNOR (owner directive 2026-08-29): the row is always
+                // enabled and always navigates — the previous behavior (disabled on ineligible
+                // devices) left the owner with a dead-looking toggle while the shell glass
                 // rendered unconditionally, i.e. the switch governed nothing. Now it does: the
-                // destination opens in BOTH interfaces and the master switch inside drives the
-                // haze source itself (MainActivity: shellHazeState exists only while the switch
-                // is on). The renderer keeps its own API-31 internal guard; on sub-31 devices
+                // master switch inside drives the haze source itself (MainActivity: shellHazeState
+                // exists only while the switch is on). The renderer keeps its own API-31 internal guard; on sub-31 devices
                 // the shell falls back to the opaque surfaces, never a hole.
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.palette),

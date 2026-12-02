@@ -59,12 +59,8 @@ class CrashActivity : ComponentActivity() {
         setContent {
             // Its own Activity, its own theme: this screen has never read DarkModeKey, so a user on
             // "Oscuro" with a light-mode phone has always got a light crash screen. That is left alone.
-            // Only the "Interfaz nueva" term is added — with the redesign on the whole app is forced
-            // dark, so a light crash screen is the same white-against-the-redesign mismatch as the rest
-            // of this fix. Flag off this is exactly `isSystemInDarkTheme()`.
-            //
-            // It costs ONE boolean preference read on the crash path (the same cached-seed read every
-            // screen does); if DataStore itself were unreadable the app could not have started.
+            // Only the forced-dark term is added — Aura forces the whole app dark, so a light crash screen
+            // is the same white-against-the-redesign mismatch as the rest of this fix.
             val darkTheme = rememberNewUiForcesDarkTheme() || isSystemInDarkTheme()
             echomusicTheme(darkTheme = darkTheme) {
                 CrashScreen(

@@ -54,7 +54,7 @@ import iad1tya.echo.music.ui.utils.tvFocusableItem
 
 
 // ──────────────────────────────────────────────────────────────────────────────────────────────────
-// "Interfaz nueva" seam
+// The Aura settings seam
 // ──────────────────────────────────────────────────────────────────────────────────────────────────
 //
 // [Material3SettingsGroup] is the single owner of every settings row and group card in the app: 341
@@ -70,24 +70,19 @@ import iad1tya.echo.music.ui.utils.tvFocusableItem
 //    and certainly not per glyph) and handed down as a plain parameter, because the only consumer is
 //    the private row below. That is ZERO extra `rememberPreference` per row — a group of eight rows
 //    still holds exactly one DataStore subscription.
-//  · With the flag OFF every expression below reduces to the ORIGINAL literal: `skin.enabled` is
-//    `false`, so each `if (skin.enabled) … else X` is `X`, each `.then(if (skin.enabled) … else
-//    Modifier)` is identity, `border = null` is the `Card` default, and the two added composables
-//    (the hairline, the chevron) are not composed at all. The classic path is provably unchanged
-//    rather than merely believed to be.
 //  · The redesign is a DARK design — `AuraPalette` has no light variant and every rebuilt screen
 //    paints `AuraPalette.Ground`. These rows, unlike those screens, are drawn on whatever background
-//    the CLASSIC sub-screen has, which follows the user's theme. So the skin resolves its ink against
+//    the sub-screen has, which follows the user's theme. So the skin resolves its ink against
 //    the ambient surface: on a dark ground it is the render's `#EAF2FF` / teal; on a light one it
 //    keeps Material's ink and only the type, the rhythm, the radii and the flat sheet change.
 //    Painting `OnGround` unconditionally would have put near-white text on a near-white surface for
 //    anyone running the beta in light mode.
 //
 // What the render (`8-DISENO-REAL-con-iconos.html`, the "Ajustes" cell) asks for, and what this file
-// therefore does under the flag:
+// therefore does:
 //  · a FLAT sheet instead of stacked grey cards — the row no longer paints a plate of its own, so it
 //    sits directly on the page exactly as `.mrow` does, with a hairline between consecutive rows;
-//  · a bare teal glyph — the classic `primary @ 0.1` rounded icon plate is dropped, while the painter
+//  · a bare teal glyph — no `primary @ 0.1` rounded icon plate, while the painter
 //    keeps its own size and alignment so nothing shifts;
 //  · `AuraType` for the label and the description, `AuraType.MenuGroupLabel` for the group header;
 //  · the render's `.mrow` chevron on rows that lead somewhere and carry no control of their own.
@@ -102,11 +97,10 @@ import iad1tya.echo.music.ui.utils.tvFocusableItem
 //
 // Not painting is safe HERE, specifically, and the check was done rather than assumed: a settings row
 // never drags and never reorders (that was the hazard in `Items.kt`, whose rows are dragged in a
-// playlist and in the queue), nothing translucent is composited over moving content, and the classic
-// row is ALREADY 70 % see-through (`surfaceVariant @ 0.3`) with no ill effect. The highlight wash is
-// likewise left translucent — `AuraPalette.NowPlayingFill` is a `.10` alpha in the render too — so it
-// composites correctly over the page background AND over that dialog card, instead of being
-// pre-composited over a `surface` that is only sometimes what is actually behind it.
+// playlist and in the queue), and nothing translucent is composited over moving content. The
+// highlight wash is likewise left translucent — `AuraPalette.NowPlayingFill` is a `.10` alpha in the
+// render too — so it composites correctly over the page background AND over that dialog card, instead
+// of being pre-composited over a `surface` that is only sometimes what is actually behind it.
 
 /**
  * Everything a redesigned settings row needs, resolved once per group.
@@ -141,8 +135,7 @@ data class AuraSettingsSkin(
 )
 
 /**
- * Resolves the skin. The ONLY place in this file that reads the flag — one DataStore subscription per
- * GROUP, whatever the group's row count.
+ * Resolves the skin, once per GROUP whatever the group's row count.
  */
 @Composable
 private fun rememberAuraSettingsSkin(): AuraSettingsSkin {
@@ -217,8 +210,7 @@ fun Material3SettingsGroup(
                             .border(1.dp, AuraPalette.SurfaceLine, slabShape)
                     } else Modifier,
                 ),
-            // The redesign is a continuous sheet: the 4 dp gutter that separated the classic cards
-            // would cut it back into slices.
+            // The redesign is a continuous sheet: a gutter between rows would cut it back into slices.
             verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
             items.forEachIndexed { index, item ->
@@ -234,15 +226,13 @@ fun Material3SettingsGroup(
                         containerColor = if (item.isHighlighted) skin.highlightFill else skin.fill
                     ),
                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                    // `null` IS the `Card` default, so the classic card is byte-identical.
                     border = if (item.isHighlighted) BorderStroke(1.dp, skin.highlightLine) else null
                 ) {
                     Material3SettingsItemRow(item = item, compact = compact, scrollState = scrollState, skin = skin)
                 }
 
-                // Hairline between two consecutive rows. Never composed on the classic path, never
-                // drawn against a highlighted neighbour (it would collide with that row's rounded
-                // wash) and never after the last row.
+                // Hairline between two consecutive rows. Never drawn against a highlighted neighbour (it
+                // would collide with that row's rounded wash) and never after the last row.
                 if (index < items.size - 1 &&
                     !item.isHighlighted &&
                     !items[index + 1].isHighlighted
@@ -279,9 +269,9 @@ private fun Material3SettingsItemRow(
                 onClick = { item.onClick?.invoke() }
             )
             .then(if (scrollState != null) Modifier.scrollToOnHighlight(scrollState, item.isHighlighted) else Modifier)
-            // The redesign's rhythm is tighter than the classic 16 dp, and a compact row with no icon
+            // The redesign's rhythm is tighter than Material's 16 dp, and a compact row with no icon
             // would fall under the 48 dp touch minimum on the way down — so the minimum is asserted
-            // here rather than assumed. Identity on the classic path.
+            // here rather than assumed.
             .then(Modifier.sizeIn(minHeight = AuraSpacing.MinTouchTarget))
             .padding(
                 horizontal = if (compact) 14.dp else 20.dp,
@@ -302,9 +292,8 @@ private fun Material3SettingsItemRow(
 
             Box(
                 modifier = Modifier
-                    // The frame keeps its classic size in BOTH paths: an untinted service logo is
-                    // drawn to FILL it, so shrinking it would shrink every Last.fm / ListenBrainz /
-                    // Spotify mark, and the text column would shift the moment the flag flipped.
+                    // The frame keeps its Material size: an untinted service logo is drawn to FILL it,
+                    // so shrinking it would shrink every Last.fm / ListenBrainz / Spotify mark.
                     .size(if (compact) 34.dp else 40.dp)
                     .clip(item.iconShape ?: RoundedCornerShape(12.dp))
                     .background(
@@ -419,7 +408,7 @@ private fun Material3SettingsItemRow(
         // The render's `.mrow` chevron. Only on a row that LEADS somewhere and owns no control of its
         // own — a row whose trailing slot already holds a switch, a value or a button keeps that, and
         // a row that is pure text gets nothing, so the chevron never promises an action that is not
-        // there. Not composed at all on the classic path.
+        // there.
         if (item.trailingContent == null && item.onClick != null) {
             Spacer(modifier = Modifier.width(8.dp))
             Icon(

@@ -70,11 +70,8 @@ import iad1tya.echo.music.utils.ActionLog
  * on ineligible devices the master switch is disabled and marked unavailable, and the effect
  * never renders regardless of the stored preferences.
  *
- * STALE UNTIL 2026-09-16, corrected here: this KDoc used to say the screen was UNREACHABLE with
- * "Interfaz nueva" on. That stopped being true on 2026-08-29 (NavigationBuilder.kt composes it in both
- * interfaces, the route bounce is gone and the search index points at it again — see the CORRECTION
- * note on `newUiEnabled` below), and leaving the claim here would now contradict the screen itself:
- * "Cristal interactivo" renders in BOTH interfaces.
+ * "Cristal interactivo" is the glass the Aura shell draws; NavigationBuilder.kt composes this screen
+ * and the settings search points at it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -134,26 +131,9 @@ fun GlassEffectSettings(
     val (navBarEnabled, onNavBarEnabledChange) = rememberPreference(
         LiquidGlassNavBarEnabledKey, defaultValue = true
     )
-    // READ-ONLY notes. With "Interfaz nueva" on, the two per-component switches below still have no
-    // CLASSIC renderer (see each bullet), so they stay hidden under the flag — but the screen itself is
-    // now reachable and meaningful in BOTH interfaces (owner directive 2026-08-29): the master switch
-    // governs the shell haze source (nav bar + mini pill + global top bar) under the new UI.
-    //  · mini player — the classic `NewMiniPlayer` pins its style to DEFAULT under the flag
-    //    (MiniPlayer.kt); in portrait the composable is not even reached (AuraMiniPlayer replaces it).
-    //  · barra de navegación — `FloatingNavigationToolbar`, the sole reader of NAV_BAR, is only
-    //    composed on the `!newUiShell` branch (MainActivity.kt); the new shell draws AuraNavigationBar.
-    //    Landscape uses the nav RAIL, so there is no orientation in which it comes back either.
-    //
-    // CORRECTION (the previous pass's comment here was FALSE). It claimed hiding the entry row made
-    // this a "second line of defence for a deep link", which was wrong twice over: the entry row was
-    // never the only door — the settings SEARCH indexed "Liquid Glass" straight to this screen's route
-    // (SearchableSettings.kt), ungated, and the new Ajustes navigates whatever that index returns
-    // (AuraSettingsScreen.kt) — and gating two of thirteen rows was never a defence for the other
-    // eleven, which stayed live-looking and inert.
-    //
-    // 2026-08-29: the route bounce is GONE (NavigationBuilder.kt composes this screen in both
-    // interfaces) and the search index points at the real route again. 2026-12-02: the two per-component
-    // rows are shown in both interfaces — the new shell honours them too (see the group below).
+    // The master switch governs the shell haze source (nav bar + mini pill + global top bar), and the two
+    // per-component rows below are honoured by the Aura shell (see the group below). The classic
+    // interface, its render sites and its route bounce were deleted on 2026-12-02.
 
     var showVibrancyDialog by rememberSaveable { mutableStateOf(false) }
     var showBlurRadiusDialog by rememberSaveable { mutableStateOf(false) }
@@ -248,7 +228,7 @@ fun GlassEffectSettings(
 
         // Owner 2026-12-02 (design audit, item 7): the two per-surface switches are back because the new shell now
         // honours them (AuraShell.kt: AuraMiniPlayer, AuraNavigationBar, AuraWideNavCapsule) — off, that surface draws
-        // its non-glass ground. The classic interface reads them through GlassEffectConfig.isEnabledFor as before.
+        // its non-glass ground.
         Material3SettingsGroup(
             title = stringResource(R.string.liquid_glass_per_component),
             items = listOf(
@@ -305,7 +285,7 @@ fun GlassEffectSettings(
 
         // Owner 2026-12-02 («no quiero que dejes nada pendiente»): the Aura glass with «Cristal interactivo» on DOES read
         // three of these values (vibrancy, blur radius, chromatic aberration — GlassEffect.kt liquidGlassInteractive), so
-        // they are offered there and work; lens height/amount and depth only ever drove the classic glass and stay out.
+        // they are offered there and work. Lens height/amount and depth only ever drove the classic glass, deleted with it.
         val fineEffectsLive = globalEnabled && interactiveGlass
         val vibrancyRow = Material3SettingsItem(
             icon = painterResource(R.drawable.tune),

@@ -235,14 +235,13 @@ import kotlin.math.roundToInt
 /**
  * # "Interfaz nueva" — Reproductor
  *
- * The FOURTEENTH shape of the player, selected by [NewUiEnabledKey] through [BottomSheetPlayerHost].
- * It does not replace the thirteen classic shapes; it stands beside them.
+ * The player, composed through [BottomSheetPlayerHost]. The classic player shapes it once stood beside
+ * were deleted (audit D-002 and the classic-interface removal of 2026-12-02).
  *
  * ## What this file is and is not
  * It is **presentation only**. Every action below routes through the SAME `PlayerConnection` /
- * `DownloadService` / `navController` call the classic player uses — there is one copy of the
- * behaviour, so one place to fix a bug. Nothing here writes a preference the classic player does not
- * already write, and toggling the beta flag off restores classic behaviour with no migration.
+ * `DownloadService` / `navController` calls the classic player used — there is one copy of the
+ * behaviour, so one place to fix a bug.
  *
  * ## NOTHING DELEGATES ANY MORE — the wide shape is here
  * This file used to hand `isLandscape || isWideLayout` straight to `BottomSheetPlayer` (the classic player, deleted in audit D-002). That is the

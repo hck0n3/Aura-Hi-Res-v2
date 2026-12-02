@@ -124,9 +124,8 @@ import kotlinx.coroutines.launch
  * owner still saw — "los botones de abajo siguen saliendo como antes", "la parte donde está el título
  * de la app está fea, solo es una barra negra y ya".
  *
- * This file is that frame, in the render's language. Everything here is chosen by
- * `MainActivity` behind [rememberNewUiEnabled]; with the flag OFF not one composable below is
- * reached and the classic shell is byte-identical.
+ * This file is that frame, in the render's language; `MainActivity` composes it (the classic shell
+ * was deleted on 2026-12-02).
  *
  * ## What lives where
  *  · [AuraNavigationBar] — the render's `.nav`: a flush bar on [AuraPalette.Ground] with a hairline
@@ -365,7 +364,7 @@ fun AuraNavigationBar(
     onSettingsClick: (() -> Unit)? = null,
     settingsSelected: Boolean = false,
 ) {
-    // The shell is composed by `MainActivity` OUTSIDE any [NewUiGate], so it cannot rely on a gate
+    // The shell is composed by `MainActivity` OUTSIDE the screen hosts, so it cannot rely on a host
     // having resolved the palette first — on a cold start the bar can compose before any screen does.
     // Idempotent, so this costs three comparisons once the values have settled.
     AuraPaletteSync()
@@ -455,7 +454,7 @@ fun AuraNavigationBar(
     // SHELL GLASS (A1): with a live haze source the bar's surface IS the hazeChild film (the style
     // carries its own backgroundColor + 0.72 tint + opaque fallbackTint) — drawing an opaque
     // .background on top of it would cover the glass entirely, so the ground moves INSIDE the
-    // fallback: no source (classic shell, previews, sub-API-31) = today's opaque bar, byte-identical.
+    // fallback: no source (glass off, previews, sub-API-31) = today's opaque bar, byte-identical.
     //
     // SCROLL FREEZE (registry row 196, audit fix #1): while any screen below is scrolling (gesture or
     // fling) the hazeChild is REPLACED by the frozen tint — the flat GroundRaised.copy(0.72f) the
@@ -1097,9 +1096,8 @@ fun AuraMiniPlayer(
             key = MiniPlayerBackgroundStyleKey,
             defaultValue = PlayerBackgroundStyle.GLOW_ANIMATED,
         )
-        // Classic Liquid Glass on the shared key must not frost the redesign pill (owner rejected that
-        // look twice). Map it to Brillo animado — the New UI mini default — while classic NewMiniPlayer
-        // still renders real glass when Interfaz nueva is off.
+        // A stored Liquid Glass on the shared key must not frost the pill (owner rejected that look
+        // twice). Map it to Brillo animado — the pill's default.
         val miniStyle = if (miniStyleStored == PlayerBackgroundStyle.LIQUID_GLASS) {
             PlayerBackgroundStyle.GLOW_ANIMATED
         } else {

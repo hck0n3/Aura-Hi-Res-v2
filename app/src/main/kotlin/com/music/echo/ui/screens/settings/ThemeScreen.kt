@@ -199,13 +199,12 @@ fun ThemeScreen(
     navController: NavController,
 ) {
     val (darkMode, onDarkModeChange) = rememberEnumPreference(DarkModeKey, DarkMode.AUTO)
-    // "Interfaz nueva" forces the app dark (MainActivity.kt:672-674), so while it is on the two
-    // light-capable modes below cannot take effect. They are DISABLED rather than hidden: hiding them
-    // would leave a user who is on Claro looking at a row where nothing is selected, or — worse — at
+    // Aura forces the app dark (MainActivity), so the two light-capable modes below cannot take effect.
+    // They are DISABLED rather than hidden: hiding them would leave a user who is on Claro looking at a row where nothing is selected, or — worse — at
     // Oscuro/AMOLED as if he had chosen one of them. Dimmed + a line of prose keeps the stored choice
     // visible AND explains why the app is not obeying it, which is the state the screen has to make
-    // readable on its own. The index in SearchableSettings.kt drops the "Tema del sistema" row while the
-    // flag is on for the same reason: walking here is told the truth by the prose, but a SEARCH HIT is a
+    // readable on its own. The index in SearchableSettings.kt drops the "Tema del sistema" row for the
+    // same reason: walking here is told the truth by the prose, but a SEARCH HIT is a
     // promise of a control that cannot be operated.
     //
     // Oscuro and AMOLED stay tappable because neither can lie. The app IS dark, so selecting Oscuro
@@ -878,11 +877,9 @@ private fun AccentIntensitySection(
     presetActive: Boolean,
     onSelect: (AccentVividness) -> Unit,
 ) {
-    // The previews must be generated for the theme the app is WEARING: under "Interfaz nueva" the app
-    // is forced dark, and a light-generated swatch sat on a dark card claiming to be the accent the user
-    // would get. This site never read DarkModeKey, so only the flag term is added — flag off it is
-    // exactly `isSystemInDarkTheme()`, including the pre-existing "Oscuro on a light phone" case, which
-    // is not this change's to alter.
+    // The previews must be generated for the theme the app is WEARING: Aura forces the app dark, and a
+    // light-generated swatch sat on a dark card claiming to be the accent the user would get. This site
+    // never read DarkModeKey, so only the forced-dark term is added.
     val isSystemDark = rememberNewUiForcesDarkTheme() || isSystemInDarkTheme()
     val surface = MaterialTheme.colorScheme.surface
     // ONE scheme generation feeds all three previews.
@@ -1224,8 +1221,7 @@ fun PaletteItem(
     isTvOrCar: Boolean = false,
 ) {
     // Same as [AccentIntensitySection]: the swatch previews the accent AS THE APP WILL RENDER IT, and
-    // "Interfaz nueva" forces the app dark. Only the flag term is added; flag off this is exactly
-    // `isSystemInDarkTheme()`.
+    // Aura forces the app dark. Only the forced-dark term is added.
     val isSystemDark = rememberNewUiForcesDarkTheme() || isSystemInDarkTheme()
     val surface = MaterialTheme.colorScheme.surface
 

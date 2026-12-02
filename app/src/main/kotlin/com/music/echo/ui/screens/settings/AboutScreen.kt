@@ -440,9 +440,8 @@ private fun AboutAppCard(skin: AuraPanelSkin) {
                     }
                     withStyle(
                         SpanStyle(
-                            // The wordmark's accent half. On the new skin it takes the render's teal
-                            // (or the theme's primary on a light ground) so the mark matches the rest
-                            // of the redesign; off it, `BrandAccent`, unchanged.
+                            // The wordmark's accent half: the render's teal (or the theme's primary on a
+                            // light ground) so the mark matches the rest of the redesign.
                             color = skin.accent,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -573,7 +572,7 @@ private fun AboutFeatureRow(
     title: String,
     subtitle: String? = null,
     // No default: every caller resolves the skin ONCE at the screen root and passes it down. A
-    // default here would quietly allocate a fresh classic skin per row.
+    // default here would quietly resolve a fresh skin per row.
     skin: AuraPanelSkin,
     onClick: (() -> Unit)? = null,
 ) {

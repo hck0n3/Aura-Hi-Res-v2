@@ -14,7 +14,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 
 // ──────────────────────────────────────────────────────────────────────────────────────────────────
-// "Interfaz nueva" — the BESPOKE-CARD seam
+// Aura — the BESPOKE-CARD seam
 // ──────────────────────────────────────────────────────────────────────────────────────────────────
 //
 // `ui/component/Items.kt` owns every song/album/artist row, and `ui/component/Material3SettingsGroup`
@@ -30,14 +30,9 @@ import androidx.compose.ui.unit.dp
 // listening animation, the room code, the avatar strip, the counters) stays where it lives, because
 // it does NOT repeat and an abstraction for a single use is worse than the literal.
 //
-// The three rules the other two seams follow, kept here:
-//  · ONE resolution point. [rememberAuraPanelSkin] is the only place in the redesign of these screens
-//    that reads the flag. Each screen calls it ONCE, at the top, and passes the result down as a
-//    plain parameter — never once per card and never once per row, so a screen with 13 panels
-//    (Acerca de) still holds exactly one DataStore subscription.
-//  · With the flag OFF every expression reduces to the ORIGINAL literal: [AuraPanelSkin.enabled] is
-//    `false`, so each `if (skin.enabled) … else X` is `X`, the panel's `border` is `null` (the `Card`
-//    default) and its shape/colors/elevation are precisely the values the caller was already passing.
+// The rules the other two seams follow, kept here:
+//  · ONE resolution point. Each screen calls [rememberAuraPanelSkin] ONCE, at the top, and passes the
+//    result down as a plain parameter — never once per card and never once per row.
 //  · The redesign is a DARK design — [AuraPalette] has no light variant — but these screens follow
 //    the user's theme, so the skin resolves against the ambient surface. On a dark ground it is the
 //    render's `#EAF2FF` / teal; on a light one it keeps Material's ink and only the type, the rhythm,
@@ -83,7 +78,7 @@ data class AuraPanelSkin(
 )
 
 /**
- * Resolves the skin. The ONLY flag read in this seam — call it once per screen and pass it down.
+ * Resolves the skin. Call it once per screen and pass it down.
  */
 @Composable
 fun rememberAuraPanelSkin(): AuraPanelSkin {

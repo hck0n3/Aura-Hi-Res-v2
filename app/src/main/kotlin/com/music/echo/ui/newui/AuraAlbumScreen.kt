@@ -1296,7 +1296,7 @@ internal fun AuraDetailTopBar(
     // descendant pattern over a mutating source, and that whole path is gone (source never
     // unmounts now, the lib carries the Samsung shader fix); the SimpMusic production pattern.
     // shellGlass IS the surface (0b1151e lesson): with a source the plate stays transparent.
-    // No source (glass off, classic shell, sub-API-31, previews) keeps the exact opaque Ground
+    // No source (glass off, sub-API-31, previews) keeps the exact opaque Ground
     // plate that shipped before — byte-identical fallback.
     val shellHazeState = LocalShellHazeState.current
     val plate by animateColorAsState(

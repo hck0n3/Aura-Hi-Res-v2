@@ -245,7 +245,7 @@ fun AuraDownloadSheet(
     // OWNER 2026-10-19: with the player full screen this sheet was «transparente pero sin blur»: a Material sheet is its own
     // WINDOW and can never sample the app behind it, so its text sat on a see-through plate. The other floating windows are
     // in-window glass panels (a sibling of the haze source); this one is now too, exactly as the audio-output card does it.
-    // Without the glass host (premium skin off, or opened from inside another dialog window) it stays the Material sheet.
+    // Without the glass host (light ground, or opened from inside another dialog window) it stays the Material sheet.
     val skin = rememberAuraPanelSkin()
     val inWindowGlass = skin.darkGround && LocalOverlayHazeState.current != null && auraOverlayHostAvailable()
 

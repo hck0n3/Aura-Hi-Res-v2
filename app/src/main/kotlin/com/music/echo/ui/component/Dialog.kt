@@ -65,7 +65,7 @@ import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 
 // ──────────────────────────────────────────────────────────────────────────────────────────────────
-// "Interfaz nueva" — [DefaultDialog] / [ListDialog] (and their callers [ActionPromptDialog] /
+// Aura — [DefaultDialog] / [ListDialog] (and their callers [ActionPromptDialog] /
 // [TextFieldDialog]) are the ONE dialog chrome ~44 call sites share: song/album/playlist menus, every
 // settings confirmation, "Crear playlist" and "Agregar a playlist" among them. Retinting it here — the
 // same seam philosophy as `Material3SettingsGroup` for settings rows and `Items.kt` for song rows —
@@ -76,9 +76,6 @@ import iad1tya.echo.music.utils.ActionLog
 // Premium path: frosted translucent plate ([AuraFloatingSurface]) so the dimmed UI behind shows
 // through — same language as sheets/menus. Account flyout stays opaque ([FloatingFill]) in
 // SettingDialoge on purpose.
-//
-// With the flag OFF every branch below reduces to the exact original values — this is a strict
-// superset of the previous behaviour, never a redesign of it.
 // ──────────────────────────────────────────────────────────────────────────────────────────────────
 
 @Composable

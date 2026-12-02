@@ -595,8 +595,8 @@ fun HistoryScreen(
 }
 
 /**
- * A sticky date / section header. New UI: the tracked mono section label every Aura screen uses; classic:
- * the Material one. Opaque by construction (rows scroll under it) — the caller supplies the ground.
+ * A sticky date / section header. Dark ground: the tracked mono section label every Aura screen uses;
+ * light ground: the Material one. Opaque by construction (rows scroll under it) — the caller supplies the ground.
  */
 @Composable
 private fun HistoryDateHeader(title: String, auraDark: Boolean, modifier: Modifier = Modifier) {

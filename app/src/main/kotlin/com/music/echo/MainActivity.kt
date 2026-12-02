@@ -1341,18 +1341,12 @@ class MainActivity : ComponentActivity() {
                                 // above their own Aura chrome (same class of bug as Settings before).
                                 //
                                 // Nested Ajustes (`settings/update`, `settings/player`, …) draw a Material
-                                // TopAppBar as a sibling OVERLAY in BOTH shells — without this reserve the
-                                // first group title paints UNDER the bar (owner: garbled white under the
-                                // title; classic interface hit the same bug because the reserve used to be
-                                // gated on `newUiShell` only).
+                                // TopAppBar as a sibling OVERLAY — without this reserve the first group
+                                // title paints UNDER the bar (owner: garbled white under the title).
                                 //
-                                // Settings INDEX:
-                                //  · New UI (`auraOwnsHeader`) → 0: AuraSettingsScreen owns the header.
-                                //  · Classic → AppBarHeight: SettingsScreen still overlays a TopAppBar
-                                //    (back + collapsing title) and needs the same clearance.
+                                // Settings INDEX (`auraOwnsHeader`) → 0: AuraSettingsScreen owns the header.
                                 top = when {
                                     auraOwnsHeader -> 0.dp
-                                    currentRoute == "settings" -> AppBarHeight
                                     currentRoute?.startsWith("settings/") == true -> AppBarHeight
                                     currentRoute !in topLevelScreens -> 0.dp
                                     else -> AppBarHeight
@@ -1979,11 +1973,9 @@ class MainActivity : ComponentActivity() {
                     onDispose { removeOnNewIntentListener(listener) }
                 }
 
+                // The global bar only shows where no Aura header is drawn (`topBarVisible` below: of the top-level
+                // routes that leaves Escuchar juntos), so that is the only title it needs.
                 val currentTitle = when (navBackStackEntry?.destination?.route) {
-                    Screens.Home.route -> "Aura Hi-Res Player"
-                    Screens.Novedades.route -> stringResource(R.string.tab_novedades)
-                    Screens.Search.route -> stringResource(R.string.search)
-                    Screens.Library.route -> stringResource(R.string.filter_library)
                     Screens.ListenTogether.route -> stringResource(R.string.together)
                     else -> ""
                 }
@@ -2005,7 +1997,7 @@ class MainActivity : ComponentActivity() {
                 val offlineModeOffMessage = stringResource(R.string.offline_mode_off)
                 val auraTopActions: (@Composable () -> Unit)? = {
                         AuraGlobalActions(
-                            // Same condition as the classic bar: Listen Together only appears here when
+                            // Listen Together only appears here when
                             // the user hosts it in the top bar, because it is then filtered OUT of the
                             // bottom navigation and this is its only entry point.
                             showListenTogether = listenTogetherInTopBar,
@@ -2202,7 +2194,7 @@ class MainActivity : ComponentActivity() {
                             val topBarVisible = shouldShowTopBar && !auraOwnsHeader
                             AnimatedVisibility(
                                 // "la parte donde está el título de la app está fea, solo es una barra
-                                // negra y ya" — with the new UI on, routes that draw their own
+                                // negra y ya" — routes that draw their own
                                 // [AuraScreenHeader] get NO global bar: it was an opaque
                                 // surfaceContainer rectangle occluding the ambient bloom, and on Inicio
                                 // it stacked a SECOND header above the new one. Its actions are not lost;
@@ -2215,7 +2207,7 @@ class MainActivity : ComponentActivity() {
                                 Row {
                                     // Resolved BEFORE the TopAppBar call (a `val` cannot live inside
                                     // an argument list): the glass surface this bar wears, or null
-                                    // when the Liquid Glass switch is off / classic shell.
+                                    // when the Liquid Glass switch is off.
                                     val topBarHazeState = iad1tya.echo.music.ui.newui.LocalShellHazeState.current
                                     // UNIFIED CONTRACT (2026-08-31): the global TopAppBar samples
                                     // live whenever it is visible — same as the chrome. The
@@ -2305,7 +2297,7 @@ class MainActivity : ComponentActivity() {
                                         // scrolling content — the same geometry the nav bar samples.
                                         // shellGlass IS the surface (commit 0b1151e lesson): the
                                         // containerColor must be transparent or it would cover the
-                                        // glass. No source (glass off, classic shell, sub-API-31,
+                                        // glass. No source (glass off, sub-API-31,
                                         // previews) → the exact solid colors that shipped before.
                                         colors = if (topBarHazeState != null) {
                                             TopAppBarDefaults.topAppBarColors(
