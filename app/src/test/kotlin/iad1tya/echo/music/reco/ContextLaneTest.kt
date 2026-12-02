@@ -205,6 +205,24 @@ class ContextLaneTest {
         assertEquals(3, tierOf(unknown, lane)) // nothing known: eligible (#39/#41), a step further down
     }
 
+    /**
+     * Owner 2026-12-02 («rap cristiano y al terminar el álbum me puso salsa»): with the style unknown and the family known, a
+     * Spanish Christian song nothing is known about is no longer an exact match — the songs of the right family lead.
+     */
+    @Test
+    fun `with the style unknown a song of unknown family is unproven, not exact`() {
+        val target = StyleContinuity.Target(null, TitleLanguage.ES, christian = true)
+        val lane = ContextLane.Lane(TitleLanguage.ES, mixed = false, christian = true, families = setOf("urbano"))
+        val spanishUnknown = candidate("Mi Testimonio", christian = true, target = target)
+        assertEquals(Verdict.MATCH, spanishUnknown.verdict) // the language alone matched…
+        assertEquals(2, tierOf(spanishUnknown, lane)) // …but its family is unknown: filler, not a match
+        val urban = candidate("Mi Testimonio", learned = "rap", christian = true, target = target)
+        assertEquals(0, tierOf(urban, lane))
+        // A lane with no family known is unchanged: the language is all there is.
+        val noFamily = ContextLane.Lane(TitleLanguage.ES, mixed = false, christian = true, families = emptySet())
+        assertEquals(0, tierOf(spanishUnknown, noFamily))
+    }
+
     // ── The widening ladder ────────────────────────────────────────────────────────────────────────────────────
     @Test
     fun `an unknown style is admitted in small steps, same language and faith first`() {

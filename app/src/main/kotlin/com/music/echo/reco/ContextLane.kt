@@ -310,7 +310,12 @@ object ContextLane {
         if (lane.families.isNotEmpty() && c.family != null && c.family !in lane.families) return null
         // Row 649: with the styles known, a family-only candidate (iTunes «Salsa y Tropical» under vallenato) is unproven, not a match.
         val familySame = lane.families.isNotEmpty() && c.family != null && !lane.stylesKnown
-        val exact = c.verdict == StyleContinuity.Verdict.MATCH || familySame
+        // Owner 2026-12-02 («rap cristiano y al terminar el álbum me puso salsa»): with the style unknown, a style-less MATCH only
+        // says «same language» (and faith). Where the lane knows its genre family, a candidate whose family is unknown has not
+        // shown it belongs: it is unproven (filler only), so the songs of the right family lead and a Christian salsa nothing
+        // is known about no longer counts as an exact match after a Christian rap album.
+        val familyUnproven = !lane.stylesKnown && lane.families.isNotEmpty() && c.family == null
+        val exact = (c.verdict == StyleContinuity.Verdict.MATCH && !familyUnproven) || familySame
         // «Proven» = the lane asks no language, or the candidate's evidence says it. A hint of ANOTHER language
         // proves nothing either way (it never excludes), so it only keeps the candidate out of the best steps.
         val languageProven = wanted == null || code == wanted

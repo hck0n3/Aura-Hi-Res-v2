@@ -1271,11 +1271,16 @@ fun MusicService.startRadioSeamlessly(
             // The gate judges these pages (a YouTube-autoplay round may have stood it down before).
             contextSteerActive = true
             // Each page is tried at every filter level before the next one is fetched, starting at the level that last landed
-            // (rule 7: a page rejected at level 0 is not thrown away, and a context only level 2 fits pays no level-0 pages).
+            // (rule 7: a page rejected at level 0 is not thrown away, and a context only level 1 fits pays no level-0 pages).
             // Owner 2026-12-02 («rap cristiano y al terminar el álbum me puso salsa»): only the levels that keep the style and its
             // family (0 = every filter, 1 = without the «already served after this list» memory). Language-and-faith-only would
             // let a Christian salsa through after a Christian rap album.
-            val levels = if (exactStyle.continuationLevel == 1) intArrayOf(1) else intArrayOf(0, 1)
+            // Level 1 differs only by the «already served after this list» memory: without a list there is nothing to drop (rule 7).
+            val levels = when {
+                originContextId == null -> intArrayOf(0)
+                exactStyle.continuationLevel == 1 -> intArrayOf(1)
+                else -> intArrayOf(0, 1)
+            }
             repeat(CONTINUATION_SEARCH_PAGES) { n ->
                 if (queueGeneration != seedGeneration) return@runCatching false
                 val page = continuationSearchPage(query).withUserFilters()
@@ -1297,44 +1302,40 @@ fun MusicService.startRadioSeamlessly(
 
         // Owner 2026-12-02 («cuando ya la cola no encuentre nada, que siga con el algoritmo que genera YouTube para que se
         // autocomplete»): the very last source is YouTube's own autoplay — the radio of the song playing NOW (every source above
-        // seeds from the song the queue started from), page after page. First through the gate at its last level (language and
-        // faith only, row 503); if even that keeps nothing, YouTube's picks as they come — except in a Christian context, where
-        // the faith stays a gate (row 503). No-repeat, dislikes and the explicit/video/non-music filters stay on. It stays the
-        // current queue, so its next pages come from YouTube (judged by the queue's usual gate while they load).
-        suspend fun tryYouTubeAutoplay(): Boolean = runCatching {
-            if (!lastSourcesApply()) return@runCatching false
-            // The song playing now — for a local file or a podcast, its YouTube match (the same seed tryRadio would use).
-            val seed = seedVideoId ?: return@runCatching false
-            val radioQueue = YouTubeQueue(endpoint = WatchEndpoint(videoId = seed), automaticRadio = true)
-            val pages = ArrayList<List<MediaItem>>()
-            suspend fun pageAt(n: Int): List<MediaItem>? {
-                while (pages.size <= n) {
-                    if (queueGeneration != seedGeneration) return null
-                    val next = when {
-                        pages.isEmpty() -> withContext(Dispatchers.IO) { radioQueue.getInitialStatus().items }
-                        radioQueue.hasNextPage() -> radioQueue.nextPage()
-                        else -> return null
-                    }
-                    pages.add(next.filter { it.mediaId != seed }.withUserFilters())
+        // seeds from the song the queue started from), page after page, offered at the same filter level as our own sources at
+        // each step (see the cascade below); YouTube's raw picks only at the very end, never in a Christian context (row 503).
+        // No-repeat, dislikes and the explicit/video/non-music filters stay on. It stays the current queue, so its next pages
+        // come from YouTube (judged by the queue's usual gate while they load).
+        // YouTube's radio of the song playing, fetched once per end of queue and judged at each level it is offered at.
+        val radioSeed = seedVideoId
+        val radioQueue = radioSeed?.let { YouTubeQueue(endpoint = WatchEndpoint(videoId = it), automaticRadio = true) }
+        val radioPages = ArrayList<List<MediaItem>>()
+        suspend fun radioPage(n: Int): List<MediaItem>? {
+            val q = radioQueue ?: return null
+            while (radioPages.size <= n) {
+                if (queueGeneration != seedGeneration) return null
+                val next = when {
+                    radioPages.isEmpty() -> withContext(Dispatchers.IO) { q.getInitialStatus().items }
+                    q.hasNextPage() -> q.nextPage()
+                    else -> return null
                 }
-                return pages[n]
+                radioPages.add(next.filter { it.mediaId != radioSeed }.withUserFilters())
             }
-            // First through the queue's own gate with every style filter (the radio of a Christian rap song is mostly Christian
-            // rap); only if that keeps nothing, YouTube's picks as they come — in a Christian queue still only Christian
-            // songs (row 503: the gate's last level keeps language and faith).
-            val keepFaith = exactStyle.follow.value?.christian == true
-            for (pass in 0..1) {
-                val gateOff = pass == 1 && !keepFaith
-                relaxLevel = if (pass == 0) 1 else 3
-                contextSteerActive = !gateOff
-                for (n in 0 until YOUTUBE_AUTOPLAY_PAGES) {
-                    val items = pageAt(n) ?: break
-                    if (items.isNotEmpty() && appendSeed(items)) {
-                        currentQueue = radioQueue
-                        exactStyle.fallbackLanded = true
-                        Timber.tag(TAG).i("RADIO_YOUTUBE_AUTOPLAY landed page=%d pass=%d gateOff=%b", n + 1, pass, gateOff)
-                        return@runCatching true
-                    }
+            return radioPages[n]
+        }
+        // [level] is the gate's level for this offer; [gateOff] = YouTube's picks as they come (only after every level of our
+        // own, and never in a Christian queue — row 503).
+        suspend fun tryYouTubeAutoplay(level: Int, gateOff: Boolean = false): Boolean = runCatching {
+            if (!lastSourcesApply() || radioQueue == null) return@runCatching false
+            relaxLevel = level
+            contextSteerActive = !gateOff
+            for (n in 0 until YOUTUBE_AUTOPLAY_PAGES) {
+                val items = radioPage(n) ?: break
+                if (items.isNotEmpty() && appendSeed(items)) {
+                    currentQueue = radioQueue
+                    exactStyle.fallbackLanded = true
+                    Timber.tag(TAG).i("RADIO_YOUTUBE_AUTOPLAY landed page=%d level=%d gateOff=%b", n + 1, level, gateOff)
+                    return@runCatching true
                 }
             }
             false
@@ -1356,7 +1357,7 @@ fun MusicService.startRadioSeamlessly(
         var appended = false
         if (exactStyle.fallbackLanded && !artistLockExhausted) {
             lastSourcesTried = true
-            appended = tryContinuationSearch() || tryYouTubeAutoplay()
+            appended = tryContinuationSearch() || tryYouTubeAutoplay(level = 1)
             if (!appended) relaxLevel = 0
         }
         if (!appended) appended = trySources()
@@ -1377,26 +1378,29 @@ fun MusicService.startRadioSeamlessly(
         // Owner 2026-12-02 («la cola infinita no es infinita»: twice it continued, the third time the end-of-queue notice): every
         // source above asks YouTube for the radio of what is playing, and once all of it has been heard the strict no-repeat
         // leaves nothing. The last source searches by what the queue FOLLOWS (style, language, faith, decade — see
-        // continuationQuery), not by the artist: first with every filter on, then with the language and faith only.
+        // continuationQuery), not by the artist, always keeping the style and its family.
         if (!appended && !artistLockExhausted && !lastSourcesTried) {
             appended = tryContinuationSearch()
         }
-        if (!appended && !artistLockExhausted && !lastSourcesTried) {
-            appended = tryYouTubeAutoplay()
-        }
-        // Owner 2026-12-02 («primero el algoritmo de mi cola, y cuando ya no tenga nada que ofrecer, entra la de YouTube»): the
-        // levels that drop the style (2) and its family (3) come LAST, after the style-keeping search and YouTube's own radio —
-        // before, they ran first and a Christian rap album went on with Christian salsa.
+        // Owner 2026-12-02 («primero el algoritmo de mi cola, y cuando ya no tenga nada que ofrecer, entra la de YouTube»):
+        // YouTube's radio of the song playing is offered at the same level as our own sources, each level ours first — every
+        // style filter, then without the style (2), then without its family (3) — and YouTube's raw picks only at the very
+        // end (a Christian queue keeps its faith even then, row 503). Before, the levels that drop the style ran first and a
+        // Christian rap album went on with Christian salsa.
+        val keepFaith = exactStyle.follow.value?.christian == true
+        if (!appended && !artistLockExhausted && !lastSourcesTried) appended = tryYouTubeAutoplay(level = 1)
         if (!appended && !artistLockExhausted) {
             relaxLevel = 2
             appended = trySources()
             if (appended) Timber.tag(TAG).i("RADIO_RELAXED continuation landed with the language gate only")
         }
+        if (!appended && !artistLockExhausted) appended = tryYouTubeAutoplay(level = 2)
         if (!appended && !artistLockExhausted) {
             relaxLevel = 3
             appended = trySources()
             if (appended) Timber.tag(TAG).i("RADIO_RELAXED continuation landed with the language and faith gates only")
         }
+        if (!appended && !artistLockExhausted) appended = tryYouTubeAutoplay(level = 3, gateOff = !keepFaith)
         // Autoplay chips: the seed just landed (appendSeed ran) → refresh the queue-footer
         // suggestions for THIS seed. Bounded: no-ops if this seed's chips are already loaded.
         if (appended) seedVideoId?.let { refreshAutoplaySuggestions(it) }

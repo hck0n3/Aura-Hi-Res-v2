@@ -4,7 +4,9 @@ Beta para probar, sobre la 2.0.69-beta28 (que se incluye entera; sus notas sigue
 
 ## Cola infinita
 
-- **Después de un álbum de rap cristiano ya no sigue con salsa:** cuando la radio de lo que escuchabas se agotaba, la cola aflojaba sus filtros (solo idioma y religión) antes de buscar más del mismo estilo, y así entraba cualquier canción cristiana en español. Ahora el orden es: primero tu cola con todos los filtros, luego buscar más del mismo estilo, luego la radio de YouTube de la canción que suena (en una cola cristiana, solo cristiana), y solo al final, si nada de eso da canciones, se aflojan los filtros. Vale para cualquier género, álbum o lista.
+- **Después de un álbum de rap cristiano ya no sigue con salsa:** cuando la radio de lo que escuchabas se agotaba, la cola aflojaba sus filtros (solo idioma y religión) antes de buscar más del mismo estilo, y así entraba cualquier canción cristiana en español. Ahora el orden es: primero tu cola con todos los filtros, luego buscar más del mismo estilo, luego la radio de YouTube de la canción que suena pasada por los mismos filtros; solo si nada de eso da canciones se afloja un paso, siempre tu cola antes que YouTube, y lo que YouTube elija sin filtros entra al final de todo (en una cola cristiana, siempre solo cristiana).
+- **Cuando no se sabe el estilo exacto de un álbum**, la cola usa su familia de género (urbano, tropical, rock…) para buscar y para elegir: una canción de la que no se sabe el género ya no cuenta como «del mismo estilo» solo por estar en el mismo idioma.
+- Vale para cualquier género, álbum o lista.
 
 ---
 

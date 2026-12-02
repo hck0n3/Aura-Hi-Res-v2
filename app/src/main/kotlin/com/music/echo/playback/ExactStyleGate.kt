@@ -100,7 +100,10 @@ internal class ExactStyleState {
     /** Owner 2026-12-02 — a last source (continuation search, YouTube autoplay) fed this queue: its radio sources are spent. */
     @Volatile var fallbackLanded = false
 
-    /** The filter level the continuation search last landed at (0 = every filter, 2 = language and faith). */
+    /** The genre families the last batch's lane fenced with (the context's, or the consensus): what a search falls back on. */
+    @Volatile var laneFamilies: Set<String> = emptySet()
+
+    /** The filter level the continuation search last landed at (0 = every filter, 1 = without the «already served after this list» memory). */
     @Volatile var continuationLevel = 0
     val skippedArtists: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
     val skippedStyles: ConcurrentHashMap<String, Int> = ConcurrentHashMap()
@@ -129,6 +132,7 @@ internal class ExactStyleState {
         eraDecided = false
         faithSeen = false
         fallbackLanded = false
+        laneFamilies = emptySet()
         continuationLevel = 0
         continuationFill.reset()
         skippedArtists.clear()
@@ -527,6 +531,7 @@ internal suspend fun MusicService.exactStyleFilter(
         families = families,
         stylesKnown = !gateTarget.styles.isNullOrEmpty(),
     )
+    if (!languageOnly) st.laneFamilies = lane.families
     if (!gateTarget.active && lane.families.isEmpty() && !lane.christian) {
         Timber.tag(TAG).i("STYLE_GATE %s: style and language unknown, no filter applied", site)
         return@withContext null
@@ -739,7 +744,10 @@ internal suspend fun MusicService.exactStyleFilter(
             styles.size == 1 -> styles.first()
             else -> styles.random(randomSeedSource)
         }
+        // Owner 2026-12-02 («rap cristiano y me puso salsa»): with no style known, the genre FAMILY of the context asks before
+        // the bare «música cristiana», which brings every Christian genre at once.
         val query = StyleContinuity.searchQuery(style, gateTarget.language, gateTarget.christian)
+            ?: familyQuery(lane.families, gateTarget.language, gateTarget.christian)
             ?: if (gateTarget.christian) StyleContinuity.christianQuery(gateTarget.language) else null
         if (query != null) {
             repeat(FILL_PAGES_PER_CALL) {
@@ -958,9 +966,50 @@ internal fun MusicService.continuationQuery(): String? {
     // One style per queue (the first, in a fixed order): a query that changed at every batch restarted the playlists and the search.
     val style = follow?.applied?.sorted()?.firstOrNull()
     val base = StyleContinuity.searchQuery(style, language, christian)
+        ?: familyQuery(st.laneFamilies, language, christian)
         ?: (if (christian) StyleContinuity.christianQuery(language) else continuationHitsQuery(language))
         ?: return null
     return listOfNotNull(base, st.lockedEra?.let { continuationEraWords(it, language) }).joinToString(" ")
+}
+
+/**
+ * A search for a genre FAMILY when the concrete style is unknown — only for a lane with exactly one family, and only for the
+ * families a playlist title names plainly («música urbana cristiana», «rock en español»). Null otherwise.
+ */
+internal fun familyQuery(families: Set<String>, language: String?, christian: Boolean): String? {
+    val family = families.singleOrNull() ?: return null
+    if (language == TitleLanguage.ES) {
+        // (secular phrase, Christian phrase) as a playlist title says them.
+        val (plain, faith) = when (family) {
+            MusicStyle.FAMILY_URBAN -> "música urbana" to "música urbana cristiana"
+            MusicStyle.FAMILY_TROPICAL -> "música tropical" to "música tropical cristiana"
+            MusicStyle.FAMILY_REGIONAL -> "regional mexicano" to "regional mexicano cristiano"
+            MusicStyle.FAMILY_ROCK -> "rock en español" to "rock cristiano en español"
+            MusicStyle.FAMILY_POP -> "pop en español" to "pop cristiano en español"
+            MusicStyle.FAMILY_ELECTRONIC -> "música electrónica" to "música electrónica cristiana"
+            MusicStyle.FAMILY_REGGAE -> "reggae en español" to "reggae cristiano"
+            MusicStyle.FAMILY_WORSHIP -> "adoración" to "adoración"
+            else -> return null
+        }
+        return if (christian) faith else plain
+    }
+    val base = when (family) {
+        MusicStyle.FAMILY_URBAN -> "hip hop"
+        MusicStyle.FAMILY_ROCK -> "rock"
+        MusicStyle.FAMILY_POP -> "pop"
+        MusicStyle.FAMILY_ELECTRONIC -> "electronic"
+        MusicStyle.FAMILY_RNB -> "r&b"
+        MusicStyle.FAMILY_REGGAE -> "reggae"
+        MusicStyle.FAMILY_COUNTRY -> "country"
+        MusicStyle.FAMILY_WORSHIP -> return "worship"
+        else -> return null
+    }
+    return when {
+        !christian -> base
+        language == TitleLanguage.EN -> "christian $base"
+        language == TitleLanguage.PT -> "gospel $base"
+        else -> null
+    }
 }
 
 internal fun continuationHitsQuery(language: String?): String? = when (language) {
