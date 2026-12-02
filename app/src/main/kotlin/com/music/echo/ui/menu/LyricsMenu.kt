@@ -322,9 +322,11 @@ fun LyricsMenu(
                             modifier = Modifier.padding(bottom = 4.dp),
                         )
 
+                        // The Aura tag (glass chip: SurfaceFill + hairline, pill), not Material's secondary container.
                         Surface(
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            shape = RoundedCornerShape(6.dp),
+                            color = iad1tya.echo.music.ui.newui.AuraPalette.SurfaceFill,
+                            shape = iad1tya.echo.music.ui.newui.AuraShapes.Pill,
+                            border = androidx.compose.foundation.BorderStroke(1.dp, iad1tya.echo.music.ui.newui.AuraPalette.SurfaceLine),
                             modifier = Modifier.padding(top = 4.dp)
                         ) {
                             Row(
@@ -334,7 +336,7 @@ fun LyricsMenu(
                                 Text(
                                     text = result.providerName,
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    color = iad1tya.echo.music.ui.newui.AuraPalette.OnGroundMuted,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -342,7 +344,7 @@ fun LyricsMenu(
                                     Icon(
                                         painter = painterResource(R.drawable.sync),
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        tint = iad1tya.echo.music.ui.newui.AuraPalette.Teal,
                                         modifier = Modifier
                                             .padding(start = 4.dp)
                                             .size(14.dp),
