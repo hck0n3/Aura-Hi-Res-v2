@@ -43,17 +43,6 @@ object EqConstants {
     const val DEFAULT_PREAMP_DB = 2.5f
 }
 
-/** Band filter shape — code matches desktop bandType (0=Peak, 1=LowShelf, 2=HighShelf). */
-enum class EqBandType(val code: Int) {
-    PEAK(0),
-    LOW_SHELF(1),
-    HIGH_SHELF(2);
-
-    companion object {
-        fun fromCode(code: Int): EqBandType = entries.firstOrNull { it.code == code } ?: PEAK
-    }
-}
-
 /**
  * Factory EQ presets — optimized for Audiophile/Superpowered sound signatures.
  *

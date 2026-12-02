@@ -13,21 +13,6 @@ class HostQueueOrderTest {
     }
 
     @Test
-    fun withoutShuffleItIsExactlyTheTimelineWindow() {
-        val ids = listOf("a", "b", "c", "d", "e", "f", "g", "h")
-        val linear = Order(ids.indices.toList())
-        for (cursor in ids.indices) {
-            for (window in listOf(1, 2, 3, 25)) {
-                assertEquals(
-                    "cursor $cursor window $window",
-                    hostQueueWindow(ids.size, cursor, window) { ids[it] }.toList(),
-                    hostQueueOrder(ids.size, cursor, window, linear::next, linear::previous) { ids[it] },
-                )
-            }
-        }
-    }
-
-    @Test
     fun withShuffleTheUpcomingSongsAreTheShuffleOrder() {
         val ids = listOf("a", "b", "c", "d", "e")
         // media3 plays 3 → 0 → 4 → 1 → 2.

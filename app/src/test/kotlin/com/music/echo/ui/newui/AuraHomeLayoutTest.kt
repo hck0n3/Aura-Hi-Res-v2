@@ -203,7 +203,6 @@ class AuraHomeLayoutTest {
         assertTrue(layout.substringAfter("internal fun AuraQuickAccess(").contains("modifier = Modifier.weight(1f)"))
         assertTrue("sobran huecos con un Spacer para que la última fila conserve el ancho", layout.contains("repeat(columns - rowTiles.size)"))
         assertTrue("baldosa horizontal: el bloque a la izquierda, nombre y cuenta al lado", AURA_QUICK_TILE_HEIGHT.value in 64f..84f && block.contains("Row("))
-        assertEquals("Pedir música tiene el mismo alto que una baldosa", AURA_QUICK_TILE_HEIGHT, AURA_INVITE_CARD_HEIGHT)
     }
 
     @Test

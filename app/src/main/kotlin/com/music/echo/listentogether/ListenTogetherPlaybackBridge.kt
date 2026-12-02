@@ -1603,20 +1603,6 @@ internal fun roomPlaybackOrder(current: TrackInfo, roomQueue: List<TrackInfo>): 
 }
 
 /**
- * The indices of the host's timeline it publishes: [window] songs either side of [cursor], except that the window starts AFTER any
- * earlier copy of the current song. The protocol carries no cursor index, so this is what lets a guest find the host's position by
- * id: in the published list the current song's first copy is the cursor. Costs the guest, at most, the played songs before that copy.
- */
-internal fun hostQueueWindow(count: Int, cursor: Int, window: Int, idAt: (Int) -> String): IntRange {
-    val start = (cursor - window).coerceAtLeast(0)
-    val end = (cursor + window).coerceAtMost(count)
-    if (cursor !in 0 until count) return start until end
-    val currentId = idAt(cursor)
-    val earlierCopy = (cursor - 1 downTo start).firstOrNull { idAt(it) == currentId }
-    return (earlierCopy?.plus(1) ?: start) until end
-}
-
-/**
  * Row 744 (P1-1/P1-2): [hostQueueWindow] in the order the host will PLAY its timeline. [next]/[previous] are the timeline's own walk
  * (`getNextWindowIndex`/`getPreviousWindowIndex` with repeat off, so -1 at either end); with shuffle on that is the shuffle order, and
  * publishing the timeline order instead made every guest load a different next song than the host's. Same window as
@@ -1649,13 +1635,6 @@ internal fun hostQueueOrder(
     }
     return before.drop(earlierCopy + 1) + cursor + after
 }
-
-/**
- * Row 616: may the guest jump to [trackId] inside the list it holds ([have], media ids in order)? Only when [trackId] is in it and what the
- * guest has AFTER it agrees with what the room says comes after it ([roomQueue], the host's window around its cursor, in the room's order):
- * the shorter of the two must be the start of the longer. Anything else is a different queue and is loaded from scratch.
- */
-internal fun reuseInPlace(have: List<String>, trackId: String, roomQueue: List<String>): Boolean = reuseIndexInPlace(have, trackId, roomQueue) >= 0
 
 /**
  * [reuseInPlace], returning WHICH item of [have] to jump to (-1 = none). With the same song twice in the list, the copies after

@@ -27,6 +27,10 @@ import org.junit.Test
  *  3. **With nothing chosen, everything is the literal that shipped.** That is what makes the whole
  *     thing reversible.
  */
+/** Test fixtures (they lived in AuraPalette, unused by the app): a mid bloom (luminance ≈ 0.04) and a bright cover (≈ 0.22). */
+private val FLOATING_WINDOW_BEHIND = androidx.compose.ui.graphics.Color(0xFF3A3A3A)
+private val FLOATING_WINDOW_LIGHT_BEHIND = androidx.compose.ui.graphics.Color(0xFF808080)
+
 class AuraAppearanceTest {
 
     /** Every test that writes global palette state must hand it back, or it leaks into the next one. */

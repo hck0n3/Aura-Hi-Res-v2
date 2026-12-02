@@ -25,14 +25,6 @@ class AuraAppleListTest {
     }
 
     @Test
-    fun albumOmitsArtistWhenItMatchesTheAlbum() {
-        assertNull(auraAppleAlbumSubtitle("Rosalía", "Rosalía"))
-        assertNull(auraAppleAlbumSubtitle("  Rosalía  ", "rosalía"))
-        assertEquals("Feat. Artist", auraAppleAlbumSubtitle("Feat. Artist", "Rosalía"))
-        assertNull(auraAppleAlbumSubtitle("", "Rosalía"))
-    }
-
-    @Test
     fun trackNumberFollowsDiscOrderNotFilteredIndex() {
         val album = listOf("a", "b", "c", "d")
         // "b" hidden by explicit filter → remaining c is still track 3, not 2.

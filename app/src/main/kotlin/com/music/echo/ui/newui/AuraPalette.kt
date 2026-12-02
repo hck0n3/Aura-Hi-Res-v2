@@ -1076,12 +1076,6 @@ internal const val FLOATING_WINDOW_VEIL = 0.15f
 /** Blur of the window glass, in dp (the bars use 18): wide enough that the detail behind stops competing with the text. */
 internal const val FLOATING_WINDOW_BLUR_DP = 28f
 
-/** A mid bloom under a window (a cover-coloured lobe, luminance ≈ 0.04): what the secondary ink is checked against. */
-internal val FLOATING_WINDOW_BEHIND = Color(0xFF3A3A3A)
-
-/** A bright cover under a window (mid grey, luminance ≈ 0.22): the documented bad case, where only the primary ink is guaranteed. */
-internal val FLOATING_WINDOW_LIGHT_BEHIND = Color(0xFF808080)
-
 /** High-performance mode: no wide blur, the glass is this firm instead (the screen shows through less, reads like the plate). */
 internal const val FLOATING_WINDOW_LEAN_ALPHA = 0.90f
 

@@ -1,6 +1,5 @@
 package iad1tya.echo.music.eq
 
-import iad1tya.echo.music.eq.data.EqBandType
 import iad1tya.echo.music.eq.data.EqConstants
 import iad1tya.echo.music.eq.data.FactoryPreset
 import org.junit.Assert.assertEquals
@@ -119,11 +118,4 @@ class EqConstantsTest {
         }
     }
 
-    @Test
-    fun bandTypeFromCodeMapsCorrectly() {
-        assertEquals(EqBandType.PEAK, EqBandType.fromCode(0))
-        assertEquals(EqBandType.LOW_SHELF, EqBandType.fromCode(1))
-        assertEquals(EqBandType.HIGH_SHELF, EqBandType.fromCode(2))
-        assertEquals(EqBandType.PEAK, EqBandType.fromCode(99))
-    }
 }

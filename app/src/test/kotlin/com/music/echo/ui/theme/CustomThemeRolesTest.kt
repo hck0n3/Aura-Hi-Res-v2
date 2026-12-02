@@ -126,11 +126,4 @@ class CustomThemeRolesTest {
         assertEquals(Color.Black, AuraPalette.Ground)
     }
 
-    @Test
-    fun toArgbOrAuto_roundTrip() {
-        assertEquals(CustomThemeRoles.AUTO_ARGB, null.toArgbOrAuto())
-        val c = Color(0xFFABCDEF)
-        assertEquals(c.toArgb(), c.toArgbOrAuto())
-        assertEquals(c, c.toArgbOrAuto().toColorOrNull())
-    }
 }

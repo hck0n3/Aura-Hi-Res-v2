@@ -1396,14 +1396,6 @@ internal fun auraAppleDurationLabel(durationSeconds: Int?): String? {
     return makeTimeString(sec * 1000L)
 }
 
-/** Apple albums omit the artist under the title when it matches the album artist. */
-internal fun auraAppleAlbumSubtitle(songArtists: String, albumArtists: String): String? {
-    val song = songArtists.trim()
-    if (song.isEmpty()) return null
-    if (song.equals(albumArtists.trim(), ignoreCase = true)) return null
-    return song
-}
-
 /** Disc order, even if explicit/video filters hide a neighbour. */
 internal fun auraAppleTrackNumber(
     albumOrderIds: List<String>,

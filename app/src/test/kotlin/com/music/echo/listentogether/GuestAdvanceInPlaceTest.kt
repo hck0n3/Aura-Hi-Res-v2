@@ -7,30 +7,6 @@ import org.junit.Test
 
 /** Row 616: the guest jumps to the room's new track in place only when what it holds after that track agrees with the room's queue. */
 class GuestAdvanceInPlaceTest {
-    @Test
-    fun nextTrackAlreadyLoadedIsReusedEvenWhenTheRoomWindowShifted() {
-        // guest list: current, earlier ones, then the upcoming ones (how playTrack loaded it before roomPlaybackOrder)
-        val have = listOf("cur", "h1", "h2", "u1", "u2", "u3")
-        // the host pressed next: its window is now around u1
-        val room = listOf("h1", "h2", "cur", "u1", "u2", "u3", "u4")
-        assertTrue(reuseInPlace(have, "u1", room))
-    }
-
-    @Test
-    fun aDifferentUpcomingQueueIsNotReused() {
-        assertFalse(reuseInPlace(listOf("a", "b", "c", "d"), "b", listOf("a", "b", "x", "d")))
-    }
-
-    @Test
-    fun aTrackThatIsNotInTheListIsNotReused() {
-        assertFalse(reuseInPlace(listOf("a", "b"), "z", listOf("z", "b")))
-    }
-
-    @Test
-    fun theLastTrackOfTheGuestListAgreesWithAnyRoomQueue() {
-        // nothing after it on the guest: the next change of the room rebuilds the list as before
-        assertTrue(reuseInPlace(listOf("a", "b"), "b", listOf("a", "b", "c")))
-    }
 
     private fun tracks(vararg ids: String) = ids.map { TrackInfo(id = it) }
 
@@ -42,16 +18,6 @@ class GuestAdvanceInPlaceTest {
         assertEquals(2, start)
         // what ExoPlayer buffers next and what the service preloads: the items after the current index
         assertEquals("u1", loaded[start + 1].id)
-    }
-
-    @Test
-    fun theHostPressingNextIsReusedInPlaceOnTheSongTheGuestHasBeenPreparing() {
-        val (loaded, start) = roomPlaybackOrder(TrackInfo(id = "cur"), tracks("h1", "h2", "cur", "u1", "u2", "u3"))
-        val have = loaded.map { it.id }
-        // the host pressed next: its window now also carries one more upcoming song
-        val room = listOf("h1", "h2", "cur", "u1", "u2", "u3", "u4")
-        assertTrue(reuseInPlace(have, "u1", room))
-        assertEquals(start + 1, have.indexOf("u1"))
     }
 
     @Test
@@ -88,12 +54,4 @@ class GuestAdvanceInPlaceTest {
         assertEquals(2, reuseIndexInPlace(have, "A", room, currentIndex = 1))
     }
 
-    @Test
-    fun theRoomQueueIsComparedAsTheGuestLoadsItSoBlanksAndDuplicatesStillMatch() {
-        val roomIds = listOf("h1", "", "cur", "u1", "cur", "u2")
-        val (loaded, _) = roomPlaybackOrder(TrackInfo(id = "cur"), roomIds.map { TrackInfo(id = it) })
-        val have = loaded.map { it.id }
-        assertTrue(reuseInPlace(have, "u1", roomIds))
-        assertEquals(3, reuseIndexInPlace(have, "cur", listOf("u1", "cur", "u2"), currentIndex = 2))
-    }
 }

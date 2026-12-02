@@ -170,9 +170,6 @@ internal fun auraQuickTileHeight(): Dp = with(LocalDensity.current) {
     maxOf(AURA_QUICK_TILE_HEIGHT, AuraType.MiniTitle.lineHeight.toDp() * 2 + AuraType.MiniArtist.lineHeight.toDp() + AURA_QUICK_TILE_TEXT_PAD)
 }
 
-/** The «Pedir música» card: the same height as a tile (it is the same card, spanning the whole row). */
-internal val AURA_INVITE_CARD_HEIGHT = AURA_QUICK_TILE_HEIGHT
-
 private class AuraQuickTile(
     val icon: ImageVector,
     val title: String,

@@ -594,7 +594,6 @@ val DiscordAdvancedModeKey = booleanPreferencesKey("discordAdvancedMode")
 val EnableGoogleCastKey = booleanPreferencesKey("enableGoogleCast")
 
 
-val ListenTogetherServerUrlKey = stringPreferencesKey("listenTogetherServerUrl")
 val ListenTogetherUsernameKey = stringPreferencesKey("listenTogetherUsername")
 /**
  * Use Aura's own rooms (aura-rooms Worker, only between Aura users). Row 818 (owner decision B1): always true now — the client no
@@ -666,7 +665,6 @@ val LocalSongsSortTypeKey = stringPreferencesKey("local_songs_sort_type")
 val LocalSongsSortDescendingKey = booleanPreferencesKey("local_songs_sort_descending")
 
 val SongFilterKey = stringPreferencesKey("songFilter")
-val ArtistFilterKey = stringPreferencesKey("artistFilter")
 val AlbumFilterKey = stringPreferencesKey("albumFilter")
 
 val LastFullSyncKey = longPreferencesKey("last_full_sync")
@@ -716,11 +714,6 @@ enum class SongFilter {
     DOWNLOADED,
     UPLOADED,
     EXPORTED
-}
-
-enum class ArtistFilter {
-    LIBRARY,
-    LIKED
 }
 
 enum class AlbumFilter {

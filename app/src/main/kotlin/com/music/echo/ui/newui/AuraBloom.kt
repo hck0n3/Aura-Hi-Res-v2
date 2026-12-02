@@ -540,23 +540,6 @@ internal fun auraGroundBrush(top: Color, bottom: Color): Brush = Brush.verticalG
     colorStops = arrayOf(0f to top, 0.35f to top, 1f to bottom),
 )
 
-/**
- * HALLAZGO-055: longest side of the bloom raster, in px. The lobes are soft radial gradients —
- * low-frequency by design — so capping the raster costs no visible fidelity and keeps the
- * per-track allocation around a couple of MB even on QHD+ 120 Hz panels.
- */
-const val BLOOM_RASTER_MAX_DIM = 1080
-
-/**
- * HALLAZGO-055: downscale factor for the bloom raster: full resolution up to
- * [maxDim] on the longest side, proportionally smaller above it. Pure and JVM-testable.
- */
-fun bloomRasterScale(width: Float, height: Float, maxDim: Int): Float {
-    val largest = maxOf(width, height)
-    if (largest <= 0f || maxDim <= 0) return 1f
-    return (maxDim.toFloat() / largest).coerceAtMost(1f)
-}
-
 /** Side of one lobe raster, in px. A lobe is one soft radial gradient: 256 px upscaled is indistinguishable. */
 private const val BLOOM_LOBE_RASTER_DIM = 256
 

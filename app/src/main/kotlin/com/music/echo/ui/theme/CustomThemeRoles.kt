@@ -64,8 +64,6 @@ data class CustomThemeRoles(
 fun Int.toColorOrNull(): Color? =
     if (this == CustomThemeRoles.AUTO_ARGB) null else Color(this)
 
-fun Color?.toArgbOrAuto(): Int = this?.toArgb() ?: CustomThemeRoles.AUTO_ARGB
-
 @Composable
 fun rememberCustomThemeRoles(): CustomThemeRoles {
     val background by rememberPreference(CustomBackgroundColorKey, CustomThemeRoles.AUTO_ARGB)
