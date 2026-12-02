@@ -24,6 +24,21 @@ import java.util.concurrent.atomic.AtomicInteger
 val KaraokeEnabledKey = booleanPreferencesKey("karaokeEnabled")
 val KaraokeModelKey = stringPreferencesKey("karaokeModel")
 
+/** Ajustes ▸ Karaoke ▸ «Potencia» (owner 2026-12-02: «que aproveche todos los recursos», with a setting to choose). */
+val KaraokePowerKey = stringPreferencesKey("karaokePower")
+
+enum class KaraokePower(val key: String) {
+    /** Every fast core but one, XNNPACK, 60 s pieces: fastest, warmer. The default. */
+    MAX("max"),
+
+    /** Half the cores (up to 4), 30 s pieces: as before 2026-12-02, cooler and lighter on the battery. */
+    SAVER("saver");
+
+    companion object {
+        fun fromKey(key: String?): KaraokePower = entries.firstOrNull { it.key == key } ?: MAX
+    }
+}
+
 /**
  * Karaoke (owner 2026-12-02), the way limusic does it: with the switch on, the song that plays and the next one are
  * prepared in the background — read through the player's own data source, decoded, resampled to the model's 44.1 kHz,
@@ -72,6 +87,9 @@ object KaraokeEngine {
     @Volatile var armed = false
         private set
     @Volatile private var loaded: Triple<String, KaraokeModel, KaraokeCache.Instrumental>? = null
+
+    /** The instrumental being made right now, once it is made faster than the song plays: the player takes it as it grows. */
+    @Volatile private var streaming: Triple<String, KaraokeModel, KaraokeCache.Instrumental>? = null
     @Volatile private var appContext: Context? = null
 
     private val version = AtomicInteger(0)
@@ -145,40 +163,86 @@ object KaraokeEngine {
             val sourceRate = pcm.sampleRate
             val seconds = pcm.frames / sourceRate
             val frames44 = pcm.frames.toLong() * MODEL_RATE / sourceRate
+            val power = KaraokePower.fromKey(PrefsBridge.peek(KaraokePowerKey))
+            val max = power == KaraokePower.MAX
+            val segmentFrames = if (max) SEGMENT_FRAMES_MAX else SEGMENT_FRAMES
             // Peak: the mix and the instrumental at 44.1 kHz (four arrays the length of the song) plus one piece's separator
             // buffers — the song is separated in pieces (separateInSegments), so the piece, not the song, sets that part.
-            if (!heapHasRoom(frames44 * 4L * 4L + SEGMENT_HEAP_BYTES)) {
+            if (!heapHasRoom(frames44 * 4L * 4L + segmentHeapBytes(segmentFrames))) {
                 _status.update { it + (mediaId to Status.Failed(Reason.NO_MEMORY)) }
                 Timber.tag(TAG).w("KARAOKE no memory id=%s seconds=%d", mediaId, seconds)
                 return
             }
             var left: FloatArray? = KaraokeResampler.resample(pcm.takeLeft(), sourceRate, MODEL_RATE)
             var right: FloatArray? = KaraokeResampler.resample(pcm.takeRight(), sourceRate, MODEL_RATE)
-            val threads = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)
-            val (instL, instR) = KaraokeOnnxNetwork(KaraokeModelStore.file(service, model), threads).use { network ->
-                val separator = MdxSeparator(model.params, network)
-                separateInSegments(
-                    left!!, right!!, SEGMENT_FRAMES, MARGIN_FRAMES, FADE_FRAMES, cancelled,
-                    progress = { done, total -> _status.update { it + (mediaId to Status.Preparing(done * 100 / total.coerceAtLeast(1))) } },
-                ) { l, r -> separator.separate(l, r, cancelled) { _, _ -> } }
+            val cores = Runtime.getRuntime().availableProcessors()
+            val threads = if (max) (cores - 1).coerceIn(1, 8) else (cores / 2).coerceIn(1, 4)
+            val n44 = left!!.size
+            val back = KaraokeResampler(MODEL_RATE, sourceRate)
+            // Written as it is made: the part already made can play while the rest is prepared.
+            val writer = KaraokeCache.progressive(service, model, mediaId, sourceRate, back.outputLength(n44))
+            var accelerated = false
+            try {
+                val bufL = FloatArray(WRITE_CHUNK)
+                val bufR = FloatArray(WRITE_CHUNK)
+                var subtracted = 0
+                var written = 0
+                val separationStarted = System.currentTimeMillis()
+                KaraokeOnnxNetwork(KaraokeModelStore.file(service, model), threads, xnnpack = max).use { network ->
+                    accelerated = network.accelerated
+                    val separator = MdxSeparator(model.params, network)
+                    separateInSegments(
+                        left!!, right!!, segmentFrames, MARGIN_FRAMES, FADE_FRAMES, cancelled,
+                        progress = { done, total -> _status.update { it + (mediaId to Status.Preparing(done * 100 / total.coerceAtLeast(1))) } },
+                        onFinal = { outL, outR, finalUntil ->
+                            if (model.outputsVocals) {
+                                // In place: the instrumental is the mix minus the vocals, without a second pair of arrays.
+                                val mixL = left!!
+                                val mixR = right!!
+                                for (i in subtracted until finalUntil) {
+                                    outL[i] = mixL[i] - outL[i]
+                                    outR[i] = mixR[i] - outR[i]
+                                }
+                                subtracted = finalUntil
+                            }
+                            val target = back.finalOutputs(finalUntil, n44)
+                            while (written < target) {
+                                val count = minOf(WRITE_CHUNK, target - written)
+                                back.processRange(outL, n44, written, written + count, bufL, 0)
+                                back.processRange(outR, n44, written, written + count, bufR, 0)
+                                writer.write(written, bufL, bufR, count)
+                                written += count
+                            }
+                            // Handed to the player only when it is made faster than the song plays (with a margin): then
+                            // the voice, once gone, never comes back mid-song. Slower, the whole song is waited for.
+                            if (streaming == null && finalUntil < n44) {
+                                val elapsed = System.currentTimeMillis() - separationStarted
+                                val madeMs = finalUntil * 1000L / MODEL_RATE
+                                if (madeMs * 10 > elapsed * LIVE_SPEED_TENTHS) {
+                                    streaming = Triple(mediaId, model, writer.instrumental)
+                                    version.incrementAndGet()
+                                }
+                            }
+                        },
+                    ) { l, r -> separator.separate(l, r, cancelled) { _, _ -> } }
+                }
+                left = null
+                right = null
+                writer.finish(service, KaraokeCache.DEFAULT_MAX_BYTES)
+            } catch (e: Throwable) {
+                writer.abort()
+                throw e
+            } finally {
+                if (streaming?.first == mediaId) {
+                    streaming = null
+                    version.incrementAndGet()
+                }
             }
-            if (model.outputsVocals) {
-                // In place: the instrumental is the mix minus the vocals, without a second pair of arrays.
-                val mixL = left!!
-                val mixR = right!!
-                for (i in instL.indices) instL[i] = mixL[i] - instL[i]
-                for (i in instR.indices) instR[i] = mixR[i] - instR[i]
-            }
-            left = null
-            right = null
-            val outL = KaraokeResampler.resample(instL, MODEL_RATE, sourceRate)
-            val outR = KaraokeResampler.resample(instR, MODEL_RATE, sourceRate)
-            KaraokeCache.write(service, model, mediaId, sourceRate, outL, outR, KaraokeCache.DEFAULT_MAX_BYTES)
             _status.update { it + (mediaId to Status.Ready) }
             version.incrementAndGet()
             Timber.tag(TAG).i(
-                "KARAOKE ready id=%s model=%s seconds=%d took=%dms",
-                mediaId, model.key, seconds, System.currentTimeMillis() - started,
+                "KARAOKE ready id=%s model=%s seconds=%d took=%dms power=%s threads=%d xnnpack=%b",
+                mediaId, model.key, seconds, System.currentTimeMillis() - started, power.key, threads, accelerated,
             )
         } catch (e: KaraokeCancelled) {
             _status.update { it - mediaId }
@@ -220,6 +284,7 @@ object KaraokeEngine {
     fun instrumentalFor(mediaId: String?, sampleRate: Int): KaraokeCache.Instrumental? {
         if (!enabled || mediaId == null) return null
         val m = model ?: return null
+        streaming?.let { (id, sm, inst) -> if (id == mediaId && sm == m) return inst.takeIf { it.sampleRate == sampleRate } }
         loaded?.let { (id, lm, inst) -> if (id == mediaId && lm == m) return inst.takeIf { it.sampleRate == sampleRate } }
         val context = appContext ?: return null
         val inst = KaraokeCache.open(context, m, mediaId) ?: return null
@@ -243,6 +308,15 @@ object KaraokeEngine {
     private const val MARGIN_FRAMES = 4 * MODEL_RATE
     private const val FADE_FRAMES = MODEL_RATE / 20
 
-    /** One 38 s piece in the separator: about nine arrays of it. */
-    private const val SEGMENT_HEAP_BYTES = (SEGMENT_FRAMES + 2L * MARGIN_FRAMES) * 4L * 9L
+    /** «Máxima»: 60 s pieces, so less of the work is the margins around them. */
+    private const val SEGMENT_FRAMES_MAX = 60 * MODEL_RATE
+
+    /** One piece with its margins in the separator: about nine arrays of it. */
+    private fun segmentHeapBytes(segmentFrames: Int): Long = (segmentFrames + 2L * MARGIN_FRAMES) * 4L * 9L
+
+    /** Frames resampled and written per step while a song is made. */
+    private const val WRITE_CHUNK = 65_536
+
+    /** The player takes a song still being made once it is made at least 1.2× faster than it plays. */
+    private const val LIVE_SPEED_TENTHS = 12
 }

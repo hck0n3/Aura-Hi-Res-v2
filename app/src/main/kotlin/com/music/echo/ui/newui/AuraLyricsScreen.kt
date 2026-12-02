@@ -695,7 +695,10 @@ private fun AuraKaraokeSwitch(mediaId: String?) {
     val status = mediaId?.let { statuses[it] }
     val substituting by iad1tya.echo.music.karaoke.KaraokeEngine.substituting.collectAsState()
     val detail = if (!enabled) null else when (status) {
-        is iad1tya.echo.music.karaoke.KaraokeEngine.Status.Preparing -> stringResource(R.string.karaoke_status_preparing, status.percent)
+        // Owner 2026-12-02: the part already made plays while the rest is prepared — then it already plays without vocals.
+        is iad1tya.echo.music.karaoke.KaraokeEngine.Status.Preparing ->
+            if (substituting == mediaId) stringResource(R.string.karaoke_status_ready)
+            else stringResource(R.string.karaoke_status_preparing, status.percent)
         // «Sonando sin voz» only when the player really substitutes it; ready but not yet in the chain says when it starts.
         iad1tya.echo.music.karaoke.KaraokeEngine.Status.Ready -> stringResource(
             if (substituting == mediaId) R.string.karaoke_status_ready else R.string.karaoke_status_ready_next,

@@ -4924,6 +4924,8 @@ Mismos textos, mismos botones, mismos toques y mismas rutas. En la pantalla exte
 | **Borrar modelos y canciones preparadas** (con lo que ocupan) | mismo grupo | `KaraokeSettings.kt` | acción destructiva | deshabilitado si no hay nada o mientras descarga |
 | Interruptor **«Karaoke (sin voz)»** y su estado para la canción que suena («Preparando… %», «Sonando sin voz», «Elige un modelo…», «Demasiado larga…», «No se pudo preparar…») | Letra a pantalla completa (Aura), encima de los controles | `ui/newui/AuraLyricsScreen.kt` (`AuraKaraokeSwitch`) | conmutador | siempre; el estado solo con el interruptor encendido |
 
+- **2026-12-02 (dueño: «que aproveche todos los recursos»)**: fila nueva **«Potencia máxima»** (interruptor, encendido de serie) en Ajustes ▸ Reproductor ▸ Karaoke, entre los modelos y «Borrar modelos y canciones preparadas». Encendido: todos los núcleos rápidos menos uno, el acelerador XNNPACK y tramos de 60 s; apagado («Ahorro»): lo de antes. En los dos, la parte ya preparada suena sin voz mientras se prepara el resto (si se prepara más rápido de lo que suena), y bajo la letra dice «Sonando sin voz» en vez de «Preparando… %» mientras eso ocurre. No se quitó ni se ocultó nada.
+
 ## Anexo 2026-12-02: ajustes que no hacían nada en Aura, quitados por orden del dueño («los ajustes que no hacen nada, elimínalos»)
 
 Auditoría de cada interruptor hasta lo que de verdad se ejecuta hoy. Quitados (control y fila del buscador):

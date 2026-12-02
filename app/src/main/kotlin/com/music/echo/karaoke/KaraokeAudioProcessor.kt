@@ -94,7 +94,9 @@ class KaraokeAudioProcessor : BaseAudioProcessor() {
         }
         val inst = instrumental
         val out = replaceOutputBuffer(inputBuffer.remaining())
-        val substituting = inst != null && frame < inst.frames && KaraokeEngine.enabled
+        // Read once per buffer: an instrumental still being made grows while the song plays.
+        val ready = inst?.readyFrames ?: 0
+        val substituting = inst != null && frame < ready && KaraokeEngine.enabled
         val now = if (substituting) mediaId else null
         if (now != reported) {
             reported = now
@@ -108,11 +110,11 @@ class KaraokeAudioProcessor : BaseAudioProcessor() {
                 val at = frame + i
                 val l: Float
                 val r: Float
-                if (at < inst!!.frames) {
-                    l = inst.pcm.get((at * 2).toInt()) / 32768f
+                if (at < ready) {
+                    l = inst!!.pcm.get((at * 2).toInt()) / 32768f
                     r = inst.pcm.get((at * 2 + 1).toInt()) / 32768f
                 } else {
-                    // Past the instrumental's end (a few frames of codec tail): the song's own samples.
+                    // Past what is ready (a few frames of codec tail, or the part still being made): the song's own samples.
                     l = readSample(inputBuffer, format.encoding)
                     r = if (channels == 2) readSample(inputBuffer, format.encoding) else l
                     writeSample(out, format.encoding, l)

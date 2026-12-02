@@ -2282,6 +2282,7 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.KARAOKE.MODEL_CANCEL` | «Cancelar» en ese aviso |
 | `UI.KARAOKE.CLEAR` | «Borrar modelos y canciones preparadas» |
 | `UI.KARAOKE.SWITCH` | Interruptor «Karaoke (sin voz)» bajo la letra |
+| `UI.KARAOKE.POWER` | Ajustes ▸ Reproductor ▸ Karaoke: interruptor «Potencia máxima» |
 | `UI.LYRMENU.KARAOKE` | «Karaoke (sin voz)» en el menú ⋮ de la letra |
 
 ### Lo que sigue sin código, a propósito (fila 824)

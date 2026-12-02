@@ -60,9 +60,36 @@ class KaraokeResampler(
         if (up == down) return input.copyOf()
         val outLen = outputLength(input.size)
         val out = FloatArray(outLen)
-        val len = input.size
+        processRange(input, input.size, 0, outLen, out, 0)
+        return out
+    }
+
+    /**
+     * Outputs that only need the first [inputReady] samples of an input that will be [inputLength] long: those can be
+     * computed now and never change once the rest arrives (karaoke plays a song while the end is still being made).
+     */
+    fun finalOutputs(inputReady: Int, inputLength: Int): Int {
+        val total = outputLength(inputLength)
+        if (inputReady >= inputLength) return total
+        if (up == down) return inputReady
+        // Output i reads input up to (i * down / up) + halfTaps.
+        val lastBase = inputReady - 1 - halfTaps
+        if (lastBase < 0) return 0
+        return (((lastBase + 1).toLong() * up - 1) / down + 1).toInt().coerceAtMost(total)
+    }
+
+    /**
+     * Outputs [from] until [to] of [input] (whose final length is [inputLength]; only the samples those outputs read
+     * need to be there) into [out] from [outOffset]: exactly what [process] gives for them.
+     */
+    fun processRange(input: FloatArray, inputLength: Int, from: Int, to: Int, out: FloatArray, outOffset: Int) {
+        if (up == down) {
+            System.arraycopy(input, from, out, outOffset, to - from)
+            return
+        }
+        val len = inputLength
         val coeffs = FloatArray(taps)
-        for (i in 0 until outLen) {
+        for (i in from until to) {
             val num = i.toLong() * down
             val base = (num / up).toInt()
             val phase = (num % up).toInt()
@@ -86,9 +113,8 @@ class KaraokeResampler(
                     if (idx in 0 until len) acc += input[idx] * c[off + j]
                 }
             }
-            out[i] = acc
+            out[outOffset + i - from] = acc
         }
-        return out
     }
 
     private fun buildTable(): FloatArray {

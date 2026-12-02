@@ -5,6 +5,8 @@ import android.content.Context
 import android.text.format.Formatter
 import android.widget.Toast
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -20,6 +22,8 @@ import iad1tya.echo.music.R
 import iad1tya.echo.music.karaoke.KaraokeCache
 import iad1tya.echo.music.karaoke.KaraokeModel
 import iad1tya.echo.music.karaoke.KaraokeModelKey
+import iad1tya.echo.music.karaoke.KaraokePower
+import iad1tya.echo.music.karaoke.KaraokePowerKey
 import iad1tya.echo.music.karaoke.KaraokeModelStore
 import iad1tya.echo.music.karaoke.fitsMemory
 import iad1tya.echo.music.ui.component.Material3SettingsGroup
@@ -41,6 +45,7 @@ import java.util.Locale
 fun KaraokeSettingsSection() {
     val context = LocalContext.current
     var selectedKey by rememberPreference(KaraokeModelKey, defaultValue = "")
+    var powerKey by rememberPreference(KaraokePowerKey, defaultValue = KaraokePower.MAX.key)
     var asking by remember { mutableStateOf<KaraokeModel?>(null) }
     val download by KaraokeModelStore.downloading.collectAsState()
     val downloading = download?.first
@@ -78,6 +83,32 @@ fun KaraokeSettingsSection() {
                 ),
             )
         }
+        // Owner 2026-12-02 («que aproveche todos los recursos», with a setting to choose): «Máxima» by default.
+        val powerMax = KaraokePower.fromKey(powerKey) == KaraokePower.MAX
+        val setPower = { on: Boolean ->
+            ActionLog.tap(ActionId.KARAOKE_POWER)
+            powerKey = if (on) KaraokePower.MAX.key else KaraokePower.SAVER.key
+        }
+        add(
+            Material3SettingsItem(
+                icon = painterResource(R.drawable.speed),
+                title = { Text(stringResource(R.string.karaoke_power)) },
+                description = { Text(stringResource(if (powerMax) R.string.karaoke_power_max_desc else R.string.karaoke_power_saver_desc)) },
+                trailingContent = {
+                    Switch(
+                        checked = powerMax,
+                        onCheckedChange = { setPower(it) },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+                            checkedTrackColor = androidx.compose.material3.MaterialTheme.colorScheme.primaryContainer,
+                            uncheckedThumbColor = androidx.compose.material3.MaterialTheme.colorScheme.outline,
+                            uncheckedTrackColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant,
+                        ),
+                    )
+                },
+                onClick = { setPower(!powerMax) },
+            ),
+        )
         val used = remember(refresh, downloading) {
             KaraokeModel.entries.sumOf { m -> KaraokeModelStore.file(context, m).length() } + KaraokeCache.sizeBytes(context)
         }

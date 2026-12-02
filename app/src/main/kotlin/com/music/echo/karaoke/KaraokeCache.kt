@@ -32,30 +32,60 @@ object KaraokeCache {
     fun has(context: Context, model: KaraokeModel, mediaId: String): Boolean = file(context, model, mediaId).isFile
 
     /**
-     * Writes the instrumental (whole, then renamed into place: a half-written file is never read) and trims the folder.
-     * Throws when it cannot be stored (disk full): the caller reports the song as not prepared.
+     * An instrumental written while it is being made, readable at the same time: the player plays [Instrumental.readyFrames]
+     * of it as they come. [finish] stores it like [write] does; [abort] leaves nothing behind.
      */
-    fun write(context: Context, model: KaraokeModel, mediaId: String, sampleRate: Int, left: FloatArray, right: FloatArray, maxBytes: Long) {
-        val target = file(context, model, mediaId)
-        val tmp = File(target.path + ".tmp")
-        val frames = left.size
-        try {
-            RandomAccessFile(tmp, "rw").use { raf ->
-                raf.setLength(HEADER_BYTES + frames * 4L)
-                val mapped = raf.channel.map(FileChannel.MapMode.READ_WRITE, 0, HEADER_BYTES + frames * 4L)
-                val map = mapped.order(ByteOrder.LITTLE_ENDIAN)
-                map.putInt(MAGIC).putInt(sampleRate).putInt(frames)
-                for (i in 0 until frames) {
-                    map.putShort(toShort(left[i]))
-                    map.putShort(toShort(right[i]))
-                }
-                mapped.force()
+    class Progressive internal constructor(
+        private val target: File,
+        private val part: File,
+        private val map: java.nio.MappedByteBuffer,
+        val instrumental: Instrumental,
+    ) {
+        /** Writes frames [from] until [from] + [count] of the instrumental, then lets the player have everything up to there. */
+        fun write(from: Int, left: FloatArray, right: FloatArray, count: Int) {
+            var at = HEADER_BYTES + from * 4
+            for (i in 0 until count) {
+                map.putShort(at, toShort(left[i]))
+                map.putShort(at + 2, toShort(right[i]))
+                at += 4
             }
-            if (!tmp.renameTo(target)) error("could not store the instrumental")
-        } finally {
-            tmp.delete()
+            instrumental.readyFrames = from + count
         }
-        trim(context, maxBytes, keep = target)
+
+        fun finish(context: Context, maxBytes: Long) {
+            map.force()
+            if (!part.renameTo(target)) {
+                part.delete()
+                error("could not store the instrumental")
+            }
+            trim(context, maxBytes, keep = target)
+        }
+
+        fun abort() {
+            part.delete()
+        }
+    }
+
+    /** Starts the instrumental of [mediaId], [frames] long at [sampleRate], to be written in [Progressive.write] steps. */
+    fun progressive(context: Context, model: KaraokeModel, mediaId: String, sampleRate: Int, frames: Int): Progressive {
+        val target = file(context, model, mediaId)
+        val part = File(target.path + ".part")
+        val bytes = HEADER_BYTES + frames * 4L
+        try {
+            val map = RandomAccessFile(part, "rw").use { raf ->
+                raf.setLength(bytes)
+                raf.channel.map(FileChannel.MapMode.READ_WRITE, 0, bytes)
+            }
+            map.order(ByteOrder.LITTLE_ENDIAN)
+            map.putInt(0, MAGIC).putInt(4, sampleRate).putInt(8, frames)
+            map.position(HEADER_BYTES)
+            val pcm = map.slice().order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+            map.position(0)
+            return Progressive(target, part, map, Instrumental(sampleRate, frames, pcm, readyFrames = 0))
+        } catch (e: Throwable) {
+            part.delete()
+            throw e
+        }
     }
 
     private fun toShort(v: Float): Short = (v.coerceIn(-1f, 1f) * 32767f).toInt().toShort()
@@ -87,7 +117,8 @@ object KaraokeCache {
 
     private fun trim(context: Context, maxBytes: Long, keep: File) {
         // A .tmp left by a write that died with the process is dropped first.
-        dir(context).listFiles()?.filter { it.isFile && it.name.endsWith(".tmp") }?.forEach { it.delete() }
+        dir(context).listFiles()?.filter { it.isFile && (it.name.endsWith(".tmp") || it.name.endsWith(".part")) && it != keep }
+            ?.forEach { it.delete() }
         val files = dir(context).listFiles()?.filter { it.isFile && it.name.endsWith(".pcm") }?.sortedBy { it.lastModified() } ?: return
         var total = files.sumOf { it.length() }
         for (f in files) {
@@ -98,6 +129,9 @@ object KaraokeCache {
         }
     }
 
-    /** Interleaved 16-bit stereo, [frames] long, at [sampleRate]. */
-    class Instrumental(val sampleRate: Int, val frames: Int, val pcm: ShortBuffer)
+    /**
+     * Interleaved 16-bit stereo, [frames] long, at [sampleRate]. [readyFrames] is how much of it can be played: all of a
+     * stored one, and a growing part of one still being made ([Progressive]).
+     */
+    class Instrumental(val sampleRate: Int, val frames: Int, val pcm: ShortBuffer, @Volatile var readyFrames: Int = frames)
 }

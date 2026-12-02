@@ -753,6 +753,7 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple(stringResource(R.string.karaoke_model_light), "Karaoke", "settings/player"),
             Triple(stringResource(R.string.karaoke_model_balanced), "Karaoke", "settings/player"),
             Triple(stringResource(R.string.karaoke_model_best), "Karaoke", "settings/player"),
+            Triple(stringResource(R.string.karaoke_power), "Karaoke", "settings/player"),
             Triple(stringResource(R.string.karaoke_clear), "Karaoke", "settings/player"),
             Triple(stringResource(R.string.listen_together_unblock), "Ajustes de Escuchar juntos", "settings/integrations/listen_together"),
             Triple(stringResource(R.string.force_update_cipher_desc), "Descifrado de reproducción", "settings/youtube_decryption"),

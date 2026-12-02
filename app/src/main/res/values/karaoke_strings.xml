@@ -27,4 +27,7 @@
     <string name="karaoke_status_failed">This song could not be prepared</string>
     <string name="karaoke_status_ready_next">Ready: without vocals from the next song</string>
     <string name="karaoke_status_no_memory">Not enough memory on this phone for this model or song</string>
+    <string name="karaoke_power">Maximum power</string>
+    <string name="karaoke_power_max_desc">Uses every fast core and the processor\'s accelerator: each song is ready much sooner, and the vocals drop out while the rest is still being prepared. Warms the phone and drains the battery faster while it works.</string>
+    <string name="karaoke_power_saver_desc">Saver: half the cores and no accelerator. Slower, cooler and lighter on the battery.</string>
 </resources>

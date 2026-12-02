@@ -15,6 +15,11 @@ internal fun separateInSegments(
     fadeFrames: Int,
     cancelled: () -> Boolean,
     progress: (done: Int, total: Int) -> Unit,
+    /**
+     * After each piece, with the output it gave: frames before the returned index will not change again (the next piece
+     * only blends into the last [fadeFrames] before its start), so they can already be played.
+     */
+    onFinal: (outL: FloatArray, outR: FloatArray, finalUntil: Int) -> Unit = { _, _, _ -> },
     separate: (FloatArray, FloatArray) -> Pair<FloatArray, FloatArray>,
 ): Pair<FloatArray, FloatArray> {
     require(left.size == right.size) { "channels differ" }
@@ -47,6 +52,7 @@ internal fun separateInSegments(
         }
         index++
         progress(index, total)
+        onFinal(outL, outR, if (end == n) n else end - fadeFrames)
         start = end
     }
     return outL to outR
