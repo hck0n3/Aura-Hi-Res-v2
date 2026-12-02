@@ -1332,7 +1332,10 @@ class MainActivity : ComponentActivity() {
                     iad1tya.echo.music.constants.AuraWidePlayerSplitKey,
                     defaultValue = true,
                 )
-                val splitActive = auraWideBottom && widePlayerSplit
+                // Owner 2026-12-01 (TV): «el reproductor debería estar situado al lado derecho del TV para poderlo manipular
+                // desde ahí». The TV shell takes the same split as a wide window: the expanded player is the right pane and the
+                // screen being browsed stays on the left (the rail keeps «Reproduciendo» to open it).
+                val splitActive = (auraWideBottom || tvShell) && widePlayerSplit
                 // Split player: navigating never minimizes it (the user does, with the chevron), and Back pops the LEFT
                 // pane before it minimizes anything. Fields on the state so every click handler reads the live value.
                 androidx.compose.runtime.SideEffect {
@@ -1362,8 +1365,8 @@ class MainActivity : ComponentActivity() {
                         AuraWideNavGap - iad1tya.echo.music.ui.newui.AuraFloatingInset * 2
                 }
                 val miniCompact = miniPillWidth < 460.dp
-                val widePlayerMode = remember(auraWideBottom, widePlayerSplit, miniCompact, splitTopInset, bottomInset) {
-                    if (auraWideBottom) {
+                val widePlayerMode = remember(auraWideBottom, tvShell, widePlayerSplit, miniCompact, splitTopInset, bottomInset) {
+                    if (auraWideBottom || tvShell) {
                         AuraWidePlayerMode(
                             split = widePlayerSplit,
                             onToggle = { setWidePlayerSplit(!widePlayerSplit) },
@@ -2549,7 +2552,7 @@ class MainActivity : ComponentActivity() {
                                 // the wide split the host is `width(widePaneWidth)`, the Box collapsed to ~one pane + capsule
                                 // and `align(BottomEnd)` / `align(BottomCenter)` aligned inside THAT, not inside the window
                                 // (beta4: the player showed in the left half, the capsule never centred). Wide = fill the window.
-                                Box(modifier = if (auraWideBottom) Modifier.fillMaxSize() else Modifier) {
+                                Box(modifier = if (auraWideBottom || splitActive) Modifier.fillMaxSize() else Modifier) {
                                     // Always the Aura player: the classic BottomSheetPlayer this used to fall
                                     // back to was deleted (audit D-002, 2026-11-22).
                                     // The player-sheet haze source is created and provided at SHELL

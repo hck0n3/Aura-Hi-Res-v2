@@ -63,9 +63,9 @@ class AuraScreenModeTest {
         val button = player.substringAfter("if (showScreenCycle) {").substringBefore("ActionLog.tap(ActionId.PLR_SCREEN_CYCLE)")
         assertTrue(button.indexOf(".tvFocusable(isTvOrCar, RoundedCornerShape(8.dp))") in 0 until button.indexOf(".clickable {"))
         assertTrue(player.contains(".focusRequester(playFocusRequester)"))
-        // The TV player is never the split pane: the capsule (and with it the split) is off in the TV shell.
+        // The capsule stays off in the TV shell; owner 2026-12-01: the TV player IS the right pane (split), like a wide window.
         val activity = File(root, "app/src/main/kotlin/com/music/echo/MainActivity.kt").readText()
         assertTrue(activity.contains("val auraWideBottom = newUiShell && isWideLayout && !tvShell"))
-        assertTrue(activity.contains("val splitActive = auraWideBottom && widePlayerSplit"))
+        assertTrue(activity.contains("val splitActive = (auraWideBottom || tvShell) && widePlayerSplit"))
     }
 }

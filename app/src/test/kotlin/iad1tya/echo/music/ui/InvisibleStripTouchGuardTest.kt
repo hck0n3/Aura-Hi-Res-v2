@@ -87,7 +87,7 @@ class InvisibleStripTouchGuardTest {
         // Registry row 384 (beta4 → beta5): the Box that holds the host and the capsule sits in the Scaffold's
         // bottomBar slot (loose constraints). Without filling the window it collapsed to ~pane width and both
         // `align(BottomEnd)` and `align(BottomCenter)` aligned inside that, not inside the window.
-        assertTrue(main.contains("Box(modifier = if (auraWideBottom) Modifier.fillMaxSize() else Modifier) {"))
+        assertTrue(main.contains("Box(modifier = if (auraWideBottom || splitActive) Modifier.fillMaxSize() else Modifier) {"))
         assertTrue(main.contains(".then(if (auraWideBottom) Modifier.fillMaxWidth() else Modifier)"))
         // Registry row 386: Spotify's two cards are a layout-free frame drawn over the screen and the pane. Margins on the
         // player sheet itself would misplace its collapsed strip (its position is computed from the whole window).
