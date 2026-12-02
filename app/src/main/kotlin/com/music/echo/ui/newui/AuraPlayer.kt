@@ -52,6 +52,7 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -1803,11 +1804,14 @@ private fun AuraPlayerShape(
                         // Owner 2026-12-02: «que siempre estén visibles» — ir al artista, ir al álbum, suscribirme y, cuando la canción
                         // está en una de tus listas, ir a la lista. The row no longer waits for a tap on the artist line.
                         run {
-                            // Wraps instead of a Row: with «Suscribirme» there are up to four chips, more than a phone's width,
-                            // and a Row would squeeze the last one out of sight.
-                            androidx.compose.foundation.layout.FlowRow(
+                            // Owner 2026-12-02: «todas esas las quiero en una sola fila, no quiero doble fila porque arruina el diseño».
+                            // ONE line that scrolls sideways: up to four chips do not fit a phone's width, and a plain Row would
+                            // squeeze the last one out of sight.
+                            Row(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
                             ) {
                                 // El álbum solo cuando hay uno que resolver: un chip que no lleva a
                                 // ningún sitio es el placebo que este repo prohíbe.

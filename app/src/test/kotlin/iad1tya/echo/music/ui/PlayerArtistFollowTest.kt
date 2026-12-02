@@ -136,7 +136,10 @@ class PlayerArtistFollowTest {
         assertTrue(player.contains("if (showSelectArtistDialog && chooserIsCurrent && selectArtistToFollow) {"))
         // The navigation chooser is still there for «Ver artista».
         assertTrue(player.contains("} else if (showSelectArtistDialog && chooserIsCurrent) {"))
-        assertTrue("four chips must wrap, not be squeezed out", player.contains("androidx.compose.foundation.layout.FlowRow("))
+        // Owner 2026-12-02: one row only («no quiero doble fila»); the four chips scroll sideways instead of being squeezed out.
+        val actions = player.substringAfter("«todas esas las quiero en una sola fila").substringBefore("R.string.view_album")
+        assertTrue(actions.contains(".horizontalScroll(rememberScrollState())"))
+        assertFalse(actions.contains("FlowRow("))
     }
 
     @Test
