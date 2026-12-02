@@ -108,6 +108,10 @@ import androidx.compose.foundation.text.ClickableText
 import androidx.compose.ui.text.style.TextDecoration
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.ui.component.AuraOutlinedButton
+import iad1tya.echo.music.ui.newui.AuraPalette
+import iad1tya.echo.music.ui.newui.AuraShapes
+import iad1tya.echo.music.ui.newui.AuraType
 
 data class ChangelogSection(val title: String, val items: List<String>)
 
@@ -303,6 +307,9 @@ fun UpdateScreen(navController: NavHostController) {
     }
 
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    // Owner 2026-12-02 («Pantalla de Actualización»): on the Aura ground every piece below wears Aura colours and type
+    // (bar, back plate, actions, spinner, states, changelog, progress). Same states, texts, taps and logs; light ground: Material.
+    val premium = iad1tya.echo.music.ui.newui.rememberAuraPanelSkin().darkGround
 
     Scaffold(
         topBar = {
@@ -313,7 +320,7 @@ fun UpdateScreen(navController: NavHostController) {
                             append(stringResource(R.string.new_update) + " ")
                             withStyle(
                                 SpanStyle(
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = if (premium) AuraPalette.Teal else MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.Bold
                                 )
                             ) {
@@ -331,22 +338,32 @@ fun UpdateScreen(navController: NavHostController) {
                             onClick = { ActionLog.tap(ActionId.UPDATE_CANCEL); navController.navigateUp() },
                             painter = painterResource(R.drawable.arrow_back),
                             contentDescription = stringResource(R.string.cancel),
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            contentColor = MaterialTheme.colorScheme.onSurface
+                            containerColor = if (premium) AuraPalette.SurfaceFill else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = if (premium) AuraPalette.OnGround else MaterialTheme.colorScheme.onSurface,
+                            border = if (premium) BorderStroke(1.dp, AuraPalette.SurfaceLine) else null,
                         )
                     }
                 },
                 scrollBehavior = scrollBehavior,
-                colors = TopAppBarDefaults.largeTopAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    scrolledContainerColor = MaterialTheme.colorScheme.background,
-                    titleContentColor = MaterialTheme.colorScheme.onBackground
-                )
+                colors = if (premium) {
+                    // The Aura bar (the ground, then the raised ground once scrolled), as Música local and Registros.
+                    TopAppBarDefaults.largeTopAppBarColors(
+                        containerColor = AuraPalette.Ground,
+                        scrolledContainerColor = AuraPalette.GroundRaised,
+                        titleContentColor = AuraPalette.OnGround,
+                    )
+                } else {
+                    TopAppBarDefaults.largeTopAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                        scrolledContainerColor = MaterialTheme.colorScheme.background,
+                        titleContentColor = MaterialTheme.colorScheme.onBackground
+                    )
+                }
             )
         },
         bottomBar = {
             Surface(
-                color = MaterialTheme.colorScheme.background,
+                color = if (premium) AuraPalette.Ground else MaterialTheme.colorScheme.background,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -498,7 +515,7 @@ fun UpdateScreen(navController: NavHostController) {
             }
         },
         snackbarHost = { ErrorSnackbar(hostState = snackbarHostState) },
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = if (premium) AuraPalette.Ground else MaterialTheme.colorScheme.background,
         modifier = Modifier
             .widthIn(max = 700.dp)
             .fillMaxSize()
@@ -527,9 +544,13 @@ fun UpdateScreen(navController: NavHostController) {
                     ) {
                         when (val currentStatus = status) {
                             is EchoUpdateStatus.Checking -> {
-                                androidx.compose.material3.ContainedLoadingIndicator(
-                                    modifier = Modifier.size(64.dp)
-                                )
+                                if (premium) {
+                                    CircularProgressIndicator(color = AuraPalette.Teal)
+                                } else {
+                                    androidx.compose.material3.ContainedLoadingIndicator(
+                                        modifier = Modifier.size(64.dp)
+                                    )
+                                }
                             }
 
                             is EchoUpdateStatus.NoUpdate -> {
@@ -540,21 +561,21 @@ fun UpdateScreen(navController: NavHostController) {
                                         painter = painterResource(R.drawable.deployed_app_update),
                                         contentDescription = null,
                                         modifier = Modifier.size(120.dp),
-                                        tint = MaterialTheme.colorScheme.primary
+                                        tint = if (premium) AuraPalette.Teal else MaterialTheme.colorScheme.primary
                                     )
                                     Spacer(modifier = Modifier.height(24.dp))
                                     Text(
                                         text = stringResource(R.string.on_latest_version),
-                                        style = MaterialTheme.typography.titleLarge,
-                                        color = MaterialTheme.colorScheme.onSurface,
+                                        style = if (premium) AuraType.ContentSection else MaterialTheme.typography.titleLarge,
+                                        color = if (premium) AuraPalette.OnGround else MaterialTheme.colorScheme.onSurface,
                                         textAlign = TextAlign.Center,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Spacer(modifier = Modifier.height(8.dp))
                                     Text(
                                         text = stringResource(R.string.current_version_v, currentStatus.version),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = if (premium) AuraType.RowSubtitle else MaterialTheme.typography.bodyMedium,
+                                        color = if (premium) AuraPalette.OnGroundMuted else MaterialTheme.colorScheme.onSurfaceVariant,
                                         textAlign = TextAlign.Center
                                     )
                                 }
@@ -568,30 +589,42 @@ fun UpdateScreen(navController: NavHostController) {
                                         painter = painterResource(R.drawable.error),
                                         contentDescription = null,
                                         modifier = Modifier.size(120.dp),
-                                        tint = MaterialTheme.colorScheme.error
+                                        tint = if (premium) AuraPalette.StatusRed else MaterialTheme.colorScheme.error
                                     )
                                     Spacer(modifier = Modifier.height(24.dp))
                                     Text(
                                         text = currentStatus.message,
-                                        style = MaterialTheme.typography.titleLarge,
-                                        color = MaterialTheme.colorScheme.error,
+                                        style = if (premium) AuraType.ContentSection else MaterialTheme.typography.titleLarge,
+                                        color = if (premium) AuraPalette.StatusRed else MaterialTheme.colorScheme.error,
                                         textAlign = TextAlign.Center,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Spacer(modifier = Modifier.height(24.dp))
-                                    androidx.compose.material3.TextButton(
-                                        onClick = {
-                                            ActionLog.tap(ActionId.UPDATE_DIRECT_DOWNLOAD)
-                                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/hck0n3/Aura-Hi-Res-v2/releases/latest"))
-                                            ContextCompat.startActivity(context, intent, null)
+                                    val openDirectDownload = {
+                                        ActionLog.tap(ActionId.UPDATE_DIRECT_DOWNLOAD)
+                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/hck0n3/Aura-Hi-Res-v2/releases/latest"))
+                                        ContextCompat.startActivity(context, intent, null)
+                                    }
+                                    if (premium) {
+                                        // The Aura secondary pill (SurfaceFill + hairline) with the link in teal.
+                                        AuraOutlinedButton(onClick = openDirectDownload) {
+                                            Text(
+                                                text = "Descarga directa",
+                                                style = AuraType.Chip,
+                                                color = AuraPalette.Teal,
+                                            )
                                         }
-                                    ) {
-                                        Text(
-                                            text = "Descarga directa",
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            fontWeight = FontWeight.Bold,
-                                            textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline
-                                        )
+                                    } else {
+                                        androidx.compose.material3.TextButton(
+                                            onClick = openDirectDownload
+                                        ) {
+                                            Text(
+                                                text = "Descarga directa",
+                                                style = MaterialTheme.typography.bodyLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -604,13 +637,13 @@ fun UpdateScreen(navController: NavHostController) {
                                     Spacer(modifier = Modifier.height(12.dp))
                                     Text(
                                         text = stringResource(R.string.release_date_v, currentStatus.releaseDate),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        style = if (premium) AuraType.RowSubtitle else MaterialTheme.typography.bodyMedium,
+                                        color = if (premium) AuraPalette.OnGroundMuted else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     Text(
                                         text = stringResource(R.string.update_size_v, currentStatus.size),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        style = if (premium) AuraType.RowSubtitle else MaterialTheme.typography.bodyMedium,
+                                        color = if (premium) AuraPalette.OnGroundMuted else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     Spacer(modifier = Modifier.height(24.dp))
                                     if (!currentStatus.imageUrl.isNullOrBlank()) {
@@ -620,7 +653,7 @@ fun UpdateScreen(navController: NavHostController) {
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .height(200.dp)
-                                                .clip(RoundedCornerShape(24.dp)),
+                                                .clip(if (premium) AuraShapes.Card else RoundedCornerShape(24.dp)),
                                             contentScale = ContentScale.Crop
                                         )
                                         Spacer(modifier = Modifier.height(24.dp))
@@ -637,7 +670,7 @@ fun UpdateScreen(navController: NavHostController) {
                                                 }
                                             },
                                             style = MaterialTheme.typography.bodyMedium.copy(
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                color = if (premium) AuraPalette.OnGroundMuted else MaterialTheme.colorScheme.onSurfaceVariant,
                                                 lineHeight = 20.sp
                                             ),
                                             modifier = Modifier.padding(bottom = 24.dp)
@@ -647,9 +680,9 @@ fun UpdateScreen(navController: NavHostController) {
                                     currentStatus.changelog.forEach { section ->
                                         Text(
                                             text = section.title,
-                                            style = MaterialTheme.typography.titleMedium,
+                                            style = if (premium) AuraType.RowTitle else MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onBackground,
+                                            color = if (premium) AuraPalette.OnGround else MaterialTheme.colorScheme.onBackground,
                                             modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)
                                         )
                                         section.items.forEachIndexed { index, item ->
@@ -678,8 +711,8 @@ fun UpdateScreen(navController: NavHostController) {
                                                     .fillMaxWidth()
                                                     .height(8.dp)
                                                     .clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp)),
-                                                color = MaterialTheme.colorScheme.primary,
-                                                trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                                                color = if (premium) AuraPalette.Teal else MaterialTheme.colorScheme.primary,
+                                                trackColor = if (premium) AuraPalette.TrackEmpty else MaterialTheme.colorScheme.surfaceContainerHigh
                                             )
                                         } else {
                                             androidx.compose.material3.LinearProgressIndicator(
@@ -687,8 +720,8 @@ fun UpdateScreen(navController: NavHostController) {
                                                     .fillMaxWidth()
                                                     .height(8.dp)
                                                     .clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp)),
-                                                color = MaterialTheme.colorScheme.primary,
-                                                trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                                                color = if (premium) AuraPalette.Teal else MaterialTheme.colorScheme.primary,
+                                                trackColor = if (premium) AuraPalette.TrackEmpty else MaterialTheme.colorScheme.surfaceContainerHigh
                                             )
                                         }
                                         Spacer(modifier = Modifier.height(24.dp))

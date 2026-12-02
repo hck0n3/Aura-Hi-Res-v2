@@ -50,6 +50,18 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontFamily
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.ripple
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import iad1tya.echo.music.ui.newui.AuraDefaultOverflow
+import iad1tya.echo.music.ui.newui.AuraPalette
+import iad1tya.echo.music.ui.newui.AuraType
+import iad1tya.echo.music.ui.newui.rememberAuraPanelSkin
+import iad1tya.echo.music.ui.utils.rememberAuraTvFocus
+import iad1tya.echo.music.ui.utils.tvFocusable
 @Composable
 fun AnimatedActionButton(
     text: String,
@@ -67,6 +79,47 @@ fun AnimatedActionButton(
         animationSpec = tween(durationMillis = 200),
         label = "btnMorph"
     )
+
+    // Owner 2026-12-02 («Pantalla de Actualización»): on the Aura ground the two actions are Aura materials — the accent
+    // pill (play gradient + dark ink, AuraHeaderButton's recipe) and the secondary plate (SurfaceFill + hairline) — with
+    // the same press morph, texts, taps and enabled states. Disabled: 40 %, like AuraHeaderButton. Light ground: Material.
+    if (rememberAuraPanelSkin().darkGround) {
+        val shape = RoundedCornerShape(cornerPercent)
+        val ink = if (isOutlined) AuraPalette.OnGround else AuraPalette.OnAccent
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = modifier
+                .tvFocusable(enabled = rememberAuraTvFocus(), shape = shape, scaleFocused = 1.06f)
+                .height(buttonHeight)
+                .clip(shape)
+                .then(
+                    if (isOutlined) {
+                        Modifier
+                            .background(AuraPalette.SurfaceFill)
+                            .border(1.dp, AuraPalette.SurfaceLine, shape)
+                    } else {
+                        Modifier.background(AuraPalette.PlayButtonGradient)
+                    },
+                )
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = ripple(),
+                    enabled = enabled,
+                    role = Role.Button,
+                    onClick = onClick,
+                )
+                .padding(horizontal = 24.dp),
+        ) {
+            Text(
+                text = text,
+                style = AuraType.Chip,
+                color = ink.copy(alpha = if (enabled) 1f else 0.4f),
+                maxLines = 1,
+                overflow = AuraDefaultOverflow,
+            )
+        }
+        return
+    }
 
     if (isOutlined) {
         androidx.compose.material3.OutlinedButton(
@@ -114,7 +167,8 @@ fun ExpressiveIconButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     containerColor: Color = Color.Transparent,
-    contentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant
+    contentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    border: BorderStroke? = null,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -131,6 +185,7 @@ fun ExpressiveIconButton(
         shape = RoundedCornerShape(cornerPercent),
         color = containerColor,
         contentColor = contentColor,
+        border = border,
         interactionSource = interactionSource
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -189,7 +244,8 @@ fun detachedItemShape(): RoundedCornerShape = RoundedCornerShape(EndCornerRadius
 fun String.parseMarkdown(): androidx.compose.ui.text.AnnotatedString {
     val builder = androidx.compose.ui.text.AnnotatedString.Builder()
     var currentIndex = 0
-    val primaryColor = MaterialTheme.colorScheme.primary
+    // The link colour: Aura teal on the Aura ground, the theme's primary on a light one (AuraPanelSkin.accent).
+    val primaryColor = rememberAuraPanelSkin().accent
     val codeBgColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)
     
     val pattern = Regex("(\\*\\*(.*?)\\*\\*)|(\\*([^*]+)\\*)|(`([^`]+)`)|(\\[([^\\]]+)\\]\\(([^)]+)\\))|((?:https?://|www\\.)[\\w-]+(?:\\.[\\w-]+)+(?:[/?][\\w\\-._~:/?#\\[\\]@!$&'()*+,;=%]*)?)")
@@ -260,10 +316,12 @@ fun ChangelogItem(
     shape: androidx.compose.ui.graphics.Shape,
     modifier: Modifier = Modifier
 ) {
+    // Aura ground: the Aura card fill, a teal dot and Aura ink (owner 2026-12-02, «Pantalla de Actualización»).
+    val skin = rememberAuraPanelSkin()
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh
+        color = if (skin.darkGround) AuraPalette.SurfaceFill else MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
         val context = LocalContext.current
         val annotatedText = text.parseMarkdown()
@@ -275,7 +333,7 @@ fun ChangelogItem(
             Box(
                 modifier = Modifier
                     .size(6.dp)
-                    .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(50))
+                    .background(skin.accent, RoundedCornerShape(50))
             )
             androidx.compose.foundation.layout.Spacer(modifier = Modifier.size(16.dp))
             ClickableText(
@@ -286,7 +344,7 @@ fun ChangelogItem(
                         ContextCompat.startActivity(context, Intent(Intent.ACTION_VIEW, Uri.parse(it.item)), null)
                     }
                 },
-                style = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface)
+                style = MaterialTheme.typography.bodyMedium.copy(color = if (skin.darkGround) AuraPalette.OnGround else MaterialTheme.colorScheme.onSurface)
             )
         }
     }
