@@ -47,6 +47,11 @@ class KaraokeAudioProcessor : BaseAudioProcessor() {
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
+        // Owner 2026-12-02 (beta30: «no me reproduce nada»): media3 also hands an EMPTY buffer (AudioProcessor.EMPTY_BUFFER).
+        // replaceOutputBuffer(0) then returns that same shared empty buffer, and put() of a buffer into itself throws
+        // («The source buffer is this buffer»): every song failed with a model on the phone, switch on or off. Nothing to
+        // pass on, so nothing is written (the same guard as SilenceDetectorAudioProcessor).
+        if (!inputBuffer.hasRemaining()) return
         val format = inputAudioFormat
         val bytesPerSample = if (format.encoding == C.ENCODING_PCM_FLOAT) 4 else 2
         val channels = format.channelCount

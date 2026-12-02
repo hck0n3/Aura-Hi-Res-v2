@@ -1,6 +1,10 @@
-# Aura Hi-Res v2.0.69-beta31 — beta privada: Inicio nuevo, sin contenido repetido
+# Aura Hi-Res v2.0.69-beta31 — beta privada: vuelve a sonar todo con un modelo de karaoke descargado, e Inicio nuevo sin contenido repetido
 
 Beta para probar, sobre la 2.0.69-beta30 (que se incluye entera; sus notas siguen abajo). Te llega por el actualizador con «Recibir versiones beta» encendido.
+
+## Reproducción
+
+- **Arreglado: con la beta30 no sonaba nada si tenías descargado un modelo de karaoke** (aunque el karaoke estuviera apagado): cada canción daba error y saltaba a la siguiente. Ya suena todo con normalidad, con o sin modelo.
 
 ## Inicio
 
