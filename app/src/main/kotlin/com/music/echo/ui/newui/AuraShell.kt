@@ -1086,7 +1086,7 @@ fun AuraMiniPlayer(
                             val previous = offsetX.value > 0
                             val allowed = if (previous) skipPreviousNow else skipNextNow
                             if (committed && allowed && pillWidthPx > 0) {
-                                ActionLog.tap(if (previous) ActionId.MINI_SWIPE_PREV else ActionId.MINI_SWIPE_NEXT)
+                                if (previous) ActionLog.tap(ActionId.MINI_SWIPE_PREV) else ActionLog.tap(ActionId.MINI_SWIPE_NEXT)
                                 val out = if (previous) pillWidthPx.toFloat() else -pillWidthPx.toFloat()
                                 scope.launch {
                                     offsetX.animateTo(out, swipeOutSpec)
@@ -1099,7 +1099,7 @@ fun AuraMiniPlayer(
                                     offsetX.animateTo(0f, swipeInSpec)
                                 }
                             } else {
-                                if (committed) ActionLog.tap(if (previous) ActionId.MINI_SWIPE_PREV else ActionId.MINI_SWIPE_NEXT)
+                                if (committed) { if (previous) ActionLog.tap(ActionId.MINI_SWIPE_PREV) else ActionLog.tap(ActionId.MINI_SWIPE_NEXT) }
                                 scope.launch { offsetX.animateTo(0f, settleSpec) }
                             }
                         },
