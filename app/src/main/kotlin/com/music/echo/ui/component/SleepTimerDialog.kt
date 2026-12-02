@@ -3,7 +3,6 @@ package iad1tya.echo.music.ui.component
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -19,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
 import iad1tya.echo.music.playback.SleepTimerMath
+import iad1tya.echo.music.ui.newui.AuraChip
 import kotlinx.coroutines.delay
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
@@ -79,32 +79,35 @@ fun SleepTimerDialog(onDismiss: () -> Unit) {
         ) {
             if (endsAt != null) {
                 // Row 734: extend the running timer instead of starting over.
-                AssistChip(
+                AuraChip(
+                    text = stringResource(R.string.sleep_timer_extend, SleepTimerMath.EXTEND_MINUTES),
+                    selected = false,
                     onClick = {
                         ActionLog.tap(ActionId.SLEEPDLG_EXTEND)
                         service.extendSleepTimer(SleepTimerMath.EXTEND_MINUTES)
                         onDismiss()
                     },
-                    label = { Text(stringResource(R.string.sleep_timer_extend, SleepTimerMath.EXTEND_MINUTES)) },
                 )
             }
             SLEEP_TIMER_MINUTES.forEach { minutes ->
-                AssistChip(
+                AuraChip(
+                    text = pluralStringResource(R.plurals.minute, minutes, minutes),
+                    selected = false,
                     onClick = {
                         ActionLog.tap(ActionId.SLEEPDLG_START)
                         service.startSleepTimer(minutes)
                         onDismiss()
                     },
-                    label = { Text(pluralStringResource(R.plurals.minute, minutes, minutes)) },
                 )
             }
-            AssistChip(
+            AuraChip(
+                text = stringResource(R.string.end_of_song),
+                selected = false,
                 onClick = {
                     ActionLog.tap(ActionId.SLEEPDLG_END_OF_SONG)
                     service.startSleepTimerAfterSong()
                     onDismiss()
                 },
-                label = { Text(stringResource(R.string.end_of_song)) },
             )
         }
     }
