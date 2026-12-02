@@ -5,7 +5,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import iad1tya.echo.music.constants.DarkModeKey
-import iad1tya.echo.music.ui.newui.rememberNewUiEnabled
 import iad1tya.echo.music.ui.screens.settings.DarkMode
 import iad1tya.echo.music.utils.rememberEnumPreference
 
@@ -37,7 +36,7 @@ import iad1tya.echo.music.utils.rememberEnumPreference
  */
 @Composable
 fun rememberEffectiveDarkTheme(): Boolean {
-    val newUiForcesDark = rememberNewUiEnabled()
+    val newUiForcesDark = true
     val darkMode by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
     val systemDark = isSystemInDarkTheme()
     return remember(darkMode, systemDark, newUiForcesDark) {
@@ -72,4 +71,4 @@ fun effectiveDarkTheme(
  * to fix.
  */
 @Composable
-fun rememberNewUiForcesDarkTheme(): Boolean = rememberNewUiEnabled()
+fun rememberNewUiForcesDarkTheme(): Boolean = true

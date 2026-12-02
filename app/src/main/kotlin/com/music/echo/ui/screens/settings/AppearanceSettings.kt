@@ -166,10 +166,6 @@ fun AppearanceSettings(
         UseNewPlayerDesignKey,
         defaultValue = true
     )
-    // READ-ONLY. Every row of this screen is reachable with the "Interfaz nueva" flag on (the new Ajustes
-    // index navigates to this very screen), so a row whose scope narrows under the new UI has to say so.
-    // Nothing here writes the flag — reading it cannot make the beta less reversible.
-    val newUiEnabled = iad1tya.echo.music.ui.newui.rememberNewUiEnabled()
     val (showCodecOnPlayer, onShowCodecOnPlayerChange) = rememberPreference(
         iad1tya.echo.music.constants.ShowCodecOnPlayerKey,
         defaultValue = false
@@ -328,20 +324,11 @@ fun AppearanceSettings(
         defaultValue = false
     )
 
-    // Liquid Glass only appears as a choice on eligible devices (API 31+, MID/HIGH tier,
-    // not TV/car, Performance Mode off); everywhere else the option is hidden.
     val glassEligible = remember { isGlassEligible(activity) }
+    // LIQUID_GLASS is offered on every device: `auraGroundRecipe` draws it as a still, blurred cover under a white
+    // film (colour-wash fallback without a cover or below API 31) — nothing samples a backdrop, so no eligibility gate.
     val availableBackgroundStyles = PlayerBackgroundStyle.entries.filter {
-        (it != PlayerBackgroundStyle.BLUR || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) &&
-            // [isGlassEligible] gates the SHADER, and under the new interface this value is not the
-            // shader: `auraGroundRecipe` draws LIQUID_GLASS as a still, blurred cover under a white
-            // film, with a colour-wash fallback when there is no cover to blur (a local track, or
-            // API < 31 where `Modifier.blur` is a no-op). Nothing in it samples a backdrop, nothing in
-            // it moves, so none of the eligibility gates apply — and keeping them would have gone on
-            // withholding a working style from LOW-tier, TV/car and Performance-Mode users for a cost
-            // this shape does not pay. With the flag OFF the term vanishes and the list is the classic
-            // one, value for value.
-            (it != PlayerBackgroundStyle.LIQUID_GLASS || glassEligible || newUiEnabled)
+        (it != PlayerBackgroundStyle.BLUR || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
     }
 
     // Owner 2026-12-02 («los ajustes que no hacen nada, elimínalos»): «Liquid Glass» is gone from the mini player's choices —

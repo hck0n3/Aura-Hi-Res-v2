@@ -86,9 +86,8 @@ fun AuraSettingsPaneFrame(
     entry: NavBackStackEntry,
     content: @Composable () -> Unit,
 ) {
-    val newUi = rememberNewUiEnabled()
     val twoPanes = rememberAuraSettingsTwoPanes()
-    SideEffect { AuraSettingsPanes.twoPanesNow = newUi && twoPanes }
+    SideEffect { AuraSettingsPanes.twoPanesNow = twoPanes }
     val route = entry.destination.route
     val currentContent by rememberUpdatedState(content)
     val page = remember { movableContentOf { currentContent() } }
@@ -96,7 +95,7 @@ fun AuraSettingsPaneFrame(
     // popped it is no longer there to be looked up.
     val welcome = remember(entry) { navController.isWelcomeStep(entry) }
     val selection = remember(entry) { auraSettingsPaneSelectionOf(route, navController.openedFromSettings(entry)) }
-    if (selection == null || !newUi || !twoPanes || welcome) {
+    if (selection == null || !twoPanes || welcome) {
         page()
     } else {
         AuraSettingsIndexHost(navController = navController, hostRoute = route.orEmpty(), page = page, selection = selection)

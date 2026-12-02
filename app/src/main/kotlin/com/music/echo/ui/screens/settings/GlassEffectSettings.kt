@@ -47,11 +47,8 @@ import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.LiquidGlassBlurRadiusKey
 import iad1tya.echo.music.constants.LiquidGlassChromaticAberrationKey
-import iad1tya.echo.music.constants.LiquidGlassDepthEffectKey
 import iad1tya.echo.music.constants.LiquidGlassGlobalEnabledKey
 import iad1tya.echo.music.constants.LiquidGlassInteractiveKey
-import iad1tya.echo.music.constants.LiquidGlassLensAmountKey
-import iad1tya.echo.music.constants.LiquidGlassLensHeightKey
 import iad1tya.echo.music.constants.LiquidGlassMiniPlayerEnabledKey
 import iad1tya.echo.music.constants.LiquidGlassNavBarEnabledKey
 import iad1tya.echo.music.constants.LiquidGlassSurfaceOpacityKey
@@ -108,18 +105,9 @@ fun GlassEffectSettings(
     val (blurRadius, onBlurRadiusChange) = rememberPreference(
         LiquidGlassBlurRadiusKey, defaultValue = 8f
     )
-    val (lensHeight, onLensHeightChange) = rememberPreference(
-        LiquidGlassLensHeightKey, defaultValue = 0.5f
-    )
-    val (lensAmount, onLensAmountChange) = rememberPreference(
-        LiquidGlassLensAmountKey, defaultValue = 0.5f
-    )
     val (chromaticAberration, onChromaticAberrationChange) = rememberPreference(
         // Owner 2026-12-02: OFF unless the user turned it on (a stored value always wins). Same default as MainActivity.
         LiquidGlassChromaticAberrationKey, defaultValue = false
-    )
-    val (depthEffect, onDepthEffectChange) = rememberPreference(
-        LiquidGlassDepthEffectKey, defaultValue = true
     )
     // 0 marks the theme-adaptive default tint (see MainActivity); the picker then
     // shows the color the current theme resolves to.
@@ -166,12 +154,9 @@ fun GlassEffectSettings(
     // 2026-08-29: the route bounce is GONE (NavigationBuilder.kt composes this screen in both
     // interfaces) and the search index points at the real route again. 2026-12-02: the two per-component
     // rows are shown in both interfaces — the new shell honours them too (see the group below).
-    val newUiEnabled = iad1tya.echo.music.ui.newui.rememberNewUiEnabled()
 
     var showVibrancyDialog by rememberSaveable { mutableStateOf(false) }
     var showBlurRadiusDialog by rememberSaveable { mutableStateOf(false) }
-    var showLensHeightDialog by rememberSaveable { mutableStateOf(false) }
-    var showLensAmountDialog by rememberSaveable { mutableStateOf(false) }
     var showSurfaceOpacityDialog by rememberSaveable { mutableStateOf(false) }
     var showSurfaceTintDialog by rememberSaveable { mutableStateOf(false) }
 
@@ -326,25 +311,25 @@ fun GlassEffectSettings(
             icon = painterResource(R.drawable.tune),
             title = { Text(stringResource(R.string.liquid_glass_vibrancy)) },
             description = { Text(stringResource(R.string.liquid_glass_vibrancy_desc)) },
-            enabled = !newUiEnabled || fineEffectsLive,
+            enabled = fineEffectsLive,
             onClick = { ActionLog.tap(ActionId.GLASS_VIBRANCY); showVibrancyDialog = true }
         )
         val blurRadiusRow = Material3SettingsItem(
             icon = painterResource(R.drawable.tune),
             title = { Text(stringResource(R.string.liquid_glass_blur_radius)) },
             description = { Text(stringResource(R.string.liquid_glass_blur_radius_desc)) },
-            enabled = !newUiEnabled || fineEffectsLive,
+            enabled = fineEffectsLive,
             onClick = { ActionLog.tap(ActionId.GLASS_BLUR_RADIUS); showBlurRadiusDialog = true }
         )
         val chromaticRow = Material3SettingsItem(
             icon = painterResource(R.drawable.tune),
             title = { Text(stringResource(R.string.liquid_glass_chromatic_aberration)) },
-            enabled = !newUiEnabled || fineEffectsLive,
+            enabled = fineEffectsLive,
             trailingContent = {
                 Switch(
                     checked = chromaticAberration,
                     onCheckedChange = onChromaticAberrationChange,
-                    enabled = !newUiEnabled || fineEffectsLive,
+                    enabled = fineEffectsLive,
                     thumbContent = {
                         Icon(
                             painter = painterResource(
@@ -360,7 +345,7 @@ fun GlassEffectSettings(
         )
         Material3SettingsGroup(
             title = stringResource(R.string.liquid_glass_effects),
-            items = if (newUiEnabled) listOf(
+            items = listOf(
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.palette),
                     title = { Text("El cristal de Aura se ajusta solo") },
@@ -377,41 +362,7 @@ fun GlassEffectSettings(
                 vibrancyRow,
                 blurRadiusRow,
                 chromaticRow,
-            ) else listOf(
-                vibrancyRow,
-                blurRadiusRow,
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.tune),
-                    title = { Text(stringResource(R.string.liquid_glass_lens_height)) },
-                    onClick = { ActionLog.tap(ActionId.GLASS_LENS_HEIGHT); showLensHeightDialog = true }
-                ),
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.tune),
-                    title = { Text(stringResource(R.string.liquid_glass_lens_amount)) },
-                    onClick = { ActionLog.tap(ActionId.GLASS_LENS_AMOUNT); showLensAmountDialog = true }
-                ),
-                chromaticRow,
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.tune),
-                    title = { Text(stringResource(R.string.liquid_glass_depth_effect)) },
-                    trailingContent = {
-                        Switch(
-                            checked = depthEffect,
-                            onCheckedChange = onDepthEffectChange,
-                            thumbContent = {
-                                Icon(
-                                    painter = painterResource(
-                                        id = if (depthEffect) R.drawable.check else R.drawable.close
-                                    ),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                )
-                            }
-                        )
-                    },
-                    onClick = { onDepthEffectChange(!depthEffect) }
-                ),
-            )
+            ),
         )
 
         Spacer(modifier = Modifier.height(27.dp))
@@ -476,44 +427,6 @@ fun GlassEffectSettings(
                 Text(text = stringResource(R.string.liquid_glass_blur_radius), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 16.dp))
                 Text(text = "%.0f".format(tempValue), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(bottom = 16.dp))
                 Slider(value = tempValue, onValueChange = { tempValue = it }, valueRange = 0f..100f, modifier = Modifier.fillMaxWidth())
-            }
-        }
-    }
-
-    if (showLensHeightDialog) {
-        var tempValue by remember { mutableFloatStateOf(lensHeight) }
-        DefaultDialog(
-            onDismiss = { tempValue = lensHeight; showLensHeightDialog = false },
-            buttons = {
-                TextButton(onClick = { ActionLog.tap(ActionId.GLASS_LENS_HEIGHT_RESET); tempValue = 0.5f }) { Text(stringResource(R.string.reset)) }
-                Spacer(modifier = Modifier.weight(1f))
-                TextButton(onClick = { ActionLog.tap(ActionId.GLASS_LENS_HEIGHT_CANCEL); tempValue = lensHeight; showLensHeightDialog = false }) { Text(stringResource(android.R.string.cancel)) }
-                TextButton(onClick = { ActionLog.tap(ActionId.GLASS_LENS_HEIGHT_CONFIRM); onLensHeightChange(tempValue); showLensHeightDialog = false }) { Text(stringResource(android.R.string.ok)) }
-            }
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(16.dp)) {
-                Text(text = stringResource(R.string.liquid_glass_lens_height), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 16.dp))
-                Text(text = "%.2f".format(tempValue), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(bottom = 16.dp))
-                Slider(value = tempValue, onValueChange = { tempValue = it }, valueRange = 0f..1f, modifier = Modifier.fillMaxWidth())
-            }
-        }
-    }
-
-    if (showLensAmountDialog) {
-        var tempValue by remember { mutableFloatStateOf(lensAmount) }
-        DefaultDialog(
-            onDismiss = { tempValue = lensAmount; showLensAmountDialog = false },
-            buttons = {
-                TextButton(onClick = { ActionLog.tap(ActionId.GLASS_LENS_AMOUNT_RESET); tempValue = 0.5f }) { Text(stringResource(R.string.reset)) }
-                Spacer(modifier = Modifier.weight(1f))
-                TextButton(onClick = { ActionLog.tap(ActionId.GLASS_LENS_AMOUNT_CANCEL); tempValue = lensAmount; showLensAmountDialog = false }) { Text(stringResource(android.R.string.cancel)) }
-                TextButton(onClick = { ActionLog.tap(ActionId.GLASS_LENS_AMOUNT_CONFIRM); onLensAmountChange(tempValue); showLensAmountDialog = false }) { Text(stringResource(android.R.string.ok)) }
-            }
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(16.dp)) {
-                Text(text = stringResource(R.string.liquid_glass_lens_amount), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 16.dp))
-                Text(text = "%.2f".format(tempValue), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(bottom = 16.dp))
-                Slider(value = tempValue, onValueChange = { tempValue = it }, valueRange = 0f..1f, modifier = Modifier.fillMaxWidth())
             }
         }
     }

@@ -47,7 +47,6 @@ import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.AuraShapes
 import iad1tya.echo.music.ui.newui.AuraSpacing
 import iad1tya.echo.music.ui.newui.AuraType
-import iad1tya.echo.music.ui.newui.rememberNewUiEnabled
 import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
 import iad1tya.echo.music.ui.utils.rememberSettingsJumpAnchor
 import iad1tya.echo.music.ui.utils.scrollToOnHighlight
@@ -143,40 +142,32 @@ data class AuraSettingsSkin(
     val chevron: Color = Color.Transparent,
 )
 
-/** Classic. Every field is the neutral value, and [AuraSettingsSkin.enabled] gates every use of it. */
-private val ClassicSettingsSkin = AuraSettingsSkin()
-
 /**
  * Resolves the skin. The ONLY place in this file that reads the flag — one DataStore subscription per
  * GROUP, whatever the group's row count.
  */
 @Composable
 private fun rememberAuraSettingsSkin(): AuraSettingsSkin {
-    val newUi = rememberNewUiEnabled()
     val surface = MaterialTheme.colorScheme.surface
     val onSurface = MaterialTheme.colorScheme.onSurface
     val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
     val primary = MaterialTheme.colorScheme.primary
-    return remember(newUi, surface, onSurface, onSurfaceVariant, primary) {
-        if (!newUi) {
-            ClassicSettingsSkin
-        } else {
-            val darkGround = surface.luminance() < 0.4f
-            val accent = if (darkGround) AuraPalette.Teal else primary
-            AuraSettingsSkin(
-                enabled = true,
-                darkGround = darkGround,
-                ink = if (darkGround) AuraPalette.OnGround else onSurface,
-                inkMuted = if (darkGround) AuraPalette.OnGroundMuted else onSurfaceVariant,
-                inkFaint = if (darkGround) AuraPalette.OnGroundGhost else onSurfaceVariant.copy(alpha = 0.75f),
-                accent = accent,
-                fill = Color.Transparent,
-                highlightFill = accent.copy(alpha = 0.10f),
-                highlightLine = accent.copy(alpha = 0.25f),
-                hairline = if (darkGround) AuraPalette.Divider else onSurface.copy(alpha = 0.09f),
-                chevron = if (darkGround) AuraPalette.OnGroundDisabled else onSurface.copy(alpha = 0.30f),
-            )
-        }
+    return remember(surface, onSurface, onSurfaceVariant, primary) {
+        val darkGround = surface.luminance() < 0.4f
+        val accent = if (darkGround) AuraPalette.Teal else primary
+        AuraSettingsSkin(
+            enabled = true,
+            darkGround = darkGround,
+            ink = if (darkGround) AuraPalette.OnGround else onSurface,
+            inkMuted = if (darkGround) AuraPalette.OnGroundMuted else onSurfaceVariant,
+            inkFaint = if (darkGround) AuraPalette.OnGroundGhost else onSurfaceVariant.copy(alpha = 0.75f),
+            accent = accent,
+            fill = Color.Transparent,
+            highlightFill = accent.copy(alpha = 0.10f),
+            highlightLine = accent.copy(alpha = 0.25f),
+            hairline = if (darkGround) AuraPalette.Divider else onSurface.copy(alpha = 0.09f),
+            chevron = if (darkGround) AuraPalette.OnGroundDisabled else onSurface.copy(alpha = 0.30f),
+        )
     }
 }
 

@@ -19,7 +19,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import iad1tya.echo.music.extensions.SwipeGesture
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
@@ -34,7 +33,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
@@ -96,7 +94,6 @@ import coil3.compose.AsyncImage
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.crossfade
-import iad1tya.echo.music.LocalListenTogetherManager
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.CropAlbumArtKey
@@ -109,7 +106,6 @@ import iad1tya.echo.music.constants.SwipeThumbnailKey
 import iad1tya.echo.music.constants.ThumbnailCornerRadiusKey
 import iad1tya.echo.music.constants.UseNewPlayerDesignKey
 import iad1tya.echo.music.constants.ThumbnailCornerRadius
-import iad1tya.echo.music.listentogether.RoomRole
 // The motion grammar of the redesigned interface. Imported by the ONE host-gated animation below; the
 // classic paths in this file never reach it.
 import iad1tya.echo.music.ui.newui.AuraMotion
@@ -313,16 +309,6 @@ private fun getMediaItems(
 }
 
 
-@Stable
-@Composable
-private fun getTextColor(playerBackground: PlayerBackgroundStyle): Color {
-    return when (playerBackground) {
-        PlayerBackgroundStyle.DEFAULT -> MaterialTheme.colorScheme.onBackground
-        PlayerBackgroundStyle.BLUR, PlayerBackgroundStyle.GRADIENT, PlayerBackgroundStyle.GLOW_ANIMATED, PlayerBackgroundStyle.APPLE_MUSIC, PlayerBackgroundStyle.LIVE_MESH, PlayerBackgroundStyle.LIQUID_GLASS -> Color.White
-    }
-}
-
-
 object CanvasArtworkPlaybackCache {
     private const val defaultMaxSize = 256
     private val map = LinkedHashMap<String, CanvasArtwork>(defaultMaxSize, 0.75f, true)
@@ -382,8 +368,7 @@ object CanvasArtworkPlaybackCache {
  * (Player.kt:1255-1332), so a square cover card in front of it would be a cover on a cover. Any other
  * host that does not do that inherited a blank hole.
  *
- *  · [CLASSIC] — the thirteen classic shapes. Byte-for-byte the historical behaviour: the cover hides
- *    itself in portrait under APPLE_MUSIC, and the text colour follows [getTextColor].
+ *  · CLASSIC (the classic player's shapes) was deleted with the classic interface on 2026-12-02.
  *  · [OPAQUE_DARK] — a host that paints its own opaque dark ground and NEVER draws the artwork
  *    full-screen behind the player (the "Interfaz nueva" portrait player, whose ground is the ambient
  *    bloom over [iad1tya.echo.music.ui.newui.AuraPalette.Ground]). The artwork and the canvas are
@@ -391,7 +376,7 @@ object CanvasArtworkPlaybackCache {
  *    text is light-on-dark — [PlayerBackgroundStyle.DEFAULT] resolves to `onBackground`, which on a
  *    light theme would be near-black ink on a near-black ground.
  */
-enum class ThumbnailHost { CLASSIC, OPAQUE_DARK }
+enum class ThumbnailHost { OPAQUE_DARK }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -401,8 +386,8 @@ fun Thumbnail(
     isPlayerExpanded: () -> Boolean = { true },
     isLandscape: Boolean = false,
     isListenTogetherGuest: Boolean = false,
-    /** See [ThumbnailHost]. The default keeps every classic call site unchanged. */
-    host: ThumbnailHost = ThumbnailHost.CLASSIC,
+    /** See [ThumbnailHost]. */
+    host: ThumbnailHost = ThumbnailHost.OPAQUE_DARK,
     /** The error card's next step (an app route). Null: the card offers «Reintentar» only. */
     onPlaybackErrorNavigate: ((String) -> Unit)? = null,
 ) {
@@ -419,7 +404,6 @@ fun Thumbnail(
     
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
     val error by playerConnection.error.collectAsState()
-    val queueTitle by playerConnection.queueTitle.collectAsState()
     val canSkipPrevious by playerConnection.canSkipPrevious.collectAsState()
     val canSkipNext by playerConnection.canSkipNext.collectAsState()
 
@@ -438,19 +422,10 @@ fun Thumbnail(
     // whole layout; in the new UI (OPAQUE_DARK host) it must ONLY restyle the cover — never buttons —
     // per owner rule. See [appleMusicCoverStyle] below.
     val useNewPlayerDesign by rememberPreference(UseNewPlayerDesignKey, defaultValue = true)
-    val appleMusicCoverStyle = host == ThumbnailHost.OPAQUE_DARK && !useNewPlayerDesign
+    val appleMusicCoverStyle = !useNewPlayerDesign
 
-    // The host owns BOTH of these; see [ThumbnailHost].
-    val classicTextColor = getTextColor(playerBackground)
-    val textBackgroundColor = when (host) {
-        ThumbnailHost.CLASSIC -> classicTextColor
-        ThumbnailHost.OPAQUE_DARK -> Color.White
-    }
-    // "Does the host already paint the artwork full-screen behind me?" — only the CLASSIC portrait
-    // layout ever does, and only under Apple Music style.
-    val coverDrawnByHost = host == ThumbnailHost.CLASSIC &&
-        playerBackground == PlayerBackgroundStyle.APPLE_MUSIC &&
-        !isLandscape
+    // The host owns this; see [ThumbnailHost].
+    val textBackgroundColor = Color.White
 
     
     val thumbnailLazyGridState = rememberLazyGridState()
@@ -637,47 +612,23 @@ fun Thumbnail(
             }
 
         
-        // When the HOST paints the cover full-screen as the background (classic portrait + Apple Music
-        // style) the square cover card is hidden — the user wants a single full-screen animation, NOT a
-        // full-screen one plus a square cover in front. Every other host draws the artwork here, always;
-        // see [ThumbnailHost] for why this is the host's call and not this composable's.
+        // The host draws the artwork here, always; see [ThumbnailHost].
         AnimatedVisibility(
             // The cover/canvas stays visible here (the spinner overlays it while resolving). The actual video
             // is shown by the immersive/fullscreen branch, which crossfades in over this cover.
-            visible = error == null && !coverDrawnByHost,
+            visible = error == null,
             enter = fadeIn(),
             exit = fadeOut(),
+            // OPAQUE_DARK hosts lay this block out BELOW their own inset-padded header, so a second
+            // status-bar pad would push the artwork down and shrink it for nothing.
             modifier = Modifier
-                .fillMaxSize()
-                // OPAQUE_DARK hosts lay this block out BELOW their own inset-padded header, so a second
-                // status-bar pad would push the artwork down and shrink it for nothing.
-                .then(
-                    if (!isLandscape && host == ThumbnailHost.CLASSIC) Modifier.statusBarsPadding()
-                    else Modifier
-                ),
+                .fillMaxSize(),
         ) {
             Column(
                 modifier = Modifier.fillMaxSize(),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = if (isLandscape) Arrangement.Center else Arrangement.Top
             ) {
-                
-                // CLASSIC-only. This header is two lines of `titleMedium` plus 16 dp of padding — ~60 dp
-                // taken off the top of the artwork slot. The classic portrait player has that height to
-                // spare; an OPAQUE_DARK host does not (its slot is a `weight(1f)` box between a title
-                // block, a transport row, a quick-access row, an engine bar and the queue bar), so the
-                // square below was being clamped into a rectangle by it. The two facts it states —
-                // "reproduciendo desde …" and the Listen Together banner — are drawn by that host's own
-                // header instead (AuraPlayer.kt), so nothing is lost; only the classic layout keeps them
-                // here, byte-for-byte.
-                if (!isLandscape && host == ThumbnailHost.CLASSIC) {
-                    ThumbnailHeader(
-                        queueTitle = queueTitle,
-                        albumTitle = mediaMetadata?.album?.title,
-                        textColor = textBackgroundColor
-                    )
-                }
-                
                 
                 BoxWithConstraints(
                     contentAlignment = Alignment.Center,
@@ -699,11 +650,7 @@ fun Thumbnail(
                             // runs almost edge to edge like TIDAL's now-playing screen. Classic keeps 32 dp.
                             // Every new-player cover style gets TIDAL's margin — the owner's Galaxy runs the
                             // Apple Music cover style, which still fell back to the classic 32 dp (320 dp cover).
-                            horizontalPadding = if (host == ThumbnailHost.OPAQUE_DARK) {
-                                TIDAL_COVER_SIDE_PADDING
-                            } else {
-                                PlayerHorizontalPadding
-                            },
+                            horizontalPadding = TIDAL_COVER_SIDE_PADDING,
                             cornerRadius = thumbnailCornerRadius.dp,
                             isLandscape = isLandscape,
                             // The slot's OWN HEIGHT is a cap for every host.
@@ -736,11 +683,7 @@ fun Thumbnail(
                                 // TIDAL's ~352 dp): the new player's cover uses the slot's full height —
                                 // the 8 dp elevation inset was what kept it height-capped below TIDAL's size.
                                 // Row 538: the new player's cover leaves room for its shadow (see [COVER_SHADOW_ROOM]).
-                                val slotCap = if (host == ThumbnailHost.OPAQUE_DARK) {
-                                    (maxHeight - COVER_SHADOW_ROOM * 2).coerceAtLeast(0.dp)
-                                } else {
-                                    maxHeight
-                                }
+                                val slotCap = (maxHeight - COVER_SHADOW_ROOM * 2).coerceAtLeast(0.dp)
                                 // #50 unchanged: on a wide screen the 420 dp ceiling still applies — it is
                                 // now simply the SMALLER of the two caps, because a 420 dp square in a
                                 // 300 dp-tall slot letterboxes exactly the same way.
@@ -833,67 +776,6 @@ fun Thumbnail(
 }
 
 
-@Composable
-private fun ThumbnailHeader(
-    queueTitle: String?,
-    albumTitle: String?,
-    textColor: Color,
-    modifier: Modifier = Modifier
-) {
-    val listenTogetherManager = LocalListenTogetherManager.current
-    val listenTogetherRoleState = listenTogetherManager?.role?.collectAsState(initial = RoomRole.NONE)
-    val isListenTogetherGuest = listenTogetherRoleState?.value == RoomRole.GUEST
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier
-                .align(Alignment.Center)
-                .padding(horizontal = 48.dp)
-        ) {
-            
-            if (listenTogetherRoleState?.value != RoomRole.NONE) {
-                Text(
-                    text = if (listenTogetherRoleState?.value == RoomRole.HOST) "Hosting Listen Together" else "Listening Together",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = textColor
-                )
-            } else {
-                Text(
-                    text = stringResource(R.string.now_playing),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = textColor
-                )
-            }
-            val playingFrom = albumTitle ?: queueTitle 
-            androidx.compose.animation.AnimatedContent(
-                targetState = playingFrom,
-                transitionSpec = { androidx.compose.animation.fadeIn() togetherWith androidx.compose.animation.fadeOut() },
-                label = "NowPlayingAnimation"
-            ) { text ->
-                if (!text.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = text,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = textColor.copy(alpha = 0.8f),
-                        maxLines = 1,
-                        modifier = Modifier.basicMarquee()
-                    )
-                }
-            }
-        }
-
-        // CAST: the cast button moved OUT of this header — it is now pinned to the TOP-RIGHT of the whole
-        // expanded player (Player.kt, over the sheet content) so it stays visible in EVERY layout (lyrics,
-        // Apple-Music canvas, landscape, wide/TV split), not just when this portrait header is composed.
-    }
-}
-
-
 /**
  * THE condition under which an animated canvas cover plays. One definition, shared by everything that
  * draws a canvas AND by anything that *claims* one is playing.
@@ -947,8 +829,8 @@ private fun ThumbnailItem(
     /** HALLAZGO-057: is the CURRENT song a video? Video covers always fill their frame. */
     currentIsVideoSong: Boolean = false,
     playerBackground: PlayerBackgroundStyle = PlayerBackgroundStyle.DEFAULT,
-    /** See [ThumbnailHost]. The default keeps every classic call site unchanged. */
-    host: ThumbnailHost = ThumbnailHost.CLASSIC,
+    /** See [ThumbnailHost]. */
+    host: ThumbnailHost = ThumbnailHost.OPAQUE_DARK,
     /**
      * New UI only: "Inspirado en Apple Music" restyles the cover (fuller, no card chrome) and must
      * not change transport/buttons. Classic hosts ignore this.
@@ -961,9 +843,8 @@ private fun ThumbnailItem(
     val rotatingThumbnail by iad1tya.echo.music.utils.rememberPerfGatedBoolean(RotatingThumbnailKey, defaultValue = false)
     val isPlaying by playerConnection.isPlaying.collectAsState()
     val isCurrentItem = item.mediaId == currentMediaId
-    val isOpaqueDark = host == ThumbnailHost.OPAQUE_DARK
     // The colour the ambient wash already extracted for this cover (snapshot-aware: appears when the extraction lands).
-    val coverGlow = if (isOpaqueDark) iad1tya.echo.music.ui.newui.AuraBloomCache.accentSeed(item.mediaId) else null
+    val coverGlow = iad1tya.echo.music.ui.newui.AuraBloomCache.accentSeed(item.mediaId)
     
     // HALLAZGO-059: the old code created an InfiniteTransition for EVERY ThumbnailItem
     // unconditionally; with rotation off (the default) each carousel item still ticked the
@@ -1005,24 +886,19 @@ private fun ThumbnailItem(
     // ── The settle (OPAQUE_DARK only) ─────────────────────────────────────────────────────────────
     // One spring, once per track change, on ONE element: the cover comes in 3.5 % small and settles. The
     // value is read inside `graphicsLayer` below, i.e. at DRAW time, so it invalidates a render layer and
-    // never the composition — no per-frame recomposition, no allocation while it runs. The `Animatable` is
-    // remembered for CLASSIC hosts too (composable call order must not depend on the host) but nothing ever
-    // starts it there, so it stays at 1f and the classic layer maths is term-for-term what it was.
+    // never the composition — no per-frame recomposition, no allocation while it runs.
     val coverSettle = remember(item.mediaId) { Animatable(1f) }
     val dataSaverForCover by rememberPreference(iad1tya.echo.music.constants.DataSaverEnabledKey, false)
     // Settle snap (0.965→1) on every track change stacked with Coil decode and read as cover flicker.
     // Keep the Animatable for call-order stability; do not animate it.
-    LaunchedEffect(item.mediaId, isCurrentItem, isOpaqueDark, highPerfMode, suppressCoverSettle) {
+    LaunchedEffect(item.mediaId, isCurrentItem, highPerfMode, suppressCoverSettle) {
         if (suppressCoverSettle) onCoverSettleSuppressed()
     }
 
     // The artwork plate. `surfaceVariant` comes from the APP theme, which on a light theme is a pale grey —
-    // fine behind the classic player, a bright rectangle behind a cover that is floating on a near-black
-    // ground. Same reason `textBackgroundColor` is forced to white for this host.
-    val artworkBackdrop = when (host) {
-        ThumbnailHost.CLASSIC -> MaterialTheme.colorScheme.surfaceVariant
-        ThumbnailHost.OPAQUE_DARK -> Color.White.copy(alpha = 0.06f)
-    }
+    // a bright rectangle behind a cover that is floating on a near-black ground. Same reason
+    // `textBackgroundColor` is forced to white for this host.
+    val artworkBackdrop = Color.White.copy(alpha = 0.06f)
 
     Box(
         modifier = modifier
@@ -1038,8 +914,7 @@ private fun ThumbnailItem(
             .padding(
                 horizontal = when {
                     appleMusicCoverStyle -> 4.dp
-                    isOpaqueDark -> TIDAL_COVER_SIDE_PADDING
-                    else -> PlayerHorizontalPadding
+                    else -> TIDAL_COVER_SIDE_PADDING
                 },
             )
             .graphicsLayer {
@@ -1062,12 +937,10 @@ private fun ThumbnailItem(
                     }
                 }
                 // MULTIPLIES the carousel's own distance scale rather than replacing it, so the settle and
-                // the swipe never fight over the same property. Stays at 1f for CLASSIC hosts.
-                if (isOpaqueDark) {
-                    val settle = coverSettle.value
-                    scaleX *= settle
-                    scaleY *= settle
-                }
+                // the swipe never fight over the same property.
+                val settle = coverSettle.value
+                scaleX *= settle
+                scaleY *= settle
             }
             .pointerInput(Unit) {
                 detectTapGestures(
@@ -1136,7 +1009,7 @@ private fun ThumbnailItem(
                 // overriding it here would make that control dead in the new player.
                 .then(
                     // Row 532 (option F): the same lift for the card style and for «Inspirado en Apple Music».
-                    if (isOpaqueDark) Modifier.coverLift(coverShape, coverGlow) else Modifier
+                    Modifier.coverLift(coverShape, coverGlow)
                 )
                 .clip(coverShape)
                 .graphicsLayer {

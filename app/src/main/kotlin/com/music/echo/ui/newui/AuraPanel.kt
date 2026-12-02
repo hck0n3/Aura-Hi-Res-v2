@@ -87,38 +87,30 @@ data class AuraPanelSkin(
     val hairline: Color = Color.Transparent,
 )
 
-/** Classic. Every field is the neutral value, and [AuraPanelSkin.enabled] gates every use of it. */
-private val ClassicPanelSkin = AuraPanelSkin()
-
 /**
  * Resolves the skin. The ONLY flag read in this seam — call it once per screen and pass it down.
  */
 @Composable
 fun rememberAuraPanelSkin(): AuraPanelSkin {
-    val newUi = rememberNewUiEnabled()
     val surface = MaterialTheme.colorScheme.surface
     val onSurface = MaterialTheme.colorScheme.onSurface
     val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
     val primary = MaterialTheme.colorScheme.primary
-    return remember(newUi, surface, onSurface, onSurfaceVariant, primary) {
-        if (!newUi) {
-            ClassicPanelSkin
-        } else {
-            val darkGround = surface.luminance() < 0.4f
-            AuraPanelSkin(
-                enabled = true,
-                darkGround = darkGround,
-                ink = if (darkGround) AuraPalette.OnGround else onSurface,
-                inkMuted = if (darkGround) AuraPalette.OnGroundMuted else onSurfaceVariant,
-                inkFaint = if (darkGround) AuraPalette.OnGroundGhost else onSurfaceVariant.copy(alpha = 0.75f),
-                accent = if (darkGround) AuraPalette.Teal else primary,
-                // A white wash reads as a card on the near-black ground; on a light ground it would be
-                // invisible, so there the wash is the theme's own ink at the same low alpha.
-                fill = if (darkGround) AuraPalette.SurfaceFill else onSurface.copy(alpha = 0.05f),
-                line = if (darkGround) AuraPalette.SurfaceLine else onSurface.copy(alpha = 0.12f),
-                hairline = if (darkGround) AuraPalette.Divider else onSurface.copy(alpha = 0.09f),
-            )
-        }
+    return remember(surface, onSurface, onSurfaceVariant, primary) {
+        val darkGround = surface.luminance() < 0.4f
+        AuraPanelSkin(
+            enabled = true,
+            darkGround = darkGround,
+            ink = if (darkGround) AuraPalette.OnGround else onSurface,
+            inkMuted = if (darkGround) AuraPalette.OnGroundMuted else onSurfaceVariant,
+            inkFaint = if (darkGround) AuraPalette.OnGroundGhost else onSurfaceVariant.copy(alpha = 0.75f),
+            accent = if (darkGround) AuraPalette.Teal else primary,
+            // A white wash reads as a card on the near-black ground; on a light ground it would be
+            // invisible, so there the wash is the theme's own ink at the same low alpha.
+            fill = if (darkGround) AuraPalette.SurfaceFill else onSurface.copy(alpha = 0.05f),
+            line = if (darkGround) AuraPalette.SurfaceLine else onSurface.copy(alpha = 0.12f),
+            hairline = if (darkGround) AuraPalette.Divider else onSurface.copy(alpha = 0.09f),
+        )
     }
 }
 

@@ -174,7 +174,7 @@ class SettingsTwoPaneGuardTest {
         // A page on a phone (or with the classic interface) is the page itself, nothing around it.
         // Owner 2026-12-02: a screen Ajustes opened also stays in the right pane, so the selection takes that into account.
         assertTrue(frame.contains("val selection = remember(entry) { auraSettingsPaneSelectionOf(route, navController.openedFromSettings(entry)) }"))
-        assertTrue(frame.contains("if (selection == null || !newUi || !twoPanes || welcome) {\n        page()"))
+        assertTrue(frame.contains("if (selection == null || !twoPanes || welcome) {\n        page()"))
         // A phone keeps the app's slide: only a move between two-pane Ajustes routes skips it, in the four transitions.
         val activity = main("MainActivity.kt")
         val swap = "if (iad1tya.echo.music.ui.newui.auraSettingsInstantSwap(navController, initialState, targetState)) {"
@@ -182,7 +182,7 @@ class SettingsTwoPaneGuardTest {
         assertEquals(2, Regex("""\} else AuraNavMotion\.enter\(""").findAll(activity).count())
         assertEquals(2, Regex("""\} else AuraNavMotion\.exit\(""").findAll(activity).count())
         assertTrue(frame.contains("twoPanes = AuraSettingsPanes.twoPanesNow,"))
-        assertTrue(frame.contains("SideEffect { AuraSettingsPanes.twoPanesNow = newUi && twoPanes }"))
+        assertTrue(frame.contains("SideEffect { AuraSettingsPanes.twoPanesNow = twoPanes }"))
     }
 
     @Test

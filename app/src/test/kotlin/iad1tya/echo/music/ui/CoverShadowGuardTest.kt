@@ -53,7 +53,6 @@ class CoverShadowGuardTest {
         val room = dp(s, "COVER_SHADOW_ROOM")
         val glow = dp(s, "COVER_GLOW_ELEVATION")
         assertTrue("el resplandor cabe en el margen reservado (con holgura)", glow <= room)
-        assertTrue(s.contains("(maxHeight - COVER_SHADOW_ROOM * 2).coerceAtLeast(0.dp)"))
-        assertTrue("solo el reproductor nuevo reserva; el clásico queda igual", s.contains("val slotCap = if (host == ThumbnailHost.OPAQUE_DARK) {"))
+        assertTrue(s.contains("val slotCap = (maxHeight - COVER_SHADOW_ROOM * 2).coerceAtLeast(0.dp)"))
     }
 }

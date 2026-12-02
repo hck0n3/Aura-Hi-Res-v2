@@ -1683,8 +1683,6 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 |---|---|
 | `UI.GLASS.VIBRANCY` | «Viveza» |
 | `UI.GLASS.BLUR_RADIUS` | «Radio de desenfoque» |
-| `UI.GLASS.LENS_HEIGHT` | «Altura de refracción de la lente» |
-| `UI.GLASS.LENS_AMOUNT` | «Cantidad de refracción de la lente» |
 | `UI.GLASS.SURFACE_TINT` | «Tinte de la superficie» |
 | `UI.GLASS.SURFACE_OPACITY` | «Opacidad de la superficie» |
 | `UI.GLASS.VIBRANCY_RESET` | «Restablecer» en «Viveza» |
@@ -1693,12 +1691,6 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.GLASS.BLUR_RADIUS_RESET` | «Restablecer» en «Radio de desenfoque» |
 | `UI.GLASS.BLUR_RADIUS_CANCEL` | «Cancelar» en «Radio de desenfoque» |
 | `UI.GLASS.BLUR_RADIUS_CONFIRM` | «Aceptar» en «Radio de desenfoque» |
-| `UI.GLASS.LENS_HEIGHT_RESET` | «Restablecer» en «Altura de refracción de la lente» |
-| `UI.GLASS.LENS_HEIGHT_CANCEL` | «Cancelar» en «Altura de refracción de la lente» |
-| `UI.GLASS.LENS_HEIGHT_CONFIRM` | «Aceptar» en «Altura de refracción de la lente» |
-| `UI.GLASS.LENS_AMOUNT_RESET` | «Restablecer» en «Cantidad de refracción de la lente» |
-| `UI.GLASS.LENS_AMOUNT_CANCEL` | «Cancelar» en «Cantidad de refracción de la lente» |
-| `UI.GLASS.LENS_AMOUNT_CONFIRM` | «Aceptar» en «Cantidad de refracción de la lente» |
 | `UI.GLASS.SURFACE_OPACITY_RESET` | «Restablecer» en «Opacidad de la superficie» |
 | `UI.GLASS.SURFACE_OPACITY_CANCEL` | «Cancelar» en «Opacidad de la superficie» |
 | `UI.GLASS.SURFACE_OPACITY_CONFIRM` | «Aceptar» en «Opacidad de la superficie» |
