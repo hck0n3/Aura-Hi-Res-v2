@@ -328,4 +328,16 @@ class UpdateApkFilesTest {
         assertFalse("a flag with no tag (older build) is not trusted", UpdateApkFiles.isStoredOfferStillNew(null, "2.0.65-beta16"))
         assertFalse(UpdateApkFiles.isStoredOfferStillNew("", "2.0.65-beta16"))
     }
+
+    /** Owner 2026-12-02: the beta channel asks for the next tags directly when GitHub's list lags behind. */
+    @Test
+    fun `the next release tags to ask for directly`() {
+        assertEquals(listOf("v2.0.69-beta33", "v2.0.69", "v2.0.70-beta1"), UpdateApkFiles.nextReleaseTagsToProbe("2.0.69-beta32"))
+        assertEquals(listOf("v2.0.70-beta1"), UpdateApkFiles.nextReleaseTagsToProbe("2.0.69"))
+        assertEquals(listOf("v2.0.69-beta10"), UpdateApkFiles.nextReleaseTagsToProbe("v2.0.69-beta9").take(1))
+        // every probed tag is newer than the version it was made from, so a hit is always an update
+        for (current in listOf("2.0.69-beta32", "2.0.69", "2.0.69-beta9")) {
+            UpdateApkFiles.nextReleaseTagsToProbe(current).forEach { assertTrue(it, UpdateApkFiles.isNewerRelease(it, current)) }
+        }
+    }
 }

@@ -2,6 +2,10 @@
 
 Beta para probar, sobre la 2.0.69-beta32 (que se incluye entera; sus notas siguen abajo). Te llega por el actualizador con «Recibir versiones beta» encendido.
 
+## Actualizaciones
+
+- **Las betas llegan por el actualizador en cuanto se publican:** con «Recibir versiones beta» encendido, si la lista de GitHub todavía no muestra la versión nueva (a veces tarda hasta una hora, como pasó con la beta31), el actualizador pregunta directamente por la siguiente beta y la ofrece igual.
+
 ## Interfaz
 
 - **La interfaz clásica se ha eliminado por completo:** Aura es la única interfaz. Todas las pantallas que usas siguen igual; desaparece el código de la apariencia antigua (unas 17.000 líneas), lo que hace la app más ligera y con menos sitios donde algo pueda fallar.

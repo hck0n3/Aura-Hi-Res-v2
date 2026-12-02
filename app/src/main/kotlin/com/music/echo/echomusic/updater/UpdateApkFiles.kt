@@ -276,6 +276,25 @@ object UpdateApkFiles {
      * Numeric parts compare numerically (so 0.6.9 < 0.6.10), and a prerelease suffix ranks BELOW the
      * same version without one (0.6.146-beta1 < 0.6.146), with two prereleases compared by text.
      */
+    /**
+     * Owner 2026-12-02 («necesito que las betas me salgan en el actualizador»): GitHub's release LIST can take an hour to
+     * show a release that is already published (beta31: published 17:12, listed 18:16), and the beta channel reads that
+     * list. When it shows nothing newer, the updater asks for these tags directly — the next beta of this version, the
+     * finished release of it, and the first beta of the next one — at most three small requests, only then.
+     */
+    fun nextReleaseTagsToProbe(current: String): List<String> {
+        val (nums, pre) = splitRelease(current)
+        if (nums.isEmpty()) return emptyList()
+        val base = nums.joinToString(".")
+        val nextBase = (nums.dropLast(1) + (nums.last() + 1)).joinToString(".")
+        val betaNumber = Regex("^beta(\\d+)$", RegexOption.IGNORE_CASE).find(pre)?.groupValues?.get(1)?.toIntOrNull()
+        return buildList {
+            if (betaNumber != null) add("v$base-beta${betaNumber + 1}")
+            if (pre.isNotEmpty()) add("v$base")
+            add("v$nextBase-beta1")
+        }
+    }
+
     fun isNewerRelease(target: String, current: String): Boolean {
         val (targetNums, targetPre) = splitRelease(target)
         val (currentNums, currentPre) = splitRelease(current)

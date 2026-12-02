@@ -862,7 +862,10 @@ suspend fun checkForUpdate(
                 )
             }
             val targetRelease = if (getBetaUpdatesSetting(context)) {
-                newestReleaseIncludingBetas() ?: latestStable.getOrThrow()
+                val listed = newestReleaseIncludingBetas() ?: latestStable.getOrThrow()
+                // The release list can lag an hour behind a release that is already out (see nextReleaseTagsToProbe).
+                if (UpdateApkFiles.isNewerRelease(listed.getString("tag_name"), BuildConfig.VERSION_NAME)) listed
+                else probeNextRelease(BuildConfig.VERSION_NAME) ?: listed
             } else {
                 latestStable.getOrThrow()
             }
@@ -1006,6 +1009,32 @@ suspend fun checkForUpdate(
  * cannot be read. Ordered with [UpdateApkFiles.isNewerRelease] — the same rule the offer itself uses, so
  * a stable `v2.0.40` correctly outranks its own `v2.0.40-beta1`.
  */
+/**
+ * The first of [UpdateApkFiles.nextReleaseTagsToProbe] that is published (not a draft) and ships an APK this device can
+ * install, asked for by tag — a tag that does not exist yet is a 404, which is simply "not out yet".
+ */
+private fun probeNextRelease(currentVersion: String): JSONObject? {
+    for (tag in UpdateApkFiles.nextReleaseTagsToProbe(currentVersion)) {
+        val release = runCatching {
+            JSONObject(
+                URL("https://api.github.com/repos/hck0n3/Aura-Hi-Res-v2/releases/tags/$tag")
+                    .openStream().bufferedReader().use { it.readText() }
+            )
+        }.getOrNull() ?: continue
+        if (release.optBoolean("draft", false)) continue
+        val assets = release.optJSONArray("assets") ?: continue
+        val hasApk = UpdateApkFiles.pickApkAsset(
+            (0 until assets.length()).map { j ->
+                val asset = assets.getJSONObject(j)
+                UpdateApkFiles.ReleaseApk(asset.optString("name"), asset.optString("browser_download_url"), asset.optLong("size"))
+            },
+            android.os.Build.SUPPORTED_ABIS.toList(),
+        ) != null
+        if (hasApk && UpdateApkFiles.isNewerRelease(release.getString("tag_name"), currentVersion)) return release
+    }
+    return null
+}
+
 private fun newestReleaseIncludingBetas(): JSONObject? = runCatching {
     val releases = JSONArray(
         URL("https://api.github.com/repos/hck0n3/Aura-Hi-Res-v2/releases?per_page=30")
