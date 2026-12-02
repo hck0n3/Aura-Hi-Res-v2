@@ -32,10 +32,14 @@ class InfiniteQueueContinuationTest {
         val engine = File("src/main/kotlin/com/music/echo/playback/RadioContinuationEngine.kt").readText()
         val search = engine.lastIndexOf("appended = tryContinuationSearch()")
         assertTrue("the continuation search runs", search > 0)
-        assertTrue("after the relaxed levels", search > engine.lastIndexOf("            relaxLevel = 3\n            appended = trySources()"))
+        // Owner 2026-12-02 («rap cristiano y me puso salsa… primero el algoritmo de mi cola, luego YouTube»): the style-keeping
+        // search and YouTube's radio come BEFORE the levels that drop the style (2) and its family (3).
+        val relaxed = engine.indexOf("            relaxLevel = 2\n            appended = trySources()")
+        assertTrue("the relaxed levels are still there, last", relaxed > 0)
+        assertTrue("before the relaxed levels", search < relaxed)
         assertTrue("and before the end-of-queue notice", search < engine.indexOf("R.string.smart_queue_no_new_songs"))
         // every filter first, then the language and faith only — never the artist
-        assertTrue(engine.contains("val levels = if (exactStyle.continuationLevel == 2) intArrayOf(2) else intArrayOf(0, 2)"))
+        assertTrue(engine.contains("val levels = if (exactStyle.continuationLevel == 1) intArrayOf(1) else intArrayOf(0, 1)"))
         val gate = File("src/main/kotlin/com/music/echo/playback/ExactStyleGate.kt").readText()
         val query = gate.substringAfter("internal fun MusicService.continuationQuery(): String? {").substringBefore("\n}\n")
         assertTrue(query.contains("StyleContinuity.searchQuery(style, language, christian)"))
@@ -50,6 +54,7 @@ class InfiniteQueueContinuationTest {
         val engine = File("src/main/kotlin/com/music/echo/playback/RadioContinuationEngine.kt").readText()
         val autoplay = engine.lastIndexOf("appended = tryYouTubeAutoplay()")
         assertTrue(autoplay > engine.lastIndexOf("appended = tryContinuationSearch()"))
+        assertTrue("YouTube before the levels that drop the style", autoplay < engine.indexOf("            relaxLevel = 2\n            appended = trySources()"))
         assertTrue(autoplay < engine.indexOf("R.string.smart_queue_no_new_songs"))
         val body = engine.substringAfter("suspend fun tryYouTubeAutoplay(): Boolean = runCatching {").substringBefore("radioSourceFailed(\"youtube autoplay\"")
         // the song playing NOW, YouTube's own picks (our style gate stands down), still never a repeat (appendSeed)
@@ -58,8 +63,9 @@ class InfiniteQueueContinuationTest {
         assertTrue(body.contains("appendSeed(items)"))
         assertTrue("YouTube keeps paginating it", body.contains("currentQueue = radioQueue"))
         // review: in a Christian context the faith stays a gate even here (row 503); elsewhere the gate's last level goes first
-        assertTrue(body.contains("for (gateOff in if (keepFaith) listOf(false) else listOf(false, true)) {"))
-        assertTrue(body.contains("relaxLevel = 3"))
+        // first through every style filter, then YouTube's picks — never without the faith in a Christian queue
+        assertTrue(body.contains("val gateOff = pass == 1 && !keepFaith"))
+        assertTrue(body.contains("relaxLevel = if (pass == 0) 1 else 3"))
         // Owner 2026-12-02: «obviamente lo de YouTube como último recurso no tiene que repetir ninguna de las canciones que ya han
         // pasado». The first batch goes through appendSeed (orderedByTaste strictNoRepeat = true); the pages YouTube adds later are
         // an automaticRadio queue, which MusicService's pagination also treats as strict no-repeat.

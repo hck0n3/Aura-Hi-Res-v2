@@ -1272,7 +1272,10 @@ fun MusicService.startRadioSeamlessly(
             contextSteerActive = true
             // Each page is tried at every filter level before the next one is fetched, starting at the level that last landed
             // (rule 7: a page rejected at level 0 is not thrown away, and a context only level 2 fits pays no level-0 pages).
-            val levels = if (exactStyle.continuationLevel == 2) intArrayOf(2) else intArrayOf(0, 2)
+            // Owner 2026-12-02 («rap cristiano y al terminar el álbum me puso salsa»): only the levels that keep the style and its
+            // family (0 = every filter, 1 = without the «already served after this list» memory). Language-and-faith-only would
+            // let a Christian salsa through after a Christian rap album.
+            val levels = if (exactStyle.continuationLevel == 1) intArrayOf(1) else intArrayOf(0, 1)
             repeat(CONTINUATION_SEARCH_PAGES) { n ->
                 if (queueGeneration != seedGeneration) return@runCatching false
                 val page = continuationSearchPage(query).withUserFilters()
@@ -1316,16 +1319,20 @@ fun MusicService.startRadioSeamlessly(
                 }
                 return pages[n]
             }
+            // First through the queue's own gate with every style filter (the radio of a Christian rap song is mostly Christian
+            // rap); only if that keeps nothing, YouTube's picks as they come — in a Christian queue still only Christian
+            // songs (row 503: the gate's last level keeps language and faith).
             val keepFaith = exactStyle.follow.value?.christian == true
-            for (gateOff in if (keepFaith) listOf(false) else listOf(false, true)) {
-                relaxLevel = 3
+            for (pass in 0..1) {
+                val gateOff = pass == 1 && !keepFaith
+                relaxLevel = if (pass == 0) 1 else 3
                 contextSteerActive = !gateOff
                 for (n in 0 until YOUTUBE_AUTOPLAY_PAGES) {
                     val items = pageAt(n) ?: break
                     if (items.isNotEmpty() && appendSeed(items)) {
                         currentQueue = radioQueue
                         exactStyle.fallbackLanded = true
-                        Timber.tag(TAG).i("RADIO_YOUTUBE_AUTOPLAY landed page=%d gateOff=%b", n + 1, gateOff)
+                        Timber.tag(TAG).i("RADIO_YOUTUBE_AUTOPLAY landed page=%d pass=%d gateOff=%b", n + 1, pass, gateOff)
                         return@runCatching true
                     }
                 }
@@ -1367,16 +1374,6 @@ fun MusicService.startRadioSeamlessly(
             relaxLevel = 1
             appended = trySources()
         }
-        if (!appended && !artistLockExhausted) {
-            relaxLevel = 2
-            appended = trySources()
-            if (appended) Timber.tag(TAG).i("RADIO_RELAXED continuation landed with the language gate only")
-        }
-        if (!appended && !artistLockExhausted) {
-            relaxLevel = 3
-            appended = trySources()
-            if (appended) Timber.tag(TAG).i("RADIO_RELAXED continuation landed with the language and faith gates only")
-        }
         // Owner 2026-12-02 («la cola infinita no es infinita»: twice it continued, the third time the end-of-queue notice): every
         // source above asks YouTube for the radio of what is playing, and once all of it has been heard the strict no-repeat
         // leaves nothing. The last source searches by what the queue FOLLOWS (style, language, faith, decade — see
@@ -1386,6 +1383,19 @@ fun MusicService.startRadioSeamlessly(
         }
         if (!appended && !artistLockExhausted && !lastSourcesTried) {
             appended = tryYouTubeAutoplay()
+        }
+        // Owner 2026-12-02 («primero el algoritmo de mi cola, y cuando ya no tenga nada que ofrecer, entra la de YouTube»): the
+        // levels that drop the style (2) and its family (3) come LAST, after the style-keeping search and YouTube's own radio —
+        // before, they ran first and a Christian rap album went on with Christian salsa.
+        if (!appended && !artistLockExhausted) {
+            relaxLevel = 2
+            appended = trySources()
+            if (appended) Timber.tag(TAG).i("RADIO_RELAXED continuation landed with the language gate only")
+        }
+        if (!appended && !artistLockExhausted) {
+            relaxLevel = 3
+            appended = trySources()
+            if (appended) Timber.tag(TAG).i("RADIO_RELAXED continuation landed with the language and faith gates only")
         }
         // Autoplay chips: the seed just landed (appendSeed ran) → refresh the queue-footer
         // suggestions for THIS seed. Bounded: no-ops if this seed's chips are already loaded.
