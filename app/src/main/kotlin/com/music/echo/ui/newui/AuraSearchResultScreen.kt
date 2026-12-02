@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -195,13 +196,30 @@ fun AuraSearchResultScreen(
     val gridState = rememberLazyGridState()
     ScrollStateBusReporter { gridState.isScrollInProgress }
     // WIDE WINDOW: the result whose detail is open in the other half (null = none yet).
-    var picked by remember { mutableStateOf<AuraSearchPick?>(null) }
+    // Back from a result opened in full screen: the detail that was open comes back with it (the id is in the saved state).
+    var pickedYtId by rememberSaveable { mutableStateOf<String?>(null) }
+    var picked by remember {
+        mutableStateOf<AuraSearchPick?>(
+            pickedYtId?.let { id ->
+                auraYtResultById(
+                    id,
+                    sequence {
+                        viewModel.summaryPage?.summaries?.forEach { yield(it.items) }
+                        viewModel.viewStateMap.values.forEach { page -> page?.items?.let { yield(it) } }
+                    },
+                )
+            }?.let { AuraSearchPick.Yt(it) },
+        )
+    }
+    SideEffect { pickedYtId = (picked as? AuraSearchPick.Yt)?.item?.id }
     val searchFilter by viewModel.filter.collectAsState()
     val searchSummary = viewModel.summaryPage
     val searchFailed = viewModel.hasFailed
 
+    val filterResetGate = rememberAuraScrollResetGate()
     LaunchedEffect(searchSummary, searchFilter) {
         if (searchSummary != null || searchFilter != null) {
+            if (!filterResetGate.shouldReset(searchFilter?.value.orEmpty())) return@LaunchedEffect
             lazyListState.scrollToItem(0)
             gridState.scrollToItem(0)
         }
@@ -216,8 +234,10 @@ fun AuraSearchResultScreen(
     // filtered pages arrive later than the summary) the list could stay scrolled down. The first result's identity changing is a new
     // result set: back to the top, unless the user is scrolling it right now. Loading more appends at the END and changes nothing here.
     val firstResultId = itemsPage?.items?.firstOrNull()?.id ?: searchSummary?.summaries?.firstOrNull()?.items?.firstOrNull()?.id
+    val firstResultResetGate = rememberAuraScrollResetGate()
     LaunchedEffect(firstResultId) {
         if (firstResultId != null) {
+            if (!firstResultResetGate.shouldReset(firstResultId)) return@LaunchedEffect
             if (!lazyListState.isScrollInProgress) lazyListState.scrollToItem(0)
             if (!gridState.isScrollInProgress) gridState.scrollToItem(0)
         }

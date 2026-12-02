@@ -17,11 +17,13 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.flowOf
@@ -131,7 +133,9 @@ fun AuraOnlineSearchSuggestions(
 
     // New suggestions must start from the top — otherwise typing leaves the list mid-scroll and
     // history/suggestions appear to "rise from the bottom".
+    val resetGate = rememberAuraScrollResetGate()
     LaunchedEffect(query, viewState) {
+        if (!resetGate.shouldReset(query)) return@LaunchedEffect
         if (!lazyListState.isScrollInProgress) {
             lazyListState.scrollToItem(0)
         }
@@ -173,7 +177,14 @@ fun AuraOnlineSearchSuggestions(
     // side and a panel squeezed by the split player keep today's single column.
     BoxWithConstraints(modifier.fillMaxSize()) {
     val split = auraSearchSplitFits(maxWidth.value, maxHeight.value)
-    var picked by remember { mutableStateOf<AuraSearchPick?>(null) }
+    // Back from a result opened in full screen: the detail that was open comes back with it (the id is in the saved state).
+    var pickedYtId by rememberSaveable { mutableStateOf<String?>(null) }
+    var picked by remember {
+        mutableStateOf<AuraSearchPick?>(
+            pickedYtId?.let { id -> auraYtResultById(id, sequenceOf(viewState.items)) }?.let { AuraSearchPick.Yt(it) },
+        )
+    }
+    SideEffect { pickedYtId = (picked as? AuraSearchPick.Yt)?.item?.id }
     val detailBottom = LocalPlayerAwareWindowInsets.current
         .only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding() + 12.dp
     val list: @Composable () -> Unit = {
