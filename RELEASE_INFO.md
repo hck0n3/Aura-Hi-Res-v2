@@ -5,6 +5,7 @@ Beta para probar, sobre la 2.0.69-beta29 (que se incluye entera; sus notas sigue
 ## Karaoke
 
 - **Ya no dice que no hay memoria suficiente en teléfonos que sí la tienen (como el Galaxy Z Fold7):** la canción se preparaba entera de una vez y eso pedía más memoria de la que Android deja usar a una sola app. Ahora se prepara por partes de 30 segundos, unidas sin cortes, así que necesita mucha menos memoria con cualquier modelo.
+- **El karaoke también se enciende desde el menú ⋮ de la letra** («Karaoke (sin voz)»): es el mismo interruptor que el de debajo de la letra.
 
 
 ## Ajustes

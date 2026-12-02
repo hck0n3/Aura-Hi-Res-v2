@@ -397,6 +397,8 @@ fun LyricsMenu(
 
     var showRomanization by rememberSaveable { mutableStateOf(false) }
     var isChecked by remember { mutableStateOf(songProvider()?.romanizeLyrics ?: true) }
+    // Owner 2026-12-02: karaoke can be turned on from this menu too (the same switch as under the full-screen lyrics).
+    var karaokeOn by rememberPreference(iad1tya.echo.music.karaoke.KaraokeEnabledKey, defaultValue = false)
 
     var lyricsOffset by rememberSaveable { mutableIntStateOf(songProvider()?.lyricsOffset ?: 0) }
 
@@ -571,6 +573,28 @@ fun LyricsMenu(
                         )
                     )
                     
+                    add(
+                        Material3MenuItemData(
+                            title = { Text(stringResource(R.string.karaoke_switch)) },
+                            icon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.mic),
+                                    contentDescription = null,
+                                )
+                            },
+                            onClick = {
+                                ActionLog.tap(ActionId.LYRMENU_KARAOKE)
+                                karaokeOn = !karaokeOn
+                            },
+                            trailingContent = {
+                                Switch(
+                                    checked = karaokeOn,
+                                    onCheckedChange = { karaokeOn = it },
+                                )
+                            }
+                        )
+                    )
+
                     add(
                         Material3MenuItemData(
                             title = { Text(text = stringResource(R.string.romanize_current_track)) },

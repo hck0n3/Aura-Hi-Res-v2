@@ -4933,3 +4933,4 @@ Auditoría de cada interruptor hasta lo que de verdad se ejecuta hoy. Quitados (
 - Ajustes ▸ Apariencia ▸ Tema: las tarjetas **«Tema del sistema»** y **«Light»** (siempre desactivadas: Aura se dibuja en oscuro) y el texto que lo explicaba. Quedan «Dark» y «AMOLED».
 
 Arreglado en lugar de quitado: **«Idioma de la aplicación»** en Android 13+ abría la pantalla de idioma del sistema, que la app ignoraba; ahora usa el selector propio en todas las versiones y aplica el idioma al momento.
+| Fila **«Karaoke (sin voz)»** con interruptor (mismo ajuste que el de bajo la letra) | Menú ⋮ de la letra (`LyricsMenu`) | `ui/menu/LyricsMenu.kt` | conmutador | siempre |
