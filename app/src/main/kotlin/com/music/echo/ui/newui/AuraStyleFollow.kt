@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
@@ -85,12 +84,9 @@ internal fun AuraStyleFollowRow(
                 tint = AuraPalette.OnGroundMuted,
             )
         }
-        DropdownMenu(
+        AuraGlassMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            shape = AuraShapes.Card,
-            containerColor = AuraPalette.FloatingWindowPlate,
-            border = AuraMenuBorder,
         ) {
             @Composable
             fun option(label: String, selected: Boolean, onClick: () -> Unit) {
