@@ -192,7 +192,7 @@ fun AuraDialogWindowEffects(enabled: Boolean) {
 @Composable
 fun AuraFrostWindowIfPremium() {
     val skin = rememberAuraPanelSkin()
-    AuraDialogWindowEffects(enabled = skin.enabled && skin.darkGround)
+    AuraDialogWindowEffects(enabled = skin.darkGround)
 }
 
 /**
@@ -205,7 +205,7 @@ fun AuraFloatingSurface(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val skin = rememberAuraPanelSkin()
-    val premium = skin.enabled && skin.darkGround
+    val premium = skin.darkGround
     if (!premium) {
         Surface(
             modifier = modifier,
@@ -252,21 +252,21 @@ fun auraFloatingContainerColor(): Color {
     val skin = rememberAuraPanelSkin()
     // Owner 2026-10-19: the player's download sheet (a Material sheet, painted with THIS colour) stopped being transparent,
     // and every window must stay see-through: the translucent window plate, not the opaque FrostFill.
-    return if (skin.enabled && skin.darkGround) AuraPalette.FloatingWindowPlate
+    return if (skin.darkGround) AuraPalette.FloatingWindowPlate
     else MaterialTheme.colorScheme.surfaceContainerHigh
 }
 
 @Composable
 fun auraFloatingContentColor(): Color {
     val skin = rememberAuraPanelSkin()
-    return if (skin.enabled && skin.darkGround) AuraPalette.OnGround
+    return if (skin.darkGround) AuraPalette.OnGround
     else MaterialTheme.colorScheme.onSurface
 }
 
 @Composable
 fun auraFloatingScrimColor(): Color {
     val skin = rememberAuraPanelSkin()
-    return if (skin.enabled && skin.darkGround) {
+    return if (skin.darkGround) {
         // HALLAZGO-034 H1: every sheet scrim funnels through here, so raising the veil when
         // the framework cannot blur covers all sheets/menus in one place. glassForced =
         // the Liquid Glass master switch (owner directive 2026-08-29): with the effect ON

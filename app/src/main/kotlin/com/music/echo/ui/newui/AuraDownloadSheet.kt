@@ -247,7 +247,7 @@ fun AuraDownloadSheet(
     // in-window glass panels (a sibling of the haze source); this one is now too, exactly as the audio-output card does it.
     // Without the glass host (premium skin off, or opened from inside another dialog window) it stays the Material sheet.
     val skin = rememberAuraPanelSkin()
-    val inWindowGlass = skin.enabled && skin.darkGround && LocalOverlayHazeState.current != null && auraOverlayHostAvailable()
+    val inWindowGlass = skin.darkGround && LocalOverlayHazeState.current != null && auraOverlayHostAvailable()
 
     val sheetBody: @Composable ColumnScope.() -> Unit = {
         Column(

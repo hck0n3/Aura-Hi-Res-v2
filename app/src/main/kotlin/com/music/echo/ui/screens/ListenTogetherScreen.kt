@@ -37,7 +37,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -216,7 +215,7 @@ fun ListenTogetherScreen(
 
     // ONE flag read for the whole screen; every panel below takes it as a parameter.
     val skin = rememberAuraPanelSkin()
-    val auraDark = skin.enabled && skin.darkGround
+    val auraDark = skin.darkGround
     // Row 897: one TV-remote gate read for this panel (free inside the screen's AuraTvFocusScope).
     val isTvOrCar = rememberAuraTvFocus()
 
@@ -241,8 +240,8 @@ fun ListenTogetherScreen(
             item {
                 Text(
                     text = stringResource(R.string.listen_together_background_disconnect_note),
-                    style = if (skin.enabled) AuraType.CalloutSubtitle else MaterialTheme.typography.bodySmall,
-                    color = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = AuraType.CalloutSubtitle,
+                    color = skin.inkMuted,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -310,11 +309,11 @@ fun ListenTogetherScreen(
                         onClick = { ActionLog.tap(ActionId.LT_LEAVE); listenTogetherManager.leaveRoom() },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .tvFocusable(isTvOrCar, if (skin.enabled) AuraShapes.Pill else RoundedCornerShape(16.dp), scaleFocused = 1f),
+                            .tvFocusable(isTvOrCar, AuraShapes.Pill, scaleFocused = 1f),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.error
                         ),
-                        shape = if (skin.enabled) AuraShapes.Pill else RoundedCornerShape(16.dp)
+                        shape = AuraShapes.Pill
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.logout),
@@ -405,10 +404,6 @@ fun ListenTogetherScreen(
                 AuraPanel(
                     skin = skin,
                     modifier = Modifier.fillMaxWidth(),
-                    classicShape = RoundedCornerShape(24.dp),
-                    classicColors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-                    ),
                 ) {
                     Column(
                         modifier = Modifier
@@ -418,9 +413,9 @@ fun ListenTogetherScreen(
                     ) {
                         Text(
                             text = stringResource(R.string.listen_together_how_title),
-                            style = if (skin.enabled) AuraType.MenuGroupLabel else MaterialTheme.typography.titleLarge,
-                            fontWeight = if (skin.enabled) FontWeight.Normal else FontWeight.Bold,
-                            color = if (skin.enabled) skin.inkFaint else MaterialTheme.colorScheme.primary
+                            style = AuraType.MenuGroupLabel,
+                            fontWeight = FontWeight.Normal,
+                            color = skin.inkFaint
                         )
 
                         InstructionStep(
@@ -508,17 +503,17 @@ private fun InstructionStep(title: String, description: String, skin: AuraPanelS
     ) {
         Text(
             text = title,
-            style = if (skin.enabled) AuraType.RowTitle else MaterialTheme.typography.titleMedium,
-            fontWeight = if (skin.enabled) FontWeight.SemiBold else FontWeight.Bold,
-            color = if (skin.enabled) skin.ink else MaterialTheme.colorScheme.onSurface
+            style = AuraType.RowTitle,
+            fontWeight = FontWeight.SemiBold,
+            color = skin.ink
         )
         Text(
             text = description,
-            style = if (skin.enabled) AuraType.RowSubtitle else MaterialTheme.typography.bodyMedium,
-            color = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurfaceVariant,
+            style = AuraType.RowSubtitle,
+            color = skin.inkMuted,
             // `RowSubtitle` carries its own 18 sp leading; the classic 20 sp override only applies to
             // the `bodyMedium` it replaces.
-            lineHeight = if (skin.enabled) TextUnit.Unspecified else 20.sp
+            lineHeight = TextUnit.Unspecified
         )
     }
 }
@@ -531,10 +526,6 @@ private fun BufferBarrierBanner(
     AuraPanel(
         skin = skin,
         modifier = Modifier.fillMaxWidth(),
-        classicShape = RoundedCornerShape(24.dp),
-        classicColors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.12f)
-        ),
     ) {
         Column(
             modifier = Modifier
@@ -545,15 +536,15 @@ private fun BufferBarrierBanner(
             Text(
                 text = if (names.isEmpty()) stringResource(R.string.listen_together_waiting_everyone)
                 else stringResource(R.string.listen_together_waiting_for, names.joinToString(", ")),
-                style = if (skin.enabled) AuraType.RowTitle else MaterialTheme.typography.bodyMedium,
+                style = AuraType.RowTitle,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.tertiary,
                 textAlign = TextAlign.Center
             )
             Text(
                 text = stringResource(R.string.listen_together_buffer_resumes),
-                style = if (skin.enabled) AuraType.RowSubtitle else MaterialTheme.typography.bodySmall,
-                color = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurfaceVariant,
+                style = AuraType.RowSubtitle,
+                color = skin.inkMuted,
                 textAlign = TextAlign.Center
             )
         }
@@ -589,10 +580,6 @@ private fun RoomStatusCard(
     AuraPanel(
         skin = skin,
         modifier = Modifier.fillMaxWidth(),
-        classicShape = RoundedCornerShape(24.dp),
-        classicColors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-        ),
     ) {
         Column(
             modifier = Modifier
@@ -602,18 +589,15 @@ private fun RoomStatusCard(
         ) {
             Text(
                 text = stringResource(R.string.room_code),
-                style = if (skin.enabled) AuraType.SectionLabel else MaterialTheme.typography.labelLarge,
-                color = if (skin.enabled) skin.inkFaint else MaterialTheme.colorScheme.onSurfaceVariant,
+                style = AuraType.SectionLabel,
+                color = skin.inkFaint,
                 textAlign = TextAlign.Center
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = roomCode,
-                style = if (skin.enabled)
-                    AuraType.Technical.copy(fontSize = 34.sp, lineHeight = 40.sp)
-                else
-                    MaterialTheme.typography.displaySmall,
-                color = if (skin.enabled) skin.accent else MaterialTheme.colorScheme.primary,
+                style = AuraType.Technical.copy(fontSize = 34.sp, lineHeight = 40.sp),
+                color = skin.accent,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 6.sp,
                 textAlign = TextAlign.Center
@@ -624,8 +608,8 @@ private fun RoomStatusCard(
                     stringResource(R.string.listen_together_you_are_host)
                 else
                     stringResource(R.string.listen_together_hosted_by, hostName),
-                style = if (skin.enabled) AuraType.RowSubtitle else MaterialTheme.typography.bodyMedium,
-                color = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurfaceVariant,
+                style = AuraType.RowSubtitle,
+                color = skin.inkMuted,
                 textAlign = TextAlign.Center
             )
 
@@ -640,8 +624,8 @@ private fun RoomStatusCard(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     FilledTonalButton(
-                        shape = if (skin.enabled) AuraShapes.Pill else RoundedCornerShape(12.dp),
-                        modifier = Modifier.tvFocusable(isTvOrCar, if (skin.enabled) AuraShapes.Pill else RoundedCornerShape(12.dp)),
+                        shape = AuraShapes.Pill,
+                        modifier = Modifier.tvFocusable(isTvOrCar, AuraShapes.Pill),
                         onClick = {
                             ActionLog.tap(ActionId.LT_COPY_LINK)
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
@@ -660,8 +644,8 @@ private fun RoomStatusCard(
                     }
 
                     FilledTonalButton(
-                        shape = if (skin.enabled) AuraShapes.Pill else RoundedCornerShape(12.dp),
-                        modifier = Modifier.tvFocusable(isTvOrCar, if (skin.enabled) AuraShapes.Pill else RoundedCornerShape(12.dp)),
+                        shape = AuraShapes.Pill,
+                        modifier = Modifier.tvFocusable(isTvOrCar, AuraShapes.Pill),
                         onClick = {
                             ActionLog.tap(ActionId.LT_COPY_CODE)
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
@@ -687,8 +671,8 @@ private fun RoomStatusCard(
                 }
                 Text(
                     text = stringResource(R.string.qr_scan_hint),
-                    style = if (skin.enabled) AuraType.RowSubtitle else MaterialTheme.typography.bodySmall,
-                    color = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = AuraType.RowSubtitle,
+                    color = skin.inkMuted,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                 )
@@ -710,19 +694,15 @@ private fun ConnectedUsersSection(
     AuraPanel(
         skin = skin,
         modifier = Modifier.fillMaxWidth(),
-        classicShape = RoundedCornerShape(24.dp),
-        classicColors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-        ),
     ) {
         Column(
             modifier = Modifier.padding(16.dp)
         ) {
             Text(
                 text = stringResource(R.string.listen_together_users, members.size),
-                style = if (skin.enabled) AuraType.MenuGroupLabel else MaterialTheme.typography.titleMedium,
-                fontWeight = if (skin.enabled) FontWeight.Normal else FontWeight.Bold,
-                color = if (skin.enabled) skin.inkFaint else MaterialTheme.colorScheme.primary
+                style = AuraType.MenuGroupLabel,
+                fontWeight = FontWeight.Normal,
+                color = skin.inkFaint
             )
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -735,8 +715,7 @@ private fun ConnectedUsersSection(
                                 .fillMaxWidth()
                                 .height(1.dp)
                                 .background(
-                                    if (skin.enabled) skin.line
-                                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.10f)
+                                    skin.line
                                 )
                         )
                     }
@@ -747,8 +726,7 @@ private fun ConnectedUsersSection(
                         modifier = Modifier
                             .fillMaxWidth()
                             .then(
-                                if (skin.enabled) Modifier.sizeIn(minHeight = AuraSpacing.MinTouchTarget)
-                                else Modifier
+                                Modifier.sizeIn(minHeight = AuraSpacing.MinTouchTarget)
                             )
                             .then(
                                 if (clickable) {
@@ -774,17 +752,17 @@ private fun ConnectedUsersSection(
                             ) {
                                 Text(
                                     text = member.username,
-                                    style = if (skin.enabled) AuraType.RowTitle else MaterialTheme.typography.bodyLarge,
+                                    style = AuraType.RowTitle,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (skin.enabled) skin.ink else Color.Unspecified,
+                                    color = skin.ink,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 if (member.isHost) {
                                     Text(
                                         text = stringResource(R.string.listen_together_you_are_host),
-                                        style = if (skin.enabled) AuraType.QualityBadge else MaterialTheme.typography.labelSmall,
-                                        color = if (skin.enabled) skin.accent else MaterialTheme.colorScheme.primary,
+                                        style = AuraType.QualityBadge,
+                                        color = skin.accent,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -801,8 +779,7 @@ private fun ConnectedUsersSection(
                                         .background(
                                             when {
                                                 member.isBuffering -> MaterialTheme.colorScheme.tertiary
-                                                member.isConnected -> if (skin.enabled) skin.accent
-                                                else MaterialTheme.colorScheme.primary
+                                                member.isConnected -> skin.accent
                                                 else -> MaterialTheme.colorScheme.onSurfaceVariant
                                             }
                                         )
@@ -813,8 +790,8 @@ private fun ConnectedUsersSection(
                                         !member.isConnected -> stringResource(R.string.listen_together_user_disconnected)
                                         else -> stringResource(R.string.listen_together_user_in_sync)
                                     },
-                                    style = if (skin.enabled) AuraType.RowSubtitle else MaterialTheme.typography.bodySmall,
-                                    color = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurfaceVariant
+                                    style = AuraType.RowSubtitle,
+                                    color = skin.inkMuted
                                 )
                             }
                         }
@@ -837,10 +814,10 @@ private fun AvatarBadge(
         shape = CircleShape,
         // Host = accent, you = blue, everyone else = the card's own wash (the render's ramp).
         color = when {
-            isHost -> if (skin.enabled) skin.accent else MaterialTheme.colorScheme.primary
-            isSelf -> if (skin.enabled && skin.darkGround) AuraPalette.Blue
+            isHost -> skin.accent
+            isSelf -> if (skin.darkGround) AuraPalette.Blue
             else MaterialTheme.colorScheme.secondary
-            else -> if (skin.enabled) skin.fill else MaterialTheme.colorScheme.surfaceVariant
+            else -> skin.fill
         }
     ) {
         Box(
@@ -849,13 +826,13 @@ private fun AvatarBadge(
         ) {
             Text(
                 text = letter,
-                style = if (skin.enabled) AuraType.RowTitle else MaterialTheme.typography.titleMedium,
+                style = AuraType.RowTitle,
                 fontWeight = FontWeight.Bold,
                 color = when {
                     isHost || isSelf ->
-                        if (skin.enabled && skin.darkGround) AuraPalette.OnAccent
+                        if (skin.darkGround) AuraPalette.OnAccent
                         else MaterialTheme.colorScheme.onPrimary
-                    else -> if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurfaceVariant
+                    else -> skin.inkMuted
                 }
             )
         }
@@ -873,10 +850,6 @@ private fun WaitingForApprovalCard(
     AuraPanel(
         skin = skin,
         modifier = Modifier.fillMaxWidth(),
-        classicShape = RoundedCornerShape(24.dp),
-        classicColors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.12f)
-        ),
     ) {
         Column(
             modifier = Modifier
@@ -887,22 +860,21 @@ private fun WaitingForApprovalCard(
         ) {
             Text(
                 text = stringResource(R.string.waiting_for_approval),
-                style = if (skin.enabled) AuraType.SectionLabel else MaterialTheme.typography.titleMedium,
+                style = AuraType.SectionLabel,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.tertiary
             )
             Text(
                 text = code.chunked(4).joinToString("  "),
-                style = if (skin.enabled) AuraType.Technical.copy(fontSize = 24.sp)
-                else MaterialTheme.typography.headlineSmall,
+                style = AuraType.Technical.copy(fontSize = 24.sp),
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 3.sp,
-                color = if (skin.enabled) skin.ink else MaterialTheme.colorScheme.onSurface
+                color = skin.ink
             )
             Text(
                 text = stringResource(R.string.listen_together_waiting_approval_desc),
-                style = if (skin.enabled) AuraType.RowSubtitle else MaterialTheme.typography.bodySmall,
-                color = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurfaceVariant,
+                style = AuraType.RowSubtitle,
+                color = skin.inkMuted,
                 textAlign = TextAlign.Center
             )
             Spacer(Modifier.height(4.dp))
@@ -925,19 +897,15 @@ private fun PendingJoinRequestsSection(
     AuraPanel(
         skin = skin,
         modifier = Modifier.fillMaxWidth(),
-        classicShape = RoundedCornerShape(24.dp),
-        classicColors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-        ),
     ) {
         Column(
             modifier = Modifier.padding(16.dp)
         ) {
             Text(
                 text = stringResource(R.string.listen_together_join_requests),
-                style = if (skin.enabled) AuraType.MenuGroupLabel else MaterialTheme.typography.titleMedium,
-                fontWeight = if (skin.enabled) FontWeight.Normal else FontWeight.Bold,
-                color = if (skin.enabled) skin.inkFaint else MaterialTheme.colorScheme.primary
+                style = AuraType.MenuGroupLabel,
+                fontWeight = FontWeight.Normal,
+                color = skin.inkFaint
             )
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -946,7 +914,7 @@ private fun PendingJoinRequestsSection(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(if (skin.enabled) Modifier.sizeIn(minHeight = AuraSpacing.MinTouchTarget) else Modifier)
+                        .then(Modifier.sizeIn(minHeight = AuraSpacing.MinTouchTarget))
                         .padding(vertical = 8.dp)
                 ) {
                     AvatarBadge(letter = request.username.take(1).uppercase(), isHost = false, isSelf = false, skin = skin)
@@ -954,21 +922,21 @@ private fun PendingJoinRequestsSection(
                     Column(Modifier.weight(1f)) {
                         Text(
                             text = request.username,
-                            style = if (skin.enabled) AuraType.RowTitle else MaterialTheme.typography.bodyLarge,
-                            fontWeight = if (skin.enabled) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (skin.enabled) skin.ink else Color.Unspecified
+                            style = AuraType.RowTitle,
+                            fontWeight = FontWeight.SemiBold,
+                            color = skin.ink
                         )
                         Text(
                             text = stringResource(R.string.listen_together_just_asked),
-                            style = if (skin.enabled) AuraType.RowSubtitle else MaterialTheme.typography.bodySmall,
-                            color = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurfaceVariant
+                            style = AuraType.RowSubtitle,
+                            color = skin.inkMuted
                         )
                     }
                     MaterialIconButton(onClick = { onApprove(request.userId) }, modifier = Modifier.tvFocusable(isTvOrCar, CircleShape)) {
                         Icon(
                             painter = painterResource(R.drawable.check),
                             contentDescription = stringResource(R.string.approve),
-                            tint = if (skin.enabled) skin.accent else MaterialTheme.colorScheme.primary,
+                            tint = skin.accent,
                             modifier = Modifier.size(24.dp)
                         )
                     }
@@ -998,19 +966,15 @@ private fun PendingSuggestionsSection(
     AuraPanel(
         skin = skin,
         modifier = Modifier.fillMaxWidth(),
-        classicShape = RoundedCornerShape(24.dp),
-        classicColors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-        ),
     ) {
         Column(
             modifier = Modifier.padding(16.dp)
         ) {
             Text(
                 text = stringResource(R.string.pending_suggestions),
-                style = if (skin.enabled) AuraType.MenuGroupLabel else MaterialTheme.typography.titleMedium,
-                fontWeight = if (skin.enabled) FontWeight.Normal else FontWeight.Bold,
-                color = if (skin.enabled) skin.inkFaint else MaterialTheme.colorScheme.primary
+                style = AuraType.MenuGroupLabel,
+                fontWeight = FontWeight.Normal,
+                color = skin.inkFaint
             )
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -1019,29 +983,29 @@ private fun PendingSuggestionsSection(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(if (skin.enabled) Modifier.sizeIn(minHeight = AuraSpacing.MinTouchTarget) else Modifier)
+                        .then(Modifier.sizeIn(minHeight = AuraSpacing.MinTouchTarget))
                         .padding(vertical = 8.dp)
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.queue_music),
                         contentDescription = null,
-                        tint = if (skin.enabled) skin.accent else MaterialTheme.colorScheme.primary,
+                        tint = skin.accent,
                         modifier = Modifier.size(24.dp)
                     )
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = suggestion.track.title,
-                            style = if (skin.enabled) AuraType.RowTitle else MaterialTheme.typography.bodyMedium,
-                            fontWeight = if (skin.enabled) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (skin.enabled) skin.ink else Color.Unspecified,
+                            style = AuraType.RowTitle,
+                            fontWeight = FontWeight.SemiBold,
+                            color = skin.ink,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = stringResource(R.string.listen_together_suggestion_by, suggestion.fromUsername),
-                            style = if (skin.enabled) AuraType.RowSubtitle else MaterialTheme.typography.bodySmall,
-                            color = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = AuraType.RowSubtitle,
+                            color = skin.inkMuted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1050,7 +1014,7 @@ private fun PendingSuggestionsSection(
                         Icon(
                             painter = painterResource(R.drawable.check),
                             contentDescription = stringResource(R.string.approve),
-                            tint = if (skin.enabled) skin.accent else MaterialTheme.colorScheme.primary,
+                            tint = skin.accent,
                             modifier = Modifier.size(24.dp)
                         )
                     }
@@ -1104,10 +1068,6 @@ private fun JoinCreateRoomSection(
     AuraPanel(
         skin = skin,
         modifier = Modifier.fillMaxWidth(),
-        classicShape = RoundedCornerShape(24.dp),
-        classicColors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-        ),
     ) {
         Column(
             modifier = Modifier
@@ -1119,9 +1079,9 @@ private fun JoinCreateRoomSection(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(if (skin.enabled) AuraShapes.Pill else RoundedCornerShape(16.dp))
+                    .clip(AuraShapes.Pill)
                     .background(
-                        if (skin.enabled) skin.fill else MaterialTheme.colorScheme.surfaceContainerLow
+                        skin.fill
                     ),
                 horizontalArrangement = Arrangement.spacedBy(0.dp)
             ) {
@@ -1129,17 +1089,17 @@ private fun JoinCreateRoomSection(
                     onClick = { ActionLog.tap(ActionId.LT_TAB_CREATE); selectedTab = 0 },
                     modifier = Modifier
                         .weight(1f)
-                        .tvFocusable(isTvOrCar, if (skin.enabled) AuraShapes.Pill else RoundedCornerShape(16.dp), scaleFocused = 1f),
-                    shape = if (skin.enabled) AuraShapes.Pill else RoundedCornerShape(16.dp),
+                        .tvFocusable(isTvOrCar, AuraShapes.Pill, scaleFocused = 1f),
+                    shape = AuraShapes.Pill,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (selectedTab == 0) {
-                            if (skin.enabled) skin.accent else MaterialTheme.colorScheme.primary
+                            skin.accent
                         } else Color.Transparent,
                         contentColor = if (selectedTab == 0) {
-                            if (skin.enabled && skin.darkGround) AuraPalette.OnAccent
+                            if (skin.darkGround) AuraPalette.OnAccent
                             else MaterialTheme.colorScheme.onPrimary
                         } else {
-                            if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurfaceVariant
+                            skin.inkMuted
                         }
                     ),
                     elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
@@ -1156,18 +1116,18 @@ private fun JoinCreateRoomSection(
                     onClick = { ActionLog.tap(ActionId.LT_TAB_JOIN); selectedTab = 1 },
                     modifier = Modifier
                         .weight(1f)
-                        .tvFocusable(isTvOrCar, if (skin.enabled) AuraShapes.Pill else RoundedCornerShape(16.dp), scaleFocused = 1f),
-                    shape = if (skin.enabled) AuraShapes.Pill else RoundedCornerShape(16.dp),
+                        .tvFocusable(isTvOrCar, AuraShapes.Pill, scaleFocused = 1f),
+                    shape = AuraShapes.Pill,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (selectedTab == 1) {
-                            if (skin.enabled && skin.darkGround) AuraPalette.Blue
+                            if (skin.darkGround) AuraPalette.Blue
                             else MaterialTheme.colorScheme.tertiary
                         } else Color.Transparent,
                         contentColor = if (selectedTab == 1) {
-                            if (skin.enabled && skin.darkGround) AuraPalette.OnAccent
+                            if (skin.darkGround) AuraPalette.OnAccent
                             else MaterialTheme.colorScheme.onTertiary
                         } else {
-                            if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurfaceVariant
+                            skin.inkMuted
                         }
                     ),
                     elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
@@ -1202,13 +1162,12 @@ private fun JoinCreateRoomSection(
                     }
                 },
                 singleLine = true,
-                shape = if (skin.enabled) AuraShapes.Card else RoundedCornerShape(16.dp),
+                shape = AuraShapes.Card,
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = if (skin.enabled) skin.accent else MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = if (skin.enabled) skin.line
-                    else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
-                    focusedContainerColor = if (skin.enabled) skin.fill else MaterialTheme.colorScheme.surfaceContainerLow,
-                    unfocusedContainerColor = if (skin.enabled) skin.fill else MaterialTheme.colorScheme.surfaceContainerLow
+                    focusedBorderColor = skin.accent,
+                    unfocusedBorderColor = skin.line,
+                    focusedContainerColor = skin.fill,
+                    unfocusedContainerColor = skin.fill
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1240,13 +1199,12 @@ private fun JoinCreateRoomSection(
                         }
                     },
                     singleLine = true,
-                    shape = if (skin.enabled) AuraShapes.Card else RoundedCornerShape(16.dp),
+                    shape = AuraShapes.Card,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = if (skin.enabled) skin.accent else MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = if (skin.enabled) skin.line
-                        else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
-                        focusedContainerColor = if (skin.enabled) skin.fill else MaterialTheme.colorScheme.surfaceContainerLow,
-                        unfocusedContainerColor = if (skin.enabled) skin.fill else MaterialTheme.colorScheme.surfaceContainerLow
+                        focusedBorderColor = skin.accent,
+                        unfocusedBorderColor = skin.line,
+                        focusedContainerColor = skin.fill,
+                        unfocusedContainerColor = skin.fill
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1262,7 +1220,7 @@ private fun JoinCreateRoomSection(
             ) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = if (skin.enabled) AuraShapes.Card else RoundedCornerShape(12.dp),
+                    shape = AuraShapes.Card,
                     color = MaterialTheme.colorScheme.errorContainer
                 ) {
                     Row(
@@ -1301,12 +1259,12 @@ private fun JoinCreateRoomSection(
                     onClick = onCreateRoom,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .tvFocusable(isTvOrCar, if (skin.enabled) AuraShapes.Pill else RoundedCornerShape(16.dp), scaleFocused = 1f),
+                        .tvFocusable(isTvOrCar, AuraShapes.Pill, scaleFocused = 1f),
                     enabled = canAct,
-                    shape = if (skin.enabled) AuraShapes.Pill else RoundedCornerShape(16.dp),
+                    shape = AuraShapes.Pill,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (skin.enabled) skin.accent else MaterialTheme.colorScheme.primary,
-                        contentColor = if (skin.enabled && skin.darkGround) AuraPalette.OnAccent
+                        containerColor = skin.accent,
+                        contentColor = if (skin.darkGround) AuraPalette.OnAccent
                         else MaterialTheme.colorScheme.onPrimary
                     )
                 ) {
@@ -1323,13 +1281,13 @@ private fun JoinCreateRoomSection(
                     onClick = onJoinRoom,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .tvFocusable(isTvOrCar, if (skin.enabled) AuraShapes.Pill else RoundedCornerShape(16.dp), scaleFocused = 1f),
+                        .tvFocusable(isTvOrCar, AuraShapes.Pill, scaleFocused = 1f),
                     enabled = canAct && hasRoomCode,
-                    shape = if (skin.enabled) AuraShapes.Pill else RoundedCornerShape(16.dp),
+                    shape = AuraShapes.Pill,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (skin.enabled && skin.darkGround) AuraPalette.Blue
+                        containerColor = if (skin.darkGround) AuraPalette.Blue
                         else MaterialTheme.colorScheme.tertiary,
-                        contentColor = if (skin.enabled && skin.darkGround) AuraPalette.OnAccent
+                        contentColor = if (skin.darkGround) AuraPalette.OnAccent
                         else MaterialTheme.colorScheme.onTertiary
                     )
                 ) {
@@ -1346,8 +1304,8 @@ private fun JoinCreateRoomSection(
             if (!isConnected) {
                 Text(
                     text = connectionNeededText(),
-                    style = if (skin.enabled) AuraType.RowSubtitle else MaterialTheme.typography.bodySmall,
-                    color = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = AuraType.RowSubtitle,
+                    color = skin.inkMuted,
                     textAlign = TextAlign.Center
                 )
             }

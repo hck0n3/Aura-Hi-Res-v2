@@ -223,7 +223,7 @@ private fun AuraMusicRequestSheet(
     // otherwise the classic window below, byte-identical to before.
     val overlayHazeState = LocalOverlayHazeState.current
     val skin = rememberAuraPanelSkin()
-    val premium = skin.enabled && skin.darkGround
+    val premium = skin.darkGround
     if (premium && overlayHazeState != null) {
         AuraInWindowDialog(
             visible = true,

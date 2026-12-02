@@ -39,7 +39,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -504,7 +503,7 @@ private fun RecognitionWindow(
     // weight (a few states, a handful of actions, content that measures itself), and an in-window dialog is what carries the
     // real glass (the cover-tinted translucent plate, the blur, the wide card recipe, the handle's drag-to-close).
     // Premium skin + a live overlay host → AuraInWindowDialog; otherwise the classic Material sheet window.
-    val inWindowGlass = skin.enabled && skin.darkGround &&
+    val inWindowGlass = skin.darkGround &&
         iad1tya.echo.music.ui.newui.LocalOverlayHazeState.current != null &&
         iad1tya.echo.music.ui.newui.auraOverlayHostAvailable()
     if (inWindowGlass) {
@@ -534,14 +533,14 @@ private fun RecognitionWindowHeader(
     onHistory: () -> Unit,
     onClose: () -> Unit,
 ) {
-    val ink = if (skin.enabled) skin.ink else MaterialTheme.colorScheme.onSurface
+    val ink = skin.ink
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = stringResource(R.string.recognize_music),
-            style = if (skin.enabled) AuraType.RowTitle else MaterialTheme.typography.titleMedium,
+            style = AuraType.RowTitle,
             color = ink,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -573,7 +572,7 @@ private fun RecognitionWindowHeader(
  */
 @Composable
 private fun micHalo(skin: AuraPanelSkin): Brush =
-    if (skin.enabled && skin.darkGround) {
+    if (skin.darkGround) {
         Brush.radialGradient(
             colors = listOf(
                 AuraPalette.Teal.copy(alpha = 0.30f),
@@ -594,12 +593,12 @@ private fun micHalo(skin: AuraPanelSkin): Brush =
 /** Off the new skin this IS `Modifier.background(MaterialTheme.colorScheme.primary)`, unchanged. */
 @Composable
 private fun Modifier.micFill(skin: AuraPanelSkin): Modifier =
-    if (skin.enabled && skin.darkGround) background(AuraPalette.PlayButtonGradient)
+    if (skin.darkGround) background(AuraPalette.PlayButtonGradient)
     else background(MaterialTheme.colorScheme.primary)
 
 @Composable
 private fun micInk(skin: AuraPanelSkin): Color =
-    if (skin.enabled && skin.darkGround) AuraPalette.OnAccent else MaterialTheme.colorScheme.onPrimary
+    if (skin.darkGround) AuraPalette.OnAccent else MaterialTheme.colorScheme.onPrimary
 
 @Composable
 private fun ReadyState(
@@ -636,8 +635,8 @@ private fun ReadyState(
 
         Text(
             text = stringResource(R.string.tap_to_recognize),
-            style = if (skin.enabled) AuraType.PlayerArtist else MaterialTheme.typography.titleMedium,
-            color = if (skin.enabled) skin.ink else MaterialTheme.colorScheme.onSurface
+            style = AuraType.PlayerArtist,
+            color = skin.ink
         )
     }
 }
@@ -674,7 +673,7 @@ private fun ListeningState(
                     .scale(scale)
                     .clip(CircleShape)
                     .background(
-                        if (skin.enabled && skin.darkGround) AuraPalette.Teal.copy(alpha = 0.14f)
+                        if (skin.darkGround) AuraPalette.Teal.copy(alpha = 0.14f)
                         else MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
                     )
             )
@@ -686,7 +685,7 @@ private fun ListeningState(
                     .scale(scale * 0.9f)
                     .clip(CircleShape)
                     .background(
-                        if (skin.enabled && skin.darkGround) AuraPalette.Teal.copy(alpha = 0.22f)
+                        if (skin.darkGround) AuraPalette.Teal.copy(alpha = 0.22f)
                         else MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
                     )
             )
@@ -712,13 +711,13 @@ private fun ListeningState(
         Text(
             text = stringResource(R.string.listening),
             // "ESCUCHANDO" is a live status, which the render sets as a tracked technical label.
-            style = if (skin.enabled) AuraType.SectionLabel else MaterialTheme.typography.titleMedium,
-            color = if (skin.enabled) skin.accent else MaterialTheme.colorScheme.primary
+            style = AuraType.SectionLabel,
+            color = skin.accent
         )
 
         iad1tya.echo.music.ui.component.AuraOutlinedButton(
             onClick = { ActionLog.tap(ActionId.REC_CANCEL); onCancel() },
-            shape = if (skin.enabled) AuraShapes.Pill else androidx.compose.material3.ButtonDefaults.outlinedShape,
+            shape = AuraShapes.Pill,
         ) {
             Text(stringResource(R.string.cancel))
         }
@@ -741,7 +740,7 @@ private fun ProcessingState(skin: AuraPanelSkin) {
             label = "rotation"
         )
         
-        val sweepAccent = if (skin.enabled && skin.darkGround) AuraPalette.Teal else MaterialTheme.colorScheme.primary
+        val sweepAccent = if (skin.darkGround) AuraPalette.Teal else MaterialTheme.colorScheme.primary
         Box(
             modifier = Modifier.size(128.dp),
             contentAlignment = Alignment.Center
@@ -775,8 +774,8 @@ private fun ProcessingState(skin: AuraPanelSkin) {
 
         Text(
             text = stringResource(R.string.processing),
-            style = if (skin.enabled) AuraType.SectionLabel else MaterialTheme.typography.titleMedium,
-            color = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurface
+            style = AuraType.SectionLabel,
+            color = skin.inkMuted
         )
     }
 }
@@ -887,19 +886,14 @@ private fun SuccessState(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            val artworkShape = if (skin.enabled) AuraShapes.PlayerArtwork
-            else RoundedCornerShape(iad1tya.echo.music.constants.ThumbnailCornerRadius)
+            val artworkShape = AuraShapes.PlayerArtwork
             Box(
                 modifier = Modifier
                     .size(148.dp)
                     .aspectRatio(1f)
                     .clip(artworkShape)
                     .then(
-                        if (skin.enabled) {
-                            Modifier.border(1.dp, AuraPalette.SurfaceLine, artworkShape)
-                        } else {
-                            Modifier
-                        },
+                        Modifier.border(1.dp, AuraPalette.SurfaceLine, artworkShape),
                     ),
             ) {
                 AsyncImage(
@@ -914,9 +908,9 @@ private fun SuccessState(
 
             Text(
                 text = result.title,
-                style = if (skin.enabled) AuraType.PlayerTitle else MaterialTheme.typography.headlineSmall,
-                fontWeight = if (skin.enabled) FontWeight.SemiBold else FontWeight.Bold,
-                color = if (skin.enabled) skin.ink else Color.Unspecified,
+                style = AuraType.PlayerTitle,
+                fontWeight = FontWeight.SemiBold,
+                color = skin.ink,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -924,8 +918,8 @@ private fun SuccessState(
 
             Text(
                 text = result.artist,
-                style = if (skin.enabled) AuraType.PlayerArtist else MaterialTheme.typography.titleMedium,
-                color = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurfaceVariant,
+                style = AuraType.PlayerArtist,
+                color = skin.inkMuted,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -934,9 +928,8 @@ private fun SuccessState(
             result.album?.let { album ->
                 Text(
                     text = album,
-                    style = if (skin.enabled) AuraType.CalloutSubtitle else MaterialTheme.typography.bodyMedium,
-                    color = if (skin.enabled) skin.inkFaint
-                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    style = AuraType.CalloutSubtitle,
+                    color = skin.inkFaint,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -947,7 +940,7 @@ private fun SuccessState(
 
             // Row 502: on the premium skin the actions are the glass slab of the ⋯ menus (owner 2026-10-21), one row each; the
             // Material buttons below stay for the classic skin. Same five actions, same enabled rules.
-            if (skin.enabled && skin.darkGround) {
+            if (skin.darkGround) {
                 AuraGlassSlab {
                     AuraGlassRow(
                         title = stringResource(R.string.play_on_app),
@@ -993,7 +986,7 @@ private fun SuccessState(
                 Button(
                     onClick = { ActionLog.tap(ActionId.REC_PLAY_WIDE); onPlayOnApp(result) },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = if (skin.enabled) AuraShapes.Pill else androidx.compose.material3.ButtonDefaults.shape,
+                    shape = AuraShapes.Pill,
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.play),
@@ -1012,7 +1005,7 @@ private fun SuccessState(
                         onClick = { ActionLog.tap(ActionId.REC_LIKE_WIDE); onToggleLike() },
                         enabled = isResolved,
                         modifier = Modifier.weight(1f),
-                        shape = if (skin.enabled) AuraShapes.Pill else androidx.compose.material3.ButtonDefaults.filledTonalShape,
+                        shape = AuraShapes.Pill,
                     ) {
                         if (isResolving) {
                             CircularProgressIndicator(
@@ -1035,7 +1028,7 @@ private fun SuccessState(
                         onClick = { ActionLog.tap(ActionId.REC_ADD_TO_PLAYLIST_WIDE); onAddToPlaylist() },
                         enabled = isResolved,
                         modifier = Modifier.weight(1f),
-                        shape = if (skin.enabled) AuraShapes.Pill else androidx.compose.material3.ButtonDefaults.filledTonalShape,
+                        shape = AuraShapes.Pill,
                     ) {
                         if (isResolving) {
                             CircularProgressIndicator(
@@ -1055,7 +1048,7 @@ private fun SuccessState(
                 FilledTonalButton(
                     onClick = { ActionLog.tap(ActionId.REC_AGAIN_WIDE); onTryAgain() },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = if (skin.enabled) AuraShapes.Pill else androidx.compose.material3.ButtonDefaults.filledTonalShape,
+                    shape = AuraShapes.Pill,
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.mic),
@@ -1069,7 +1062,7 @@ private fun SuccessState(
                 iad1tya.echo.music.ui.component.AuraOutlinedButton(
                     onClick = { ActionLog.tap(ActionId.REC_RESULT_CLOSE_WIDE); onClose() },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = if (skin.enabled) AuraShapes.Pill else androidx.compose.material3.ButtonDefaults.outlinedShape,
+                    shape = AuraShapes.Pill,
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.close),
@@ -1120,22 +1113,22 @@ private fun NoMatchState(
 
         Text(
             text = stringResource(R.string.no_match_found),
-            style = if (skin.enabled) AuraType.PlayerTitle else MaterialTheme.typography.titleLarge,
-            fontWeight = if (skin.enabled) FontWeight.SemiBold else FontWeight.Bold,
-            color = if (skin.enabled) skin.ink else Color.Unspecified
+            style = AuraType.PlayerTitle,
+            fontWeight = FontWeight.SemiBold,
+            color = skin.ink
         )
 
         Text(
             text = message,
-            style = if (skin.enabled) AuraType.RowSubtitle else MaterialTheme.typography.bodyMedium,
-            color = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurfaceVariant,
+            style = AuraType.RowSubtitle,
+            color = skin.inkMuted,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(horizontal = 32.dp)
         )
 
         Button(
             onClick = { ActionLog.tap(ActionId.REC_TRY_AGAIN); onTryAgain() },
-            shape = if (skin.enabled) AuraShapes.Pill else androidx.compose.material3.ButtonDefaults.shape,
+            shape = AuraShapes.Pill,
         ) {
             Icon(
                 painter = painterResource(R.drawable.refresh),
@@ -1175,22 +1168,22 @@ private fun ErrorState(
 
         Text(
             text = stringResource(R.string.recognition_error),
-            style = if (skin.enabled) AuraType.PlayerTitle else MaterialTheme.typography.titleLarge,
-            fontWeight = if (skin.enabled) FontWeight.SemiBold else FontWeight.Bold,
-            color = if (skin.enabled) skin.ink else Color.Unspecified
+            style = AuraType.PlayerTitle,
+            fontWeight = FontWeight.SemiBold,
+            color = skin.ink
         )
 
         Text(
             text = message,
-            style = if (skin.enabled) AuraType.RowSubtitle else MaterialTheme.typography.bodyMedium,
-            color = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurfaceVariant,
+            style = AuraType.RowSubtitle,
+            color = skin.inkMuted,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(horizontal = 32.dp)
         )
 
         Button(
             onClick = { ActionLog.tap(ActionId.REC_TRY_AGAIN_ERROR); onTryAgain() },
-            shape = if (skin.enabled) AuraShapes.Pill else androidx.compose.material3.ButtonDefaults.shape,
+            shape = AuraShapes.Pill,
         ) {
             Icon(
                 painter = painterResource(R.drawable.refresh),

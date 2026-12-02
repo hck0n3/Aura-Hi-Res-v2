@@ -3,7 +3,6 @@ package iad1tya.echo.music.ui.newui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardColors
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -11,9 +10,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 // ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -64,12 +61,10 @@ import androidx.compose.ui.unit.dp
 /**
  * Everything a redesigned bespoke card needs, resolved once per SCREEN.
  *
- * [enabled] is the "Interfaz nueva" master switch; [darkGround] says whether the ambient surface can
- * carry the render's own palette.
+ * [darkGround] says whether the ambient surface can carry the render's own palette.
  */
 @Immutable
 data class AuraPanelSkin(
-    val enabled: Boolean = false,
     val darkGround: Boolean = false,
     /** Primary ink: card titles, values, the room code. */
     val ink: Color = Color.Unspecified,
@@ -99,7 +94,6 @@ fun rememberAuraPanelSkin(): AuraPanelSkin {
     return remember(surface, onSurface, onSurfaceVariant, primary) {
         val darkGround = surface.luminance() < 0.4f
         AuraPanelSkin(
-            enabled = true,
             darkGround = darkGround,
             ink = if (darkGround) AuraPalette.OnGround else onSurface,
             inkMuted = if (darkGround) AuraPalette.OnGroundMuted else onSurfaceVariant,
@@ -116,33 +110,21 @@ fun rememberAuraPanelSkin(): AuraPanelSkin {
 
 /**
  * The one card those screens share: flat, rounded, hairlined, 0-elevation.
- *
- * The CLASSIC look is passed in rather than guessed, because the six screens do not agree on it
- * (24 dp / `surfaceVariant @ .3`, 28 dp / `surfaceContainerLow`, 20 dp / the `Card` default, …). With
- * the flag off this composable IS the caller's original `Card` — same shape, same colours, same
- * elevation, and `border = null`, which is the `Card` default.
  */
 @Composable
 fun AuraPanel(
     skin: AuraPanelSkin,
-    classicShape: Shape,
-    classicColors: CardColors,
     modifier: Modifier = Modifier,
-    classicElevation: Dp = 0.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Card(
         modifier = modifier,
-        shape = if (skin.enabled) AuraShapes.Card else classicShape,
-        colors = if (skin.enabled) {
-            CardDefaults.cardColors(containerColor = skin.fill, contentColor = skin.ink)
-        } else {
-            classicColors
-        },
+        shape = AuraShapes.Card,
+        colors = CardDefaults.cardColors(containerColor = skin.fill, contentColor = skin.ink),
         elevation = CardDefaults.cardElevation(
-            defaultElevation = if (skin.enabled) 0.dp else classicElevation,
+            defaultElevation = 0.dp,
         ),
-        border = if (skin.enabled) BorderStroke(1.dp, skin.line) else null,
+        border = BorderStroke(1.dp, skin.line),
         content = content,
     )
 }

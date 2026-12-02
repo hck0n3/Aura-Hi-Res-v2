@@ -39,7 +39,6 @@ import iad1tya.echo.music.ui.newui.AuraPanelSkin
 import iad1tya.echo.music.ui.newui.AuraSpacing
 import iad1tya.echo.music.ui.newui.AuraType
 import iad1tya.echo.music.ui.newui.rememberAuraPanelSkin
-import iad1tya.echo.music.ui.theme.BrandAccent
 import android.content.Intent
 import androidx.compose.ui.platform.LocalContext
 import java.util.Calendar
@@ -209,7 +208,7 @@ fun AboutScreen(
     val skin = rememberAuraPanelSkin()
     // The redesign's ground. Only on a dark theme: on a light one `darkGround` is false and the page
     // keeps `surface`, exactly as today.
-    val ground = if (skin.enabled && skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.surface
+    val ground = if (skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.surface
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -237,7 +236,7 @@ fun AboutScreen(
                 windowInsets = TopAppBarDefaults.windowInsets,
                 colors = TopAppBarDefaults.largeTopAppBarColors(
                     containerColor = ground,
-                    scrolledContainerColor = if (skin.enabled && skin.darkGround)
+                    scrolledContainerColor = if (skin.darkGround)
                         AuraPalette.GroundRaised
                     else
                         MaterialTheme.colorScheme.surfaceContainer,
@@ -421,10 +420,6 @@ private fun AboutAppCard(skin: AuraPanelSkin) {
     AuraPanel(
         skin = skin,
         modifier = Modifier.fillMaxWidth(),
-        classicShape = RoundedCornerShape(28.dp),
-        classicColors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
     ) {
         Column(
             modifier = Modifier
@@ -437,7 +432,7 @@ private fun AboutAppCard(skin: AuraPanelSkin) {
                 text = buildAnnotatedString {
                     withStyle(
                         SpanStyle(
-                            color = if (skin.enabled) skin.ink else MaterialTheme.colorScheme.onSurface,
+                            color = skin.ink,
                             fontWeight = FontWeight.Light,
                         )
                     ) {
@@ -448,7 +443,7 @@ private fun AboutAppCard(skin: AuraPanelSkin) {
                             // The wordmark's accent half. On the new skin it takes the render's teal
                             // (or the theme's primary on a light ground) so the mark matches the rest
                             // of the redesign; off it, `BrandAccent`, unchanged.
-                            color = if (skin.enabled) skin.accent else BrandAccent,
+                            color = skin.accent,
                             fontWeight = FontWeight.SemiBold,
                         )
                     ) {
@@ -469,13 +464,12 @@ private fun AboutAppCard(skin: AuraPanelSkin) {
                 // monospace — the same treatment "FLAC / 24 BIT / 96 kHz" gets in the player.
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = if (skin.enabled) skin.accent.copy(alpha = 0.10f)
-                    else MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+                    color = skin.accent.copy(alpha = 0.10f),
                 ) {
                     Text(
                         text = BuildConfig.VERSION_NAME,
-                        style = if (skin.enabled) AuraType.QualityBadge else MaterialTheme.typography.labelSmall,
-                        color = if (skin.enabled) skin.accent else MaterialTheme.colorScheme.primary,
+                        style = AuraType.QualityBadge,
+                        color = skin.accent,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                     )
@@ -487,7 +481,7 @@ private fun AboutAppCard(skin: AuraPanelSkin) {
                     ) {
                         Text(
                             text = "DEBUG",
-                            style = if (skin.enabled) AuraType.QualityBadge else MaterialTheme.typography.labelSmall,
+                            style = AuraType.QualityBadge,
                             color = MaterialTheme.colorScheme.error,
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -496,13 +490,12 @@ private fun AboutAppCard(skin: AuraPanelSkin) {
                 } else {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = if (skin.enabled) skin.ink.copy(alpha = 0.08f)
-                        else MaterialTheme.colorScheme.secondary.copy(alpha = 0.10f),
+                        color = skin.ink.copy(alpha = 0.08f),
                     ) {
                         Text(
                             text = BuildConfig.ARCHITECTURE.uppercase(),
-                            style = if (skin.enabled) AuraType.QualityBadge else MaterialTheme.typography.labelSmall,
-                            color = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.secondary,
+                            style = AuraType.QualityBadge,
+                            color = skin.inkMuted,
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                         )
@@ -523,8 +516,8 @@ private fun AboutAppCard(skin: AuraPanelSkin) {
                 },
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = if (skin.enabled) skin.accent.copy(alpha = 0.15f) else MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = if (skin.enabled) skin.accent else MaterialTheme.colorScheme.onPrimaryContainer,
+                    containerColor = skin.accent.copy(alpha = 0.15f),
+                    contentColor = skin.accent,
                 ),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 modifier = Modifier.padding(top = 4.dp),
@@ -557,18 +550,14 @@ private fun AboutSectionCard(
             // The render's `.mh` group header: tracked monospace at low opacity. The STRING is never
             // touched — no `.uppercase()`, no retype — so the Spanish and its accents stay exactly
             // what the caller passes.
-            style = if (skin.enabled) AuraType.MenuGroupLabel else MaterialTheme.typography.titleSmall,
-            fontWeight = if (skin.enabled) FontWeight.Normal else FontWeight.Bold,
-            color = if (skin.enabled) skin.inkFaint else MaterialTheme.colorScheme.primary,
+            style = AuraType.MenuGroupLabel,
+            fontWeight = FontWeight.Normal,
+            color = skin.inkFaint,
             modifier = Modifier.padding(start = 6.dp),
         )
         AuraPanel(
             skin = skin,
             modifier = Modifier.fillMaxWidth(),
-            classicShape = RoundedCornerShape(28.dp),
-            classicColors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            ),
         ) {
             Column(
                 modifier = Modifier.padding(vertical = 4.dp),
@@ -597,8 +586,8 @@ private fun AboutFeatureRow(
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             // The redesign's rhythm is tighter than the classic 14 dp; the 42 dp glyph frame already
             // clears 48 dp with padding, but the minimum is asserted rather than assumed.
-            .then(if (skin.enabled) Modifier.sizeIn(minHeight = AuraSpacing.MinTouchTarget) else Modifier)
-            .padding(horizontal = 20.dp, vertical = if (skin.enabled) 12.dp else 14.dp),
+            .then(Modifier.sizeIn(minHeight = AuraSpacing.MinTouchTarget))
+            .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -608,14 +597,14 @@ private fun AboutFeatureRow(
             // draws a bare accent glyph with no icon plate.
             modifier = Modifier.size(42.dp),
             shape = RoundedCornerShape(14.dp),
-            color = if (skin.enabled) Color.Transparent else tint.copy(alpha = 0.10f),
+            color = Color.Transparent,
         ) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                 Icon(
                     painter = icon,
                     contentDescription = null,
                     modifier = Modifier.size(22.dp),
-                    tint = if (skin.enabled) skin.accent else tint,
+                    tint = skin.accent,
                 )
             }
         }
@@ -625,9 +614,9 @@ private fun AboutFeatureRow(
         ) {
             Text(
                 text = title,
-                style = if (skin.enabled) AuraType.RowTitle else MaterialTheme.typography.bodyLarge,
+                style = AuraType.RowTitle,
                 fontWeight = FontWeight.SemiBold,
-                color = if (skin.enabled) skin.ink else MaterialTheme.colorScheme.onSurface,
+                color = skin.ink,
             )
             subtitle?.let {
                 Text(
@@ -635,8 +624,8 @@ private fun AboutFeatureRow(
                     // `CalloutSubtitle` (13 sp) rather than `RowSubtitle` (14 sp): these subtitles are
                     // long explanatory paragraphs and they are replacing a 12 sp `bodySmall`, so the
                     // nearest Aura size is the one that reflows them least.
-                    style = if (skin.enabled) AuraType.CalloutSubtitle else MaterialTheme.typography.bodySmall,
-                    color = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = AuraType.CalloutSubtitle,
+                    color = skin.inkMuted,
                 )
             }
         }
@@ -648,7 +637,6 @@ private fun AboutDivider(skin: AuraPanelSkin) {
     HorizontalDivider(
         modifier = Modifier.padding(start = 78.dp, end = 20.dp),
         thickness = 0.5.dp,
-        color = if (skin.enabled) skin.hairline
-        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+        color = skin.hairline,
     )
 }

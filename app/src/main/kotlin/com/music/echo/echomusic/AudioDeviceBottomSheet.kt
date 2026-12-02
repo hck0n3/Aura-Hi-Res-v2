@@ -300,7 +300,7 @@ fun AudioDeviceBottomSheet(onDismiss: () -> Unit, modifier: Modifier = Modifier)
     }
 
     val skin = iad1tya.echo.music.ui.newui.rememberAuraPanelSkin()
-    val premiumSheet = skin.enabled && skin.darkGround
+    val premiumSheet = skin.darkGround
     // Row 608 (owner 2026-10-31: «el volumen del otro dispositivo en el botón que controla el volumen de Aura, el de abajo del reproductor»):
     // while another of my devices is the one playing, this slider moves ITS volume (RemotePlayback), not this phone's system volume.
     val remoteTarget by iad1tya.echo.music.devicesync.RemotePlayback.target.collectAsState()
@@ -941,13 +941,13 @@ fun VolumeControlRow(
     }
 
     val volumeSkin = iad1tya.echo.music.ui.newui.rememberAuraPanelSkin()
-    val volumeTrack = if (volumeSkin.enabled && volumeSkin.darkGround) {
+    val volumeTrack = if (volumeSkin.darkGround) {
         iad1tya.echo.music.ui.newui.AuraPalette.SurfaceFill
     } else {
         MaterialTheme.colorScheme.surfaceContainerHigh
     }
 
-    val glassVolume = volumeSkin.enabled && volumeSkin.darkGround
+    val glassVolume = volumeSkin.darkGround
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -1006,7 +1006,7 @@ fun VolumeControlRow(
                         .fillMaxHeight()
                         .fillMaxWidth(animatedVolumeFraction)
                         .background(
-                            if (iad1tya.echo.music.ui.newui.rememberAuraPanelSkin().let { it.enabled && it.darkGround }) {
+                            if (iad1tya.echo.music.ui.newui.rememberAuraPanelSkin().darkGround) {
                                 iad1tya.echo.music.ui.newui.AuraPalette.Teal.copy(alpha = 0.35f)
                             } else {
                                 MaterialTheme.colorScheme.primaryContainer
@@ -1245,7 +1245,7 @@ private fun AudioDeviceRow(
 ) {
     val isActiveDevice = device.isActive
     val skin = iad1tya.echo.music.ui.newui.rememberAuraPanelSkin()
-    val premium = skin.enabled && skin.darkGround
+    val premium = skin.darkGround
 
     val containerColor = when {
         premium && isActiveDevice -> iad1tya.echo.music.ui.newui.AuraPalette.Teal.copy(alpha = 0.18f)

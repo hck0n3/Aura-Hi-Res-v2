@@ -165,12 +165,13 @@ const val ActiveBoxAlpha = 0.6f
 //    near-white text on a near-white surface for anyone running the beta in light mode.
 
 /**
- * Everything the redesigned row needs, resolved once. [enabled] is the "Interfaz nueva" master
- * switch; [darkGround] says whether the ambient surface can carry the render's own palette.
+ * Everything the row needs, resolved once. [inRow] is true inside a [ListItem] / [GridItem] and false
+ * for a thumbnail composed on its own (the ⋯ menu headers), which keeps the caller's shape and no cover
+ * hairline; [darkGround] says whether the ambient surface can carry the render's own palette.
  */
 @Immutable
 data class AuraItemSkin(
-    val enabled: Boolean = false,
+    val inRow: Boolean = false,
     val darkGround: Boolean = false,
     /** Row/card title ink. */
     val ink: Color = Color.Unspecified,
@@ -195,14 +196,14 @@ data class AuraItemSkin(
     val selectedFill: Color = Color.Transparent,
 )
 
-/** Classic. The default of [LocalAuraItemSkin], so anything composed outside a row stays classic. */
-private val ClassicItemSkin = AuraItemSkin()
+/** The default of [LocalAuraItemSkin]: what a thumbnail composed outside a row reads ([inRow] false). */
+private val OutsideRowItemSkin = AuraItemSkin()
 
 /**
- * The skin in force for the current row / card. Provided by [ListItem] and [GridItem]; defaults to
- * classic so a thumbnail or a badge composed on its own is never half-restyled.
+ * The skin in force for the current row / card. Provided by [ListItem] and [GridItem]; outside them a
+ * thumbnail keeps the shape its caller asked for (see [OutsideRowItemSkin]).
  */
-val LocalAuraItemSkin = staticCompositionLocalOf { ClassicItemSkin }
+val LocalAuraItemSkin = staticCompositionLocalOf { OutsideRowItemSkin }
 
 /**
  * Resolves the skin. The ONLY place in this file that reads the flag — one DataStore subscription per
@@ -223,7 +224,7 @@ fun rememberAuraItemSkin(): AuraItemSkin {
         val resting = if (floating) Color.Transparent else surface
         val washBase = if (floating) Color.Transparent else surface
         AuraItemSkin(
-            enabled = true,
+            inRow = true,
             darkGround = darkGround,
             ink = if (darkGround) AuraPalette.OnGround else onSurface,
             inkMuted = if (darkGround) AuraPalette.OnGroundMuted else onSurfaceVariant,
@@ -244,7 +245,7 @@ fun rememberAuraItemSkin(): AuraItemSkin {
  * one. Off the new skin the caller's shape is returned untouched.
  */
 private fun AuraItemSkin.thumbnailShape(shape: Shape): Shape =
-    if (enabled && shape != CircleShape) AuraShapes.Artwork else shape
+    if (inRow && shape != CircleShape) AuraShapes.Artwork else shape
 
 @Composable
 fun currentGridThumbnailHeight(): Dp {
@@ -277,7 +278,7 @@ fun ListItem(
     // The render's sounding row is a rounded 10 px card (×1.4 = `AuraShapes.Highlight`). Only the
     // DEFAULT `RectangleShape` is upgraded: a caller that asked for a shape of its own (the grouped
     // playlist cards) chose it deliberately and keeps it. Off the new skin this IS `shape`.
-    val rowShape = if (skin.enabled && shape == RectangleShape) AuraShapes.Highlight else shape
+    val rowShape = if (shape == RectangleShape) AuraShapes.Highlight else shape
     val sizing = LocalListItemSizing.current
     CompositionLocalProvider(LocalAuraItemSkin provides skin) {
         Row(
@@ -298,19 +299,15 @@ fun ListItem(
                     // New skin: the render's list is a FLAT sheet — the resting row takes the screen's
                     // own surface instead of the classic `surfaceContainer` card — with the sounding row
                     // lifted by the "SONANDO" teal wash. Classic: the three Material fills, unchanged.
-                    color = if (skin.enabled) when {
+                    color = when {
                         isActive -> skin.activeFill
                         isSelected == true && drawHighlight -> skin.selectedFill
                         else -> skin.fill
-                    } else when {
-                        isActive -> MaterialTheme.colorScheme.secondaryContainer
-                        isSelected == true && drawHighlight -> MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
-                        else -> MaterialTheme.colorScheme.surfaceContainer
                     }
                 )
                 .then(
                     // `.then(Modifier)` is identity, so the classic chain is byte-for-byte the old one.
-                    if (skin.enabled && isActive) Modifier.border(1.dp, skin.activeLine, rowShape)
+                    if (isActive) Modifier.border(1.dp, skin.activeLine, rowShape)
                     else Modifier
                 )
         ) {
@@ -348,9 +345,9 @@ fun ListItem(
             ) {
                 Text(
                     text = title,
-                    style = if (skin.enabled) AuraType.RowTitle else MaterialTheme.typography.bodyMedium,
-                    color = if (skin.enabled) skin.ink else Color.Unspecified,
-                    fontWeight = if (skin.enabled) null else FontWeight.Bold,
+                    style = AuraType.RowTitle,
+                    color = skin.ink,
+                    fontWeight = null,
                     maxLines = sizing.titleLines,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -387,13 +384,12 @@ fun ListItem(
         // verificación = descargada"), so on the new skin `badges` is composed in the trailing cluster
         // below instead of ahead of the subtitle. Both lambdas run INSIDE `ListItem`, i.e. inside the
         // skin provider, so this costs no extra preference read. Off the skin, the order is the old one.
-        if (!LocalAuraItemSkin.current.enabled) badges()
         if (subtitle != null) {
             val skin = LocalAuraItemSkin.current
             Text(
                 text = subtitle,
-                style = if (skin.enabled) AuraType.RowSubtitle else MaterialTheme.typography.bodyMedium,
-                color = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.secondary,
+                style = AuraType.RowSubtitle,
+                color = skin.inkMuted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -401,7 +397,7 @@ fun ListItem(
     },
     thumbnailContent = thumbnailContent,
     trailingContent = {
-        if (LocalAuraItemSkin.current.enabled) badges()
+        badges()
         trailingContent()
     },
     modifier = modifier,
@@ -431,14 +427,12 @@ fun ListItem(
     subtitle = {
         // See the AnnotatedString overload above: on the new skin the badges move to the trailing
         // cluster, which is where the render draws them.
-        if (!LocalAuraItemSkin.current.enabled) badges()
-
         if (!subtitle.isNullOrEmpty()) {
             val skin = LocalAuraItemSkin.current
             Text(
                 text = subtitle,
-                color = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.secondary,
-                style = if (skin.enabled) AuraType.RowSubtitle else MaterialTheme.typography.bodySmall,
+                color = skin.inkMuted,
+                style = AuraType.RowSubtitle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -446,7 +440,7 @@ fun ListItem(
     },
     thumbnailContent = thumbnailContent,
     trailingContent = {
-        if (LocalAuraItemSkin.current.enabled) badges()
+        badges()
         trailingContent()
     },
     modifier = modifier,
@@ -504,7 +498,7 @@ fun GridItem(
             }
 
             // Render: the shelf card leaves 6 px between the cover and its title (×1.4 ≈ 8 dp).
-            Spacer(modifier = Modifier.height(if (skin.enabled) 8.dp else 6.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             title()
 
@@ -532,9 +526,9 @@ fun GridItem(
         val skin = LocalAuraItemSkin.current
         Text(
             text = title,
-            style = if (skin.enabled) AuraType.RowTitle else MaterialTheme.typography.bodyLarge,
-            color = if (skin.enabled) skin.ink else Color.Unspecified,
-            fontWeight = if (skin.enabled) null else FontWeight.Bold,
+            style = AuraType.RowTitle,
+            color = skin.ink,
+            fontWeight = null,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Start,
@@ -545,8 +539,8 @@ fun GridItem(
         val skin = LocalAuraItemSkin.current
         Text(
             text = subtitle,
-            style = if (skin.enabled) AuraType.RowSubtitle else MaterialTheme.typography.bodyMedium,
-            color = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.secondary,
+            style = AuraType.RowSubtitle,
+            color = skin.inkMuted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -572,7 +566,7 @@ fun SongListItem(
         // is invented. It carries the render's own low-opacity ink, so it is used only where that ink is
         // legible; on a light ground the classic pill stays.
         val qualitySkin = LocalAuraItemSkin.current
-        if (qualitySkin.enabled && qualitySkin.darkGround) {
+        if (qualitySkin.darkGround) {
             AuraQualityBadge(
                 format = song.format,
                 modifier = Modifier.padding(end = 4.dp)
@@ -682,7 +676,7 @@ fun SongListItem(
                     androidx.compose.material3.Icon(
                         painter = painterResource(R.drawable.check),
                         contentDescription = "Ya reproducida en aleatorio",
-                        tint = if (shuffleSkin.enabled) shuffleSkin.accent else MaterialTheme.colorScheme.primary,
+                        tint = shuffleSkin.accent,
                         modifier = Modifier
                             .padding(end = 4.dp)
                             .size(16.dp)
@@ -769,9 +763,9 @@ fun AlbumGridItem(
         val skin = LocalAuraItemSkin.current
         Text(
             text = album.album.title,
-            style = if (skin.enabled) AuraType.RowTitle else MaterialTheme.typography.bodyLarge,
-            color = if (skin.enabled) skin.ink else Color.Unspecified,
-            fontWeight = if (skin.enabled) null else FontWeight.Bold,
+            style = AuraType.RowTitle,
+            color = skin.ink,
+            fontWeight = null,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.basicMarquee().fillMaxWidth()
@@ -782,8 +776,8 @@ fun AlbumGridItem(
         Text(
             text = if (subtitleYearOnly) (album.album.year?.toString() ?: "")
                    else album.artists.joinToString { it.name },
-            style = if (skin.enabled) AuraType.RowSubtitle else MaterialTheme.typography.bodyMedium,
-            color = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.secondary,
+            style = AuraType.RowSubtitle,
+            color = skin.inkMuted,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
@@ -1077,9 +1071,9 @@ fun YouTubeGridItem(
         val skin = LocalAuraItemSkin.current
         Text(
             text = item.title,
-            style = if (skin.enabled) AuraType.RowTitle else MaterialTheme.typography.bodyLarge,
-            color = if (skin.enabled) skin.ink else Color.Unspecified,
-            fontWeight = if (skin.enabled) null else FontWeight.Bold,
+            style = AuraType.RowTitle,
+            color = skin.ink,
+            fontWeight = null,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = if (item is ArtistItem) TextAlign.Center else TextAlign.Start,
@@ -1098,8 +1092,8 @@ fun YouTubeGridItem(
         if (subtitle != null) {
             Text(
                 text = subtitle,
-                style = if (skin.enabled) AuraType.RowSubtitle else MaterialTheme.typography.bodyMedium,
-                color = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.secondary,
+                style = AuraType.RowSubtitle,
+                color = skin.inkMuted,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1197,7 +1191,7 @@ fun ItemThumbnail(
             .background(MaterialTheme.colorScheme.surfaceVariant)
             // Apple Music's hairline over the cover — only on the new skin and never on circular artist avatars.
             .then(
-                if (LocalAuraItemSkin.current.enabled && frameShape != CircleShape) {
+                if (LocalAuraItemSkin.current.inRow && frameShape != CircleShape) {
                     Modifier.auraArtworkEdge(frameShape)
                 } else {
                     Modifier
@@ -1289,7 +1283,7 @@ fun PlaylistThumbnail(
     // Same 11 dp artwork radius as `ItemThumbnail`; identity off the new skin.
     val frameShape = LocalAuraItemSkin.current.thumbnailShape(shape)
     // Apple Music's cover hairline: new skin only, never on circular avatars.
-    val coverEdge = LocalAuraItemSkin.current.enabled && frameShape != CircleShape
+    val coverEdge = LocalAuraItemSkin.current.inRow && frameShape != CircleShape
 
     // A single non-null thumbnailUrl can still be DEAD (purged content:// custom cover, rotted
     // Spotify/YT mosaic link). Playlist.thumbnails can't know that — only coil finds out at load
@@ -1569,56 +1563,34 @@ data class Quadruple<A, B, C, D>(
  * every screen's badges follow the render.
  *
  * Each one reads [LocalAuraItemSkin], published by the enclosing [ListItem] / [GridItem], so the skin
- * costs no extra preference read per glyph. Composed outside a row the local is [ClassicItemSkin] and
- * the classic glyph is drawn — which is exactly what a menu or a dialog should keep showing.
+ * costs no extra preference read per glyph. They are only ever composed inside a row.
  */
 object Icon {
     @Composable
     fun Favorite() {
         val skin = LocalAuraItemSkin.current
-        if (skin.enabled) {
-            // Render: `#i-heart-f` filled, in the accent — not the Material error red.
-            Icon(
-                imageVector = AuraIcons.HeartFilled,
-                contentDescription = null,
-                tint = skin.accent,
-                modifier = Modifier
-                    .size(18.dp)
-                    .padding(end = 2.dp)
-            )
-        } else {
-            Icon(
-                painter = painterResource(R.drawable.favorite),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.error,
-                modifier = Modifier
-                    .size(18.dp)
-                    .padding(end = 2.dp)
-            )
-        }
+        // Render: `#i-heart-f` filled, in the accent — not the Material error red.
+        Icon(
+            imageVector = AuraIcons.HeartFilled,
+            contentDescription = null,
+            tint = skin.accent,
+            modifier = Modifier
+                .size(18.dp)
+                .padding(end = 2.dp)
+        )
     }
 
     @Composable
     fun Library() {
         val skin = LocalAuraItemSkin.current
-        if (skin.enabled) {
-            Icon(
-                imageVector = AuraIcons.Library,
-                contentDescription = null,
-                tint = skin.inkMuted,
-                modifier = Modifier
-                    .size(18.dp)
-                    .padding(end = 2.dp)
-            )
-        } else {
-            Icon(
-                painter = painterResource(R.drawable.library_add_check),
-                contentDescription = null,
-                modifier = Modifier
-                    .size(18.dp)
-                    .padding(end = 2.dp)
-            )
-        }
+        Icon(
+            imageVector = AuraIcons.Library,
+            contentDescription = null,
+            tint = skin.inkMuted,
+            modifier = Modifier
+                .size(18.dp)
+                .padding(end = 2.dp)
+        )
     }
 
     @Composable
@@ -1636,62 +1608,33 @@ object Icon {
         val progressFraction = resolvedPercent?.takeIf { it >= 0f }?.let { (it / 100f).coerceIn(0f, 1f) }
         when (state) {
             // Apple-style: downloaded = download glyph (tray+arrow), NEVER a check — check = already played.
-            STATE_COMPLETED -> if (skin.enabled) {
-                Icon(
-                    imageVector = AuraIcons.Download,
-                    contentDescription = null,
-                    tint = skin.accent,
+            STATE_COMPLETED -> Icon(
+                imageVector = AuraIcons.Download,
+                contentDescription = null,
+                tint = skin.accent,
+                modifier = Modifier
+                    .size(18.dp)
+                    .padding(end = 2.dp)
+            )
+            STATE_QUEUED, STATE_DOWNLOADING -> if (progressFraction != null) {
+                CircularProgressIndicator(
+                    progress = { progressFraction },
+                    color = skin.accent,
+                    trackColor = skin.inkMuted.copy(alpha = 0.25f),
+                    strokeWidth = 2.dp,
                     modifier = Modifier
-                        .size(18.dp)
+                        .size(16.dp)
                         .padding(end = 2.dp)
                 )
             } else {
-                Icon(
-                    painter = painterResource(R.drawable.offline),
-                    contentDescription = null,
+                CircularProgressIndicator(
+                    color = skin.accent,
+                    trackColor = skin.inkMuted.copy(alpha = 0.25f),
+                    strokeWidth = 2.dp,
                     modifier = Modifier
-                        .size(18.dp)
+                        .size(16.dp)
                         .padding(end = 2.dp)
                 )
-            }
-            STATE_QUEUED, STATE_DOWNLOADING -> if (skin.enabled) {
-                if (progressFraction != null) {
-                    CircularProgressIndicator(
-                        progress = { progressFraction },
-                        color = skin.accent,
-                        trackColor = skin.inkMuted.copy(alpha = 0.25f),
-                        strokeWidth = 2.dp,
-                        modifier = Modifier
-                            .size(16.dp)
-                            .padding(end = 2.dp)
-                    )
-                } else {
-                    CircularProgressIndicator(
-                        color = skin.accent,
-                        trackColor = skin.inkMuted.copy(alpha = 0.25f),
-                        strokeWidth = 2.dp,
-                        modifier = Modifier
-                            .size(16.dp)
-                            .padding(end = 2.dp)
-                    )
-                }
-            } else {
-                if (progressFraction != null) {
-                    CircularProgressIndicator(
-                        progress = { progressFraction },
-                        strokeWidth = 2.dp,
-                        modifier = Modifier
-                            .size(16.dp)
-                            .padding(end = 2.dp)
-                    )
-                } else {
-                    CircularProgressIndicator(
-                        strokeWidth = 2.dp,
-                        modifier = Modifier
-                            .size(16.dp)
-                            .padding(end = 2.dp)
-                    )
-                }
             }
             else -> {  }
         }
@@ -1700,24 +1643,14 @@ object Icon {
     @Composable
     fun Explicit() {
         val skin = LocalAuraItemSkin.current
-        if (skin.enabled) {
-            Icon(
-                painter = painterResource(R.drawable.explicit),
-                contentDescription = null,
-                tint = skin.inkMuted,
-                modifier = Modifier
-                    .size(18.dp)
-                    .padding(end = 2.dp)
-            )
-        } else {
-            Icon(
-                painter = painterResource(R.drawable.explicit),
-                contentDescription = null,
-                modifier = Modifier
-                    .size(18.dp)
-                    .padding(end = 2.dp)
-            )
-        }
+        Icon(
+            painter = painterResource(R.drawable.explicit),
+            contentDescription = null,
+            tint = skin.inkMuted,
+            modifier = Modifier
+                .size(18.dp)
+                .padding(end = 2.dp)
+        )
     }
 }
 

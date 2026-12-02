@@ -68,8 +68,8 @@ fun FeedbackScreen(
 ) {
     val context = LocalContext.current
     val skin = rememberAuraPanelSkin()
-    val ground = if (skin.enabled && skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.surface
-    val ink = if (skin.enabled) skin.ink else MaterialTheme.colorScheme.onSurface
+    val ground = if (skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.surface
+    val ink = skin.ink
 
     var kind by remember { mutableStateOf(SupportContact.Kind.BUG) }
     var message by remember { mutableStateOf("") }

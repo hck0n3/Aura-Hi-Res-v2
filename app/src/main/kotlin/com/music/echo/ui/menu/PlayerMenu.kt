@@ -94,7 +94,7 @@ fun TempoPitchDialog(onDismiss: () -> Unit) {
     // other value, FidelityMode.allowedPlaybackParameters); say so instead of offering controls that snap back.
     val fidelityLocked = iad1tya.echo.music.ui.component.rememberFidelityModeOn()
     val skin = iad1tya.echo.music.ui.newui.rememberAuraPanelSkin()
-    val premium = skin.enabled && skin.darkGround
+    val premium = skin.darkGround
 
     iad1tya.echo.music.ui.component.AuraAlertDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false),

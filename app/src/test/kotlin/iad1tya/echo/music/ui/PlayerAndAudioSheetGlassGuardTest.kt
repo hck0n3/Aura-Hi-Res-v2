@@ -70,11 +70,11 @@ class PlayerAndAudioSheetGlassGuardTest {
     @Test
     fun `the recognition result keeps its five actions as glass rows`() {
         val s = main("ui/screens/recognition/RecognitionScreen.kt")
-        val glass = s.substringAfter("if (skin.enabled && skin.darkGround) {\n                AuraGlassSlab {").substringBefore("} else Column(")
+        val glass = s.substringAfter("if (skin.darkGround) {\n                AuraGlassSlab {").substringBefore("} else Column(")
         listOf("onPlayOnApp(result)", "onToggleLike", "onAddToPlaylist", "onTryAgain", "onClose", "enabled = isResolved").forEach {
             assertTrue(it, glass.contains(it))
         }
-        assertTrue("el botón Material sigue para la piel clásica", s.contains("androidx.compose.material3.ButtonDefaults.filledTonalShape"))
+        assertTrue("el botón Material sigue para el fondo claro", s.substringAfter("} else Column(").contains("FilledTonalButton("))
     }
 
     @Test
@@ -83,7 +83,7 @@ class PlayerAndAudioSheetGlassGuardTest {
         assertTrue(dialog.split("glass = true,").size - 1 == 3)
         val group = main("ui/component/Material3SettingsGroup.kt")
         assertTrue("opt-in", group.contains("glass: Boolean = false,"))
-        assertTrue(group.contains("val glassSlab = glass && skin.enabled && skin.darkGround"))
+        assertTrue(group.contains("val glassSlab = glass && skin.darkGround"))
         listOf("Usar la cuenta para explorar", "Sincronización con tu cuenta de Google", "Actualizaciones", "Compartir Aura Hi-Res", "Acerca de")
             .forEach { assertTrue(it, dialog.contains(it)) }
     }

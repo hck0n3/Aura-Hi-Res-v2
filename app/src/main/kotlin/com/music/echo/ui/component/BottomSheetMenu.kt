@@ -115,7 +115,7 @@ fun BottomSheetMenu(
 ) {
     val focusManager = LocalFocusManager.current
     val skin = rememberAuraPanelSkin()
-    val premium = skin.enabled && skin.darkGround
+    val premium = skin.darkGround
     // LOGICAL TRANSPARENCY (owner 2026-08-31: "tiene que ver la parte de atrás DEL REPRODUCTOR,
     // no la de inicio"): overlays sample the PLAYER's own source when opened from the player,
     // the shell's NavHost source over normal screens — resolved by MainActivity.

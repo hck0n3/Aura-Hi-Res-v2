@@ -122,7 +122,7 @@ fun HistoryScreen(
     // theme's own accent. Read the skin and the Material colours HERE, outside AuraCoverThemeScope:
     // inside it surface/background are transparent, which would flip the dark-ground test.
     val skin = rememberAuraPanelSkin()
-    val auraDark = skin.enabled && skin.darkGround
+    val auraDark = skin.darkGround
     val bloom = rememberAuraBloom(mediaMetadata?.id)
     val remoteHeaderBg = if (auraDark) AuraPalette.Ground else MaterialTheme.colorScheme.background
     val localHeaderBg = if (auraDark) AuraPalette.Ground else MaterialTheme.colorScheme.surface

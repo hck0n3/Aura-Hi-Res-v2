@@ -159,7 +159,7 @@ fun AutoEqScreen(navController: NavController) {
     val mediaMetadata by playerConnection?.mediaMetadata?.collectAsState()
         ?: remember { mutableStateOf(null) }
     val bloom = rememberAuraBloom(mediaMetadata?.id)
-    val bloomGround = skin.enabled && skin.darkGround
+    val bloomGround = skin.darkGround
 
     Column(
         Modifier

@@ -83,7 +83,7 @@ fun AuraInWindowDialog(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val skin = rememberAuraPanelSkin()
-    if (!(skin.enabled && skin.darkGround)) return
+    if (!skin.darkGround) return
 
     val ported = rememberAuraOverlayPortal {
         AuraInWindowDialogPanel(visible, onDismiss, modifier, center, dismissOnOutsideTap, fullHeight, ported = true, tvInitialFocus, content)

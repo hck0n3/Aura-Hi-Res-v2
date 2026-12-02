@@ -99,7 +99,7 @@ fun ListenTogetherSettings(
     // already re-skin themselves; what was missing was the page background and the TopAppBar, which
     // this screen draws by hand rather than through that seam.
     val skin: AuraPanelSkin = rememberAuraPanelSkin()
-    val ground = if (skin.enabled && skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.surface
+    val ground = if (skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.surface
 
     // Row 818 (owner decision B1, 2026-11-24): rooms are only Aura's, so the «Salas de Aura» switch and the server URL (with its
     // «Elegir servidor» dialog) are gone; see docs/UI_INVENTORY.md.
@@ -259,12 +259,12 @@ fun ListenTogetherSettings(
             },
             colors = TopAppBarDefaults.topAppBarColors(
                 containerColor = ground,
-                scrolledContainerColor = if (skin.enabled && skin.darkGround)
+                scrolledContainerColor = if (skin.darkGround)
                     AuraPalette.GroundRaised
                 else
                     MaterialTheme.colorScheme.surfaceContainer,
-                titleContentColor = if (skin.enabled) skin.ink else MaterialTheme.colorScheme.onSurface,
-                navigationIconContentColor = if (skin.enabled) skin.ink else MaterialTheme.colorScheme.onSurface,
+                titleContentColor = skin.ink,
+                navigationIconContentColor = skin.ink,
             ),
         )
     }
@@ -277,8 +277,6 @@ fun BlockedUsersDialog(
     onDismiss: () -> Unit
 ) {
     val listState = rememberLazyListState()
-    // ONE flag read for the dialog; the rows below take their colours from it.
-    val skin = rememberAuraPanelSkin()
 
     DefaultDialog(
         onDismiss = onDismiss,
@@ -313,7 +311,7 @@ fun BlockedUsersDialog(
                     ) {
                         Text(
                             text = name,
-                            style = if (skin.enabled) AuraType.RowTitle else MaterialTheme.typography.bodyLarge,
+                            style = AuraType.RowTitle,
                             modifier = Modifier.weight(1f)
                         )
                         TextButton(onClick = { ActionLog.tap(ActionId.LTSET_UNBLOCK); onUnblock(name) }) {

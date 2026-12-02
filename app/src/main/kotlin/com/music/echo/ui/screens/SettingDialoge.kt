@@ -13,9 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -36,11 +34,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
@@ -97,9 +93,9 @@ fun SettingDialoge(
     }
 
     val skin = rememberAuraPanelSkin()
-    val primaryColor = if (skin.enabled) skin.ink else MaterialTheme.colorScheme.onSurface
-    val mutedColor = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurfaceVariant
-    val premium = skin.enabled && skin.darkGround
+    val primaryColor = skin.ink
+    val mutedColor = skin.inkMuted
+    val premium = skin.darkGround
 
     // THE UNIFIED FLOATING STYLE (owner directive 2026-09-01: the settings/cloud menu gets the
     // quick-search construction — in-window glass sampling the player/shell behind it, instead
@@ -124,7 +120,6 @@ fun SettingDialoge(
                     accountImageUrl = accountImageUrl,
                     primaryColor = primaryColor,
                     mutedColor = mutedColor,
-                    titleStyle = premium || skin.enabled,
                     useLoginForBrowse = useLoginForBrowse,
                     onUseLoginForBrowseChange = onBrowseLoginChange,
                     ytmSync = ytmSync,
@@ -155,7 +150,6 @@ fun SettingDialoge(
                     accountImageUrl = accountImageUrl,
                     primaryColor = primaryColor,
                     mutedColor = mutedColor,
-                    titleStyle = premium || skin.enabled,
                     useLoginForBrowse = useLoginForBrowse,
                     onUseLoginForBrowseChange = onBrowseLoginChange,
                     ytmSync = ytmSync,
@@ -184,10 +178,6 @@ fun SettingDialoge(
                         .padding(outerPad)
                         .fillMaxWidth()
                         .heightIn(max = maxHeight - outerPad * 2),
-                    classicShape = RoundedCornerShape(28.dp),
-                    classicColors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    ),
                 ) { body() }
             }
         }
@@ -202,7 +192,6 @@ private fun SettingDialogeBody(
     accountImageUrl: String?,
     primaryColor: androidx.compose.ui.graphics.Color,
     mutedColor: androidx.compose.ui.graphics.Color,
-    titleStyle: Boolean,
     useLoginForBrowse: Boolean,
     onUseLoginForBrowseChange: (Boolean) -> Unit,
     ytmSync: Boolean,
@@ -245,14 +234,7 @@ private fun SettingDialogeBody(
 
             Text(
                 text = "Aura Hi-Res Player",
-                style = if (titleStyle) {
-                    if (tight) AuraType.RowTitle else AuraType.SheetTitle
-                } else {
-                    MaterialTheme.typography.titleLarge.copy(
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp,
-                    )
-                },
+                style = if (tight) AuraType.RowTitle else AuraType.SheetTitle,
                 color = primaryColor,
                 textAlign = TextAlign.Center,
             )
@@ -289,7 +271,7 @@ private fun SettingDialogeBody(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = accountName.ifBlank { stringResource(R.string.account) },
-                        style = if (titleStyle) AuraType.RowTitle else MaterialTheme.typography.titleMedium,
+                        style = AuraType.RowTitle,
                         color = primaryColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -297,7 +279,7 @@ private fun SettingDialogeBody(
                     if (accountEmail.isNotBlank()) {
                         Text(
                             text = accountEmail,
-                            style = if (titleStyle) AuraType.RowSubtitle else MaterialTheme.typography.bodySmall,
+                            style = AuraType.RowSubtitle,
                             color = mutedColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

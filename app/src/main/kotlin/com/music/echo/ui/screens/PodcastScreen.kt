@@ -116,10 +116,10 @@ fun PodcastScreen(
     val showPinned = selectedShow?.let { s -> pinned.any { it.id == s.id } } ?: false
 
     val skin = rememberAuraPanelSkin()
-    val ground = if (skin.enabled && skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.surface
-    val accent = if (skin.enabled) skin.accent else BrandAccent
+    val ground = if (skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.surface
+    val accent = skin.accent
 
-    if (skin.enabled && skin.darkGround) {
+    if (skin.darkGround) {
         PremiumPodcastScreen(
             navController = navController,
             viewModel = viewModel,
@@ -195,7 +195,7 @@ fun PodcastScreen(
         }
     }
 
-    if (showRegionDialog && !(skin.enabled && skin.darkGround)) {
+    if (showRegionDialog && !skin.darkGround) {
         ClassicRegionDialog(
             region = region,
             onSelect = {
@@ -948,9 +948,9 @@ private fun ClassicRegionDialog(
 private fun SectionHeader(text: String, skin: AuraPanelSkin = rememberAuraPanelSkin()) {
     Text(
         text = text,
-        style = if (skin.enabled) AuraType.MenuGroupLabel else MaterialTheme.typography.titleMedium,
-        fontWeight = if (skin.enabled) FontWeight.Normal else FontWeight.Bold,
-        color = if (skin.enabled) skin.inkFaint else Color.Unspecified,
+        style = AuraType.MenuGroupLabel,
+        fontWeight = FontWeight.Normal,
+        color = skin.inkFaint,
         modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp),
     )
 }
@@ -961,28 +961,28 @@ private fun ContinueCard(
     skin: AuraPanelSkin = rememberAuraPanelSkin(),
     onClick: () -> Unit,
 ) {
-    val accent = if (skin.enabled) skin.accent else BrandAccent
+    val accent = skin.accent
     Column(modifier = Modifier.width(150.dp).clickable { onClick() }) {
         PodcastArtwork(p.artworkUrl, 150.dp, skin = skin)
         Spacer(Modifier.height(6.dp))
         Text(
             p.title,
-            style = if (skin.enabled) AuraType.RowTitle else MaterialTheme.typography.bodyMedium,
+            style = AuraType.RowTitle,
             fontWeight = FontWeight.SemiBold,
-            color = if (skin.enabled) skin.ink else Color.Unspecified,
+            color = skin.ink,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
         Text(
             p.showTitle,
-            style = if (skin.enabled) AuraType.CalloutSubtitle else MaterialTheme.typography.bodySmall,
-            color = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurfaceVariant,
+            style = AuraType.CalloutSubtitle,
+            color = skin.inkMuted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         Text(
             "▶ min ${p.positionMs / 60000}",
-            style = if (skin.enabled) AuraType.CalloutSubtitle else MaterialTheme.typography.bodySmall,
+            style = AuraType.CalloutSubtitle,
             color = accent,
         )
     }
@@ -1006,16 +1006,16 @@ private fun ShowCarousel(
                 Spacer(Modifier.height(6.dp))
                 Text(
                     show.title,
-                    style = if (skin.enabled) AuraType.RowTitle else MaterialTheme.typography.bodyMedium,
+                    style = AuraType.RowTitle,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (skin.enabled) skin.ink else Color.Unspecified,
+                    color = skin.ink,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     show.author,
-                    style = if (skin.enabled) AuraType.CalloutSubtitle else MaterialTheme.typography.bodySmall,
-                    color = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = AuraType.CalloutSubtitle,
+                    color = skin.inkMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1035,7 +1035,7 @@ private fun PodcastArtwork(
         modifier = Modifier
             .size(size)
             .clip(RoundedCornerShape(corner))
-            .background(if (skin.enabled) skin.fill else MaterialTheme.colorScheme.surfaceVariant),
+            .background(skin.fill),
         contentAlignment = Alignment.Center,
     ) {
         if (!url.isNullOrBlank()) {
@@ -1048,7 +1048,7 @@ private fun PodcastArtwork(
             Icon(
                 painterResource(R.drawable.queue_music),
                 contentDescription = null,
-                tint = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = skin.inkMuted,
                 modifier = Modifier.size(size * 0.4f),
             )
         }
@@ -1094,9 +1094,9 @@ private fun SavedShowsGrid(
                     Spacer(Modifier.height(6.dp))
                     Text(
                         show.title,
-                        style = if (skin.enabled) AuraType.CalloutSubtitle else MaterialTheme.typography.bodySmall,
+                        style = AuraType.CalloutSubtitle,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (skin.enabled) skin.ink else Color.Unspecified,
+                        color = skin.ink,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1125,15 +1125,15 @@ private fun ShowRow(
         Column(Modifier.weight(1f)) {
             Text(
                 show.title,
-                style = if (skin.enabled) AuraType.RowTitle else MaterialTheme.typography.titleMedium,
-                color = if (skin.enabled) skin.ink else Color.Unspecified,
+                style = AuraType.RowTitle,
+                color = skin.ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 show.author,
-                style = if (skin.enabled) AuraType.RowSubtitle else MaterialTheme.typography.bodySmall,
-                color = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurfaceVariant,
+                style = AuraType.RowSubtitle,
+                color = skin.inkMuted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

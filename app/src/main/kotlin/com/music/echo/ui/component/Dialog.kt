@@ -101,7 +101,7 @@ fun DefaultDialog(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val skin = rememberAuraPanelSkin()
-    val premium = skin.enabled && skin.darkGround
+    val premium = skin.darkGround
     val iconTint = if (premium) AuraPalette.Teal
     else AlertDialogDefaults.iconContentColor
     val titleTint = if (premium) AuraPalette.OnGround
@@ -314,7 +314,7 @@ fun ListDialog(
     content: LazyListScope.() -> Unit,
 ) {
     val skin = rememberAuraPanelSkin()
-    val premium = skin.enabled && skin.darkGround
+    val premium = skin.darkGround
     val baseScheme = MaterialTheme.colorScheme
     // Material3 ListItem defaults to opaque surface containers — that paints a flat card over the
     // frost plate and kills the premium look (MP3 song-picker and every other ListDialog).
@@ -439,7 +439,7 @@ fun TextFieldDialog(
     // New UI: the same rounded outlined field as every other floating window (AI playlist, add to
     // playlist, save preset) instead of the underline TextField.
     val fieldSkin = rememberAuraPanelSkin()
-    val fieldColors = if (fieldSkin.enabled && fieldSkin.darkGround) {
+    val fieldColors = if (fieldSkin.darkGround) {
         iad1tya.echo.music.ui.newui.auraFloatingTextFieldColors()
     } else {
         OutlinedTextFieldDefaults.colors()

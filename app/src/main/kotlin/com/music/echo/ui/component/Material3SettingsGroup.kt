@@ -111,12 +111,10 @@ import iad1tya.echo.music.ui.utils.tvFocusableItem
 /**
  * Everything a redesigned settings row needs, resolved once per group.
  *
- * [enabled] is the "Interfaz nueva" master switch; [darkGround] says whether the ambient surface can
- * carry the render's own palette.
+ * [darkGround] says whether the ambient surface can carry the render's own palette.
  */
 @Immutable
 data class AuraSettingsSkin(
-    val enabled: Boolean = false,
     val darkGround: Boolean = false,
     /** Row title ink. */
     val ink: Color = Color.Unspecified,
@@ -156,7 +154,6 @@ private fun rememberAuraSettingsSkin(): AuraSettingsSkin {
         val darkGround = surface.luminance() < 0.4f
         val accent = if (darkGround) AuraPalette.Teal else primary
         AuraSettingsSkin(
-            enabled = true,
             darkGround = darkGround,
             ink = if (darkGround) AuraPalette.OnGround else onSurface,
             inkMuted = if (darkGround) AuraPalette.OnGroundMuted else onSurfaceVariant,
@@ -185,7 +182,7 @@ fun Material3SettingsGroup(
     items: List<Material3SettingsItem>
 ) {
     val skin = rememberAuraSettingsSkin()
-    val glassSlab = glass && skin.enabled && skin.darkGround
+    val glassSlab = glass && skin.darkGround
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -197,12 +194,12 @@ fun Material3SettingsGroup(
                 // The render's `.mh`: tracked monospace at low opacity. The STRING is never touched —
                 // no `.uppercase()`, no retype — so the Spanish (and its accents) stays exactly what
                 // the screen already passes, resource or hardcoded literal.
-                style = if (skin.enabled) AuraType.MenuGroupLabel else MaterialTheme.typography.labelLarge,
-                color = if (skin.enabled) skin.inkFaint else MaterialTheme.colorScheme.primary,
+                style = AuraType.MenuGroupLabel,
+                color = skin.inkFaint,
                 // Settings-search jump target (P22D): identity unless a search result was just tapped.
                 modifier = rememberSettingsJumpAnchor(settingsJumpWash(skin)).padding(
-                    bottom = if (skin.enabled) (if (compact) 5.dp else 7.dp) else if (compact) 4.dp else 8.dp,
-                    top = if (skin.enabled) (if (compact) 9.dp else 15.dp) else if (compact) 4.dp else 8.dp
+                    bottom = if (compact) 5.dp else 7.dp,
+                    top = if (compact) 9.dp else 15.dp
                 )
             )
         }
@@ -222,18 +219,11 @@ fun Material3SettingsGroup(
                 ),
             // The redesign is a continuous sheet: the 4 dp gutter that separated the classic cards
             // would cut it back into slices.
-            verticalArrangement = Arrangement.spacedBy(if (skin.enabled) 0.dp else 4.dp)
+            verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
             items.forEachIndexed { index, item ->
-                val shape = if (skin.enabled) {
-                    // Flat, except a highlighted row, which the render draws as a rounded wash.
-                    if (item.isHighlighted) AuraShapes.Highlight else RectangleShape
-                } else when {
-                    items.size == 1 -> RoundedCornerShape(24.dp)
-                    index == 0 -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
-                    index == items.size - 1 -> RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
-                    else -> RoundedCornerShape(6.dp)
-                }
+                // Flat, except a highlighted row, which the render draws as a rounded wash.
+                val shape = if (item.isHighlighted) AuraShapes.Highlight else RectangleShape
 
                 Card(
                     modifier = Modifier
@@ -241,16 +231,11 @@ fun Material3SettingsGroup(
                         .animateContentSize(),
                     shape = shape,
                     colors = CardDefaults.cardColors(
-                        containerColor = if (skin.enabled) {
-                            if (item.isHighlighted) skin.highlightFill else skin.fill
-                        } else if (item.isHighlighted)
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-                        else
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+                        containerColor = if (item.isHighlighted) skin.highlightFill else skin.fill
                     ),
                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                     // `null` IS the `Card` default, so the classic card is byte-identical.
-                    border = if (skin.enabled && item.isHighlighted) BorderStroke(1.dp, skin.highlightLine) else null
+                    border = if (item.isHighlighted) BorderStroke(1.dp, skin.highlightLine) else null
                 ) {
                     Material3SettingsItemRow(item = item, compact = compact, scrollState = scrollState, skin = skin)
                 }
@@ -258,8 +243,7 @@ fun Material3SettingsGroup(
                 // Hairline between two consecutive rows. Never composed on the classic path, never
                 // drawn against a highlighted neighbour (it would collide with that row's rounded
                 // wash) and never after the last row.
-                if (skin.enabled &&
-                    index < items.size - 1 &&
+                if (index < items.size - 1 &&
                     !item.isHighlighted &&
                     !items[index + 1].isHighlighted
                 ) {
@@ -298,10 +282,10 @@ private fun Material3SettingsItemRow(
             // The redesign's rhythm is tighter than the classic 16 dp, and a compact row with no icon
             // would fall under the 48 dp touch minimum on the way down — so the minimum is asserted
             // here rather than assumed. Identity on the classic path.
-            .then(if (skin.enabled) Modifier.sizeIn(minHeight = AuraSpacing.MinTouchTarget) else Modifier)
+            .then(Modifier.sizeIn(minHeight = AuraSpacing.MinTouchTarget))
             .padding(
                 horizontal = if (compact) 14.dp else 20.dp,
-                vertical = if (skin.enabled) (if (compact) 9.dp else 13.dp) else if (compact) 10.dp else 16.dp
+                vertical = if (compact) 9.dp else 13.dp
             ),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -310,11 +294,11 @@ private fun Material3SettingsItemRow(
             // Resolved once instead of twice: the badge and no-badge branches below carried the exact
             // same tint expression. The `!enabled` arm keeps the inventory's 38 % alpha.
             val iconTint = if (!item.enabled)
-                (if (skin.enabled) skin.ink.copy(alpha = 0.38f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f))
+                skin.ink.copy(alpha = 0.38f)
             else if (item.isHighlighted)
-                (if (skin.enabled) skin.accent else MaterialTheme.colorScheme.primary)
+                skin.accent
             else
-                (if (skin.enabled) skin.accent.copy(alpha = 0.9f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.9f))
+                skin.accent.copy(alpha = 0.9f)
 
             Box(
                 modifier = Modifier
@@ -326,10 +310,7 @@ private fun Material3SettingsItemRow(
                     .background(
                         if (item.tintIcon) {
                             // The render has no icon plate — just the bare teal glyph.
-                            if (skin.enabled) Color.Transparent
-                            else MaterialTheme.colorScheme.primary.copy(
-                                alpha = if (item.isHighlighted) 0.15f else 0.1f
-                            )
+                            Color.Transparent
                         } else {
                             androidx.compose.ui.graphics.Color.Transparent
                         }
@@ -391,20 +372,12 @@ private fun Material3SettingsItemRow(
             // its own rows, which is the whole point: the owner's report was that the index looked new
             // and everything behind it did not.
             ProvideTextStyle(
-                if (skin.enabled)
-                    AuraType.MenuLabel.copy(
-                        color = if (!item.enabled)
-                            skin.ink.copy(alpha = 0.38f)
-                        else
-                            skin.ink
-                    )
-                else
-                    MaterialTheme.typography.titleMedium.copy(
-                        color = if (!item.enabled)
-                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                        else
-                            MaterialTheme.colorScheme.onSurface
-                    )
+                AuraType.MenuLabel.copy(
+                    color = if (!item.enabled)
+                        skin.ink.copy(alpha = 0.38f)
+                    else
+                        skin.ink
+                )
             ) {
                 item.title()
             }
@@ -425,20 +398,12 @@ private fun Material3SettingsItemRow(
                 // size as the `bodyMedium` it replaces, so the long explanatory descriptions on these
                 // screens keep their line count instead of reflowing.
                 ProvideTextStyle(
-                    if (skin.enabled)
-                        AuraType.RowSubtitle.copy(
-                            color = if (dimDescription)
-                                skin.ink.copy(alpha = 0.38f)
-                            else
-                                skin.inkMuted
-                        )
-                    else
-                        MaterialTheme.typography.bodyMedium.copy(
-                            color = if (dimDescription)
-                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                            else
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    AuraType.RowSubtitle.copy(
+                        color = if (dimDescription)
+                            skin.ink.copy(alpha = 0.38f)
+                        else
+                            skin.inkMuted
+                    )
                 ) {
                     desc()
                 }
@@ -455,7 +420,7 @@ private fun Material3SettingsItemRow(
         // own — a row whose trailing slot already holds a switch, a value or a button keeps that, and
         // a row that is pure text gets nothing, so the chevron never promises an action that is not
         // there. Not composed at all on the classic path.
-        if (skin.enabled && item.trailingContent == null && item.onClick != null) {
+        if (item.trailingContent == null && item.onClick != null) {
             Spacer(modifier = Modifier.width(8.dp))
             Icon(
                 imageVector = AuraIcons.ChevronRight,
@@ -471,7 +436,7 @@ private fun Material3SettingsItemRow(
 /** The wash a settings-search jump flashes on its row: the row's own accent, translucent. */
 @Composable
 private fun settingsJumpWash(skin: AuraSettingsSkin): Color =
-    (if (skin.enabled) skin.accent else MaterialTheme.colorScheme.primary).copy(alpha = 0.22f)
+    skin.accent.copy(alpha = 0.22f)
 
 
 data class Material3SettingsItem(

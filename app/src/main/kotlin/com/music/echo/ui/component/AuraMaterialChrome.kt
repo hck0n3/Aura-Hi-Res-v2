@@ -39,7 +39,7 @@ import iad1tya.echo.music.ui.newui.rememberAuraPanelSkin
 // ──────────────────────────────────────────────────────────────────────────────────────────────────
 
 @Composable
-private fun auraPremium(): Boolean = rememberAuraPanelSkin().let { it.enabled && it.darkGround }
+private fun auraPremium(): Boolean = rememberAuraPanelSkin().darkGround
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

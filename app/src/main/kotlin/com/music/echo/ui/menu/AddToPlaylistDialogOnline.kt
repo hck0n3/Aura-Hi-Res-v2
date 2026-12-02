@@ -134,7 +134,7 @@ fun AddToPlaylistDialogOnline(
 
     if (isVisible) {
         val skin = rememberAuraPanelSkin()
-        val premium = skin.enabled && skin.darkGround
+        val premium = skin.darkGround
         val totalItemsCount = 1 + filteredPlaylists.size
         ListDialog(
             onDismiss = onDismiss

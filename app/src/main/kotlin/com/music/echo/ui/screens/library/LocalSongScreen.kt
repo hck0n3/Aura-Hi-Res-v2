@@ -865,7 +865,7 @@ private fun LocalSongScanSheet(
     )
 
     val skin = rememberAuraPanelSkin()
-    val premium = skin.enabled && skin.darkGround
+    val premium = skin.darkGround
 
     iad1tya.echo.music.ui.component.AuraModalBottomSheet(
         onDismissRequest = onDismiss,

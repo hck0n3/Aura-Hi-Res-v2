@@ -20,7 +20,6 @@ import androidx.compose.material3.CardColors
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -64,12 +63,11 @@ fun Material3MenuGroup(
 ) {
     if (items.isEmpty()) return
     val skin = rememberAuraPanelSkin()
-    val scheme = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(MenuGroupCorner)
-    val fill = if (skin.enabled) skin.fill else scheme.surfaceVariant.copy(alpha = 0.3f)
-    val divider = if (skin.enabled) skin.hairline else scheme.outlineVariant.copy(alpha = 0.5f)
-    val ink = if (skin.enabled) skin.ink else scheme.onSurface
-    val inkMuted = if (skin.enabled) skin.inkMuted else scheme.onSurfaceVariant
+    val fill = skin.fill
+    val divider = skin.hairline
+    val ink = skin.ink
+    val inkMuted = skin.inkMuted
 
     Column(
         modifier = Modifier
@@ -77,7 +75,7 @@ fun Material3MenuGroup(
             .animateContentSize()
             .clip(shape)
             .background(fill)
-            .then(if (skin.enabled) Modifier.border(1.dp, skin.line, shape) else Modifier),
+            .then(Modifier.border(1.dp, skin.line, shape)),
     ) {
         items.forEachIndexed { index, item ->
             if (index > 0) {

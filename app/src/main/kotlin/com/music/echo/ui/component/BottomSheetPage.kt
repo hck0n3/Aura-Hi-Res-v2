@@ -115,7 +115,7 @@ fun BottomSheetPage(
 ) {
     val focusManager = LocalFocusManager.current
     val skin = rememberAuraPanelSkin()
-    val premium = skin.enabled && skin.darkGround
+    val premium = skin.darkGround
     // LOGICAL TRANSPARENCY (owner 2026-08-31): sample the player when opened from the player.
     val shellHazeState = LocalOverlayHazeState.current
 

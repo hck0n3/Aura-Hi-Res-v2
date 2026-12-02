@@ -78,10 +78,9 @@ fun NewActionGrid(
 ) {
     val isTvOrCar = rememberIsTvOrCar()
     val skin = rememberAuraPanelSkin()
-    val scheme = MaterialTheme.colorScheme
-    val tileFill = if (skin.enabled) skin.fill else scheme.surfaceVariant.copy(alpha = 0.5f)
-    val tileLine = if (skin.enabled) skin.line else Color.Transparent
-    val tileInk = if (skin.enabled) skin.ink else scheme.onSurface
+    val tileFill = skin.fill
+    val tileLine = skin.line
+    val tileInk = skin.ink
     val cells = columns.coerceAtLeast(1)
     val stacked = cells > 1
     val shape = RoundedCornerShape(MenuTileCorner)
@@ -225,9 +224,8 @@ fun MenuHeader(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val skin = rememberAuraPanelSkin()
-    val scheme = MaterialTheme.colorScheme
-    val ink = if (skin.enabled) skin.ink else scheme.onSurface
-    val inkMuted = if (skin.enabled) skin.inkMuted else scheme.onSurfaceVariant
+    val ink = skin.ink
+    val inkMuted = skin.inkMuted
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -310,12 +308,12 @@ fun MenuLikeButton(
 ) {
     val skin = rememberAuraPanelSkin()
     val scheme = MaterialTheme.colorScheme
-    val idle = if (skin.enabled) skin.ink else scheme.onSurface
+    val idle = skin.ink
     Box(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
-            .background(if (skin.enabled) skin.fill else scheme.surfaceVariant.copy(alpha = 0.5f))
+            .background(skin.fill)
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

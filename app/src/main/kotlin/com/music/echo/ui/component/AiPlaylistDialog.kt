@@ -144,7 +144,7 @@ fun AiPlaylistDialog(
             enabled = !busy,
             minLines = 2,
             maxLines = 4,
-            colors = if (iad1tya.echo.music.ui.newui.rememberAuraPanelSkin().let { it.enabled && it.darkGround }) {
+            colors = if (iad1tya.echo.music.ui.newui.rememberAuraPanelSkin().darkGround) {
                 iad1tya.echo.music.ui.newui.auraFloatingTextFieldColors()
             } else {
                 androidx.compose.material3.OutlinedTextFieldDefaults.colors()

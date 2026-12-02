@@ -55,7 +55,7 @@ fun AuraAlertDialog(
     properties: DialogProperties = DialogProperties(),
 ) {
     val skin = rememberAuraPanelSkin()
-    if (!(skin.enabled && skin.darkGround)) {
+    if (!skin.darkGround) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = onDismissRequest,
             confirmButton = confirmButton,
@@ -118,7 +118,7 @@ fun AuraModalBottomSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val skin = rememberAuraPanelSkin()
-    val premium = skin.enabled && skin.darkGround
+    val premium = skin.darkGround
     // Fila 495 (dueño 2026-10-21: *«las ventanas flotantes con el diseño de las opciones de los tres puntos»*): the ⋯ sheets
     // are rounded at the top with the `AuraShapes.Sheet` radius and a hairline round them; a Material sheet that kept its
     // stock corner and no line read as a different window. A caller that chose a shape of its own keeps it.

@@ -62,7 +62,7 @@ fun ActivityHistoryBottomSheet(
     // restyle already reaches it. THIS sheet is the one piece of chrome it hand-rolls, so it is the
     // one piece that needed doing. ONE flag read for the whole sheet.
     val skin = rememberAuraPanelSkin()
-    val auraDark = skin.enabled && skin.darkGround
+    val auraDark = skin.darkGround
 
     iad1tya.echo.music.ui.component.AuraModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -93,16 +93,16 @@ fun ActivityHistoryBottomSheet(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(R.string.activity_history),
-                        style = if (skin.enabled) AuraType.SheetTitle else MaterialTheme.typography.headlineSmall,
+                        style = AuraType.SheetTitle,
                         fontWeight = FontWeight.Bold,
-                        color = if (skin.enabled) skin.ink else MaterialTheme.colorScheme.onSurface,
+                        color = skin.ink,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = periodLabel,
-                        style = if (skin.enabled) AuraType.RowSubtitle else MaterialTheme.typography.bodyMedium,
-                        color = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = AuraType.RowSubtitle,
+                        color = skin.inkMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -112,7 +112,7 @@ fun ActivityHistoryBottomSheet(
                     Icon(
                         painter = painterResource(R.drawable.close),
                         contentDescription = stringResource(R.string.close),
-                        tint = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = skin.inkMuted
                     )
                 }
             }
@@ -122,9 +122,8 @@ fun ActivityHistoryBottomSheet(
             // Total Listening Time Hero Card (Pixel Settings banner style)
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = if (skin.enabled) AuraShapes.Card else RoundedCornerShape(24.dp),
-                color = if (skin.enabled) skin.accent.copy(alpha = 0.12f)
-                else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                shape = AuraShapes.Card,
+                color = skin.accent.copy(alpha = 0.12f)
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
@@ -141,9 +140,9 @@ fun ActivityHistoryBottomSheet(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = stringResource(R.string.total_listening_time),
-                            style = if (skin.enabled) AuraType.SectionLabel else MaterialTheme.typography.labelMedium,
-                            color = if (skin.enabled) skin.accent else MaterialTheme.colorScheme.primary,
-                            fontWeight = if (skin.enabled) FontWeight.Normal else FontWeight.Bold,
+                            style = AuraType.SectionLabel,
+                            color = skin.accent,
+                            fontWeight = FontWeight.Normal,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -153,19 +152,12 @@ fun ActivityHistoryBottomSheet(
                             // The headline number is TECHNICAL DATA — the render sets those in
                             // monospace. The three responsive sizes are kept exactly, so a long
                             // "1234h 56m" still shrinks the same way on both paths.
-                            style = if (skin.enabled)
-                                AuraType.Technical.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = durationFontSize,
-                                    letterSpacing = (-1).sp,
-                                )
-                            else
-                                MaterialTheme.typography.headlineLarge.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = durationFontSize,
-                                    letterSpacing = (-1).sp
-                                ),
-                            color = if (skin.enabled) skin.ink else MaterialTheme.colorScheme.onPrimaryContainer,
+                            style = AuraType.Technical.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = durationFontSize,
+                                letterSpacing = (-1).sp,
+                            ),
+                            color = skin.ink,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -175,7 +167,7 @@ fun ActivityHistoryBottomSheet(
                         modifier = Modifier
                             .size(48.dp)
                             .background(
-                                if (skin.enabled) skin.accent else MaterialTheme.colorScheme.primary,
+                                skin.accent,
                                 CircleShape
                             ),
                         contentAlignment = Alignment.Center
@@ -197,7 +189,7 @@ fun ActivityHistoryBottomSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.Center
             ) {
-                val segmentBgColor = if (skin.enabled) skin.fill else MaterialTheme.colorScheme.surfaceContainerHigh
+                val segmentBgColor = skin.fill
 
                 // Songs Segment (Rounded Start)
                 Box(
@@ -222,7 +214,7 @@ fun ActivityHistoryBottomSheet(
                         Icon(
                             painter = painterResource(R.drawable.music_note),
                             contentDescription = null,
-                            tint = if (skin.enabled) skin.accent else MaterialTheme.colorScheme.primary,
+                            tint = skin.accent,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.height(6.dp))
@@ -239,15 +231,15 @@ fun ActivityHistoryBottomSheet(
                                 fontSize = songsFontSize,
                                 letterSpacing = (-0.5).sp
                             ),
-                            color = if (skin.enabled) skin.ink else MaterialTheme.colorScheme.onSurface,
+                            color = skin.ink,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = stringResource(R.string.songs),
-                            style = if (skin.enabled) AuraType.QualityBadge else MaterialTheme.typography.labelSmall,
-                            color = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = AuraType.QualityBadge,
+                            color = skin.inkMuted,
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -275,7 +267,7 @@ fun ActivityHistoryBottomSheet(
                         Icon(
                             painter = painterResource(R.drawable.artist),
                             contentDescription = null,
-                            tint = if (skin.enabled) skin.accent else MaterialTheme.colorScheme.secondary,
+                            tint = skin.accent,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.height(6.dp))
@@ -292,15 +284,15 @@ fun ActivityHistoryBottomSheet(
                                 fontSize = artistsFontSize,
                                 letterSpacing = (-0.5).sp
                             ),
-                            color = if (skin.enabled) skin.ink else MaterialTheme.colorScheme.onSurface,
+                            color = skin.ink,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = stringResource(R.string.artists),
-                            style = if (skin.enabled) AuraType.QualityBadge else MaterialTheme.typography.labelSmall,
-                            color = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = AuraType.QualityBadge,
+                            color = skin.inkMuted,
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -333,7 +325,7 @@ fun ActivityHistoryBottomSheet(
                         Icon(
                             painter = painterResource(R.drawable.album),
                             contentDescription = null,
-                            tint = if (skin.enabled) skin.accent else MaterialTheme.colorScheme.tertiary,
+                            tint = skin.accent,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.height(6.dp))
@@ -350,15 +342,15 @@ fun ActivityHistoryBottomSheet(
                                 fontSize = albumsFontSize,
                                 letterSpacing = (-0.5).sp
                             ),
-                            color = if (skin.enabled) skin.ink else MaterialTheme.colorScheme.onSurface,
+                            color = skin.ink,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = stringResource(R.string.albums),
-                            style = if (skin.enabled) AuraType.QualityBadge else MaterialTheme.typography.labelSmall,
-                            color = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = AuraType.QualityBadge,
+                            color = skin.inkMuted,
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -372,8 +364,8 @@ fun ActivityHistoryBottomSheet(
             // All-Time Total Play Time Card (Clean Wide rounded settings-style row)
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = if (skin.enabled) AuraShapes.Card else RoundedCornerShape(24.dp),
-                color = if (skin.enabled) skin.fill else MaterialTheme.colorScheme.surfaceContainerHigh
+                shape = AuraShapes.Card,
+                color = skin.fill
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
@@ -388,21 +380,21 @@ fun ActivityHistoryBottomSheet(
                         Box(
                             modifier = Modifier
                                 .size(40.dp)
-                                .background(if (skin.enabled) skin.accent.copy(alpha = 0.12f) else MaterialTheme.colorScheme.secondary.copy(alpha = 0.12f), CircleShape),
+                                .background(skin.accent.copy(alpha = 0.12f), CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.timer),
                                 contentDescription = null,
-                                tint = if (skin.enabled) skin.accent else MaterialTheme.colorScheme.secondary,
+                                tint = skin.accent,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
                         Column {
                             Text(
                                 text = stringResource(R.string.all_time),
-                                style = if (skin.enabled) AuraType.QualityBadge else MaterialTheme.typography.labelMedium,
-                                color = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = AuraType.QualityBadge,
+                                color = skin.inkMuted,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -410,7 +402,7 @@ fun ActivityHistoryBottomSheet(
                             Text(
                                 text = stringResource(R.string.total_listening_time),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (skin.enabled) skin.inkFaint else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                color = skin.inkFaint,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -431,7 +423,7 @@ fun ActivityHistoryBottomSheet(
                             fontSize = allTimeFontSize,
                             letterSpacing = (-0.5).sp
                         ),
-                        color = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = skin.inkMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

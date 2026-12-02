@@ -61,7 +61,7 @@ inline fun <reified T : Enum<T>> SortHeader(
     var menuExpanded by remember { mutableStateOf(false) }
     val isTvOrCar = rememberIsTvOrCar()
     val skin = rememberAuraPanelSkin()
-    val premium = skin.enabled && skin.darkGround
+    val premium = skin.darkGround
 
     val displayDescending = showDescending == true && sortType != PlaylistSongSortType.CUSTOM
 

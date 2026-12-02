@@ -9,7 +9,6 @@ import android.content.Intent
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -82,7 +81,7 @@ fun LogsScreen(
     // ONE flag read for the whole screen — same seam as AboutScreen (hand-rolled
     // Cards, no Material3SettingsGroup/Items.kt row to inherit the skin from automatically).
     val skin = rememberAuraPanelSkin()
-    val ground = if (skin.enabled && skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.surface
+    val ground = if (skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.surface
 
     Scaffold(
         modifier = Modifier
@@ -119,13 +118,13 @@ fun LogsScreen(
                 windowInsets = TopAppBarDefaults.windowInsets,
                 colors = TopAppBarDefaults.largeTopAppBarColors(
                     containerColor = ground,
-                    scrolledContainerColor = if (skin.enabled && skin.darkGround)
+                    scrolledContainerColor = if (skin.darkGround)
                         AuraPalette.GroundRaised
                     else
                         MaterialTheme.colorScheme.surfaceContainer,
-                    titleContentColor = if (skin.enabled) skin.ink else MaterialTheme.colorScheme.onSurface,
-                    navigationIconContentColor = if (skin.enabled) skin.ink else MaterialTheme.colorScheme.onSurface,
-                    actionIconContentColor = if (skin.enabled) skin.ink else MaterialTheme.colorScheme.onSurface,
+                    titleContentColor = skin.ink,
+                    navigationIconContentColor = skin.ink,
+                    actionIconContentColor = skin.ink,
                 ),
                 scrollBehavior = scrollBehavior,
             )
@@ -152,31 +151,31 @@ fun LogsScreen(
                     selected = tab == LogTab.APP,
                     onClick = { ActionLog.tap(ActionId.LOGS_TAB_APP); tab = LogTab.APP },
                     label = { Text(stringResource(R.string.app_log)) },
-                    colors = if (skin.enabled) FilterChipDefaults.filterChipColors(
+                    colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = skin.accent.copy(alpha = 0.16f),
                         selectedLabelColor = skin.accent,
                         labelColor = skin.inkMuted,
-                    ) else FilterChipDefaults.filterChipColors(),
+                    ),
                 )
                 FilterChip(
                     selected = tab == LogTab.CRASH,
                     onClick = { ActionLog.tap(ActionId.LOGS_TAB_CRASH); tab = LogTab.CRASH },
                     label = { Text(stringResource(R.string.last_crash)) },
-                    colors = if (skin.enabled) FilterChipDefaults.filterChipColors(
+                    colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = skin.accent.copy(alpha = 0.16f),
                         selectedLabelColor = skin.accent,
                         labelColor = skin.inkMuted,
-                    ) else FilterChipDefaults.filterChipColors(),
+                    ),
                 )
                 FilterChip(
                     selected = tab == LogTab.SYSTEM_EXITS,
                     onClick = { ActionLog.tap(ActionId.LOGS_TAB_EXITS); tab = LogTab.SYSTEM_EXITS },
                     label = { Text(stringResource(R.string.system_exits)) },
-                    colors = if (skin.enabled) FilterChipDefaults.filterChipColors(
+                    colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = skin.accent.copy(alpha = 0.16f),
                         selectedLabelColor = skin.accent,
                         labelColor = skin.inkMuted,
-                    ) else FilterChipDefaults.filterChipColors(),
+                    ),
                 )
             }
 
@@ -185,17 +184,13 @@ fun LogsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-                classicShape = RoundedCornerShape(20.dp),
-                classicColors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                ),
             ) {
                 if (logText.isBlank()) {
                     Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
                         Text(
                             text = stringResource(R.string.no_logs_yet),
-                            style = if (skin.enabled) AuraType.CalloutSubtitle else MaterialTheme.typography.bodyMedium,
-                            color = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = AuraType.CalloutSubtitle,
+                            color = skin.inkMuted,
                         )
                     }
                 } else {
@@ -208,7 +203,7 @@ fun LogsScreen(
                             .padding(12.dp),
                         fontFamily = FontFamily.Monospace,
                         fontSize = 11.sp,
-                        color = if (skin.enabled) skin.ink else MaterialTheme.colorScheme.onSurface,
+                        color = skin.ink,
                     )
                 }
             }

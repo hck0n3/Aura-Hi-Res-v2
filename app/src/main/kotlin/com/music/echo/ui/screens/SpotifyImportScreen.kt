@@ -73,7 +73,7 @@ fun SpotifyImportScreen(
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val context = LocalContext.current
     val skin = rememberAuraPanelSkin()
-    val ground = if (skin.enabled && skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.background
+    val ground = if (skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.background
 
     var showSpotifySources by remember { mutableStateOf(false) }
     var showAddByLinkDialog by remember { mutableStateOf(false) }
@@ -124,7 +124,7 @@ fun SpotifyImportScreen(
                         Icon(painterResource(R.drawable.arrow_back), null)
                     }
                 },
-                colors = if (skin.enabled && skin.darkGround) {
+                colors = if (skin.darkGround) {
                     TopAppBarDefaults.largeTopAppBarColors(
                         containerColor = ground,
                         scrolledContainerColor = AuraPalette.GroundRaised,

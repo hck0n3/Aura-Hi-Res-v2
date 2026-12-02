@@ -183,7 +183,7 @@ fun AuraShareSheet(request: ShareSongRequest, onDismiss: () -> Unit) {
     }
 
     val skin = rememberAuraPanelSkin()
-    val inWindowGlass = skin.enabled && skin.darkGround && LocalOverlayHazeState.current != null && auraOverlayHostAvailable()
+    val inWindowGlass = skin.darkGround && LocalOverlayHazeState.current != null && auraOverlayHostAvailable()
 
     val body: @Composable ColumnScope.() -> Unit = {
         Column(

@@ -107,7 +107,7 @@ fun UptimeScreen(
     // hand-rolled-card screen (no Material3SettingsGroup / Items.kt row to inherit the skin from),
     // so it goes through the AuraPanel seam directly. See ui/newui/AuraPanel.kt.
     val skin = rememberAuraPanelSkin()
-    val ground = if (skin.enabled && skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.surface
+    val ground = if (skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.surface
 
     Scaffold(
         containerColor = ground,
@@ -124,12 +124,12 @@ fun UptimeScreen(
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = ground,
-                    scrolledContainerColor = if (skin.enabled && skin.darkGround)
+                    scrolledContainerColor = if (skin.darkGround)
                         AuraPalette.GroundRaised
                     else
                         MaterialTheme.colorScheme.surfaceContainer,
-                    titleContentColor = if (skin.enabled) skin.ink else MaterialTheme.colorScheme.onSurface,
-                    navigationIconContentColor = if (skin.enabled) skin.ink else MaterialTheme.colorScheme.onSurface,
+                    titleContentColor = skin.ink,
+                    navigationIconContentColor = skin.ink,
                 ),
             )
         },
@@ -145,9 +145,9 @@ fun UptimeScreen(
             item {
                 Text(
                     text = stringResource(R.string.music_providers),
-                    style = if (skin.enabled) AuraType.MenuGroupLabel else MaterialTheme.typography.titleMedium,
-                    fontWeight = if (skin.enabled) FontWeight.Normal else FontWeight.Bold,
-                    color = if (skin.enabled) skin.inkFaint else MaterialTheme.colorScheme.primary,
+                    style = AuraType.MenuGroupLabel,
+                    fontWeight = FontWeight.Normal,
+                    color = skin.inkFaint,
                     modifier = Modifier.padding(bottom = 8.dp)
                 )
             }
@@ -158,9 +158,9 @@ fun UptimeScreen(
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(
                     text = stringResource(R.string.canvas_providers),
-                    style = if (skin.enabled) AuraType.MenuGroupLabel else MaterialTheme.typography.titleMedium,
-                    fontWeight = if (skin.enabled) FontWeight.Normal else FontWeight.Bold,
-                    color = if (skin.enabled) skin.inkFaint else MaterialTheme.colorScheme.primary,
+                    style = AuraType.MenuGroupLabel,
+                    fontWeight = FontWeight.Normal,
+                    color = skin.inkFaint,
                     modifier = Modifier.padding(bottom = 8.dp)
                 )
             }
@@ -176,10 +176,6 @@ fun ServiceStatusCard(service: ServiceStatus, skin: AuraPanelSkin = rememberAura
     AuraPanel(
         skin = skin,
         modifier = Modifier.fillMaxWidth(),
-        classicShape = MaterialTheme.shapes.large,
-        classicColors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-        ),
     ) {
         Row(
             modifier = Modifier
@@ -191,15 +187,15 @@ fun ServiceStatusCard(service: ServiceStatus, skin: AuraPanelSkin = rememberAura
             Column {
                 Text(
                     text = service.name,
-                    style = if (skin.enabled) AuraType.RowTitle else MaterialTheme.typography.titleMedium,
+                    style = AuraType.RowTitle,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (skin.enabled) skin.ink else MaterialTheme.colorScheme.onSurfaceVariant
+                    color = skin.ink
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = service.displayUrl(),
-                    style = if (skin.enabled) AuraType.CalloutSubtitle else MaterialTheme.typography.bodySmall,
-                    color = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                    style = AuraType.CalloutSubtitle,
+                    color = skin.inkMuted
                 )
             }
 
@@ -210,7 +206,7 @@ fun ServiceStatusCard(service: ServiceStatus, skin: AuraPanelSkin = rememberAura
                 val statusColor = when (service.status) {
                     ServiceStatus.Status.ONLINE -> Color(0xFF4CAF50)
                     ServiceStatus.Status.OFFLINE -> Color(0xFFF44336)
-                    ServiceStatus.Status.CHECKING -> if (skin.enabled) skin.accent else MaterialTheme.colorScheme.primary
+                    ServiceStatus.Status.CHECKING -> skin.accent
                 }
                 val statusText = when (service.status) {
                     ServiceStatus.Status.ONLINE -> stringResource(R.string.status_online) + if (service.latencyMs != null) " (${service.latencyMs}ms)" else ""

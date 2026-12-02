@@ -72,7 +72,7 @@ fun AuraServicesSettings(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val skin: AuraPanelSkin = rememberAuraPanelSkin()
-    val ground = if (skin.enabled && skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.surface
+    val ground = if (skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.surface
 
     var enabled by rememberPreference(EdgeEnabledKey, true)
     var queueAiJudge by rememberPreference(iad1tya.echo.music.edge.QueueAiJudgeKey, false)

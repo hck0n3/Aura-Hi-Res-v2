@@ -190,7 +190,7 @@ fun AxionEqScreen(
     val mediaMetadata by playerConnection?.mediaMetadata?.collectAsState()
         ?: remember { mutableStateOf(null) }
     val bloom = rememberAuraBloom(mediaMetadata?.id)
-    val bloomGround = skin.enabled && skin.darkGround
+    val bloomGround = skin.darkGround
     val ground = if (bloomGround) Color.Transparent else MaterialTheme.colorScheme.surface
 
     Scaffold(
@@ -210,12 +210,12 @@ fun AxionEqScreen(
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = ground,
-                    scrolledContainerColor = if (skin.enabled && skin.darkGround)
+                    scrolledContainerColor = if (skin.darkGround)
                         AuraPalette.GroundRaised
                     else
                         MaterialTheme.colorScheme.surfaceContainer,
-                    titleContentColor = if (skin.enabled) skin.ink else MaterialTheme.colorScheme.onSurface,
-                    navigationIconContentColor = if (skin.enabled) skin.ink else MaterialTheme.colorScheme.onSurface,
+                    titleContentColor = skin.ink,
+                    navigationIconContentColor = skin.ink,
                 ),
             )
         },
@@ -651,9 +651,9 @@ private fun EqFftMeter(
     needsPermission: Boolean = false,
     onPermissionClick: () -> Unit = {},
 ) {
-    val accent = if (skin.enabled) skin.accent else MaterialTheme.colorScheme.primary
-    val plate = if (skin.enabled) skin.fill else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.45f)
-    val line = if (skin.enabled) skin.line else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+    val accent = skin.accent
+    val plate = skin.fill
+    val line = skin.line
 
     Column(
         modifier = modifier
@@ -674,7 +674,7 @@ private fun EqFftMeter(
                 text = "Medidor FFT en vivo",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = if (skin.enabled) skin.ink else MaterialTheme.colorScheme.onSurface,
+                color = skin.ink,
             )
             Text(
                 text = when {
@@ -1144,11 +1144,11 @@ private fun ColumnScope.EqMainContent(
 
 @Composable
 private fun EqCurvePreview(bandGains: FloatArray, enabled: Boolean, skin: AuraPanelSkin) {
-    val accent = if (skin.enabled) skin.accent else MaterialTheme.colorScheme.primary
+    val accent = skin.accent
     val curveColor = if (enabled) accent else accent.copy(alpha = 0.35f)
-    val gridColor = if (skin.enabled) skin.hairline else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-    val plate = if (skin.enabled) skin.fill else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.4f)
-    val line = if (skin.enabled) skin.line else Color.Transparent
+    val gridColor = skin.hairline
+    val plate = skin.fill
+    val line = skin.line
     val maxGain = iad1tya.echo.music.eq.data.EqConstants.GAIN_MAX
     
     // Animate color based on enablement
@@ -1167,7 +1167,7 @@ private fun EqCurvePreview(bandGains: FloatArray, enabled: Boolean, skin: AuraPa
             .height(curveHeight)
             .clip(racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape(24.dp, 60))
             .background(plate)
-            .then(if (skin.enabled) Modifier.border(1.dp, line, AbsoluteSmoothCornerShape(24.dp, 60)) else Modifier)
+            .then(Modifier.border(1.dp, line, AbsoluteSmoothCornerShape(24.dp, 60)))
             .padding(horizontal = 12.dp, vertical = 12.dp),
     ) {
         val w = size.width
@@ -1246,7 +1246,7 @@ private fun EqOverlayDialog(
     content: @Composable () -> Unit,
 ) {
     val skin = rememberAuraPanelSkin()
-    val premium = skin.enabled && skin.darkGround
+    val premium = skin.darkGround
     if (premium) {
         Dialog(
             onDismissRequest = onDismiss,
@@ -1306,8 +1306,8 @@ private fun DeviceEqDialog(
         }
     }
     val skin = rememberAuraPanelSkin()
-    val ink = if (skin.enabled) skin.ink else MaterialTheme.colorScheme.onSurface
-    val inkMuted = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurfaceVariant
+    val ink = skin.ink
+    val inkMuted = skin.inkMuted
     EqOverlayDialog(onDismiss = onDismiss) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(
@@ -1428,11 +1428,11 @@ private fun PreampCard(
     onCommit: () -> Unit,
     onDragActiveChange: (Boolean) -> Unit = {},
 ) {
-    val accent = if (skin.enabled) skin.accent else MaterialTheme.colorScheme.primary
+    val accent = skin.accent
     val cardColor = if (enabled) {
-        if (skin.enabled) accent.copy(alpha = 0.10f) else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f)
+        accent.copy(alpha = 0.10f)
     } else {
-        if (skin.enabled) skin.fill else MaterialTheme.colorScheme.surfaceContainerLow
+        skin.fill
     }
     val saturated = fftPeak != null && fftPeak >= EQ_FFT_SATURATE_THRESHOLD
     val nearSat = fftPeak != null && !saturated && fftPeak >= EQ_FFT_AMBER_THRESHOLD
@@ -1449,7 +1449,7 @@ private fun PreampCard(
             .fillMaxWidth()
             .clip(racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape(20.dp, 60))
             .background(animatedBg)
-            .then(if (skin.enabled) Modifier.border(1.dp, skin.line, AbsoluteSmoothCornerShape(20.dp, 60)) else Modifier)
+            .then(Modifier.border(1.dp, skin.line, AbsoluteSmoothCornerShape(20.dp, 60)))
             .padding(horizontal = 20.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -1458,7 +1458,7 @@ private fun PreampCard(
                 text = "Preamplificador",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = if (enabled) accent else if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (enabled) accent else skin.inkMuted,
             )
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1544,11 +1544,11 @@ private fun ColumnScope.SpatialAudioSection(skin: AuraPanelSkin) {
             onProfileChange(SpatialAudioProfile.WIDE_SURROUND)
         }
     }
-    val accent = if (skin.enabled) skin.accent else MaterialTheme.colorScheme.primary
-    val fill = if (skin.enabled) skin.fill else MaterialTheme.colorScheme.surfaceContainerLow
-    val line = if (skin.enabled) skin.line else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-    val ink = if (skin.enabled) skin.ink else MaterialTheme.colorScheme.onSurface
-    val inkMuted = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurfaceVariant
+    val accent = skin.accent
+    val fill = skin.fill
+    val line = skin.line
+    val ink = skin.ink
+    val inkMuted = skin.inkMuted
 
     Material3SettingsGroup(
         items = listOf(
@@ -1630,11 +1630,11 @@ private fun FactoryPresetGrid(
     enabled: Boolean,
     onPresetClick: (FactoryPreset) -> Unit,
 ) {
-    val accent = if (skin.enabled) skin.accent else MaterialTheme.colorScheme.primary
-    val fill = if (skin.enabled) skin.fill else MaterialTheme.colorScheme.surfaceContainerLow
-    val line = if (skin.enabled) skin.line else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-    val ink = if (skin.enabled) skin.ink else MaterialTheme.colorScheme.onSurface
-    val inkMuted = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurfaceVariant
+    val accent = skin.accent
+    val fill = skin.fill
+    val line = skin.line
+    val ink = skin.ink
+    val inkMuted = skin.inkMuted
 
     // Derived from the CANONICAL enum order on purpose: several curves can match within the 0.5 dB
     // tolerance (FLAT matches anything near zero), so the winner must not depend on display order.
@@ -1644,13 +1644,9 @@ private fun FactoryPresetGrid(
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
             // Same group label as every other section on this screen and in Settings (Material3SettingsGroup).
-            text = if (skin.enabled) "Preajustes audiófilos" else "PREAJUSTES AUDIÓFILOS",
-            style = if (skin.enabled) {
-                iad1tya.echo.music.ui.newui.AuraType.MenuGroupLabel
-            } else {
-                MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
-            },
-            color = if (skin.enabled) inkMuted else accent,
+            text = "Preajustes audiófilos",
+            style = iad1tya.echo.music.ui.newui.AuraType.MenuGroupLabel,
+            color = inkMuted,
             modifier = Modifier.padding(start = 4.dp, top = 8.dp),
         )
         FlowRow(
@@ -1735,14 +1731,14 @@ private fun FactoryPresetGrid(
                     .fillMaxWidth()
                     .padding(horizontal = 4.dp, vertical = 2.dp)
                     .clip(AbsoluteSmoothCornerShape(12.dp, 60))
-                    .background(if (skin.enabled) accent.copy(alpha = 0.08f) else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f))
-                    .then(if (skin.enabled) Modifier.border(1.dp, line, AbsoluteSmoothCornerShape(12.dp, 60)) else Modifier)
+                    .background(accent.copy(alpha = 0.08f))
+                    .then(Modifier.border(1.dp, line, AbsoluteSmoothCornerShape(12.dp, 60)))
                     .padding(12.dp),
             ) {
                 Text(
                     text = selectedPreset?.description ?: "",
                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                    color = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSecondaryContainer,
+                    color = skin.inkMuted,
                 )
             }
         }
@@ -1814,8 +1810,8 @@ private fun BandEqCard(
     onReset: () -> Unit,
     onDragActiveChange: (Boolean) -> Unit = {},
 ) {
-    val plate = if (skin.enabled) skin.fill else MaterialTheme.colorScheme.surfaceContainerLow
-    val line = if (skin.enabled) skin.line else Color.Transparent
+    val plate = skin.fill
+    val line = skin.line
     // True only after a VERTICAL fader move — used to freeze page scroll, not to lock band pan.
     var bandDragActive by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -1824,7 +1820,7 @@ private fun BandEqCard(
                 .fillMaxWidth()
                 .clip(MaterialTheme.shapes.extraLarge)
                 .background(plate)
-                .then(if (skin.enabled) Modifier.border(1.dp, line, MaterialTheme.shapes.extraLarge) else Modifier)
+                .then(Modifier.border(1.dp, line, MaterialTheme.shapes.extraLarge))
                 .padding(vertical = 16.dp),
         ) {
             // #49(b)/(owner request, 2026-08-18): the band row used to fall back to a `horizontalScroll`
@@ -1860,7 +1856,7 @@ private fun BandEqCard(
                         value = bandGains.getOrElse(band) { 0f },
                         q = bandQs.getOrElse(band) { EqConstants.Q.toFloat() },
                         enabled = enabled,
-                        accent = if (skin.enabled) skin.accent else MaterialTheme.colorScheme.primary,
+                        accent = skin.accent,
                         onValueChange = { onBandChange(band, it) },
                         onValueChangeFinished = onBandCommit,
                         travel = travel,
@@ -1886,7 +1882,7 @@ private fun BandEqCard(
                 .fillMaxWidth()
                 .clip(MaterialTheme.shapes.extraLarge)
                 .background(plate)
-                .then(if (skin.enabled) Modifier.border(1.dp, line, MaterialTheme.shapes.extraLarge) else Modifier)
+                .then(Modifier.border(1.dp, line, MaterialTheme.shapes.extraLarge))
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -2692,8 +2688,8 @@ private fun CustomPresetRow(
             Text(
                 text = stringResource(R.string.eq_label_custom),
                 // New UI: the same group label as the other sections of this screen.
-                style = if (skin.enabled) iad1tya.echo.music.ui.newui.AuraType.MenuGroupLabel else MaterialTheme.typography.titleSmall,
-                color = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.primary,
+                style = iad1tya.echo.music.ui.newui.AuraType.MenuGroupLabel,
+                color = skin.inkMuted,
                 modifier = Modifier.padding(start = 4.dp),
             )
             if (enabled) {
@@ -2750,8 +2746,8 @@ private fun EqValuesDialog(
         t.value.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it in fields[i].min..fields[i].max }
     }
     val skin = rememberAuraPanelSkin()
-    val ink = if (skin.enabled) skin.ink else MaterialTheme.colorScheme.onSurface
-    val accent = if (skin.enabled) skin.accent else MaterialTheme.colorScheme.primary
+    val ink = skin.ink
+    val accent = skin.accent
     val blockShape = AbsoluteSmoothCornerShape(22.dp, 60)
     val actionShape = AbsoluteSmoothCornerShape(18.dp, 60)
 
@@ -2762,7 +2758,7 @@ private fun EqValuesDialog(
                     .fillMaxWidth()
                     .clip(blockShape)
                     .then(
-                        if (skin.enabled && skin.darkGround) Modifier.background(Color.Transparent)
+                        if (skin.darkGround) Modifier.background(Color.Transparent)
                         else Modifier.background(MaterialTheme.colorScheme.surfaceContainer),
                     )
                     .padding(14.dp),
@@ -2791,7 +2787,7 @@ private fun EqValuesDialog(
                         textStyle = MaterialTheme.typography.bodyMedium,
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = accent,
-                            unfocusedBorderColor = if (skin.enabled) skin.line else MaterialTheme.colorScheme.outlineVariant,
+                            unfocusedBorderColor = skin.line,
                         ),
                     )
                 }
@@ -2825,8 +2821,8 @@ private fun SavePresetDialog(
     var name by remember { mutableStateOf("") }
 
     val skin = rememberAuraPanelSkin()
-    val ink = if (skin.enabled) skin.ink else MaterialTheme.colorScheme.onSurface
-    val accent = if (skin.enabled) skin.accent else MaterialTheme.colorScheme.primary
+    val ink = skin.ink
+    val accent = skin.accent
     val blockShape = AbsoluteSmoothCornerShape(22.dp, 60)
     val actionShape = AbsoluteSmoothCornerShape(18.dp, 60)
 
@@ -2837,7 +2833,7 @@ private fun SavePresetDialog(
                     .fillMaxWidth()
                     .clip(blockShape)
                     .then(
-                        if (skin.enabled && skin.darkGround) Modifier.background(Color.Transparent)
+                        if (skin.darkGround) Modifier.background(Color.Transparent)
                         else Modifier.background(MaterialTheme.colorScheme.surfaceContainer),
                     )
                     .padding(14.dp),
@@ -2860,7 +2856,7 @@ private fun SavePresetDialog(
                     textStyle = MaterialTheme.typography.bodyMedium,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = accent,
-                        unfocusedBorderColor = if (skin.enabled) skin.line else MaterialTheme.colorScheme.outlineVariant,
+                        unfocusedBorderColor = skin.line,
                     ),
                 )
             }
@@ -2893,9 +2889,9 @@ private fun ManagePresetsDialog(
 ) {
     val selectedIds = remember { mutableStateListOf<String>() }
     val skin = rememberAuraPanelSkin()
-    val ink = if (skin.enabled) skin.ink else MaterialTheme.colorScheme.onSurface
-    val inkMuted = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurfaceVariant
-    val hairline = if (skin.enabled) skin.hairline else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+    val ink = skin.ink
+    val inkMuted = skin.inkMuted
+    val hairline = skin.hairline
     val blockShape = AbsoluteSmoothCornerShape(22.dp, 60)
     val actionShape = AbsoluteSmoothCornerShape(18.dp, 60)
 
@@ -2906,7 +2902,7 @@ private fun ManagePresetsDialog(
                     .fillMaxWidth()
                     .clip(blockShape)
                     .then(
-                        if (skin.enabled && skin.darkGround) Modifier.background(Color.Transparent)
+                        if (skin.darkGround) Modifier.background(Color.Transparent)
                         else Modifier.background(MaterialTheme.colorScheme.surfaceContainer),
                     )
                     .padding(14.dp),

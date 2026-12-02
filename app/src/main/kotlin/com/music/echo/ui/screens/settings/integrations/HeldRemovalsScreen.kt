@@ -55,7 +55,7 @@ fun HeldRemovalsScreen(
     scrollBehavior: TopAppBarScrollBehavior,
 ) {
     val skin: AuraPanelSkin = rememberAuraPanelSkin()
-    val ground = if (skin.enabled && skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.surface
+    val ground = if (skin.darkGround) AuraPalette.Ground else MaterialTheme.colorScheme.surface
     val held by DeviceSyncHub.heldRemovals.collectAsState()
 
     Box(
@@ -131,12 +131,12 @@ fun HeldRemovalsScreen(
             },
             colors = TopAppBarDefaults.topAppBarColors(
                 containerColor = ground,
-                scrolledContainerColor = if (skin.enabled && skin.darkGround)
+                scrolledContainerColor = if (skin.darkGround)
                     AuraPalette.GroundRaised
                 else
                     MaterialTheme.colorScheme.surfaceContainer,
-                titleContentColor = if (skin.enabled) skin.ink else MaterialTheme.colorScheme.onSurface,
-                navigationIconContentColor = if (skin.enabled) skin.ink else MaterialTheme.colorScheme.onSurface,
+                titleContentColor = skin.ink,
+                navigationIconContentColor = skin.ink,
             ),
         )
     }

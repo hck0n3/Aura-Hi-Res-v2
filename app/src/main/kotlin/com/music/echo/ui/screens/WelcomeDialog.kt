@@ -63,7 +63,7 @@ fun WelcomeDialog(
     onDismissRequest: () -> Unit,
 ) {
     val skin = rememberAuraPanelSkin()
-    val premium = skin.enabled && skin.darkGround
+    val premium = skin.darkGround
     val soundLimiterBullet = stringResource(R.string.welcome_sound_limiter_bullet)
     val pages = remember(soundLimiterBullet) {
         listOf(

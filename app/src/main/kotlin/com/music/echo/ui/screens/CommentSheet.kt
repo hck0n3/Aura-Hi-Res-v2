@@ -76,7 +76,7 @@ fun CommentSheet(
     val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val skin = rememberAuraPanelSkin()
-    val premium = skin.enabled && skin.darkGround
+    val premium = skin.darkGround
 
     var comments by remember { mutableStateOf<List<CommentThreadRenderer>>(emptyList()) }
     var nextToken by remember { mutableStateOf<String?>(null) }

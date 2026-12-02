@@ -55,7 +55,7 @@ fun <E> ChipsRow(
 ) {
     val isTvOrCar = rememberIsTvOrCar()
     val skin = rememberAuraPanelSkin()
-    val chipContainer = if (skin.enabled && skin.darkGround &&
+    val chipContainer = if (skin.darkGround &&
         containerColor == MaterialTheme.colorScheme.surfaceContainer
     ) {
         AuraPalette.SurfaceFill

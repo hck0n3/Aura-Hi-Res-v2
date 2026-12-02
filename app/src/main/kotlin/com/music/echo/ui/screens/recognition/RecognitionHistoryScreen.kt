@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -59,7 +58,6 @@ import coil3.compose.AsyncImage
 import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.R
-import iad1tya.echo.music.constants.ThumbnailCornerRadius
 import iad1tya.echo.music.db.entities.RecognitionHistory
 import iad1tya.echo.music.ui.component.DefaultDialog
 import iad1tya.echo.music.ui.component.IconButton
@@ -197,7 +195,7 @@ fun RecognitionHistoryScreen(
     // ONE flag read for the whole screen; the list rows take it as a parameter, so a 200-entry
     // history still holds exactly one DataStore subscription.
     val skin = rememberAuraPanelSkin()
-    val auraDark = skin.enabled && skin.darkGround
+    val auraDark = skin.darkGround
     val ground = if (auraDark) AuraPalette.Ground else MaterialTheme.colorScheme.background
 
     Scaffold(
@@ -280,8 +278,8 @@ fun RecognitionHistoryScreen(
                 shape = RoundedCornerShape(28.dp),
                 colors = TextFieldDefaults.colors(
                     // The render's search field is the same translucent wash as its cards.
-                    focusedContainerColor   = if (skin.enabled) skin.fill else MaterialTheme.colorScheme.surfaceVariant,
-                    unfocusedContainerColor = if (skin.enabled) skin.fill else MaterialTheme.colorScheme.surfaceVariant,
+                    focusedContainerColor   = skin.fill,
+                    unfocusedContainerColor = skin.fill,
                     focusedIndicatorColor   = Color.Transparent,
                     unfocusedIndicatorColor = Color.Transparent,
                     disabledIndicatorColor  = Color.Transparent,
@@ -306,14 +304,13 @@ fun RecognitionHistoryScreen(
                                 painter = painterResource(R.drawable.history),
                                 contentDescription = null,
                                 modifier = Modifier.size(64.dp),
-                                tint = if (skin.enabled) skin.inkFaint
-                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                tint = skin.inkFaint
                             )
                             Spacer(modifier = Modifier.height(16.dp))
                             Text(
                                 text = stringResource(R.string.no_recognition_history),
-                                style = if (skin.enabled) AuraType.RowSubtitle else MaterialTheme.typography.bodyLarge,
-                                color = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurfaceVariant
+                                style = AuraType.RowSubtitle,
+                                color = skin.inkMuted
                             )
                         }
                     }
@@ -331,14 +328,13 @@ fun RecognitionHistoryScreen(
                                 painter = painterResource(R.drawable.search),
                                 contentDescription = null,
                                 modifier = Modifier.size(64.dp),
-                                tint = if (skin.enabled) skin.inkFaint
-                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                tint = skin.inkFaint
                             )
                             Spacer(modifier = Modifier.height(16.dp))
                             Text(
                                 text = stringResource(R.string.no_results_for_query, query.text),
-                                style = if (skin.enabled) AuraType.RowSubtitle else MaterialTheme.typography.bodyLarge,
-                                color = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurfaceVariant
+                                style = AuraType.RowSubtitle,
+                                color = skin.inkMuted
                             )
                         }
                     }
@@ -420,10 +416,6 @@ private fun RecognitionHistoryItem(
 
     AuraPanel(
         skin = skin,
-        classicShape = RoundedCornerShape(ThumbnailCornerRadius),
-        classicColors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-        ),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
@@ -442,7 +434,7 @@ private fun RecognitionHistoryItem(
                 modifier = Modifier
                     .size(60.dp)
                     // The render's artwork radius, matching every restyled row elsewhere.
-                    .clip(if (skin.enabled) AuraShapes.Artwork else RoundedCornerShape(ThumbnailCornerRadius)),
+                    .clip(AuraShapes.Artwork),
                 contentScale = ContentScale.Crop
             )
 
@@ -454,25 +446,24 @@ private fun RecognitionHistoryItem(
             ) {
                 Text(
                     text = item.title,
-                    style = if (skin.enabled) AuraType.RowTitle else MaterialTheme.typography.titleMedium,
+                    style = AuraType.RowTitle,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (skin.enabled) skin.ink else Color.Unspecified,
+                    color = skin.ink,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = item.artist,
-                    style = if (skin.enabled) AuraType.RowSubtitle else MaterialTheme.typography.bodyMedium,
-                    color = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = AuraType.RowSubtitle,
+                    color = skin.inkMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = item.recognizedAt.format(dateFormatter),
                     // A timestamp is technical data — tracked monospace in the render.
-                    style = if (skin.enabled) AuraType.Technical else MaterialTheme.typography.bodySmall,
-                    color = if (skin.enabled) skin.inkFaint
-                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                    style = AuraType.Technical,
+                    color = skin.inkFaint
                 )
             }
 
@@ -481,7 +472,7 @@ private fun RecognitionHistoryItem(
                 Icon(
                     painter = painterResource(R.drawable.delete),
                     contentDescription = stringResource(R.string.delete_from_history),
-                    tint = if (skin.enabled) skin.inkMuted else MaterialTheme.colorScheme.onSurfaceVariant
+                    tint = skin.inkMuted
                 )
             }
         }

@@ -86,7 +86,7 @@ fun AddMusicSheet(
     // the classic window below stays byte-identical for no-source/no-premium.
     val overlayHazeState = iad1tya.echo.music.ui.newui.LocalOverlayHazeState.current
     val skin0 = rememberAuraPanelSkin()
-    val premium0 = skin0.enabled && skin0.darkGround
+    val premium0 = skin0.darkGround
     if (premium0 && overlayHazeState != null) {
         // TV remote (row 897): the panel's first control is the search field, and focusing it raises the keyboard over
         // the songs the sheet was opened for. The remote lands on the list instead.
@@ -131,7 +131,7 @@ private fun AddMusicSheetBody(
 ) {
     val previewController = rememberSongPreviewController()
     val skin = rememberAuraPanelSkin()
-    val premium = skin.enabled && skin.darkGround
+    val premium = skin.darkGround
 
     val query by viewModel.searchQuery.collectAsState()
     val searchResults by viewModel.searchResults.collectAsState()
