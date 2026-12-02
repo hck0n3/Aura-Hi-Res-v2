@@ -869,7 +869,7 @@ private fun AuraMenuExpandableSection(
                     tint = AuraPalette.OnGroundMuted,
                     modifier = Modifier
                         .size(20.dp)
-                        // What `.rotate(rotation)` draws, read in the layer block: the chevron's turn no longer
+                        // What `rotate` draws, with the angle read in the layer block: the chevron's turn no longer
                         // recomposes the whole section on every frame of the unfold.
                         .graphicsLayer { rotationZ = rotation },
                 )
