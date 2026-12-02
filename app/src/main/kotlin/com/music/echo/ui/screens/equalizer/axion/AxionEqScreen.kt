@@ -291,6 +291,13 @@ fun AxionEqScreen(
                 }
             }
             val pageScroll = rememberScrollState()
+            val saveBottomInset = maxOf(
+                innerPadding.calculateBottomPadding(),
+                iad1tya.echo.music.LocalPlayerAwareWindowInsets.current
+                    .only(androidx.compose.foundation.layout.WindowInsetsSides.Bottom)
+                    .asPaddingValues()
+                    .calculateBottomPadding(),
+            )
             Column(
                 modifier = Modifier
                     .width(contentWidth)
@@ -341,17 +348,19 @@ fun AxionEqScreen(
                     },
                 )
                 // Room for the floating «Guardar» so it never covers the last row.
-                if (isDirty && enabled) Spacer(Modifier.height(72.dp))
+                if (enabled) Spacer(Modifier.height(72.dp + saveBottomInset))
             }
             // Owner 2026-12-01: «el botón de guardar ecualización lo quiero flotante, que cuando me desplace se mantenga en el
             // mismo lugar, siempre y cuando tengan el ecualizador» — it was in the middle of the scrolling column, so saving a
             // profile meant scrolling back to it. Same condition and action as before; now pinned to the bottom of the page.
             AnimatedVisibility(
-                visible = isDirty && enabled,
+                // «siempre y cuando tengan el ecualizador»: whenever the EQ is on, changed or not.
+                visible = enabled,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(innerPadding)
-                    .padding(bottom = 16.dp),
+                    // Owner 2026-12-02: «el botón flotante de guardar no se ve». The shell's mini player floats over the
+                    // bottom of every screen and covered it; it sits above the player-aware inset, like the other lists.
+                    .padding(bottom = saveBottomInset + 16.dp),
                 enter = fadeIn() + expandVertically(),
                 exit = fadeOut() + shrinkVertically(),
             ) {
@@ -1848,6 +1857,7 @@ private fun BandEqCard(
                     EqBandSlider(
                         label = EqConstants.FREQUENCY_LABELS[band],
                         value = bandGains.getOrElse(band) { 0f },
+                        q = bandQs.getOrElse(band) { EqConstants.Q.toFloat() },
                         enabled = enabled,
                         accent = if (skin.enabled) skin.accent else MaterialTheme.colorScheme.primary,
                         onValueChange = { onBandChange(band, it) },
@@ -2523,6 +2533,7 @@ private fun EqBandSlider(
     modifier: Modifier = Modifier.width(BAND_SLIDER_MIN_WIDTH),
     travel: Dp = BAND_SLIDER_TRAVEL,
     onDragActiveChange: (Boolean) -> Unit = {},
+    q: Float? = null,
 ) {
     val latestDrag = rememberUpdatedState(onDragActiveChange)
     val latestOnChange = rememberUpdatedState(onValueChange)
@@ -2544,11 +2555,15 @@ private fun EqBandSlider(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        // Owner 2026-12-02: «que el ecualizador refleje en ganancias y en Q los números reales que se hayan configurado» —
+        // the gain was rounded to whole dB (+0.8 showed «+1»); now one decimal, as typed.
         Text(
-            text = "%+d".format(value.roundToInt()),
+            text = "%+.1f".format(value),
             style = MaterialTheme.typography.labelSmall,
             color = if (enabled) accent else MaterialTheme.colorScheme.outline,
             textAlign = TextAlign.Center,
+            maxLines = 1,
+            softWrap = false,
         )
         Spacer(modifier = Modifier.height(4.dp))
         Box(
@@ -2641,6 +2656,17 @@ private fun EqBandSlider(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
+        // The band's real Q under its frequency (two decimals, as the presets and the typed values use).
+        if (q != null) {
+            Text(
+                text = "Q%.2f".format(q),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
     }
 }
 
