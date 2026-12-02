@@ -219,9 +219,9 @@
     <string name="hide_player_volume_desc">Hides the volume control in the player</string>
     <string name="apple_music_inspired">Apple Music inspired</string>
     <string name="apple_music_inspired_desc">Use the Apple Music-style player layout</string>
-    <string name="apple_music_inspired_desc_new_ui">With the new interface on, this only restyles the cover (fuller artwork). Buttons and controls stay the same. It also chooses which classic player comes back when you turn the beta off</string>
-    <string name="player_background_style_desc_new_ui">With the new interface on, this repaints the ground of the player and its queue. Everything drawn on top — the cover, the title, the controls — keeps the new design. "Default" is the ambient background. The mini player has its own style, in the Mini-player group</string>
-    <string name="miniplayer_background_style_desc_new_ui">With the new interface on, this repaints the ground of the mini-player pill, separately from the player</string>
+    <string name="apple_music_inspired_desc_new_ui">Only restyles the cover (fuller artwork). Buttons and controls stay the same</string>
+    <string name="player_background_style_desc_new_ui">Repaints the ground of the player and its queue. Everything drawn on top — the cover, the title, the controls — keeps the new design. "Default" is the ambient background. The mini player has its own style, in the Mini-player group</string>
+    <string name="miniplayer_background_style_desc_new_ui">Repaints the ground of the mini-player pill, separately from the player</string>
     <string name="liquid_glass_classic_only_desc">Turns the liquid glass on: with the new interface it frosts the navigation bar, the mini player and the top bar; with the classic one it applies to the floating bar and the mini player</string>
 
     <string name="edit_lyrics">Edit lyrics</string>
@@ -349,7 +349,7 @@
     <string name="theme_mode">Theme Mode</string>
     <string name="color_palette">Color Palette</string>
     <string name="theme_custom_roles">Customize roles</string>
-    <string name="theme_custom_roles_desc">Pick independent colours for backgrounds, text and borders. Applies to classic and new interface. Leave on Auto to keep the theme engine\'s colours. Pure black (AMOLED) still forces a black background.</string>
+    <string name="theme_custom_roles_desc">Pick independent colours for backgrounds, text and borders. Leave on Auto to keep the theme engine\'s colours. Pure black (AMOLED) still forces a black background.</string>
     <string name="theme_role_background">Background</string>
     <string name="theme_role_surface">Panels / surface</string>
     <string name="theme_role_on_background">Primary text</string>

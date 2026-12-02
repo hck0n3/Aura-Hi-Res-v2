@@ -387,9 +387,9 @@
     <string name="hide_player_volume_desc">Oculta el control de volumen del reproductor</string>
     <string name="apple_music_inspired">Inspirado en Apple Music</string>
     <string name="apple_music_inspired_desc">Usa el diseño de reproductor al estilo Apple Music</string>
-    <string name="apple_music_inspired_desc_new_ui">Con la interfaz nueva, solo cambia la portada (más a pantalla). Los botones y controles no cambian. También elige qué reproductor clásico vuelve cuando apagues la beta</string>
-    <string name="player_background_style_desc_new_ui">Con la interfaz nueva activada repinta el fondo del reproductor y de la cola. Lo que va encima —la portada, el título, los controles— mantiene el diseño nuevo. «Predeterminado» es el fondo ambiental. El minirreproductor tiene su propio estilo, en el grupo Minirreproductor</string>
-    <string name="miniplayer_background_style_desc_new_ui">Con la interfaz nueva activada repinta el fondo de la píldora del minirreproductor, aparte del reproductor</string>
+    <string name="apple_music_inspired_desc_new_ui">Solo cambia la portada (más a pantalla). Los botones y controles no cambian</string>
+    <string name="player_background_style_desc_new_ui">Repinta el fondo del reproductor y de la cola. Lo que va encima —la portada, el título, los controles— mantiene el diseño nuevo. «Predeterminado» es el fondo ambiental. El minirreproductor tiene su propio estilo, en el grupo Minirreproductor</string>
+    <string name="miniplayer_background_style_desc_new_ui">Repinta el fondo de la píldora del minirreproductor, aparte del reproductor</string>
     <string name="liquid_glass_classic_only_desc">Enciende el cristal líquido: con la interfaz nueva esmerila la barra de navegación, el mini reproductor y la barra superior; con la clásica se aplica a la barra flotante y al mini reproductor</string>
     <string name="lyrics_swipe_to_change_song">Desliza para cambiar de canción</string>
     <string name="lyrics_swipe_to_change_song_desc">Desliza a la izquierda o a la derecha en la sección del artista y el nombre de la canción en las letras a pantalla completa para cambiar de canción</string>
@@ -400,7 +400,7 @@
     <string name="theme_mode">Modo de tema</string>
     <string name="color_palette">Paleta de colores</string>
     <string name="theme_custom_roles">Personalizar roles</string>
-    <string name="theme_custom_roles_desc">Elige colores independientes para fondos, textos y bordes. Vale en la interfaz clásica y en la nueva. Déjalos en Automático para conservar los del motor de tema. Negro puro (AMOLED) sigue forzando el fondo negro.</string>
+    <string name="theme_custom_roles_desc">Elige colores independientes para fondos, textos y bordes. Déjalos en Automático para conservar los del motor de tema. Negro puro (AMOLED) sigue forzando el fondo negro.</string>
     <string name="theme_role_background">Fondo</string>
     <string name="theme_role_surface">Superficie / paneles</string>
     <string name="theme_role_on_background">Texto principal</string>

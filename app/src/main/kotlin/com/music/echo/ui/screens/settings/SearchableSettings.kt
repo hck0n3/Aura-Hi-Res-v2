@@ -107,8 +107,6 @@ import iad1tya.echo.music.R
 //     redesign's own ground (AuraPalette.kt) -- so that heading still leads somewhere that works.
 @Composable
 fun getAllSearchableSettings(): List<Triple<String, String, String>> {
-    // Read unconditionally and before the list, so the composable call order never shifts.
-    val newUiEnabled = iad1tya.echo.music.ui.newui.rememberNewUiEnabled()
     val liquidGlassTitle = stringResource(R.string.liquid_glass)
     val followSystemThemeTitle = stringResource(R.string.dark_theme_follow_system)
 
@@ -547,6 +545,7 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple(stringResource(R.string.global_haptics_desc), "Apariencia", "settings/appearance"),
             Triple(stringResource(R.string.scroll_haptics_desc), "Apariencia", "settings/appearance"),
             Triple(stringResource(R.string.apple_music_inspired), "Apariencia", "settings/appearance"),
+            Triple(stringResource(R.string.apple_music_inspired_desc_new_ui), "Apariencia", "settings/appearance"),
             Triple(stringResource(R.string.hide_player_volume), "Apariencia", "settings/appearance"),
             Triple(stringResource(R.string.hide_player_volume_desc), "Apariencia", "settings/appearance"),
             Triple(stringResource(R.string.enable_spotify_canvas), "Apariencia", "settings/appearance"),
@@ -761,10 +760,7 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple(stringResource(R.string.force_update_cipher_desc), "Descifrado de reproducción", "settings/youtube_decryption"),
     )
 
-    // Flag OFF: the exact list above, same content, same order. Nothing below runs.
-    if (!newUiEnabled) return all
-
-    // Flag ON: drop the two rows the new UI still orphans, then RE-POINT Liquid Glass at the screen
+    // Drop the two rows the new UI still orphans, then RE-POINT Liquid Glass at the screen
     // where its text is now readable. `filterNot` preserves the order of everything it keeps, and the
     // replacement row is appended rather than spliced, so no surviving row moves.
     //

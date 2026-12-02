@@ -114,7 +114,6 @@ import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.ui.newui.auraScreenBackground
 import iad1tya.echo.music.ui.newui.rememberAuraBloom
-import iad1tya.echo.music.ui.newui.rememberNewUiEnabled
 import iad1tya.echo.music.utils.rememberEnumPreference
 import iad1tya.echo.music.utils.rememberPreference
 import androidx.compose.runtime.collectAsState
@@ -317,19 +316,14 @@ fun ThemeScreen(
         onPureBlackChange(false)
     }
 
-    val newUiEnabled = rememberNewUiEnabled()
     val playerConnection = LocalPlayerConnection.current
     val mediaMetadata by playerConnection?.mediaMetadata?.collectAsState()
         ?: remember { mutableStateOf(null) }
     val bloom = rememberAuraBloom(mediaMetadata?.id)
 
     Scaffold(
-        modifier = if (newUiEnabled) {
-            Modifier.fillMaxSize().auraScreenBackground(bloom, intensity = 0.32f)
-        } else {
-            Modifier
-        },
-        containerColor = if (newUiEnabled) Color.Transparent else MaterialTheme.colorScheme.surface,
+        modifier = Modifier.fillMaxSize().auraScreenBackground(bloom, intensity = 0.32f),
+        containerColor = Color.Transparent,
         topBar = {
             iad1tya.echo.music.ui.component.AuraTopAppBar(
                 title = { Text(stringResource(R.string.theme_colors), fontWeight = FontWeight.Bold) },
@@ -340,7 +334,7 @@ fun ThemeScreen(
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = Color.Transparent,
-                    scrolledContainerColor = if (newUiEnabled) Color.Transparent else MaterialTheme.colorScheme.surface
+                    scrolledContainerColor = Color.Transparent
                 )
             )
         }
@@ -348,17 +342,6 @@ fun ThemeScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .then(
-                    if (newUiEnabled) Modifier
-                    else Modifier.background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.1f),
-                                MaterialTheme.colorScheme.surface
-                            )
-                        )
-                    )
-                )
                 .padding(innerPadding),
             contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp)

@@ -929,17 +929,14 @@ fun AppearanceSettings(
         }
     }
 
-    // With "Interfaz nueva" on, paint the same Aura ground the Ajustes index uses so Tema / Apariencia
-    // personalization sits on the redesign instead of a flat Material page.
+    // Paint the same Aura ground the Ajustes index uses so Tema / Apariencia personalization sits on the
+    // redesign instead of a flat Material page.
     val playerConnection = LocalPlayerConnection.current
     val mediaMetadata by playerConnection?.mediaMetadata?.collectAsState()
         ?: remember { mutableStateOf(null) }
     val bloom = rememberAuraBloom(mediaMetadata?.id)
     val contentModifier = Modifier
-        .then(
-            if (newUiEnabled) Modifier.fillMaxSize().auraScreenBackground(bloom, intensity = 0.32f)
-            else Modifier,
-        )
+        .then(Modifier.fillMaxSize().auraScreenBackground(bloom, intensity = 0.32f))
         .windowInsetsPadding(
             LocalPlayerAwareWindowInsets.current.only(
                 WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
@@ -1128,9 +1125,7 @@ fun AppearanceSettings(
                                         else -> stringResource(R.string.follow_theme)
                                     }
                                 )
-                                if (newUiEnabled) {
-                                    Text(stringResource(R.string.miniplayer_background_style_desc_new_ui))
-                                }
+                                Text(stringResource(R.string.miniplayer_background_style_desc_new_ui))
                             }
                         },
                         onClick = { ActionLog.tap(ActionId.SETAPP_MINIPLAYER_BACKGROUND_STYLE); showMiniPlayerBackgroundDialog = true }
@@ -1152,30 +1147,19 @@ fun AppearanceSettings(
         Material3SettingsGroup(
             title = stringResource(R.string.player),
             items = listOfNotNull(
-                // "Inspirado en Apple Music" (UseNewPlayerDesignKey). With the new UI on this ONLY
-                // restyles the cover (Thumbnail.kt appleMusicCoverStyle) — never buttons/controls
-                // (owner rule). It also still decides WHICH classic player comes back when the beta
-                // is switched off. The APPLE_MUSIC background side-write stays classic-only so the
-                // row does not half-mutate the ground style under the redesign.
+                // "Inspirado en Apple Music" (UseNewPlayerDesignKey). It ONLY restyles the cover
+                // (Thumbnail.kt appleMusicCoverStyle) — never buttons/controls (owner rule).
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.palette),
                     title = { Text(stringResource(R.string.apple_music_inspired)) },
                     description = {
-                        Text(
-                            stringResource(
-                                if (newUiEnabled) R.string.apple_music_inspired_desc_new_ui
-                                else R.string.apple_music_inspired_desc
-                            )
-                        )
+                        Text(stringResource(R.string.apple_music_inspired_desc_new_ui))
                     },
                     trailingContent = {
                         Switch(
                             checked = !useNewPlayerDesign,
                             onCheckedChange = { isChecked ->
                                 onUseNewPlayerDesignChange(!isChecked)
-                                if (isChecked && !newUiEnabled) {
-                                    onPlayerBackgroundChange(PlayerBackgroundStyle.APPLE_MUSIC)
-                                }
                             },
                             thumbContent = {
                                 Icon(
@@ -1189,22 +1173,15 @@ fun AppearanceSettings(
                         )
                     },
                     onClick = {
-                        val newAppleMusicInspired = useNewPlayerDesign
-                        onUseNewPlayerDesignChange(!newAppleMusicInspired)
-                        if (newAppleMusicInspired && !newUiEnabled) {
-                            onPlayerBackgroundChange(PlayerBackgroundStyle.APPLE_MUSIC)
-                        }
+                        onUseNewPlayerDesignChange(!useNewPlayerDesign)
                     }
                 ),
                 // "Ocultar control de volumen" (HidePlayerSliderKey — legacy key name; it has never
-                // hidden the timeline). Now honoured by BOTH players: the classic Apple-Music transport
-                // hides its inline volume row, the new player hides the volume slider at the head of its
-                // merged player menu. Labels come from string resources instead of hardcoded literals.
-                // The `|| newUiEnabled` is the fix for a control that WORKED and could not be reached:
-                // the row was gated on the classic Apple-Music design alone, so a user on the new
-                // interface with that design off never saw it — while AuraPlayerMenu was reading the key
-                // the whole time. Hiding a live control is the same defect as a placebo, upside down.
-                if (!useNewPlayerDesign || newUiEnabled) Material3SettingsItem(
+                // hidden the timeline). The player hides the volume slider at the head of its merged player
+                // menu. Labels come from string resources instead of hardcoded literals. Always shown:
+                // it used to be gated on the classic Apple-Music design, which hid a control that worked
+                // (AuraPlayerMenu reads the key). Hiding a live control is the same defect as a placebo.
+                Material3SettingsItem(
                     icon = painterResource(R.drawable.linear_scale),
                     title = { Text(stringResource(R.string.hide_player_volume)) },
                     description = { Text(stringResource(R.string.hide_player_volume_desc)) },
@@ -1224,7 +1201,7 @@ fun AppearanceSettings(
                         )
                     },
                     onClick = { onHidePlayerSliderChange(!hidePlayerSlider) }
-                ) else null,
+                ),
                 // "Fondo del reproductor" (PlayerBackgroundStyleKey), SEVEN values. LIVE EVERYWHERE.
                 //
                 // It used to be live only outside the new portrait player, and this comment used to
@@ -1263,9 +1240,7 @@ fun AppearanceSettings(
                                     PlayerBackgroundStyle.LIQUID_GLASS -> stringResource(R.string.player_background_liquid_glass)
                                 }
                             )
-                            if (newUiEnabled) {
-                                Text(stringResource(R.string.player_background_style_desc_new_ui))
-                            }
+                            Text(stringResource(R.string.player_background_style_desc_new_ui))
                         }
                     },
                     onClick = {

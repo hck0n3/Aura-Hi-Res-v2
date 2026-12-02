@@ -72,7 +72,6 @@ import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.navigateAsTab
 import iad1tya.echo.music.R
-import iad1tya.echo.music.constants.NewUiEnabledKey
 import iad1tya.echo.music.license.LicenseLogic
 import iad1tya.echo.music.license.LicenseManager
 import iad1tya.echo.music.license.SubscriptionEntryScreen
@@ -80,7 +79,6 @@ import iad1tya.echo.music.ui.screens.Screens
 import iad1tya.echo.music.ui.screens.settings.getAllSearchableSettings
 import iad1tya.echo.music.ui.utils.LocalContentPaneWidth
 import iad1tya.echo.music.ui.utils.SettingsSearchJump
-import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.ui.utils.auraTvRing
@@ -91,8 +89,7 @@ import iad1tya.echo.music.ui.utils.AuraTvFocusScope
  * # Ajustes — "Interfaz nueva"
  *
  * The grouped settings index of the reference render (`8-DISENO-REAL-con-iconos.html`, the "Ajustes"
- * cell): screen title, a "Buscar un ajuste" field, seven teal-iconed groups with a chevron, and the
- * violet "Interfaz nueva" callout that switches the whole beta back off.
+ * cell): screen title, a "Buscar un ajuste" field and seven teal-iconed groups with a chevron.
  *
  * ## What this screen is and is not
  * It is **presentation only**. Every row navigates to the SAME route the classic `SettingsScreen`
@@ -115,11 +112,6 @@ import iad1tya.echo.music.ui.utils.AuraTvFocusScope
  * Acerca de — belong to none of those seven, and burying them under an unrelated header would be worse
  * than showing them. They sit in a trailing **MÁS** section, using the render's own section-label
  * vocabulary (the merged player menu groups its leftovers under "MÁS" too). Seven groups, then MÁS.
- *
- * ## Escape hatch
- * The "Interfaz nueva" switch is duplicated here on purpose — the identical switch also lives in the
- * classic screen. Whichever UI is showing, the way back is on screen. It writes ONE boolean
- * ([NewUiEnabledKey]) and touches nothing else.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -219,11 +211,6 @@ internal fun AuraSettingsIndexHost(
 
     val noResultsText = stringResource(R.string.settings_search_no_results, searchQuery)
     val view = LocalView.current
-
-    // Wording taken verbatim from the reference render — do not paraphrase.
-    val newUiText = "Interfaz nueva"
-    val newUiSubtitle = "Apágala y vuelve a la clásica"
-    val (newUiEnabled, onNewUiEnabledChange) = rememberPreference(NewUiEnabledKey, defaultValue = true)
 
     // ── Two panes (row 873) ───────────────────────────────────────────────────────────────────────
     // A page picked while another page is in the right pane REPLACES it: the pages above `settings` are popped first, so
@@ -328,9 +315,7 @@ internal fun AuraSettingsIndexHost(
                     // the new shell so is "settings". Pushing one raw on top of the other stacks two
                     // top-level entries, and the next tab tap pops BOTH as one saved deque keyed by the
                     // deepest — after which tapping Ajustes restores that deque and lands on Escuchar
-                    // juntos instead, for the rest of the session. That matters more here than anywhere:
-                    // Ajustes is where the "Interfaz nueva" switch lives, so poisoning that cell takes the
-                    // only door back to the classic app with it.
+                    // juntos instead, for the rest of the session.
                     AuraSettingsEntry(listenTogetherText) {
                         navController.navigateAsTab(Screens.ListenTogether.route)
                     },
@@ -571,10 +556,7 @@ internal fun AuraSettingsIndexHost(
                     byTitle + all.filter { it !in byTitle && settingsSearchFold(it.second).contains(searchLower) }
                 }
 
-                val newUiMatches = settingsSearchFold(newUiText).contains(searchLower) ||
-                    settingsSearchFold(newUiSubtitle).contains(searchLower)
-
-                if (topMatches.isEmpty() && subMatches.isEmpty() && !newUiMatches) {
+                if (topMatches.isEmpty() && subMatches.isEmpty()) {
                     Spacer(Modifier.height(32.dp))
                     Text(
                         text = noResultsText,
@@ -609,28 +591,6 @@ internal fun AuraSettingsIndexHost(
                         )
                     }
                 }
-            }
-
-            // ── "Interfaz nueva" ──────────────────────────────────────────────────────────────────
-            // Guarded by the same beta gate as the classic copy. In practice this screen is only
-            // reachable when the flag is already on — which cannot happen in a stable build — but the
-            // guard stays so the two copies of the switch can never disagree about when it exists.
-            if (NEW_UI_SWITCH_SHOWN &&
-                (searchQuery.isEmpty() ||
-                    settingsSearchFold(newUiText).contains(searchLower) ||
-                    settingsSearchFold(newUiSubtitle).contains(searchLower))
-            ) {
-                AuraBetaCallout(
-                    title = newUiText,
-                    subtitle = newUiSubtitle,
-                    checked = newUiEnabled,
-                    onCheckedChange = onNewUiEnabledChange,
-                    modifier = Modifier.padding(
-                        start = AuraSpacing.Gutter - 4.dp,
-                        end = AuraSpacing.Gutter - 4.dp,
-                        top = 18.dp,
-                    ),
-                )
             }
 
             Spacer(Modifier.height(64.dp))
@@ -1012,56 +972,6 @@ private fun AuraSettingsSearchField(
                 modifier = Modifier.rotate(45f), // the render has no × glyph; a rotated + is one
             )
         }
-    }
-}
-
-// ── The escape hatch ──────────────────────────────────────────────────────────────────────────────
-
-/**
- * The violet callout of the render: `background:rgba(122,92,255,.12); border:1px solid
- * rgba(122,92,255,.3); border-radius:12px`, title + subtitle on the left, the switch on the right.
- *
- * It writes ONE boolean and nothing else. Toggling it must not touch the database, playback, the queue
- * or any other preference — turning it off puts every screen straight back on the classic path.
- */
-@Composable
-private fun AuraBetaCallout(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(AuraShapes.Card)
-            .background(AuraPalette.BetaFill, AuraShapes.Card)
-            .border(1.dp, AuraPalette.BetaLine, AuraShapes.Card)
-            .padding(start = 15.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = AuraType.CalloutTitle,
-                color = AuraPalette.OnGround,
-                maxLines = 1,
-                overflow = AuraDefaultOverflow,
-            )
-            Text(
-                text = subtitle,
-                style = AuraType.CalloutSubtitle,
-                color = AuraPalette.OnGroundMuted,
-                maxLines = 2,
-                overflow = AuraDefaultOverflow,
-            )
-        }
-        AuraSwitch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            contentDescription = title,
-        )
     }
 }
 

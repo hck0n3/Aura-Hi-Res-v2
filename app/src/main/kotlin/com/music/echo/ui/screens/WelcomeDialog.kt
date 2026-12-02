@@ -56,8 +56,7 @@ private data class WelcomeBulletGroup(
 )
 
 /**
- * First-run / version-bump welcome. With Interfaz nueva ON it is a short tour of where things live
- * and how to switch back to the classic look — owner launch request.
+ * First-run / version-bump welcome: a short tour of where things live — owner launch request.
  */
 @Composable
 fun WelcomeDialog(
@@ -137,12 +136,6 @@ fun WelcomeDialog(
                         ),
                     ),
                 ),
-            ),
-            WelcomeTourPage(
-                iconRes = R.drawable.tune,
-                title = "¿Prefieres la anterior?",
-                body = "En Ajustes (o en la hoja de cuenta ▸ Ajustes) desactiva «Interfaz nueva». " +
-                    "Vuelves a la apariencia clásica al instante, sin perder tu música ni tu cola.",
             ),
         )
     }
