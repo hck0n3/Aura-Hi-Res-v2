@@ -5125,3 +5125,5 @@ opción ni destino**; los toques siguen registrando el mismo `ActionLog`.
 
 **Pendiente (no se tocó):** la barra
 superior global de Escuchar juntos (`MainActivity`) y la pantalla de fallo (`CrashActivity`).
+
+- **2026-12-02 (dueño: «la animación cuando cambio la canción deslizando el mini reproductor se traba»)**: al deslizar el mini reproductor y soltar con fuerza suficiente, la píldora sale hacia ese lado y la canción nueva entra desde el otro (carrusel) en vez de volver al centro mientras cambia; mientras se mueve, su cristal pasa a su mismo tinte para no recalcular el desenfoque en cada fotograma, y vuelve al soltarse. Mismos umbrales («Sensibilidad del deslizamiento»), mismas acciones y registros.
