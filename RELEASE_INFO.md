@@ -18,6 +18,13 @@ Beta para probar, sobre la 2.0.69-beta23 (que se incluye entera; sus notas sigue
 - **Respeta la época:** la cola mira los años de los discos de lo que escuchas y deja fuera las canciones de años muy lejanos (por ejemplo, reguetón actual detrás de baladas de los 80). Si tu lista mezcla todas las décadas, no se aplica.
 - Siguen igual: nada repetido (ni la misma canción en otro vídeo o remasterizada), el género, el idioma y no dos canciones seguidas del mismo artista.
 
+## Ajustes
+
+- **El buscador de Ajustes encuentra todo**, también lo que está dentro de cada submenú: Sonido, Ecualizador (preamplificador, EQ por dispositivo, exportar perfiles, paramétrico…), Reproductor, Contenido, Copias de seguridad, Sincronización y más (unos 100 ajustes nuevos).
+- **Da igual escribir con o sin tilde:** «proteccion» encuentra «Protección».
+- **Buscar el nombre de un submenú** («ecualizador», «sonido») muestra también todo lo que hay dentro.
+- Se quitaron del buscador los resultados que llevaban a ajustes que ya no existen.
+
 ## TV
 
 - **El reproductor se abre a la derecha** y lo que estás explorando se queda a la izquierda, como en una pantalla ancha. Desde el botón del reproductor puedes pasarlo a pantalla completa.
