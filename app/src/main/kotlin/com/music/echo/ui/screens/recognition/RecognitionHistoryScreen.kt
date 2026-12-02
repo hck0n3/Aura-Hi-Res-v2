@@ -66,6 +66,7 @@ import iad1tya.echo.music.ui.component.NavigationTitle
 import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.AuraPanel
 import iad1tya.echo.music.ui.newui.AuraPanelSkin
+import iad1tya.echo.music.ui.newui.AuraSectionHeader
 import iad1tya.echo.music.ui.newui.AuraShapes
 import iad1tya.echo.music.ui.newui.AuraType
 import iad1tya.echo.music.ui.newui.rememberAuraPanelSkin
@@ -350,15 +351,18 @@ fun RecognitionHistoryScreen(
                             
                             groupedItems.forEach { (label, groupItems) ->
                                 stickyHeader(key = "header_$label") {
-                                    NavigationTitle(
-                                        title = label,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            // The header is OPAQUE by construction — rows scroll under
-                                            // it — so it has to match whatever ground the screen is
-                                            // painting, or the new UI gets a light stripe on black.
-                                            .background(if (auraDark) ground else MaterialTheme.colorScheme.surface)
-                                    )
+                                    // The header is OPAQUE by construction — rows scroll under
+                                    // it — so it has to match whatever ground the screen is
+                                    // painting, or the new UI gets a light stripe on black.
+                                    val headerModifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(if (auraDark) ground else MaterialTheme.colorScheme.surface)
+                                    // Same date header as Historial: the Aura section header on the Aura ground.
+                                    if (auraDark) {
+                                        AuraSectionHeader(title = label, modifier = headerModifier)
+                                    } else {
+                                        NavigationTitle(title = label, modifier = headerModifier)
+                                    }
                                 }
                                 items(
                                     items = groupItems,
