@@ -4993,3 +4993,5 @@ Orden del dueño (2026-12-02): «Reproductor estilo Tidal (5)» y «Quitar resto
 | Cristal interactivo de barra, cápsula y minirreproductor | Desenfoque y oscurecido fijos (luminancia neutra 0,5) | Se adaptan a la luminancia del fondo de la canción (una vez por canción; sobre fondos oscuros, más claro y menos desenfocado) |
 | Ajustes ▸ Liquid Glass ▸ «Aberración cromática» | Encendida por defecto | **Apagada por defecto**; quien la encendió o apagó a mano conserva su elección |
 | Fondo animado de colores con música sonando y cristal encendido | 15 pasos por segundo | 7,5 pasos por segundo mientras la barra y la píldora de cristal están en pantalla (con el reproductor abierto, como antes) |
+
+- **2026-12-02 (dueño: «no quiero que dejes nada pendiente»)**: Ajustes ▸ Rendimiento ▸ **«Lienzo inmersivo al girar»** vuelve a mostrarse. Estaba oculto desde la fila 349 (solo el reproductor clásico tenía esa vista), pero el reproductor Aura lo usa (`AuraImmersiveCanvas`, guardián F-012 de `HotZoneAuditGuardTest`): era un ajuste que funcionaba y no se podía alcanzar.
