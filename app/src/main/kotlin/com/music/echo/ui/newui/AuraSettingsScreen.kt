@@ -427,7 +427,12 @@ internal fun AuraSettingsIndexHost(
     val selectedGroup = selectedPage?.let { selected ->
         (groups + more).firstOrNull { group -> group.entries.any { it.route == selected } }?.title
     }
-    var expandedGroup by rememberAuraSettingsIndexValue(sharedIndexState, INDEX_KEY_EXPANDED, selectedGroup)
+    // Owner 2026-12-02 (Fold unfolded: «al tocar el contenido del submenú desplegable se cierra todo el submenú y me abre lo
+    // que toqué»): with two panes, the index next to a page always starts with THAT page's group open and its row marked, so
+    // picking a row of an open submenu never closes it.
+    var expandedGroup by rememberAuraSettingsIndexValue(
+        sharedIndexState, INDEX_KEY_EXPANDED, selectedGroup, prefer = selectedGroup.takeIf { twoPanes },
+    )
 
     val playerConnection = LocalPlayerConnection.current
     val mediaMetadata by playerConnection?.mediaMetadata?.collectAsState()
@@ -748,9 +753,11 @@ private fun <T> rememberAuraSettingsIndexValue(
     shared: androidx.lifecycle.SavedStateHandle?,
     key: String,
     initial: T,
+    /** When set, the value this copy starts from whatever the shared state says (see the open group). */
+    prefer: T? = null,
 ): androidx.compose.runtime.MutableState<T> {
     val state = if (shared != null) {
-        remember(shared) { mutableStateOf(if (shared.contains(key)) shared.get<T>(key) as T else initial) }
+        remember(shared) { mutableStateOf(prefer ?: if (shared.contains(key)) shared.get<T>(key) as T else initial) }
     } else {
         rememberSaveable { mutableStateOf(initial) }
     }

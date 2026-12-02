@@ -202,4 +202,12 @@ class SettingsTwoPaneGuardTest {
             assertTrue("$dir has the hint", xml.contains("<string name=\"settings_pane_pick\">"))
         }
     }
+
+    /** Owner 2026-12-02 (Fold unfolded): picking a row of an open submenu never closes it — the page's group starts open. */
+    @Test
+    fun thePagesGroupStaysOpenNextToThePage() {
+        val screen = java.io.File("src/main/kotlin/com/music/echo/ui/newui/AuraSettingsScreen.kt").readText()
+        org.junit.Assert.assertTrue(screen.contains("sharedIndexState, INDEX_KEY_EXPANDED, selectedGroup, prefer = selectedGroup.takeIf { twoPanes },"))
+        org.junit.Assert.assertTrue(screen.contains("mutableStateOf(prefer ?: if (shared.contains(key)) shared.get<T>(key) as T else initial)"))
+    }
 }
