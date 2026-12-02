@@ -274,6 +274,7 @@ fun GlassEffectSettings(
                         Switch(
                             checked = miniPlayerEnabled,
                             onCheckedChange = onMiniPlayerEnabledChange,
+                            enabled = globalEnabled,
                             thumbContent = {
                                 Icon(
                                     painter = painterResource(
@@ -285,6 +286,8 @@ fun GlassEffectSettings(
                             }
                         )
                     },
+                    // Only with Liquid Glass on: with it off (or Performance Mode) no surface draws glass at all.
+                    enabled = globalEnabled,
                     onClick = { onMiniPlayerEnabledChange(!miniPlayerEnabled) }
                 ),
                 Material3SettingsItem(
@@ -294,6 +297,7 @@ fun GlassEffectSettings(
                         Switch(
                             checked = navBarEnabled,
                             onCheckedChange = onNavBarEnabledChange,
+                            enabled = globalEnabled,
                             thumbContent = {
                                 Icon(
                                     painter = painterResource(
@@ -305,6 +309,8 @@ fun GlassEffectSettings(
                             }
                         )
                     },
+                    // Only with Liquid Glass on: with it off (or Performance Mode) no surface draws glass at all.
+                    enabled = globalEnabled,
                     onClick = { onNavBarEnabledChange(!navBarEnabled) }
                 ),
             )

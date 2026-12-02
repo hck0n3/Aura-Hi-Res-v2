@@ -59,7 +59,9 @@ class LoopsStopOnPauseGuardTest {
     @Test
     fun `the app-wide ambient clock stops with the music paused`() {
         val ambient = src("ui/newui/AuraAmbientMotion.kt")
-        assertTrue(ambient.contains("LaunchedEffect(highPerformanceMode, deviceHot, lowTier, playing, lifecycle)"))
+        // Owner 2026-12-02 (glass battery, item 8): `behindGlass` joins the keys (half clock rate under the shell glass);
+        // the pause/heat/tier gate below is unchanged.
+        assertTrue(ambient.contains("LaunchedEffect(highPerformanceMode, deviceHot, lowTier, playing, lifecycle, behindGlass)"))
         assertTrue(ambient.contains("if (highPerformanceMode || deviceHot || lowTier || !playing) return@LaunchedEffect"))
         assertTrue("off screen it still parks", ambient.contains("lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED)"))
     }

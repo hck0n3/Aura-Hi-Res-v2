@@ -153,7 +153,9 @@ val shellGlassTint: Color
 @Composable
 fun rememberShellBackdropLuminance(): Float {
     val backdrop = remember {
-        androidx.compose.runtime.derivedStateOf { quantizeGlassLuminance(AuraPalette.GroundBottom.luminance()) }
+        // Only ever UP from the neutral 0.5: the grounds are dark by construction, and below 0.5 the glass would drop
+        // its blur and tint over bright scrolling covers — the bar's titles and icons must stay legible (row 341).
+        androidx.compose.runtime.derivedStateOf { maxOf(0.5f, quantizeGlassLuminance(AuraPalette.GroundBottom.luminance())) }
     }
     return backdrop.value
 }

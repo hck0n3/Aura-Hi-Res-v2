@@ -860,7 +860,8 @@ fun AuraWideNavCapsule(
                     else -> base.shellGlass(hazeState)
                 }
             }
-            .border(1.dp, AuraPalette.SurfaceLine, capsuleShape)
+            // The liquid glass draws its own rim: the line only without it (the same rule as the mini pill).
+            .then(if (liquidGlass) Modifier else Modifier.border(1.dp, AuraPalette.SurfaceLine, capsuleShape))
             .padding(horizontal = 6.dp, vertical = 4.dp),
     ) {
         items.forEach { screen ->
