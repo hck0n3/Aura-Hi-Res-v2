@@ -1275,6 +1275,34 @@ fun MusicService.startRadioSeamlessly(
             false
         }.getOrElse { radioSourceFailed("continuation search", it) }
 
+        // Owner 2026-12-02 («cuando ya la cola no encuentre nada, que siga con el algoritmo que genera YouTube para que se
+        // autocomplete»): the very last source is YouTube's own autoplay — the radio of the song playing NOW (every source above
+        // seeds from the song the queue started from), page after page. Our style gate stands down for it (contextSteerActive
+        // = false: YouTube decides what fits); the no-repeat, dislikes and the explicit/video/non-music filters stay. It stays
+        // the current queue, so YouTube keeps paginating it while it plays.
+        suspend fun tryYouTubeAutoplay(): Boolean = runCatching {
+            if (activeMoodParams != null) return@runCatching false
+            val seed = currentMediaId.takeIf { !it.isLocalMediaId() && !it.startsWith("http", ignoreCase = true) }
+                ?: return@runCatching false
+            contextSteerActive = false
+            val radioQueue = YouTubeQueue(endpoint = WatchEndpoint(videoId = seed), automaticRadio = true)
+            var page = withContext(Dispatchers.IO) { radioQueue.getInitialStatus().items }
+            for (n in 1..YOUTUBE_AUTOPLAY_PAGES) {
+                val items = page.filter { it.mediaId != seed }
+                    .filterExplicit(dataStore.get(HideExplicitKey, false))
+                    .filterVideoSongs(dataStore.get(HideVideoSongsKey, false) || dataStore.get(iad1tya.echo.music.constants.DataSaverEnabledKey, false))
+                    .filterNonMusicForAutoQueue()
+                if (appendSeed(items)) {
+                    currentQueue = radioQueue
+                    Timber.tag(TAG).i("RADIO_YOUTUBE_AUTOPLAY landed page=%d", n)
+                    return@runCatching true
+                }
+                if (!radioQueue.hasNextPage()) return@runCatching false
+                page = radioQueue.nextPage()
+            }
+            false
+        }.getOrElse { radioSourceFailed("youtube autoplay", it) }
+
         // Mood (if active) first, then radio, then related. If a transient hiccup left us empty, wait
         // briefly and try again — so a momentary network blip / rate-limit window at the exact
         // end-of-queue moment never permanently stops the music. THREE attempts, not two: a single
@@ -1316,6 +1344,9 @@ fun MusicService.startRadioSeamlessly(
         // continuationQuery), not by the artist: first with every filter on, then with the language and faith only.
         if (!appended && !artistLockExhausted) {
             appended = tryContinuationSearch()
+        }
+        if (!appended && !artistLockExhausted) {
+            appended = tryYouTubeAutoplay()
         }
         // Autoplay chips: the seed just landed (appendSeed ran) → refresh the queue-footer
         // suggestions for THIS seed. Bounded: no-ops if this seed's chips are already loaded.

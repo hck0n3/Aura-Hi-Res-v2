@@ -43,4 +43,19 @@ class InfiniteQueueContinuationTest {
         // its own cursor: the style fill and the continuation search never reset each other
         assertTrue(gate.contains("styleFillPage(query, exactStyle.continuationFill)"))
     }
+
+    /** Owner 2026-12-02: «cuando ya la cola no encuentre nada, que siga con el algoritmo que genera YouTube». */
+    @Test
+    fun youtubesOwnAutoplayIsTheLastSourceBeforeTheQueueEnds() {
+        val engine = File("src/main/kotlin/com/music/echo/playback/RadioContinuationEngine.kt").readText()
+        val autoplay = engine.indexOf("appended = tryYouTubeAutoplay()")
+        assertTrue(autoplay > engine.indexOf("appended = tryContinuationSearch()"))
+        assertTrue(autoplay < engine.indexOf("R.string.smart_queue_no_new_songs"))
+        val body = engine.substringAfter("suspend fun tryYouTubeAutoplay(): Boolean = runCatching {").substringBefore("radioSourceFailed(\"youtube autoplay\"")
+        // the song playing NOW, YouTube's own picks (our style gate stands down), still never a repeat (appendSeed)
+        assertTrue(body.contains("val seed = currentMediaId"))
+        assertTrue(body.contains("contextSteerActive = false"))
+        assertTrue(body.contains("appendSeed(items)"))
+        assertTrue("YouTube keeps paginating it", body.contains("currentQueue = radioQueue"))
+    }
 }
