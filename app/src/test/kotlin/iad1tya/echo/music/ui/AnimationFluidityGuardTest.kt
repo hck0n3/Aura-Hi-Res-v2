@@ -57,4 +57,11 @@ class AnimationFluidityGuardTest {
         assertFalse("ni el desplazamiento ni el ancho se leen al componer", indicator.contains(".offset(x = offsetX.value)"))
         assertFalse(indicator.contains("val w = width.value\n"))
     }
+
+    @Test
+    fun `the pull-to-refresh pulse is read when drawing`() {
+        val refresh = main("ui/newui/AuraPullRefresh.kt")
+        assertTrue(refresh.contains(".drawBehind { drawRect(AuraPalette.Teal.copy(alpha = pulse?.value ?: pullAlpha)) }"))
+        assertFalse("el pulso no se desenvuelve al componer", refresh.contains("val value by infinite.animateFloat("))
+    }
 }

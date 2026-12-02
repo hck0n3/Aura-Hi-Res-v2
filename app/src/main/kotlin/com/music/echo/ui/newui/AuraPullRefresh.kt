@@ -5,7 +5,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.asPaddingValues
@@ -17,10 +16,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.unit.dp
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 
@@ -37,9 +37,11 @@ fun BoxScope.AuraPullRefreshIndicator(
 ) {
     val pull = state.distanceFraction.coerceIn(0f, 1f)
     if (!isRefreshing && pull <= 0.02f) return
-    val pulse = if (isRefreshing) {
+    // While loading, the pulse is read when DRAWING (below), never here: read here, it recomposed this
+    // indicator on every frame for as long as the refresh lasted.
+    val pulse: State<Float>? = if (isRefreshing) {
         val infinite = rememberInfiniteTransition(label = "aura-ptr")
-        val value by infinite.animateFloat(
+        infinite.animateFloat(
             initialValue = 0.4f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
@@ -48,10 +50,10 @@ fun BoxScope.AuraPullRefreshIndicator(
             ),
             label = "aura-ptr-pulse",
         )
-        value
     } else {
-        0.45f + 0.55f * pull
+        null
     }
+    val pullAlpha = 0.45f + 0.55f * pull
     val widthFraction = if (isRefreshing) 1f else 0.22f + 0.78f * pull
     Box(
         modifier = modifier
@@ -68,7 +70,7 @@ fun BoxScope.AuraPullRefreshIndicator(
                 .fillMaxHeight()
                 .fillMaxWidth(widthFraction)
                 .clip(AuraShapes.Pill)
-                .background(AuraPalette.Teal.copy(alpha = pulse)),
+                .drawBehind { drawRect(AuraPalette.Teal.copy(alpha = pulse?.value ?: pullAlpha)) },
         )
     }
 }
