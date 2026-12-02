@@ -96,6 +96,9 @@ internal class ExactStyleState {
 
     /** Owner 2026-12-02 — once this queue showed Christian evidence, it is never treated as secular again. */
     @Volatile var faithSeen = false
+
+    /** Owner 2026-12-02 — a last source (continuation search, YouTube autoplay) fed this queue: its radio sources are spent. */
+    @Volatile var fallbackLanded = false
     val skippedArtists: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
     val skippedStyles: ConcurrentHashMap<String, Int> = ConcurrentHashMap()
     val confirmedStyles: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
@@ -122,6 +125,8 @@ internal class ExactStyleState {
         lockedEra = null
         eraDecided = false
         faithSeen = false
+        fallbackLanded = false
+        continuationFill.reset()
         skippedArtists.clear()
         skippedStyles.clear()
         confirmedStyles.clear()
@@ -241,6 +246,14 @@ internal class FillCursor {
     @Volatile var playlistQuery: String? = null
     @Volatile var playlistIds: List<String> = emptyList()
     @Volatile var playlistCursor = 0
+
+    fun reset() {
+        searchQuery = null
+        searchContinuation = null
+        playlistQuery = null
+        playlistIds = emptyList()
+        playlistCursor = 0
+    }
 }
 
 /** One judged candidate: the style verdict and everything the lane ([ContextLane]) needs to rank it. */
@@ -956,7 +969,11 @@ internal fun continuationHitsQuery(language: String?): String? = when (language)
 internal fun continuationEraWords(era: iad1tya.echo.music.playlistimport.MusicRequestEra.Range, language: String?): String {
     val decade = (era.from + era.to) / 2 / 10 * 10
     val short = if (decade < 2000) decade % 100 else decade
-    return if (language == TitleLanguage.EN) "${short}s" else "años $short"
+    return when (language) {
+        TitleLanguage.ES -> "años $short"
+        TitleLanguage.PT -> "anos $short"
+        else -> "${short}s"
+    }
 }
 
 /** The next page of songs for [continuationQuery]: the people-made playlists of it first, then the song search (see [styleFillPage]). */

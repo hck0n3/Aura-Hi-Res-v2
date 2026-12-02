@@ -57,5 +57,19 @@ class InfiniteQueueContinuationTest {
         assertTrue(body.contains("contextSteerActive = false"))
         assertTrue(body.contains("appendSeed(items)"))
         assertTrue("YouTube keeps paginating it", body.contains("currentQueue = radioQueue"))
+        // review: in a Christian context the faith stays a gate even here (row 503); elsewhere the gate's last level goes first
+        assertTrue(body.contains("for (gateOff in if (keepFaith) listOf(false) else listOf(false, true)) {"))
+        assertTrue(body.contains("relaxLevel = 3"))
+    }
+
+    @Test
+    fun theLastSourcesKeepTheUsersFiltersAndStopForANewQueue() {
+        val engine = File("src/main/kotlin/com/music/echo/playback/RadioContinuationEngine.kt").readText()
+        assertTrue(engine.contains("continuationSearchPage(query).withUserFilters()"))
+        assertTrue(engine.contains("next.filter { it.mediaId != seed }.withUserFilters()"))
+        assertTrue(engine.contains("RequestArtistTargets.get(originContextId) == null"))
+        // row 656 / rule 7: once they fed the queue they go first, not after the whole cascade every time
+        assertTrue(engine.contains("if (exactStyle.fallbackLanded && !artistLockExhausted) {"))
+        assertTrue(Regex("""if \(queueGeneration != seedGeneration\) return""").findAll(engine).count() >= 2)
     }
 }

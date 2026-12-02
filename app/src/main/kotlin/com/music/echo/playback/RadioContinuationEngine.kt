@@ -1257,16 +1257,26 @@ fun MusicService.startRadioSeamlessly(
             false
         }.getOrElse { radioSourceFailed("artist", it) }
 
+        // The user's own filters, for the pages the two last sources bring (every other source applies them too).
+        suspend fun List<MediaItem>.withUserFilters(): List<MediaItem> = filterExplicit(dataStore.get(HideExplicitKey, false))
+            .filterVideoSongs(dataStore.get(HideVideoSongsKey, false) || dataStore.get(iad1tya.echo.music.constants.DataSaverEnabledKey, false))
+            .filterNonMusicForAutoQueue()
+        // A «Pedir música» list of one artist (row 651) continues with that artist only: neither last source could add a song.
+        fun lastSourcesApply(): Boolean = activeMoodParams == null && !exactStyle.chipSteered &&
+            iad1tya.echo.music.playlistimport.RequestArtistTargets.get(originContextId) == null
+
         suspend fun tryContinuationSearch(): Boolean = runCatching {
-            if (activeMoodParams != null || exactStyle.chipSteered) return@runCatching false
+            if (!lastSourcesApply()) return@runCatching false
             val query = continuationQuery() ?: return@runCatching false
             for (level in intArrayOf(0, 2)) {
                 relaxLevel = level
                 repeat(CONTINUATION_SEARCH_PAGES) {
-                    val page = continuationSearchPage(query)
+                    if (queueGeneration != seedGeneration) return@runCatching false
+                    val page = continuationSearchPage(query).withUserFilters()
                     if (page.isNotEmpty() && appendSeed(page)) {
                         // Finite, like the context sources: the next end of the queue asks every source again.
                         currentQueue = EmptyQueue
+                        exactStyle.fallbackLanded = true
                         Timber.tag(TAG).i("RADIO_CONTINUATION_SEARCH landed level=%d page=%d", level, it + 1)
                         return@runCatching true
                     }
@@ -1277,28 +1287,41 @@ fun MusicService.startRadioSeamlessly(
 
         // Owner 2026-12-02 («cuando ya la cola no encuentre nada, que siga con el algoritmo que genera YouTube para que se
         // autocomplete»): the very last source is YouTube's own autoplay — the radio of the song playing NOW (every source above
-        // seeds from the song the queue started from), page after page. Our style gate stands down for it (contextSteerActive
-        // = false: YouTube decides what fits); the no-repeat, dislikes and the explicit/video/non-music filters stay. It stays
-        // the current queue, so YouTube keeps paginating it while it plays.
+        // seeds from the song the queue started from), page after page. First through the gate at its last level (language and
+        // faith only, row 503); if even that keeps nothing, YouTube's picks as they come — except in a Christian context, where
+        // the faith stays a gate (row 503). No-repeat, dislikes and the explicit/video/non-music filters stay on. It stays the
+        // current queue, so YouTube keeps paginating it while it plays.
         suspend fun tryYouTubeAutoplay(): Boolean = runCatching {
-            if (activeMoodParams != null) return@runCatching false
+            if (!lastSourcesApply()) return@runCatching false
             val seed = currentMediaId.takeIf { !it.isLocalMediaId() && !it.startsWith("http", ignoreCase = true) }
                 ?: return@runCatching false
-            contextSteerActive = false
             val radioQueue = YouTubeQueue(endpoint = WatchEndpoint(videoId = seed), automaticRadio = true)
-            var page = withContext(Dispatchers.IO) { radioQueue.getInitialStatus().items }
-            for (n in 1..YOUTUBE_AUTOPLAY_PAGES) {
-                val items = page.filter { it.mediaId != seed }
-                    .filterExplicit(dataStore.get(HideExplicitKey, false))
-                    .filterVideoSongs(dataStore.get(HideVideoSongsKey, false) || dataStore.get(iad1tya.echo.music.constants.DataSaverEnabledKey, false))
-                    .filterNonMusicForAutoQueue()
-                if (appendSeed(items)) {
-                    currentQueue = radioQueue
-                    Timber.tag(TAG).i("RADIO_YOUTUBE_AUTOPLAY landed page=%d", n)
-                    return@runCatching true
+            val pages = ArrayList<List<MediaItem>>()
+            suspend fun pageAt(n: Int): List<MediaItem>? {
+                while (pages.size <= n) {
+                    if (queueGeneration != seedGeneration) return null
+                    val next = when {
+                        pages.isEmpty() -> withContext(Dispatchers.IO) { radioQueue.getInitialStatus().items }
+                        radioQueue.hasNextPage() -> radioQueue.nextPage()
+                        else -> return null
+                    }
+                    pages.add(next.filter { it.mediaId != seed }.withUserFilters())
                 }
-                if (!radioQueue.hasNextPage()) return@runCatching false
-                page = radioQueue.nextPage()
+                return pages[n]
+            }
+            val keepFaith = exactStyle.follow.value?.christian == true
+            for (gateOff in if (keepFaith) listOf(false) else listOf(false, true)) {
+                relaxLevel = 3
+                if (gateOff) contextSteerActive = false
+                for (n in 0 until YOUTUBE_AUTOPLAY_PAGES) {
+                    val items = pageAt(n) ?: break
+                    if (items.isNotEmpty() && appendSeed(items)) {
+                        currentQueue = radioQueue
+                        exactStyle.fallbackLanded = true
+                        Timber.tag(TAG).i("RADIO_YOUTUBE_AUTOPLAY landed page=%d gateOff=%b", n + 1, gateOff)
+                        return@runCatching true
+                    }
+                }
             }
             false
         }.getOrElse { radioSourceFailed("youtube autoplay", it) }
@@ -1313,7 +1336,16 @@ fun MusicService.startRadioSeamlessly(
         // (mood/radio/related already succeeded and this block never runs).
         suspend fun trySources(): Boolean =
             tryMood() || tryArtistCatalogue() || (!artistLockExhausted && (tryContextRadio() || tryRadio() || tryRelated()))
-        var appended = trySources()
+        // Once a last source fed this queue, the radio sources are spent: go to them first instead of paying the whole cascade
+        // (its waits and relaxed rounds) at every end of a batch (rule 7, row 656). If they fail, everything runs as before.
+        var lastSourcesTried = false
+        var appended = false
+        if (exactStyle.fallbackLanded && !artistLockExhausted) {
+            lastSourcesTried = true
+            appended = tryContinuationSearch() || tryYouTubeAutoplay()
+            if (!appended) relaxLevel = 0
+        }
+        if (!appended) appended = trySources()
         if (!appended && !artistLockExhausted) {
             kotlinx.coroutines.delay(2500)
             appended = trySources()
@@ -1342,10 +1374,10 @@ fun MusicService.startRadioSeamlessly(
         // source above asks YouTube for the radio of what is playing, and once all of it has been heard the strict no-repeat
         // leaves nothing. The last source searches by what the queue FOLLOWS (style, language, faith, decade — see
         // continuationQuery), not by the artist: first with every filter on, then with the language and faith only.
-        if (!appended && !artistLockExhausted) {
+        if (!appended && !artistLockExhausted && !lastSourcesTried) {
             appended = tryContinuationSearch()
         }
-        if (!appended && !artistLockExhausted) {
+        if (!appended && !artistLockExhausted && !lastSourcesTried) {
             appended = tryYouTubeAutoplay()
         }
         // Autoplay chips: the seed just landed (appendSeed ran) → refresh the queue-footer
