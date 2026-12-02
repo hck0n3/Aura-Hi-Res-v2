@@ -39,7 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
@@ -869,7 +869,9 @@ private fun AuraMenuExpandableSection(
                     tint = AuraPalette.OnGroundMuted,
                     modifier = Modifier
                         .size(20.dp)
-                        .rotate(rotation),
+                        // What `.rotate(rotation)` draws, read in the layer block: the chevron's turn no longer
+                        // recomposes the whole section on every frame of the unfold.
+                        .graphicsLayer { rotationZ = rotation },
                 )
             },
         )

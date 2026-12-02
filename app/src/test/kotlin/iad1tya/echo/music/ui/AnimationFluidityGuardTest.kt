@@ -72,4 +72,12 @@ class AnimationFluidityGuardTest {
         assertTrue(mic.contains("val scale = micScale?.value ?: 1f"))
         assertFalse(mic.contains("label = \"micListeningScale\",\n            ).value"))
     }
+
+    @Test
+    fun `the player menu chevron turns in its layer`() {
+        val menu = main("ui/newui/AuraPlayerMenu.kt").substringAfter("private fun AuraMenuExpandableSection(")
+            .substringBefore("AnimatedVisibility(")
+        assertTrue(menu.contains(".graphicsLayer { rotationZ = rotation }"))
+        assertFalse(menu.contains(".rotate(rotation)"))
+    }
 }
