@@ -1,4 +1,29 @@
-# Aura Hi-Res v2.0.69-beta31 — beta privada: vuelve a sonar todo con un modelo de karaoke descargado, e Inicio nuevo sin contenido repetido
+# Aura Hi-Res v2.0.69-beta32 — beta privada: karaoke mucho más rápido, reproductor estilo Tidal y cristal como el de Apple
+
+Beta para probar, sobre la 2.0.69-beta31 (que se incluye entera; sus notas siguen abajo). Te llega por el actualizador con «Recibir versiones beta» encendido.
+
+## Karaoke
+
+- **Mucho más rápido en teléfonos potentes:** nuevo ajuste **«Potencia máxima»** (Ajustes ▸ Reproductor ▸ Karaoke, encendido de serie): usa todos los núcleos del procesador menos uno, su acelerador y tramos más largos. Apagado, funciona como antes (más lento, calienta menos y gasta menos batería).
+- **La voz se quita mientras se prepara el resto de la canción:** ya no hace falta esperar a que esté entera. Solo empieza cuando la preparación va bastante más rápida que la música, para que la voz no vaya y venga; bajo la letra dice «Sonando sin voz» mientras sigue preparando.
+- Si el teléfono se calienta y se frena, la voz vuelve una sola vez y se queda hasta que la canción esté lista, sin cortes de ida y vuelta.
+- Más seguro: si no hay memoria para los tramos largos usa los cortos, y con el disco lleno no se cierra la app.
+
+## Reproductor
+
+- **Una sola etiqueta de calidad, estilo Tidal:** MAX (alta resolución), CD (FLAC de 16 bits) o el códec (OPUS, AAC…). Tócala para ver el detalle técnico (formato, bits, frecuencia) y el estado del ecualizador y el volumen seguro, que antes ocupaban dos filas fijas.
+- **Fondo más tranquilo:** ya no late con la música y se mueve mucho más despacio (mismos colores). Gasta menos batería con el reproductor abierto.
+- Los deslizadores de «Apariencia de la letra» usan el color de Aura.
+
+## Cristal y formas
+
+- **El minirreproductor y la barra ancha son cápsulas**, como la barra de abajo; la portada pequeña tiene esquinas suaves.
+- **Sin doble borde** en el minirreproductor ni en la barra ancha, y el efecto de colores en los bordes viene apagado de serie (si lo habías encendido, se respeta).
+- **Con «Liquid Glass» apagado**, la barra y la cápsula ancha mantienen el tinte de la portada en vez de un color plano.
+- **«Mini reproductor de cristal» y «Barra de navegación de cristal» vuelven y ahora sí funcionan** (Ajustes ▸ Apariencia ▸ Liquid Glass): apagados, esa parte se dibuja sin cristal.
+- **Menos gasto de batería:** los colores animados del fondo hacen recalcular el cristal la mitad de veces mientras suena música.
+
+---
 
 Beta para probar, sobre la 2.0.69-beta30 (que se incluye entera; sus notas siguen abajo). Te llega por el actualizador con «Recibir versiones beta» encendido.
 
