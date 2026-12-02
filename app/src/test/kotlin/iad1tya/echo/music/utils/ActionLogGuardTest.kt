@@ -180,7 +180,6 @@ class ActionLogGuardTest {
     private val noTapAllowlist: Map<String, String> = mapOf(
         "ui/component/FloatingNavigationToolbar.kt" to "the classic bottom bar: the else branch of newUiShell in MainActivity",
         "ui/component/SortHeader.kt" to noCaller,
-        "ui/screens/LoginScreen.kt" to "no call site for the composable: the login route opens YouTubeLoginActivity",
         "ui/component/EchoMusicLyrics.kt" to forwarder,
         "ui/component/MetroLyrics.kt" to forwarder,
         "ui/component/IconButton.kt" to forwarder,
