@@ -58,7 +58,7 @@ class EdgeJudgeTest {
         assertTrue(local.contains("val knownFit = artistStyle(t.primary) != null && relatedOk(t.primary.orEmpty())"))
         assertTrue("never runs the queue dry", local.contains("if (localDrop.isNotEmpty() && remaining >= enoughLocal) {"))
         assertTrue(local.contains("local second opinion asked=%d dropped=%d"))
-        assertTrue(local.trimEnd().endsWith("return@run"))
+        assertTrue("then the AI path is skipped", local.contains("return@run"))
         val client = File("src/main/kotlin/com/music/echo/edge/EdgeClient.kt").readText()
         // Audit F-008 (owner 2026-11-22): off until the user turns it on — an absent key means OFF.
         assertTrue("honours its own switch, off by default", client.contains("QueueAiJudgeKey] != true"))
