@@ -60,6 +60,13 @@ class InfiniteQueueContinuationTest {
         // review: in a Christian context the faith stays a gate even here (row 503); elsewhere the gate's last level goes first
         assertTrue(body.contains("for (gateOff in if (keepFaith) listOf(false) else listOf(false, true)) {"))
         assertTrue(body.contains("relaxLevel = 3"))
+        // Owner 2026-12-02: «obviamente lo de YouTube como último recurso no tiene que repetir ninguna de las canciones que ya han
+        // pasado». The first batch goes through appendSeed (orderedByTaste strictNoRepeat = true); the pages YouTube adds later are
+        // an automaticRadio queue, which MusicService's pagination also treats as strict no-repeat.
+        assertTrue(body.contains("YouTubeQueue(endpoint = WatchEndpoint(videoId = seed), automaticRadio = true)"))
+        val service = File("src/main/kotlin/com/music/echo/playback/MusicService.kt").readText()
+        assertTrue(service.contains("(currentQueue as? YouTubeQueue)?.automaticRadio == true ||"))
+        assertTrue(service.contains("strictNoRepeat = filterAutoNonMusic || styleGateQueue,"))
     }
 
     @Test
