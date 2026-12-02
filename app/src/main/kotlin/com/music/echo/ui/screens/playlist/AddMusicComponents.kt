@@ -59,37 +59,6 @@ import kotlinx.coroutines.withContext
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 
-/** Prominent, full-width Apple-Music-style "Add Music" button. */
-@Composable
-fun AddMusicButton(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Button(
-        onClick = onClick,
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .height(52.dp),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-        ),
-    ) {
-        Icon(
-            painter = painterResource(R.drawable.add),
-            contentDescription = null,
-            modifier = Modifier.size(20.dp),
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = stringResource(R.string.add_music),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-        )
-    }
-}
-
 /**
  * Trailing "+" that adds the row's song instantly and flips to a check once added (Apple-Music-style
  * instant feedback). The check is also shown for a de-duped add — either way the song IS in the playlist.
