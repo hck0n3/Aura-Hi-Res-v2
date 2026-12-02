@@ -782,10 +782,10 @@ internal suspend fun MusicService.exactStyleFilter(
     }
     // Row 655: what the strict no-repeat drops afterwards never counts toward `enough` nor the widening cut.
     // Owner 2026-12-02 («también debe evaluar … año»): a song whose KNOWN year is outside the context's era ranks lower ([eraTier]).
-    val baseTiers = judged.mapIndexed { i, j -> if (all[i].mediaId in heardInBatch) null else ContextLane.tier(lane, j.candidate) }
-    val inEraProven = baseTiers.indices.count { i -> baseTiers[i].let { it != null && it <= 1 } && !outsideEra(i) }
+    val styleTiers = judged.mapIndexed { i, j -> if (all[i].mediaId in heardInBatch) null else ContextLane.tier(lane, j.candidate) }
+    val inEraProven = styleTiers.indices.count { i -> styleTiers[i].let { it != null && it <= 1 } && !outsideEra(i) }
     val eraLeads = contextEra != null && inEraProven >= ERA_MIN_IN_ERA
-    val tiers = baseTiers.mapIndexed { i, t -> if (eraLeads) eraTier(t, outsideEra(i)) else t }
+    val tiers = styleTiers.mapIndexed { i, t -> if (eraLeads) eraTier(t, outsideEra(i)) else t }
     if (contextEra != null) {
         Timber.tag(TAG).i(
             "STYLE_GATE %s: era %d-%d outside=%d inEra=%d leads=%b",

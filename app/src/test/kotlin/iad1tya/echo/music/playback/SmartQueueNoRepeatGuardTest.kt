@@ -73,7 +73,9 @@ class SmartQueueNoRepeatGuardTest {
         assertTrue(gate.contains("all[i].mediaId !in heardInBatch && ContextLane.tier(lane, judged[i].candidate) == 0"))
         assertTrue("only the searching (smart-queue) callers", gate.contains("if (allowSearch) items.filter { it.isHeardForSmartQueue(null) }"))
         // Row 655: heard songs never count toward `enough` nor the widening cut (else the batch empties and the queue relaxes).
-        assertTrue(gate.contains("val tiers = judged.mapIndexed { i, j -> if (all[i].mediaId in heardInBatch) null else ContextLane.tier(lane, j.candidate) }"))
+        assertTrue(gate.contains("val styleTiers = judged.mapIndexed { i, j -> if (all[i].mediaId in heardInBatch) null else ContextLane.tier(lane, j.candidate) }"))
+        // the era (owner 2026-12-02) only re-ranks those tiers: a heard song stays null (eraTier(null, …) == null)
+        assertTrue(gate.contains("val tiers = styleTiers.mapIndexed { i, t -> if (eraLeads) eraTier(t, outsideEra(i)) else t }"))
     }
 
     /** Row 655: the unbounded history is built off the main thread and never copied there. */

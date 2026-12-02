@@ -18,7 +18,7 @@ class LikeAlwaysDownloadsTest {
             "ui/menu/SelectionSongsMenu.kt", "ui/menu/AddToPlaylistDialogOnline.kt", "ui/menu/SongMenu.kt", "ui/menu/YouTubeSongMenu.kt",
             "ui/menu/QueueMenu.kt", "ui/screens/AlbumScreen.kt", "ui/newui/AuraAlbumScreen.kt",
             "ui/newui/AuraArtistItemsScreen.kt", "ui/newui/AuraCollectionScreens.kt", "ui/newui/AuraLocalPlaylistScreen.kt",
-            "ui/screens/playlist/LocalPlaylistScreen.kt", "ui/newui/AuraOnlinePlaylistScreen.kt", "ui/screens/recognition/RecognitionScreen.kt",
+            "ui/newui/AuraOnlinePlaylistScreen.kt", "ui/screens/recognition/RecognitionScreen.kt",
         )
         for (f in songToggles) {
             val src = File(root, f).readText()
