@@ -1,4 +1,19 @@
-# Aura Hi-Res v2.0.69-beta35 — beta privada: el mismo diseño Aura en toda la app y la portada estilo Tidal
+# Aura Hi-Res v2.0.69-beta36 — beta privada: animaciones fluidas y «atrás» te devuelve exactamente donde estabas
+
+Beta para probar, sobre la 2.0.69-beta35 (que se incluye entera; sus notas siguen abajo). Te llega por el actualizador con «Recibir versiones beta» encendido.
+
+## Fluidez
+
+- **Deslizar el mini reproductor para cambiar de canción ya no se traba:** la píldora sale hacia el lado al que la lanzas y la canción nueva entra desde el otro, como un carrusel.
+- **Abrir y cerrar el reproductor es más fluido:** la barra de abajo y el mini reproductor ya no recalculan el cristal en cada fotograma mientras se deslizan (vuelve en cuanto se detienen).
+- **Más fluido también:** arrastrar la barra de tiempo, la pastilla de la pestaña seleccionada, tirar para actualizar, el micrófono de la búsqueda por voz y el menú ⋯ del reproductor.
+
+## Navegación
+
+- **«Atrás» te devuelve exactamente donde estabas:** en los resultados de Buscar (y su detalle en el Fold desplegado), en tus listas, en el «ver todo» de un artista (antes podía mostrar la sección de otro artista), en Inicio con pódcast fijados, en Biblioteca ▸ Álbumes y Listas sin conexión, y al cerrar Ajustes ▸ «Suscripción Pro».
+- **Novedades:** abrir un álbum y volver ya no hace desaparecer el lanzamiento que acabas de escuchar; se aparta la próxima vez que entres.
+
+---
 
 Beta para probar, sobre la 2.0.69-beta34 (que se incluye entera; sus notas siguen abajo). Te llega por el actualizador con «Recibir versiones beta» encendido.
 
