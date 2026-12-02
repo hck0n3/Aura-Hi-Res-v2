@@ -279,6 +279,9 @@ constructor(
             .conflate() // collapse mid-sync emission bursts (see LibrarySongsViewModel)
             .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
+    /** Row 627 (offline: only albums with downloads). Held here so Back finds it filled and the grid keeps its place. */
+    val downloadedAlbumIds = database.albumIdsWithDownloads().stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+
     fun sync() {
         viewModelScope.launch(Dispatchers.IO) { syncUtils.syncLikedAlbums() }
     }
@@ -332,6 +335,9 @@ constructor(
             }
             .conflate() // collapse mid-sync emission bursts (see LibrarySongsViewModel)
             .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+
+    /** Row 627 (offline: only playlists with downloads). Held here so Back finds it filled and the grid keeps its place. */
+    val downloadedPlaylistIds = database.playlistIdsWithDownloads().stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     fun sync() {
         viewModelScope.launch(Dispatchers.IO) { syncUtils.syncSavedPlaylists() }

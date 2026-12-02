@@ -1275,7 +1275,7 @@ fun AuraLibraryAlbumsTab(
     // Row 627 (owner 2026-11-01: «en el modo offline, en las listas de reproducción y álbumes solo muestre las que están descargadas»):
     // offline, an album that has nothing downloaded cannot be played, so it is not listed.
     val offlineLibrary = iad1tya.echo.music.utils.rememberOfflineState().offline
-    val downloadedAlbumIds by LocalDatabase.current.albumIdsWithDownloads().collectAsState(initial = emptyList())
+    val downloadedAlbumIds by viewModel.downloadedAlbumIds.collectAsState()
     val albums = remember(allAlbums, offlineLibrary, downloadedAlbumIds) {
         if (offlineLibrary) allAlbums.filter { it.id in downloadedAlbumIds.toHashSet() } else allAlbums
     }
@@ -1565,7 +1565,7 @@ fun AuraLibraryPlaylistsTab(
     val allPlaylists by viewModel.allPlaylists.collectAsState()
     // Row 627: offline, only the playlists with something downloaded (the automatic ones — Liked, Downloaded… — are not in this list).
     val offlineLibrary = iad1tya.echo.music.utils.rememberOfflineState().offline
-    val downloadedPlaylistIds by LocalDatabase.current.playlistIdsWithDownloads().collectAsState(initial = emptyList())
+    val downloadedPlaylistIds by viewModel.downloadedPlaylistIds.collectAsState()
     val playlists = remember(allPlaylists, offlineLibrary, downloadedPlaylistIds) {
         if (offlineLibrary) allPlaylists.filter { it.id in downloadedPlaylistIds.toHashSet() } else allPlaylists
     }
