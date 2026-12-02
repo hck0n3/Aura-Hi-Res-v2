@@ -98,7 +98,9 @@ class SettingsFindabilityGuardTest {
         assertTrue("closed for each new song", controls.contains("var showArtistActions by remember(meta.id) { mutableStateOf(false) }"))
         assertTrue("the artist line opens it", controls.contains("ActionLog.tap(ActionId.PLR_ARTISTS)"))
         assertTrue(controls.contains("showArtistActions = !showArtistActions"))
-        val actions = controls.substringAfter("Owner 2026-12-01: «la acción de suscribirme siempre la quiero visible").substringBefore("visible = showArtistActions,")
+        // Owner 2026-12-02: the chip sits in the title row, just before the like heart.
+        val actions = controls.substringAfter("Owner 2026-12-01: «la acción de suscribirme siempre la quiero visible").substringBefore("val titleRowLiked = currentSong")
+        assertTrue("before the heart", controls.indexOf("Owner 2026-12-01: «la acción de suscribirme") in 0 until controls.indexOf("val titleRowLiked = currentSong"))
         assertFalse("not behind the artist line", controls.substringAfter("visible = showArtistActions,").contains("val followable = meta.artists"))
         assertTrue(actions.contains("val followable = meta.artists.filter { it.name.isNotBlank() }.distinctBy { it.id to it.name }"))
         assertTrue("one artist: the chip itself", actions.contains("if (followable.size == 1) {"))
