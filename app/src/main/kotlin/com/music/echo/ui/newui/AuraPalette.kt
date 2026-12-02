@@ -603,6 +603,21 @@ object AuraPalette {
     val BetaFill = Color(0xFF7A5CFF).copy(alpha = 0.12f)
     val BetaLine = Color(0xFF7A5CFF).copy(alpha = 0.30f)
 
+    /**
+     * Status red (owner 2026-12-02, «Escaneo de música local»): a failure and a «no permitido» label. Seed: the app's own
+     * dark-scheme `error` ([StatusRedSeed], MuestreoPalette). Like the accents and the cover ink, walked by [ensureLegibleOn]
+     * to ≥ 4.5:1 (text) on the [Ground] in force — cover-tinted, AMOLED or a custom Fondo. The seed already clears it on the
+     * shipped ground, so a read is one contrast test; only a few status labels read it, never per frame.
+     */
+    val StatusRed: Color get() = ensureLegibleOn(StatusRedSeed, Ground, STATUS_MIN_TEXT_CONTRAST)
+
+    /** Status tag fill + border, the [NowPlayingFill] / [NowPlayingLine] recipe (`.10` / `.25`) in [StatusRed]. */
+    val StatusRedFill: Color get() = StatusRed.copy(alpha = 0.10f)
+    val StatusRedLine: Color get() = StatusRed.copy(alpha = 0.25f)
+
+    private val StatusRedSeed = Color(0xFFFF7A85)
+    private const val STATUS_MIN_TEXT_CONTRAST = 4.5f
+
     // ── Brushes ───────────────────────────────────────────────────────────────────────────────────
     /**
      * `linear-gradient(140deg, teal, blue 55%, violet)` — the play button. The ONLY saturated fill on

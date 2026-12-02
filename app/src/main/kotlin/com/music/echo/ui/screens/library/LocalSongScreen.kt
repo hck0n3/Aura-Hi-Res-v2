@@ -26,6 +26,13 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import iad1tya.echo.music.ui.utils.auraTvRing
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -823,7 +830,15 @@ private fun LocalSongScanSheet(
         else -> R.drawable.library_music
     }
 
+    val skin = rememberAuraPanelSkin()
+    val premium = skin.darkGround
+
+    // Owner 2026-12-02 («Escaneo de música local»): the status colours are Aura's on the Aura sheet — teal, violet (the
+    // tertiary of the trio) and the status red, each in the NowPlaying tag recipe; Material's containers on a light sheet.
     val heroTint = when {
+        premium && hasError -> AuraPalette.StatusRed
+        premium && !scanState.isScanning && !hasStoragePermission -> AuraPalette.Violet
+        premium -> AuraPalette.Teal
         hasError -> MaterialTheme.colorScheme.error
         scanState.isScanning -> MaterialTheme.colorScheme.primary
         !hasStoragePermission -> MaterialTheme.colorScheme.tertiary
@@ -831,6 +846,7 @@ private fun LocalSongScanSheet(
     }
 
     val heroContainerColor = when {
+        premium -> heroTint.copy(alpha = 0.10f)
         hasError -> MaterialTheme.colorScheme.errorContainer
         scanState.isScanning -> MaterialTheme.colorScheme.primaryContainer
         !hasStoragePermission -> MaterialTheme.colorScheme.tertiaryContainer
@@ -870,9 +886,6 @@ private fun LocalSongScanSheet(
         label = "contentAlpha",
     )
 
-    val skin = rememberAuraPanelSkin()
-    val premium = skin.darkGround
-
     iad1tya.echo.music.ui.component.AuraModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -895,6 +908,7 @@ private fun LocalSongScanSheet(
             Surface(
                 shape = RoundedCornerShape(32.dp),
                 color = heroContainerColor,
+                border = if (premium) BorderStroke(1.dp, heroTint.copy(alpha = 0.25f)) else null,
                 modifier = Modifier.size(80.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -942,8 +956,9 @@ private fun LocalSongScanSheet(
                 exit = shrinkVertically(spring(stiffness = Spring.StiffnessLow)) + fadeOut(),
             ) {
                 Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = if (premium) AuraShapes.Card else RoundedCornerShape(24.dp),
+                    color = if (premium) AuraPalette.NowPlayingFill else MaterialTheme.colorScheme.primaryContainer,
+                    border = if (premium) BorderStroke(1.dp, AuraPalette.NowPlayingLine) else null,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 16.dp),
@@ -955,14 +970,14 @@ private fun LocalSongScanSheet(
                     ) {
                         CircularWavyProgressIndicator(
                             modifier = Modifier.size(24.dp),
-                            color = MaterialTheme.colorScheme.primary,
+                            color = if (premium) AuraPalette.Teal else MaterialTheme.colorScheme.primary,
                         )
                         Spacer(modifier = Modifier.width(14.dp))
                         Text(
                             text = stringResource(R.string.scanning_device),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            color = if (premium) AuraPalette.Teal else MaterialTheme.colorScheme.onPrimaryContainer,
                         )
                     }
                 }
@@ -982,12 +997,24 @@ private fun LocalSongScanSheet(
                         title = stringResource(R.string.permission_storage_title),
                         description = stringResource(R.string.permission_storage_desc),
                         trailing = {
+                            val permissionInk = when {
+                                !premium && hasStoragePermission -> MaterialTheme.colorScheme.onPrimaryContainer
+                                !premium -> MaterialTheme.colorScheme.onErrorContainer
+                                hasStoragePermission -> AuraPalette.Teal
+                                else -> AuraPalette.StatusRed
+                            }
                             Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = if (hasStoragePermission) {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.errorContainer
+                                shape = if (premium) AuraShapes.Pill else RoundedCornerShape(16.dp),
+                                color = when {
+                                    !premium && hasStoragePermission -> MaterialTheme.colorScheme.primaryContainer
+                                    !premium -> MaterialTheme.colorScheme.errorContainer
+                                    hasStoragePermission -> AuraPalette.NowPlayingFill
+                                    else -> AuraPalette.StatusRedFill
+                                },
+                                border = when {
+                                    !premium -> null
+                                    hasStoragePermission -> BorderStroke(1.dp, AuraPalette.NowPlayingLine)
+                                    else -> BorderStroke(1.dp, AuraPalette.StatusRedLine)
                                 },
                             ) {
                                 Row(
@@ -1000,11 +1027,7 @@ private fun LocalSongScanSheet(
                                             if (hasStoragePermission) R.drawable.done else R.drawable.close,
                                         ),
                                         contentDescription = null,
-                                        tint = if (hasStoragePermission) {
-                                            MaterialTheme.colorScheme.onPrimaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onErrorContainer
-                                        },
+                                        tint = permissionInk,
                                         modifier = Modifier.size(14.dp),
                                     )
                                     Text(
@@ -1015,11 +1038,7 @@ private fun LocalSongScanSheet(
                                         },
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = if (hasStoragePermission) {
-                                            MaterialTheme.colorScheme.onPrimaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onErrorContainer
-                                        },
+                                        color = permissionInk,
                                     )
                                 }
                             }
@@ -1128,27 +1147,10 @@ private fun LocalSongScanSheet(
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            Button(
-                onClick = { ActionLog.tap(ActionId.LOCAL_SCAN); onPrimaryAction() },
-                enabled = !scanState.isScanning,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (hasStoragePermission) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.tertiary
-                    },
-                    contentColor = if (hasStoragePermission) {
-                        MaterialTheme.colorScheme.onPrimary
-                    } else {
-                        MaterialTheme.colorScheme.onTertiary
-                    },
-                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-                ),
-                shape = RoundedCornerShape(28.dp),
-                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 16.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            // Owner 2026-12-02 («Escaneo de música local»): on the Aura sheet the primary action is the Aura accent pill (the
+            // play gradient, dark ink — AuraHeaderButton's recipe), the plate while it scans. Same tap, log, enabled state and
+            // content; the light sheet keeps Material's button.
+            val primaryButtonContent: @Composable () -> Unit = {
                 AnimatedContent(
                     targetState = scanState.isScanning,
                     transitionSpec = {
@@ -1165,7 +1167,7 @@ private fun LocalSongScanSheet(
                         if (isScanning) {
                             CircularWavyProgressIndicator(
                                 modifier = Modifier.size(20.dp),
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                                color = if (premium) AuraPalette.OnGroundDisabled else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
                             )
                         } else {
                             Icon(
@@ -1187,6 +1189,60 @@ private fun LocalSongScanSheet(
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
+                }
+            }
+            if (premium) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .auraTvRing(AuraShapes.Pill)
+                        .clip(AuraShapes.Pill)
+                        .then(
+                            if (scanState.isScanning) {
+                                Modifier
+                                    .background(AuraPalette.SurfaceFill)
+                                    .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill)
+                            } else {
+                                Modifier.background(AuraPalette.PlayButtonGradient)
+                            },
+                        )
+                        .clickable(
+                            enabled = !scanState.isScanning,
+                            role = Role.Button,
+                            onClick = { ActionLog.tap(ActionId.LOCAL_SCAN); onPrimaryAction() },
+                        )
+                        .padding(horizontal = 24.dp, vertical = 16.dp),
+                ) {
+                    CompositionLocalProvider(
+                        LocalContentColor provides if (scanState.isScanning) AuraPalette.OnGroundDisabled else AuraPalette.OnAccent,
+                    ) {
+                        primaryButtonContent()
+                    }
+                }
+            } else {
+                Button(
+                    onClick = { ActionLog.tap(ActionId.LOCAL_SCAN); onPrimaryAction() },
+                    enabled = !scanState.isScanning,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (hasStoragePermission) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.tertiary
+                        },
+                        contentColor = if (hasStoragePermission) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            MaterialTheme.colorScheme.onTertiary
+                        },
+                        disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                    ),
+                    shape = RoundedCornerShape(28.dp),
+                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 16.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    primaryButtonContent()
                 }
             }
 
@@ -1213,8 +1269,9 @@ private fun LocalSongScanSheet(
                 exit = shrinkVertically(spring(stiffness = Spring.StiffnessLow)) + fadeOut(),
             ) {
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.errorContainer,
+                    shape = if (premium) AuraShapes.Card else RoundedCornerShape(20.dp),
+                    color = if (premium) AuraPalette.StatusRedFill else MaterialTheme.colorScheme.errorContainer,
+                    border = if (premium) BorderStroke(1.dp, AuraPalette.StatusRedLine) else null,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 12.dp),
@@ -1227,13 +1284,13 @@ private fun LocalSongScanSheet(
                         Icon(
                             painter = painterResource(R.drawable.error),
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                            tint = if (premium) AuraPalette.StatusRed else MaterialTheme.colorScheme.onErrorContainer,
                             modifier = Modifier.size(20.dp),
                         )
                         Text(
                             text = scanState.errorMessage.orEmpty(),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            color = if (premium) AuraPalette.StatusRed else MaterialTheme.colorScheme.onErrorContainer,
                             modifier = Modifier.weight(1f),
                         )
                     }

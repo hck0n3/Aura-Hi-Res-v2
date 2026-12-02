@@ -399,6 +399,31 @@ class AuraAppearanceTest {
         assertEquals(AuraAccent.from(seed, ground), AuraAccent.fromCover(seed, null, null, ground))
     }
 
+    /** Owner 2026-12-02 («Escaneo de música local»): the status red carries text, so it is AA on every ground the app paints. */
+    @Test
+    fun `the status red reads at AA on the shipped, AMOLED, cover and custom grounds`() {
+        assertTrue(contrastRatio(AuraPalette.StatusRed, AuraPalette.Ground) >= TEXT_AA)
+        AuraPalette.apply(AuraAccent.Brand, pureBlack = true, coverCorners = AuraCoverCorners.Render)
+        assertTrue(contrastRatio(AuraPalette.StatusRed, AuraPalette.Ground) >= TEXT_AA)
+        AuraPalette.reset()
+        for (hue in 0 until 360 step 10) {
+            val seed = iad1tya.echo.music.ui.component.ColorPickerConversions.hsvToColor(hue.toFloat(), 0.95f, 0.95f)
+            AuraPalette.apply(AuraAccent.Brand, pureBlack = false, coverCorners = AuraCoverCorners.Render, artworkGround = auraArtworkGround(seed))
+            val ratio = contrastRatio(AuraPalette.StatusRed, AuraPalette.Ground)
+            assertTrue("hue $hue: status red at $ratio", ratio >= TEXT_AA)
+        }
+        for (fondo in listOf(Color(0xFF7A1220), Color(0xFFF2F6FB))) {
+            AuraPalette.apply(
+                AuraAccent.Brand,
+                pureBlack = false,
+                coverCorners = AuraCoverCorners.Render,
+                roles = iad1tya.echo.music.ui.theme.CustomThemeRoles(background = fondo),
+            )
+            val ratio = contrastRatio(AuraPalette.StatusRed, AuraPalette.Ground)
+            assertTrue("Fondo $fondo: status red at $ratio", ratio >= TEXT_AA)
+        }
+    }
+
     /** Runs [check] with the palette applied for a cover of every 10th hue; the glass is that cover's tint. */
     private fun forEveryCoverHue(check: (hue: Int, glass: Color) -> Unit) {
         assertEquals(null, AuraPalette.CoverGlassTint)
