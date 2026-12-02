@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import iad1tya.echo.music.ui.utils.AuraTvFocusScope
+import iad1tya.echo.music.ui.utils.rememberAuraTvFocus
 import iad1tya.echo.music.ui.utils.tvModalFocusGroup
 import kotlin.math.roundToInt
 
@@ -67,7 +68,10 @@ fun AuraGlassMenu(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val hazeState = LocalOverlayHazeState.current
-    if (hazeState == null || !auraOverlayHostAvailable()) {
+    // Row 897 (fresh review, 2026-12-02): on a TV / car remote the ported panel took the focus and, once closed, left it
+    // on nothing — the zero-size probe cannot hold it. DropdownMenu's popup hands it back to the control that opened it.
+    val remote = rememberAuraTvFocus()
+    if (hazeState == null || remote || !auraOverlayHostAvailable()) {
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = onDismissRequest,
