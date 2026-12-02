@@ -4979,3 +4979,17 @@ Orden del dueño (2026-12-02): «Reproductor estilo Tidal (5)» y «Quitar resto
 | Fondo del reproductor a pantalla completa | Ya no late con la música (se quitó el pulso de ritmo y su captura de audio); los colores de la portada se mueven más despacio y respiran menos (35 % del movimiento; los lóbulos de «Brillo animado» y el giro de «Malla viva» tardan 1/0,35 por vuelta); mismos colores y mismos estilos | Latía con el ritmo y se movía como el resto de la app |
 | Letra a pantalla completa ▸ «Apariencia de la letra» ▸ Tamaño del texto e Interlineado | Mismos deslizadores (mismos rangos y pasos; se guardan al soltar) con el tinte Aura de la barra de tiempo del reproductor: sin los puntos de paso de Material sobre la pista | Mismo sitio, con los puntos de paso de Material |
 | Cola ▸ casillas de selección, aviso «Deshacer» y deslizar para quitar; reproductor ▸ «¿Suscribirte a …?» (Cancelar / Suscribirse) | Sin cambios: no hay pieza Aura equivalente (casilla, aviso, deslizar-para-quitar); los botones de texto son el estándar de los diálogos Aura (`DefaultDialog`/`ActionPromptDialog` los tiñen con el acento) | — |
+
+## Anexo 2026-12-02: cristal y formas de la barra y el minirreproductor — orden del dueño («Cristal y formas (1-3, 7)» y «Cristal como Apple (4, 6, 8)») (no se quitó ni se ocultó nada)
+
+| Dónde | Antes | Ahora |
+|---|---|---|
+| Ajustes ▸ Apariencia ▸ Liquid Glass ▸ **«Por componente»**: **«Mini reproductor de cristal»** y **«Barra de navegación de cristal»** | Quitados esta misma mañana (anexo anterior) porque en Aura no hacían nada | **Vuelven**, en las dos interfaces y en el buscador de ajustes, porque ahora funcionan en Aura: apagado, el minirreproductor o la barra (también la cápsula de ventana ancha) se dibujan sin cristal, con su fondo normal. «Reproductor de cristal» sigue fuera (nada lo dibuja) |
+| Minirreproductor (píldora) | Rectángulo de esquinas de 16 dp; portada con la esquina de las listas | **Cápsula** como la barra flotante; portada con esquina de 6 dp (sigue «Radio de esquina», nunca círculo); la línea de progreso va entre los extremos redondos para que no la tapen. Mismos botones, tamaños y gestos |
+| Minirreproductor con «Cristal interactivo» | Borde de luz del cristal + filete gris (doble borde) | Solo el borde de luz del cristal |
+| Cápsula de navegación de ventana ancha | Esquinas de 16 dp, pestaña elegida con esquinas de 14 dp | Cápsula, pestaña elegida en cápsula |
+| Barra de navegación flotante («Cristal interactivo») | Marcador de la pestaña con esquinas de 14 dp | Marcador en cápsula, concéntrico con la barra |
+| Barra de navegación y cápsula ancha sin cristal (Liquid Glass apagado, o su interruptor por componente apagado) | Fondo de pantalla (barra) / fondo elevado (cápsula) | El mismo tono de cristal de la portada que llevan con cristal (sin desenfoque) |
+| Cristal interactivo de barra, cápsula y minirreproductor | Desenfoque y oscurecido fijos (luminancia neutra 0,5) | Se adaptan a la luminancia del fondo de la canción (una vez por canción; sobre fondos oscuros, más claro y menos desenfocado) |
+| Ajustes ▸ Liquid Glass ▸ «Aberración cromática» | Encendida por defecto | **Apagada por defecto**; quien la encendió o apagó a mano conserva su elección |
+| Fondo animado de colores con música sonando y cristal encendido | 15 pasos por segundo | 7,5 pasos por segundo mientras la barra y la píldora de cristal están en pantalla (con el reproductor abierto, como antes) |
