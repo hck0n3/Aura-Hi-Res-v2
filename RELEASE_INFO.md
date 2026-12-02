@@ -5,6 +5,7 @@ Beta para probar, sobre la 2.0.69-beta30 (que se incluye entera; sus notas sigue
 ## Reproducción
 
 - **Arreglado: con la beta30 no sonaba nada si tenías descargado un modelo de karaoke** (aunque el karaoke estuviera apagado): cada canción daba error y saltaba a la siguiente. Ya suena todo con normalidad, con o sin modelo.
+- **El karaoke ya no puede dejarte sin música:** con el interruptor apagado no toca el sonido en absoluto, tengas o no modelos descargados; y si algo falla mientras está encendido, la canción sigue sonando normal (con voz) en vez de dar error. Al encenderlo a mitad de una canción, se quita la voz desde la siguiente.
 
 ## Inicio
 

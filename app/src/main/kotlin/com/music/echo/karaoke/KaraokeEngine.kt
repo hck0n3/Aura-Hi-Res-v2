@@ -63,7 +63,12 @@ object KaraokeEngine {
         private set
     @Volatile private var model: KaraokeModel? = null
 
-    /** A model is picked and on the phone: the audio processor takes part in the chain only then (rule 7). */
+    /**
+     * The switch is on AND a model is picked and on the phone: only then does the audio processor take part in the chain
+     * (rule 7). Owner 2026-12-02 («si lo del karaoke no se puede integrar… quítalo, a menos que se pueda dejar»): with the
+     * switch off the chain is exactly the one without karaoke, whatever is downloaded. The chain is set up per song, so
+     * turning it on mid-song takes effect from the next one (the lyrics say so).
+     */
     @Volatile var armed = false
         private set
     @Volatile private var loaded: Triple<String, KaraokeModel, KaraokeCache.Instrumental>? = null
@@ -89,7 +94,7 @@ object KaraokeEngine {
             loaded = null
             version.incrementAndGet()
         }
-        armed = nowModel != null && KaraokeModelStore.isReady(service, nowModel)
+        armed = nowEnabled && nowModel != null && KaraokeModelStore.isReady(service, nowModel)
         val ids = if (nowEnabled) listOfNotNull(current, next).distinct() else emptyList()
         synchronized(wanted) {
             wanted.clear()

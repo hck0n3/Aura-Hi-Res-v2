@@ -11035,8 +11035,8 @@ class MusicService :
                 // Row 902: «Modo Fidelidad» keeps 16-bit tracks 16-bit (a 16-bit bit-perfect mixer must match them).
                 val float16Allowed: () -> Boolean = {
                     // Owner 2026-12-02 (karaoke): the instrumental is played by a processor of the int16 chain, so with the
-                    // switch on a 16-bit song stays on that chain instead of the float takeover.
-                    !iad1tya.echo.music.karaoke.KaraokeEngine.enabled &&
+                    // switch on and a model on the phone a 16-bit song stays on that chain instead of the float takeover.
+                    !iad1tya.echo.music.karaoke.KaraokeEngine.armed &&
                     float32ProcessingHint && !fidelityModeHint &&
                         !runCatching { listenTogetherManager.isInRoom }.getOrDefault(true)
                 }

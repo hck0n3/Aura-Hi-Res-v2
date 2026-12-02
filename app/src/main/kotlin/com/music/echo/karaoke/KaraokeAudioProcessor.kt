@@ -6,6 +6,7 @@ import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.BaseAudioProcessor
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import timber.log.Timber
 
 /**
  * Plays the song's instrumental in its place, frame for frame, once [KaraokeEngine] has it — first in the chain, so the
@@ -21,6 +22,7 @@ class KaraokeAudioProcessor : BaseAudioProcessor() {
     private var instrumental: KaraokeCache.Instrumental? = null
     private var seenVersion = -1
     private var reported: String? = null
+    private var failed = false
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         // Without a model on the phone it takes no part in the chain at all (rule 7: no copy per buffer while music plays).
@@ -31,6 +33,7 @@ class KaraokeAudioProcessor : BaseAudioProcessor() {
     }
 
     override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
+        failed = false
         mediaId = mediaIdOf(streamMetadata)
         frame = streamMetadata.positionOffsetUs.coerceAtLeast(0) * inputAudioFormat.sampleRate / 1_000_000L
         seenVersion = -1
@@ -52,6 +55,34 @@ class KaraokeAudioProcessor : BaseAudioProcessor() {
         // («The source buffer is this buffer»): every song failed with a model on the phone, switch on or off. Nothing to
         // pass on, so nothing is written (the same guard as SilenceDetectorAudioProcessor).
         if (!inputBuffer.hasRemaining()) return
+        // Owner 2026-12-02: karaoke must never cost the music. Whatever goes wrong in here, the song plays as it is
+        // (with its vocals) for the rest of this song, and the next flush tries again.
+        if (failed) {
+            passThrough(inputBuffer)
+            return
+        }
+        val start = inputBuffer.position()
+        try {
+            substitute(inputBuffer)
+        } catch (e: Throwable) {
+            failed = true
+            if (reported != null) {
+                reported = null
+                KaraokeEngine.reportSubstituting(null)
+            }
+            Timber.tag("Karaoke").w("KARAOKE processor failed id=%s (%s): song plays as it is", mediaId, e.javaClass.simpleName)
+            inputBuffer.position(start)
+            passThrough(inputBuffer)
+        }
+    }
+
+    private fun passThrough(inputBuffer: ByteBuffer) {
+        val out = replaceOutputBuffer(inputBuffer.remaining())
+        out.put(inputBuffer)
+        out.flip()
+    }
+
+    private fun substitute(inputBuffer: ByteBuffer) {
         val format = inputAudioFormat
         val bytesPerSample = if (format.encoding == C.ENCODING_PCM_FLOAT) 4 else 2
         val channels = format.channelCount
@@ -116,6 +147,7 @@ class KaraokeAudioProcessor : BaseAudioProcessor() {
             reported = null
             KaraokeEngine.reportSubstituting(null)
         }
+        failed = false
         mediaId = null
         frame = 0
         instrumental = null
