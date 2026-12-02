@@ -1,4 +1,16 @@
-# Aura Hi-Res v2.0.69-beta22 — beta privada: Aura Universal Pro, ecualizador manual de verdad, Novedades que se actualiza y QR para la TV
+# Aura Hi-Res v2.0.69-beta23 — beta privada: Guardar visible, números reales en el ecualizador y listas migradas con canciones
+
+Beta para probar, sobre la 2.0.69-beta22 (que se incluye entera; sus notas siguen abajo). Te llega por el actualizador con «Recibir versiones beta» encendido.
+
+## Arreglos de lo que probaste en la beta22
+
+- **El botón «Guardar» del ecualizador se ve:** quedaba tapado por el minirreproductor. Ahora flota por encima y aparece siempre que el ecualizador está encendido.
+- **Cada banda muestra sus números reales:** la ganancia con un decimal (antes redondeaba: +0,8 salía «+1») y su Q debajo de la frecuencia.
+- **«Suscribirme / Suscrito» va al lado del corazón de me gusta**, en la misma fila que el título.
+- **Las listas migradas ya no salen vacías** (Amazon, Spotify, Tidal, Apple): la lista se creaba, pero sus canciones solo llegaban al descargarla de YouTube, y eso no se hace mientras tus dispositivos sincronizan la biblioteca. Ahora las canciones encontradas se guardan directamente en la lista, en su orden.
+- **La nube (OneDrive / Dropbox):** el mensaje «Algo falló» ahora deja su causa en el registro. Si te vuelve a salir, mándame el registro justo después.
+
+---
 
 Beta solo para probar, sobre la 2.0.69-beta21 (incluye todo lo de las betas anteriores; sus notas siguen valiendo y se juntarán en la versión estable). Conserva tus datos, tu sesión y tus ajustes: mismo paquete y misma firma, salvo lo que pediste cambiar en el sonido (abajo). Te llega por el actualizador solo con «Recibir versiones beta» encendido (Ajustes ▸ Actualizaciones).
 
