@@ -30,8 +30,6 @@ class YouTubeKotlinLiteralGuardTest {
             "functional: Apple's transfer needs an account on the destination it names",
         ("app/src/main/kotlin/com/music/echo/viewmodels/HomeViewModel.kt" to "YouTube Music") to
             "not UI: compared with the author name the API gives its own playlists",
-        ("app/src/main/kotlin/com/music/echo/ui/screens/settings/AccountSettingsScreen.kt" to "tu cuenta de YouTube") to
-            "not shown: orphan screen with no route (NavigationBuilder), checked below",
     )
 
     private val brand = Regex("\\b(YouTube|Youtube|YT Music)\\b")
@@ -209,13 +207,6 @@ class YouTubeKotlinLiteralGuardTest {
         allowed.keys.forEach { (file, fragment) ->
             assertTrue("$file «$fragment»: drop it from the allowlist", visible.any { it.first == file && fragment in it.third })
         }
-    }
-
-    @Test
-    fun `the allowlisted orphan account screen still has no route`() {
-        val callers = sources.filter { it.name != "AccountSettingsScreen.kt" }
-            .filter { Regex("\\bAccountSettingsScreen\\s*\\(").containsMatchIn(it.readText()) }
-        assertTrue("AccountSettingsScreen is reachable again: rewrite its «tu cuenta de YouTube» texts. $callers", callers.isEmpty())
     }
 
     @Test
