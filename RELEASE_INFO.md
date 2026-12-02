@@ -22,6 +22,7 @@ Beta para probar, sobre la 2.0.69-beta31 (que se incluye entera; sus notas sigue
 - **Con «Liquid Glass» apagado**, la barra y la cápsula ancha mantienen el tinte de la portada en vez de un color plano.
 - **«Mini reproductor de cristal» y «Barra de navegación de cristal» vuelven y ahora sí funcionan** (Ajustes ▸ Apariencia ▸ Liquid Glass): apagados, esa parte se dibuja sin cristal.
 - **Menos gasto de batería:** los colores animados del fondo hacen recalcular el cristal la mitad de veces mientras suena música.
+- **Ajustes ▸ Liquid Glass:** la viveza, el desenfoque y la aberración cromática vuelven a estar en la interfaz Aura y cambian el cristal cuando «Cristal interactivo» está encendido (antes decía que solo cambiaban la interfaz clásica).
 
 ---
 
