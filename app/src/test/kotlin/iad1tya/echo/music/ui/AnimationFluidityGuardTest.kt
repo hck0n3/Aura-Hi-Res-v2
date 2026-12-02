@@ -1,0 +1,41 @@
+package iad1tya.echo.music.ui
+
+import java.io.File
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Owner 2026-12-02: «Verifica que todas las animaciones sean fluidas en Aura». No device and no frame profiler in the
+ * unit job, so what is pinned here is WHERE the work happens, as source text (the model: [PlayerSheetFluidityGuardTest],
+ * [RecompositionScopeGuardTest]). What the eye sees is judged on the phone.
+ */
+class AnimationFluidityGuardTest {
+    private val root: File by lazy {
+        generateSequence(File("").absoluteFile) { it.parentFile }
+            .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
+    }
+
+    private fun main(path: String) =
+        File(root, "app/src/main/kotlin/com/music/echo/$path").also { assertTrue("$path se movió", it.isFile) }.readText()
+
+    @Test
+    fun `the shell glass is its tint while it slides with the player sheet`() {
+        val shell = main("ui/newui/AuraShell.kt")
+        // Mini pill: frozen mid-swipe (b6e653ab) AND while the sheet is away from its collapsed rest.
+        assertTrue(shell.contains("if ((pillMoving || !gesturesEnabled) && (pillInteractiveGlass ||"))
+        // Phone bar: both glass recipes give way to the tint while it moves.
+        val bar = shell.substringAfter("fun AuraNavigationBar(").substringBefore("private fun AuraNavIndicator(")
+        assertTrue(bar.contains("val glassMoving = glassPaused()"))
+        assertTrue(bar.contains("navHazeState != null && glassConfig.navBarEnabled && !glassMoving ->"))
+        assertTrue(bar.contains("if (glassMoving) {\n                                    capsule.background(shellGlassTint)"))
+        // Wide capsule: same rule.
+        val capsule = shell.substringAfter("fun AuraWideNavCapsule(")
+        assertTrue(capsule.contains("glassMoving && (liquidGlass || (hazeState != null && glass.navBarEnabled)) -> base.background(shellGlassTint)"))
+        // Fed from the sheet, read INSIDE the bar (a lambda), never in MainActivity's large scope.
+        val activity = main("MainActivity.kt")
+        assertTrue(activity.contains("val navGlassPaused = { !navHidden && !splitActive && !playerBottomSheetState.isCollapsed }"))
+        assertTrue(activity.split("glassPaused = navGlassPaused,").size - 1 == 2)
+        assertFalse(activity.contains("glassPaused = !"))
+    }
+}

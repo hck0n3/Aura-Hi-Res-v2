@@ -367,6 +367,8 @@ fun AuraNavigationBar(
     modifier: Modifier = Modifier,
     onSettingsClick: (() -> Unit)? = null,
     settingsSelected: Boolean = false,
+    /** true while the bar slides with the player sheet: its glass gives way to the same tint (see [AuraMiniPlayer]). */
+    glassPaused: () -> Boolean = { false },
 ) {
     // The shell is composed by `MainActivity` OUTSIDE the screen hosts, so it cannot rely on a host
     // having resolved the palette first — on a cold start the bar can compose before any screen does.
@@ -499,13 +501,16 @@ fun AuraNavigationBar(
     // última fila de cada lista quedaría tapada o flotando. Lo flotante se consigue con márgenes
     // DENTRO de la misma altura, no quitando altura.
     val navHazeState = LocalShellHazeState.current
+    // Owner 2026-12-02 («verifica que todas las animaciones sean fluidas»): a glass that slides with the player sheet
+    // re-blurs the screen behind it on every frame of the flip. While it moves it is its own tint; at rest, glass.
+    val glassMoving = glassPaused()
     val navBarModifier = when {
         // Flotando, el cristal NO va aquí: va en la cápsula de dentro (ver más abajo), porque si se
         // quedara en la columna el efecto seguiría cubriendo todo el ancho y solo habríamos movido
         // los iconos.
         interactiveGlass -> modifier.fillMaxWidth()
 
-        navHazeState != null && glassConfig.navBarEnabled ->
+        navHazeState != null && glassConfig.navBarEnabled && !glassMoving ->
             modifier
                 .fillMaxWidth()
                 .then(Modifier.shellGlass(navHazeState))
@@ -565,12 +570,18 @@ fun AuraNavigationBar(
                         Modifier
                             .padding(horizontal = AuraFloatingInset, vertical = AuraNavCapsuleInset)
                             .clip(AuraShapes.Pill)
-                            .liquidGlassInteractive(
-                                config = glassConfig,
-                                shape = AuraShapes.Pill,
-                                interactive = true,
-                                backgroundLuminance = rememberShellBackdropLuminance(),
-                            )
+                            .let { capsule ->
+                                if (glassMoving) {
+                                    capsule.background(shellGlassTint)
+                                } else {
+                                    capsule.liquidGlassInteractive(
+                                        config = glassConfig,
+                                        shape = AuraShapes.Pill,
+                                        interactive = true,
+                                        backgroundLuminance = rememberShellBackdropLuminance(),
+                                    )
+                                }
+                            }
                     } else {
                         Modifier
                     },
@@ -822,9 +833,12 @@ fun AuraWideNavCapsule(
     isSelected: (Screens) -> Boolean,
     onItemClick: (Screens, Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    /** See [AuraNavigationBar]: true while the capsule slides with the player sheet (tint instead of glass). */
+    glassPaused: () -> Boolean = { false },
 ) {
     AuraPaletteSync()
     val hazeState = LocalShellHazeState.current
+    val glassMoving = glassPaused()
     val glass = LocalGlassEffectConfig.current
     // Owner 2026-10-15 (beta5 screenshot): «el flotante de la barra que explora la biblioteca también lo quiero
     // liquid glass como el del reproductor». Same switch the mini pill and the phone's bar read: the REAL liquid
@@ -840,6 +854,7 @@ fun AuraWideNavCapsule(
             .clip(capsuleShape)
             .let { base ->
                 when {
+                    glassMoving && (liquidGlass || (hazeState != null && glass.navBarEnabled)) -> base.background(shellGlassTint)
                     liquidGlass -> base.liquidGlassInteractive(
                         config = glass,
                         shape = capsuleShape,
@@ -1204,8 +1219,9 @@ fun AuraMiniPlayer(
                 // SCROLL FREEZE (row 196): mid-gesture the film is REPLACED by the frozen tint, not
                 // painted over — the swap is exclusive, the ground recipe underneath is unchanged.
                 .then(
-                    if (pillMoving && (pillInteractiveGlass || (pillHazeState != null && pillGlassConfig.miniPlayerEnabled))) {
-                        // Mid-swipe: the glass's own tint, not a glass re-blurring the screen on every frame.
+                    if ((pillMoving || !gesturesEnabled) && (pillInteractiveGlass || (pillHazeState != null && pillGlassConfig.miniPlayerEnabled))) {
+                        // Mid-swipe, and while the player sheet opens or closes (gesturesEnabled = the sheet rests
+                        // collapsed): the glass's own tint, not a glass re-blurring the screen on every frame.
                         Modifier.background(shellGlassTint)
                     } else if (pillInteractiveGlass) {
                         Modifier.liquidGlassInteractive(

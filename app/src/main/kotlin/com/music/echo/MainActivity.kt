@@ -2459,6 +2459,10 @@ class MainActivity : ComponentActivity() {
                                         navSlideDistance * (1 - navigationBarHeight.coerceAtMost(shellNavBarHeight) / shellNavBarHeight)
                                     }
 
+                                    // Owner 2026-12-02 («verifica que todas las animaciones sean fluidas»): while the sheet is away
+                                    // from its collapsed rest the bar slides with it (the graphicsLayer below), so its glass is its
+                                    // tint — a sliding glass re-blurs the screen behind it on every frame. Read inside the bar, not here.
+                                    val navGlassPaused = { !navHidden && !splitActive && !playerBottomSheetState.isCollapsed }
                                     Box(
                                         modifier = Modifier
                                             .align(Alignment.BottomCenter)
@@ -2494,6 +2498,7 @@ class MainActivity : ComponentActivity() {
                                                     .padding(start = if (capsuleBesidePlayer) iad1tya.echo.music.ui.newui.AuraFloatingInset else 0.dp)
                                                     .width(auraWideNavWidth(windowMaxWidth, capsuleBesidePlayer))
                                                     .height(AuraNavBarHeight),
+                                                glassPaused = navGlassPaused,
                                             )
                                         } else {
                                             // The render's `.nav`: a flush bar on the ground with a
@@ -2518,6 +2523,7 @@ class MainActivity : ComponentActivity() {
                                                 modifier = Modifier
                                                     .align(Alignment.BottomCenter)
                                                     .fillMaxWidth(),
+                                                glassPaused = navGlassPaused,
                                             )
                                         }
                                     }
