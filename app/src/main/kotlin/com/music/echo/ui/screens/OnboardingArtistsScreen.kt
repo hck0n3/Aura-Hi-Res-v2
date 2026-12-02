@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.CircularProgressIndicator
@@ -42,7 +41,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -53,7 +51,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
 import iad1tya.echo.music.R
-import iad1tya.echo.music.ui.theme.BrandAccent
+import iad1tya.echo.music.ui.newui.AuraChip
+import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.viewmodels.OnboardingViewModel
 import kotlinx.coroutines.launch
 import iad1tya.echo.music.utils.ActionId
@@ -97,7 +96,7 @@ fun OnboardingArtistsScreen(
                     else "Seleccionados: ${selected.size}",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (selected.size >= MIN_ARTISTS) BrandAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (selected.size >= MIN_ARTISTS) AuraPalette.Teal else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(8.dp))
                 Button(
@@ -150,9 +149,11 @@ fun OnboardingArtistsScreen(
                     Spacer(Modifier.height(10.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SEARCH_SUGGESTIONS.forEach { term ->
-                            AssistChip(
+                            AuraChip(
+                                text = term,
+                                selected = false,
                                 onClick = { ActionLog.tap(ActionId.ONBART_SUGGESTION); viewModel.query.value = term },
-                                label = { Text(term) },
+                                glass = true,
                             )
                         }
                     }
@@ -184,19 +185,19 @@ fun OnboardingArtistsScreen(
                                             .aspectRatio(1f)
                                             .clip(CircleShape)
                                             .then(
-                                                if (isSelected) Modifier.border(3.dp, BrandAccent, CircleShape)
+                                                if (isSelected) Modifier.border(3.dp, AuraPalette.Teal, CircleShape)
                                                 else Modifier
                                             ),
                                     )
                                     if (isSelected) {
                                         Box(
-                                            Modifier.size(26.dp).clip(CircleShape).background(BrandAccent),
+                                            Modifier.size(26.dp).clip(CircleShape).background(AuraPalette.Teal),
                                             Alignment.Center,
                                         ) {
                                             Icon(
                                                 painter = painterResource(R.drawable.check),
                                                 contentDescription = null,
-                                                tint = Color.Black,
+                                                tint = AuraPalette.OnAccent,
                                                 modifier = Modifier.size(16.dp),
                                             )
                                         }
