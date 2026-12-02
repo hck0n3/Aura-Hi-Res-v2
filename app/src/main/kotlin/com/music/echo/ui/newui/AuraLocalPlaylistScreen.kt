@@ -206,7 +206,9 @@ fun AuraLocalPlaylistScreen(
         ShuffleContexts.forPlaylist(it.isEditable, it.id, it.browseId)
     } ?: ("PL:" + viewModel.playlistId)
     val shufflePlayedSet = rememberPlayedShuffleSet(contextId)
-    val mutableSongs = remember { mutableStateListOf<PlaylistSong>() }
+    // Seeded with the songs the view model already holds: on Back the rows are there on the first frame, so the list's
+    // restored position is not clamped to the header while the effect below copies them in.
+    val mutableSongs = remember { mutableStateListOf<PlaylistSong>().apply { addAll(songs) } }
 
     val (sortType, onSortTypeChange) = rememberEnumPreference(
         PlaylistSongSortTypeKey,
