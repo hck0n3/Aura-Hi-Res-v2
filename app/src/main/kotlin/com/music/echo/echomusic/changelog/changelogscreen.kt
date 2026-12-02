@@ -29,7 +29,6 @@ import androidx.compose.foundation.text.ClickableText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Error
-import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -43,8 +42,6 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -67,9 +64,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -78,6 +72,8 @@ import coil3.compose.AsyncImage
 import iad1tya.echo.music.BuildConfig
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.R
+import iad1tya.echo.music.ui.component.AuraTopAppBar
+import iad1tya.echo.music.ui.newui.AuraChip
 import iad1tya.echo.music.ui.newui.AuraPullRefreshIndicator
 import iad1tya.echo.music.echomusic.updater.extractUrls
 import kotlinx.coroutines.Dispatchers
@@ -276,7 +272,7 @@ fun ChangelogScreen(
             onRefresh = { fetchChangelog(currentVersionTag) }
         ),
         topBar = {
-            TopAppBar(
+            AuraTopAppBar(
                 title = { Text(stringResource(R.string.changelog_title)) },
                 navigationIcon = {
                     IconButton(onClick = { ActionLog.tap(ActionId.CHANGELOG_BACK); navController.navigateUp() }) {
@@ -307,30 +303,20 @@ fun ChangelogScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            availableReleases.forEachIndexed { index, release ->
-                                ToggleButton(
-                                    checked = currentVersionTag == release.tagName,
-                                    onCheckedChange = {
+                            // The Aura chip (Biblioteca, Cola, Registros) instead of Material's connected toggle group.
+                            availableReleases.forEach { release ->
+                                AuraChip(
+                                    text = release.tagName,
+                                    selected = currentVersionTag == release.tagName,
+                                    onClick = {
                                         if (currentVersionTag != release.tagName) {
                                             currentVersionTag = release.tagName
                                         }
                                     },
-                                    shapes = when {
-                                        availableReleases.size == 1 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                                        index == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                                        index == availableReleases.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                                    },
-                                    modifier = Modifier.semantics { role = Role.RadioButton }
-                                ) {
-                                    Text(
-                                        text = release.tagName,
-                                        style = MaterialTheme.typography.labelLarge
-                                    )
-                                }
+                                )
                             }
                         }
                         if (isFetchingOldReleases) {
