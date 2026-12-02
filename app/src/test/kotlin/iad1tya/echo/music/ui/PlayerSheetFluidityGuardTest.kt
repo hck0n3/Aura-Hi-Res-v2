@@ -63,7 +63,7 @@ class PlayerSheetFluidityGuardTest {
         // Owner 2026-10-20: a glint at the top while the mini player expands / minimizes on the unfolded Fold. The ground
         // fills the whole pane and fades in faster than AuraSplitCardsFrame covers the status-bar strip.
         val player = main("ui/newui/AuraPlayer.kt")
-        val background = player.substringAfter("    BottomSheet(\n        state = state,").substringBefore("intensity = rhythmIntensity")
+        val background = player.substringAfter("    BottomSheet(\n        state = state,").substringBefore("motion = AURA_PLAYER_GROUND_MOTION")
         assertTrue(background.contains("AuraSplitPaneCardShape("))
         assertTrue("solo en el panel dividido", background.contains("widePlayerMode.split"))
         val chrome = main("ui/newui/AuraWideChrome.kt")

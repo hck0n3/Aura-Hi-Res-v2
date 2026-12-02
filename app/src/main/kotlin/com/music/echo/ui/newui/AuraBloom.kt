@@ -457,10 +457,13 @@ private suspend fun extractAuraBloom(
  *
  * @param intensity global multiplier, 0f..1f. The render dims the bloom on the denser screens
  *   (Cola `.45`, Biblioteca `.40`, Ajustes `.32`); pass those values, do not restyle the colours.
+ * @param motion how far the lobes travel and breathe on the shared clock, 0f..1f (1 = as everywhere else).
+ *   The full-screen player passes [AURA_PLAYER_GROUND_MOTION] (owner 2026-12-02: a calmer, Tidal-like ground).
  */
 fun Modifier.auraBloom(
     colors: AuraBloomState,
     intensity: Float = 1f,
+    motion: Float = 1f,
 ): Modifier = this.drawWithCache {
     // HALLAZGO-060: this block re-runs on every recomposition of the screen, so it only does a cache
     // lookup (the rasters live on [AuraBloomState]) and cheap geometry; intensity is draw-time alpha.
@@ -482,10 +485,10 @@ fun Modifier.auraBloom(
         val phase = AuraAmbientMotion.phase
         val p = colors.progress
         if (fromImages != null && p < 1f) {
-            drawBloomLobes(fromImages, geometry, phase, (1f - p) * a)
-            drawBloomLobes(toImages, geometry, phase, p * a)
+            drawBloomLobes(fromImages, geometry, phase, (1f - p) * a, motion)
+            drawBloomLobes(toImages, geometry, phase, p * a, motion)
         } else {
-            drawBloomLobes(toImages, geometry, phase, a)
+            drawBloomLobes(toImages, geometry, phase, a, motion)
         }
     }
 }
@@ -656,15 +659,17 @@ private fun DrawScope.drawBloomLobes(
     geometry: BloomLobeGeometry,
     phase: Float,
     alpha: Float,
+    motion: Float,
 ) {
     if (alpha <= 0f) return
     for (i in images.indices) {
         val image = images[i] ?: continue
         val (dx, dy, breathe) = bloomLobeDrift(i, phase)
-        val rx = geometry.radiusX[i] * breathe
-        val ry = geometry.radiusY[i] * breathe
-        val cx = geometry.centerX[i] + dx * geometry.amplitudeX[i]
-        val cy = geometry.centerY[i] + dy * geometry.amplitudeY[i]
+        val scale = 1f + (breathe - 1f) * motion
+        val rx = geometry.radiusX[i] * scale
+        val ry = geometry.radiusY[i] * scale
+        val cx = geometry.centerX[i] + dx * motion * geometry.amplitudeX[i]
+        val cy = geometry.centerY[i] + dy * motion * geometry.amplitudeY[i]
         drawImage(
             image = image,
             dstOffset = IntOffset((cx - rx).toInt(), (cy - ry).toInt()),

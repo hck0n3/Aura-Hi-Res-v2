@@ -1669,6 +1669,8 @@ enum class ActionId(val code: String) {
     // ── Player (more) ──
     PLR_SUBSCRIBE_CANCEL("UI.PLR.SUBSCRIBE_CANCEL"),
     PLR_OFFLINE_NOTICE_CLOSE("UI.PLR.OFFLINE_NOTICE_CLOSE"),
+    // Owner 2026-12-02: the quality badge (MAX / CD / codec) opens or closes its detail.
+    PLR_QUALITY_BADGE("UI.PLR.QUALITY_BADGE"),
 
     // ── Player menu (more) ──
     PMENU_ARTIST_PICK("UI.PMENU.ARTIST_PICK"),

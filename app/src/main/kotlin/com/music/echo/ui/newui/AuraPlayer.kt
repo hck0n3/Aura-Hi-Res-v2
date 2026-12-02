@@ -72,10 +72,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -689,13 +687,15 @@ private fun AuraPlayerShape(
     }
     // "Mostrar códec en el reproductor" (ShowCodecOnPlayerKey, default OFF) governs the format read-out
     // in BOTH players. It covers everything derived from the decoder's Format — the `FLAC · 24 BIT ·
-    // 96 kHz` chips AND the `◆ HI-RES` badge, which is just the same bit depth / sample rate stated as a
+    // 96 kHz` chips AND the quality badge, which is just the same bit depth / sample rate stated as a
     // verdict. Turning it off in Ajustes must silence all of it, or the switch is a half-dead control.
     val showCodecOnPlayer by rememberPreference(ShowCodecOnPlayerKey, false)
     val techInfo = remember(currentAudioFormat, currentFormatEntity, showCodecOnPlayer) {
         if (!showCodecOnPlayer) AuraTechInfo(emptyList(), isHiRes = false)
         else auraTechnicalInfo(currentAudioFormat, currentFormatEntity?.codecs, currentFormatEntity?.sampleRate)
     }
+    // Owner 2026-12-02: the quality badge's tap opens/closes the detail (format + EQ / V.SEGURO) under it.
+    var showQualityDetail by rememberSaveable { mutableStateOf(false) }
 
     // ── Canvas presence, for the "CANVAS ▸ EN MOVIMIENTO" badge of the render ──────────────────────
     // The badge describes the canvas [Thumbnail] is drawing, so it asks THE canvas gate — the same
@@ -1151,35 +1151,9 @@ private fun AuraPlayerShape(
     // the queue alone — which is what made dragging the queue up and down flip between two grounds in
     // one gesture.
     val ground = rememberAuraGround(mediaMetadata?.id, mediaMetadata?.thumbnailUrl)
-    var audioSessionId by remember {
-        mutableIntStateOf(playerConnection.player.audioSessionId)
-    }
-    DisposableEffect(playerConnection) {
-        val player = playerConnection.player
-        val listener = object : androidx.media3.common.Player.Listener {
-            override fun onAudioSessionIdChanged(sessionId: Int) {
-                audioSessionId = sessionId
-            }
-        }
-        player.addListener(listener)
-        audioSessionId = player.audioSessionId
-        onDispose { player.removeListener(listener) }
-    }
-    val rhythmLevel by rememberAuraRhythmLevel(
-        audioSessionId = audioSessionId,
-        // HALLAZGO-027 (second pass): captureEnabled must stay STABLE across sheet flips — the
-        // Visualizer is no longer built/torn down per gesture; [active] gates only the per-frame
-        // smoothing loop inside.
-        captureEnabled = !highPerfMode && !isCasting,
-        active = state.isExpanded,
-        playing = effectiveIsPlaying,
-    )
-    // Rhythm boosts bloom/lobes/wash only — never buttons, cover chrome, or transport (owner:
-    // animated ground by song rhythm across the player). Quantized via derivedStateOf
-    // (HALLAZGO-027, second pass): the raw level moves every frame while playing, and reading it
-    // here in composition recomposed the whole player tree per frame. Now composition only runs
-    // when the level crosses a quantization bucket.
-    val rhythmIntensity by remember { derivedStateOf { quantizeAuraRhythmIntensity(rhythmLevel) } }
+    // Owner 2026-12-02 («reproductor estilo Tidal»): the ground no longer beats with the music. The rhythm
+    // capture (Visualizer + a per-frame smoothing loop while expanded) fed only that pulse, so it is gone
+    // with it; the colours are unchanged and the drift is calmer ([AURA_PLAYER_GROUND_MOTION]).
 
     BottomSheet(
         state = state,
@@ -1194,7 +1168,7 @@ private fun AuraPlayerShape(
                 } else {
                     Modifier
                 },
-                intensity = rhythmIntensity,
+                motion = AURA_PLAYER_GROUND_MOTION,
             )
         },
         // DESTRUCTIVE GESTURE, PRESERVED VERBATIM: dragging the sheet below the dismiss threshold stops
@@ -1332,8 +1306,33 @@ private fun AuraPlayerShape(
                         .padding(start = 4.dp, end = if (showInlineLyrics) 4.dp else CAST_TOUCH_TARGET),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    if (techInfo.isHiRes) {
-                        AuraTechnicalText(text = "◆ HI-RES", color = AuraPalette.Teal)
+                    // Owner 2026-12-02 («reproductor estilo Tidal»): ONE tappable quality badge for every track (it used to
+                    // be `◆ HI-RES`, above CD only). The tap shows what used to be on screen all the time — the format
+                    // read-out (moved from the row under the title) and EQ / V.SEGURO (moved from between the times).
+                    techInfo.badge?.let { badge ->
+                        val toggleQualityDetail = {
+                            ActionLog.tap(ActionId.PLR_QUALITY_BADGE)
+                            showQualityDetail = !showQualityDetail
+                        }
+                        AuraTechnicalText(
+                            text = badge,
+                            color = if (techInfo.isHiRes) AuraPalette.Teal else AuraPalette.OnGroundMuted,
+                            modifier = Modifier
+                                .tvFocusable(isTvOrCar, RoundedCornerShape(8.dp))
+                                // Rows 372/396: fires on lift even if the thumb rolls; the clickable keeps the semantics.
+                                .unstealableClick(toggleQualityDetail)
+                                .clickable(role = Role.Button, onClick = toggleQualityDetail)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(AuraPalette.OnGround.copy(alpha = 0.08f))
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                        AnimatedVisibility(
+                            visible = showQualityDetail,
+                            enter = expandVertically() + fadeIn(),
+                            exit = shrinkVertically() + fadeOut(),
+                        ) {
+                            AuraQualityDetail(techInfo.chips)
+                        }
                     }
                     // A live session outranks the queue title: it is state the user can act on.
                     val contextLine = when (listenTogetherRole) {
@@ -1916,10 +1915,10 @@ private fun AuraPlayerShape(
                         }
                     }
 
-                    // ── Datos técnicos: FLAC · 24 BIT · 96 kHz ────────────────────────────────────
-                    // techInfo.chips is already empty when "mostrar códec" is off (see the read site
-                    // above). The crossfade chip is NOT codec data — the classic player shows it
-                    // independently of that switch — so it keeps its own condition.
+                    // ── Vídeo / crossfade chips ───────────────────────────────────────────────────
+                    // Owner 2026-12-02: the format read-out (FLAC · 24 BIT · 96 kHz) moved behind the quality
+                    // badge in the header ([AuraQualityDetail]). The crossfade chip is NOT codec data — the
+                    // classic player shows it independently of "mostrar códec" — so it keeps its own condition.
                     // Owner 2026-10-20: a video whose song audio YouTube Music refuses cannot go back to «Canción» — pressing
                     // it only brings the error — so while it plays as video the toggle is not offered (SongModePlanning).
                     val songBlockedIds by SongModeAvailability.blocked.collectAsState()
@@ -1934,7 +1933,7 @@ private fun AuraPlayerShape(
                         screenMode,
                         canLeaveVideo = SongModePlanning.offerSongOption(videoMode, meta.isVideoSong, meta.id in songBlockedIds),
                     )
-                    if (techInfo.chips.isNotEmpty() || isCrossfading || hasVideo || showScreenCycle) {
+                    if (isCrossfading || hasVideo || showScreenCycle) {
                         Spacer(Modifier.height(if (dense) 6.dp else 10.dp))
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -2001,12 +2000,6 @@ private fun AuraPlayerShape(
                                         )
                                     }
                                 }
-                            }
-                            techInfo.chips.forEach { chip ->
-                                AuraTechnicalText(
-                                    text = chip.text,
-                                    color = if (chip.highlight) AuraPalette.Teal else AuraPalette.OnGroundFaint,
-                                )
                             }
                             if (isCrossfading) {
                                 // Same string resource the classic crossfade chip uses — never retyped,
@@ -2080,7 +2073,9 @@ private fun AuraPlayerShape(
                         )
                         // TIDAL-STYLE CENTRE LABEL: the engine status that used to take a whole row under
                         // the player now sits between the times, so the cover gets that height back.
-                        if (!dense) {
+                        // Owner 2026-12-02: with a quality badge it lives behind the badge instead; without one
+                        // ("mostrar códec" off) it stays here, so it is never lost.
+                        if (!dense && techInfo.badge == null) {
                             val eqOn = rememberEqEnabledReadOnly()
                             val safeVolumeOn by rememberPreference(SafeVolumeEnabledKey, true)
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -3236,6 +3231,17 @@ internal data class AuraGroundRecipe(
 )
 
 /**
+ * Owner 2026-12-02 («reproductor estilo Tidal»: the ground moved and beat with the music; Tidal's is almost
+ * still): the full-screen player keeps this fraction of the ambient movement — the bloom lobes travel and
+ * breathe this much, and the drifting lobes / turning mesh take 1/this as long per cycle. Colours untouched.
+ */
+internal const val AURA_PLAYER_GROUND_MOTION = 0.35f
+
+/** A [motion]-scaled cycle: slower movement, same loop. Pure, for test. */
+internal fun auraGroundMotionPeriodMs(baseMs: Int, motion: Float): Int =
+    (baseMs / motion.coerceIn(0.1f, 1f)).toInt()
+
+/**
  * The flat white-equivalent ceiling any style may add to the ground. See the KDoc above.
  *
  * `internal` so `AuraPlayerGroundTest` can pin the claim rather than restate the number.
@@ -3435,6 +3441,8 @@ internal fun AuraGroundLayer(
     recipe: AuraGroundRecipe = ground.recipe,
     coverCeiling: Float = AURA_COVER_ALPHA,
     scrim: Float = 0f,
+    /** How much of the ambient movement this surface keeps, 0f..1f (1 = unchanged). See [AURA_PLAYER_GROUND_MOTION]. */
+    motion: Float = 1f,
 ) {
     val i = intensity.coerceIn(0f, 1f)
     // One brush per (top, bottom) — not per frame, not per recomposition of the rhythm buckets.
@@ -3448,16 +3456,16 @@ internal fun AuraGroundLayer(
     ) {
         val cover = ground.coverUrl
         if (recipe.cover > 0f && cover != null) {
-            AuraCoverGround(url = cover, recipe = recipe, alpha = coverCeiling * recipe.cover * i)
+            AuraCoverGround(url = cover, recipe = recipe, alpha = coverCeiling * recipe.cover * i, motion = motion)
         }
         if (recipe.wash > 0f) {
             Box(Modifier.fillMaxSize().auraArtworkWash(ground.artwork, recipe.wash * i))
         }
         if (recipe.lobes > 0f) {
-            AuraLobeGround(colors = ground.artwork, alpha = recipe.lobes * i, drift = recipe.drift)
+            AuraLobeGround(colors = ground.artwork, alpha = recipe.lobes * i, drift = recipe.drift, motion = motion)
         }
         if (recipe.bloom > 0f) {
-            Box(Modifier.fillMaxSize().auraBloom(ground.bloom, recipe.bloom * i))
+            Box(Modifier.fillMaxSize().auraBloom(ground.bloom, recipe.bloom * i, motion))
         }
         if (recipe.film > 0f) {
             Box(Modifier.fillMaxSize().auraGlassFilm(AURA_COVER_ALPHA * recipe.film * i))
@@ -3477,7 +3485,7 @@ internal fun AuraGroundLayer(
  * decode at all.
  */
 @Composable
-private fun AuraCoverGround(url: String, recipe: AuraGroundRecipe, alpha: Float) {
+private fun AuraCoverGround(url: String, recipe: AuraGroundRecipe, alpha: Float, motion: Float) {
     val context = LocalContext.current
     val request = remember(context, url) {
         ImageRequest.Builder(context)
@@ -3495,7 +3503,7 @@ private fun AuraCoverGround(url: String, recipe: AuraGroundRecipe, alpha: Float)
         // 90 s per turn. `rotationZ` on a graphicsLayer transforms an ALREADY RENDERED layer: the blur
         // is not recomputed, the image is not re-decoded, and nothing recomposes.
         // Row 899: the turn stops where it is while the music is paused (or motion is reduced) and goes on from there.
-        val turn by rememberAuraLoopPhase(running = rememberMusicLoopRuns(), periodMs = 90_000)
+        val turn by rememberAuraLoopPhase(running = rememberMusicLoopRuns(), periodMs = auraGroundMotionPeriodMs(90_000, motion))
         AuraCoverGroundImage(request, filter, alpha, recipe) { turn * 360f }
     } else {
         AuraCoverGroundImage(request, filter, alpha, recipe) { 0f }
@@ -3564,11 +3572,11 @@ private fun Modifier.auraArtworkWash(colors: AuraBloomColors, alpha: Float): Mod
  * nothing per frame.
  */
 @Composable
-private fun AuraLobeGround(colors: AuraBloomColors, alpha: Float, drift: Boolean) {
+private fun AuraLobeGround(colors: AuraBloomColors, alpha: Float, drift: Boolean, motion: Float) {
     val raster = remember { AuraLobeRaster() }
     if (drift) {
         // Row 899: the drift stops where it is while the music is paused (or motion is reduced) and goes on from there.
-        val phase by rememberAuraLoopPhase(running = rememberMusicLoopRuns(), periodMs = 28_000)
+        val phase by rememberAuraLoopPhase(running = rememberMusicLoopRuns(), periodMs = auraGroundMotionPeriodMs(28_000, motion))
         Box(Modifier.fillMaxSize().auraLobes(raster, colors, alpha) { phase })
     } else {
         Box(Modifier.fillMaxSize().auraLobes(raster, colors, alpha) { 0f })
@@ -3720,6 +3728,36 @@ private fun AuraEngineStatusBar(modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * What the header's quality badge reveals (owner 2026-12-02, «reproductor estilo Tidal»): the format read-out
+ * (`FLAC · 24 BIT · 96 kHz`, moved from the row under the title) and the EQ / V.SEGURO status (moved from between
+ * the times). Same texts, colours and read-only sources as before — only where they live changed.
+ */
+@Composable
+private fun AuraQualityDetail(chips: List<AuraTechChip>) {
+    val eqOn = rememberEqEnabledReadOnly()
+    val safeVolumeOn by rememberPreference(SafeVolumeEnabledKey, true)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.padding(top = 4.dp),
+    ) {
+        if (chips.isNotEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                chips.forEach { chip ->
+                    AuraTechnicalText(
+                        text = chip.text,
+                        color = if (chip.highlight) AuraPalette.Teal else AuraPalette.OnGroundFaint,
+                    )
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            AuraEngineStat(label = "EQ", value = if (eqOn) "ON" else "OFF", on = eqOn)
+            AuraEngineStat(label = "V.SEGURO", value = if (safeVolumeOn) "ON" else "OFF", on = safeVolumeOn)
+        }
+    }
+}
+
 @Composable
 private fun AuraEngineStat(label: String, value: String, on: Boolean) {
     Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -3814,14 +3852,14 @@ internal const val HEART_VISUAL_RIGHT = 20.46f
 
 internal class AuraTechChip(val text: String, val highlight: Boolean)
 
-internal class AuraTechInfo(val chips: List<AuraTechChip>, val isHiRes: Boolean)
+internal class AuraTechInfo(val chips: List<AuraTechChip>, val isHiRes: Boolean, val badge: String? = null)
 
 /**
  * Derives `FLAC · 24 BIT · 96 kHz` from what the engine actually reports.
  *
  * A chip is emitted ONLY when the value is known. Bit depth in particular is only known once the
  * decoder reports a PCM encoding — for a still-compressed track it is omitted rather than guessed, and
- * the `◆ HI-RES` badge only lights when the depth or the rate really exceeds CD.
+ * the `MAX` badge only lights when the depth or the rate really exceeds CD.
  */
 internal fun auraTechnicalInfo(
     format: Format?,
@@ -3856,5 +3894,23 @@ internal fun auraTechnicalInfo(
         bits?.let { add(AuraTechChip("$it BIT", highlight = it >= 24)) }
         rateText?.let { add(AuraTechChip(it, highlight = hiResRate)) }
     }
-    return AuraTechInfo(chips, hiRes)
+    return AuraTechInfo(chips, hiRes, auraQualityBadge(codec, bits, rate, hiRes))
+}
+
+/** Codecs that carry the source bit for bit; only these can be called "CD". */
+private val AURA_LOSSLESS_CODECS = setOf("FLAC", "ALAC", "RAW", "WAV")
+
+/**
+ * Owner 2026-12-02 («reproductor estilo Tidal»): ONE quality badge for every track, not only above CD.
+ * `MAX` = the old `◆ HI-RES` verdict (more than 16 bit or more than 48 kHz); `CD` = lossless at a KNOWN 16 bit and
+ * 44.1–48 kHz; anything else says its codec (`OPUS`, `AAC`, `MP3`, or `FLAC` when the depth is not reported yet) rather
+ * than claim a tier it cannot prove. Null only when nothing at all is known. Pure, for test.
+ */
+internal fun auraQualityBadge(codec: String?, bits: Int?, rate: Int?, hiRes: Boolean): String? = when {
+    hiRes -> "MAX"
+    codec in AURA_LOSSLESS_CODECS && bits == 16 && rate != null && rate in 44_100..48_000 -> "CD"
+    codec == null -> null
+    codec.startsWith("MP4A") -> "AAC"
+    codec == "MPEG" -> "MP3"
+    else -> codec
 }

@@ -4963,3 +4963,17 @@ toda la pantalla, de arriba abajo: cada canción, álbum, lista o artista sale u
 | **Tus podcasts** | Bajo el héroe | Igual, más abajo (tras «Lo más escuchado este mes» y la lista IA) |
 | Secciones crudas de la portada | Todas (solo sin «solo mi gusto») | Igual, menos las que ya usan las secciones de arriba |
 | Recarga | Al volver, el Inicio del mismo día no se recargaba | Igual, y además la portada y los mixes se recargan al volver a Inicio pasadas 4 h (sin temporizador). Deslizar para actualizar sigue |
+
+## Anexo 2026-12-02: reproductor estilo Tidal y restos clásicos — orden del dueño (no se quitó ni se ocultó nada)
+
+Orden del dueño (2026-12-02): «Reproductor estilo Tidal (5)» y «Quitar restos clásicos (9)». Lo que cambia de sitio se
+**mueve**, no se quita.
+
+| Dónde | Qué hay ahora | Dónde estaba antes |
+|---|---|---|
+| Reproductor Aura ▸ cabecera (arriba de la portada) | **Insignia de calidad** tocable para TODA canción: `MAX` (más de 16 bit o más de 48 kHz, lo que antes era «◆ HI-RES»), `CD` (sin pérdida a 16 bit y 44,1–48 kHz conocidos) o el códec (`OPUS`, `AAC`, `MP3`, o `FLAC` mientras no se conoce la profundidad). Solo con «Mostrar códec en el reproductor» activo, como antes | «◆ HI-RES», solo por encima de CD |
+| Reproductor Aura ▸ cabecera, al tocar la insignia | Se despliega debajo: formato · bits · frecuencia (`FLAC · 24 BIT · 96 kHz`, mismos colores) y `EQ ON/OFF · V.SEGURO ON/OFF`; otro toque lo pliega (código de registro `UI.PLR.QUALITY_BADGE`) | Formato: fila bajo el título. EQ/V.SEGURO: entre los dos tiempos de la barra |
+| Reproductor Aura ▸ fila bajo el título | Sigue la fila única con «Pantalla» (TV), el chip Vídeo/Canción y el de crossfade; ya sin el formato (pasó a la insignia) | — |
+| Reproductor Aura ▸ entre los tiempos de la barra | `EQ · V.SEGURO` siguen aquí **solo cuando no hay insignia** («Mostrar códec» apagado), para que nunca se pierdan | Siempre aquí (pantallas no compactas) |
+| Reproductor Aura, ventana ancha | Sin cambios: la barra `EQ · V.SEGURO · −1.0 dBFS` bajo los controles sigue; la insignia también la repite al desplegarla | — |
+| Fondo del reproductor a pantalla completa | Ya no late con la música (se quitó el pulso de ritmo y su captura de audio); los colores de la portada se mueven más despacio y respiran menos (35 % del movimiento; los lóbulos de «Brillo animado» y el giro de «Malla viva» tardan 1/0,35 por vuelta); mismos colores y mismos estilos | Latía con el ritmo y se movía como el resto de la app |
