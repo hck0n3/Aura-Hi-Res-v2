@@ -180,6 +180,13 @@ val AuraFloatingInset: Dp = 14.dp
  */
 val AuraNavCapsuleInset: Dp = 6.dp
 
+/**
+ * The mini pill's cover corner at the default «Radio de esquina» (owner 2026-12-02, design audit: the
+ * pill's old 16 dp outer corner minus its 10 dp padding). A strictly concentric corner inside the capsule
+ * would be 20 dp — half the 40 dp cover, a circle — which is not a cover any more.
+ */
+private val AuraMiniCoverCorner: Dp = 6.dp
+
 // ── Global actions, re-hosted ─────────────────────────────────────────────────────────────────────
 
 /**
@@ -652,7 +659,9 @@ private fun AuraNavIndicator(
             )
             // Inset so the pill reads as a marker behind the cell, not as a second bar.
             .padding(horizontal = 10.dp, vertical = 8.dp)
-            .background(AuraPalette.NavIndicator, AuraShapes.Highlight),
+            // Inside the floating capsule the marker is a capsule too (concentric with it); on the
+            // full-width bar it keeps the highlight corner.
+            .background(AuraPalette.NavIndicator, if (liquid != null) AuraShapes.Pill else AuraShapes.Highlight),
     )
 }
 
@@ -825,15 +834,17 @@ fun AuraWideNavCapsule(
     // glass (refraction + light rim) whenever the user has it on and the device supports it; the haze film /
     // frozen tint / opaque ground fallbacks are unchanged underneath.
     val liquidGlass = glass.interactive && glass.globalEnabled && isGlassSupported()
+    // Owner 2026-12-02: a capsule, like the mini pill beside it and the phone's floating capsule.
+    val capsuleShape = AuraShapes.Pill
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
-            .clip(AuraShapes.Card)
+            .clip(capsuleShape)
             .let { base ->
                 when {
                     liquidGlass -> base.liquidGlassInteractive(
                         config = glass,
-                        shape = AuraShapes.Card,
+                        shape = capsuleShape,
                         // The mini pill's soft 1.04: a wide surface must not balloon under the finger. The gesture
                         // does not consume events, so taps on the cells and drags are unaffected.
                         pressedScale = 1.04f,
@@ -844,7 +855,7 @@ fun AuraWideNavCapsule(
                     else -> base.shellGlass(hazeState)
                 }
             }
-            .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)
+            .border(1.dp, AuraPalette.SurfaceLine, capsuleShape)
             .padding(horizontal = 6.dp, vertical = 4.dp),
     ) {
         items.forEach { screen ->
@@ -856,7 +867,8 @@ fun AuraWideNavCapsule(
                 onClick = { auraNavTap(screen); onItemClick(screen, selected) },
                 modifier = Modifier.background(
                     if (selected) AuraPalette.NavIndicator else Color.Transparent,
-                    AuraShapes.Highlight,
+                    // Concentric with the capsule around it.
+                    AuraShapes.Pill,
                 ),
             )
         }
@@ -1132,11 +1144,14 @@ fun AuraMiniPlayer(
         // cambiar de canción sigue funcionando igual.
         val pillInteractiveGlass =
             pillGlassConfig.interactive && pillGlassConfig.globalEnabled && isGlassSupported()
+        // Owner 2026-12-02: the pill is a capsule like the navigation capsule. ONE shape for the clip,
+        // the edge and the glass (row 254: the glass places its rim by the shape it is given).
+        val pillShape = AuraShapes.Pill
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .offset { IntOffset(offsetX.value.roundToInt(), 0) }
-                .clip(AuraShapes.Card),
+                .clip(pillShape),
         ) {
             AuraGroundLayer(
                 ground = ground,
@@ -1156,7 +1171,7 @@ fun AuraMiniPlayer(
             modifier = Modifier
                 .fillMaxSize()
                 .offset { IntOffset(offsetX.value.roundToInt(), 0) }
-                .clip(AuraShapes.Card)
+                .clip(pillShape)
                 // SHELL GLASS (A1): the render's `.mi` film — with a live haze source the content Row's
                 // surface becomes the hazeChild film (GroundRaised-tinted frost sampling the screen
                 // behind); without one it keeps the exact SurfaceFill it shipped with. The pill's GROUND
@@ -1167,7 +1182,7 @@ fun AuraMiniPlayer(
                     if (pillInteractiveGlass) {
                         Modifier.liquidGlassInteractive(
                             config = pillGlassConfig,
-                            shape = AuraShapes.Card,
+                            shape = pillShape,
                             pressedScale = 1.04f,
                             // Its `pointerInput` is a hit-test target: left on, the invisible strip of the
                             // expanded sheet would own the whole top 64 dp (header, Cast) and give the
@@ -1187,7 +1202,7 @@ fun AuraMiniPlayer(
                         Modifier.background(AuraPalette.SurfaceFill)
                     },
                 )
-                .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)
+                .border(1.dp, AuraPalette.SurfaceLine, pillShape)
                 // The render's `.mi` has no timeline; the classic mini does, and losing "how far in am
                 // I" is a real loss. Drawn as a hairline along the bottom edge, inside the draw phase:
                 // reading the position here repaints, it does not recompose.
@@ -1198,10 +1213,14 @@ fun AuraMiniPlayer(
                 // block, never per position tick.
                 .drawWithCache {
                     val strokeHeight = 2.dp.toPx()
+                    // The capsule's round ends would clip the start and the end of the line: it runs
+                    // between the two end centres, where the bottom edge is straight.
+                    val lineStart = size.height / 2f
+                    val lineWidth = (size.width - size.height).coerceAtLeast(0f)
                     val hairline = androidx.compose.ui.graphics.Brush.horizontalGradient(
                         colors = AuraPalette.ProgressSpectrum,
-                        startX = 0f,
-                        endX = size.width,
+                        startX = lineStart,
+                        endX = lineStart + lineWidth,
                     )
                     onDrawWithContent {
                         drawContent()
@@ -1210,8 +1229,8 @@ fun AuraMiniPlayer(
                             val progress = (positionState.longValue.toFloat() / duration).coerceIn(0f, 1f)
                             drawRect(
                                 brush = hairline,
-                                topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - strokeHeight),
-                                size = androidx.compose.ui.geometry.Size(size.width * progress, strokeHeight),
+                                topLeft = androidx.compose.ui.geometry.Offset(lineStart, size.height - strokeHeight),
+                                size = androidx.compose.ui.geometry.Size(lineWidth * progress, strokeHeight),
                             )
                         }
                     }
@@ -1224,14 +1243,21 @@ fun AuraMiniPlayer(
         ) {
             val videoMode by playerConnection.videoMode.collectAsState()
             val videoUrl by playerConnection.videoUrl.collectAsState()
+            // Owner 2026-12-02: a cover corner that follows the capsule (6 dp at the default), still
+            // scaled by «Radio de esquina» and capped like the row covers so it never turns into a circle.
+            val coverScale = AuraPalette.coverCorners.scale
+            val coverShape = remember(coverScale) {
+                androidx.compose.foundation.shape.RoundedCornerShape((AuraMiniCoverCorner * coverScale).coerceAtMost(16.dp))
+            }
             AuraArtwork(
                 size = 40.dp,
+                shape = coverShape,
                 placeholderSeed = mediaMetadata?.id,
             ) {
                 if (videoMode && !videoUrl.isNullOrEmpty() && shouldBindVideoSurface) {
                     PlayerVideoSurface(
                         playerConnection = playerConnection,
-                        modifier = Modifier.fillMaxSize().clip(AuraShapes.Artwork),
+                        modifier = Modifier.fillMaxSize().clip(coverShape),
                         videoUrl = videoUrl,
                     )
                 } else {
