@@ -21,6 +21,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import iad1tya.echo.music.ui.newui.AuraChip
 import iad1tya.echo.music.ui.newui.AuraDivider
 import kotlin.math.roundToInt
 import iad1tya.echo.music.R
@@ -149,7 +150,8 @@ fun ThumbnailCornerRadiusModal(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        FilterChip(
+                        AuraChip(
+                            text = "Custom",
                             selected = isCustomSelected,
                             onClick = {
                                 ActionLog.tap(ActionId.CORNER_CUSTOM)
@@ -158,16 +160,6 @@ fun ThumbnailCornerRadiusModal(
                                     customValue = thumbnailCornerRadius.roundToInt().toString()
                                 }
                             },
-                            label = {
-                                Text(
-                                    text = "Custom",
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
                         )
 
                         Spacer(modifier = Modifier.width(12.dp))
@@ -356,19 +348,10 @@ private fun ChipsGrid(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 rowValues.forEachIndexed { index, value ->
-                    FilterChip(
+                    AuraChip(
+                        text = "${value.roundToInt()}",
                         selected = selectedValue == value,
                         onClick = { ActionLog.tap(ActionId.CORNER_PRESET); onValueSelected(value) },
-                        label = {
-                            Text(
-                                text = "${value.roundToInt()}",
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
                     )
                     if (index < rowValues.size - 1) {
                         Spacer(modifier = Modifier.width(8.dp))
