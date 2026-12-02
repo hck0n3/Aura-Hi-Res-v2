@@ -53,13 +53,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
@@ -103,6 +101,8 @@ import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
+import iad1tya.echo.music.ui.component.AuraAlertDialog
+import iad1tya.echo.music.ui.newui.AuraDivider
 import iad1tya.echo.music.ui.utils.tvFocusRestorer
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
@@ -488,9 +488,13 @@ fun LocalSongScreen(
                                 )
                             }
                         },
+                        // The Aura bar (the ground, then the raised ground once scrolled), as Registros and Acerca de.
                         colors = TopAppBarDefaults.largeTopAppBarColors(
-                            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
-                            scrolledContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                            containerColor = AuraPalette.Ground.copy(alpha = 0.88f),
+                            scrolledContainerColor = AuraPalette.GroundRaised.copy(alpha = 0.96f),
+                            titleContentColor = AuraPalette.OnGround,
+                            navigationIconContentColor = AuraPalette.OnGround,
+                            actionIconContentColor = AuraPalette.OnGroundMuted,
                         ),
                         scrollBehavior = scrollBehavior,
                         windowInsets = if (isEmbedded) WindowInsets(0.dp) else TopAppBarDefaults.windowInsets,
@@ -574,7 +578,7 @@ fun LocalSongScreen(
                     key = "divider",
                     contentType = CONTENT_TYPE_HEADER,
                 ) {
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    AuraDivider(modifier = Modifier.padding(horizontal = 16.dp))
                 }
 
                 itemsIndexed(
@@ -734,9 +738,11 @@ private fun LocalSongEmptyState(
     query: String,
     onScanClick: (() -> Unit)? = null,
 ) {
+    // The Aura card (AuraPanel's fill and hairline), not Material's surface container.
     Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = AuraShapes.Card,
+        color = AuraPalette.SurfaceFill,
+        border = BorderStroke(1.dp, AuraPalette.SurfaceLine),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
@@ -963,8 +969,9 @@ private fun LocalSongScanSheet(
             }
 
             Surface(
-                shape = RoundedCornerShape(28.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = AuraShapes.Card,
+                color = AuraPalette.SurfaceFill,
+                border = BorderStroke(1.dp, AuraPalette.SurfaceLine),
                 modifier = Modifier
                     .fillMaxWidth()
                     .alpha(contentAlpha),
@@ -1019,10 +1026,7 @@ private fun LocalSongScanSheet(
                         },
                     )
 
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                        modifier = Modifier.padding(horizontal = 20.dp),
-                    )
+                    AuraDivider(modifier = Modifier.padding(horizontal = 20.dp))
 
                     ScanSheetInfoRow(
                         iconRes = R.drawable.info,
@@ -1036,8 +1040,9 @@ private fun LocalSongScanSheet(
             Spacer(modifier = Modifier.height(16.dp))
 
             Surface(
-                shape = RoundedCornerShape(28.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = AuraShapes.Card,
+                color = AuraPalette.SurfaceFill,
+                border = BorderStroke(1.dp, AuraPalette.SurfaceLine),
                 modifier = Modifier
                     .fillMaxWidth()
                     .alpha(contentAlpha),
@@ -1258,7 +1263,7 @@ private fun LocalSongScanSheet(
                 }
             }
             if (confirmRemoveMissing) {
-                AlertDialog(
+                AuraAlertDialog(
                     onDismissRequest = { confirmRemoveMissing = false },
                     text = { Text(stringResource(R.string.local_songs_remove_missing_confirm, scanState.missingSongs)) },
                     confirmButton = {
@@ -1294,8 +1299,9 @@ private fun LocalSongScanSettingCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = AuraShapes.Card,
+        color = AuraPalette.SurfaceFill,
+        border = BorderStroke(1.dp, AuraPalette.SurfaceLine),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -1308,8 +1314,8 @@ private fun LocalSongScanSettingCard(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    shape = AuraShapes.Highlight,
+                    color = AuraPalette.SurfaceFill,
                     modifier = Modifier.size(44.dp),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -1438,8 +1444,8 @@ private fun ScanSheetInfoRow(
             .padding(horizontal = 20.dp, vertical = 16.dp),
     ) {
         Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            shape = AuraShapes.Highlight,
+            color = AuraPalette.SurfaceFill,
             modifier = Modifier.size(44.dp),
         ) {
             Box(contentAlignment = Alignment.Center) {
