@@ -1,4 +1,26 @@
-# Aura Hi-Res v2.0.69-beta27 — beta privada: los submenús de Ajustes ya no se cierran en el plegable
+# Aura Hi-Res v2.0.69-beta28 — beta privada: karaoke (quitar la voz) y ajustes que no hacían nada, fuera
+
+Beta para probar, sobre la 2.0.69-beta27 (que se incluye entera; sus notas siguen abajo). Te llega por el actualizador con «Recibir versiones beta» encendido.
+
+## Karaoke (nuevo, experimental)
+
+- **Quita la voz de las canciones en tu teléfono**, como limusic, con un modelo de IA (Ultimate Vocal Remover). Nada se sube a ningún sitio.
+- **Tú eliges el modelo** en Ajustes ▸ Ajustes del reproductor ▸ Karaoke: **Ligero** (30 MB), **Equilibrado** (53 MB) o **Mejor** (67 MB). Cada uno dice cuánta memoria necesita y lo rápido que es, y antes de descargarlo te avisa de lo que exige: mucho procesador y memoria, más gasto de batería y calor mientras prepara una canción.
+- **Interruptor «Karaoke (sin voz)» bajo la letra:** prepara en segundo plano la canción que suena y la siguiente, y la voz desaparece en cuanto está lista, en el mismo segundo. Muestra el progreso («Preparando… 40 %»).
+- Las canciones ya preparadas se guardan (hasta 1 GB) y la próxima vez suenan sin voz al instante. Se pueden borrar desde el mismo grupo.
+- Si tu teléfono no tiene memoria suficiente para un modelo o una canción, lo dice en vez de fallar.
+- El ecualizador sigue aplicándose a la versión sin voz.
+
+## Ajustes
+
+- **Quitados los ajustes que no hacían nada en Aura:**
+  - «Panel del reproductor a la izquierda» y «Mostrar el panel del reproductor»;
+  - «Color del texto sobre cristal» y el grupo «Por componente» del cristal;
+  - la opción «Liquid Glass» del fondo del minirreproductor (se veía igual que «Brillo animado»);
+  - las tarjetas «Tema del sistema» y «Light» (Aura siempre es oscura).
+- **«Idioma de la aplicación» funciona en Android 13 y posteriores:** antes abría la pantalla del sistema, que la app ignoraba. Ahora usa su propio selector y cambia el idioma al momento.
+
+---
 
 Beta para probar, sobre la 2.0.69-beta26 (que se incluye entera; sus notas siguen abajo). Te llega por el actualizador con «Recibir versiones beta» encendido.
 
