@@ -176,7 +176,8 @@ internal fun AuraSettingsIndexHost(
         runCatching { navController.getBackStackEntry(AURA_SETTINGS_ROUTE).savedStateHandle }.getOrNull()
     }
     var searchQuery by rememberAuraSettingsIndexValue(sharedIndexState, INDEX_KEY_QUERY, "")
-    val searchLower = searchQuery.lowercase()
+    // Owner 2026-12-02 («que al buscar aparezca todo»): accents and case never decide a match («proteccion» finds «Protección»).
+    val searchLower = settingsSearchFold(searchQuery)
 
     // ── Labels ────────────────────────────────────────────────────────────────────────────────────
     // Reused verbatim from the classic screen. Where the classic screen hardcodes Spanish in Kotlin the
@@ -551,16 +552,20 @@ internal fun AuraSettingsIndexHost(
                 val topMatches = (groups + more).flatMap { group ->
                     group.entries
                         .filter {
-                            it.title.lowercase().contains(searchLower) ||
-                                group.title.lowercase().contains(searchLower)
+                            settingsSearchFold(it.title).contains(searchLower) ||
+                                settingsSearchFold(group.title).contains(searchLower)
                         }
                         .map { entry -> group.title to entry }
                 }
-                val subMatches = getAllSearchableSettings()
-                    .filter { it.first.lowercase().contains(searchLower) }
+                // Owner 2026-12-02: a search for a submenu («ecualizador», «sonido») lists everything inside it too — the
+                // rows whose own title matches first, then the rest of that submenu's rows.
+                val subMatches = getAllSearchableSettings().let { all ->
+                    val byTitle = all.filter { settingsSearchFold(it.first).contains(searchLower) }
+                    byTitle + all.filter { it !in byTitle && settingsSearchFold(it.second).contains(searchLower) }
+                }
 
-                val newUiMatches = newUiText.lowercase().contains(searchLower) ||
-                    newUiSubtitle.lowercase().contains(searchLower)
+                val newUiMatches = settingsSearchFold(newUiText).contains(searchLower) ||
+                    settingsSearchFold(newUiSubtitle).contains(searchLower)
 
                 if (topMatches.isEmpty() && subMatches.isEmpty() && !newUiMatches) {
                     Spacer(Modifier.height(32.dp))
@@ -605,8 +610,8 @@ internal fun AuraSettingsIndexHost(
             // guard stays so the two copies of the switch can never disagree about when it exists.
             if (NEW_UI_SWITCH_SHOWN &&
                 (searchQuery.isEmpty() ||
-                    newUiText.lowercase().contains(searchLower) ||
-                    newUiSubtitle.lowercase().contains(searchLower))
+                    settingsSearchFold(newUiText).contains(searchLower) ||
+                    settingsSearchFold(newUiSubtitle).contains(searchLower))
             ) {
                 AuraBetaCallout(
                     title = newUiText,
@@ -694,6 +699,12 @@ internal fun AuraSettingsIndexHost(
         }
     }
 }
+
+/** Lower case without accents, so a search typed without tildes finds the row that has them. */
+internal fun settingsSearchFold(text: String): String =
+    java.text.Normalizer.normalize(text.lowercase(), java.text.Normalizer.Form.NFD).replace(SETTINGS_SEARCH_MARKS, "").trim()
+
+private val SETTINGS_SEARCH_MARKS = Regex("""\p{Mn}+""")
 
 /** Two panes, on `settings` itself: the right pane says what it is for until a page is picked. */
 @Composable

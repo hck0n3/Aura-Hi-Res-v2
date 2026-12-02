@@ -37,7 +37,25 @@ class SettingsSearchCoverageTest {
         assertTrue("Settings rows missing from SearchableSettings.kt (add them or justify in NOT_A_ROW): $missing", missing.isEmpty())
     }
 
+    /** Owner 2026-12-02 («todo indexado, hasta lo que está en un submenú»): rows whose title is written as literal text count too. */
+    @Test
+    fun everyLiteralSettingsRowIsIndexed() {
+        val index = File(dir, "SearchableSettings.kt").readText()
+        val indexed = Regex("""Triple\("([^"]+)"""").findAll(index).map { it.groupValues[1] }.toSet()
+        val literal = Regex("""title\s*=\s*\{\s*Text\(\s*(?:text\s*=\s*)?"([^"$]+)"""")
+        val missing = mutableListOf<String>()
+        dir.walkTopDown().filter { it.extension == "kt" && it.name != "SearchableSettings.kt" }.forEach { f ->
+            literal.findAll(f.readText()).map { it.groupValues[1] }.distinct().forEach { title ->
+                if (title !in indexed && title !in NOT_A_LITERAL_ROW) missing += "${f.name}: $title"
+            }
+        }
+        assertTrue("Literal settings rows missing from SearchableSettings.kt: $missing", missing.isEmpty())
+    }
+
     private companion object {
+        // Screen titles: the Ajustes index rows already are these.
+        val NOT_A_LITERAL_ROW = setOf("Rendimiento", "Cuentas")
+
         // Screen titles (top-level index rows already echo them), dialog titles and confirmations.
         val NOT_A_ROW = setOf(
             "about", "account", "more_content", "yt_sync", "logout_dialog_title", "ai_lyrics_translation",
