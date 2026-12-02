@@ -42,13 +42,14 @@ object KaraokeCache {
         try {
             RandomAccessFile(tmp, "rw").use { raf ->
                 raf.setLength(HEADER_BYTES + frames * 4L)
-                val map = raf.channel.map(FileChannel.MapMode.READ_WRITE, 0, HEADER_BYTES + frames * 4L).order(ByteOrder.LITTLE_ENDIAN)
+                val mapped = raf.channel.map(FileChannel.MapMode.READ_WRITE, 0, HEADER_BYTES + frames * 4L)
+                val map = mapped.order(ByteOrder.LITTLE_ENDIAN)
                 map.putInt(MAGIC).putInt(sampleRate).putInt(frames)
                 for (i in 0 until frames) {
                     map.putShort(toShort(left[i]))
                     map.putShort(toShort(right[i]))
                 }
-                map.force()
+                mapped.force()
             }
             if (!tmp.renameTo(target)) error("could not store the instrumental")
         } finally {
