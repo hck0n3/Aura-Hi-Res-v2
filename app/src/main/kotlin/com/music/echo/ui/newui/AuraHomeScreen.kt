@@ -762,7 +762,8 @@ fun AuraHomeScreen(
                             Spacer(Modifier.height(AuraSpacing.SectionGap))
                             AuraSectionHeader(
                                 title = forYouTitle,
-                                label = if (heroIsRecents || feed.heroKind == AuraHeroKind.TIME_OF_DAY) null else stringResource(R.string.quick_picks),
+                                // The feed's own shelf name («Quick picks») is not repeated: nothing on Inicio says where it comes from.
+                                label = if (heroIsRecents || feed.heroKind == AuraHeroKind.TIME_OF_DAY || feed.heroFromFeed) null else stringResource(R.string.quick_picks),
                                 accent = AuraPalette.Teal,
                                 onPlayAll = { playAllSongs(forYouTitle, heroCarouselSongs) },
                             )
@@ -1605,6 +1606,8 @@ private class AuraLocalMix(
 private class AuraHomeFeed(
     val hero: List<Song>?,
     val heroKind: AuraHeroKind,
+    /** The hero is the personalised feed's own song grid (its source name is not shown). */
+    val heroFromFeed: Boolean = false,
     val keepListeningYt: List<YTItem>?,
     val keepListeningLocal: List<LocalItem>?,
     val newFromArtists: List<AlbumItem>?,
@@ -1659,11 +1662,13 @@ private fun buildAuraHomeFeed(
     shown.markAll(pins.map { it.id })
 
     var heroKind = AuraHeroKind.FOR_YOU
-    val hero = shown.claim(ytm?.forYou) { it.id }
+    val heroFeed = shown.claim(ytm?.forYou) { it.id }
+    val hero = heroFeed
         ?: shown.claim(quickPicks) { it.id }
         ?: shown.claim(timeOfDayMix?.songs) { it.id }?.also { heroKind = AuraHeroKind.TIME_OF_DAY }
         ?: shown.claim(aiHeroSongs) { it.id }?.also { heroKind = AuraHeroKind.AI }
-        ?: shown.claim(recents) { it.id }?.also { heroKind = AuraHeroKind.RECENTS }
+        // Row 405: Inicio never opens without its hero, so the last resort shows even one or two recent songs.
+        ?: shown.claim(recents, min = 1) { it.id }?.also { heroKind = AuraHeroKind.RECENTS }
 
     var keepYt: List<YTItem>? = null
     var keepLocal: List<LocalItem>? = null
@@ -1726,6 +1731,7 @@ private fun buildAuraHomeFeed(
     return AuraHomeFeed(
         hero = hero,
         heroKind = heroKind,
+        heroFromFeed = heroFeed != null,
         keepListeningYt = keepYt,
         keepListeningLocal = keepLocal,
         newFromArtists = newReleases,

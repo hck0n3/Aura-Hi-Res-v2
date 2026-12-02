@@ -33,8 +33,11 @@ class HomeFeedRulesTest {
 
     @Test
     fun `mixes are a majority of playlists with the mix prefixes`() {
-        val mixes = shape(P to "RDTMAK5uy_a", P to "RDAMPLx", P to "RDCLAK5uy_b", P to "PLother")
+        val mixes = shape(P to "RDTMAK5uy_a", P to "RDAMPLx", P to "RDTMAK5uy_b", P to "PLother")
         assertEquals(YtmShelfRole.MIXES, ytmShelfRole(mixes, 5))
+        // Editorial RDCLAK playlists are the same for everybody: not «Tus mixes».
+        val editorial = shape(P to "RDCLAK5uy_a", P to "RDCLAK5uy_b", P to "RDCLAK5uy_c")
+        assertTrue(ytmShelfRole(editorial, 5) != YtmShelfRole.MIXES)
         val half = shape(P to "RDTMAK5uy_a", P to "PLx", P to "PLy", P to "RDAMPLz")
         assertTrue("half is not a majority", ytmShelfRole(half, 5) != YtmShelfRole.MIXES)
         val plain = shape(P to "PL1", P to "PL2", P to "PL3")
@@ -68,7 +71,7 @@ class HomeFeedRulesTest {
             songs(20, "q"), // 0 quick picks
             shape(A to "MPREb_1", R to "UC1", P to "PL1"), // 1 listen again
             shape(R to "UC2", R to "UC3", R to "UC4"), // 2 other
-            shape(P to "RDTMAK1", P to "RDTMAK2", P to "RDCLAK3"), // 3 mixes
+            shape(P to "RDTMAK1", P to "RDTMAK2", P to "RDAMPL3"), // 3 mixes
             songs(8, "w"), // 4 a second songs grid: a discover candidate
             shape(P to "PL2", P to "PL3", P to "PL4"), // 5 other
         )

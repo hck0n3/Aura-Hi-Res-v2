@@ -51,7 +51,8 @@ internal class YtmHomePlan(
     val used: Set<Int> get() = (listOfNotNull(forYou, listenAgain, mixes) + discover).toSet()
 }
 
-internal val YTM_MIX_ID_PREFIXES = listOf("RDTMAK", "RDAMPL", "RDCLAK")
+/** Personal mixes only: RDCLAK lists are editorial playlists (the same for everybody), so they are not «Tus mixes». */
+internal val YTM_MIX_ID_PREFIXES = listOf("RDTMAK", "RDAMPL")
 internal const val YTM_SONGS_GRID_MIN = 6
 
 /** «Among the first shelves»: a listen-again shelf is only recognised at index 0..this. */

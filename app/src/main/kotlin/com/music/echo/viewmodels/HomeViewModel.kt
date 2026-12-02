@@ -1194,8 +1194,12 @@ class HomeViewModel @Inject constructor(
                 if (filteredItems.isEmpty()) null else section.copy(items = filteredItems)
             }
         )
-        if (selectedChip.value != null) previousHomePage.value = filtered else homePage.value = filtered
-        ytmShelves.value = if (YouTube.cookie != null) buildYtmShelves(filtered) else null
+        // The shelves are built before either value is published, and published first: the screen never pairs a new page
+        // with the indexes of the old one. A chip that is open OR still loading keeps the feed in [previousHomePage] (the
+        // page it goes back to), so the feed never lands under a mood's title or gets overwritten by the chip page.
+        val shelves = if (YouTube.cookie != null) buildYtmShelves(filtered) else null
+        ytmShelves.value = shelves
+        if (selectedChip.value != null || isChipLoading.value) previousHomePage.value = filtered else homePage.value = filtered
     }
 
     private fun YTItem.ytmKind(): YtmItemKind = when (this) {
@@ -1486,8 +1490,9 @@ class HomeViewModel @Inject constructor(
             previousHomePage.value = homePage.value
         }
 
+        // Set before the coroutine starts: a feed reload that lands meanwhile already sees a chip on its way.
+        isChipLoading.value = true
         viewModelScope.launch(Dispatchers.IO) {
-            isChipLoading.value = true
             chipError.value = null
             try {
                 val hideExplicit = context.dataStore.get(HideExplicitKey, false)
@@ -1501,13 +1506,15 @@ class HomeViewModel @Inject constructor(
                     return@launch
                 }
 
-                homePage.value = nextSections.copy(
-                    chips = homePage.value?.chips,
+                val chipPage = nextSections.copy(
+                    chips = (previousHomePage.value ?: homePage.value)?.chips,
                     sections = nextSections.sections.map { section ->
                         section.copy(items = section.items.filterExplicit(hideExplicit).filterVideoSongs(hideVideoSongs).filterYoutubeShorts(hideYoutubeShorts))
                     }
                 )
+                // The chip first, then its page: the screen never draws a mood page as the feed.
                 selectedChip.value = chip
+                homePage.value = chipPage
             } finally {
                 isChipLoading.value = false
             }

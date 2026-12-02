@@ -1,4 +1,18 @@
-# Aura Hi-Res v2.0.69-beta30 — beta privada: el karaoke ya no dice «sin memoria» en el Fold y Ajustes no te saca de la pantalla dividida
+# Aura Hi-Res v2.0.69-beta31 — beta privada: Inicio nuevo, sin contenido repetido
+
+Beta para probar, sobre la 2.0.69-beta30 (que se incluye entera; sus notas siguen abajo). Te llega por el actualizador con «Recibir versiones beta» encendido.
+
+## Inicio
+
+- **Nada se repite en Inicio:** cada canción, álbum, artista o lista aparece una sola vez en toda la pantalla, de arriba abajo. Una sección que se queda con menos de 3 cosas se oculta en vez de rellenarse con lo que ya viste (salvo «Novedades de tus artistas», que sale aunque haya un solo estreno).
+- **Orden nuevo:** Acceso rápido (con tus fijadas dentro), Para ti, Seguir escuchando, Novedades de tus artistas, Tus mixes, Descubre, Favoritos olvidados, Lo más escuchado este mes y, al final, Estado de ánimo y géneros (ahora siempre, también con «Solo mi gusto» encendido).
+- **Con tu cuenta iniciada, Inicio usa tus recomendaciones personales** para Para ti, Seguir escuchando, Tus mixes y Descubre; si no las hay, usa las tuyas de siempre, hechas con lo que escuchas.
+- **Descubre ya no te propone lo que tienes en la biblioteca ni lo escuchado en las últimas 48 horas;** los mixes tampoco repiten lo de las últimas 48 horas.
+- **Inicio se renueva solo** cuando vuelves a él después de más de 4 horas.
+- **Se quitan** «Top diario», «Canciones del momento» y «Reproducido recientemente», que repetían lo de otras secciones; en su lugar está «Lo más escuchado este mes». Siguen en tu Historial.
+- **Las fijadas en Inicio** pasan a ser baldosas del Acceso rápido (pulsación larga: el mismo menú de antes).
+
+---
 
 Beta para probar, sobre la 2.0.69-beta29 (que se incluye entera; sus notas siguen abajo). Te llega por el actualizador con «Recibir versiones beta» encendido.
 
