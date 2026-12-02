@@ -1202,7 +1202,8 @@ fun AuraMiniPlayer(
                         Modifier.background(AuraPalette.SurfaceFill)
                     },
                 )
-                .border(1.dp, AuraPalette.SurfaceLine, pillShape)
+                // The interactive glass draws its own light rim: a second hairline on it is a double edge.
+                .then(if (pillInteractiveGlass) Modifier else Modifier.border(1.dp, AuraPalette.SurfaceLine, pillShape))
                 // The render's `.mi` has no timeline; the classic mini does, and losing "how far in am
                 // I" is a real loss. Drawn as a hairline along the bottom edge, inside the draw phase:
                 // reading the position here repaints, it does not recompose.

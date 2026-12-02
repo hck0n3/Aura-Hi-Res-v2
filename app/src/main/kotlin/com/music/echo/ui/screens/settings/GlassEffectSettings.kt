@@ -113,7 +113,8 @@ fun GlassEffectSettings(
         LiquidGlassLensAmountKey, defaultValue = 0.5f
     )
     val (chromaticAberration, onChromaticAberrationChange) = rememberPreference(
-        LiquidGlassChromaticAberrationKey, defaultValue = true
+        // Owner 2026-12-02: OFF unless the user turned it on (a stored value always wins). Same default as MainActivity.
+        LiquidGlassChromaticAberrationKey, defaultValue = false
     )
     val (depthEffect, onDepthEffectChange) = rememberPreference(
         LiquidGlassDepthEffectKey, defaultValue = true

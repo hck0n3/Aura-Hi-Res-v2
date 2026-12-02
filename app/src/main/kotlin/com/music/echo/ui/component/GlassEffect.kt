@@ -52,7 +52,7 @@ data class GlassEffectConfig(
     val lensHeight: Float = 0.5f,
     /** 0..1, mapped to 0..[LENS_MAX_DP] dp of lens refraction amount. 0.5 = Apple's 24dp. */
     val lensAmount: Float = 0.5f,
-    val chromaticAberration: Boolean = true,
+    val chromaticAberration: Boolean = false,
     val depthEffect: Boolean = true,
     /** [Color.Unspecified] means adaptive: light glass on light theme, dark on dark. */
     val surfaceTintColor: Color = Color.Unspecified,
