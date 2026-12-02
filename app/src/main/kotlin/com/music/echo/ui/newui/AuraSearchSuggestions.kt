@@ -543,7 +543,15 @@ fun AuraLocalSearchResults(
     BoxWithConstraints(modifier.fillMaxSize()) {
     val ownSplit = onPick == null && auraSearchSplitFits(maxWidth.value, maxHeight.value)
     val wideList = ownSplit || (onPick != null && wideRows)
-    var picked by remember { mutableStateOf<AuraSearchPick?>(null) }
+    // Back from a result opened in full screen: the detail that was open comes back with it (the id is in the saved state).
+    var pickedLocalId by rememberSaveable { mutableStateOf<String?>(null) }
+    var picked by remember {
+        mutableStateOf<AuraSearchPick?>(
+            pickedLocalId?.let { id -> result.map.values.firstNotNullOfOrNull { list -> list.firstOrNull { it.id == id } } }
+                ?.let { AuraSearchPick.Local(it) },
+        )
+    }
+    SideEffect { pickedLocalId = (picked as? AuraSearchPick.Local)?.item?.id }
     val openKey = if (onPick != null) selectedKey else picked?.key
     val pickLocal: (LocalItem) -> Unit = { local ->
         val p = AuraSearchPick.Local(local)

@@ -62,6 +62,7 @@ class NavigationRestoreGuardTest {
         val suggestions = main("ui/newui/AuraSearchSuggestions.kt")
         assertTrue(suggestions.contains("if (!resetGate.shouldReset(query)) return@LaunchedEffect"))
         assertTrue(suggestions.contains("SideEffect { pickedYtId = (picked as? AuraSearchPick.Yt)?.item?.id }"))
+        assertTrue("también una canción local", suggestions.contains("SideEffect { pickedLocalId = (picked as? AuraSearchPick.Local)?.item?.id }"))
         val gate = main("ui/newui/AuraScrollRestore.kt")
         assertTrue("la clave vive en el estado guardado de la entrada", gate.contains("rememberSaveable { mutableStateOf<String?>(null) }"))
     }
