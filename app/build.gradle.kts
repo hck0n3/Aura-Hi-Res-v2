@@ -683,6 +683,9 @@ dependencies {
     implementation(libs.timber)
     // Row 615: draws the QR of a pairing code / room invite (pure Java, no camera, no Google services).
     implementation(libs.zxing.core)
+    // Owner 2026-12-02 («quiero el karaoke», models the user picks): runs the UVR MDX-Net vocal-removal model on the phone
+    // (karaoke/). Microsoft ONNX Runtime, MIT. NEW dependency: app/gradle.lockfile regenerated with test-build.yml write_locks.
+    implementation(libs.onnxruntime.android)
     // Row 899 (plan phase 7): JankStats frame/jank COUNTS per screen, started in DEBUG builds only (utils/JankReport.kt).
     // NEW dependency: app/gradle.lockfile must be regenerated (test-build.yml with write_locks) before this builds.
     implementation(libs.androidx.metrics.performance)
