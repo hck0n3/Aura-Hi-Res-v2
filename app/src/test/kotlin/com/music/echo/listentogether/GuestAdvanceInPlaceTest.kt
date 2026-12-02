@@ -10,6 +10,10 @@ class GuestAdvanceInPlaceTest {
 
     private fun tracks(vararg ids: String) = ids.map { TrackInfo(id = it) }
 
+    /** [hostQueueOrder] without shuffle: the timeline walk is i ± 1. */
+    private fun plainWindow(ids: List<String>, cursor: Int) =
+        hostQueueOrder(ids.size, cursor, 25, next = { it + 1 }, previous = { it - 1 }) { ids[it] }
+
     @Test
     fun theGuestLoadsTheRoomOrderAndStartsAtTheCurrentTrackSoTheNextItemIsTheRoomsNextSong() {
         // the host's window carries two songs it already played before the current one
@@ -32,15 +36,15 @@ class GuestAdvanceInPlaceTest {
     fun theHostWindowStartsAfterAnEarlierCopyOfTheCurrentSong() {
         // host queue A B A C, playing the SECOND A (index 2)
         val ids = listOf("A", "B", "A", "C")
-        assertEquals(1 until 4, hostQueueWindow(ids.size, 2, 25) { ids[it] })
+        assertEquals(listOf(1, 2, 3), plainWindow(ids, 2))
         // no earlier copy: the plain window around the cursor
-        assertEquals(0 until 4, hostQueueWindow(ids.size, 1, 25) { ids[it] })
+        assertEquals(listOf(0, 1, 2, 3), plainWindow(ids, 1))
     }
 
     @Test
     fun aGuestOfAQueueWithTheCurrentSongTwiceStartsOnTheHostsCopyAndNextIsTheRoomsNext() {
         val ids = listOf("A", "B", "A", "C")
-        val window = hostQueueWindow(ids.size, 2, 25) { ids[it] }.map { TrackInfo(id = ids[it]) }
+        val window = plainWindow(ids, 2).map { TrackInfo(id = ids[it]) }
         val (loaded, start) = roomPlaybackOrder(TrackInfo(id = "A"), window)
         assertEquals(listOf("B", "A", "C"), loaded.map { it.id })
         assertEquals("C", loaded[start + 1].id)

@@ -1594,7 +1594,7 @@ internal fun bufferBarrierReady(roomTrackId: String?, loadedId: String?, playbac
  */
 internal fun roomPlaybackOrder(current: TrackInfo, roomQueue: List<TrackInfo>): Pair<List<TrackInfo>, Int> {
     // Duplicates are KEPT: a song the host queued twice is two items, and dropping one shifts everything after it. Which copy is
-    // the current one is settled by the host: [hostQueueWindow] starts its window after any earlier copy of the current song, so
+    // the current one is settled by the host: [hostQueueOrder] starts its window after any earlier copy of the current song, so
     // the FIRST copy in the room's queue is the host's cursor.
     val queue = roomQueue.filter { it.id.isNotBlank() }
     val index = queue.indexOfFirst { it.id == current.id }
@@ -1603,11 +1603,11 @@ internal fun roomPlaybackOrder(current: TrackInfo, roomQueue: List<TrackInfo>): 
 }
 
 /**
- * Row 744 (P1-1/P1-2): [hostQueueWindow] in the order the host will PLAY its timeline. [next]/[previous] are the timeline's own walk
+ * Row 744 (P1-1/P1-2): the indices of the host's timeline it publishes, in the order the host will PLAY it. [next]/[previous] are the timeline's own walk
  * (`getNextWindowIndex`/`getPreviousWindowIndex` with repeat off, so -1 at either end); with shuffle on that is the shuffle order, and
- * publishing the timeline order instead made every guest load a different next song than the host's. Same window as
- * [hostQueueWindow]: [window] songs before the cursor, the cursor and [window] − 1 after it, starting after any earlier copy of the
- * current song. Without shuffle the walk is i ± 1 and the result is exactly [hostQueueWindow].
+ * publishing the timeline order instead made every guest load a different next song than the host's. The window:
+ * [window] songs before the cursor, the cursor and [window] − 1 after it, starting after any earlier copy of the
+ * current song (the protocol carries no cursor index, so in the published list the current song's first copy IS the cursor).
  */
 internal fun hostQueueOrder(
     count: Int,
@@ -1637,7 +1637,7 @@ internal fun hostQueueOrder(
 }
 
 /**
- * [reuseInPlace], returning WHICH item of [have] to jump to (-1 = none). With the same song twice in the list, the copies after
+ * Row 616: WHICH item of [have] to jump to in place (-1 = none: load the room's queue from scratch). With the same song twice in the list, the copies after
  * [currentIndex] (the guest's playing item) are tried first — the room moving on is the common case — and the one taken is the copy whose
  * following songs agree with the room's. Both lists are compared as the guest loads them ([roomPlaybackOrder]: blank ids dropped, duplicates
  * kept), so a queue with a repeated song is still reused in place.
