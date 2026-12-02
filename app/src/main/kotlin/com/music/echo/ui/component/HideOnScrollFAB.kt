@@ -7,6 +7,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -19,17 +21,24 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.HazeState
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.R
+import iad1tya.echo.music.ui.newui.AuraPalette
+import iad1tya.echo.music.ui.newui.AuraShapes
+import iad1tya.echo.music.ui.newui.shellGlass
 import iad1tya.echo.music.ui.utils.isScrollingUp
 
 @Composable
@@ -40,6 +49,8 @@ fun BoxScope.HideOnScrollFAB(
     onClick: () -> Unit,
     onRecognitionClick: (() -> Unit)? = null,
     onAiPlaylistClick: (() -> Unit)? = null,
+    /** The screen's own haze source over its list (a sibling of this button), or null for the Aura plate alone. */
+    glassState: HazeState? = null,
 ) {
     AnimatedVisibility(
         visible = visible && lazyListState.isScrollingUp(),
@@ -87,9 +98,7 @@ fun BoxScope.HideOnScrollFAB(
                 }
                 Spacer(modifier = Modifier.height(12.dp))
             }
-            FloatingActionButton(
-                onClick = onClick,
-            ) {
+            AuraGlassFloatingButton(onClick = onClick, glassState = glassState) {
                 Icon(
                     painter = painterResource(icon),
                     contentDescription = null,
@@ -107,6 +116,8 @@ fun BoxScope.HideOnScrollFAB(
     onClick: () -> Unit,
     onRecognitionClick: (() -> Unit)? = null,
     onAiPlaylistClick: (() -> Unit)? = null,
+    /** The screen's own haze source over its list (a sibling of this button), or null for the Aura plate alone. */
+    glassState: HazeState? = null,
 ) {
     AnimatedVisibility(
         visible = visible && lazyListState.isScrollingUp(),
@@ -154,9 +165,7 @@ fun BoxScope.HideOnScrollFAB(
                 }
                 Spacer(modifier = Modifier.height(12.dp))
             }
-            FloatingActionButton(
-                onClick = onClick,
-            ) {
+            AuraGlassFloatingButton(onClick = onClick, glassState = glassState) {
                 Icon(
                     painter = painterResource(icon),
                     contentDescription = null,
@@ -174,6 +183,8 @@ fun BoxScope.HideOnScrollFAB(
     onClick: () -> Unit,
     onRecognitionClick: (() -> Unit)? = null,
     onAiPlaylistClick: (() -> Unit)? = null,
+    /** The screen's own haze source over its list (a sibling of this button), or null for the Aura plate alone. */
+    glassState: HazeState? = null,
 ) {
     AnimatedVisibility(
         visible = visible && scrollState.isScrollingUp(),
@@ -221,9 +232,7 @@ fun BoxScope.HideOnScrollFAB(
                 }
                 Spacer(modifier = Modifier.height(12.dp))
             }
-            FloatingActionButton(
-                onClick = onClick,
-            ) {
+            AuraGlassFloatingButton(onClick = onClick, glassState = glassState) {
                 Icon(
                     painter = painterResource(icon),
                     contentDescription = null,
@@ -231,4 +240,30 @@ fun BoxScope.HideOnScrollFAB(
             }
         }
     }
+}
+
+/**
+ * Owner 2026-12-02 («los botones flotantes… los quiero así», with the glass that shows the colours behind): the main
+ * button is the Biblioteca «+»'s material — the Aura floating plate, the shell's glass over the screen's own haze source
+ * when there is one, the Aura hairline, the teal glyph — instead of Material's tonal FAB. Same size, click and focus.
+ */
+@Composable
+private fun AuraGlassFloatingButton(
+    onClick: () -> Unit,
+    glassState: HazeState?,
+    content: @Composable () -> Unit,
+) {
+    FloatingActionButton(
+        onClick = onClick,
+        shape = AuraShapes.Pill,
+        containerColor = Color.Transparent,
+        contentColor = AuraPalette.Teal,
+        elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp),
+        modifier = Modifier
+            .clip(AuraShapes.Pill)
+            .background(AuraPalette.FloatingFill)
+            .shellGlass(glassState)
+            .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill),
+        content = content,
+    )
 }

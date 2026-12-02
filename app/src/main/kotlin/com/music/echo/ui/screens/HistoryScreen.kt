@@ -62,6 +62,8 @@ import androidx.compose.ui.util.fastForEachReversed
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.music.innertube.utils.parseCookieString
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.LocalPlayerConnection
@@ -90,11 +92,13 @@ import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.AuraSectionHeader
 import iad1tya.echo.music.ui.newui.AuraSongRow
 import iad1tya.echo.music.ui.newui.AuraSpacing
+import iad1tya.echo.music.ui.newui.LocalShellHazeState
 import iad1tya.echo.music.ui.newui.auraAppleDurationLabel
 import iad1tya.echo.music.ui.newui.auraScreenBackground
 import iad1tya.echo.music.ui.newui.rememberAuraBloom
 import iad1tya.echo.music.ui.newui.rememberAuraPanelSkin
 import iad1tya.echo.music.utils.listItemShape
+import iad1tya.echo.music.utils.rememberLeanMode
 import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.viewmodels.DateAgo
 import iad1tya.echo.music.viewmodels.HistoryViewModel
@@ -235,6 +239,10 @@ fun HistoryScreen(
 
     // New UI: the cover's accents/ink (Checkbox, FAB, headers, rows) + the cover's ground and bloom.
     // Classic (auraDark false): the scope hands the outer scheme straight back and no ground is drawn.
+    // Owner 2026-12-02: the floating button samples the list behind it — the list is its own haze source (the button is
+    // a sibling, never a descendant). Liquid Glass off or lean mode: no source, the Aura plate alone.
+    val fabHaze = remember { HazeState() }
+    val fabGlass = LocalShellHazeState.current != null && !rememberLeanMode()
     AuraCoverThemeScope(enabled = auraDark) {
     Box(
         Modifier
@@ -246,7 +254,9 @@ fun HistoryScreen(
             state = lazyListState,
             contentPadding = LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
                 .asPaddingValues(),
-            modifier = Modifier.windowInsetsPadding(
+            modifier = Modifier
+                .then(if (fabGlass) Modifier.hazeSource(fabHaze) else Modifier)
+                .windowInsetsPadding(
                 LocalPlayerAwareWindowInsets.current.only(
                     WindowInsetsSides.Top
                 )
@@ -460,6 +470,7 @@ fun HistoryScreen(
             },
             lazyListState = lazyListState,
             icon = R.drawable.shuffle,
+            glassState = if (fabGlass) fabHaze else null,
             onClick = {
                 ActionLog.tap(ActionId.HISTORY_SHUFFLE)
                 if (historySource == HistorySource.REMOTE && historyPage != null) {

@@ -21,6 +21,8 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.ui.graphics.Color
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import iad1tya.echo.music.ui.newui.LocalShellHazeState
 import iad1tya.echo.music.ui.newui.ScrollStateBusReporter
 import iad1tya.echo.music.ui.newui.detailShellGlass
@@ -63,6 +65,7 @@ import iad1tya.echo.music.ui.newui.AuraAppleListRowFrame
 import iad1tya.echo.music.ui.newui.AuraSongRow
 import iad1tya.echo.music.ui.newui.auraAppleDurationLabel
 import iad1tya.echo.music.utils.rememberEnumPreference
+import iad1tya.echo.music.utils.rememberLeanMode
 import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.viewmodels.ArtistSongsViewModel
 import iad1tya.echo.music.utils.ActionId
@@ -104,12 +107,18 @@ fun ArtistSongsScreen(
     val artistShuffleContextId = artist?.id?.let { "AR:$it" }
     val artistPlayedForStart = rememberPlayedShuffleSet(artistShuffleContextId)
 
+    // Owner 2026-12-02: the floating button samples the list behind it — the list is its own haze source (the button is
+    // a sibling, never a descendant). Liquid Glass off or lean mode: no source, the Aura plate alone.
+    val fabHaze = remember { HazeState() }
+    val fabGlass = LocalShellHazeState.current != null && !rememberLeanMode()
+
     Box(
         modifier = Modifier.fillMaxSize(),
     ) {
         LazyColumn(
             state = lazyListState,
             contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
+            modifier = if (fabGlass) Modifier.hazeSource(fabHaze) else Modifier,
         ) {
             item(
                 key = "header",
@@ -252,6 +261,7 @@ fun ArtistSongsScreen(
         HideOnScrollFAB(
             lazyListState = lazyListState,
             icon = R.drawable.shuffle,
+            glassState = if (fabGlass) fabHaze else null,
             onClick = rememberShuffleMemoryPrompt(
                 // Ask "continue or start over" only when this artist already has no-repeat memory.
                 contextId = artistShuffleContextId,
