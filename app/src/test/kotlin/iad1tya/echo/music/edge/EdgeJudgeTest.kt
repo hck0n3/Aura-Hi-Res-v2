@@ -48,8 +48,17 @@ class EdgeJudgeTest {
     fun theGateOnlyRemovesDoubtfulSongsAndLogsCountsOnly() {
         val src = File("src/main/kotlin/com/music/echo/playback/ExactStyleGate.kt").readText()
         assertTrue(src.contains("EdgeClient.judgeQueue("))
-        assertTrue("must only remove: a null answer changes nothing", src.contains(") ?: return@run"))
         assertTrue(src.contains("AI second opinion asked=%d dropped=%d"))
+        // Owner 2026-12-01: with no AI answer (switch off, no network, quota) a LOCAL second opinion runs instead of letting every
+        // doubtful song in. It too can only remove, only style-unproven songs (step >= 2), keeps the context's own artists and
+        // the ones whose known style fits, and never leaves fewer than `enough` playable songs.
+        val local = src.substringAfter("if (kept == null) {").substringBefore("var dropped = 0")
+        assertTrue(local.contains("if (step < 2) return@filter false"))
+        assertTrue(local.contains("val ownContext = t.artists.any { it.trim().lowercase() in ownArtists }"))
+        assertTrue(local.contains("val knownFit = artistStyle(t.primary) != null && relatedOk(t.primary.orEmpty())"))
+        assertTrue("never runs the queue dry", local.contains("if (localDrop.isNotEmpty() && remaining >= enoughLocal) {"))
+        assertTrue(local.contains("local second opinion asked=%d dropped=%d"))
+        assertTrue(local.trimEnd().endsWith("return@run"))
         val client = File("src/main/kotlin/com/music/echo/edge/EdgeClient.kt").readText()
         // Audit F-008 (owner 2026-11-22): off until the user turns it on — an absent key means OFF.
         assertTrue("honours its own switch, off by default", client.contains("QueueAiJudgeKey] != true"))

@@ -629,7 +629,31 @@ internal suspend fun MusicService.exactStyleFilter(
         val asked = doubtful.map { i -> all[i].let { mi -> iad1tya.echo.music.edge.EdgeJudge.Song(mi.metadata?.title ?: mi.mediaMetadata.title?.toString().orEmpty(), mi.trackText().primary.orEmpty()) } }
         val kept = iad1tya.echo.music.edge.EdgeClient.judgeQueue(
             context, asked, gateTarget.styles.orEmpty().sorted(), gateTarget.language, gateTarget.christian,
-        ) ?: return@run
+        )
+        if (kept == null) {
+            // Owner 2026-12-01: «cuando la IA de la cola inteligente está desactivada, la cola no sirve; quiero que se comporte
+            // como cuando está encendida». Without the AI's second opinion every style-unproven song (steps 2-3) was admitted as
+            // filler. The local stand-in keeps one of them only when its artist belongs to the context, or its artist's style is
+            // KNOWN and fits the lane (relatedOk alone answers yes for an unknown artist); the rest leave — but only when enough
+            // songs stay, so the queue never runs dry. Steps 0-1 (style proven) are untouched, as the AI never removed them either.
+            val enoughLocal = minOf(minMatches, StyleContinuity.ENOUGH_TO_DROP_UNKNOWN)
+            val localDrop = doubtful.filter { i ->
+                val step = ContextLane.tier(lane, judged[i].candidate) ?: return@filter false
+                if (step < 2) return@filter false
+                val t = all[i].trackText()
+                val ownContext = t.artists.any { it.trim().lowercase() in ownArtists }
+                val knownFit = artistStyle(t.primary) != null && relatedOk(t.primary.orEmpty())
+                !ownContext && !knownFit
+            }
+            val remaining = judged.indices.count { i ->
+                i !in localDrop && all[i].mediaId !in heardInBatch && ContextLane.tier(lane, judged[i].candidate) != null
+            }
+            if (localDrop.isNotEmpty() && remaining >= enoughLocal) {
+                localDrop.forEach { i -> judged[i] = Judged(StyleContinuity.Verdict.OFF, judged[i].candidate.copy(verdict = StyleContinuity.Verdict.OFF)) }
+                Timber.tag(TAG).i("STYLE_GATE %s: local second opinion asked=%d dropped=%d", site, doubtful.size, localDrop.size)
+            }
+            return@run
+        }
         var dropped = 0
         doubtful.forEachIndexed { n, i ->
             if (n !in kept) {
