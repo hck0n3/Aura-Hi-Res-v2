@@ -33,6 +33,7 @@ import iad1tya.echo.music.constants.InnerTubeCookieKey
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.ArtistEntity
 import iad1tya.echo.music.db.entities.PlaylistEntity
+import iad1tya.echo.music.db.entities.PlaylistSongMap
 import iad1tya.echo.music.migration.InMemoryPlaylistSource
 import iad1tya.echo.music.migration.TidalTokenStore
 import iad1tya.echo.music.migration.amazonErrorText
@@ -716,6 +717,35 @@ class MigrationViewModel @Inject constructor(
         return localId
     }
 
+    /**
+     * The matched songs of a migrated playlist, written into its local row [localId] in order: real titles, artists and artwork
+     * from one batched [YouTube.queue] per [YTM_QUEUE_CHUNK] ids, the source track as fallback (as [persistResolvedSongs]).
+     * Unlike that one it touches no library flag: songs of a playlist are not liked nor added to the library. A song row that
+     * already exists is reused as is. Caller is on Dispatchers.IO.
+     */
+    private suspend fun fillLocalMirror(localId: String, resolved: List<Pair<SourceTrack, String>>) {
+        val ordered = resolved.distinctBy { it.second }
+        if (ordered.isEmpty()) return
+        val byVideoId = HashMap<String, SongItem>()
+        ordered.map { it.second }.chunked(YTM_QUEUE_CHUNK).forEach { chunk ->
+            runCatching { YouTube.queue(videoIds = chunk).getOrNull() }
+                .getOrNull()
+                ?.forEach { song -> byVideoId[song.id] = song }
+            delay(TRACK_THROTTLE_MS)
+        }
+        val metadata = ordered.map { (track, videoId) -> byVideoId[videoId]?.toMediaMetadata() ?: fallbackMetadata(track, videoId) }
+        var position = 0
+        metadata.chunked(DB_BATCH_SIZE).forEach { block ->
+            database.withTransaction {
+                block.forEach { meta ->
+                    if (getSongByIdBlocking(meta.id) == null) insert(meta)
+                    insert(PlaylistSongMap(playlistId = localId, songId = meta.id, position = position++))
+                }
+            }
+        }
+        Timber.tag("Migration").i("MIGRATION_LOCAL_MIRROR songs=%d", metadata.size)
+    }
+
     private suspend fun onFinished(report: ImportReport, ytmPlaylistId: String?, kind: CollectionKind) {
         var localId: String? = null
         when (kind) {
@@ -723,7 +753,12 @@ class MigrationViewModel @Inject constructor(
             CollectionKind.PLAYLIST -> {
                 if (ytmPlaylistId != null) {
                     localId = createLocalMirror(ytmPlaylistId, report.playlistName)
-                    // Pull the freshly-created YTM playlist's songs into the local row so it shows populated.
+                    // Owner 2026-12-02: «muestra el nombre de la lista que importó pero vacía». The local row was filled only
+                    // by pulling the new YouTube playlist back, and that pull is skipped while the library is synced between
+                    // devices (SyncUtils.syncPlaylist → libraryOwnedByDevices) — so the list stayed empty. The songs the import
+                    // matched are written into it directly, in their source order.
+                    fillLocalMirror(localId, report.matched.sortedBy { it.source.sourcePosition }.map { it.source to it.videoId })
+                    // Still pulled where YouTube pulls run (reconciles what really landed remotely; never wipes on empty).
                     syncUtils.syncPlaylist(ytmPlaylistId, localId)
                 }
             }
