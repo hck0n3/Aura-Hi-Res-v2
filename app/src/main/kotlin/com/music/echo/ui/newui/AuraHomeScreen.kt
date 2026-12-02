@@ -195,7 +195,7 @@ fun AuraHomeScreen(
     val communityPlaylists by viewModel.communityPlaylists.collectAsState()
     val newFromArtists by viewModel.newFromArtists.collectAsState()
     val genreMix by viewModel.genreMix.collectAsState()
-    val pinnedPodcasts by viewModel.pinnedPodcasts.collectAsState(initial = emptyList())
+    val pinnedPodcasts by viewModel.pinnedPodcasts.collectAsState()
     val speedDialItems by viewModel.speedDialItems.collectAsState()
     val selectedChip by viewModel.selectedChip.collectAsState()
     val isChipLoading by viewModel.isChipLoading.collectAsState()

@@ -118,8 +118,8 @@ class HomeViewModel @Inject constructor(
     private val dislikeStore: iad1tya.echo.music.dislike.DislikeStore,
 ) : ViewModel() {
     /** Saved/pinned podcasts, surfaced on the home for quick access. */
-    val pinnedPodcasts: kotlinx.coroutines.flow.Flow<List<iad1tya.echo.music.podcast.PodcastShow>> =
-        podcastRepository.pinnedShows
+    val pinnedPodcasts: StateFlow<List<iad1tya.echo.music.podcast.PodcastShow>> =
+        podcastRepository.pinnedShows.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
     val isRefreshing = MutableStateFlow(false)
     val isLoading = MutableStateFlow(false)
     val isRandomizing = MutableStateFlow(false)
