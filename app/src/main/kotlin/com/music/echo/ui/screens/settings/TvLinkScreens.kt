@@ -17,7 +17,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -53,6 +52,7 @@ import iad1tya.echo.music.tvlink.TvLinkCode
 import iad1tya.echo.music.tvlink.TvLinkKeys
 import iad1tya.echo.music.tvlink.TvLinkRelay
 import iad1tya.echo.music.tvlink.TvLinkSession
+import iad1tya.echo.music.ui.component.AuraOutlinedButton
 import iad1tya.echo.music.ui.component.AuraTopAppBar
 import iad1tya.echo.music.ui.component.IconButton
 import iad1tya.echo.music.ui.component.QrImage
@@ -191,7 +191,7 @@ fun androidx.compose.foundation.layout.ColumnScope.TvLinkReceiveContent(onSigned
             Button(onClick = { ActionLog.tap(ActionId.TVLINK_RECONNECT); receiver.start(code, device, keys) }) { Text(stringResource(R.string.tvlink_reconnect)) }
         }
         if (ended || state is TvLinkRelay.Receiver.State.Disconnected) {
-            OutlinedButton(onClick = { ActionLog.tap(ActionId.TVLINK_NEW_CODE); code = TvLinkCode.generate() }) { Text(stringResource(R.string.tvlink_new_code)) }
+            AuraOutlinedButton(onClick = { ActionLog.tap(ActionId.TVLINK_NEW_CODE); code = TvLinkCode.generate() }) { Text(stringResource(R.string.tvlink_new_code)) }
         }
     }
     Text(
@@ -230,7 +230,7 @@ fun TvFirstRunSetupGate(content: @Composable () -> Unit) {
         ) {
             Text(stringResource(R.string.tvlink_setup_title), style = MaterialTheme.typography.headlineMedium)
             TvLinkReceiveContent(onSignedIn = { done = true })
-            OutlinedButton(onClick = { done = true }) { Text(stringResource(R.string.tvlink_setup_skip)) }
+            AuraOutlinedButton(onClick = { done = true }) { Text(stringResource(R.string.tvlink_setup_skip)) }
         }
     }
     }
@@ -328,7 +328,7 @@ fun TvLinkSendScreen(
                                 }
                             }
                         }) { Text(stringResource(R.string.tvlink_send)) }
-                        OutlinedButton(onClick = { ActionLog.tap(ActionId.TVLINK_CANCEL); phase = SendPhase.Idle }) { Text(stringResource(android.R.string.cancel)) }
+                        AuraOutlinedButton(onClick = { ActionLog.tap(ActionId.TVLINK_CANCEL); phase = SendPhase.Idle }) { Text(stringResource(android.R.string.cancel)) }
                     }
                 }
                 is SendPhase.Sending -> Text(stringResource(R.string.tvlink_checking))
