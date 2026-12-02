@@ -6,8 +6,6 @@ package iad1tya.echo.music.viewmodels
 
 import iad1tya.echo.music.db.getSongsByIdsFlowChunked
 import android.content.Context
-import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -26,7 +24,6 @@ import iad1tya.echo.music.constants.ArtistSortTypeKey
 import iad1tya.echo.music.constants.HideExplicitKey
 import iad1tya.echo.music.constants.HideVideoSongsKey
 import iad1tya.echo.music.constants.HideYoutubeShortsKey
-import iad1tya.echo.music.constants.LibraryFilter
 import iad1tya.echo.music.constants.PlaylistSortDescendingKey
 import iad1tya.echo.music.constants.PlaylistSortType
 import iad1tya.echo.music.constants.PlaylistSortTypeKey
@@ -489,12 +486,4 @@ constructor(
             }
         }
     }
-}
-
-@HiltViewModel
-class LibraryViewModel
-@Inject
-constructor() : ViewModel() {
-    private val curScreen = mutableStateOf(LibraryFilter.LIBRARY)
-    val filter: MutableState<LibraryFilter> = curScreen
 }

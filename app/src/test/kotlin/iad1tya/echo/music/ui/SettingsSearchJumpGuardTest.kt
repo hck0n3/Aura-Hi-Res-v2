@@ -22,8 +22,8 @@ class SettingsSearchJumpGuardTest {
     private val jumpCall = "SettingsSearchJump.navigate(navController, view, route, title)"
 
     @Test
-    fun `both settings searches pass the result key to the jump`() {
-        listOf("ui/screens/settings/SettingsScreen.kt", "ui/newui/AuraSettingsScreen.kt").forEach { path ->
+    fun `the settings search passes the result key to the jump`() {
+        listOf("ui/newui/AuraSettingsScreen.kt").forEach { path ->
             val s = src(path)
             assertTrue("$path: result must jump to its row", s.contains(jumpCall))
             assertTrue("$path: the jump needs the window's view", s.contains("val view = LocalView.current"))

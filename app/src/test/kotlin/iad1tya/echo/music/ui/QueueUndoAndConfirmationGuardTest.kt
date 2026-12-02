@@ -30,9 +30,8 @@ class QueueUndoAndConfirmationGuardTest {
         assertTrue(stringValue(res("values/strings.xml"), "removed_song_from_playlist").endsWith("from the queue"))
         assertTrue(stringValue(res("values-es/strings.xml"), "removed_song_from_playlist").endsWith("de la cola"))
         assertTrue(stringValue(res("values-es-rUS/strings.xml"), "removed_song_from_playlist").endsWith("de la cola"))
-        // The key is used ONLY by the two queue screens' swipe-to-remove; a playlist screen must keep its own string.
+        // The key is used ONLY by the queue screen's swipe-to-remove; a playlist screen must keep its own string.
         assertTrue(main("ui/newui/AuraQueue.kt").contains("R.string.removed_song_from_playlist"))
-        assertTrue(main("ui/player/Queue.kt").contains("R.string.removed_song_from_playlist"))
         assertFalse(main("ui/newui/AuraLocalPlaylistScreen.kt").contains("R.string.removed_song_from_playlist"))
         assertFalse(main("ui/screens/playlist/LocalPlaylistScreen.kt").contains("R.string.removed_song_from_playlist"))
     }

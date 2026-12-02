@@ -49,13 +49,9 @@ class AlbumYouTubeTypeGuardTest {
     }
 
     @Test
-    fun `both album screens pass the YouTube type to the page type`() {
+    fun `the album screen passes the YouTube type to the page type`() {
         val aura = source("app/src/main/kotlin/com/music/echo/ui/newui/AuraAlbumScreen.kt")
         assertTrue(aura.contains("albumReleaseType(album, radarType, youTubeType)"))
         assertTrue(aura.contains(".albumPageType(radarType, album.album.songCount, album.album.title, youTubeType)"))
-        val classic = source("app/src/main/kotlin/com/music/echo/ui/screens/AlbumScreen.kt")
-        assertTrue(
-            Regex(Regex.escape("albumReleaseType(albumWithSongs, radarType, youTubeType)")).findAll(classic).count() == 2,
-        )
     }
 }

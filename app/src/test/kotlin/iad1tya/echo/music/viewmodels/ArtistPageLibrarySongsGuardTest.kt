@@ -68,9 +68,8 @@ class ArtistPageLibrarySongsGuardTest {
     fun `the section's full list is the same narrow list, every other way in keeps the wide one`() {
         val screen = main("ui/newui/AuraArtistScreen.kt")
         assertTrue(screen.contains("onClick = { navController.navigate(\"artist/\$artistId/songs?ownLibrary=true\") },"))
-        // The local / offline page's «Canciones» and the classic screen open the wide list.
+        // The local / offline page's «Canciones» opens the wide list.
         assertTrue(screen.contains("navController.navigate(\"artist/\${viewModel.artistId}/songs\")"))
-        assertTrue(main("ui/screens/artist/ArtistScreen.kt").contains("navController.navigate(\"artist/\${viewModel.artistId}/songs\")"))
         val nav = main("ui/screens/NavigationBuilder.kt")
         assertTrue(nav.contains("route = \"artist/{artistId}/songs?ownLibrary={ownLibrary}\""))
         assertTrue(nav.substringAfter("navArgument(\"ownLibrary\")").substringBefore("}").contains("defaultValue = false"))

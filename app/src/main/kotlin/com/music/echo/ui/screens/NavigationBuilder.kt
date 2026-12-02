@@ -24,12 +24,8 @@ import androidx.navigation.navArgument
 import iad1tya.echo.music.constants.PureBlackKey
 import iad1tya.echo.music.ui.screens.artist.ArtistAlbumsScreen
 import iad1tya.echo.music.ui.screens.artist.ArtistSongsScreen
-import iad1tya.echo.music.ui.screens.library.FavoriteAlbumsScreen
 import iad1tya.echo.music.ui.screens.library.ReleaseRadarScreen
-import iad1tya.echo.music.ui.screens.library.LibraryScreen
 import iad1tya.echo.music.ui.screens.library.LocalSongScreen
-import iad1tya.echo.music.ui.screens.search.OnlineSearchResult
-import iad1tya.echo.music.ui.screens.search.SearchScreen
 import iad1tya.echo.music.ui.screens.settings.AboutScreen
 import iad1tya.echo.music.ui.screens.settings.AccountsScreen
 import iad1tya.echo.music.ui.screens.settings.FeedbackScreen
@@ -44,7 +40,6 @@ import iad1tya.echo.music.ui.screens.settings.PlayerSettings
 import iad1tya.echo.music.ui.screens.settings.YoutubeDecryptionSettings
 import iad1tya.echo.music.ui.screens.settings.PrivacySettings
 import iad1tya.echo.music.ui.screens.settings.RomanizationSettings
-import iad1tya.echo.music.ui.screens.settings.SettingsScreen
 import iad1tya.echo.music.ui.screens.settings.StorageSettings
 import iad1tya.echo.music.ui.screens.settings.ThemeScreen
 import iad1tya.echo.music.ui.screens.settings.AiSettings

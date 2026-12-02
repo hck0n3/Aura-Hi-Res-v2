@@ -40,8 +40,8 @@ class ArtistPageSubscriptionReadBackTest {
         File(root, "app/src/main/kotlin/com/music/echo/$path").also { assertTrue("$path se movió", it.isFile) }.readText()
 
     @Test
-    fun `both artist screens show and toggle the ViewModel's single answer`() {
-        for (screen in listOf("ui/newui/AuraArtistScreen.kt", "ui/screens/artist/ArtistScreen.kt")) {
+    fun `the artist screen shows and toggles the ViewModel's single answer`() {
+        for (screen in listOf("ui/newui/AuraArtistScreen.kt")) {
             val s = main(screen)
             assertTrue("$screen lee isSubscribed", s.contains("viewModel.isSubscribed"))
             assertTrue("$screen alterna por el ViewModel", s.contains("viewModel.toggleSubscription()"))

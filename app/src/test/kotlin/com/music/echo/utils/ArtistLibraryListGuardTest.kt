@@ -99,8 +99,6 @@ class ArtistLibraryListGuardTest {
         for (f in listOf(
             "viewmodels/LibraryViewModels.kt",
             "ui/newui/AuraLibraryTabs.kt",
-            "ui/screens/library/LibraryArtistsScreen.kt",
-            "ui/screens/library/LibraryMixScreen.kt",
             "playback/MediaLibrarySessionCallback.kt",
         )) {
             val s = main(f)
@@ -133,11 +131,10 @@ class ArtistLibraryListGuardTest {
     }
 
     @Test
-    fun `the empty tab offers a sync and the sub-filter is gone from both screens`() {
-        for (f in listOf("ui/newui/AuraLibraryTabs.kt", "ui/screens/library/LibraryArtistsScreen.kt")) {
+    fun `the empty tab offers a sync and the sub-filter is gone`() {
+        for (f in listOf("ui/newui/AuraLibraryTabs.kt")) {
             assertTrue("$f no usa el estado vacío de suscripciones", main(f).contains("rememberSubscribedArtistsEmpty"))
         }
-        assertFalse(main("ui/screens/library/LibraryArtistsScreen.kt").contains("ArtistFilter"))
         assertFalse(main("ui/newui/AuraLibraryTabs.kt").contains("ArtistFilterKey"))
     }
 }

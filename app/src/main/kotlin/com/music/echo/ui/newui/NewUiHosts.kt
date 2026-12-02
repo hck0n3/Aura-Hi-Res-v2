@@ -10,10 +10,6 @@ import androidx.navigation.NavController
 import iad1tya.echo.music.constants.PlayerBackgroundStyle
 import iad1tya.echo.music.models.MediaMetadata
 import iad1tya.echo.music.ui.component.BottomSheetState
-import iad1tya.echo.music.ui.menu.OldPlayerMenu
-import iad1tya.echo.music.ui.player.Queue
-import iad1tya.echo.music.ui.screens.AlbumScreen
-import iad1tya.echo.music.ui.screens.artist.ArtistScreen
 import iad1tya.echo.music.ui.utils.AuraTvFocusScope
 
 /**

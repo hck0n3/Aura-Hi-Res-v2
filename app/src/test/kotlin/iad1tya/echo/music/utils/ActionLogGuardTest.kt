@@ -173,29 +173,12 @@ class ActionLogGuardTest {
 
     // ── Row 824 (J1, owner «sin excepciones»): every screen file with a button logs it ──
 
-    private val classic = "classic screen: only the `classic =` side of NewUiGate, never composed while SINGLE_UI is true"
     private val classicChild = "only called from a classic screen (or the classic shell) that SINGLE_UI never composes"
     private val noCaller = "no call site: nothing in the app composes it"
     private val forwarder = "generic component: its click is the caller's own lambda, which carries the tap where the caller writes it"
 
     /** Files of the app's own screens with a user handler and, for the reason given, no tap of their own. */
     private val noTapAllowlist: Map<String, String> = mapOf(
-        "ui/menu/OldPlayerMenu.kt" to classic,
-        "ui/player/Queue.kt" to classic,
-        "ui/screens/AlbumScreen.kt" to classic,
-        "ui/screens/artist/ArtistScreen.kt" to classic,
-        "ui/screens/library/FavoriteAlbumsScreen.kt" to classic,
-        "ui/screens/library/LibraryScreen.kt" to classic,
-        "ui/screens/search/OnlineSearchResult.kt" to classic,
-        "ui/screens/search/SearchScreen.kt" to classic,
-        "ui/screens/settings/SettingsScreen.kt" to classic,
-        "ui/screens/library/LibraryArtistsScreen.kt" to classicChild,
-        "ui/screens/library/LibraryMixScreen.kt" to classicChild,
-        "ui/screens/library/LibraryPlaylistsScreen.kt" to classicChild,
-        "ui/screens/library/LibrarySongsScreen.kt" to classicChild,
-        "ui/screens/search/LocalSearchScreen.kt" to classicChild,
-        "ui/screens/search/OnlineSearchScreen.kt" to classicChild,
-        "ui/screens/search/suggestions/TabNewsSuggestion.kt" to classicChild,
         "ui/component/AutoPlaylistButton.kt" to classicChild,
         "ui/component/ExpandableText.kt" to classicChild,
         "ui/component/FloatingNavigationToolbar.kt" to "the classic bottom bar: the else branch of newUiShell in MainActivity",

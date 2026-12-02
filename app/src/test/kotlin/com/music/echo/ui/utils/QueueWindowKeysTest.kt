@@ -48,13 +48,8 @@ class QueueWindowKeysTest {
         val root = generateSequence(File("").absoluteFile) { it.parentFile }
             .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
         val aura = File(root, "app/src/main/kotlin/com/music/echo/ui/newui/AuraQueue.kt").readText()
-        val classic = File(root, "app/src/main/kotlin/com/music/echo/ui/player/Queue.kt").readText()
-        for (source in listOf(aura, classic)) {
-            assertFalse(source.contains("uid.hashCode()"))
-            assertTrue(source.contains("iad1tya.echo.music.ui.utils.QueueWindowKeys.retainOnly(queueWindows.map { it.uid })"))
-        }
+        assertFalse(aura.contains("uid.hashCode()"))
+        assertTrue(aura.contains("iad1tya.echo.music.ui.utils.QueueWindowKeys.retainOnly(queueWindows.map { it.uid })"))
         assertTrue(aura.contains("\"aura_queue_song_\${iad1tya.echo.music.ui.utils.QueueWindowKeys.keyOf(window.uid)}\""))
-        assertTrue(classic.contains("key = { _, item -> iad1tya.echo.music.ui.utils.QueueWindowKeys.keyOf(item.uid) },"))
-        assertTrue(classic.contains("key = iad1tya.echo.music.ui.utils.QueueWindowKeys.keyOf(window.uid),"))
     }
 }

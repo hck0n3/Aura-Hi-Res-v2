@@ -1910,15 +1910,6 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.LTSET.BLOCKED_CLOSE` | «Aceptar» en «Usuarios bloqueados» |
 | `UI.LTSET.UNBLOCK` | «Desbloquear» a alguien |
 
-### Elegir el formato de exportación
-
-| Código | Acción |
-|---|---|
-| `UI.EXPORT.CANCEL` | «Cancelar» (elegir formato) |
-| `UI.EXPORT.OFFLINE` | «Descargar sin conexión» (elegir formato) |
-| `UI.EXPORT.MP3` | «Como MP3» (elegir formato) |
-| `UI.EXPORT.VIDEO` | «Como vídeo» (elegir formato) |
-
 ### Detalles de la canción
 
 | Código | Acción |

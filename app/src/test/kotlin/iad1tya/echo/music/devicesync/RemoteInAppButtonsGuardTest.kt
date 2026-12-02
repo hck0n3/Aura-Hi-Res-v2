@@ -19,7 +19,6 @@ class RemoteInAppButtonsGuardTest {
     fun `the album Play button of the current album reaches the controlled device`() {
         for (path in listOf(
             "app/src/main/kotlin/com/music/echo/ui/newui/AuraAlbumScreen.kt",
-            "app/src/main/kotlin/com/music/echo/ui/screens/AlbumScreen.kt",
         )) {
             val src = read(path)
             assertFalse(path, src.contains("playerConnection.player.play()"))
@@ -31,7 +30,6 @@ class RemoteInAppButtonsGuardTest {
     fun `tapping an automix row asks the service first, so the mirror is neither moved nor started`() {
         for (path in listOf(
             "app/src/main/kotlin/com/music/echo/ui/newui/AuraQueue.kt",
-            "app/src/main/kotlin/com/music/echo/ui/player/Queue.kt",
         )) {
             assertTrue(path, read(path).contains("if (at >= 0 && !playerConnection.service.refuseQueueEditInRemoteMode()) {"))
         }
