@@ -43,7 +43,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -62,9 +61,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
@@ -105,11 +102,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.blur
 import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieCompositionSpec
@@ -131,7 +124,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.util.fastAny
@@ -170,14 +162,11 @@ import com.music.innertube.models.SongItem
 import com.music.innertube.models.WatchEndpoint
 import iad1tya.echo.music.constants.AppBarHeight
 import iad1tya.echo.music.constants.AppLanguageKey
-import iad1tya.echo.music.constants.DarkModeKey
 import iad1tya.echo.music.constants.DefaultOpenTabKey
 import iad1tya.echo.music.constants.DisableScreenshotKey
 import iad1tya.echo.music.constants.DynamicThemeKey
 import iad1tya.echo.music.constants.EnableHighRefreshRateKey
 import iad1tya.echo.music.constants.GlobalHapticsKey
-import iad1tya.echo.music.constants.FloatingToolbarBottomPadding
-import iad1tya.echo.music.constants.FloatingToolbarHorizontalPadding
 import iad1tya.echo.music.constants.ListenTogetherInTopBarKey
 import iad1tya.echo.music.constants.ListenTogetherUsernameKey
 import iad1tya.echo.music.constants.MiniPlayerBottomSpacing
@@ -200,7 +189,6 @@ import iad1tya.echo.music.constants.PureBlackKey
 import iad1tya.echo.music.constants.SYSTEM_DEFAULT
 import iad1tya.echo.music.constants.SelectedThemeColorKey
 import iad1tya.echo.music.constants.StopMusicOnTaskClearKey
-import iad1tya.echo.music.constants.UseNewMiniPlayerDesignKey
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.SearchHistory
 import iad1tya.echo.music.extensions.metadata
@@ -224,7 +212,6 @@ import iad1tya.echo.music.ui.component.AppNavigationRail
 import iad1tya.echo.music.ui.component.BottomSheetMenu
 import iad1tya.echo.music.ui.component.BottomSheetPage
 import iad1tya.echo.music.ui.component.BottomSheetVisuals
-import iad1tya.echo.music.ui.component.FloatingNavigationToolbar
 import iad1tya.echo.music.ui.component.GlassEffectConfig
 import iad1tya.echo.music.ui.component.LocalAppBackdrop
 import iad1tya.echo.music.ui.component.LocalGlassEffectConfig
@@ -272,18 +259,14 @@ import iad1tya.echo.music.ui.newui.LocalAuraTopActions
 import iad1tya.echo.music.ui.newui.ShellScrollBus
 import iad1tya.echo.music.ui.newui.shellGlass
 import iad1tya.echo.music.ui.newui.shellHazeSource
-import iad1tya.echo.music.ui.newui.rememberNewUiEnabled
-import iad1tya.echo.music.ui.player.NowPlayingSidePanel
 import iad1tya.echo.music.ui.screens.Screens
 import iad1tya.echo.music.widget.PlaylistWidgetReceiver
 import iad1tya.echo.music.ui.screens.SettingDialoge
 import iad1tya.echo.music.license.LicenseGate
 import iad1tya.echo.music.ui.screens.WelcomeDialog
 import iad1tya.echo.music.ui.screens.navigationBuilder
-import iad1tya.echo.music.ui.screens.settings.DarkMode
 import iad1tya.echo.music.ui.screens.settings.NavigationTab
 import iad1tya.echo.music.ui.theme.AccentVividness
-import iad1tya.echo.music.ui.theme.BrandAccent
 import iad1tya.echo.music.ui.theme.ColorSaver
 import iad1tya.echo.music.ui.theme.DefaultThemeColor
 import iad1tya.echo.music.ui.theme.echomusicTheme
@@ -932,23 +915,9 @@ class MainActivity : ComponentActivity() {
         RefreshImeHold()
         RefreshVideoHold(playerConnection)
 
-        // ── "Interfaz nueva": the SHELL and the APP THEME both follow the flag ────────────────────
-        // Read here, ABOVE echomusicTheme, and not (as it was) inside the theme's content lambda: by
-        // the time that lambda runs the ColorScheme is already fixed, so the flag could only reach the
-        // layout. That is the whole of "la app son dos temas a la vez" — the six rebuilt screens paint
-        // AuraPalette.Ground themselves while the ~89 classic screens and every dialog kept whatever
-        // scheme the app theme had picked, which for a light-theme user is white.
-        // With the flag OFF every expression below reduces to the one that shipped.
-        val newUiShell = rememberNewUiEnabled()
-
-        val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
-        val isSystemInDarkTheme = isSystemInDarkTheme()
         // The redesign is DARK-ONLY: its ground is a near-black literal and every step of its palette
-        // is white-at-low-alpha over it, so there is no light variant to fall back to. Forcing dark is
-        // therefore part of turning it on, not a preference being ignored quietly — see the report.
-        val useDarkTheme = remember(darkTheme, isSystemInDarkTheme, newUiShell) {
-            newUiShell || if (darkTheme == DarkMode.AUTO) isSystemInDarkTheme else darkTheme == DarkMode.ON
-        }
+        // is white-at-low-alpha over it, so there is no light variant to fall back to.
+        val useDarkTheme = true
 
         LaunchedEffect(useDarkTheme) {
             setSystemBarAppearance(useDarkTheme)
@@ -1051,9 +1020,9 @@ class MainActivity : ComponentActivity() {
             // track change). Passing the stored value also means a fresh pick repaints the surfaces on
             // the same frame it is written, instead of waiting for the LaunchedEffect above to catch up.
             selectedThemeColor = selectedThemeColor,
-            // Puts the classic screens and every dialog on the redesign's own ground instead of a
+            // Puts every screen and dialog on the redesign's own ground instead of a
             // second, clashing canvas. Accent roles are untouched, so the owner's colour still lands.
-            newUiGround = newUiShell,
+            newUiGround = true,
         ) {
             BoxWithConstraints(
                 modifier = Modifier
@@ -1088,11 +1057,9 @@ class MainActivity : ComponentActivity() {
             ) {
                 val focusManager = LocalFocusManager.current
                 val density = LocalDensity.current
-                val auraWindow = iad1tya.echo.music.ui.newui.auraWindowInfo()
                 val cutoutInsets = WindowInsets.displayCutout
                 val windowsInsets = WindowInsets.systemBars
                 val bottomInset = with(density) { windowsInsets.getBottom(density).toDp() }
-                val bottomInsetDp = WindowInsets.systemBars.asPaddingValues().calculateBottomPadding()
                 val splitTopInset = with(density) { windowsInsets.getTop(density).toDp() }
 
                 val navController = rememberNavController()
@@ -1102,24 +1069,14 @@ class MainActivity : ComponentActivity() {
                 val (previousTab, setPreviousTab) = rememberSaveable { mutableStateOf("home") }
 
                 val (listenTogetherInTopBar) = rememberPreference(ListenTogetherInTopBarKey, defaultValue = true)
-                val navigationItems = remember(listenTogetherInTopBar, newUiShell) {
-                    if (newUiShell) {
-                        if (listenTogetherInTopBar) {
-                            Screens.NewUiMainScreens
-                        } else {
-                            Screens.NewUiMainScreens + Screens.ListenTogether
-                        }
-                    } else if (listenTogetherInTopBar) {
-                        Screens.MainScreens.filter { it != Screens.ListenTogether }
+                val navigationItems = remember(listenTogetherInTopBar) {
+                    if (listenTogetherInTopBar) {
+                        Screens.NewUiMainScreens
                     } else {
-                        Screens.MainScreens
+                        Screens.NewUiMainScreens + Screens.ListenTogether
                     }
                 }
-                val (useNewMiniPlayerDesign) = rememberPreference(UseNewMiniPlayerDesignKey, defaultValue = true)
 
-                // NOTE: `newUiShell` is read ABOVE echomusicTheme (it has to drive the ColorScheme, not
-                // just the layout) and is in scope here. Every shell branch below gates on it; with the
-                // flag OFF each one takes the classic side, so the shell is byte-identical to today.
                 val defaultOpenTab = remember {
                     dataStore[DefaultOpenTabKey].toEnum(defaultValue = NavigationTab.HOME)
                 }
@@ -1208,9 +1165,7 @@ class MainActivity : ComponentActivity() {
                 // `shouldShowTopBar` below predates the new UI), yet the 64 dp was still reserved — so
                 // AuraSettingsScreen consumed it as a Spacer and opened with 64 dp of dead black above
                 // "Ajustes". That was the third of the three new full screens still not immersive.
-                // Gated on `newUiShell`: with the flag off this is false and the classic SettingsScreen
-                // keeps the exact inset it has today.
-                val auraOwnsHeader = newUiShell &&
+                val auraOwnsHeader =
                     (
                         currentRoute == Screens.Home.route ||
                             currentRoute == Screens.Novedades.route ||
@@ -1218,8 +1173,6 @@ class MainActivity : ComponentActivity() {
                             currentRoute == Screens.Search.route ||
                             currentRoute == "settings"
                         )
-
-                val isLandscape = auraWindow.isLandscape
 
                 // #47 — the nav rail is a WIDTH decision, not an orientation one. An unfolded foldable is a
                 // near-square PORTRAIT window (~700x900): it reports ORIENTATION_PORTRAIT, so `isLandscape`
@@ -1234,19 +1187,17 @@ class MainActivity : ComponentActivity() {
                 // Ambient Mode is a full-screen lean-back view: never overlay the rail on it.
                 //
                 // Owner 2026-10-15 (with Spotify screenshots): with the NEW UI a wide window gets NO side rail — it gets
-                // the floating bottom bar (nav capsule + mini player on one row) and a split player. The rail stays
-                // for the classic shell only. See AuraWideChrome.kt.
+                // the floating bottom bar (nav capsule + mini player on one row) and a split player. See AuraWideChrome.kt.
                 //
                 // Registry row 895 (plan, phase 6.2): the TV form («Tipo de aparato», detected or chosen) is the one exception
                 // — Spotify TV's side rail with labels and Ajustes, no bottom bar, and a full-screen player (no split). The
                 // rail hides only on the screens that own the whole window, the same list the capsule uses.
                 // Composable read FIRST: never behind a short-circuit, so the call count is stable (see the NOTE below).
-                val tvShell = iad1tya.echo.music.ui.utils.rememberIsTvShell() && newUiShell
+                val tvShell = iad1tya.echo.music.ui.utils.rememberIsTvShell()
                 val tvRail = tvShell && !inOnboarding && currentRoute != "update" && currentRoute != "ambient_mode" &&
                     currentRoute != "login" && currentRoute != "spotify_login"
-                val showRail = !newUiShell && (isLandscape || isWideLayout) && !inSearchScreen && currentRoute != "ambient_mode" ||
-                    tvRail
-                val auraWideBottom = newUiShell && isWideLayout && !tvShell
+                val showRail = tvRail
+                val auraWideBottom = isWideLayout && !tvShell
                 // In a wide window the capsule is on every route (Spotify's is), except the screens that own the
                 // whole window. Phones keep `shouldShowNavigationBar`.
                 val navBarShown = if (auraWideBottom) {
@@ -1256,49 +1207,13 @@ class MainActivity : ComponentActivity() {
                     shouldShowNavigationBar
                 }
 
-                // The persistent browse now-playing panel shows on any genuinely wide window (or when the user
-                // forced the split via ForceSplitViewKey, which [rememberIsWideLayout] already folds in).
-                // It no longer requires LANDSCAPE (#47): a side panel needs horizontal ROOM, not a particular
-                // orientation, and an unfolded foldable has that room in portrait. What actually protects the
-                // content pane from being crushed is the `contentHasRoom` (>= 560dp) guard below — that is the
-                // real invariant, and it stays.
-                // Owner 2026-12-02 («los ajustes que no hacen nada, elimínalos»): the classic side panel's two switches are gone;
-                // the panel itself never draws in Aura (showSideNowPlaying needs the classic rail), so it keeps its old default side.
-                val sidePanelOnLeft = false
-                // Flexible split-panel width: ~30% of the REAL current window width, clamped so it never
-                // squeezes the content pane (the old FIXED 340dp left a ~600dp screen with only ~180dp of
-                // content) nor grows unwieldy on a huge display. maxWidth is the real window width here
-                // (BoxWithConstraints), so this flexes live with folds / multiwindow resizes.
-                val sidePanelWidth = (maxWidth * 0.30f).coerceIn(300.dp, 360.dp)
-                // MIN-CONTENT guard: only keep the split panel when, after the rail (~80dp) and the panel, the
-                // browse/content pane still has real room (>= 560dp). Otherwise fall back to single pane (no
-                // panel) so a merely-wide-ish window (e.g. 840-1000dp) is NOT split into two cramped columns.
-                val contentHasRoom = (maxWidth - 80.dp - sidePanelWidth) >= 560.dp
-                // Show the persistent split panel on any WIDE context (real TV/car, forced split, or a >=840dp
-                // expanded window) in landscape — but only when the user hasn't hidden the panel AND the content
-                // pane keeps enough room. The width guard is what fixes the small-screen crush (bug 7b); folding
-                // it into showSideNowPlaying (not just the render) keeps the bottom mini-player visible as the
-                // now-playing surface whenever no panel shows. Matches the ring gate otherwise.
-                // NOTE: [isWideLayout] is the value hoisted above, NOT a call here. `forceSplitView ||
-                // rememberIsWideLayout()` short-circuited, so the composable was invoked conditionally — an
-                // unstable call count across recompositions, which is exactly the shape that corrupts Compose's
-                // slot table. [rememberIsWideLayout] already folds in ForceSplitViewKey, so this is equivalent.
-                // The `contentHasRoom` (>= 560dp) guard is preserved untouched: a wide window still refuses to
-                // split when the content pane would end up cramped.
-                // Not in the TV shell: the classic panel left with the classic shell (row 377); its mini player stays.
-                val showSideNowPlaying = showRail && !tvShell &&
-                    contentHasRoom &&
-                    isWideLayout
-
-                // THE bottom-bar measurement, in one place. The classic shell is a 72 dp floating pill
-                // that hovers `FloatingToolbarBottomPadding` above the gesture bar; the new shell is a
-                // flush [AuraNavigationBar] of [AuraNavBarHeight] that paints its own ground through the
-                // inset. Both the slide distance and the bottom window inset are derived from this, so a
-                // shell swap can never mis-pad a list.
-                val shellNavBarHeight = if (newUiShell) AuraNavBarHeight else NavigationBarHeight
+                // THE bottom-bar measurement, in one place: a flush [AuraNavigationBar] of [AuraNavBarHeight]
+                // that paints its own ground through the inset. Both the slide distance and the bottom window
+                // inset are derived from this, so they can never mis-pad a list.
+                val shellNavBarHeight = AuraNavBarHeight
 
                 val navPadding = if (navBarShown && !showRail) {
-                    if (newUiShell) AuraNavBarHeight else NavigationBarHeight + FloatingToolbarBottomPadding
+                    AuraNavBarHeight
                 } else {
                     0.dp
                 }
@@ -1316,9 +1231,8 @@ class MainActivity : ComponentActivity() {
                         bottomInset + AuraNavBarHeight + AuraWideBarMargin
                     } else bottomInset +
                         (if (!showRail && navBarShown) navPadding else 0.dp) +
-                        // The new shell's mini player is also a detached pill (the render's `.mi`), so it
-                        // needs the same breathing room the new classic mini design asks for.
-                        (if (useNewMiniPlayerDesign || newUiShell) MiniPlayerBottomSpacing else 0.dp) +
+                        // The mini player is a detached pill (the render's `.mi`), so it needs breathing room.
+                        MiniPlayerBottomSpacing +
                         MiniPlayerHeight,
                     expandedBound = maxHeight,
                 )
@@ -1404,7 +1318,6 @@ class MainActivity : ComponentActivity() {
                     auraOwnsHeader,
                     currentRoute,
                     topLevelScreens,
-                    newUiShell,
                 ) {
                     var bottom = bottomInset
                     if (auraWideBottom && navBarShown) {
@@ -2095,8 +2008,7 @@ class MainActivity : ComponentActivity() {
                 // offline toggle behaves identically whichever shell renders it.
                 val offlineModeOnMessage = stringResource(R.string.offline_mode_on)
                 val offlineModeOffMessage = stringResource(R.string.offline_mode_off)
-                val auraTopActions: (@Composable () -> Unit)? = if (newUiShell) {
-                    {
+                val auraTopActions: (@Composable () -> Unit)? = {
                         AuraGlobalActions(
                             // Same condition as the classic bar: Listen Together only appears here when
                             // the user hosts it in the top bar, because it is then filtered OUT of the
@@ -2106,9 +2018,7 @@ class MainActivity : ComponentActivity() {
                             // Screens.MainScreens, merely filtered out of the bottom bar while it lives
                             // up here), so it has to travel on the tab NavOptions for the same reason
                             // Ajustes does: pushed on top of Biblioteca it poisons the saved back stack
-                            // and every later Biblioteca tap lands on it. This branch only exists while
-                            // the flag is on (`auraTopActions` is null otherwise), so the classic top
-                            // bar's copy of this call is left exactly as it is.
+                            // and every later Biblioteca tap lands on it.
                             onListenTogetherClick = {
                                 if (currentRoute != Screens.ListenTogether.route) {
                                     navController.navigateAsTab(Screens.ListenTogether.route)
@@ -2134,9 +2044,6 @@ class MainActivity : ComponentActivity() {
                             // Same lambda as before — it still collapses the sheet and autostarts.
                             onRecognitionClick = onMusicRecognitionClick,
                         )
-                    }
-                } else {
-                    null
                 }
 
                 // ── Liquid Glass (Beta) ── DEFAULT OFF in the preference, but SEEDED ON for fresh
@@ -2215,9 +2122,9 @@ class MainActivity : ComponentActivity() {
                 // `showRail` también lo apaga: en disposición ancha la navegación vive en el raíl
                 // lateral, que siempre está a la vista, y ahí el atajo no resuelve nada.
                 val auraHomeShortcut: (() -> Unit)? = remember(
-                    newUiShell, navBarShown, showRail, navController,
+                    navBarShown, showRail, navController,
                 ) {
-                    if (newUiShell && !navBarShown && !showRail) {
+                    if (!navBarShown && !showRail) {
                         { navController.goHomeAlways() }
                     } else {
                         null
@@ -2242,31 +2149,28 @@ class MainActivity : ComponentActivity() {
                     // HALLAZGO-049 (GAP-4): AuraPaletteSync only ran from the AuraShell gate, so routes
                     // that never pass through it (the EQ screen, rail/wide layouts) wore a stale palette
                     // that did not follow the artwork. The sync is idempotent and keyed, so a root-level
-                    // call while the redesign is on keeps the dynamic AuraPalette live for EVERY screen.
+                    // call keeps the dynamic AuraPalette live for EVERY screen.
                     // It MUST live inside this CompositionLocalProvider: it reads
                     // LocalPlayerConnection.current, whose default throws "No PlayerConnection provided"
                     // — a call above the provider crashed the very first composition (BETA-008,
                     // HALLAZGO-050).
-                    if (newUiShell) {
-                        AuraPaletteSync()
-                        // Row 342: the ONE clock that animates the cover colours on every screen. Owner 2026-12-02: at half
-                        // rate while the shell glass samples the screens (its haze source exists exactly when glass is on
-                        // in the new UI) and the player sheet does not cover them.
-                        AuraAmbientMotionTicker(
-                            behindGlass = glassEffectConfig.globalEnabled &&
-                                (glassEffectConfig.navBarEnabled || glassEffectConfig.miniPlayerEnabled) &&
-                                !playerBottomSheetState.isExpanded,
-                        )
-                    }
+                    AuraPaletteSync()
+                    // Row 342: the ONE clock that animates the cover colours on every screen. Owner 2026-12-02: at half
+                    // rate while the shell glass samples the screens (its haze source exists exactly when glass is on)
+                    // and the player sheet does not cover them.
+                    AuraAmbientMotionTicker(
+                        behindGlass = glassEffectConfig.globalEnabled &&
+                            (glassEffectConfig.navBarEnabled || glassEffectConfig.miniPlayerEnabled) &&
+                            !playerBottomSheetState.isExpanded,
+                    )
 
                     // SHELL GLASS (A1): the one haze source the shell chrome samples — nav bar, mini
-                    // pill and (2026-08-29) the global top bar. Provided only while the new UI is on
-                    // AND the Liquid Glass master switch is on (owner directive: the toggle is the
+                    // pill and (2026-08-29) the global top bar. Provided only while the Liquid Glass
+                    // master switch is on (owner directive: the toggle is the
                     // governor — before this it rendered unconditionally while the switch in Tema
                     // looked dead). OFF/null → every shellGlass surface composes its opaque ground
-                    // fallback, byte-identical to the pre-glass look. The classic shell keeps its
-                    // own opaque surfaces either way.
-                    val shellHazeState = if (newUiShell && glassEffectConfig.globalEnabled) {
+                    // fallback, byte-identical to the pre-glass look.
+                    val shellHazeState = if (glassEffectConfig.globalEnabled) {
                         remember { dev.chrisbanes.haze.HazeState() }
                     } else {
                         null
@@ -2278,7 +2182,7 @@ class MainActivity : ComponentActivity() {
                     // composed after the Scaffold) can see it. LocalOverlayHazeState resolves the
                     // priority: player source when the player sheet is expanded, shell source for
                     // menus over normal screens.
-                    val playerSheetHazeState = if (newUiShell && glassEffectConfig.globalEnabled) {
+                    val playerSheetHazeState = if (glassEffectConfig.globalEnabled) {
                         remember { dev.chrisbanes.haze.HazeState() }
                     } else {
                         null
@@ -2340,49 +2244,13 @@ class MainActivity : ComponentActivity() {
                                     val shellScrollActive = false
                                     TopAppBar(
                                         title = {
-                                            if (navBackStackEntry?.destination?.route == Screens.Home.route) {
-                                                Text(
-                                                    text = buildAnnotatedString {
-                                                        withStyle(
-                                                            SpanStyle(
-                                                                color = MaterialTheme.colorScheme.onSurface,
-                                                                fontWeight = FontWeight.Light
-                                                            )
-                                                        ) {
-                                                            append(stringResource(R.string.app_name_aura) + " ")
-                                                        }
-                                                        withStyle(
-                                                            SpanStyle(
-                                                                color = BrandAccent,
-                                                                fontWeight = FontWeight.SemiBold
-                                                            )
-                                                        ) {
-                                                            append(stringResource(R.string.app_name_hi_res))
-                                                        }
-                                                    },
-                                                    // Relative letter spacing (em) so it scales with the
-                                                    // font, and autoSize shrinks the wordmark to fit any
-                                                    // width (e.g. Pixel 8) instead of clipping to "AURA".
-                                                    style = MaterialTheme.typography.titleLarge.copy(
-                                                        letterSpacing = 0.2.em
-                                                    ),
-                                                    maxLines = 1,
-                                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                                    softWrap = false,
-                                                    autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(
-                                                        minFontSize = 12.sp,
-                                                        maxFontSize = 22.sp,
-                                                    ),
-                                                )
-                                            } else {
-                                                Text(
-                                                    text = currentTitle,
-                                                    style = MaterialTheme.typography.titleLarge.copy(
-                                                        fontWeight = FontWeight.Bold,
-                                                        fontSize = 24.sp
-                                                    ),
-                                                )
-                                            }
+                                            Text(
+                                                text = currentTitle,
+                                                style = MaterialTheme.typography.titleLarge.copy(
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 24.sp
+                                                ),
+                                            )
                                         },
                                         actions = {
                                             // When Listen Together is hosted in the top bar it is filtered out of
@@ -2469,7 +2337,7 @@ class MainActivity : ComponentActivity() {
                                         } else {
                                             // Settings pages in the new UI sit on the cover's ground: the bar is that ground at 86 %
                                             // (still readable over scrolled rows), not Material's flat surfaceContainer.
-                                            val coverBar = newUiShell && !pureBlack &&
+                                            val coverBar = !pureBlack &&
                                                 (currentRoute?.startsWith("settings/") == true || currentRoute == "uptime")
                                             TopAppBarDefaults.topAppBarColors(
                                                 containerColor = if (pureBlack) Color.Black else if (coverBar) AuraPalette.Ground.copy(alpha = 0.86f) else MaterialTheme.colorScheme.surfaceContainer,
@@ -2603,10 +2471,8 @@ class MainActivity : ComponentActivity() {
                                     // the bottom window inset always agree about how tall the bar is.
                                     val navSlideDistance = if (auraWideBottom) {
                                         bottomInset + AuraNavBarHeight + AuraWideBarMargin
-                                    } else if (newUiShell) {
-                                        bottomInset + AuraNavBarHeight
                                     } else {
-                                        bottomInset + FloatingToolbarBottomPadding + NavigationBarHeight
+                                        bottomInset + AuraNavBarHeight
                                     }
 
                                     // HALLAZGO-027: only the STATIC part of the offset is computed here.
@@ -2656,7 +2522,7 @@ class MainActivity : ComponentActivity() {
                                                     .width(auraWideNavWidth(windowMaxWidth, capsuleBesidePlayer))
                                                     .height(AuraNavBarHeight),
                                             )
-                                        } else if (newUiShell) {
+                                        } else {
                                             // The render's `.nav`: a flush bar on the ground with a
                                             // hairline rule, NOT an M3 HorizontalFloatingToolbar pill
                                             // with per-FAB glass circles ("por qué me sigue saliendo el
@@ -2680,28 +2546,6 @@ class MainActivity : ComponentActivity() {
                                                     .align(Alignment.BottomCenter)
                                                     .fillMaxWidth(),
                                             )
-                                        } else {
-                                        FloatingNavigationToolbar(
-                                            items = navigationItems,
-                                            pureBlack = pureBlack,
-                                            // Shuffle FAB intentionally removed from the floating toolbar (user request):
-                                            // only the recognition mic FAB is surfaced here (glass-styled). Shuffle params
-                                            // default to null in FloatingNavigationToolbar, so the shuffle FAB never renders.
-                                            onMusicRecognitionClick = onMusicRecognitionClick,
-                                            musicRecognitionContentDescription = stringResource(R.string.recognition),
-                                            isSelected = { screen ->
-                                                currentRoute == screen.route || currentRoute?.startsWith("${screen.route}/") == true
-                                            },
-                                            onItemClick = onNavItemClick,
-                                            modifier = Modifier
-                                                .align(Alignment.BottomCenter)
-                                                .padding(
-                                                    start = FloatingToolbarHorizontalPadding,
-                                                    end = FloatingToolbarHorizontalPadding,
-                                                    bottom = bottomInset + FloatingToolbarBottomPadding,
-                                                )
-                                                .height(NavigationBarHeight)
-                                        )
                                         }
                                     }
 
@@ -2719,65 +2563,10 @@ class MainActivity : ComponentActivity() {
                                     // Lo único que queda en MainActivity es DECIDIR si existe, que es
                                     // lo que sabe esta capa: ver [LocalAuraHomeShortcut], provisto
                                     // más abajo junto al resto del cromo del shell.
-                                    // IMMERSIVE: an opaque `baseBg` rectangle over the gesture-nav strip.
-                                    // It cut the ambient bloom dead along the bottom edge of every new
-                                    // screen. With the new shell the [AuraNavigationBar] already paints its
-                                    // own ground through that inset when a bar is shown, and when no bar is
-                                    // shown the point is that the content reaches the bottom edge — so the
-                                    // strip is simply not drawn.
-                                    if (!newUiShell) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .align(Alignment.BottomCenter)
-                                                .height(bottomInsetDp)
-
-                                                .graphicsLayer {
-                                                    val progress = playerBottomSheetState.progress
-                                                    alpha = if (progress > 0f || (useNewMiniPlayerDesign && !shouldShowNavigationBar)) 0f else 1f
-                                                }
-                                                .background(baseBg)
-                                        )
-                                    }
                                 }
                             } else {
                                 if (currentRoute != "update" && currentRoute != "ambient_mode") {
-                                    // Two-pane: on a genuinely wide screen the persistent right NowPlayingSidePanel
-                                    // is the now-playing surface, so fade the redundant bottom mini-player out while
-                                    // it's collapsed — alpha follows the sheet progress (0 = invisible when collapsed,
-                                    // fades in as it expands to the full player). No dismiss, so the panel's cover tap
-                                    // still opens the full player with no animation race. Phones/narrow: alpha 1.
-                                    Box(
-                                        modifier = if (showSideNowPlaying) {
-                                            Modifier
-                                                .graphicsLayer {
-                                                    alpha = playerBottomSheetState.progress.coerceIn(0f, 1f)
-                                                }
-                                                .pointerInput(playerBottomSheetState.progress) {
-                                                    if (playerBottomSheetState.progress <= 0f) {
-                                                        awaitPointerEventScope { awaitPointerEvent() }
-                                                    }
-                                                }
-                                                // While the sheet is fully collapsed (alpha == 0) the persistent
-                                                // side panel is the now-playing surface, so this redundant bottom
-                                                // mini-player is invisible. alpha=0 does NOT disable pointer input,
-                                                // so its full-width collapsed clickable/drag strip along the bottom
-                                                // would still hit-test and steal taps meant for the content list
-                                                // beneath it. Keep it composed (no state loss / recompose churn),
-                                                // but skip PLACEMENT while hidden so it is neither drawn nor
-                                                // hit-tested; it re-appears the instant expansion begins
-                                                // (progress > 0), e.g. from the side panel's expandSoft(). Size is
-                                                // reported unchanged, so the Scaffold bottomBar layout is untouched.
-                                                .layout { measurable, constraints ->
-                                                    val placeable = measurable.measure(constraints)
-                                                    layout(placeable.width, placeable.height) {
-                                                        if (playerBottomSheetState.progress > 0f) {
-                                                            placeable.place(0, 0)
-                                                        }
-                                                    }
-                                                }
-                                        } else Modifier
-                                    ) {
+                                    Box {
                                         // Row 895: in the TV shell the mini pill starts right of the rail (Material's
                                         // 80 dp rail), so it never covers the rail's last destination. 0 = as before.
                                         androidx.compose.runtime.CompositionLocalProvider(
@@ -2792,24 +2581,6 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
 
-                                // Same opaque gesture-strip as above, on the rail / wide / TV path. The
-                                // navigation rail itself is untouched (still [AppNavigationRail]); only
-                                // this decorative rectangle is skipped, so the new player's bloom reaches
-                                // the bottom edge there too.
-                                if (!newUiShell) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .align(Alignment.BottomCenter)
-                                            .height(bottomInsetDp)
-
-                                            .graphicsLayer {
-                                                val progress = playerBottomSheetState.progress
-                                                alpha = if (progress > 0f || (useNewMiniPlayerDesign && !shouldShowNavigationBar)) 0f else 1f
-                                            }
-                                            .background(baseBg)
-                                    )
-                                }
                             }
                         },
                         modifier = Modifier
@@ -2817,7 +2588,7 @@ class MainActivity : ComponentActivity() {
                             .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection)
                     ) {
                         Row(Modifier.fillMaxSize()) {
-                            val onRailItemClick: (Screens, Boolean) -> Unit = remember(navController, coroutineScope, topAppBarScrollBehavior, playerBottomSheetState, newUiShell) {
+                            val onRailItemClick: (Screens, Boolean) -> Unit = remember(navController, coroutineScope, topAppBarScrollBehavior, playerBottomSheetState) {
                                 { screen: Screens, isSelected: Boolean ->
                                     if (playerBottomSheetState.isExpanded) {
                                         playerBottomSheetState.collapseSoft()
@@ -2828,14 +2599,11 @@ class MainActivity : ComponentActivity() {
                                         coroutineScope.launch {
                                             topAppBarScrollBehavior.state.resetHeightOffset()
                                         }
-                                    } else if (newUiShell && screen.route == Screens.Home.route) {
+                                    } else if (screen.route == Screens.Home.route) {
                                         // Row 895, TV rail: the Aura bar's own contract (Inicio always reaches Inicio).
                                         navController.goHomeAlways()
-                                    } else if (newUiShell) {
-                                        navController.navigateToTab(screen.route)
                                     } else {
-                                        // The same options as before, named once — see [navigateAsTab].
-                                        navController.navigateAsTab(screen.route)
+                                        navController.navigateToTab(screen.route)
                                     }
                                 }
                             }
@@ -2882,30 +2650,10 @@ class MainActivity : ComponentActivity() {
                                     },
                                 )
                             }
-                            // LEFT-side variant of the persistent now-playing panel (some Android-auto users
-                            // prefer it on the left). Same gate as the right one; only the position differs.
-                            if (showSideNowPlaying &&
-                                sidePanelOnLeft &&
-                                currentRoute != "update" &&
-                                !playerBottomSheetState.isExpanded
-                            ) {
-                                NowPlayingSidePanel(
-                                    onExpand = {
-                                        Timber.tag("MainActivity").i("PLAYER_EXPAND sidePanelLeft route=%s", currentRoute)
-                                        playerBottomSheetState.expandSoft()
-                                    },
-                                    modifier = Modifier
-                                        .fillMaxHeight()
-                                        .widthIn(min = 300.dp, max = 360.dp)
-                                        .width(sidePanelWidth),
-                                )
-                            }
-                            // Row 877: which sides of the screens' container touch the window edge (the gates of
-                            // the rail and of the two side panels above and below, and the split player's pane).
-                            val cutoutAtStart = !(showRail && currentRoute != "update") &&
-                                !(showSideNowPlaying && sidePanelOnLeft && currentRoute != "update" && !playerBottomSheetState.isExpanded)
-                            val cutoutAtEnd = splitContentEnd == 0.dp &&
-                                !(showSideNowPlaying && !sidePanelOnLeft && currentRoute != "update" && !playerBottomSheetState.isExpanded)
+                            // Row 877: which sides of the screens' container touch the window edge (the gate of
+                            // the rail above, and the split player's pane).
+                            val cutoutAtStart = !(showRail && currentRoute != "update")
+                            val cutoutAtEnd = splitContentEnd == 0.dp
                             // HAZE SOURCE — NEVER UNMOUNTS while children live (unification
                             // 2026-08-31, owner: "problemas de transparencia y lógica"): the
                             // anti-crash evidence closed (row 196 + haze 1.7.2 Samsung shader
@@ -2923,7 +2671,7 @@ class MainActivity : ComponentActivity() {
                                     .padding(end = splitContentEnd)
                                     // The classic settings pages have no background of their own: give them the cover's.
                                     .auraShellScreenBackground(
-                                        enabled = newUiShell && (currentRoute?.startsWith("settings/") == true || currentRoute == "uptime"),
+                                        enabled = currentRoute?.startsWith("settings/") == true || currentRoute == "uptime",
                                     )
                                     .then(
                                         // WebView login screens are left out of the haze source: the
@@ -2969,7 +2717,7 @@ class MainActivity : ComponentActivity() {
                                         (if (splitActive && splitOpen) windowMaxWidth - widePaneWidth else null),
                                 ) {
                                 iad1tya.echo.music.ui.newui.AuraCoverThemeScope(
-                                    enabled = newUiShell && (currentRoute?.startsWith("settings/") == true || currentRoute == "uptime"),
+                                    enabled = currentRoute?.startsWith("settings/") == true || currentRoute == "uptime",
                                 ) {
                                 androidx.compose.animation.SharedTransitionLayout {
                                 val sharedTransitionScope = this
@@ -3059,16 +2807,11 @@ class MainActivity : ComponentActivity() {
                                     // don't pay for a full-screen layer re-record. The default-OFF path
                                     // adds no layer work.
                                     //
-                                    // `!newUiShell` (0.6.148): with the new shell neither sampler is
-                                    // composed — the nav bar is AuraNavigationBar, not
-                                    // FloatingNavigationToolbar, and AuraMiniPlayer replaces the classic
-                                    // mini in every orientation — yet `anyComponentEnabled` only reads the
-                                    // two per-surface PREFERENCES, which both default to true. So every
-                                    // HIGH-tier device that the 0.6.127 order switched glass ON for was
-                                    // re-recording the whole NavHost into an offscreen layer, on every
-                                    // frame that invalidated, feeding a sampler that does not exist. Pure
-                                    // heat. With the flag OFF the term disappears and the condition is the
-                                    // one that shipped.
+                                    // 0.6.148: only the «Cristal interactivo» recipe samples this layer —
+                                    // `anyComponentEnabled` only reads the two per-surface PREFERENCES, which
+                                    // both default to true, so recording on that alone re-recorded the whole
+                                    // NavHost into an offscreen layer on every frame that invalidated, feeding
+                                    // a sampler that does not exist. Pure heat.
                                     modifier = Modifier
                                         .then(
                                             // `|| interactive` (2026-09-16): the SimpMusic glass samples this
@@ -3077,7 +2820,7 @@ class MainActivity : ComponentActivity() {
                                             // Still narrower than a blanket record: the layer is only paid for
                                             // when the user turns that option ON, so the documented heat bug
                                             // above stays fixed for everyone who leaves it off.
-                                            if ((!newUiShell || glassEffectConfig.interactive) &&
+                                            if (glassEffectConfig.interactive &&
                                                 glassEffectConfig.globalEnabled &&
                                                 glassEffectConfig.anyComponentEnabled
                                             ) {
@@ -3099,27 +2842,6 @@ class MainActivity : ComponentActivity() {
                                 }
                                 }
                                 }
-                            }
-                            // Spotify-desktop-style persistent now-playing panel on genuinely-wide screens: while
-                            // the user browses on the left, the current song's cover + transport stay on the RIGHT
-                            // (tap the cover to open the full split player). Only when there's real width (>=800dp
-                            // content, landscape rail shown, not searching, player not already expanded) so phones/
-                            // portrait/narrow are never squeezed. Renders nothing when no song is active.
-                            if (showSideNowPlaying &&
-                                !sidePanelOnLeft &&
-                                currentRoute != "update" &&
-                                !playerBottomSheetState.isExpanded
-                            ) {
-                                NowPlayingSidePanel(
-                                    onExpand = {
-                                        Timber.tag("MainActivity").i("PLAYER_EXPAND sidePanelRight route=%s", currentRoute)
-                                        playerBottomSheetState.expandSoft()
-                                    },
-                                    modifier = Modifier
-                                        .fillMaxHeight()
-                                        .widthIn(min = 300.dp, max = 360.dp)
-                                        .width(sidePanelWidth),
-                                )
                             }
                         }
                     }

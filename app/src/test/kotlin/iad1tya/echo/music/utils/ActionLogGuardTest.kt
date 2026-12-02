@@ -178,7 +178,6 @@ class ActionLogGuardTest {
 
     /** Files of the app's own screens with a user handler and, for the reason given, no tap of their own. */
     private val noTapAllowlist: Map<String, String> = mapOf(
-        "ui/component/FloatingNavigationToolbar.kt" to "the classic bottom bar: the else branch of newUiShell in MainActivity",
         "ui/component/SortHeader.kt" to noCaller,
         "ui/component/EchoMusicLyrics.kt" to forwarder,
         "ui/component/MetroLyrics.kt" to forwarder,

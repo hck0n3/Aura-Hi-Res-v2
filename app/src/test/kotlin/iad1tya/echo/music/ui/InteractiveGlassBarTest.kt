@@ -39,9 +39,6 @@ class InteractiveGlassBarTest {
     }
 
     private val shell by lazy { source("app/src/main/kotlin/com/music/echo/ui/newui/AuraShell.kt") }
-    private val classicBar by lazy {
-        source("app/src/main/kotlin/com/music/echo/ui/component/FloatingNavigationToolbar.kt")
-    }
 
     @Test
     fun `la etiqueta de la barra nueva depende del interruptor y de nada mas`() {
@@ -55,15 +52,6 @@ class InteractiveGlassBarTest {
             "apareció un showLabel constante: eso quita (o deja) el texto para todo el mundo, " +
                 "encendido o apagado",
             Regex("""showLabel = (true|false)\b""").containsMatchIn(shell),
-        )
-    }
-
-    @Test
-    fun `la etiqueta del clasico depende del mismo interruptor`() {
-        assertTrue(
-            "FloatingNavigationToolbar volvió a fijar showSelectedLabels: la cápsula clásica " +
-                "mostraría texto con el cristal interactivo encendido, al revés que la nueva",
-            classicBar.contains("val showSelectedLabels = !glassConfig.interactive"),
         )
     }
 

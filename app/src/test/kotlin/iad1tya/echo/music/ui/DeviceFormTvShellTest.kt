@@ -101,10 +101,10 @@ class DeviceFormTvShellTest {
     @Test
     fun `the TV shell is the side rail, never the bottom bar or the split player`() {
         val activity = main("MainActivity.kt")
-        assertTrue(activity.contains("val tvShell = iad1tya.echo.music.ui.utils.rememberIsTvShell() && newUiShell"))
-        assertTrue(activity.contains("val showRail = !newUiShell && (isLandscape || isWideLayout) && !inSearchScreen && currentRoute != \"ambient_mode\" ||\n                    tvRail"))
-        assertTrue("no capsule, so no split player", activity.contains("val auraWideBottom = newUiShell && isWideLayout && !tvShell"))
-        assertTrue("the classic side panel stays retired", activity.contains("val showSideNowPlaying = showRail && !tvShell &&"))
+        assertTrue(activity.contains("val tvShell = iad1tya.echo.music.ui.utils.rememberIsTvShell()"))
+        assertTrue(activity.contains("val showRail = tvRail\n"))
+        assertTrue("no capsule, so no split player", activity.contains("val auraWideBottom = isWideLayout && !tvShell"))
+        assertFalse("the classic side panel stays retired", activity.contains("NowPlayingSidePanel("))
         // The bottom bar slot is skipped whenever the rail shows (the existing gate).
         assertTrue(activity.contains("if (!showRail && currentRoute != \"update\" && currentRoute != \"ambient_mode\") {"))
     }
@@ -112,9 +112,9 @@ class DeviceFormTvShellTest {
     @Test
     fun `the TV rail lists every destination of the normal bar, plus Ajustes`() {
         val activity = main("MainActivity.kt")
-        // One list for every bar: the Aura phone bar, the wide capsule, the classic toolbar and the rail all receive
+        // One list for every bar: the Aura phone bar, the wide capsule and the rail all receive
         // `navigationItems` unfiltered.
-        assertEquals(3, Regex("""items = navigationItems,""").findAll(activity).count())
+        assertEquals(2, Regex("""items = navigationItems,""").findAll(activity).count())
         val rail = activity.substringAfter("if (showRail && currentRoute != \"update\") {\n                                AppNavigationRail(")
             .substringBefore(")\n                            }")
         assertTrue(rail.contains("navigationItems = navigationItems,"))

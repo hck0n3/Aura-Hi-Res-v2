@@ -62,7 +62,6 @@ class AuraWindowInfoSourceGuardTest {
         val content = main.substringAfter("setContent {").substringBefore("iad1tya.echo.music.legal.TermsGate {")
         assertTrue(content.contains("iad1tya.echo.music.ui.newui.ProvideAuraWindowInfo {"))
         assertEquals("one provider, not one per screen", 1, Regex("ProvideAuraWindowInfo \\{").findAll(main).count())
-        assertTrue("the rail's landscape test reads the layer", main.contains("val isLandscape = auraWindow.isLandscape"))
     }
 
     @Test

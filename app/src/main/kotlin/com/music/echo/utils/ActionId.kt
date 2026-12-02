@@ -878,14 +878,6 @@ enum class ActionId(val code: String) {
     // ── Lyrics in the player ──
     LYRINLINE_SEARCH("UI.LYRINLINE.SEARCH"),
 
-    // ── Now playing side panel (wide screens) ──
-    SIDE_EXPAND("UI.SIDE.EXPAND"),
-    SIDE_DISLIKE("UI.SIDE.DISLIKE"),
-    SIDE_PREV("UI.SIDE.PREV"),
-    SIDE_PLAY("UI.SIDE.PLAY"),
-    SIDE_NEXT("UI.SIDE.NEXT"),
-    SIDE_LIKE("UI.SIDE.LIKE"),
-
     // ── Playback error notice ──
     PLRERR_ACTION("UI.PLRERR.ACTION"),
     PLRERR_RETRY("UI.PLRERR.RETRY"),

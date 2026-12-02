@@ -51,30 +51,10 @@ class CameraCutoutGuardTest {
         assertTrue(rest.contains("cutoutAtStart -> Modifier.windowInsetsPadding(cutoutInsets.only(WindowInsetsSides.Start))"))
         assertTrue(rest.contains("cutoutAtEnd -> Modifier.windowInsetsPadding(cutoutInsets.only(WindowInsetsSides.End))"))
         assertTrue(main("ui/screens/ambient/AmbientModeScreen.kt").contains(".safeDrawingPadding()"))
-        // Not beside the rail or the left panel; not at the split player's seam or beside the right panel: the same gates
-        // as the panes themselves.
-        assertTrue(
-            src.contains(
-                "val cutoutAtStart = !(showRail && currentRoute != \"update\") &&\n" +
-                    "                                !(showSideNowPlaying && sidePanelOnLeft && currentRoute != \"update\" && !playerBottomSheetState.isExpanded)",
-            ),
-        )
-        assertTrue(
-            src.contains(
-                "val cutoutAtEnd = splitContentEnd == 0.dp &&\n" +
-                    "                                !(showSideNowPlaying && !sidePanelOnLeft && currentRoute != \"update\" && !playerBottomSheetState.isExpanded)",
-            ),
-        )
+        // Not beside the rail; not at the split player's seam: the same gates as the panes themselves.
+        assertTrue(src.contains("val cutoutAtStart = !(showRail && currentRoute != \"update\")\n"))
+        assertTrue(src.contains("val cutoutAtEnd = splitContentEnd == 0.dp\n"))
         assertTrue(src.contains("if (showRail && currentRoute != \"update\") {\n                                AppNavigationRail("))
-        for (side in listOf("sidePanelOnLeft", "!sidePanelOnLeft")) {
-            assertTrue(
-                "the $side panel keeps the gate the cut-out mirrors",
-                src.contains(
-                    "if (showSideNowPlaying &&\n                                $side &&\n                                currentRoute != \"update\" &&\n" +
-                        "                                !playerBottomSheetState.isExpanded",
-                ),
-            )
-        }
     }
 
     @Test

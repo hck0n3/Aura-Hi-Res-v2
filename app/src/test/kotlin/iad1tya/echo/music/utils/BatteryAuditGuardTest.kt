@@ -107,9 +107,7 @@ class BatteryAuditGuardTest {
         assertTrue(auraTicker.contains("isPlaying && appInForeground"))
 
         // D-002 (owner 2026-11-22): the classic Player.kt was deleted (unreachable under SINGLE_UI); only the Aura side is pinned.
-
-        val panel = src("ui/player/NowPlayingSidePanel.kt")
-        assertTrue(panel.contains("LaunchedEffect(playerConnection, meta.id, panelInForeground)"))
+        // 2026-12-02: the classic NowPlayingSidePanel was deleted with the classic interface.
     }
 
     @Test

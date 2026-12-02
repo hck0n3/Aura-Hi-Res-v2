@@ -1139,17 +1139,6 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 |---|---|
 | `UI.LYRINLINE.SEARCH` | «Buscar letra» (sin letra) |
 
-### Panel lateral «Sonando» (pantallas anchas)
-
-| Código | Acción |
-|---|---|
-| `UI.SIDE.EXPAND` | Abrir el reproductor desde el panel lateral (pantalla ancha) |
-| `UI.SIDE.DISLIKE` | «No me gusta» (panel lateral) |
-| `UI.SIDE.PREV` | Anterior (panel lateral) |
-| `UI.SIDE.PLAY` | Reproducir / pausa (panel lateral) |
-| `UI.SIDE.NEXT` | Siguiente (panel lateral) |
-| `UI.SIDE.LIKE` | «Me gusta» (panel lateral) |
-
 ### Aviso de error de reproducción
 
 | Código | Acción |
