@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -41,9 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.PlaylistSongSortType
-import iad1tya.echo.music.ui.newui.AuraPalette
-import iad1tya.echo.music.ui.newui.AuraShapes
-import iad1tya.echo.music.ui.newui.rememberAuraPanelSkin
+import iad1tya.echo.music.ui.newui.AuraGlassMenu
 import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
 import iad1tya.echo.music.ui.utils.tvFocusable
 
@@ -60,8 +57,6 @@ inline fun <reified T : Enum<T>> SortHeader(
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val isTvOrCar = rememberIsTvOrCar()
-    val skin = rememberAuraPanelSkin()
-    val premium = skin.darkGround
 
     val displayDescending = showDescending == true && sortType != PlaylistSongSortType.CUSTOM
 
@@ -156,13 +151,10 @@ inline fun <reified T : Enum<T>> SortHeader(
         modifier = modifier.padding(vertical = 8.dp)
     )
 
-    DropdownMenu(
+    AuraGlassMenu(
         expanded = menuExpanded,
         onDismissRequest = { menuExpanded = false },
         modifier = Modifier.widthIn(min = 172.dp),
-        shape = if (premium) AuraShapes.Card else MaterialTheme.shapes.extraSmall,
-        containerColor = if (premium) AuraPalette.FloatingWindowPlate else MaterialTheme.colorScheme.surfaceContainer,
-        border = if (premium) iad1tya.echo.music.ui.newui.AuraMenuBorder else null,
     ) {
         enumValues<T>().forEach { type ->
             DropdownMenuItem(
