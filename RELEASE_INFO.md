@@ -1,4 +1,25 @@
-# Aura Hi-Res v2.0.69-beta34 — beta privada: el karaoke ya no dice «sin memoria»
+# Aura Hi-Res v2.0.69-beta35 — beta privada: el mismo diseño Aura en toda la app y la portada estilo Tidal
+
+Beta para probar, sobre la 2.0.69-beta34 (que se incluye entera; sus notas siguen abajo). Te llega por el actualizador con «Recibir versiones beta» encendido.
+
+## Diseño
+
+- **El mismo diseño Aura en toda la app:** unas 25 pantallas y piezas que todavía usaban botones, ventanas, chips, separadores o cargas de estilo antiguo pasan a las de Aura (Tu gusto, Nube, Vincular TV, Revisar suscripciones, Registros, Reportar y sugerir, Novedades de la app, Música local, Letra, Temporizador, Tus artistas y géneros, Podcasts, Actualización, Lista con IA y más). Nada cambia de sitio ni de función.
+- **Estado de ánimo y géneros** (al final de Inicio y su pantalla) usan la tarjeta Aura de Buscar ▸ Explorar.
+- **Los menús desplegables muestran los colores de lo que tienen detrás:** ahora se dibujan con el cristal de la app (en Samsung, los menús en ventana aparte no podían desenfocar el fondo y salían opacos). Biblioteca, Estadísticas, Cola, Colecciones, los menús de orden y Proxy.
+- **Botones flotantes con cristal de verdad:** el «+» de Biblioteca, los de Historial y Canciones del artista, y el «Guardar» del ecualizador (solo cambia su aspecto).
+- **Avisos en rojo Aura** en el escaneo de música local y en la pantalla de Actualización.
+
+## Reproductor
+
+- **La portada, estilo Tidal:** sin filo ni brillo ni resplandor de color, con una sola sombra oscura y suave; y ya no se corta en línea recta por debajo.
+- **La portada en la máxima calidad:** se pide a 2048 px (antes 1200) y, en vídeos, a 1280×720 (antes 480×360, que se veía pixelada). Con Ahorro de datos o el modo rendimiento se siguen usando las pequeñas.
+
+## Registro
+
+- Los cambios de volumen que hace Android (bajar la música un momento por una notificación o un aviso) quedan apuntados en Ajustes ▸ Registros, para saber si una bajada de volumen viene de ahí.
+
+---
 
 Beta para probar, sobre la 2.0.69-beta33 (que se incluye entera; sus notas siguen abajo). Te llega por el actualizador con «Recibir versiones beta» encendido.
 
