@@ -1,5 +1,6 @@
 package iad1tya.echo.music.ui.screens.settings
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -15,14 +16,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -44,8 +42,13 @@ import androidx.navigation.NavController
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.R
 import iad1tya.echo.music.reco.TasteSummary
+import iad1tya.echo.music.ui.component.AuraAlertDialog
+import iad1tya.echo.music.ui.component.AuraOutlinedButton
 import iad1tya.echo.music.ui.component.AuraTopAppBar
 import iad1tya.echo.music.ui.component.IconButton
+import iad1tya.echo.music.ui.newui.AuraPalette
+import iad1tya.echo.music.ui.newui.AuraShapes
+import iad1tya.echo.music.ui.newui.AuraType
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.viewmodels.TasteViewModel
@@ -122,7 +125,7 @@ fun TasteScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            OutlinedButton(onClick = { ActionLog.tap(ActionId.TASTE_AI_REVIEW); showConsent = true }) {
+                            AuraOutlinedButton(onClick = { ActionLog.tap(ActionId.TASTE_AI_REVIEW); showConsent = true }) {
                                 Text(stringResource(R.string.taste_ai_review))
                             }
                         } else {
@@ -168,7 +171,7 @@ fun TasteScreen(
     if (showConsent) {
         val consentTitle = stringResource(R.string.taste_consent_title)
         val preview = consentPreview(state.stats)
-        AlertDialog(
+        AuraAlertDialog(
             onDismissRequest = { showConsent = false },
             title = { Text(consentTitle) },
             text = {
@@ -224,11 +227,16 @@ private fun TasteChips(labels: List<String>) {
     if (labels.isEmpty()) return
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         labels.forEach { label ->
-            Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.secondaryContainer) {
+            // Same pill as the Aura glass chip (SurfaceFill + hairline, chip type), not Material's secondary container.
+            Surface(
+                shape = AuraShapes.Pill,
+                color = AuraPalette.SurfaceFill,
+                border = BorderStroke(1.dp, AuraPalette.SurfaceLine),
+            ) {
                 Text(
                     label,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    style = AuraType.Chip,
+                    color = AuraPalette.OnGround,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                 )
             }
