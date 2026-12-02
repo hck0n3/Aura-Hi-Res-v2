@@ -21,7 +21,7 @@ Beta para probar, sobre la 2.0.69-beta23 (que se incluye entera; sus notas sigue
 
 ## Limpieza
 
-- **Borrados 14 archivos de la interfaz clásica** que ya nada usaba.
+- **Borrado el código muerto de toda la app:** unas 4.000 líneas que nada usaba (14 archivos de la interfaz clásica, la antigua pantalla de Inicio clásica, utilidades y constantes sueltas). No cambia nada de lo que ves; la app es más ligera y más fácil de mantener.
 
 ---
 
