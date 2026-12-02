@@ -5033,3 +5033,28 @@ Lo único visible que cambia:
   «Interfaz nueva», que no se dibujaba); ahora dice que no hay resultados, como cualquier otra búsqueda sin coincidencias.
 - Se quita del código el aviso violeta **«Interfaz nueva — Apágala y vuelve a la clásica»** de Ajustes, que no se dibujaba
   desde la fila 350 (`NEW_UI_SWITCH_SHOWN` es `false`).
+
+### Segunda pasada (2026-12-02)
+
+Orden del dueño: *«no quiero que dejes nada pendiente»*. Lo que quedaba de la clásica dentro de archivos compartidos:
+
+| Clásico borrado | Aura (lo que se abre hoy) |
+|---|---|
+| `ui/component/FloatingNavigationToolbar.kt` (barra flotante clásica, sección 1: Inicio, FAB de reconocimiento, píldora) y la rama `else` de `MainActivity` que la dibujaba | `AuraNavigationBar` / `AuraWideNavCapsule` (`ui/newui/AuraShell.kt`); el reconocimiento sigue en las acciones de la cabecera (`AuraGlobalActions`) |
+| `ui/player/NowPlayingSidePanel.kt` (panel lateral «Sonando» de pantallas anchas, secciones 1.7 y 4.x) | Ventana ancha: reproductor dividido (`AuraSplitCardsFrame`); TV: riel con «Reproduciendo» |
+| Riel lateral clásico en ventanas anchas (`showRail` de la clásica) | Cápsula flotante de Aura; el riel queda solo en el modo TV (`tvRail`) |
+| Franja opaca sobre la barra de gestos y el logotipo «Aura Hi-Res» de la barra superior global en Inicio | Nada: Inicio dibuja su propia cabecera Aura y la franja ya no se pintaba con Aura |
+| Cabecera «Reproduciendo / desde …» encima de la portada (`ThumbnailHeader` en `ui/player/Thumbnail.kt`) y `ThumbnailHost.CLASSIC` | La cabecera del reproductor Aura (`AuraPlayer.kt`) |
+| Ajustes ▸ Apariencia ▸ Liquid Glass: «Altura de refracción de la lente», «Cantidad de refracción de la lente», «Efecto de profundidad» (solo se dibujaban con la clásica) | Nada: Aura nunca las mostró (su lista es «El cristal de Aura se ajusta solo», viveza, desenfoque y aberración cromática) |
+| Pieles clásicas de filas, grupos de ajustes y paneles (`ClassicSettingsSkin`, `ClassicPanelSkin`) | La piel Aura, que ya era la única que se resolvía |
+
+Lo único visible que cambia en esta pasada:
+- **Acerca de ▸ Novedades**: se quita «Interfaz nueva (reversible)», que mandaba a desactivarla en Ajustes (ese interruptor ya
+  no existe). En la **leyenda de iconos** se quita «Sin conexión / descargada — En la interfaz clásica…» y «Descargada
+  (interfaz nueva)» pasa a llamarse «Descargada».
+- **Bienvenida, primera página**: ya no dice «puedes desactivarla cuando quieras».
+- **Ajustes ▸ Apariencia ▸ Liquid Glass** (la fila): su descripción ya no habla de la clásica; queda «Enciende el cristal
+  líquido: esmerila la barra de navegación, el mini reproductor y la barra superior».
+- **Liquid Glass ▸ «Cristal interactivo»**: la descripción ya no termina en «Funciona en las dos apariencias».
+- **Buscador de Ajustes**: «Altura de refracción de la lente», «Cantidad de refracción de la lente» y «Efecto de
+  profundidad» ya no aparecen (llevaban a la pantalla de Liquid Glass, donde esas filas no estaban).
