@@ -574,6 +574,7 @@ fun AuraNavigationBar(
                                 config = glassConfig,
                                 shape = AuraShapes.Pill,
                                 interactive = true,
+                                backgroundLuminance = rememberShellBackdropLuminance(),
                             )
                     } else {
                         Modifier
@@ -852,6 +853,7 @@ fun AuraWideNavCapsule(
                         // does not consume events, so taps on the cells and drags are unaffected.
                         pressedScale = 1.04f,
                         interactive = true,
+                        backgroundLuminance = rememberShellBackdropLuminance(),
                     )
                     hazeState == null || !glass.navBarEnabled -> base.background(shellGlassTint)
                     inPerformanceMode -> base.freezeGlass(hazeState)
@@ -1189,6 +1191,7 @@ fun AuraMiniPlayer(
                             config = pillGlassConfig,
                             shape = pillShape,
                             pressedScale = 1.04f,
+                            backgroundLuminance = rememberShellBackdropLuminance(),
                             // Its `pointerInput` is a hit-test target: left on, the invisible strip of the
                             // expanded sheet would own the whole top 64 dp (header, Cast) and give the
                             // player under it none of those touches.

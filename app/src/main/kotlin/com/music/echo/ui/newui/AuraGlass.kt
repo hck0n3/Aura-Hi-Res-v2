@@ -15,6 +15,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -139,6 +140,27 @@ object ShellScrollBus {
  */
 val shellGlassTint: Color
     get() = AuraPalette.CoverGlassTint ?: AuraPalette.GroundRaised
+
+/**
+ * What the shell's liquid glass (nav capsule, mini pill, wide capsule) sits on, as a 0..1 luminance for
+ * [iad1tya.echo.music.ui.component.liquidGlassInteractive]'s `backgroundLuminance` (owner 2026-12-02, «cristal
+ * como Apple»: the glass lightens/darkens with the content). Battery rule (AGENTS 7): NOTHING is sampled — it
+ * is the luminance of [AuraPalette.GroundBottom], the bottom tone of the ground the screens paint behind the
+ * chrome, which the palette already derives ONCE per song from the artwork. Quantized to 0.05 steps inside
+ * `derivedStateOf`, so the ~1 s eased ground change on a new track recomposes the glass a few times, not
+ * every step, and a steady song never recomposes it.
+ */
+@Composable
+fun rememberShellBackdropLuminance(): Float {
+    val backdrop = remember {
+        androidx.compose.runtime.derivedStateOf { quantizeGlassLuminance(AuraPalette.GroundBottom.luminance()) }
+    }
+    return backdrop.value
+}
+
+/** Pure, for test: 0..1 in 0.05 steps. */
+internal fun quantizeGlassLuminance(luminance: Float): Float =
+    kotlin.math.round(luminance.coerceIn(0f, 1f) * 20f) / 20f
 
 /**
  * The shell chrome's glass style: the render's frosted film — GroundRaised tinted over a modest
