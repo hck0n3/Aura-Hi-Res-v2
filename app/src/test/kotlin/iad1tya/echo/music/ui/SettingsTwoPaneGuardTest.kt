@@ -119,7 +119,10 @@ class SettingsTwoPaneGuardTest {
         // Plain remember with two panes: the entry's own saveable scroll would win on the way back (review of row 873).
         assertTrue("two panes start from the shared place",
             screen.contains("remember(sharedScroll) { ScrollState(sharedScroll.get<Int>(INDEX_KEY_SCROLL) ?: 0) }"))
-        assertTrue("a phone keeps its own saveable scroll", screen.contains("} else {\n        rememberScrollState()\n    }"))
+        assertTrue("a phone keeps its own saveable scroll", screen.contains("} else {\n        phoneScroll\n    }"))
+        // Owner 2026-12-02: created before the «Suscripción Pro» early return, so closing it keeps the index's place.
+        assertTrue(screen.contains("val phoneScroll = rememberScrollState()"))
+        assertTrue(screen.indexOf("val phoneScroll = rememberScrollState()") in 0 until screen.indexOf("if (showSubscribe && page == null) {"))
         assertFalse(screen.contains("rememberScrollState(initial = sharedScroll"))
         assertTrue("stored when the scroll stops, not per frame",
             screen.contains("snapshotFlow { scrollState.isScrollInProgress }.collect { moving ->\n                if (!moving) sharedScroll[INDEX_KEY_SCROLL] = scrollState.value"))

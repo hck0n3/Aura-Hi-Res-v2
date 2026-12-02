@@ -155,6 +155,9 @@ internal fun AuraSettingsIndexHost(
     val showSubscribeEntry = BuildConfig.REQUIRE_SUBSCRIPTION &&
         subState != LicenseLogic.AppState.SUBSCRIPTION_ACTIVE
     BackHandler(showSubscribe) { showSubscribe = false }
+    // The phone's index scroll is created BEFORE the sub-screen's early return below: it stays in composition while
+    // «Suscripción Pro» is open, so closing it brings the index back where it was (owner 2026-12-02).
+    val phoneScroll = rememberScrollState()
     // Two panes with a page on the right: shown over the panes instead (at the end), so the page is not thrown away.
     if (showSubscribe && page == null) {
         SubscriptionEntryScreen(
@@ -434,7 +437,7 @@ internal fun AuraSettingsIndexHost(
     val scrollState = if (sharedScroll != null) {
         remember(sharedScroll) { ScrollState(sharedScroll.get<Int>(INDEX_KEY_SCROLL) ?: 0) }
     } else {
-        rememberScrollState()
+        phoneScroll
     }
     if (sharedScroll != null) {
         LaunchedEffect(scrollState, sharedScroll) {
