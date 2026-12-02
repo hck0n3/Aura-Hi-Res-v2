@@ -38,4 +38,13 @@ class AnimationFluidityGuardTest {
         assertTrue(activity.split("glassPaused = navGlassPaused,").size - 1 == 2)
         assertFalse(activity.contains("glassPaused = !"))
     }
+
+    @Test
+    fun `dragging the scrubber does not recompose the artwork block`() {
+        val player = main("ui/newui/AuraPlayer.kt")
+        val artwork = player.substringAfter("val artworkContent: @Composable (Modifier) -> Unit =")
+            .substringBefore("val controlsContent: @Composable (Boolean) -> Unit")
+        assertTrue(artwork.contains("val sliderPositionProvider = remember { { sliderPosition } }"))
+        assertFalse(artwork.contains("rememberUpdatedState(sliderPosition)"))
+    }
 }

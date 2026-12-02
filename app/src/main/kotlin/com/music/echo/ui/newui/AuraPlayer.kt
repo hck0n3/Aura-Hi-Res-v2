@@ -1530,8 +1530,9 @@ private fun AuraPlayerShape(
                         }
                     }
                 } else {
-                    val currentSliderPosition by rememberUpdatedState(sliderPosition)
-                    val sliderPositionProvider = remember { { currentSliderPosition } }
+                    // Read when called, never here: a read here recomposed this whole artwork block on every move
+                    // of the scrubber (sliderPosition changes per drag event).
+                    val sliderPositionProvider = remember { { sliderPosition } }
                     Thumbnail(
                         sliderPositionProvider = sliderPositionProvider,
                         modifier = Modifier.nestedScroll(state.preUpPostDownNestedScrollConnection),
