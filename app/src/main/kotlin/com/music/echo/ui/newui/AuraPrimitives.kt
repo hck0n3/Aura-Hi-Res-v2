@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick as semanticsOnClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -643,6 +644,8 @@ fun AuraChip(
                     Modifier.auraClickable(onClick = onClick, enabled = enabled, role = Role.Tab, contentDescription = text)
                 },
             )
+            // Fresh review 2026-12-02: a Tab role without a selected state never told TalkBack which chip is on.
+            .semantics { this.selected = selected }
             .padding(horizontal = 16.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center,
     ) {
