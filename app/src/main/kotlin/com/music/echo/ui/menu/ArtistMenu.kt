@@ -47,7 +47,6 @@ import iad1tya.echo.music.db.entities.SpeedDialItem
 import iad1tya.echo.music.db.entities.Artist
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.playback.queues.ListQueue
-import iad1tya.echo.music.ui.component.ArtistListItem
 import iad1tya.echo.music.ui.component.Material3MenuGroup
 import iad1tya.echo.music.ui.component.Material3MenuItemData
 import iad1tya.echo.music.ui.component.NewAction

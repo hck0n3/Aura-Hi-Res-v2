@@ -103,9 +103,6 @@ import iad1tya.echo.music.constants.GridItemSize
 import iad1tya.echo.music.constants.GridItemsSizeKey
 import iad1tya.echo.music.constants.HideExplicitKey
 import iad1tya.echo.music.constants.LibraryViewType
-import iad1tya.echo.music.constants.MixSortDescendingKey
-import iad1tya.echo.music.constants.MixSortType
-import iad1tya.echo.music.constants.MixSortTypeKey
 import iad1tya.echo.music.constants.PlaylistSortDescendingKey
 import iad1tya.echo.music.constants.PlaylistSortType
 import iad1tya.echo.music.constants.PlaylistSortTypeKey

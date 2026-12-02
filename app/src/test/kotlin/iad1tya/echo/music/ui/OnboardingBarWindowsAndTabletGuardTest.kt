@@ -69,7 +69,7 @@ class OnboardingBarWindowsAndTabletGuardTest {
             assertTrue(it, s.contains("containerColor = AuraPalette.FloatingWindowPlate,"))
             assertTrue(it, s.contains("border = AuraMenuBorder,"))
         }
-        listOf("ui/component/SortHeader.kt", "ui/component/ChipsRow.kt").forEach {
+        listOf("ui/component/SortHeader.kt").forEach {
             assertTrue(it, main(it).contains("AuraMenuBorder"))
         }
         assertTrue(main("ui/newui/AuraFloatingChrome.kt").contains(".background(AuraPalette.FloatingWindowPlate, shape)"))

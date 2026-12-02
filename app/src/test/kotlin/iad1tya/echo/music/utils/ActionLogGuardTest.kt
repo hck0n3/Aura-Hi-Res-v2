@@ -173,17 +173,13 @@ class ActionLogGuardTest {
 
     // ── Row 824 (J1, owner «sin excepciones»): every screen file with a button logs it ──
 
-    private val classicChild = "only called from a classic screen (or the classic shell) that SINGLE_UI never composes"
     private val noCaller = "no call site: nothing in the app composes it"
     private val forwarder = "generic component: its click is the caller's own lambda, which carries the tap where the caller writes it"
 
     /** Files of the app's own screens with a user handler and, for the reason given, no tap of their own. */
     private val noTapAllowlist: Map<String, String> = mapOf(
-        "ui/component/AutoPlaylistButton.kt" to classicChild,
-        "ui/component/ExpandableText.kt" to classicChild,
         "ui/component/FloatingNavigationToolbar.kt" to "the classic bottom bar: the else branch of newUiShell in MainActivity",
         "ui/component/SortHeader.kt" to noCaller,
-        "ui/component/RandomizeGridItem.kt" to noCaller,
         "ui/screens/LoginScreen.kt" to "no call site for the composable: the login route opens YouTubeLoginActivity",
         "ui/component/EchoMusicLyrics.kt" to forwarder,
         "ui/component/MetroLyrics.kt" to forwarder,

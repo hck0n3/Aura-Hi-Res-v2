@@ -490,9 +490,6 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | Código | Acción |
 |---|---|
 | `UI.CHIPS.SELECT` | Elegir un chip de filtro (Historial, Cuenta…) |
-| `UI.CHIPS.MENU` | Abrir el menú del chip de periodo (Semanas…) |
-| `UI.CHIPS.MENU_PICK` | Elegir una opción del menú del chip de periodo |
-| `UI.CHIPS.CHOICE` | Elegir un chip de opción (Estadísticas) |
 
 ### Selector de color
 
@@ -529,18 +526,8 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 
 | Código | Acción |
 |---|---|
-| `UI.LIBITEM.ARTIST_MENU` | ⋮ de un artista de la biblioteca (lista) |
-| `UI.LIBITEM.ARTIST_OPEN` | Abrir un artista de la biblioteca (lista) |
-| `UI.LIBITEM.ARTIST_GRID_OPEN` | Abrir un artista de la biblioteca (cuadrícula) |
-| `UI.LIBITEM.ARTIST_GRID_MENU` | Pulsación larga en un artista de la biblioteca (cuadrícula): menú |
-| `UI.LIBITEM.ALBUM_MENU` | ⋮ de un álbum de la biblioteca (lista) |
-| `UI.LIBITEM.ALBUM_OPEN` | Abrir un álbum de la biblioteca (lista) |
 | `UI.LIBITEM.ALBUM_GRID_OPEN` | Abrir un álbum de la biblioteca (cuadrícula) |
 | `UI.LIBITEM.ALBUM_GRID_MENU` | Pulsación larga en un álbum de la biblioteca (cuadrícula): menú |
-| `UI.LIBITEM.PLAYLIST_MENU` | ⋮ de una lista de la biblioteca (lista) |
-| `UI.LIBITEM.PLAYLIST_OPEN` | Abrir una lista de la biblioteca (lista) |
-| `UI.LIBITEM.PLAYLIST_GRID_OPEN` | Abrir una lista de la biblioteca (cuadrícula) |
-| `UI.LIBITEM.PLAYLIST_GRID_MENU` | Pulsación larga en una lista de la biblioteca (cuadrícula): menú |
 
 ### Letra (líneas, selección y compartir)
 

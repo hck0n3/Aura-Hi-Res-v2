@@ -640,12 +640,6 @@ val AddToPlaylistSortTypeKey = stringPreferencesKey("addToPlaylistSortType")
 val AddToPlaylistSortDescendingKey = booleanPreferencesKey("addToPlaylistSortDescending")
 val ArtistSongSortTypeKey = stringPreferencesKey("artistSongSortType")
 val ArtistSongSortDescendingKey = booleanPreferencesKey("artistSongSortDescending")
-val MixSortTypeKey = stringPreferencesKey("mixSortType")
-// NOTE: this used to store into "albumSortDescending" (a copy/paste collision with AlbumSortDescendingKey),
-// so the Mix tab and the Albums tab shared a single stored value. Own key now; the Mix tab falls back to its
-// default once on update.
-val MixSortDescendingKey = booleanPreferencesKey("mixSortDescending")
-
 val LocalSongsMinDurationSecondsKey = intPreferencesKey("local_songs_min_duration_seconds")
 /** When non-empty, the local scanner imports ONLY tracks under these folders (MediaStore relative paths). */
 val LocalSongsIncludedFoldersKey = stringSetPreferencesKey("local_songs_included_folders")
@@ -758,12 +752,6 @@ enum class PlaylistSortType {
     CREATE_DATE,
     NAME,
     SONG_COUNT,
-    LAST_UPDATED,
-}
-
-enum class MixSortType {
-    CREATE_DATE,
-    NAME,
     LAST_UPDATED,
 }
 
