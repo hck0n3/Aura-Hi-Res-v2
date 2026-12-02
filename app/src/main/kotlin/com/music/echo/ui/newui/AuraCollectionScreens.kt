@@ -34,7 +34,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -1133,12 +1132,9 @@ internal fun <T : Enum<T>> AuraInlineSortControl(
                     tint = AuraPalette.OnGroundMuted,
                 )
             }
-            DropdownMenu(
+            AuraGlassMenu(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
-                shape = AuraShapes.Card,
-                containerColor = AuraPalette.FloatingWindowPlate,
-                border = AuraMenuBorder,
             ) {
                 options.forEach { (option, labelRes) ->
                     DropdownMenuItem(
