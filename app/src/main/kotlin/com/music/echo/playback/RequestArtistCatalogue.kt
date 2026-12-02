@@ -13,6 +13,9 @@ private const val CATALOGUE_CONTINUATIONS = 2
 internal const val ARTIST_CATALOGUE_BATCH = 25
 internal const val ARTIST_CATALOGUE_TRIES = 3
 
+/** Owner 2026-12-02 — pages of the continuation search tried per filter level before the queue ends (see continuationQuery). */
+internal const val CONTINUATION_SEARCH_PAGES = 4
+
 /**
  * Row 651 — the songs of the artist a «Pedir música» request named, from that artist's OWN catalogue: the song list of
  * their channel page (with [lock]'s channel id), else a song search for their name. Only songs [RequestArtistTargets.admits]

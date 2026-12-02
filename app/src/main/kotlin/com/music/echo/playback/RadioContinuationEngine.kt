@@ -1257,6 +1257,24 @@ fun MusicService.startRadioSeamlessly(
             false
         }.getOrElse { radioSourceFailed("artist", it) }
 
+        suspend fun tryContinuationSearch(): Boolean = runCatching {
+            if (activeMoodParams != null || exactStyle.chipSteered) return@runCatching false
+            val query = continuationQuery() ?: return@runCatching false
+            for (level in intArrayOf(0, 2)) {
+                relaxLevel = level
+                repeat(CONTINUATION_SEARCH_PAGES) {
+                    val page = continuationSearchPage(query)
+                    if (page.isNotEmpty() && appendSeed(page)) {
+                        // Finite, like the context sources: the next end of the queue asks every source again.
+                        currentQueue = EmptyQueue
+                        Timber.tag(TAG).i("RADIO_CONTINUATION_SEARCH landed level=%d page=%d", level, it + 1)
+                        return@runCatching true
+                    }
+                }
+            }
+            false
+        }.getOrElse { radioSourceFailed("continuation search", it) }
+
         // Mood (if active) first, then radio, then related. If a transient hiccup left us empty, wait
         // briefly and try again — so a momentary network blip / rate-limit window at the exact
         // end-of-queue moment never permanently stops the music. THREE attempts, not two: a single
@@ -1291,6 +1309,13 @@ fun MusicService.startRadioSeamlessly(
             relaxLevel = 3
             appended = trySources()
             if (appended) Timber.tag(TAG).i("RADIO_RELAXED continuation landed with the language and faith gates only")
+        }
+        // Owner 2026-12-02 («la cola infinita no es infinita»: twice it continued, the third time the end-of-queue notice): every
+        // source above asks YouTube for the radio of what is playing, and once all of it has been heard the strict no-repeat
+        // leaves nothing. The last source searches by what the queue FOLLOWS (style, language, faith, decade — see
+        // continuationQuery), not by the artist: first with every filter on, then with the language and faith only.
+        if (!appended && !artistLockExhausted) {
+            appended = tryContinuationSearch()
         }
         // Autoplay chips: the seed just landed (appendSeed ran) → refresh the queue-footer
         // suggestions for THIS seed. Bounded: no-ops if this seed's chips are already loaded.

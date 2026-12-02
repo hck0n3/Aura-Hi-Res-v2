@@ -57,14 +57,11 @@ internal class ExactStyleState {
     /** An autoplay chip is an explicit steer: the gate stands down until a new queue starts. */
     @Volatile var chipSteered = false
 
-    // Song-search cursor (the last resort of the style fill).
-    @Volatile var searchQuery: String? = null
-    @Volatile var searchContinuation: String? = null
+    /** Where the style fill is in its playlists and song search ([styleFillPage]). */
+    val styleFill = FillCursor()
 
-    // Fila 356, punto 2 — playlists people made of the style ("Cumbias cristianas"…), used one after another.
-    @Volatile var playlistQuery: String? = null
-    @Volatile var playlistIds: List<String> = emptyList()
-    @Volatile var playlistCursor = 0
+    /** Owner 2026-12-02 — the same for the continuation search ([continuationSearchPage]), so the two never reset each other. */
+    val continuationFill = FillCursor()
 
     /** Track ids already counted in [ArtistStyleMemory] this process, so one track never counts twice. */
     val learnedIds: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
@@ -233,6 +230,18 @@ private fun MediaItem.trackText(): TrackText {
 
 private fun iad1tya.echo.music.models.MediaMetadata.trackText(): TrackText =
     TrackText(id, artists.firstOrNull()?.name, artists.map { it.name }, listOfNotNull(title, album?.title).joinToString(" "))
+
+/** How far a fill has gone through one query's people-made playlists and then its song search. */
+internal class FillCursor {
+    // Song-search cursor (the last resort of the style fill).
+    @Volatile var searchQuery: String? = null
+    @Volatile var searchContinuation: String? = null
+
+    // Fila 356, punto 2 — playlists people made of the style ("Cumbias cristianas"…), used one after another.
+    @Volatile var playlistQuery: String? = null
+    @Volatile var playlistIds: List<String> = emptyList()
+    @Volatile var playlistCursor = 0
+}
 
 /** One judged candidate: the style verdict and everything the lane ([ContextLane]) needs to rank it. */
 private class Judged(val verdict: StyleContinuity.Verdict, val candidate: ContextLane.Candidate)
@@ -884,8 +893,7 @@ private suspend fun MusicService.laneFillPage(
  * shuffled, one playlist per page so the variety is real and nothing repeats), and only once those run out
  * from YouTube's song search for the same words.
  */
-private suspend fun MusicService.styleFillPage(query: String): List<MediaItem> {
-    val st = exactStyle
+private suspend fun MusicService.styleFillPage(query: String, st: FillCursor = exactStyle.styleFill): List<MediaItem> {
     if (st.playlistQuery != query) {
         st.playlistQuery = query
         st.playlistCursor = 0
@@ -916,12 +924,46 @@ private suspend fun MusicService.styleFillPage(query: String): List<MediaItem> {
                 .map { it.toMediaItem() }
         }
     }
-    return styleSearchPage(query)
+    return styleSearchPage(query, st)
 }
 
-/** One page of YouTube song results for [query], continuing the previous page of the same query. */
-private suspend fun MusicService.styleSearchPage(query: String): List<MediaItem> {
+/**
+ * Owner 2026-12-02 («la cola infinita no es infinita… tiene que continuar después de que no encuentre nada con el mismo género, año,
+ * religión y estilo»): what to search for when every radio source came back with nothing new. Built from what the queue FOLLOWS —
+ * its style, language and faith — plus the context's decade, never from the artist. With no style known it asks for the language's
+ * hits (or Christian music in a Christian context); with nothing known at all, null.
+ */
+internal fun MusicService.continuationQuery(): String? {
     val st = exactStyle
+    val follow = st.follow.value
+    val language = follow?.language ?: ContextLane.languageOfText(currentMediaMetadata.value?.title)
+    val christian = follow?.christian == true
+    val style = follow?.applied?.takeIf { it.isNotEmpty() }?.random(randomSeedSource)
+    val base = StyleContinuity.searchQuery(style, language, christian)
+        ?: (if (christian) StyleContinuity.christianQuery(language) else continuationHitsQuery(language))
+        ?: return null
+    return listOfNotNull(base, st.lockedEra?.let { continuationEraWords(it, language) }).joinToString(" ")
+}
+
+internal fun continuationHitsQuery(language: String?): String? = when (language) {
+    TitleLanguage.ES -> "éxitos en español"
+    TitleLanguage.EN -> "top hits"
+    TitleLanguage.PT -> "sucessos"
+    else -> null
+}
+
+/** «años 80», «años 2000», «80s», «2010s»: the decade at the middle of [era], in the words a playlist title uses. */
+internal fun continuationEraWords(era: iad1tya.echo.music.playlistimport.MusicRequestEra.Range, language: String?): String {
+    val decade = (era.from + era.to) / 2 / 10 * 10
+    val short = if (decade < 2000) decade % 100 else decade
+    return if (language == TitleLanguage.EN) "${short}s" else "años $short"
+}
+
+/** The next page of songs for [continuationQuery]: the people-made playlists of it first, then the song search (see [styleFillPage]). */
+internal suspend fun MusicService.continuationSearchPage(query: String): List<MediaItem> = styleFillPage(query, exactStyle.continuationFill)
+
+/** One page of YouTube song results for [query], continuing the previous page of the same query. */
+private suspend fun MusicService.styleSearchPage(query: String, st: FillCursor): List<MediaItem> {
     val continuation = st.searchContinuation.takeIf { st.searchQuery == query }
     val result = try {
         if (continuation != null) {
