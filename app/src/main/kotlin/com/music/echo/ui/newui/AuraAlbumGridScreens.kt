@@ -31,6 +31,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.music.innertube.models.AlbumItem
 import com.music.innertube.models.ArtistItem
@@ -161,6 +163,14 @@ fun AuraFavoriteAlbumsScreen(
     }
 }
 
+/** What [AuraArtistSectionGridScreen] shows, taken from [ArtistSectionBuffer] once per back-stack entry. */
+internal class AuraArtistSectionGridState : ViewModel() {
+    val title: String = ArtistSectionBuffer.title
+    val items = mutableStateOf(ArtistSectionBuffer.items)
+    val continuation = mutableStateOf(ArtistSectionBuffer.continuation)
+    val artistNameFilter: String? = ArtistSectionBuffer.artistNameFilter
+}
+
 /**
  * Artist section "ver todos" without moreEndpoint — same premium posters as [AuraArtistItemsScreen].
  */
@@ -178,10 +188,13 @@ fun AuraArtistSectionGridScreen(
     val bloom = rememberAuraBloom(mediaMetadata?.id)
     val isTvOrCar = rememberIsTvOrCar()
     val hideExplicit by rememberPreference(HideExplicitKey, false)
-    val title = ArtistSectionBuffer.title
-    var items by remember { mutableStateOf(ArtistSectionBuffer.items) }
-    var continuation by remember { mutableStateOf(ArtistSectionBuffer.continuation) }
-    val artistNameFilter = remember { ArtistSectionBuffer.artistNameFilter }
+    // The buffer is one for the whole app: a later «ver todo» overwrites it. This entry keeps its own copy, so Back to it shows
+    // the section (and the pages loaded) it had, not the last one opened.
+    val section = viewModel { AuraArtistSectionGridState() }
+    val title = section.title
+    var items by section.items
+    var continuation by section.continuation
+    val artistNameFilter = section.artistNameFilter
     var loadingMore by remember { mutableStateOf(false) }
     val gridState = rememberLazyGridState()
     // Registry row 196: freeze the shell chrome's haze sampling while any list is mid-gesture/fling.
