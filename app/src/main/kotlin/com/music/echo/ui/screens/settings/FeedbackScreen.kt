@@ -23,7 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +31,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -51,6 +51,7 @@ import androidx.navigation.NavController
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.R
 import iad1tya.echo.music.ui.component.IconButton
+import iad1tya.echo.music.ui.newui.AuraChip
 import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.rememberAuraPanelSkin
 import iad1tya.echo.music.utils.SupportContact
@@ -103,6 +104,16 @@ fun FeedbackScreen(
                         Icon(painterResource(R.drawable.arrow_back), contentDescription = null)
                     }
                 },
+                // The Aura bar of Registros and Acerca de (the ground, then the raised ground once scrolled), not Material's.
+                colors = TopAppBarDefaults.largeTopAppBarColors(
+                    containerColor = ground,
+                    scrolledContainerColor = if (skin.darkGround)
+                        AuraPalette.GroundRaised
+                    else
+                        MaterialTheme.colorScheme.surfaceContainer,
+                    titleContentColor = skin.ink,
+                    navigationIconContentColor = skin.ink,
+                ),
                 scrollBehavior = scrollBehavior,
             )
         },
@@ -134,23 +145,23 @@ fun FeedbackScreen(
             Spacer(Modifier.height(16.dp))
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
+                AuraChip(
+                    text = stringResource(R.string.feedback_kind_bug),
                     selected = kind == SupportContact.Kind.BUG,
                     onClick = {
                         ActionLog.tap(ActionId.FEEDBACK_KIND_BUG)
                         kind = SupportContact.Kind.BUG
                         attachLogs = true
                     },
-                    label = { Text(stringResource(R.string.feedback_kind_bug)) },
                 )
-                FilterChip(
+                AuraChip(
+                    text = stringResource(R.string.feedback_kind_suggestion),
                     selected = kind == SupportContact.Kind.SUGGESTION,
                     onClick = {
                         ActionLog.tap(ActionId.FEEDBACK_KIND_SUGGESTION)
                         kind = SupportContact.Kind.SUGGESTION
                         attachLogs = false
                     },
-                    label = { Text(stringResource(R.string.feedback_kind_suggestion)) },
                 )
             }
 
