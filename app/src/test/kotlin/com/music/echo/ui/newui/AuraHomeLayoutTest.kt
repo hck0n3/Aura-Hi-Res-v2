@@ -88,7 +88,7 @@ class AuraHomeLayoutTest {
         // Owner 2026-12-02 («no quiero contenido repetitivo»): «Reproducido recientemente» is no longer a shelf of its own
         // (the hero falls back to it, row 405, and «Seguir escuchando» covers what was played lately).
         assertFalse(home.contains("key = \"aura_home_recent\""))
-        assertTrue("row 405: with nothing better the hero shows the recents", home.contains("?: shown.claim(recents) { it.id }?.also { heroKind = AuraHeroKind.RECENTS }"))
+        assertTrue("row 405: with nothing better the hero shows the recents", home.contains("?: shown.claim(recents, min = 1) { it.id }?.also { heroKind = AuraHeroKind.RECENTS }"))
     }
 
     @Test
@@ -136,7 +136,8 @@ class AuraHomeLayoutTest {
         val home = main("ui/newui/AuraHomeScreen.kt")
         assertTrue(home.contains("val shown = iad1tya.echo.music.viewmodels.AuraHomeShown()"))
         assertTrue("the pins of the quick access are claimed first", home.contains("shown.markAll(pins.map { it.id })"))
-        assertTrue("the hero is claimed before every section", home.indexOf("val hero = shown.claim(ytm?.forYou)") < home.indexOf("for (section in sections)"))
+        val heroClaim = home.indexOf("val heroFeed = shown.claim(ytm?.forYou)")
+        assertTrue("the hero is claimed before every section", heroClaim > 0 && heroClaim < home.indexOf("for (section in sections)"))
         assertTrue("la lista IA no sale dos veces: es un estante más del mismo conjunto", home.contains("aiShown = shown.claim(aiSongs, limit = AURA_AI_ROWS_SHOWN) { it.id }"))
         assertFalse(home.contains("auraDedupedAgainst") || home.contains("heroIds"))
         val vm = main("viewmodels/HomeViewModel.kt")
