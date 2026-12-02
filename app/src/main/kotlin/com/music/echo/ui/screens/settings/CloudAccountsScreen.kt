@@ -22,14 +22,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -58,6 +56,8 @@ import iad1tya.echo.music.cloud.CloudFailure
 import iad1tya.echo.music.cloud.CloudIndexPolicy
 import iad1tya.echo.music.cloud.CloudLoginState
 import iad1tya.echo.music.cloud.CloudProvider
+import iad1tya.echo.music.ui.component.AuraAlertDialog
+import iad1tya.echo.music.ui.component.AuraOutlinedButton
 import iad1tya.echo.music.ui.component.AuraTopAppBar
 import iad1tya.echo.music.ui.component.IconButton
 import iad1tya.echo.music.ui.component.Material3SettingsGroup
@@ -130,7 +130,7 @@ fun CloudAccountsScreen(
                 }
                 ui.problem != null -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.cloud_error_generic), color = MaterialTheme.colorScheme.error)
-                    OutlinedButton(onClick = { ActionLog.tap(ActionId.CLOUD_RETRY); viewModel.refresh() }) {
+                    AuraOutlinedButton(onClick = { ActionLog.tap(ActionId.CLOUD_RETRY); viewModel.refresh() }) {
                         Text(stringResource(R.string.retry))
                     }
                 }
@@ -199,7 +199,7 @@ fun CloudAccountsScreen(
     }
 
     confirmDisconnect?.let { provider ->
-        AlertDialog(
+        AuraAlertDialog(
             onDismissRequest = { confirmDisconnect = null },
             title = { Text(stringResource(R.string.cloud_disconnect_title, provider.label)) },
             text = { Text(stringResource(R.string.cloud_disconnect_body)) },
@@ -236,7 +236,7 @@ private fun cloudRow(
     )
     val disconnectText = stringResource(R.string.cloud_disconnect)
     val disconnectButton: @Composable () -> Unit = {
-        OutlinedButton(onClick = onDisconnect, enabled = canConnect) { Text(disconnectText) }
+        AuraOutlinedButton(onClick = onDisconnect, enabled = canConnect) { Text(disconnectText) }
     }
     return when (status) {
         null -> Material3SettingsItem(
@@ -327,7 +327,7 @@ private fun CloudFolderDialog(
     onDismiss: () -> Unit,
 ) {
     val location = if (browser.path.isEmpty()) browser.provider.label else "${browser.provider.label} / ${browser.path}"
-    AlertDialog(
+    AuraAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.cloud_choose_folders)) },
         text = {
@@ -402,14 +402,14 @@ private fun CloudLoginPanel(
             Text(stringResource(R.string.cloud_login_waiting))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { onOpenAgain(login.authUrl) }) { Text(stringResource(R.string.cloud_login_open_again)) }
-                OutlinedButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
+                AuraOutlinedButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
             }
         }
         is CloudLoginState.Connected -> Text(stringResource(R.string.cloud_login_connected, login.provider.label))
         is CloudLoginState.Failed -> Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(failureText(login.reason)), color = MaterialTheme.colorScheme.error)
             if (login.reason != CloudFailure.NO_BINARY) {
-                OutlinedButton(onClick = { onRetry(login.provider) }) { Text(stringResource(R.string.retry)) }
+                AuraOutlinedButton(onClick = { onRetry(login.provider) }) { Text(stringResource(R.string.retry)) }
             }
         }
     }
