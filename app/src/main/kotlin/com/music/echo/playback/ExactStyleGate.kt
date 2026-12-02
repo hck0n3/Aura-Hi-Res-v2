@@ -146,6 +146,27 @@ private const val TAG_ENRICH_WAIT_MS = 1_500L
 /** Row 435: the longest the continuation gate waits for album years before judging a batch (bounded; the rest is unknown). */
 private const val ERA_PREFETCH_MS = 3_500L
 
+// Owner 2026-12-02 («también debe evaluar … año»): the years of the context's albums, read once and cached, set the queue's era.
+private const val CONTEXT_ERA_MIN_KNOWN = 3
+private const val CONTEXT_ERA_MAX_SPREAD = 20
+private const val CONTEXT_ERA_MARGIN = 8
+private const val CONTEXT_ERA_ALBUMS = 16
+private const val ERA_ALBUMS_PER_BATCH = 40
+
+/**
+ * The years a regular smart queue keeps to: the context's known album years, the outer tenth trimmed on each side, widened by
+ * [CONTEXT_ERA_MARGIN]. Null when too few years are known ([minKnown]) or the context itself spans more than
+ * [CONTEXT_ERA_MAX_SPREAD] years (a playlist of every decade has no era to keep).
+ */
+internal fun contextEraOf(years: List<Int>, minKnown: Int): iad1tya.echo.music.playlistimport.MusicRequestEra.Range? {
+    if (years.isEmpty() || years.size < minKnown) return null
+    val sorted = years.sorted()
+    val trim = sorted.size / 10
+    val core = sorted.subList(trim, sorted.size - trim)
+    if (core.last() - core.first() > CONTEXT_ERA_MAX_SPREAD) return null
+    return iad1tya.echo.music.playlistimport.MusicRequestEra.Range(core.first() - CONTEXT_ERA_MARGIN, core.last() + CONTEXT_ERA_MARGIN)
+}
+
 /** A user skip within this time of a song's start says "this does not fit". */
 private const val QUICK_SKIP_MS = 30_000L
 
@@ -457,6 +478,28 @@ internal suspend fun MusicService.exactStyleFilter(
         )
     }
 
+    // Owner 2026-12-02 («también debe evaluar … religión o si es secular»): a context with NO Christian evidence is secular, and a
+    // song that is provably Christian does not belong to it — unless it is by one of the context's own artists, or most of this
+    // batch is Christian (then the context's artists simply have no tags yet, and the batch knows better). A request keeps its own rules.
+    val secularContext = requested == null && !gateTarget.christian && (
+        if (collection) pool.isNotEmpty() && poolTexts.none { christianEvidence(it) }
+        else anchor != null && !christianEvidence(anchor.trackText())
+        ) && items.count { christianEvidence(it.trackText()) } * 2 < items.size
+    // Owner 2026-12-02 («también debe evaluar … año»): the era of the context (see [contextEraOf]). Album years are asked once,
+    // bounded, and cached; a song whose year is unknown is never judged by it.
+    val contextEra = if (requested != null || override != null || languageOnly || gateTarget.era != null) null else {
+        val contextAlbums = (if (collection) pool.mapNotNull { it.album } else listOfNotNull(anchor?.album)).distinctBy { it.id }
+        iad1tya.echo.music.playlistimport.MusicRequestEraYears.prefetch(
+            contextAlbums.take(CONTEXT_ERA_ALBUMS).map { it.id } + items.mapNotNull { it.metadata?.album?.id },
+            ERA_PREFETCH_MS,
+            ERA_ALBUMS_PER_BATCH,
+        )
+        val contextYears = (if (collection) pool else listOfNotNull(anchor)).mapNotNull { m ->
+            iad1tya.echo.music.playlistimport.MusicRequestEraYears.yearOf(m.id, m.album?.id, m.album?.title)
+        }
+        contextEraOf(contextYears, minKnown = if (collection) CONTEXT_ERA_MIN_KNOWN else 1)
+    }
+
     val basisById = HashMap<String, String>()
 
     // Row 592 (owner 2026-10-31: «la cola inteligente falla, después de las 10 canciones cambia»; his own log: 7 songs skipped in 20 s, 14 of 15
@@ -478,7 +521,8 @@ internal suspend fun MusicService.exactStyleFilter(
             (ArtistStyleMemory.key(t.primary)?.let { it in persistedRejected } == true &&
                 !t.artists.any { it.trim().lowercase() in ownArtists }) ||
             (!languageOnly && known != null && known !in target.styles.orEmpty() && known !in st.confirmedStyles &&
-                (st.skippedStyles[known] ?: 0) >= STYLE_SKIPS_TO_REJECT)
+                (st.skippedStyles[known] ?: 0) >= STYLE_SKIPS_TO_REJECT) ||
+            (secularContext && christianEvidence(t) && !t.artists.any { it.trim().lowercase() in ownArtists })
         val evidence = languageEvidence(t)
         val verdict = when {
             rejected -> StyleContinuity.Verdict.OFF
@@ -569,7 +613,7 @@ internal suspend fun MusicService.exactStyleFilter(
                 .filterExplicit(hideExplicit)
                 .filterVideoSongs(hideVideos)
                 .filterNonMusicForAutoQueue()
-            if (gateTarget.era != null) {
+            if (gateTarget.era != null || contextEra != null) {
                 iad1tya.echo.music.playlistimport.MusicRequestEraYears.prefetch(
                     playable.mapNotNull { it.metadata?.album?.id }, ERA_PREFETCH_MS,
                 )
@@ -662,6 +706,25 @@ internal suspend fun MusicService.exactStyleFilter(
             }
         }
         Timber.tag(TAG).i("STYLE_GATE %s: AI second opinion asked=%d dropped=%d", site, doubtful.size, dropped)
+    }
+    // Owner 2026-12-02 («también debe evaluar … año»): a song whose KNOWN year is outside the context's era leaves — never one of the
+    // context's own artists, and only while enough songs stay, so the queue never runs dry. Unknown years say nothing.
+    if (contextEra != null) {
+        val outside = judged.indices.filter { i ->
+            val mi = all[i]
+            mi.mediaId !in heardInBatch && ContextLane.tier(lane, judged[i].candidate) != null &&
+                mi.trackText().artists.none { it.trim().lowercase() in ownArtists } &&
+                iad1tya.echo.music.playlistimport.MusicRequestEraYears.yearOf(
+                    mi.mediaId, mi.metadata?.album?.id, mi.metadata?.album?.title,
+                )?.let { it !in contextEra } == true
+        }
+        val remaining = judged.indices.count { i ->
+            i !in outside && all[i].mediaId !in heardInBatch && ContextLane.tier(lane, judged[i].candidate) != null
+        }
+        if (outside.isNotEmpty() && remaining >= minOf(minMatches, StyleContinuity.ENOUGH_TO_DROP_UNKNOWN)) {
+            outside.forEach { i -> judged[i] = Judged(StyleContinuity.Verdict.OFF, judged[i].candidate.copy(verdict = StyleContinuity.Verdict.OFF)) }
+            Timber.tag(TAG).i("STYLE_GATE %s: era %d-%d dropped=%d", site, contextEra.from, contextEra.to, outside.size)
+        }
     }
     // Row 655: what the strict no-repeat drops afterwards never counts toward `enough` nor the widening cut.
     val tiers = judged.mapIndexed { i, j -> if (all[i].mediaId in heardInBatch) null else ContextLane.tier(lane, j.candidate) }
