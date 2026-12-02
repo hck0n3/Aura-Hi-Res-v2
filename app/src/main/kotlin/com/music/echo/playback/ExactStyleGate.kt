@@ -494,7 +494,8 @@ internal suspend fun MusicService.exactStyleFilter(
     val baseFamilies = when {
         override != null -> emptySet<String>()
         languageOnly -> if (dropFamilies) emptySet() else {
-            target.neighbourFamilies.ifEmpty { ContextLane.familyHint(null, trackFamilies) }
+            // Review 2026-12-02: a family the queue locked by consensus (rows 527/580) is still a fence at this level.
+            target.neighbourFamilies.ifEmpty { ContextLane.familyHint(null, trackFamilies) }.ifEmpty { st.lockedFamilies.orEmpty() }
         }
         requested != null -> emptySet<String>()
         else -> ContextLane.familyHint(target.styles, trackFamilies).ifEmpty { target.neighbourFamilies }
@@ -607,7 +608,7 @@ internal suspend fun MusicService.exactStyleFilter(
     // search result is judged by what is known of the song, like any other.
     fun trustSearch(fromSearch: Boolean): Boolean = fromSearch && requested != null
 
-    fun judge(mi: MediaItem, fromSearch: Boolean, faithSource: Boolean = false): Judged {
+    fun judge(mi: MediaItem, fromSearch: Boolean, faithSource: Boolean = false, genericSearch: Boolean = false): Judged {
         val t = mi.trackText()
         val textStyle = MusicStyle.fromText(t.text)
         val learned = artistStyle(t.primary)
@@ -660,7 +661,8 @@ internal suspend fun MusicService.exactStyleFilter(
                 rejected = rejected,
             ),
         )
-        return Judged(verdict, ContextLane.Candidate(verdict, evidence, familyFor(t, known), christian))
+        val family = familyFor(t, known)
+        return Judged(verdict, ContextLane.Candidate(verdict, evidence, family, christian, genericUnknown = genericSearch && family == null))
     }
 
     // Fits the fill may add to: a related artist the context already knows to be elsewhere is not even asked for.
@@ -712,6 +714,7 @@ internal suspend fun MusicService.exactStyleFilter(
             fromSearch: Boolean,
             impliedStyle: String?,
             faithSource: Boolean = fromSearch && gateTarget.christian,
+            genericSearch: Boolean = false,
         ): Int {
             val playable = found
                 .filterExplicit(hideExplicit)
@@ -733,7 +736,7 @@ internal suspend fun MusicService.exactStyleFilter(
             }
             fresh.forEach { mi ->
                 all.add(mi)
-                judged.add(judge(mi, fromSearch, faithSource))
+                judged.add(judge(mi, fromSearch, faithSource, genericSearch))
             }
             return fresh.size
         }
@@ -744,15 +747,17 @@ internal suspend fun MusicService.exactStyleFilter(
             styles.size == 1 -> styles.first()
             else -> styles.random(randomSeedSource)
         }
-        // Owner 2026-12-02 («rap cristiano y me puso salsa»): with no style known, the genre FAMILY of the context asks before
-        // the bare «música cristiana», which brings every Christian genre at once.
-        val query = StyleContinuity.searchQuery(style, gateTarget.language, gateTarget.christian)
-            ?: familyQuery(lane.families, gateTarget.language, gateTarget.christian)
-            ?: if (gateTarget.christian) StyleContinuity.christianQuery(gateTarget.language) else null
+        // Owner 2026-12-02 («rap cristiano y me puso salsa»): with no style known, a Christian lane asks for its genre FAMILY
+        // before the bare «música cristiana», which brings every Christian genre at once; what that bare search brings with no
+        // family known is filler only (genericUnknown). A secular lane with no style still has no fill search (row 440 b, rule 7).
+        val familySearch = if (gateTarget.christian) familyQuery(lane.families, gateTarget.language, christian = true) else null
+        val styleQuery = StyleContinuity.searchQuery(style, gateTarget.language, gateTarget.christian) ?: familySearch
+        val query = styleQuery ?: if (gateTarget.christian) StyleContinuity.christianQuery(gateTarget.language) else null
+        val genericQuery = styleQuery == null
         if (query != null) {
             repeat(FILL_PAGES_PER_CALL) {
                 if (exactCount() >= minMatches) return@repeat
-                fetched += admit(styleFillPage(query), fromSearch = true, impliedStyle = style)
+                fetched += admit(styleFillPage(query), fromSearch = true, impliedStyle = style, genericSearch = genericQuery)
             }
         }
         // Row 459 — still short (and, when the style is unknown, this is the ONLY source: «sin estilo no hay consulta
@@ -965,9 +970,10 @@ internal fun MusicService.continuationQuery(): String? {
     val christian = follow?.christian == true
     // One style per queue (the first, in a fixed order): a query that changed at every batch restarted the playlists and the search.
     val style = follow?.applied?.sorted()?.firstOrNull()
+    // With neither the style nor the family known there is no search for «the same music» (a bare «música cristiana» or the
+    // language's hits brings any genre): the queue goes on with YouTube's radio of the song playing instead.
     val base = StyleContinuity.searchQuery(style, language, christian)
         ?: familyQuery(st.laneFamilies, language, christian)
-        ?: (if (christian) StyleContinuity.christianQuery(language) else continuationHitsQuery(language))
         ?: return null
     return listOfNotNull(base, st.lockedEra?.let { continuationEraWords(it, language) }).joinToString(" ")
 }
@@ -1001,22 +1007,16 @@ internal fun familyQuery(families: Set<String>, language: String?, christian: Bo
         MusicStyle.FAMILY_RNB -> "r&b"
         MusicStyle.FAMILY_REGGAE -> "reggae"
         MusicStyle.FAMILY_COUNTRY -> "country"
-        MusicStyle.FAMILY_WORSHIP -> return "worship"
+        MusicStyle.FAMILY_WORSHIP -> return when (language) {
+            TitleLanguage.EN -> "worship"
+            TitleLanguage.PT -> "louvor e adoração"
+            else -> null
+        }
         else -> return null
     }
-    return when {
-        !christian -> base
-        language == TitleLanguage.EN -> "christian $base"
-        language == TitleLanguage.PT -> "gospel $base"
-        else -> null
-    }
-}
-
-internal fun continuationHitsQuery(language: String?): String? = when (language) {
-    TitleLanguage.ES -> "éxitos en español"
-    TitleLanguage.EN -> "top hits"
-    TitleLanguage.PT -> "sucessos"
-    else -> null
+    // Only the English words above: in another language they would bring songs the language fence throws away.
+    if (language != TitleLanguage.EN) return null
+    return if (christian) "christian $base" else base
 }
 
 /** «años 80», «años 2000», «80s», «2010s»: the decade at the middle of [era], in the words a playlist title uses. */

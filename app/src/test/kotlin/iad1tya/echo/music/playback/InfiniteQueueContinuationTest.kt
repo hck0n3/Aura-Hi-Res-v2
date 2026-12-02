@@ -22,9 +22,16 @@ class InfiniteQueueContinuationTest {
     }
 
     @Test
-    fun withNoStyleTheLanguagesHitsAreAskedFor() {
-        assertEquals("éxitos en español", continuationHitsQuery(TitleLanguage.ES))
-        assertNull(continuationHitsQuery(null))
+    fun withNoStyleTheFamilyIsAskedForAndNeverABareGenericSearch() {
+        assertEquals("música urbana cristiana", familyQuery(setOf("urbano"), TitleLanguage.ES, christian = true))
+        assertEquals("rock en español", familyQuery(setOf("rock"), TitleLanguage.ES, christian = false))
+        assertEquals("christian hip hop", familyQuery(setOf("urbano"), TitleLanguage.EN, christian = true))
+        assertNull("two families: no single genre to ask for", familyQuery(setOf("urbano", "rock"), TitleLanguage.ES, christian = true))
+        assertNull("English words never asked in another language", familyQuery(setOf("rock"), TitleLanguage.PT, christian = false))
+        val gate = File("src/main/kotlin/com/music/echo/playback/ExactStyleGate.kt").readText()
+        val query = gate.substringAfter("internal fun MusicService.continuationQuery(): String? {").substringBefore("\n}\n")
+        assertTrue(query.contains("?: familyQuery(st.laneFamilies, language, christian)\n        ?: return null"))
+        assertTrue(!query.contains("christianQuery"))
     }
 
     @Test

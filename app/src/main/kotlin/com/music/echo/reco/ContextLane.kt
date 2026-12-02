@@ -287,6 +287,11 @@ object ContextLane {
         val family: String?,
         /** POSITIVE evidence that it is Christian (keyword, iTunes, Last.fm). False means «not shown», never «not». */
         val christian: Boolean,
+        /**
+         * Owner 2026-12-02 («rap cristiano y al terminar el álbum me puso salsa»): it came from a search that named no style and
+         * no family («música cristiana»), and nothing says its family — its language match proves nothing about the genre.
+         */
+        val genericUnknown: Boolean = false,
     )
 
     /**
@@ -310,12 +315,9 @@ object ContextLane {
         if (lane.families.isNotEmpty() && c.family != null && c.family !in lane.families) return null
         // Row 649: with the styles known, a family-only candidate (iTunes «Salsa y Tropical» under vallenato) is unproven, not a match.
         val familySame = lane.families.isNotEmpty() && c.family != null && !lane.stylesKnown
-        // Owner 2026-12-02 («rap cristiano y al terminar el álbum me puso salsa»): with the style unknown, a style-less MATCH only
-        // says «same language» (and faith). Where the lane knows its genre family, a candidate whose family is unknown has not
-        // shown it belongs: it is unproven (filler only), so the songs of the right family lead and a Christian salsa nothing
-        // is known about no longer counts as an exact match after a Christian rap album.
-        val familyUnproven = !lane.stylesKnown && lane.families.isNotEmpty() && c.family == null
-        val exact = (c.verdict == StyleContinuity.Verdict.MATCH && !familyUnproven) || familySame
+        // Owner 2026-12-02 («rap cristiano y me puso salsa»): a song a generic search brought, of unknown family, is unproven
+        // (filler only) — the radio of the context, its own artists and a style or family search keep their match.
+        val exact = (c.verdict == StyleContinuity.Verdict.MATCH && !c.genericUnknown) || familySame
         // «Proven» = the lane asks no language, or the candidate's evidence says it. A hint of ANOTHER language
         // proves nothing either way (it never excludes), so it only keeps the candidate out of the best steps.
         val languageProven = wanted == null || code == wanted
