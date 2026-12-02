@@ -40,6 +40,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -519,15 +520,17 @@ internal fun AuraSearchInputBar(
         // Owner report 2026-09-13: "cuando utilizo la búsqueda por voz el micrófono no se anima y no
         // está indicando que lo estoy escuchando". The mic itself now pulses in Teal for as long as
         // the recognizer is opening or listening — feedback that lives ON the tapped control.
-        val micScale = if (voiceActive) {
+        // The State, not its value: the pulse is read in the layer block below (draw phase), so listening no longer
+        // recomposes this whole bar on every frame.
+        val micScale: State<Float>? = if (voiceActive) {
             rememberInfiniteTransition(label = "micListening").animateFloat(
                 initialValue = 1f,
                 targetValue = 1.3f,
                 animationSpec = infiniteRepeatable(tween(520), RepeatMode.Reverse),
                 label = "micListeningScale",
-            ).value
+            )
         } else {
-            1f
+            null
         }
         AuraIconButton(
             icon = AuraIcons.Mic,
@@ -536,8 +539,9 @@ internal fun AuraSearchInputBar(
             size = 18.dp,
             tint = if (voiceActive) AuraPalette.Teal else AuraPalette.OnGroundMuted,
             modifier = Modifier.graphicsLayer {
-                scaleX = micScale
-                scaleY = micScale
+                val scale = micScale?.value ?: 1f
+                scaleX = scale
+                scaleY = scale
             },
         )
 

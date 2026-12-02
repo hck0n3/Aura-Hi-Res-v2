@@ -64,4 +64,12 @@ class AnimationFluidityGuardTest {
         assertTrue(refresh.contains(".drawBehind { drawRect(AuraPalette.Teal.copy(alpha = pulse?.value ?: pullAlpha)) }"))
         assertFalse("el pulso no se desenvuelve al componer", refresh.contains("val value by infinite.animateFloat("))
     }
+
+    @Test
+    fun `the listening mic pulses in its layer, not by recomposing the search bar`() {
+        val search = main("ui/newui/AuraSearchScreen.kt")
+        val mic = search.substringAfter("val micScale: State<Float>? = if (voiceActive) {").substringBefore("if (showSource)")
+        assertTrue(mic.contains("val scale = micScale?.value ?: 1f"))
+        assertFalse(mic.contains("label = \"micListeningScale\",\n            ).value"))
+    }
 }
