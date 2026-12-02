@@ -17,11 +17,11 @@ class KaraokeOnnxNetwork(modelFile: File, threads: Int) : MdxNetwork, AutoClosea
     private val inputName: String
 
     init {
-        val options = OrtSession.SessionOptions().apply {
-            setIntraOpNumThreads(threads.coerceAtLeast(1))
-            setInterOpNumThreads(1)
+        session = OrtSession.SessionOptions().use { options ->
+            options.setIntraOpNumThreads(threads.coerceAtLeast(1))
+            options.setInterOpNumThreads(1)
+            env.createSession(modelFile.absolutePath, options)
         }
-        session = env.createSession(modelFile.absolutePath, options)
         inputName = session.inputNames.first()
     }
 

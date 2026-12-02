@@ -11,7 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -28,6 +28,8 @@ import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.rememberPreference
 import kotlinx.coroutines.launch
+import androidx.datastore.preferences.core.edit
+import iad1tya.echo.music.utils.dataStore
 import java.util.Locale
 
 /**
@@ -38,11 +40,11 @@ import java.util.Locale
 @Composable
 fun KaraokeSettingsSection() {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var selectedKey by rememberPreference(KaraokeModelKey, defaultValue = "")
     var asking by remember { mutableStateOf<KaraokeModel?>(null) }
-    var downloading by remember { mutableStateOf<KaraokeModel?>(null) }
-    var percent by remember { mutableStateOf(0) }
+    val download by KaraokeModelStore.downloading.collectAsState()
+    val downloading = download?.first
+    val percent = download?.second ?: 0
     var refresh by remember { mutableStateOf(0) }
     val totalRamMb = remember { totalRamMb(context) }
     val failedText = stringResource(R.string.karaoke_download_failed)
@@ -113,18 +115,16 @@ fun KaraokeSettingsSection() {
                 TextButton(onClick = {
                     ActionLog.tap(ActionId.KARAOKE_MODEL_DOWNLOAD)
                     asking = null
-                    downloading = model
-                    percent = 0
-                    scope.launch {
-                        val result = KaraokeModelStore.download(context, model) { done, total ->
-                            percent = (done * 100 / total.coerceAtLeast(1)).toInt()
-                        }
-                        downloading = null
+                    val app = context.applicationContext
+                    KaraokeModelStore.startDownload(context, model) { ok ->
                         refresh++
-                        if (result.isSuccess) {
-                            selectedKey = model.key
+                        if (ok) {
+                            // Stored app-wide (the screen may be gone by now): the player picks the model up at once.
+                            kotlinx.coroutines.MainScope().launch {
+                                app.dataStore.edit { it[KaraokeModelKey] = model.key }
+                            }
                         } else {
-                            Toast.makeText(context, failedText, Toast.LENGTH_LONG).show()
+                            Toast.makeText(app, failedText, Toast.LENGTH_LONG).show()
                         }
                     }
                 }) { Text(stringResource(R.string.karaoke_download)) }

@@ -20,9 +20,12 @@ class KaraokeAudioProcessor : BaseAudioProcessor() {
     private var frame = 0L
     private var instrumental: KaraokeCache.Instrumental? = null
     private var seenVersion = -1
+    private var reported: String? = null
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
-        val supported = (inputAudioFormat.encoding == C.ENCODING_PCM_16BIT || inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT) &&
+        // Without a model on the phone it takes no part in the chain at all (rule 7: no copy per buffer while music plays).
+        val supported = KaraokeEngine.armed &&
+            (inputAudioFormat.encoding == C.ENCODING_PCM_16BIT || inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT) &&
             inputAudioFormat.channelCount in 1..2
         return if (supported) inputAudioFormat else AudioProcessor.AudioFormat.NOT_SET
     }
@@ -55,7 +58,13 @@ class KaraokeAudioProcessor : BaseAudioProcessor() {
         }
         val inst = instrumental
         val out = replaceOutputBuffer(inputBuffer.remaining())
-        if (inst == null || frame >= inst.frames || !KaraokeEngine.enabled) {
+        val substituting = inst != null && frame < inst.frames && KaraokeEngine.enabled
+        val now = if (substituting) mediaId else null
+        if (now != reported) {
+            reported = now
+            KaraokeEngine.reportSubstituting(now)
+        }
+        if (!substituting) {
             out.put(inputBuffer)
         } else {
             out.order(ByteOrder.nativeOrder())
@@ -63,7 +72,7 @@ class KaraokeAudioProcessor : BaseAudioProcessor() {
                 val at = frame + i
                 val l: Float
                 val r: Float
-                if (at < inst.frames) {
+                if (at < inst!!.frames) {
                     l = inst.pcm.get((at * 2).toInt()) / 32768f
                     r = inst.pcm.get((at * 2 + 1).toInt()) / 32768f
                 } else {
@@ -98,6 +107,10 @@ class KaraokeAudioProcessor : BaseAudioProcessor() {
     }
 
     override fun onReset() {
+        if (reported != null) {
+            reported = null
+            KaraokeEngine.reportSubstituting(null)
+        }
         mediaId = null
         frame = 0
         instrumental = null

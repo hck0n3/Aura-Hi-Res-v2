@@ -25,4 +25,6 @@
     <string name="karaoke_status_no_model">Elige un modelo en Ajustes ▸ Reproductor</string>
     <string name="karaoke_status_too_long">Demasiado larga para el karaoke (más de 15 minutos)</string>
     <string name="karaoke_status_failed">No se pudo preparar esta canción</string>
+    <string name="karaoke_status_ready_next">Lista: sin voz desde la próxima canción</string>
+    <string name="karaoke_status_no_memory">No hay memoria suficiente en este teléfono para este modelo o esta canción</string>
 </resources>

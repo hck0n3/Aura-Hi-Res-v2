@@ -3112,7 +3112,7 @@ class MusicService :
         scope.launch {
             dataStore.data.map {
                 (it[iad1tya.echo.music.karaoke.KaraokeEnabledKey] ?: false) to it[iad1tya.echo.music.karaoke.KaraokeModelKey]
-            }.distinctUntilChanged().collect { refreshKaraoke() }
+            }.distinctUntilChanged().collect { refreshKaraoke(it) }
         }
         scope.launch {
             dataStore.data.map { it[LastFMUseNowPlaying] ?: false }.distinctUntilChanged().collect {
@@ -7549,12 +7549,12 @@ class MusicService :
     private var consecutiveNoMusicSkips = 0
 
     /** Owner 2026-12-02 (karaoke): what [iad1tya.echo.music.karaoke.KaraokeEngine] should prepare — the song playing and the next. */
-    internal fun refreshKaraoke() {
+    internal fun refreshKaraoke(settings: Pair<Boolean, String?>? = null) {
         if (!playerInitialized.value) return
         val current = player.currentMediaItem?.mediaId
         val nextIndex = player.nextMediaItemIndex
         val next = if (nextIndex != C.INDEX_UNSET) player.getMediaItemAt(nextIndex).mediaId else null
-        iad1tya.echo.music.karaoke.KaraokeEngine.onQueue(this, current, next)
+        iad1tya.echo.music.karaoke.KaraokeEngine.onQueue(this, current, next, settings)
     }
 
     override fun onMediaItemTransition(
@@ -11034,6 +11034,9 @@ class MusicService :
                 // state cannot be read, assume a room: the int16 chain is the conservative answer.
                 // Row 902: «Modo Fidelidad» keeps 16-bit tracks 16-bit (a 16-bit bit-perfect mixer must match them).
                 val float16Allowed: () -> Boolean = {
+                    // Owner 2026-12-02 (karaoke): the instrumental is played by a processor of the int16 chain, so with the
+                    // switch on a 16-bit song stays on that chain instead of the float takeover.
+                    !iad1tya.echo.music.karaoke.KaraokeEngine.enabled &&
                     float32ProcessingHint && !fidelityModeHint &&
                         !runCatching { listenTogetherManager.isInRoom }.getOrDefault(true)
                 }

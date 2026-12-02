@@ -10,9 +10,17 @@ import iad1tya.echo.music.playback.createDataSourceFactory
 import java.io.File
 import java.nio.ByteOrder
 
-/** A song's audio as the decoder gave it: its own sample rate, two channels (a mono song is copied to both). */
-class KaraokePcm(val sampleRate: Int, val left: FloatArray, val right: FloatArray) {
-    val frames: Int get() = left.size
+/**
+ * A song's audio as the decoder gave it: its own sample rate, two channels (a mono song is copied to both). Each channel
+ * is handed over ONCE ([takeLeft], [takeRight]) so the caller holds the only reference and the memory goes with it.
+ */
+class KaraokePcm(val sampleRate: Int, left: FloatArray, right: FloatArray) {
+    val frames: Int = left.size
+    private var l: FloatArray? = left
+    private var r: FloatArray? = right
+
+    fun takeLeft(): FloatArray = l!!.also { l = null }
+    fun takeRight(): FloatArray = r!!.also { r = null }
 }
 
 /**
@@ -75,8 +83,17 @@ internal object KaraokeAudioSource {
             }
             var sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
             var channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
-            val left = FloatGrowable()
-            val right = FloatGrowable()
+            // Sized from the container's duration (plus a second), so the arrays rarely grow — and never double.
+            val expected = if (format.containsKey(MediaFormat.KEY_DURATION)) {
+                (format.getLong(MediaFormat.KEY_DURATION) * sampleRate / 1_000_000L + sampleRate).toInt()
+            } else {
+                sampleRate * 300
+            }
+            val left = FloatGrowable(expected)
+            val right = FloatGrowable(expected)
+            // The encoder's priming samples (AAC): the player trims them (TrimmingAudioProcessor), so the instrumental
+            // must too, or it would run late by them. [NO VERIFICADO en dispositivo: what each decoder reports.]
+            var skip = if (format.containsKey("encoder-delay")) format.getInteger("encoder-delay") else 0
             val info = MediaCodec.BufferInfo()
             var inputDone = false
             var outputDone = false
@@ -110,6 +127,10 @@ internal object KaraokeAudioSource {
                         val shorts = buffer.order(ByteOrder.nativeOrder()).asShortBuffer()
                         val frames = shorts.remaining() / channels
                         for (f in 0 until frames) {
+                            if (skip > 0) {
+                                skip--
+                                continue
+                            }
                             val l = shorts.get(f * channels) / 32768f
                             val r = if (channels > 1) shorts.get(f * channels + 1) / 32768f else l
                             left.add(l)
@@ -131,15 +152,17 @@ internal object KaraokeAudioSource {
 }
 
 /** A FloatArray that grows by doubling (a decoded song is millions of samples: no boxing). */
-internal class FloatGrowable(initial: Int = 1 shl 20) {
-    private var data = FloatArray(initial)
+internal class FloatGrowable(initial: Int) {
+    private var data = FloatArray(initial.coerceAtLeast(1))
     var size = 0
         private set
 
     fun add(v: Float) {
-        if (size == data.size) data = data.copyOf(data.size * 2)
+        // Grows by a quarter: a container that under-reports its duration costs a little, not twice the song.
+        if (size == data.size) data = data.copyOf(data.size + data.size / 4 + 1)
         data[size++] = v
     }
 
-    fun toArray(): FloatArray = data.copyOf(size)
+    /** The samples; the same array when it is exactly full (the usual case), so no second copy of the song is made. */
+    fun toArray(): FloatArray = if (size == data.size) data else data.copyOf(size)
 }

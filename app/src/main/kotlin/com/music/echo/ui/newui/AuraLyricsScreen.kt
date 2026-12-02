@@ -693,13 +693,18 @@ private fun AuraKaraokeSwitch(mediaId: String?) {
     var enabled by iad1tya.echo.music.utils.rememberPreference(iad1tya.echo.music.karaoke.KaraokeEnabledKey, defaultValue = false)
     val statuses by iad1tya.echo.music.karaoke.KaraokeEngine.status.collectAsState()
     val status = mediaId?.let { statuses[it] }
+    val substituting by iad1tya.echo.music.karaoke.KaraokeEngine.substituting.collectAsState()
     val detail = if (!enabled) null else when (status) {
         is iad1tya.echo.music.karaoke.KaraokeEngine.Status.Preparing -> stringResource(R.string.karaoke_status_preparing, status.percent)
-        iad1tya.echo.music.karaoke.KaraokeEngine.Status.Ready -> stringResource(R.string.karaoke_status_ready)
+        // «Sonando sin voz» only when the player really substitutes it; ready but not yet in the chain says when it starts.
+        iad1tya.echo.music.karaoke.KaraokeEngine.Status.Ready -> stringResource(
+            if (substituting == mediaId) R.string.karaoke_status_ready else R.string.karaoke_status_ready_next,
+        )
         is iad1tya.echo.music.karaoke.KaraokeEngine.Status.Failed -> stringResource(
             when (status.reason) {
                 iad1tya.echo.music.karaoke.KaraokeEngine.Reason.NO_MODEL -> R.string.karaoke_status_no_model
                 iad1tya.echo.music.karaoke.KaraokeEngine.Reason.TOO_LONG -> R.string.karaoke_status_too_long
+                iad1tya.echo.music.karaoke.KaraokeEngine.Reason.NO_MEMORY -> R.string.karaoke_status_no_memory
                 else -> R.string.karaoke_status_failed
             },
         )

@@ -31,24 +31,28 @@ object KaraokeCache {
 
     fun has(context: Context, model: KaraokeModel, mediaId: String): Boolean = file(context, model, mediaId).isFile
 
-    /** Writes the instrumental (whole, then renamed into place: a half-written file is never read) and trims the folder. */
+    /**
+     * Writes the instrumental (whole, then renamed into place: a half-written file is never read) and trims the folder.
+     * Throws when it cannot be stored (disk full): the caller reports the song as not prepared.
+     */
     fun write(context: Context, model: KaraokeModel, mediaId: String, sampleRate: Int, left: FloatArray, right: FloatArray, maxBytes: Long) {
         val target = file(context, model, mediaId)
         val tmp = File(target.path + ".tmp")
         val frames = left.size
-        RandomAccessFile(tmp, "rw").use { raf ->
-            raf.setLength(HEADER_BYTES + frames * 4L)
-            val map = raf.channel.map(FileChannel.MapMode.READ_WRITE, 0, HEADER_BYTES + frames * 4L).order(ByteOrder.LITTLE_ENDIAN)
-            map.putInt(MAGIC).putInt(sampleRate).putInt(frames)
-            for (i in 0 until frames) {
-                map.putShort(toShort(left[i]))
-                map.putShort(toShort(right[i]))
+        try {
+            RandomAccessFile(tmp, "rw").use { raf ->
+                raf.setLength(HEADER_BYTES + frames * 4L)
+                val map = raf.channel.map(FileChannel.MapMode.READ_WRITE, 0, HEADER_BYTES + frames * 4L).order(ByteOrder.LITTLE_ENDIAN)
+                map.putInt(MAGIC).putInt(sampleRate).putInt(frames)
+                for (i in 0 until frames) {
+                    map.putShort(toShort(left[i]))
+                    map.putShort(toShort(right[i]))
+                }
+                map.force()
             }
-            map.force()
-        }
-        if (!tmp.renameTo(target)) {
+            if (!tmp.renameTo(target)) error("could not store the instrumental")
+        } finally {
             tmp.delete()
-            return
         }
         trim(context, maxBytes, keep = target)
     }
@@ -67,6 +71,8 @@ object KaraokeCache {
                 val frames = map.getInt(8)
                 if (HEADER_BYTES + frames * 4L > f.length()) return null
                 map.position(HEADER_BYTES)
+                // Least recently PLAYED goes first when the folder is trimmed, not least recently made.
+                f.setLastModified(System.currentTimeMillis())
                 Instrumental(rate, frames, map.slice().order(ByteOrder.LITTLE_ENDIAN).asShortBuffer())
             }
         }.getOrNull()
@@ -79,6 +85,8 @@ object KaraokeCache {
     }
 
     private fun trim(context: Context, maxBytes: Long, keep: File) {
+        // A .tmp left by a write that died with the process is dropped first.
+        dir(context).listFiles()?.filter { it.isFile && it.name.endsWith(".tmp") }?.forEach { it.delete() }
         val files = dir(context).listFiles()?.filter { it.isFile && it.name.endsWith(".pcm") }?.sortedBy { it.lastModified() } ?: return
         var total = files.sumOf { it.length() }
         for (f in files) {

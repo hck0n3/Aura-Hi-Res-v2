@@ -1,7 +1,13 @@
 package iad1tya.echo.music.karaoke
 
 import android.content.Context
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -18,6 +24,26 @@ import java.security.MessageDigest
  */
 object KaraokeModelStore {
     private const val TAG = "Karaoke"
+
+    /** The download in progress (model, percent), or null. App-wide: leaving Ajustes or turning the phone does not stop it. */
+    private val _downloading = MutableStateFlow<Pair<KaraokeModel, Int>?>(null)
+    val downloading: StateFlow<Pair<KaraokeModel, Int>?> = _downloading.asStateFlow()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Starts downloading [model] unless one is already running; [onDone] runs on the main thread with the result. */
+    fun startDownload(context: Context, model: KaraokeModel, onDone: (Boolean) -> Unit) {
+        if (_downloading.value != null) return
+        val app = context.applicationContext
+        _downloading.value = model to 0
+        scope.launch {
+            val result = download(app, model) { done, total ->
+                val percent = (done * 100 / total.coerceAtLeast(1)).toInt()
+                if (_downloading.value?.second != percent) _downloading.value = model to percent
+            }
+            _downloading.value = null
+            kotlinx.coroutines.withContext(Dispatchers.Main) { onDone(result.isSuccess) }
+        }
+    }
 
     private fun dir(context: Context): File = File(context.filesDir, "karaoke/models").apply { mkdirs() }
 
