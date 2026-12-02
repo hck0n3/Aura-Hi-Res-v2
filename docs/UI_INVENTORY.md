@@ -4913,3 +4913,13 @@ Mismos textos, mismos botones, mismos toques y mismas rutas. En la pantalla exte
 | Diálogo **«Antes de usar la IA»** — lo que se envía (hasta 8 artistas y sus escuchas, hasta 5 géneros, hasta 4 décadas, el idioma), lo que no (fechas u horas, títulos, cuenta, correo, identificadores), que el servidor no guarda el contenido y la IP como mucho 48 h, «Lo que se enviaría ahora: …» con los nombres y números reales + **Aceptar** / **Ahora no** | **Nuevo** (`TasteScreen.kt:168`) | 906 |
 | Con permiso: **Describir con IA** (deshabilitado mientras pregunta), «Preguntando a la IA…», el párrafo y las etiquetas que escribió la IA + «Escrito por IA a partir de los números que aceptaste enviar.», o «La IA no respondió. Tu resumen de arriba sigue valiendo.» (en rojo), y **Retirar el permiso** | **Nuevo** | 906 |
 
+
+## Anexo 2026-12-02: karaoke (quitar la voz en el teléfono) — orden del dueño (no se quitó ni se ocultó nada)
+
+| Elemento | Dónde | archivo | Interacción | Condicional |
+|---|---|---|---|---|
+| Grupo **Karaoke**: qué hace y lo que exige (procesador, memoria, batería, calor; hasta 15 min; hasta 1 GB guardado) | Ajustes ▸ Ajustes del reproductor, antes de «Avanzado» | `ui/screens/settings/KaraokeSettings.kt` | solo lectura | siempre |
+| Modelos **Ligero / Equilibrado / Mejor** — tamaño, memoria y velocidad; estado «Descargando… %», «Descargado», «En uso» | mismo grupo | `KaraokeSettings.kt` | tocar: si está descargado lo pone en uso; si no, abre el aviso | siempre |
+| Aviso **«¿Descargar …?»** con su tamaño, la memoria que necesita, lo que exige y, si el teléfono tiene poca memoria, «puede que este modelo no funcione en él» — **Descargar** / **Cancelar** | diálogo | `KaraokeSettings.kt` | acción primaria / secundaria | al tocar un modelo no descargado |
+| **Borrar modelos y canciones preparadas** (con lo que ocupan) | mismo grupo | `KaraokeSettings.kt` | acción destructiva | deshabilitado si no hay nada o mientras descarga |
+| Interruptor **«Karaoke (sin voz)»** y su estado para la canción que suena («Preparando… %», «Sonando sin voz», «Elige un modelo…», «Demasiado larga…», «No se pudo preparar…») | Letra a pantalla completa (Aura), encima de los controles | `ui/newui/AuraLyricsScreen.kt` (`AuraKaraokeSwitch`) | conmutador | siempre; el estado solo con el interruptor encendido |

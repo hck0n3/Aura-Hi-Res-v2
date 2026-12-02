@@ -2278,6 +2278,11 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.TVLINK.CONTINUE` | «Continuar» tras escribir o escanear el código de la TV (también «reintentar») |
 | `UI.TVLINK.SEND` | «Enviar» la sesión a la TV confirmada |
 | `UI.TVLINK.CANCEL` | «Cancelar» en la confirmación del envío |
+| `UI.KARAOKE.MODEL_PICK` | Ajustes ▸ Reproductor ▸ Karaoke: tocar un modelo (Ligero, Equilibrado, Mejor) |
+| `UI.KARAOKE.MODEL_DOWNLOAD` | «Descargar» en el aviso de exigencias del modelo |
+| `UI.KARAOKE.MODEL_CANCEL` | «Cancelar» en ese aviso |
+| `UI.KARAOKE.CLEAR` | «Borrar modelos y canciones preparadas» |
+| `UI.KARAOKE.SWITCH` | Interruptor «Karaoke (sin voz)» bajo la letra |
 
 ### Lo que sigue sin código, a propósito (fila 824)
 

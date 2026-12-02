@@ -1,0 +1,106 @@
+package iad1tya.echo.music.karaoke
+
+import androidx.media3.common.C
+import androidx.media3.common.Timeline
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.audio.BaseAudioProcessor
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+/**
+ * Plays the song's instrumental in its place, frame for frame, once [KaraokeEngine] has it — first in the chain, so the
+ * equalizer and everything after it still shape what is heard (the equalizer itself is not touched).
+ *
+ * Which song and where: media3 tells every processor at each flush ([AudioProcessor.StreamMetadata]: the timeline, the
+ * period and the position the next buffer starts at), and from there each buffer advances the count by its own frames.
+ * With the switch off, no instrumental, or a rate the instrumental was not made at, the input goes through unchanged.
+ */
+class KaraokeAudioProcessor : BaseAudioProcessor() {
+    private var mediaId: String? = null
+    private var frame = 0L
+    private var instrumental: KaraokeCache.Instrumental? = null
+    private var seenVersion = -1
+
+    override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
+        val supported = (inputAudioFormat.encoding == C.ENCODING_PCM_16BIT || inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT) &&
+            inputAudioFormat.channelCount in 1..2
+        return if (supported) inputAudioFormat else AudioProcessor.AudioFormat.NOT_SET
+    }
+
+    override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
+        mediaId = mediaIdOf(streamMetadata)
+        frame = streamMetadata.positionOffsetUs.coerceAtLeast(0) * inputAudioFormat.sampleRate / 1_000_000L
+        seenVersion = -1
+        instrumental = null
+    }
+
+    private fun mediaIdOf(meta: AudioProcessor.StreamMetadata): String? {
+        val uid = meta.periodUid ?: return null
+        if (meta.timeline.isEmpty) return null
+        return runCatching {
+            val period = meta.timeline.getPeriodByUid(uid, Timeline.Period())
+            meta.timeline.getWindow(period.windowIndex, Timeline.Window()).mediaItem.mediaId
+        }.getOrNull()
+    }
+
+    override fun queueInput(inputBuffer: ByteBuffer) {
+        val format = inputAudioFormat
+        val bytesPerSample = if (format.encoding == C.ENCODING_PCM_FLOAT) 4 else 2
+        val channels = format.channelCount
+        val frames = inputBuffer.remaining() / (bytesPerSample * channels)
+        val version = KaraokeEngine.readyVersion
+        if (version != seenVersion) {
+            seenVersion = version
+            instrumental = KaraokeEngine.instrumentalFor(mediaId, format.sampleRate)
+        }
+        val inst = instrumental
+        val out = replaceOutputBuffer(inputBuffer.remaining())
+        if (inst == null || frame >= inst.frames || !KaraokeEngine.enabled) {
+            out.put(inputBuffer)
+        } else {
+            out.order(ByteOrder.nativeOrder())
+            for (i in 0 until frames) {
+                val at = frame + i
+                val l: Float
+                val r: Float
+                if (at < inst.frames) {
+                    l = inst.pcm.get((at * 2).toInt()) / 32768f
+                    r = inst.pcm.get((at * 2 + 1).toInt()) / 32768f
+                } else {
+                    // Past the instrumental's end (a few frames of codec tail): the song's own samples.
+                    l = readSample(inputBuffer, format.encoding)
+                    r = if (channels == 2) readSample(inputBuffer, format.encoding) else l
+                    writeSample(out, format.encoding, l)
+                    if (channels == 2) writeSample(out, format.encoding, r)
+                    continue
+                }
+                // Skip the song's own frame.
+                inputBuffer.position(inputBuffer.position() + bytesPerSample * channels)
+                if (channels == 2) {
+                    writeSample(out, format.encoding, l)
+                    writeSample(out, format.encoding, r)
+                } else {
+                    writeSample(out, format.encoding, (l + r) * 0.5f)
+                }
+            }
+        }
+        frame += frames
+        out.flip()
+    }
+
+    private fun readSample(buffer: ByteBuffer, encoding: Int): Float =
+        if (encoding == C.ENCODING_PCM_FLOAT) buffer.order(ByteOrder.nativeOrder()).getFloat()
+        else buffer.order(ByteOrder.nativeOrder()).getShort() / 32768f
+
+    private fun writeSample(out: ByteBuffer, encoding: Int, v: Float) {
+        if (encoding == C.ENCODING_PCM_FLOAT) out.putFloat(v)
+        else out.putShort((v.coerceIn(-1f, 1f) * 32767f).toInt().toShort())
+    }
+
+    override fun onReset() {
+        mediaId = null
+        frame = 0
+        instrumental = null
+        seenVersion = -1
+    }
+}

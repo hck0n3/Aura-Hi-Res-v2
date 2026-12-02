@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="karaoke_title">Karaoke</string>
+    <string name="karaoke_intro">Takes the vocals out of songs on your phone with an AI model. The song playing and the next one are prepared in the background, and the vocals drop out as soon as a song is ready.</string>
+    <string name="karaoke_requirements">Demanding: while a song is being prepared it uses a lot of processor and memory, drains the battery faster and warms the phone. Songs up to 15 minutes. Prepared songs stay on the phone (up to 1 GB) so they play straight away next time.</string>
+    <string name="karaoke_model_light">Light</string>
+    <string name="karaoke_model_balanced">Balanced</string>
+    <string name="karaoke_model_best">Best</string>
+    <string name="karaoke_model_light_desc">%1$d MB · about %2$s GB of memory · the fastest; removes almost all the voice</string>
+    <string name="karaoke_model_balanced_desc">%1$d MB · about %2$s GB of memory · cleaner, about twice as slow</string>
+    <string name="karaoke_model_best_desc">%1$d MB · about %2$s GB of memory · the cleanest, about three times slower; for powerful phones</string>
+    <string name="karaoke_model_in_use">In use</string>
+    <string name="karaoke_model_downloaded">Downloaded</string>
+    <string name="karaoke_model_downloading">Downloading… %1$d%%</string>
+    <string name="karaoke_download_title">Download %1$s?</string>
+    <string name="karaoke_download_body">%1$d MB. While it prepares a song it needs about %2$s GB of memory, works the battery hard and warms the phone.</string>
+    <string name="karaoke_download_low_ram">Your phone has %1$s GB of memory: this model may not run on it.</string>
+    <string name="karaoke_download">Download</string>
+    <string name="karaoke_download_failed">The model could not be downloaded. Check the connection and try again.</string>
+    <string name="karaoke_clear">Delete models and prepared songs</string>
+    <string name="karaoke_clear_desc">%1$s on the phone</string>
+    <string name="karaoke_switch">Karaoke (no vocals)</string>
+    <string name="karaoke_status_preparing">Preparing… %1$d%%</string>
+    <string name="karaoke_status_ready">Playing without vocals</string>
+    <string name="karaoke_status_no_model">Pick a model in Settings ▸ Player</string>
+    <string name="karaoke_status_too_long">Too long for karaoke (over 15 minutes)</string>
+    <string name="karaoke_status_failed">This song could not be prepared</string>
+</resources>

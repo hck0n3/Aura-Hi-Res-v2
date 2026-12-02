@@ -1074,6 +1074,11 @@ fun PlayerSettings(
 
         Spacer(modifier = Modifier.height(27.dp))
 
+        // Owner 2026-12-02: karaoke — the models to pick, each with what it demands.
+        KaraokeSettingsSection()
+
+        Spacer(modifier = Modifier.height(16.dp))
+
         Material3SettingsGroup(
             title = "Avanzado",
             items = listOf(

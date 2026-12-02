@@ -3108,6 +3108,12 @@ class MusicService :
                 scrobbleManager?.enableScrobbling = it
             }
         }
+        // Owner 2026-12-02 (karaoke): the switch under the lyrics and the model in Ajustes take effect at once.
+        scope.launch {
+            dataStore.data.map {
+                (it[iad1tya.echo.music.karaoke.KaraokeEnabledKey] ?: false) to it[iad1tya.echo.music.karaoke.KaraokeModelKey]
+            }.distinctUntilChanged().collect { refreshKaraoke() }
+        }
         scope.launch {
             dataStore.data.map { it[LastFMUseNowPlaying] ?: false }.distinctUntilChanged().collect {
                 scrobbleManager?.useNowPlaying = it
@@ -3910,7 +3916,9 @@ class MusicService :
             .experimentalSetDynamicSchedulingEnabled(false)
             .setMediaSourceFactory(createMediaSourceFactory())
             .setTrackSelector(videoTrackSelector)
-            .setRenderersFactory(createRenderersFactory(silenceProcessor, eqProcessor, normProcessor, limiterProcessor))
+            .setRenderersFactory(
+                createRenderersFactory(silenceProcessor, eqProcessor, normProcessor, limiterProcessor, iad1tya.echo.music.karaoke.KaraokeAudioProcessor()),
+            )
             .setLoadControl(
                 DefaultLoadControl.Builder()
                     .setBufferDurationsMs(
@@ -7540,6 +7548,15 @@ class MusicService :
     /** Consecutive automatic-radio NO_MUSIC skips; see the skip-storm guard in [onMediaItemTransition]. */
     private var consecutiveNoMusicSkips = 0
 
+    /** Owner 2026-12-02 (karaoke): what [iad1tya.echo.music.karaoke.KaraokeEngine] should prepare — the song playing and the next. */
+    internal fun refreshKaraoke() {
+        if (!playerInitialized.value) return
+        val current = player.currentMediaItem?.mediaId
+        val nextIndex = player.nextMediaItemIndex
+        val next = if (nextIndex != C.INDEX_UNSET) player.getMediaItemAt(nextIndex).mediaId else null
+        iad1tya.echo.music.karaoke.KaraokeEngine.onQueue(this, current, next)
+    }
+
     override fun onMediaItemTransition(
         mediaItem: MediaItem?,
         reason: Int,
@@ -7550,6 +7567,8 @@ class MusicService :
         if (trackChanged) streamTierOpens.trackChanged(mediaItem?.mediaId)
         // Owner 2026-12-01: a trial that ends during a listening session stops at the next song.
         if (trackChanged && player.playWhenReady) refuseUnlicensedPlayback()
+        // Owner 2026-12-02 (karaoke): with the switch on, prepare this song and the next one (nothing at all with it off).
+        if (trackChanged) refreshKaraoke()
         // A stale offline refusal earns one re-prepare per item: a new item starts with its own.
         if (trackChanged) staleRejectionRetryId = null
         // Row 854: once another song starts with the «Sin conexión» sign on, it no longer says «esta canción sigue desde lo cargado».
@@ -10982,7 +11001,9 @@ class MusicService :
         silenceProcessor: iad1tya.echo.music.playback.audio.SilenceDetectorAudioProcessor,
         eqProcessor: CustomEqualizerAudioProcessor,
         normProcessor: iad1tya.echo.music.eq.audio.NormalizationGainAudioProcessor,
-        limiterProcessor: iad1tya.echo.music.eq.audio.TruePeakLimiterAudioProcessor
+        limiterProcessor: iad1tya.echo.music.eq.audio.TruePeakLimiterAudioProcessor,
+        // Owner 2026-12-02: karaoke — the instrumental in place of the song, FIRST so the equalizer still shapes it.
+        karaokeProcessor: iad1tya.echo.music.karaoke.KaraokeAudioProcessor,
     ) =
         object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(
@@ -11028,6 +11049,7 @@ class MusicService :
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                     .setAudioProcessorChain(
                         DefaultAudioSink.DefaultAudioProcessorChain(
+                            karaokeProcessor,
                             silenceProcessor,
                             eqProcessor,
                             normProcessor,

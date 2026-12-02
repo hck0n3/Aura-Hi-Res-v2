@@ -1,0 +1,168 @@
+package iad1tya.echo.music.ui.screens.settings
+
+import android.app.ActivityManager
+import android.content.Context
+import android.text.format.Formatter
+import android.widget.Toast
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import iad1tya.echo.music.R
+import iad1tya.echo.music.karaoke.KaraokeCache
+import iad1tya.echo.music.karaoke.KaraokeModel
+import iad1tya.echo.music.karaoke.KaraokeModelKey
+import iad1tya.echo.music.karaoke.KaraokeModelStore
+import iad1tya.echo.music.karaoke.fitsMemory
+import iad1tya.echo.music.ui.component.Material3SettingsGroup
+import iad1tya.echo.music.ui.component.Material3SettingsItem
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.utils.rememberPreference
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+/**
+ * Ajustes ▸ Reproductor ▸ Karaoke (owner 2026-12-02: «añádelos, los que el usuario elija, y advierte al usuario de sus
+ * exigencias»). Each model says what it costs before anything is downloaded; picking one that is not on the phone asks
+ * first, with the memory it needs against this phone's, then downloads and verifies it.
+ */
+@Composable
+fun KaraokeSettingsSection() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var selectedKey by rememberPreference(KaraokeModelKey, defaultValue = "")
+    var asking by remember { mutableStateOf<KaraokeModel?>(null) }
+    var downloading by remember { mutableStateOf<KaraokeModel?>(null) }
+    var percent by remember { mutableStateOf(0) }
+    var refresh by remember { mutableStateOf(0) }
+    val totalRamMb = remember { totalRamMb(context) }
+    val failedText = stringResource(R.string.karaoke_download_failed)
+
+    val items = buildList {
+        add(
+            Material3SettingsItem(
+                icon = painterResource(R.drawable.lyrics),
+                title = { Text(stringResource(R.string.karaoke_title)) },
+                description = { Text(stringResource(R.string.karaoke_intro) + "\n\n" + stringResource(R.string.karaoke_requirements)) },
+            ),
+        )
+        KaraokeModel.entries.forEach { model ->
+            val ready = remember(refresh, downloading) { KaraokeModelStore.isReady(context, model) }
+            val state = when {
+                downloading == model -> stringResource(R.string.karaoke_model_downloading, percent)
+                ready && selectedKey == model.key -> stringResource(R.string.karaoke_model_in_use)
+                ready -> stringResource(R.string.karaoke_model_downloaded)
+                else -> null
+            }
+            add(
+                Material3SettingsItem(
+                    icon = painterResource(if (selectedKey == model.key && ready) R.drawable.check else R.drawable.download),
+                    title = { Text(modelName(model)) },
+                    description = { Text(listOfNotNull(modelDescription(model), state).joinToString("\n")) },
+                    onClick = {
+                        ActionLog.tap(ActionId.KARAOKE_MODEL_PICK)
+                        if (downloading != null) return@Material3SettingsItem
+                        if (KaraokeModelStore.isReady(context, model)) selectedKey = model.key else asking = model
+                    },
+                ),
+            )
+        }
+        val used = remember(refresh, downloading) {
+            KaraokeModel.entries.sumOf { m -> KaraokeModelStore.file(context, m).length() } + KaraokeCache.sizeBytes(context)
+        }
+        add(
+            Material3SettingsItem(
+                icon = painterResource(R.drawable.delete),
+                title = { Text(stringResource(R.string.karaoke_clear)) },
+                description = { Text(stringResource(R.string.karaoke_clear_desc, Formatter.formatShortFileSize(context, used))) },
+                enabled = used > 0 && downloading == null,
+                onClick = {
+                    ActionLog.tap(ActionId.KARAOKE_CLEAR)
+                    KaraokeModel.entries.forEach { KaraokeModelStore.delete(context, it) }
+                    KaraokeCache.clear(context)
+                    selectedKey = ""
+                    refresh++
+                },
+            ),
+        )
+    }
+    Material3SettingsGroup(title = stringResource(R.string.karaoke_title), items = items)
+
+    asking?.let { model ->
+        val gb = gigabytes(model.ramMb.toLong())
+        AlertDialog(
+            onDismissRequest = { asking = null },
+            title = { Text(stringResource(R.string.karaoke_download_title, modelName(model))) },
+            text = {
+                val body = stringResource(R.string.karaoke_download_body, (model.sizeBytes / 1_000_000L).toInt(), gb)
+                val low = if (!model.fitsMemory(totalRamMb)) {
+                    "\n\n" + stringResource(R.string.karaoke_download_low_ram, gigabytes(totalRamMb))
+                } else ""
+                Text(body + "\n\n" + stringResource(R.string.karaoke_requirements) + low)
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    ActionLog.tap(ActionId.KARAOKE_MODEL_DOWNLOAD)
+                    asking = null
+                    downloading = model
+                    percent = 0
+                    scope.launch {
+                        val result = KaraokeModelStore.download(context, model) { done, total ->
+                            percent = (done * 100 / total.coerceAtLeast(1)).toInt()
+                        }
+                        downloading = null
+                        refresh++
+                        if (result.isSuccess) {
+                            selectedKey = model.key
+                        } else {
+                            Toast.makeText(context, failedText, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }) { Text(stringResource(R.string.karaoke_download)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { ActionLog.tap(ActionId.KARAOKE_MODEL_CANCEL); asking = null }) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun modelName(model: KaraokeModel): String = stringResource(
+    when (model) {
+        KaraokeModel.LIGHT -> R.string.karaoke_model_light
+        KaraokeModel.BALANCED -> R.string.karaoke_model_balanced
+        KaraokeModel.BEST -> R.string.karaoke_model_best
+    },
+)
+
+@Composable
+private fun modelDescription(model: KaraokeModel): String = stringResource(
+    when (model) {
+        KaraokeModel.LIGHT -> R.string.karaoke_model_light_desc
+        KaraokeModel.BALANCED -> R.string.karaoke_model_balanced_desc
+        KaraokeModel.BEST -> R.string.karaoke_model_best_desc
+    },
+    (model.sizeBytes / 1_000_000L).toInt(),
+    gigabytes(model.ramMb.toLong()),
+)
+
+private fun gigabytes(mb: Long): String = String.format(Locale.getDefault(), "%.1f", mb / 1024f)
+
+private fun totalRamMb(context: Context): Long {
+    val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+    val info = ActivityManager.MemoryInfo()
+    am.getMemoryInfo(info)
+    return info.totalMem / (1024L * 1024L)
+}

@@ -17,7 +17,7 @@ import java.util.Locale
 val MediaItem.metadata: MediaMetadata?
     get() = localConfiguration?.tag as? MediaMetadata
 
-private fun playbackSeedUri(mediaId: String): String {
+internal fun playbackSeedUri(mediaId: String): String {
     val scheme = mediaId.toUri().scheme?.lowercase(Locale.US)
     return when (scheme) {
         "content", "file", "android.resource", "http", "https" -> mediaId

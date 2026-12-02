@@ -409,6 +409,9 @@ fun AuraLyricsScreen(
                 }
             }
 
+            // Owner 2026-12-02: karaoke — the switch under the lyrics (limusic's place), with what it is doing for this song.
+            AuraKaraokeSwitch(mediaId = mediaMetadata?.id)
+
             if (showTransport) {
                 AuraLyricsTransport(
                     isPlaying = if (isListenTogetherGuest) !isMuted else isPlaying,
@@ -678,5 +681,54 @@ private fun AuraLyricsAppearancePanel(
                 )
                 .padding(vertical = 12.dp),
         )
+    }
+}
+
+/**
+ * «Karaoke (sin voz)» and its state for the song playing: preparing (with its percent), playing without vocals, or why not
+ * (no model yet, too long, could not be prepared). The switch is the stored preference the player listens to.
+ */
+@Composable
+private fun AuraKaraokeSwitch(mediaId: String?) {
+    var enabled by iad1tya.echo.music.utils.rememberPreference(iad1tya.echo.music.karaoke.KaraokeEnabledKey, defaultValue = false)
+    val statuses by iad1tya.echo.music.karaoke.KaraokeEngine.status.collectAsState()
+    val status = mediaId?.let { statuses[it] }
+    val detail = if (!enabled) null else when (status) {
+        is iad1tya.echo.music.karaoke.KaraokeEngine.Status.Preparing -> stringResource(R.string.karaoke_status_preparing, status.percent)
+        iad1tya.echo.music.karaoke.KaraokeEngine.Status.Ready -> stringResource(R.string.karaoke_status_ready)
+        is iad1tya.echo.music.karaoke.KaraokeEngine.Status.Failed -> stringResource(
+            when (status.reason) {
+                iad1tya.echo.music.karaoke.KaraokeEngine.Reason.NO_MODEL -> R.string.karaoke_status_no_model
+                iad1tya.echo.music.karaoke.KaraokeEngine.Reason.TOO_LONG -> R.string.karaoke_status_too_long
+                else -> R.string.karaoke_status_failed
+            },
+        )
+        null -> null
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp),
+    ) {
+        AuraChip(
+            text = stringResource(R.string.karaoke_switch),
+            selected = enabled,
+            onClick = {
+                ActionLog.tap(ActionId.KARAOKE_SWITCH)
+                enabled = !enabled
+            },
+            firstTap = true,
+        )
+        if (detail != null) {
+            Text(
+                text = detail,
+                style = AuraType.MenuLabel,
+                color = AuraPalette.OnGroundMuted,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+        }
     }
 }
