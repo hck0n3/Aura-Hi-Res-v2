@@ -282,8 +282,8 @@ private class Judged(val verdict: StyleContinuity.Verdict, val candidate: Contex
  * plays, unless the context itself mixes them), the genre family is a gate when the concrete style is unknown,
  * and the unknowns are admitted in small steps (same language and faith first) instead of all at once. When the
  * exact steps are short, the context's own artists and their neighbourhood are fetched ([laneFillPage]) BEFORE the
- * weaker steps are accepted. [languageOnly] is the engine's second-to-last relaxation: style and family stand
- * down, the language still holds.
+ * weaker steps are accepted. [languageOnly] is the engine's last relaxation: the exact style stands down, the
+ * genre family, the language and the faith (Christian or secular) still hold.
  *
  * Returns null when the gate does not apply (setting off, chip steer, "any style" with no language, nothing
  * known about the target) — the caller keeps its list exactly as before. An empty list means nothing fits:
@@ -297,11 +297,6 @@ internal suspend fun MusicService.exactStyleFilter(
     minMatches: Int,
     allowSearch: Boolean,
     languageOnly: Boolean = false,
-    /**
-     * Row 503: the LAST relaxation level — the genre-family fence of [languageOnly] comes down too. The language and,
-     * in a Christian context, the faith still hold: the gate is never switched off while the context says anything.
-     */
-    dropFamilies: Boolean = false,
 ): List<MediaItem>? = withContext(Dispatchers.IO) {
     if (!keepGenreLaneHint || exactStyle.chipSteered) return@withContext null
     val service = this@exactStyleFilter
@@ -482,7 +477,12 @@ internal suspend fun MusicService.exactStyleFilter(
     )
     // Row 459 — relaxation level 2 of the engine: the style stands down, the LANGUAGE still holds.
     // Row 503: ...unless the context is Christian — then the faith alone is still worth enforcing.
-    if (languageOnly && target.language == null && !target.christian) return@withContext null
+    // Owner 2026-12-02 («si la cola es secular continúa secular»): with the language unknown, a family the queue knows (its
+    // style's neighbourhood or a consensus lock) is still a fence and the secular rule still applies — the gate stands down
+    // only when the context says nothing at all.
+    if (languageOnly && target.language == null && !target.christian &&
+        target.neighbourFamilies.isEmpty() && st.lockedFamilies.isNullOrEmpty()
+    ) return@withContext null
     val gateTarget = if (languageOnly) StyleContinuity.Target(null, target.language, target.christian) else target
     // Row 459 — the lane: the language (null = unknown or MIXED: nothing judged), the faith and, when the concrete
     // style is unknown, the genre FAMILY (a user's «cualquier estilo» or a request's own target is never narrowed).
@@ -493,10 +493,9 @@ internal suspend fun MusicService.exactStyleFilter(
     // KNOWN of the candidate (its iTunes genre or Last.fm tags); a candidate nothing is known about stays eligible.
     val baseFamilies = when {
         override != null -> emptySet<String>()
-        languageOnly -> if (dropFamilies) emptySet() else {
-            // Review 2026-12-02: a family the queue locked by consensus (rows 527/580) is still a fence at this level.
+        // Review 2026-12-02: a family the queue locked by consensus (rows 527/580) is still a fence at this level.
+        languageOnly ->
             target.neighbourFamilies.ifEmpty { ContextLane.familyHint(null, trackFamilies) }.ifEmpty { st.lockedFamilies.orEmpty() }
-        }
         requested != null -> emptySet<String>()
         else -> ContextLane.familyHint(target.styles, trackFamilies).ifEmpty { target.neighbourFamilies }
     }

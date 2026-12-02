@@ -401,13 +401,17 @@ class ContextLaneTest {
     }
 
     @Test
-    fun `the engine never switches the gate off - level 3 drops the family fence only`() {
+    fun `the engine never switches the gate off and never drops the family fence`() {
         val engine = main("playback/RadioContinuationEngine.kt")
         // Row 503: it used to read `relaxLevel < 3`, i.e. at the last level ANYTHING played (the cumbia after Luis Miguel).
         assertFalse(engine.contains("keepGenreLaneHint && relaxLevel < 3"))
         assertTrue(engine.contains("languageOnly = relaxLevel >= 2"))
-        assertTrue(engine.contains("dropFamilies = relaxLevel >= 3"))
-        assertTrue(engine.contains("relaxLevel = 3"))
+        // Owner 2026-12-02 («no quiero que la cola sea cristiana en general… si la cola es secular continúa secular»): the
+        // family-less level 3 is gone; at level 2 the family, language and faith still hold, also with the language unknown.
+        assertFalse(engine.contains("dropFamilies"))
+        assertFalse(engine.contains("relaxLevel = 3"))
+        val gate = main("playback/ExactStyleGate.kt")
+        assertTrue(gate.contains("target.neighbourFamilies.isEmpty() && st.lockedFamilies.isNullOrEmpty()"))
     }
 
     @Test

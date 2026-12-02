@@ -9,6 +9,10 @@ Beta para probar, sobre la 2.0.69-beta31 (que se incluye entera; sus notas sigue
 - Si el teléfono se calienta y se frena, la voz vuelve una sola vez y se queda hasta que la canción esté lista, sin cortes de ida y vuelta.
 - Más seguro: si no hay memoria para los tramos largos usa los cortos, y con el disco lleno no se cierra la app.
 
+## Cola infinita
+
+- **La cola mantiene siempre el género, el idioma y la religión de lo que escuchas:** una cola cristiana sigue con música cristiana del mismo género (rap cristiano con rap o música urbana cristiana, nunca «cristiana en general»), y una cola secular sigue secular. Antes, como último recurso, soltaba el género y luego aceptaba lo que eligiera YouTube sin filtro; ya no: si de verdad no queda nada que encaje, la cola termina con el aviso en vez de cambiar de música.
+
 ## Reproductor
 
 - **Una sola etiqueta de calidad, estilo Tidal:** MAX (alta resolución), CD (FLAC de 16 bits) o el códec (OPUS, AAC…). Tócala para ver el detalle técnico (formato, bits, frecuencia) y el estado del ecualizador y el volumen seguro, que antes ocupaban dos filas fijas.

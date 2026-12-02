@@ -5,6 +5,7 @@ import iad1tya.echo.music.reco.TitleLanguage
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -59,7 +60,8 @@ class InfiniteQueueContinuationTest {
     /**
      * Owner 2026-12-02: «cuando ya la cola no encuentre nada, que siga con el algoritmo que genera YouTube» and «rap cristiano… me
      * puso salsa… primero el algoritmo de mi cola, luego YouTube»: YouTube's radio is offered at each level after our own sources
-     * at that level, and its raw picks only at the very end — never in a Christian queue.
+     * at that level. Owner, same day: «no quiero que la cola sea cristiana en general… si la cola es secular continúa secular»:
+     * level 2 is the last one and YouTube's picks always go through the gate — no family-less level, no raw picks.
      */
     @Test
     fun youtubesOwnAutoplayComesAfterOurOwnAlgorithmAtEachLevel() {
@@ -68,16 +70,15 @@ class InfiniteQueueContinuationTest {
         val yt1 = engine.lastIndexOf("appended = tryYouTubeAutoplay(level = 1)")
         val relax2 = engine.indexOf("            relaxLevel = 2\n            appended = trySources()")
         val yt2 = engine.indexOf("appended = tryYouTubeAutoplay(level = 2)")
-        val relax3 = engine.indexOf("            relaxLevel = 3\n            appended = trySources()")
-        val ytRaw = engine.indexOf("appended = tryYouTubeAutoplay(level = 3, gateOff = !keepFaith)")
-        assertTrue(listOf(search, yt1, relax2, yt2, relax3, ytRaw).all { it > 0 })
+        assertTrue(listOf(search, yt1, relax2, yt2).all { it > 0 })
         assertTrue("our search, then YouTube with every filter", search < yt1)
-        assertTrue("then ours without the style, then YouTube at that level", yt1 < relax2 && relax2 < yt2)
-        assertTrue("then ours without the family, and YouTube's raw picks last", yt2 < relax3 && relax3 < ytRaw)
-        assertTrue(ytRaw < engine.indexOf("R.string.smart_queue_no_new_songs"))
-        val body = engine.substringAfter("suspend fun tryYouTubeAutoplay(level: Int, gateOff: Boolean = false): Boolean = runCatching {")
+        assertTrue("then ours without the exact style, then YouTube at that level", yt1 < relax2 && relax2 < yt2)
+        assertTrue(yt2 < engine.indexOf("R.string.smart_queue_no_new_songs"))
+        assertFalse("no level past 2: the family, language and faith always hold", engine.contains("relaxLevel = 3"))
+        assertFalse("YouTube's picks never skip the gate", engine.contains("gateOff"))
+        val body = engine.substringAfter("suspend fun tryYouTubeAutoplay(level: Int): Boolean = runCatching {")
             .substringBefore("radioSourceFailed(\"youtube autoplay\"")
-        assertTrue(body.contains("contextSteerActive = !gateOff"))
+        assertTrue(body.contains("contextSteerActive = true"))
         assertTrue(body.contains("relaxLevel = level"))
         assertTrue(body.contains("appendSeed(items)"))
         assertTrue("YouTube keeps paginating it", body.contains("currentQueue = radioQueue"))

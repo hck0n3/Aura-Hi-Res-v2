@@ -767,9 +767,8 @@ fun MusicService.startRadioSeamlessly(
             // Row 459 (owner 2026-10-20: rap cristiano en español → reggaetón → hip hop en inglés): relaxation level 2
             // no longer switches the gate OFF — the style and the genre family stand down but the LANGUAGE still
             // holds (languageOnly); only level 3 plays anything, and only after every coherent source came back empty.
-            // Row 503 (owner 2026-10-29): level 3 no longer plays ANYTHING — it drops only the genre-family fence; the
-            // language and, in a Christian context, the faith still hold, and a context that says nothing at all is the
-            // only one the gate leaves alone (exactStyleFilter returns null for it).
+            // Owner 2026-12-02 («no quiero que la cola sea cristiana en general… si la cola es secular continúa secular»):
+            // level 2 is the LAST level — the genre family, language and faith always hold; there is no level 3 any more.
             val styled = if (contextSteerActive && keepGenreLaneHint) {
                 exactStyleFilter(
                     items = languageOrdered.first,
@@ -781,7 +780,6 @@ fun MusicService.startRadioSeamlessly(
                     minMatches = iad1tya.echo.music.reco.StyleContinuity.MIN_MATCHES,
                     allowSearch = true,
                     languageOnly = relaxLevel >= 2,
-                    dropFamilies = relaxLevel >= 3,
                 )
             } else {
                 null
@@ -1323,18 +1321,17 @@ fun MusicService.startRadioSeamlessly(
             }
             return radioPages[n]
         }
-        // [level] is the gate's level for this offer; [gateOff] = YouTube's picks as they come (only after every level of our
-        // own, and never in a Christian queue — row 503).
-        suspend fun tryYouTubeAutoplay(level: Int, gateOff: Boolean = false): Boolean = runCatching {
+        // [level] is the gate's level for this offer: YouTube's picks always go through the same gate as our own sources.
+        suspend fun tryYouTubeAutoplay(level: Int): Boolean = runCatching {
             if (!lastSourcesApply() || radioQueue == null) return@runCatching false
             relaxLevel = level
-            contextSteerActive = !gateOff
+            contextSteerActive = true
             for (n in 0 until YOUTUBE_AUTOPLAY_PAGES) {
                 val items = radioPage(n) ?: break
                 if (items.isNotEmpty() && appendSeed(items)) {
                     currentQueue = radioQueue
                     exactStyle.fallbackLanded = true
-                    Timber.tag(TAG).i("RADIO_YOUTUBE_AUTOPLAY landed page=%d level=%d gateOff=%b", n + 1, level, gateOff)
+                    Timber.tag(TAG).i("RADIO_YOUTUBE_AUTOPLAY landed page=%d level=%d", n + 1, level)
                     return@runCatching true
                 }
             }
@@ -1384,23 +1381,16 @@ fun MusicService.startRadioSeamlessly(
         }
         // Owner 2026-12-02 («primero el algoritmo de mi cola, y cuando ya no tenga nada que ofrecer, entra la de YouTube»):
         // YouTube's radio of the song playing is offered at the same level as our own sources, each level ours first — every
-        // style filter, then without the style (2), then without its family (3) — and YouTube's raw picks only at the very
-        // end (a Christian queue keeps its faith even then, row 503). Before, the levels that drop the style ran first and a
-        // Christian rap album went on with Christian salsa.
-        val keepFaith = exactStyle.follow.value?.christian == true
+        // style filter, then without the exact style (2). Owner, same day: «no quiero que la cola sea cristiana en general…
+        // que se mantenga… si la cola es secular continúa secular»: nothing past level 2 — the genre family, the language
+        // and the faith (Christian or secular) always hold, also for YouTube's picks; if nothing fits, the end notice.
         if (!appended && !artistLockExhausted && !lastSourcesTried) appended = tryYouTubeAutoplay(level = 1)
         if (!appended && !artistLockExhausted) {
             relaxLevel = 2
             appended = trySources()
-            if (appended) Timber.tag(TAG).i("RADIO_RELAXED continuation landed with the language gate only")
+            if (appended) Timber.tag(TAG).i("RADIO_RELAXED continuation landed without the exact style (family, language, faith kept)")
         }
         if (!appended && !artistLockExhausted) appended = tryYouTubeAutoplay(level = 2)
-        if (!appended && !artistLockExhausted) {
-            relaxLevel = 3
-            appended = trySources()
-            if (appended) Timber.tag(TAG).i("RADIO_RELAXED continuation landed with the language and faith gates only")
-        }
-        if (!appended && !artistLockExhausted) appended = tryYouTubeAutoplay(level = 3, gateOff = !keepFaith)
         // Autoplay chips: the seed just landed (appendSeed ran) → refresh the queue-footer
         // suggestions for THIS seed. Bounded: no-ops if this seed's chips are already loaded.
         if (appended) seedVideoId?.let { refreshAutoplaySuggestions(it) }
