@@ -59,6 +59,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.layout
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.animation.core.tween
@@ -644,12 +645,19 @@ private fun AuraNavIndicator(
     offsetX: State<Dp>,
     liquid: DampedDragAnimation? = null,
 ) {
-    val w = width.value
-    if (w <= 0.dp) return
+    // The slide is read in the layout phase (placement and measure), never here: read here, every frame of a tab
+    // switch recomposed this Box. Only "has the row been measured yet" is a composition read.
+    val measured by remember(width) { derivedStateOf { width.value > 0.dp } }
+    if (!measured) return
     Box(
         modifier = Modifier
-            .offset(x = offsetX.value)
-            .width(w)
+            .offset { IntOffset(offsetX.value.roundToPx(), 0) }
+            .layout { measurable, constraints ->
+                // What `.width(w)` did, with w read here.
+                val w = width.value.roundToPx().coerceAtLeast(0).coerceIn(constraints.minWidth, constraints.maxWidth)
+                val placeable = measurable.measure(constraints.copy(minWidth = w, maxWidth = w))
+                layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+            }
             .fillMaxHeight()
             // El aplastar-y-estirar del cristal interactivo. En `graphicsLayer` y no en un `scale`
             // suelto a propósito: el bloque se ejecuta en la fase de DIBUJO, así que leer aquí los

@@ -47,4 +47,14 @@ class AnimationFluidityGuardTest {
         assertTrue(artwork.contains("val sliderPositionProvider = remember { { sliderPosition } }"))
         assertFalse(artwork.contains("rememberUpdatedState(sliderPosition)"))
     }
+
+    @Test
+    fun `the tab pill slides in the layout phase, not by recomposing`() {
+        val indicator = main("ui/newui/AuraShell.kt").substringAfter("private fun AuraNavIndicator(")
+            .substringBefore("internal fun auraNavCellAt(")
+        assertTrue(indicator.contains(".offset { IntOffset(offsetX.value.roundToPx(), 0) }"))
+        assertTrue(indicator.contains("val w = width.value.roundToPx()"))
+        assertFalse("ni el desplazamiento ni el ancho se leen al componer", indicator.contains(".offset(x = offsetX.value)"))
+        assertFalse(indicator.contains("val w = width.value\n"))
+    }
 }
