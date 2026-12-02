@@ -11,16 +11,11 @@ import java.io.File
 import java.nio.ByteOrder
 
 /**
- * A song's audio as the decoder gave it: its own sample rate, two channels (a mono song is copied to both). Each channel
- * is handed over ONCE ([takeLeft], [takeRight]) so the caller holds the only reference and the memory goes with it.
+ * A song's audio as the decoder gave it: its own sample rate, two channels (a mono song is copied to both), in direct
+ * memory ([SongChannel.OffHeap]) so the song never sits on the capped Java heap.
  */
-class KaraokePcm(val sampleRate: Int, left: FloatArray, right: FloatArray) {
+class KaraokePcm internal constructor(val sampleRate: Int, internal val left: SongChannel, internal val right: SongChannel) {
     val frames: Int = left.size
-    private var l: FloatArray? = left
-    private var r: FloatArray? = right
-
-    fun takeLeft(): FloatArray = l!!.also { l = null }
-    fun takeRight(): FloatArray = r!!.also { r = null }
 }
 
 /**
@@ -142,7 +137,7 @@ internal object KaraokeAudioSource {
                     }
                 }
             }
-            return KaraokePcm(sampleRate, left.toArray(), right.toArray())
+            return KaraokePcm(sampleRate, left.toChannel(), right.toChannel())
         } finally {
             runCatching { codec?.stop() }
             runCatching { codec?.release() }
@@ -151,18 +146,26 @@ internal object KaraokeAudioSource {
     }
 }
 
-/** A FloatArray that grows by doubling (a decoded song is millions of samples: no boxing). */
+/**
+ * A decoded channel that grows as the decoder gives samples, in direct memory (owner 2026-12-02: the song must not sit on the
+ * capped Java heap — see [SongChannel]). Grows by a quarter: a container that under-reports its duration costs a little.
+ */
 internal class FloatGrowable(initial: Int) {
-    private var data = FloatArray(initial.coerceAtLeast(1))
+    private var data = SongChannel.OffHeap.direct(initial.coerceAtLeast(1))
     var size = 0
         private set
 
     fun add(v: Float) {
-        // Grows by a quarter: a container that under-reports its duration costs a little, not twice the song.
-        if (size == data.size) data = data.copyOf(data.size + data.size / 4 + 1)
-        data[size++] = v
+        if (size == data.capacity()) {
+            val bigger = SongChannel.OffHeap.direct(data.capacity() + data.capacity() / 4 + 1)
+            data.position(0)
+            data.limit(size)
+            bigger.put(data)
+            data = bigger
+        }
+        data.put(size++, v)
     }
 
-    /** The samples; the same array when it is exactly full (the usual case), so no second copy of the song is made. */
-    fun toArray(): FloatArray = if (size == data.size) data else data.copyOf(size)
+    /** The samples, in the same buffer (no second copy of the song). */
+    fun toChannel(): SongChannel = SongChannel.OffHeap(size, data)
 }

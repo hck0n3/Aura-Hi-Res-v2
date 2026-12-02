@@ -157,32 +157,33 @@ object KaraokeEngine {
         _status.update { it + (mediaId to Status.Preparing(0)) }
         val started = System.currentTimeMillis()
         try {
-            // A song is millions of samples per array: each step lets go of what it no longer needs, and a song is only
-            // started when the heap has room for its peak (largeHeap still has a ceiling).
+            // A song is millions of samples per channel: they live off the heap (SongChannel.OffHeap), and a song is only
+            // started when the heap has room for one piece of it (largeHeap still has a ceiling).
             val pcm = KaraokeAudioSource.read(service, mediaId, KaraokeCache.workDir(service), cancelled)
             val sourceRate = pcm.sampleRate
             val seconds = pcm.frames / sourceRate
-            val frames44 = pcm.frames.toLong() * MODEL_RATE / sourceRate
             val power = KaraokePower.fromKey(PrefsBridge.peek(KaraokePowerKey))
             val max = power == KaraokePower.MAX
-            // Peak: the mix and the instrumental at 44.1 kHz (four arrays the length of the song) plus one piece's separator
-            // buffers — the song is separated in pieces (separateInSegments), so the piece, not the song, sets that part.
-            // «Máxima» takes 60 s pieces only when the heap has room for them; otherwise the 30 s ones (the Fold7 fix).
-            val segmentFrames = if (max && heapHasRoom(frames44 * 4L * 4L + segmentHeapBytes(SEGMENT_FRAMES_MAX))) {
-                SEGMENT_FRAMES_MAX
-            } else {
-                SEGMENT_FRAMES
-            }
-            if (!heapHasRoom(frames44 * 4L * 4L + segmentHeapBytes(segmentFrames))) {
+            // Owner 2026-12-02 (Fold7, beta32: «siempre me sigue diciendo que no hay memoria»): the song — decoded, at 44.1 kHz
+            // and the instrumental — lives in direct memory (SongChannel.OffHeap: the phone's RAM, not the Java heap Android
+            // caps per app). The heap only holds one piece for the model and the chunks being converted, so that is all the
+            // check asks for. «Máxima» takes 60 s pieces when the heap has room for them, otherwise 30 s.
+            val segmentFrames = if (max && heapHasRoom(segmentHeapBytes(SEGMENT_FRAMES_MAX))) SEGMENT_FRAMES_MAX else SEGMENT_FRAMES
+            if (!heapHasRoom(segmentHeapBytes(segmentFrames))) {
                 _status.update { it + (mediaId to Status.Failed(Reason.NO_MEMORY)) }
                 Timber.tag(TAG).w("KARAOKE no memory id=%s seconds=%d", mediaId, seconds)
                 return
             }
-            var left: FloatArray? = KaraokeResampler.resample(pcm.takeLeft(), sourceRate, MODEL_RATE)
-            var right: FloatArray? = KaraokeResampler.resample(pcm.takeRight(), sourceRate, MODEL_RATE)
+            val to44 = KaraokeResampler(sourceRate, MODEL_RATE)
+            val n44 = to44.outputLength(pcm.frames)
+            var left: SongChannel? = SongChannel.OffHeap(n44)
+            var right: SongChannel? = SongChannel.OffHeap(n44)
+            to44.processChannel(pcm.left, 0, n44, left!!)
+            to44.processChannel(pcm.right, 0, n44, right!!)
+            val outL = SongChannel.OffHeap(n44)
+            val outR = SongChannel.OffHeap(n44)
             val cores = Runtime.getRuntime().availableProcessors()
             val threads = if (max) (cores - 1).coerceIn(1, 8) else (cores / 2).coerceIn(1, 4)
-            val n44 = left!!.size
             val back = KaraokeResampler(MODEL_RATE, sourceRate)
             // Written as it is made: the part already made can play while the rest is prepared.
             val writer = KaraokeCache.progressive(service, model, mediaId, sourceRate, back.outputLength(n44))
@@ -197,7 +198,7 @@ object KaraokeEngine {
                     accelerated = network.accelerated
                     val separator = MdxSeparator(model.params, network)
                     separateInSegments(
-                        left!!, right!!, segmentFrames, MARGIN_FRAMES, FADE_FRAMES, cancelled,
+                        left!!, right!!, outL, outR, segmentFrames, MARGIN_FRAMES, FADE_FRAMES, cancelled,
                         progress = { done, total -> _status.update { it + (mediaId to Status.Preparing(done * 100 / total.coerceAtLeast(1))) } },
                         onFinal = { outL, outR, finalUntil ->
                             if (model.outputsVocals) {
@@ -213,8 +214,10 @@ object KaraokeEngine {
                             val target = back.finalOutputs(finalUntil, n44)
                             while (written < target) {
                                 val count = minOf(WRITE_CHUNK, target - written)
-                                back.processRange(outL, n44, written, written + count, bufL, 0)
-                                back.processRange(outR, n44, written, written + count, bufR, 0)
+                                // Only the stretch these outputs read comes onto the heap.
+                                val need = back.inputNeeded(written, written + count, n44)
+                                back.processRange(outL.read(need.first, need.last + 1), n44, written, written + count, bufL, 0, need.first)
+                                back.processRange(outR.read(need.first, need.last + 1), n44, written, written + count, bufR, 0, need.first)
                                 writer.write(written, bufL, bufR, count)
                                 written += count
                             }

@@ -82,9 +82,18 @@ class KaraokeResampler(
      * Outputs [from] until [to] of [input] (whose final length is [inputLength]; only the samples those outputs read
      * need to be there) into [out] from [outOffset]: exactly what [process] gives for them.
      */
-    fun processRange(input: FloatArray, inputLength: Int, from: Int, to: Int, out: FloatArray, outOffset: Int) {
+    fun processRange(
+        input: FloatArray,
+        inputLength: Int,
+        from: Int,
+        to: Int,
+        out: FloatArray,
+        outOffset: Int,
+        /** [input] holds the song's samples from this index on (a slice read from a [SongChannel]). */
+        inputOffset: Int = 0,
+    ) {
         if (up == down) {
-            System.arraycopy(input, from, out, outOffset, to - from)
+            System.arraycopy(input, from - inputOffset, out, outOffset, to - from)
             return
         }
         val len = inputLength
@@ -106,14 +115,40 @@ class KaraokeResampler(
             val first = base - halfTaps + 1
             var acc = 0f
             if (first >= 0 && first + taps <= len) {
-                for (j in 0 until taps) acc += input[first + j] * c[off + j]
+                val at = first - inputOffset
+                for (j in 0 until taps) acc += input[at + j] * c[off + j]
             } else {
                 for (j in 0 until taps) {
                     val idx = first + j
-                    if (idx in 0 until len) acc += input[idx] * c[off + j]
+                    if (idx in 0 until len) acc += input[idx - inputOffset] * c[off + j]
                 }
             }
             out[outOffset + i - from] = acc
+        }
+    }
+
+    /** The input samples outputs [from] until [to] read (clamped to the song): what a slice must hold. */
+    fun inputNeeded(from: Int, to: Int, inputLength: Int): IntRange {
+        if (up == down) return from until to
+        val first = ((from.toLong() * down) / up).toInt() - halfTaps + 1
+        val last = (((to - 1).toLong() * down) / up).toInt() + halfTaps
+        return first.coerceAtLeast(0)..last.coerceAtMost(inputLength - 1)
+    }
+
+    /**
+     * Outputs [from] until [to] of the song in [input] into [out] at the same indices, a chunk at a time: only one chunk and
+     * the stretch of song it reads are ever on the heap.
+     */
+    internal fun processChannel(input: SongChannel, from: Int, to: Int, out: SongChannel, chunk: Int = 65_536) {
+        val buf = FloatArray(chunk)
+        var at = from
+        while (at < to) {
+            val end = minOf(to, at + chunk)
+            val need = inputNeeded(at, end, input.size)
+            val slice = if (need.isEmpty()) FloatArray(0) else input.read(need.first, need.last + 1)
+            processRange(slice, input.size, at, end, buf, 0, inputOffset = if (need.isEmpty()) 0 else need.first)
+            out.write(at, buf, 0, end - at)
+            at = end
         }
     }
 

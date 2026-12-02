@@ -54,4 +54,31 @@ class KaraokeProgressiveTest {
         assertEquals(finals.sorted(), finals)
         snapshots.forEach { snap -> assertArrayEquals(snap, ol.copyOf(snap.size), 0f) }
     }
+
+    /** Owner 2026-12-02 (Fold7: «no hay memoria»): the song lives off the heap; the results must be the same samples. */
+    @Test
+    fun `off the heap, resampling and separating give exactly the heap results`() {
+        for ((inRate, outRate) in listOf(48_000 to 44_100, 44_100 to 48_000, 44_100 to 44_100)) {
+            val input = noise(150_000, inRate)
+            val r = KaraokeResampler(inRate, outRate)
+            val whole = r.process(input)
+            val src = SongChannel.OffHeap(input.size).also { it.write(0, input, 0, input.size) }
+            val dst = SongChannel.OffHeap(whole.size)
+            r.processChannel(src, 0, whole.size, dst, chunk = 7_777)
+            assertArrayEquals("$inRate -> $outRate", whole, dst.read(0, whole.size), 0f)
+        }
+        val n = 120_000
+        val l = noise(n, 3)
+        val rr = noise(n, 4)
+        val model = { a: FloatArray, b: FloatArray -> FloatArray(a.size) { a[it] * 0.5f + a.size * 1e-6f } to b.copyOf() }
+        val (heapL, heapR) = separateInSegments(l, rr, 30_000, 4_000, 1_000, { false }, { _, _ -> }) { a, b -> model(a, b) }
+        val offL = SongChannel.OffHeap(n)
+        val offR = SongChannel.OffHeap(n)
+        separateInSegments(
+            SongChannel.OffHeap(n).also { it.write(0, l, 0, n) }, SongChannel.OffHeap(n).also { it.write(0, rr, 0, n) },
+            offL, offR, 30_000, 4_000, 1_000, { false }, { _, _ -> },
+        ) { a, b -> model(a, b) }
+        assertArrayEquals(heapL, offL.read(0, n), 0f)
+        assertArrayEquals(heapR, offR.read(0, n), 0f)
+    }
 }

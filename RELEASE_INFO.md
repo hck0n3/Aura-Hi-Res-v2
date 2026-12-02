@@ -1,4 +1,12 @@
-# Aura Hi-Res v2.0.69-beta33 — beta privada: adiós a la interfaz clásica
+# Aura Hi-Res v2.0.69-beta34 — beta privada: el karaoke ya no dice «sin memoria»
+
+Beta para probar, sobre la 2.0.69-beta33 (que se incluye entera; sus notas siguen abajo). Te llega por el actualizador con «Recibir versiones beta» encendido.
+
+## Karaoke
+
+- **Ya no dice que no hay memoria suficiente:** Android deja a cada app un espacio de memoria limitado (512 MB en el Galaxy Z Fold7) aunque el teléfono tenga mucha más, y el karaoke guardaba ahí la canción entera varias veces. Ahora la canción se guarda en la memoria general del teléfono y en ese espacio solo entra el trozo que se está procesando, así que funciona con cualquier modelo y con canciones largas.
+
+---
 
 Beta para probar, sobre la 2.0.69-beta32 (que se incluye entera; sus notas siguen abajo). Te llega por el actualizador con «Recibir versiones beta» encendido.
 
