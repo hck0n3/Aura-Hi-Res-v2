@@ -59,4 +59,19 @@ class CoverUrlBucketTest {
         val raw = "https://yt3.ggpht.com/token-s100-c-k-c0x00ffffff-no-rj"
         assertEquals(raw, raw.resize(544, 544))
     }
+
+    /** Owner 2026-12-02 («en la más alta calidad posible»): the full-screen player asks for its own larger rendition. */
+    @Test
+    fun playerCoverAsksForItsOwnFullSizeRendition() {
+        assertEquals(
+            "https://lh3.googleusercontent.com/abc123=w2048-h2048-p-l95-rj",
+            "https://lh3.googleusercontent.com/abc123=w544-h544-l90-rj".resizePlayerCover(2048),
+        )
+        assertEquals(
+            "https://lh3.googleusercontent.com/abc123=w2048-h2048-p-l95-rj",
+            "https://lh3.googleusercontent.com/abc123".resizePlayerCover(2048),
+        )
+        // anything else keeps the old rule (a video still goes to hqdefault here; the player upgrades it itself)
+        assertEquals("https://i.ytimg.com/vi/x/hqdefault.jpg", "https://i.ytimg.com/vi/x/sddefault.jpg".resizePlayerCover(2048))
+    }
 }

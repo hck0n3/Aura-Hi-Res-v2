@@ -19,7 +19,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import iad1tya.echo.music.extensions.SwipeGesture
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
@@ -62,7 +61,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.shadow
@@ -115,6 +113,7 @@ import iad1tya.echo.music.canvas.TidalCanvasProvider
 import iad1tya.echo.music.canvas.CanvasArtwork
 import iad1tya.echo.music.extensions.metadata
 import iad1tya.echo.music.ui.utils.resize
+import iad1tya.echo.music.ui.utils.resizePlayerCover
 import iad1tya.echo.music.ui.utils.rememberIsWideLayout
 import iad1tya.echo.music.utils.rememberPreference
 import kotlinx.coroutines.Dispatchers
@@ -205,20 +204,18 @@ internal const val TABLET_COVER_MIN_WINDOW_DP = 1000
 private val TIDAL_COVER_SIDE_PADDING = 24.dp
 
 /**
- * Row 521 → 532 (owner 2026-10-29/30). The cover must read as lifted in front of the ground, but a BLACK shadow cannot show on this
- * near-black ground (#060A12) and the stacked-rectangle version banded and looked ugly. The owner picked option **F** from a
- * side-by-side of six (2026-10-30): three smooth, GPU-drawn parts, no stacked layers, no blur or render effect:
- *  · a LIGHT RIM — a 1 dp stroke brighter at the top-left and fading to nearly nothing at the bottom-right, so the edge exists on a
- *    dark cover too;
- *  · a SHORT soft shadow just below the cover ([COVER_LIFT_ELEVATION]);
- *  · a soft GLOW in the cover's own colour ([COVER_GLOW_ELEVATION], tinted with the colour [AuraBloomCache] already extracted for
- *    the ambient wash — no extra decode). Until that colour exists, or on API < 28 where the platform ignores shadow colours, only
- *    the rim and the short shadow show.
- * Platform shadows are drawn once with the cover; nothing is sampled per frame (AGENTS rule 7).
+ * Owner 2026-12-02: «quiero que la portada se vea exacto como las de Tidal, su estilo, sombreado, todo». Tidal's now-playing cover
+ * is the artwork alone — no light rim, no sheen over the picture, no coloured glow — lifted by ONE soft, deep, dark shadow that falls
+ * slightly below it, over a ground tinted by the artwork (here the ambient bloom). This replaces rows 521/532/560 (rim + sheen +
+ * coloured glow + short shadow, «opción F»). Still a platform shadow drawn once with the cover: nothing is blurred or sampled per
+ * frame (AGENTS rule 7). The corner radius stays the user's own setting.
  */
-private val COVER_LIFT_ELEVATION = 4.dp
-private val COVER_GLOW_ELEVATION = 12.dp
-private const val COVER_GLOW_ALPHA = 0.50f
+private val COVER_SHADOW_ELEVATION = 14.dp
+
+/** The player cover's rendition outside Data Saver / Lean mode (owner 2026-12-02: «en la más alta calidad posible»). */
+private const val PLAYER_COVER_MAX_PX = 2048
+private const val COVER_SHADOW_AMBIENT_ALPHA = 0.40f
+private const val COVER_SHADOW_SPOT_ALPHA = 0.70f
 
 /**
  * Row 538 (owner 2026-10-30, on a regular phone: «se ve un recuadro abajo, la sombra se ve cuadrada, tiene que ser degradada para que
@@ -229,43 +226,13 @@ private const val COVER_GLOW_ALPHA = 0.50f
  * before the clip instead of being cut by it.
  */
 private val COVER_SHADOW_ROOM = 14.dp
-// Row 560 (owner 2026-10-31: «la orilla de las portadas casi no se nota… que se vea un poco más por encima, que no se vea plana, unida
-// con la interfaz»; the shadow itself stays as it is). Three changes, all drawn once with the cover (nothing is sampled per frame):
-//  · the rim is 1.5 dp and brighter (top-left 0.55 instead of 0.30) and it ends in a thin DARK line at the bottom-right, so the edge
-//    also separates a light cover from a light ground;
-//  · a sheen over the artwork — light falling on the top third, a little shade on the bottom fifth — which is what makes a flat
-//    picture read as an object with thickness;
-//  · both follow the cover's own rounded shape, so the corners are not squared off.
-private val COVER_RIM_WIDTH = 1.5.dp
-private val COVER_RIM_BRUSH = androidx.compose.ui.graphics.Brush.linearGradient(
-    listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.18f), Color.Black.copy(alpha = 0.30f)),
-)
 
-private fun Modifier.coverLift(shape: androidx.compose.ui.graphics.Shape, glow: Color?): Modifier =
-    this
-        .then(
-            if (glow != null) {
-                Modifier.shadow(
-                    COVER_GLOW_ELEVATION, shape, clip = false,
-                    ambientColor = glow.copy(alpha = COVER_GLOW_ALPHA), spotColor = glow.copy(alpha = COVER_GLOW_ALPHA),
-                )
-            } else Modifier
-        )
-        .shadow(COVER_LIFT_ELEVATION, shape, clip = false)
-        .drawWithCache {
-            val outline = shape.createOutline(size, layoutDirection, this)
-            val sheen = androidx.compose.ui.graphics.Brush.verticalGradient(
-                0f to Color.White.copy(alpha = 0.14f),
-                0.33f to Color.Transparent,
-                0.80f to Color.Transparent,
-                1f to Color.Black.copy(alpha = 0.16f),
-            )
-            onDrawWithContent {
-                drawContent()
-                drawOutline(outline, sheen)
-            }
-        }
-        .border(COVER_RIM_WIDTH, COVER_RIM_BRUSH, shape)
+private fun Modifier.coverLift(shape: androidx.compose.ui.graphics.Shape): Modifier =
+    this.shadow(
+        COVER_SHADOW_ELEVATION, shape, clip = false,
+        ambientColor = Color.Black.copy(alpha = COVER_SHADOW_AMBIENT_ALPHA),
+        spotColor = Color.Black.copy(alpha = COVER_SHADOW_SPOT_ALPHA),
+    )
 
 @Stable
 private fun getMediaItems(
@@ -850,7 +817,6 @@ private fun ThumbnailItem(
     val isPlaying by playerConnection.isPlaying.collectAsState()
     val isCurrentItem = item.mediaId == currentMediaId
     // The colour the ambient wash already extracted for this cover (snapshot-aware: appears when the extraction lands).
-    val coverGlow = iad1tya.echo.music.ui.newui.AuraBloomCache.accentSeed(item.mediaId)
     
     // HALLAZGO-059: the old code created an InfiniteTransition for EVERY ThumbnailItem
     // unconditionally; with rotation off (the default) each carousel item still ticked the
@@ -1001,21 +967,13 @@ private fun ThumbnailItem(
                 .graphicsLayer {
                     rotationZ = rotation
                 }
-                // OPAQUE_DARK only: the cover reads as a CARD lifted off the ground instead of a picture
-                // pasted onto it. TWO parts, because on this ground one of them alone would not carry it:
-                //  · the elevation is a real one and is a BLACK shadow, so it only reads where the ambient
-                //    bloom lifts the ground above [AuraPalette.Ground] (#060A12) — which is most of the
-                //    artwork slot, since the bloom band covers the top ~52 % of the screen, but not all of
-                //    it, and not at all under a pure-black setting;
-                //  · the hairline is what guarantees the edge EVERYWHERE, including over pure black and
-                //    for a cover whose own border is dark. It is the trick dark premium UIs use.
-                // `border` wraps `clip`, so it strokes ON TOP of the clipped artwork.
+                // OPAQUE_DARK only: the cover reads as lifted off the ground (see [coverLift]: Tidal's single soft shadow).
                 // The CORNER RADIUS is deliberately NOT touched: it is the user's own setting
                 // ("Radio de las esquinas de la portada", presets 0/8/16/24/32/40 → doubled), and
                 // overriding it here would make that control dead in the new player.
                 .then(
-                    // Row 532 (option F): the same lift for the card style and for «Inspirado en Apple Music».
-                    Modifier.coverLift(coverShape, coverGlow)
+                    // Owner 2026-12-02: Tidal's lift (one soft dark shadow) for the card style and for «Inspirado en Apple Music».
+                    Modifier.coverLift(coverShape)
                 )
                 .clip(coverShape)
                 .graphicsLayer {
@@ -1044,9 +1002,15 @@ private fun ThumbnailItem(
                 // DATA SAVER (audit 2026-09-13): a 1200 px cover is several times the bytes of a 544 px
                 // one; with the switch ON the player requests the smaller rendition.
                 // Lean mode (registry 395): 800 px (the lean player bucket) instead of 1200.
-                val coverPx = if (dataSaverForCover) 544 else if (iad1tya.echo.music.utils.LeanMode.isOn()) 800 else 1200
+                // Owner 2026-12-02 («en la más alta calidad posible»): outside Data Saver and Lean mode the player asks for a
+                // 2048 px rendition (the list bucket of 1200 px was below the Fold's unfolded cover) and, for a video, the
+                // 1280×720 maxresdefault instead of the 480×360 hqdefault (see ThumbnailImage for its fallback).
+                val lean = iad1tya.echo.music.utils.LeanMode.isOn()
+                val highQualityCover = !dataSaverForCover && !lean
+                val coverPx = if (dataSaverForCover) 544 else if (lean) 800 else PLAYER_COVER_MAX_PX
                 ThumbnailImage(
-                    artworkUri = artworkUriToUse?.resize(coverPx, coverPx),
+                    artworkUri = if (highQualityCover) artworkUriToUse?.resizePlayerCover(coverPx) else artworkUriToUse?.resize(coverPx, coverPx),
+                    highQuality = highQualityCover,
                     cropArtwork = cropAlbumArt || isVideoCover,
                     backdrop = artworkBackdrop
                 )
@@ -1383,6 +1347,8 @@ private fun HiddenThumbnailPlaceholder(
 private fun ThumbnailImage(
     artworkUri: String?,
     cropArtwork: Boolean,
+    /** Start a video cover from maxresdefault (1280×720) instead of hqdefault (480×360). */
+    highQuality: Boolean = false,
     /**
      * What shows around a cover that is not square (with "Recortar las portadas" off, the default, the
      * image is `Fit`, so this plate is visible). The caller resolves it from the host — see [ThumbnailHost];
@@ -1409,8 +1375,12 @@ private fun ThumbnailImage(
             } else raw
         }
 
-        var currentUrl by remember(artworkUri) {
-            mutableStateOf(artworkUri?.let(::upgradeYoutube))
+        var currentUrl by remember(artworkUri, highQuality) {
+            mutableStateOf(
+                artworkUri?.let(::upgradeYoutube)?.let { url ->
+                    if (highQuality) url.replace(Regex("hqdefault\\.(jpg|webp)"), "maxresdefault.$1") else url
+                },
+            )
         }
 
         if (currentUrl != null) {
@@ -1428,6 +1398,14 @@ private fun ThumbnailImage(
                 contentScale = if (cropArtwork) ContentScale.Crop else ContentScale.Fit,
                 error = painterResource(R.drawable.ic_launcher_nobg),
                 fallback = painterResource(R.drawable.ic_launcher_nobg),
+                // maxresdefault does not exist for every video, and then YouTube may answer with a 120×90 grey
+                // placeholder instead of a 404: anything that small steps down to the guaranteed hqdefault.
+                onSuccess = { state ->
+                    val url = currentUrl
+                    if (url != null && url.contains("maxresdefault") && state.result.image.width < 400) {
+                        currentUrl = url.replace("maxresdefault", "hqdefault")
+                    }
+                },
                 onError = {
                     val url = currentUrl
                     if (url != null) {

@@ -18,41 +18,28 @@ class CoverShadowGuardTest {
 
     private fun dp(s: String, name: String) = Regex("val $name = (\\d+(?:\\.\\d+)?)\\.dp").find(s)!!.groupValues[1].toFloat()
 
+    /**
+     * Owner 2026-12-02 («quiero que la portada se vea exacto como las de Tidal, su estilo, sombreado, todo»): the rim, the sheen and
+     * the coloured glow of rows 532/560 are gone; one soft, deep, DARK platform shadow lifts the cover, as Tidal draws it.
+     */
     @Test
-    fun `both cover styles of the new player wear the same lift, with no blur or render effect`() {
+    fun `the cover wears the single soft dark Tidal shadow, with no blur or render effect`() {
         val s = source
         assertTrue(s.contains("private fun Modifier.coverLift("))
-        assertEquals("tarjeta y estilo Apple Music comparten un único punto de uso", 1, Regex("Modifier\\.coverLift\\(coverShape, coverGlow\\)").findAll(s).count())
-        assertTrue("la sombra apilada de rectángulos (a saltos, fea) no vuelve", !s.contains("coverDropShadow"))
-        val fn = s.substring(s.indexOf("private fun Modifier.coverLift("), s.indexOf("private fun Modifier.coverLift(") + 900)
-        assertTrue("batería/calor: sombras de plataforma, nada de desenfoque", !fn.contains(".blur(") && !fn.contains("RenderEffect"))
-    }
-
-    @Test
-    fun `the glow takes the colour the ambient wash already extracted, not a new decode`() {
-        val s = source
-        assertTrue(s.contains("AuraBloomCache.accentSeed(item.mediaId)"))
-        assertTrue("sin color todavía: solo filo y sombra corta", s.contains("if (glow != null)"))
-    }
-
-    @Test
-    fun `the shadow stays short and the rim stays a thin line (owner 2026-10-30, row 560)`() {
-        val s = source
-        assertTrue("sombra corta ≤ 8 dp", dp(s, "COVER_LIFT_ELEVATION") <= 8f)
-        assertTrue("resplandor ≤ 28 dp", dp(s, "COVER_GLOW_ELEVATION") <= 28f)
-        // Row 560 (owner 2026-10-31): the rim was too faint to notice; it is now 1.5 dp and brighter, with a sheen over the artwork. The
-        // shadow constants above are untouched on purpose («el sombreado está bien»).
-        assertTrue("filo fino (≤ 2 dp)", dp(s, "COVER_RIM_WIDTH") <= 2f)
-        assertTrue("el filo usa su ancho", s.contains(".border(COVER_RIM_WIDTH, COVER_RIM_BRUSH, shape)"))
-        assertTrue("brillo sobre la portada, dibujado una vez con la forma de la portada", s.contains("drawOutline(outline, sheen)"))
+        assertEquals("tarjeta y estilo Apple Music comparten un único punto de uso", 1, Regex("Modifier\\.coverLift\\(coverShape\\)").findAll(s).count())
+        val fn = s.substring(s.indexOf("private fun Modifier.coverLift("), s.indexOf("private fun Modifier.coverLift(") + 600)
+        assertTrue("batería/calor: sombra de plataforma, nada de desenfoque", !fn.contains(".blur(") && !fn.contains("RenderEffect"))
+        assertTrue("una sola sombra oscura", fn.contains("ambientColor = Color.Black") && fn.contains("spotColor = Color.Black"))
+        assertTrue("sin filo ni brillo encima de la portada", !fn.contains(".border(") && !fn.contains("drawOutline"))
+        assertTrue("sombra suave, no un recuadro (≤ 24 dp)", dp(s, "COVER_SHADOW_ELEVATION") <= 24f)
     }
 
     @Test
     fun `the cover leaves room for its shadow so the slot never clips it into a square edge (row 538)`() {
         val s = source
         val room = dp(s, "COVER_SHADOW_ROOM")
-        val glow = dp(s, "COVER_GLOW_ELEVATION")
-        assertTrue("el resplandor cabe en el margen reservado (con holgura)", glow <= room)
+        val shadow = dp(s, "COVER_SHADOW_ELEVATION")
+        assertTrue("la sombra cabe en el margen reservado", shadow <= room)
         assertTrue(s.contains("val slotCap = (maxHeight - COVER_SHADOW_ROOM * 2).coerceAtLeast(0.dp)"))
         // Owner 2026-12-02: the song-change container must not clip the glow either.
         assertTrue(s.contains(".using(androidx.compose.animation.SizeTransform(clip = false))"))

@@ -34,6 +34,23 @@ const val COVER_LIST_BUCKET_LEAN = 384
 /** Lean-mode player / hero cover size. */
 const val COVER_PLAYER_BUCKET_LEAN = 800
 
+/**
+ * The full-screen player's cover at [px] square (owner 2026-12-02: «en la más alta calidad posible»), outside the shared size
+ * buckets of [resize] (whose largest, 1200 px, is below an unfolded foldable's cover) and at JPEG quality 95. Anything that is not a
+ * Google image URL goes through [resize] as before.
+ */
+fun String.resizePlayerCover(px: Int): String {
+    if (contains("googleusercontent.com")) {
+        val base = when {
+            contains("=w") -> split("=w")[0]
+            "https://lh\\d\\.googleusercontent\\.com/.*".toRegex().matches(this) -> split("=")[0]
+            else -> return resize(px, px)
+        }
+        return "$base=w$px-h$px-p-l95-rj"
+    }
+    return resize(px, px)
+}
+
 fun String.resize(
     width: Int? = null,
     height: Int? = null,
