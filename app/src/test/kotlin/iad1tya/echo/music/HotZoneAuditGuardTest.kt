@@ -77,7 +77,7 @@ class HotZoneAuditGuardTest {
     fun `classic player deleted and inline lyrics kept`() {
         assertFalse(File(root, "app/src/main/kotlin/com/music/echo/ui/player/Player.kt").exists())
         assertTrue(main("ui/player/InlineLyricsView.kt").contains("fun InlineLyricsView("))
-        assertTrue(main("ui/newui/NewUiHosts.kt").contains("NewUiGate(new = player)"))
+        assertTrue(main("ui/newui/NewUiHosts.kt").contains("AuraPaletteSync()\n    AuraPlayer("))
     }
 
     /** F-012 (registry #48): the full-screen canvas setting must be read by the only player there is. */

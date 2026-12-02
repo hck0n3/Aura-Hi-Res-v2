@@ -577,7 +577,6 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
             settings[iad1tya.echo.music.constants.MiniPlayerBlurDefaultV1AppliedKey] != true ||
             settings[iad1tya.echo.music.constants.MiniPlayerGlowDefaultV1AppliedKey] != true ||
             settings[iad1tya.echo.music.constants.MiniPlayerClassicGlassDefaultV1AppliedKey] != true ||
-            settings[iad1tya.echo.music.constants.NewUiLaunchDefaultV1AppliedKey] != true ||
             settings[iad1tya.echo.music.constants.Defaults0130CurveAppliedKey] != true ||
             settings[iad1tya.echo.music.constants.Defaults0132GaplessOffAppliedKey] != true ||
             settings[iad1tya.echo.music.constants.LyricsBlurDefaultOnV1AppliedKey] != true ||
@@ -586,10 +585,7 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
             settings[iad1tya.echo.music.constants.AddToPlaylistLastUpdatedDefaultV1AppliedKey] != true ||
             settings[iad1tya.echo.music.constants.ThemeAccentRepairV1AppliedKey] != true ||
             settings[iad1tya.echo.music.constants.PlayerBgHomeLookV1AppliedKey] != true ||
-            settings[iad1tya.echo.music.constants.PerformanceClassSeededKey] == null ||
-            // Row 350: a classic-UI user is moved to Aura (the only interface) on the next start.
-            (iad1tya.echo.music.ui.newui.SINGLE_UI &&
-                settings[iad1tya.echo.music.constants.NewUiEnabledKey] != true)
+            settings[iad1tya.echo.music.constants.PerformanceClassSeededKey] == null
         if (batchAPending) {
             runCatching {
                 dataStore.edit { p ->
@@ -620,9 +616,6 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
                     // Classic order: Liquid Glass on supported devices, Seguir el tema otherwise.
                     // AFTER glow so upgrades that still sit on GLOW_ANIMATED get the glass default.
                     applyMiniPlayerClassicGlassDefaultV1(p, settings)
-                    // Fresh / unset "Interfaz nueva" → ON for this launch (never overwrite explicit false).
-                    applyNewUiLaunchDefaultV1(p, settings)
-                    applySingleUiV1(p)
                     // AFTER every seed (a fresh install seeds APPLE_MUSIC above): the Inicio look.
                     applyPlayerBgHomeLookV1(p, settings)
                     // Row 898: LAST and reading `p`, so the one-time tier seeds above count as already written.
@@ -916,10 +909,6 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
                 }
             if (glassEligibleSeed) {
                 p[iad1tya.echo.music.constants.LiquidGlassGlobalEnabledKey] = true
-            }
-            // Interfaz nueva ON for fresh installs.
-            if (p[iad1tya.echo.music.constants.NewUiEnabledKey] == null) {
-                p[iad1tya.echo.music.constants.NewUiEnabledKey] = true
             }
             p[iad1tya.echo.music.constants.UseNewPlayerDesignKey] = false
             p[iad1tya.echo.music.constants.HidePlayerSliderKey] = true
@@ -2051,22 +2040,11 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         settings: androidx.datastore.preferences.core.Preferences,
     ) {
         if (settings[iad1tya.echo.music.constants.MiniPlayerGlassUndoV1AppliedKey] == true) return
-        // BETA BUILDS ONLY. This undo exists for ONE reason: the owner objected twice to liquid glass
-        // appearing on the mini player without him asking for it, and the redesign's pill now reads
-        // MiniPlayerBackgroundStyleKey, so a stored LIQUID_GLASS would hand it straight back.
-        //
-        // It cannot tell the two populations apart, and that is why it must not run on stable. The stored
-        // value has TWO possible authors: the 0.6.127 high-tier write (unrequested — the case this undoes)
-        // and the user picking it BY HAND in Ajustes ▸ Apariencia ▸ Mini reproductor, a control classic
-        // users have always had. On a stable build the redesign's pill is never composed, so nothing is
-        // handed back — the only effect the undo could have there is changing the appearance of a classic
-        // user's mini player for no reason he asked for. That is the exact complaint this is answering;
-        // inflicting it on someone else is not a fix.
-        //
-        // The flag is still stamped on every build, so a stable user who later installs a beta does not
-        // get the undo applied retroactively to a choice he made deliberately.
-        if (iad1tya.echo.music.ui.newui.NEW_UI_SWITCH_VISIBLE &&
-            p[iad1tya.echo.music.constants.MiniPlayerBackgroundStyleKey] ==
+        // This undo exists for ONE reason: the owner objected twice to liquid glass appearing on the mini
+        // player without him asking for it, and the Aura pill reads MiniPlayerBackgroundStyleKey, so a
+        // stored LIQUID_GLASS would hand it straight back. (It used to also require NEW_UI_SWITCH_VISIBLE,
+        // true in every build since 0.6.150; that constant went with the classic interface.)
+        if (p[iad1tya.echo.music.constants.MiniPlayerBackgroundStyleKey] ==
             iad1tya.echo.music.constants.PlayerBackgroundStyle.LIQUID_GLASS.name
         ) {
             p[iad1tya.echo.music.constants.MiniPlayerBackgroundStyleKey] =
@@ -2160,26 +2138,6 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
     }
 
     /**
-     * Launch order: Interfaz nueva ON when the key was never written. Explicit `false` is preserved
-     * so users who already switched off keep classic.
-     */
-    private fun applyNewUiLaunchDefaultV1(
-        p: androidx.datastore.preferences.core.MutablePreferences,
-        settings: androidx.datastore.preferences.core.Preferences,
-    ) {
-        if (settings[iad1tya.echo.music.constants.NewUiLaunchDefaultV1AppliedKey] == true) return
-        if (p[iad1tya.echo.music.constants.NewUiEnabledKey] == null) {
-            p[iad1tya.echo.music.constants.NewUiEnabledKey] = true
-        }
-        p[iad1tya.echo.music.constants.NewUiLaunchDefaultV1AppliedKey] = true
-    }
-
-    /**
-     * Row 350 (plan C2, owner-approved): Aura is the only interface. A user who had switched to the
-     * classic UI is moved to Aura once; the switch is no longer offered (NEW_UI_SWITCH_SHOWN), so
-     * nothing writes `false` again. Runs every start and only writes when the value is not already ON.
-     */
-    /**
      * Row 353 (owner 2026-10-08): *"cuando el mini reproductor lo pasamos a pantalla completa… quiero que
      * sean los mismos colores de Inicio y dinámicos, con los colores de la portada"*. «Predeterminado» IS the
      * Inicio ground — the cover-tinted ground plus the animated cover-colour bloom (AuraBloom) — so the player
@@ -2211,13 +2169,6 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         // absent glass key (Performance mode was on when they ran) must not turn into glass ON later (HighTierGlassDefaultTest).
         classes.write(p, classes.untouchedOnly(classes.seedValues(classes.seedFor(cls, glassCapable = false)), classes.presentIn(p)))
         p[iad1tya.echo.music.constants.PerformanceClassSeededKey] = cls.name
-    }
-
-    private fun applySingleUiV1(p: androidx.datastore.preferences.core.MutablePreferences) {
-        if (!iad1tya.echo.music.ui.newui.SINGLE_UI) return
-        if (p[iad1tya.echo.music.constants.NewUiEnabledKey] != true) {
-            p[iad1tya.echo.music.constants.NewUiEnabledKey] = true
-        }
     }
 
     private fun applyCanvasDefaultOn(

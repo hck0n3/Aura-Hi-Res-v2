@@ -114,8 +114,8 @@ class PerformanceClassTest {
             "after every other seed of the batch",
             batch.indexOf("applyPerformanceClassSeedV1(p)") > batch.indexOf("applyPlayerBgHomeLookV1(p, settings)"),
         )
-        assertTrue(app.contains("settings[iad1tya.echo.music.constants.PerformanceClassSeededKey] == null ||"))
-        val seed = app.substringAfter("private fun applyPerformanceClassSeedV1(").substringBefore("private fun applySingleUiV1(")
+        assertTrue(app.contains("settings[iad1tya.echo.music.constants.PerformanceClassSeededKey] == null\n"))
+        val seed = app.substringAfter("private fun applyPerformanceClassSeedV1(").substringBefore("private fun applyCanvasDefaultOn(")
         assertTrue(seed.contains("if (p[iad1tya.echo.music.constants.PerformanceClassSeededKey] != null) return"))
         assertTrue("never overwrites", seed.contains("classes.untouchedOnly(") && seed.contains("classes.presentIn(p)"))
         assertTrue(

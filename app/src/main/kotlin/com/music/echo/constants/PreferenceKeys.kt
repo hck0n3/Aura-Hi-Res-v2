@@ -1270,26 +1270,12 @@ val TermsAcceptedAppVersionKey = intPreferencesKey("termsAcceptedAppVersionCode"
 // EncryptedSharedPreferences (migration/TidalTokenStore, file "tidal_tokens"), never in DataStore.
 val TidalClientIdKey = stringPreferencesKey("tidal_client_id")
 
-// ── "Interfaz nueva" (new UI beta, ui/newui) ──
-// Single master switch for the redesigned presentation layer. DEFAULT FALSE: the app boots into the
-// classic UI exactly as before, so an unsuspecting user never sees the beta.
-//
-// Contract (do not weaken it):
-//  · PRESENTATION ONLY. The new screens reuse every existing ViewModel/repository/action lambda; no
-//    business logic is duplicated, so a bug fixed in one is fixed in both.
-//  · PER-SCREEN FALLBACK. Every gated screen goes through a *Host composable in ui/newui/NewUiHosts.kt.
-//    If a screen has no new implementation yet it renders the classic one, flag or not.
-//  · TOGGLING IS INERT. Flipping this key must not touch the database, playback, the queue, or any other
-//    preference. Turning it OFF returns the app to byte-identical classic behaviour.
-// Launch default is ON (fresh installs / unset key). Existing explicit `false` is never overwritten.
-val NewUiEnabledKey = booleanPreferencesKey("new_ui_enabled")
 val MiniPlayerGlowDefaultV1AppliedKey = booleanPreferencesKey("miniplayer_glow_default_v1_applied")
 // Classic mini-player: Liquid Glass on glass-eligible devices, "Seguir el tema" (DEFAULT) otherwise.
 // FRESH key; runs after glow/blur/undo so upgrades land on the owner order without clobbering
 // LIVE_MESH / other deliberate picks. New UI pill remaps LIQUID_GLASS → GLOW_ANIMATED (AuraShell).
 val MiniPlayerClassicGlassDefaultV1AppliedKey =
     booleanPreferencesKey("miniplayer_classic_glass_default_v1_applied")
-val NewUiLaunchDefaultV1AppliedKey = booleanPreferencesKey("new_ui_launch_default_v1_applied")
 
 /** One-shot: moves an EQ still on the 2026-09-05 "Aura Hi-Res v2" curve to the 2026-09-13 curve. */
 val AuraHiResV2Curve20260913AppliedKey = booleanPreferencesKey("aura_hires_v2_curve_20260913_applied")

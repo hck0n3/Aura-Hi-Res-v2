@@ -13,27 +13,12 @@ import iad1tya.echo.music.ui.component.BottomSheetState
 import iad1tya.echo.music.ui.utils.AuraTvFocusScope
 
 /**
- * # The gated surfaces of the "Interfaz nueva" beta
+ * # The hosts of the Aura screens
  *
- * Sixteen routes plus the three non-route surfaces (player, player menu, queue) as of this file's
- * section 12. Count the `NewUiGate` calls below rather than trusting this sentence.
- *
- * **This is the only file a screen agent edits to plug a new screen in.** Every call site in the app
- * (NavigationBuilder, MainActivity, the new player) points at a `*Host` below; each host asks
- * [NewUiGate] for the flag and falls back to the classic screen whenever `new` is still `null`.
- *
- * ## How to plug your screen in
- * 1. Build your screen somewhere in `ui/newui/` with the SAME parameters as the classic one.
- * 2. Replace the `new = null` of your host with `new = { YourScreen(...) }`.
- * 3. Change nothing else. Do not touch the classic screen, do not touch the call sites.
- *
- * ## Hard rules (from the order)
- *  · **Presentation only.** Your screen must call the same ViewModel / repository / action lambda the
- *    classic screen calls. No duplicated business logic — one copy, so one fix.
- *  · **No silent drops.** Before you flip a `null`, walk your screen's section of `docs/UI_INVENTORY.md`
- *    and account for every control. Anything you cannot place gets reported, not deleted.
- *  · **Toggling is inert.** Nothing here may write to the database, the queue, playback or another
- *    preference. Flipping the switch twice must land back on identical classic behaviour.
+ * Every call site in the app (NavigationBuilder, MainActivity, the player) points at a `*Host` below.
+ * Each host runs [AuraPaletteSync] ahead of its screen, so the screen composes with the resolved
+ * palette in the same pass (it is idempotent: several hosts at once cost three comparisons), and then
+ * draws the Aura screen. The classic interface and its per-screen gate were deleted on 2026-12-02.
  */
 
 // ── 1. Reproductor ────────────────────────────────────────────────────────────────────────────────
@@ -57,17 +42,14 @@ fun BottomSheetPlayerHost(
     pureBlack: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    // D-002 (owner 2026-11-22): the classic BottomSheetPlayer is gone (SINGLE_UI made it unreachable). Both
-    // sides of the gate draw the Aura player; the gate stays so AuraPaletteSync keeps running ahead of it.
-    val player: @Composable () -> Unit = {
-        AuraPlayer(
-            state = state,
-            navController = navController,
-            pureBlack = pureBlack,
-            modifier = modifier,
-        )
-    }
-    NewUiGate(new = player)
+    // D-002 (owner 2026-11-22): the classic BottomSheetPlayer is gone. AuraPaletteSync runs ahead of the player.
+    AuraPaletteSync()
+    AuraPlayer(
+        state = state,
+        navController = navController,
+        pureBlack = pureBlack,
+        modifier = modifier,
+    )
 }
 
 // ── 2. Menú del reproductor ───────────────────────────────────────────────────────────────────────
@@ -92,21 +74,18 @@ fun PlayerMenuHost(
     onDismiss: () -> Unit,
     followDoor: PlayerFollowDoor? = null,
 ) {
-    NewUiGate(
-        new = {
-            // Row 897: the menu's own rows draw the TV remote's focus ring (nothing on touch).
-            AuraTvFocusScope {
-            AuraPlayerMenu(
-                mediaMetadata = mediaMetadata,
-                navController = navController,
-                playerBottomSheetState = playerBottomSheetState,
-                onShowDetailsDialog = onShowDetailsDialog,
-                onDismiss = onDismiss,
-                followDoor = followDoor,
-            )
-            }
-        },
-    )
+    AuraPaletteSync()
+    // Row 897: the menu's own rows draw the TV remote's focus ring (nothing on touch).
+    AuraTvFocusScope {
+        AuraPlayerMenu(
+            mediaMetadata = mediaMetadata,
+            navController = navController,
+            playerBottomSheetState = playerBottomSheetState,
+            onShowDetailsDialog = onShowDetailsDialog,
+            onDismiss = onDismiss,
+            followDoor = followDoor,
+        )
+    }
 }
 
 // ── 3. Cola ───────────────────────────────────────────────────────────────────────────────────────
@@ -133,26 +112,23 @@ fun QueueHost(
     onMore: () -> Unit = {},
     followDoor: PlayerFollowDoor? = null,
 ) {
-    NewUiGate(
-        new = {
-            AuraQueue(
-                state = state,
-                playerBottomSheetState = playerBottomSheetState,
-                navController = navController,
-                modifier = modifier,
-                background = background,
-                onBackgroundColor = onBackgroundColor,
-                textBackgroundColor = textBackgroundColor,
-                textButtonColor = textButtonColor,
-                iconButtonColor = iconButtonColor,
-                pureBlack = pureBlack,
-                showInlineLyrics = showInlineLyrics,
-                playerBackground = playerBackground,
-                onToggleLyrics = onToggleLyrics,
-                onMore = onMore,
-                followDoor = followDoor,
-            )
-        },
+    AuraPaletteSync()
+    AuraQueue(
+        state = state,
+        playerBottomSheetState = playerBottomSheetState,
+        navController = navController,
+        modifier = modifier,
+        background = background,
+        onBackgroundColor = onBackgroundColor,
+        textBackgroundColor = textBackgroundColor,
+        textButtonColor = textButtonColor,
+        iconButtonColor = iconButtonColor,
+        pureBlack = pureBlack,
+        showInlineLyrics = showInlineLyrics,
+        playerBackground = playerBackground,
+        onToggleLyrics = onToggleLyrics,
+        onMore = onMore,
+        followDoor = followDoor,
     )
 }
 
@@ -163,27 +139,22 @@ fun HomeScreenHost(
     navController: NavController,
     snackbarHostState: SnackbarHostState,
 ) {
-    NewUiGate(
-        new = {
-            AuraHomeScreen(navController = navController, snackbarHostState = snackbarHostState)
-        },
-    )
+    AuraPaletteSync()
+    AuraHomeScreen(navController = navController, snackbarHostState = snackbarHostState)
 }
 
 @Composable
 fun NovedadesScreenHost(navController: NavController) {
-    NewUiGate(
-        new = { AuraTvFocusScope { AuraNovedadesScreen(navController) } },
-    )
+    AuraPaletteSync()
+    AuraTvFocusScope { AuraNovedadesScreen(navController) }
 }
 
 // ── 5. Biblioteca ─────────────────────────────────────────────────────────────────────────────────
 
 @Composable
 fun LibraryScreenHost(navController: NavController) {
-    NewUiGate(
-        new = { AuraTvFocusScope { AuraLibraryScreen(navController) } },
-    )
+    AuraPaletteSync()
+    AuraTvFocusScope { AuraLibraryScreen(navController) }
 }
 
 // ── 6. Ajustes ────────────────────────────────────────────────────────────────────────────────────
@@ -198,9 +169,8 @@ fun SettingsScreenHost(
     navController: NavController,
     scrollBehavior: TopAppBarScrollBehavior,
 ) {
-    NewUiGate(
-        new = { AuraSettingsScreen(navController, scrollBehavior) },
-    )
+    AuraPaletteSync()
+    AuraSettingsScreen(navController, scrollBehavior)
 }
 
 // ── 7. Buscar ─────────────────────────────────────────────────────────────────────────────────────
@@ -217,9 +187,8 @@ fun SearchScreenHost(
     navController: NavController,
     pureBlack: Boolean,
 ) {
-    NewUiGate(
-        new = { AuraTvFocusScope { AuraSearchScreen(navController = navController, pureBlack = pureBlack) } },
-    )
+    AuraPaletteSync()
+    AuraTvFocusScope { AuraSearchScreen(navController = navController, pureBlack = pureBlack) }
 }
 
 /**
@@ -232,18 +201,16 @@ fun SearchResultHost(
     navController: NavController,
     pureBlack: Boolean,
 ) {
-    NewUiGate(
-        new = { AuraTvFocusScope { AuraSearchResultScreen(navController = navController, pureBlack = pureBlack) } },
-    )
+    AuraPaletteSync()
+    AuraTvFocusScope { AuraSearchResultScreen(navController = navController, pureBlack = pureBlack) }
 }
 
 // ── 8. Estadísticas ───────────────────────────────────────────────────────────────────────────────
 
 @Composable
 fun StatsScreenHost(navController: NavController) {
-    NewUiGate(
-        new = { AuraStatsScreen(navController) },
-    )
+    AuraPaletteSync()
+    AuraStatsScreen(navController)
 }
 
 // ── 9. Migrar lista ───────────────────────────────────────────────────────────────────────────────
@@ -255,34 +222,26 @@ fun StatsScreenHost(navController: NavController) {
  */
 @Composable
 fun MigrationScreenHost(navController: NavController) {
-    NewUiGate(
-        new = { AuraTvFocusScope { AuraMigrationScreen(navController) } },
-    )
+    AuraPaletteSync()
+    AuraTvFocusScope { AuraMigrationScreen(navController) }
 }
 
 @Composable
 fun MigrationTidalScreenHost(navController: NavController) {
-    NewUiGate(
-        new = { AuraTvFocusScope { AuraMigrationTidalScreen(navController) } },
-    )
+    AuraPaletteSync()
+    AuraTvFocusScope { AuraMigrationTidalScreen(navController) }
 }
 
 @Composable
 fun MigrationAppleScreenHost(navController: NavController) {
-    NewUiGate(
-        new = { AuraTvFocusScope { AuraMigrationAppleScreen(navController) } },
-    )
+    AuraPaletteSync()
+    AuraTvFocusScope { AuraMigrationAppleScreen(navController) }
 }
 
-/**
- * Amazon Music arrived after the classic skin was retired (SINGLE_UI), so it has no classic twin: both
- * sides draw the same screen, and the gate is kept only for its palette sync.
- */
 @Composable
 fun MigrationAmazonScreenHost(navController: NavController) {
-    NewUiGate(
-        new = { AuraTvFocusScope { AuraMigrationAmazonScreen(navController) } },
-    )
+    AuraPaletteSync()
+    AuraTvFocusScope { AuraMigrationAmazonScreen(navController) }
 }
 
 // ── 10. Auto-listas (Descargadas, Me gusta, Más escuchadas, En caché, Subidas) ─────────────────────
@@ -298,9 +257,8 @@ fun AutoPlaylistScreenHost(
     navController: NavController,
     scrollBehavior: TopAppBarScrollBehavior,
 ) {
-    NewUiGate(
-        new = { AuraAutoPlaylistScreen(navController, scrollBehavior) },
-    )
+    AuraPaletteSync()
+    AuraAutoPlaylistScreen(navController, scrollBehavior)
 }
 
 // ── 11. Álbum y Artista ───────────────────────────────────────────────────────────────────────────
@@ -324,9 +282,8 @@ fun AlbumScreenHost(
     navController: NavController,
     scrollBehavior: TopAppBarScrollBehavior,
 ) {
-    NewUiGate(
-        new = { AuraAlbumScreen(navController, scrollBehavior) },
-    )
+    AuraPaletteSync()
+    AuraAlbumScreen(navController, scrollBehavior)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -335,9 +292,8 @@ fun ArtistScreenHost(
     navController: NavController,
     scrollBehavior: TopAppBarScrollBehavior,
 ) {
-    NewUiGate(
-        new = { AuraArtistScreen(navController, scrollBehavior) },
-    )
+    AuraPaletteSync()
+    AuraArtistScreen(navController, scrollBehavior)
 }
 
 // ── 12. Listas (en caché, más escuchadas, propias, de YouTube) ─────────────────────────────────────
@@ -355,9 +311,8 @@ fun CachePlaylistScreenHost(
     navController: NavController,
     scrollBehavior: TopAppBarScrollBehavior,
 ) {
-    NewUiGate(
-        new = { AuraCachePlaylistScreen(navController, scrollBehavior) },
-    )
+    AuraPaletteSync()
+    AuraCachePlaylistScreen(navController, scrollBehavior)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -366,9 +321,8 @@ fun TopPlaylistScreenHost(
     navController: NavController,
     scrollBehavior: TopAppBarScrollBehavior,
 ) {
-    NewUiGate(
-        new = { AuraTopPlaylistScreen(navController, scrollBehavior) },
-    )
+    AuraPaletteSync()
+    AuraTopPlaylistScreen(navController, scrollBehavior)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -377,9 +331,8 @@ fun LocalPlaylistScreenHost(
     navController: NavController,
     scrollBehavior: TopAppBarScrollBehavior,
 ) {
-    NewUiGate(
-        new = { AuraLocalPlaylistScreen(navController, scrollBehavior) },
-    )
+    AuraPaletteSync()
+    AuraLocalPlaylistScreen(navController, scrollBehavior)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -388,16 +341,14 @@ fun OnlinePlaylistScreenHost(
     navController: NavController,
     scrollBehavior: TopAppBarScrollBehavior,
 ) {
-    NewUiGate(
-        new = { AuraOnlinePlaylistScreen(navController, scrollBehavior) },
-    )
+    AuraPaletteSync()
+    AuraOnlinePlaylistScreen(navController, scrollBehavior)
 }
 
 @Composable
 fun FavoriteAlbumsScreenHost(navController: NavController) {
-    NewUiGate(
-        new = { AuraFavoriteAlbumsScreen(navController) },
-    )
+    AuraPaletteSync()
+    AuraFavoriteAlbumsScreen(navController)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -406,9 +357,8 @@ fun ArtistSectionGridScreenHost(
     navController: NavController,
     scrollBehavior: TopAppBarScrollBehavior,
 ) {
-    NewUiGate(
-        new = { AuraArtistSectionGridScreen(navController) },
-    )
+    AuraPaletteSync()
+    AuraArtistSectionGridScreen(navController)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -417,7 +367,6 @@ fun ArtistItemsScreenHost(
     navController: NavController,
     scrollBehavior: TopAppBarScrollBehavior,
 ) {
-    NewUiGate(
-        new = { AuraArtistItemsScreen(navController) },
-    )
+    AuraPaletteSync()
+    AuraArtistItemsScreen(navController)
 }

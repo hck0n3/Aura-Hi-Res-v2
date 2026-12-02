@@ -130,14 +130,14 @@ class TvRemoteFocusGuardTest {
             "AuraMigrationAppleScreen(navController)",
             "AuraMigrationAmazonScreen(navController)",
         )) {
-            assertTrue(screen, hosts.contains("new = { AuraTvFocusScope { $screen } },"))
+            assertTrue(screen, hosts.contains("    AuraTvFocusScope { $screen }\n"))
         }
         // These ring their own rows (AuraSongRow with tvFocusable on its outer box): a scope would ring AuraRow inside it too.
         for (screen in listOf("AuraHomeScreen(", "AuraAutoPlaylistScreen(", "AuraAlbumScreen(", "AuraArtistScreen(", "AuraStatsScreen(")) {
             val line = hosts.lines().first { it.contains(screen) && !it.contains("fun ") }
             assertFalse("$screen no debe ir dentro de AuraTvFocusScope", line.contains("AuraTvFocusScope"))
         }
-        assertTrue(hosts.contains("AuraTvFocusScope {\n            AuraPlayerMenu("))
+        assertTrue(hosts.contains("AuraTvFocusScope {\n        AuraPlayerMenu("))
     }
 
     @Test

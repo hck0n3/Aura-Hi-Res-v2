@@ -223,8 +223,6 @@ class ActionLogGuardTest {
             assertTrue("$path has no button any more: drop it from the allowlist", userHandler.containsMatchIn(src))
             assertFalse("$path logs taps now: drop it from the allowlist", src.contains("ActionLog.tap("))
         }
-        // The classic entries are only true while there is one interface.
-        assertTrue(main("ui/newui/NewUiAvailability.kt").contains("const val SINGLE_UI: Boolean = true"))
     }
 
     @Test
