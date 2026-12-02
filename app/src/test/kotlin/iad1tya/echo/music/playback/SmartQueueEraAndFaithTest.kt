@@ -60,8 +60,9 @@ class SmartQueueEraAndFaithTest {
         assertFalse(proven.contains("laneOf("))
         assertTrue(proven.contains("christianTags"))
         assertTrue(gate.contains("(secularContext && provenChristian(t) && !t.artists.any { it.trim().lowercase() in ownArtists })"))
-        // once the queue showed any faith it is never secular again (rows 503/554)
-        assertTrue(gate.contains("if (faithInView) st.faithSeen = true"))
+        // the context decides once (rows 503/554/580): a Christian context is never secular; a provably Christian batch stands it down
+        assertTrue(gate.contains("if (contextFaith) st.faithSeen = true"))
+        assertTrue(gate.contains("items.count { provenChristian(it.trackText()) } * 2 >= items.size"))
         assertTrue(gate.contains("val secularContext = requested == null && !st.faithSeen"))
     }
 
@@ -69,7 +70,8 @@ class SmartQueueEraAndFaithTest {
     fun theEraIsDecidedOnceFromDistinctAlbumsAndOnlyRanks() {
         assertTrue(gate.contains("st.lockedEra = contextEraOf(years, minKnown)"))
         assertTrue(gate.contains("context.distinctBy { it.album?.id }"))
-        assertTrue(gate.contains("eraTier(ContextLane.tier(lane, j.candidate), outsideEra(i))"))
+        assertTrue(gate.contains("if (eraLeads) eraTier(t, outsideEra(i)) else t"))
+        assertTrue("the era only leads when the batch has enough same-era songs", gate.contains("inEraProven >= ERA_MIN_IN_ERA"))
         assertTrue(gate.contains("val contextEra = if (requested != null || override != null || languageOnly || gateTarget.era != null) null"))
         assertTrue("no album is asked for with Data Saver on", gate.contains("if (!st.eraDecided && !dataSaver)"))
     }

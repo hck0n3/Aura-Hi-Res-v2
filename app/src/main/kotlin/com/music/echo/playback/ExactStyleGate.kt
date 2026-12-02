@@ -162,6 +162,10 @@ private const val CONTEXT_ERA_MAX_SPREAD = 20
 private const val CONTEXT_ERA_MARGIN = 8
 private const val CONTEXT_ERA_ALBUMS = 16
 
+// The era only leads when this many same-era, style-proven songs are in the batch — enough for a batch of their own — so it
+// trims the excess and never shrinks a batch the radio could not fill with the right years.
+private const val ERA_MIN_IN_ERA = 8
+
 // A reissue's year is the reissue's, not the song's: «Thriller 25 Super Deluxe Edition» is 2008.
 private val REISSUE_WORDS = listOf(
     "remaster", "deluxe", "edition", "edicion", "edición", "anniversary", "aniversario", "expanded", "reissue", "reedicion", "reedición",
@@ -174,9 +178,10 @@ internal fun songEraYear(albumTitle: String?, year: Int?): Int? {
 }
 
 /**
- * The era RANKS, it never excludes (review: genre comes first, and a song one year off must not lose to one whose style is
- * unknown): a song outside the era steps down one place among the style-proven steps (0 → 1, 1 → 2), and an unproven one goes
- * to the catch-all step, which [ContextLane.choose] only reaches when nothing better is left.
+ * The era RANKS (review: genre comes first, and a song a few years off must not lose to one whose style is unknown): a song
+ * outside the era steps down one place (0 → 1, 1 → 2), and a style-unproven one goes to the catch-all step, which
+ * [ContextLane.choose] only reaches when nothing better is left. The caller applies it only when the batch holds at least
+ * [ERA_MIN_IN_ERA] same-era, style-proven songs.
  */
 internal fun eraTier(tier: Int?, outside: Boolean): Int? = when {
     tier == null || !outside -> tier
@@ -510,20 +515,24 @@ internal suspend fun MusicService.exactStyleFilter(
     }
 
     // Owner 2026-12-02 («también debe evaluar … religión o si es secular»): a context with NO Christian evidence is secular, and a
-    // song that is provably Christian does not belong to it — unless it is by one of the context's own artists. A third of the batch
-    // being Christian also counts as evidence (the context's artists may simply have no tags yet), and once this queue has shown any,
-    // it is never secular again until a new queue starts. A request keeps its own rules.
+    // song that is provably Christian does not belong to it — unless it is by one of the context's own artists. A request keeps its
+    // own rules.
     // Review: only what is KNOWN of the artist (iTunes genre, Last.fm tags) proves a song Christian here — never a name or a
     // word that merely contains a marker («Christian Nodal», «Cristian Castro», row 41).
     // Not the title either: «(feat. Christian Nodal)», «Adiós es…» or a video titled with the artist's name read as markers.
     fun provenChristian(t: TrackText): Boolean =
         GenreLane.lookupGenre(genres, t.primary)?.let { GenreLane.normalizeGenre(it) } == GenreLane.CHRISTIAN ||
             ArtistStyleMemory.key(t.primary)?.let { christianTags[it] } == true
-    val faithInView = gateTarget.christian ||
-        (if (collection) poolTexts.any { christianEvidence(it) } else anchor != null && christianEvidence(anchor.trackText())) ||
-        items.count { christianEvidence(it.trackText()) } * 3 >= items.size
-    if (faithInView) st.faithSeen = true
-    val secularContext = requested == null && !st.faithSeen && items.isNotEmpty()
+    // The CONTEXT decides, once per queue (rows 580/599: the batch is the weakest evidence and does not re-vote): a context with a
+    // twentieth of its songs Christian (or a Christian anchor) is not secular. A batch that is itself mostly PROVABLY Christian
+    // stands the rule down for that batch only.
+    val contextFaith = gateTarget.christian || (
+        if (collection) poolTexts.isNotEmpty() && poolTexts.count { christianEvidence(it) } * 20 >= poolTexts.size
+        else anchor != null && christianEvidence(anchor.trackText())
+        )
+    if (contextFaith) st.faithSeen = true
+    val batchFaith = items.isNotEmpty() && items.count { provenChristian(it.trackText()) } * 2 >= items.size
+    val secularContext = requested == null && !st.faithSeen && !batchFaith && items.isNotEmpty()
     // Owner 2026-12-02 («también debe evaluar … año»): the era of the context (see [contextEraOf]). Album years are asked once,
     // bounded, and cached; a song whose year is unknown is never judged by it.
     // Decided ONCE per queue from the context it started from (rows 580/599: what leads a queue is not re-voted batch after
@@ -544,10 +553,9 @@ internal suspend fun MusicService.exactStyleFilter(
             val years = context.distinctBy { it.album?.id }.mapNotNull { m ->
                 songEraYear(m.album?.title, iad1tya.echo.music.playlistimport.MusicRequestEraYears.yearOf(m.id, m.album?.id, m.album?.title))
             }
-            if (years.size >= minKnown) {
-                st.lockedEra = contextEraOf(years, minKnown)
-                st.eraDecided = true
-            }
+            if (years.size >= minKnown) st.lockedEra = contextEraOf(years, minKnown)
+            // A single song is asked about once: the next batch's anchor is whatever plays then, not what the queue started from.
+            if (years.size >= minKnown || !collection) st.eraDecided = true
         }
         st.lockedEra
     }
@@ -774,9 +782,15 @@ internal suspend fun MusicService.exactStyleFilter(
     }
     // Row 655: what the strict no-repeat drops afterwards never counts toward `enough` nor the widening cut.
     // Owner 2026-12-02 («también debe evaluar … año»): a song whose KNOWN year is outside the context's era ranks lower ([eraTier]).
-    val tiers = judged.mapIndexed { i, j -> if (all[i].mediaId in heardInBatch) null else eraTier(ContextLane.tier(lane, j.candidate), outsideEra(i)) }
+    val baseTiers = judged.mapIndexed { i, j -> if (all[i].mediaId in heardInBatch) null else ContextLane.tier(lane, j.candidate) }
+    val inEraProven = baseTiers.indices.count { i -> baseTiers[i].let { it != null && it <= 1 } && !outsideEra(i) }
+    val eraLeads = contextEra != null && inEraProven >= ERA_MIN_IN_ERA
+    val tiers = baseTiers.mapIndexed { i, t -> if (eraLeads) eraTier(t, outsideEra(i)) else t }
     if (contextEra != null) {
-        Timber.tag(TAG).i("STYLE_GATE %s: era %d-%d outside=%d", site, contextEra.from, contextEra.to, all.indices.count { outsideEra(it) })
+        Timber.tag(TAG).i(
+            "STYLE_GATE %s: era %d-%d outside=%d inEra=%d leads=%b",
+            site, contextEra.from, contextEra.to, all.indices.count { outsideEra(it) }, inEraProven, eraLeads,
+        )
     }
     // With the second-to-last relaxation (languageOnly) every non-excluded candidate is welcome, best step first.
     val enough = if (languageOnly) Int.MAX_VALUE else minOf(minMatches, StyleContinuity.ENOUGH_TO_DROP_UNKNOWN)
