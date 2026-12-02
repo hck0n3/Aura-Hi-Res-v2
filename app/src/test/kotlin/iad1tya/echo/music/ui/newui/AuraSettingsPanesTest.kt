@@ -63,6 +63,11 @@ class AuraSettingsPanesTest {
         for (own in listOf("settings", "settings/equalizer", "settings/spotify_import", "settings/terms", "stats", "migration", "listen_together", null)) {
             assertNull("$own", auraSettingsPaneSelectionOf(own))
         }
+        // Opened from Ajustes, the screens it opens are panes with their parent page highlighted.
+        assertEquals("settings/sound", auraSettingsPaneSelectionOf("settings/equalizer", fromSettings = true))
+        assertEquals("settings/backup_restore", auraSettingsPaneSelectionOf("migration/amazon", fromSettings = true))
+        assertNull(auraSettingsPaneSelectionOf("settings/equalizer", fromSettings = false))
+        assertNull(auraSettingsPaneSelectionOf("listen_together", fromSettings = true))
         assertTrue(auraSettingsIsPaneRoute("settings"))
         assertTrue(auraSettingsIsPaneRoute("settings/about"))
         assertFalse(auraSettingsIsPaneRoute("settings/equalizer"))
@@ -86,7 +91,11 @@ class AuraSettingsPanesTest {
         assertFalse(auraSettingsSwapIsInstant(false, "settings", false, "settings/player", false))
         // Leaving Ajustes, or a page with its own full screen.
         assertFalse(auraSettingsSwapIsInstant(true, "settings", false, "home", false))
-        assertFalse(auraSettingsSwapIsInstant(true, "settings/sound", false, "settings/equalizer", false))
+        // Owner 2026-12-02: a screen Ajustes opens in its pane (the equalizer from Sonido) and back from it, no slide.
+        assertTrue(auraSettingsSwapIsInstant(true, "settings/sound", false, "settings/equalizer", false))
+        assertTrue(auraSettingsSwapIsInstant(true, "settings/equalizer", false, "settings/sound", false))
+        // …but the equalizer opened from the player keeps its slide.
+        assertFalse(auraSettingsSwapIsInstant(true, "player", false, "settings/equalizer", false))
         // The welcome's account step is not a pane.
         assertFalse(auraSettingsSwapIsInstant(true, "onboarding_connect", false, "settings/ytm_sync?onboarding={onboarding}", true))
         assertFalse(auraSettingsSwapIsInstant(true, "settings/ytm_sync?onboarding={onboarding}", true, "settings", false))

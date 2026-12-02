@@ -45,7 +45,7 @@ class AmazonMigrationWiringGuardTest {
         assertTrue(screen.contains("onAmazon = { navController.navigate(\"migration/amazon\") },"))
 
         val nav = main("ui/screens/NavigationBuilder.kt")
-        assertTrue(nav.contains("composable(\"migration/amazon\") {\n        MigrationAmazonScreenHost(navController)\n    }"))
+        assertTrue(nav.contains("composable(\"migration/amazon\") {\n        AuraSettingsPaneFrame(navController, it) {\n            MigrationAmazonScreenHost(navController)\n        }\n    }"))
         assertTrue(main("ui/newui/NewUiHosts.kt").contains("fun MigrationAmazonScreenHost(navController: NavController)"))
     }
 

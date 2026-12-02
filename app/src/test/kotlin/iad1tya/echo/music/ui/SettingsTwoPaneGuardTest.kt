@@ -1,6 +1,7 @@
 package iad1tya.echo.music.ui
 
 import iad1tya.echo.music.ui.newui.AURA_SETTINGS_PANE_CHILDREN
+import iad1tya.echo.music.ui.newui.AURA_SETTINGS_PANE_FROM_SETTINGS
 import iad1tya.echo.music.ui.newui.AURA_SETTINGS_PANE_ROUTES
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -37,9 +38,14 @@ class SettingsTwoPaneGuardTest {
 
     @Test
     fun `every page of the two-pane Ajustes and the index itself keep their registration and wear the frame`() {
-        val routes = AURA_SETTINGS_PANE_ROUTES + AURA_SETTINGS_PANE_CHILDREN.keys + "settings"
+        // Owner 2026-12-02 (Fold unfolded: «nada me saque de esa pantalla»): the screens Ajustes opens wear the frame too.
+        val routes = AURA_SETTINGS_PANE_ROUTES + AURA_SETTINGS_PANE_CHILDREN.keys + AURA_SETTINGS_PANE_FROM_SETTINGS.keys + "settings"
         for (route in routes) {
-            val key = if (route == "settings/appearance/liquidglass") "LIQUID_GLASS_ROUTE" else route
+            val key = when (route) {
+                "settings/appearance/liquidglass" -> "LIQUID_GLASS_ROUTE"
+                "settings/spotify_import" -> "settings/spotify_import?onboarding={onboarding}&link={link}"
+                else -> route
+            }
             val body = if (key == "LIQUID_GLASS_ROUTE") nav.substringAfter("composable(LIQUID_GLASS_ROUTE) {").substringBefore("\n    composable(")
             else registration(key)
             assertTrue("$route lleva el marco de dos paneles", body.contains("AuraSettingsPaneFrame(navController, "))
@@ -54,11 +60,14 @@ class SettingsTwoPaneGuardTest {
     }
 
     @Test
-    fun `the pages that keep their own full screen are not panes`() {
-        for (own in listOf("settings/equalizer", "settings/youtube_decryption", "settings/terms", "settings/privacy_policy", "settings/changelog")) {
-            assertFalse("$own keeps its own full screen", registration(own).contains("AuraSettingsPaneFrame"))
-        }
-        assertFalse("Spotify import has a welcome mode", registration("settings/spotify_import?onboarding={onboarding}&link={link}").contains("AuraSettingsPaneFrame"))
+    fun `the screens Ajustes opens are panes only when opened from Ajustes`() {
+        // Owner 2026-12-02: opened from Ajustes they show in the right pane; from anywhere else they keep their full screen.
+        assertTrue(frame.contains("auraSettingsPaneSelectionOf(route, navController.openedFromSettings(entry))"))
+        val from = frame.substringAfter("private fun NavController.openedFromSettings(entry: NavBackStackEntry): Boolean {").substringBefore("\n}")
+        assertTrue(from.contains("if (auraSettingsIsPaneRoute(route)) return true"))
+        assertTrue(from.contains("if (auraSettingsRouteBase(route) !in AURA_SETTINGS_PANE_FROM_SETTINGS) return false"))
+        // «Escuchar juntos» is a tab of its own.
+        assertFalse("listen_together" in AURA_SETTINGS_PANE_FROM_SETTINGS)
         // ytm_sync is a pane, but never in its welcome mode.
         assertTrue(frame.contains("arguments?.getBoolean(\"onboarding\") == true"))
         assertTrue(frame.contains("|| welcome) {"))

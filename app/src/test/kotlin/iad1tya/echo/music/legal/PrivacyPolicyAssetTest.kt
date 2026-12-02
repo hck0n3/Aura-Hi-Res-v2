@@ -50,7 +50,7 @@ class PrivacyPolicyAssetTest {
         // The terms keep their own asset and their acceptance footer.
         assertTrue(screens.contains("private fun rememberTermsMarkdown(assetPath: String = TermsInfo.ASSET_PATH): String {"))
         assertTrue(screens.contains("R.string.terms_accepted_on,"))
-        assertTrue(kt("ui/screens/NavigationBuilder.kt").contains("composable(\"settings/privacy_policy\") {\n        iad1tya.echo.music.legal.PrivacyPolicyScreen(navController, scrollBehavior)"))
+        assertTrue(kt("ui/screens/NavigationBuilder.kt").contains("composable(\"settings/privacy_policy\") {\n        AuraSettingsPaneFrame(navController, it) {\n            iad1tya.echo.music.legal.PrivacyPolicyScreen(navController, scrollBehavior)"))
         assertTrue(kt("ui/screens/settings/PrivacySettings.kt").contains("onClick = { navController.navigate(\"settings/privacy_policy\") }"))
         assertTrue(kt("ui/screens/settings/AboutScreen.kt").contains("onClick = { navController.navigate(\"settings/privacy_policy\") },"))
         assertTrue(file("app/src/main/res/values-es/privacy_policy_strings.xml").readText().contains("<string name=\"privacy_policy_title\">Política de privacidad</string>"))

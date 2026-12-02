@@ -35,6 +35,22 @@ private fun NavBackStackEntry.isOnboarding(): Boolean = arguments?.getBoolean("o
  * `inOnboarding` (row 871). An entry no longer on the back stack (being popped) is not one: the move it is part of always
  * involves the entry below it, which is the welcome itself or a page that is not a step of it.
  */
+/**
+ * Owner 2026-12-02: was [entry] opened from Ajustes? True when the entries right below it, through any screens Ajustes opens
+ * in its pane, reach Ajustes itself or one of its pages.
+ */
+private fun NavController.openedFromSettings(entry: NavBackStackEntry): Boolean {
+    val stack = currentBackStack.value
+    var index = stack.indexOfFirst { it.id == entry.id } - 1
+    while (index >= 0) {
+        val route = stack[index].destination.route
+        if (auraSettingsIsPaneRoute(route)) return true
+        if (auraSettingsRouteBase(route) !in AURA_SETTINGS_PANE_FROM_SETTINGS) return false
+        index--
+    }
+    return false
+}
+
 private fun NavController.isWelcomeStep(entry: NavBackStackEntry): Boolean {
     if (entry.isOnboarding()) return true
     val stack = currentBackStack.value
@@ -79,9 +95,10 @@ fun AuraSettingsPaneFrame(
     // Decided once per entry: what sits below an entry never changes while it is on the stack, and while it is being
     // popped it is no longer there to be looked up.
     val welcome = remember(entry) { navController.isWelcomeStep(entry) }
-    if (auraSettingsPaneSelectionOf(route) == null || !newUi || !twoPanes || welcome) {
+    val selection = remember(entry) { auraSettingsPaneSelectionOf(route, navController.openedFromSettings(entry)) }
+    if (selection == null || !newUi || !twoPanes || welcome) {
         page()
     } else {
-        AuraSettingsIndexHost(navController = navController, hostRoute = route.orEmpty(), page = page)
+        AuraSettingsIndexHost(navController = navController, hostRoute = route.orEmpty(), page = page, selection = selection)
     }
 }

@@ -144,13 +144,15 @@ internal fun AuraSettingsIndexHost(
     navController: NavController,
     hostRoute: String,
     page: (@Composable () -> Unit)?,
+    /** The index row the page in the right pane highlights (owner 2026-12-02: also a screen Ajustes opened, see the frame). */
+    selection: String? = auraSettingsPaneSelectionOf(hostRoute),
 ) {
     val context = LocalContext.current
     val windowTwoPanes = rememberAuraSettingsTwoPanes()
     val twoPanes = page != null || windowTwoPanes
     // The page in the right pane, and the index row it highlights (null on `settings` itself and on a phone).
     val shownPage = if (twoPanes) auraSettingsRouteBase(hostRoute)?.takeIf { it != AURA_SETTINGS_ROUTE } else null
-    val selectedPage = if (twoPanes) auraSettingsPaneSelectionOf(hostRoute) else null
+    val selectedPage = if (twoPanes) selection else null
 
     // ── Suscripción Pro ───────────────────────────────────────────────────────────────────────────
     // Identical to the classic screen: an inline sub-screen (not a route) that presents the existing,

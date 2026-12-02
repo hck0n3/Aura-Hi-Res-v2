@@ -150,7 +150,9 @@ fun NavGraphBuilder.navigationBuilder(
     }
 
     composable("stats") {
-        StatsScreenHost(navController)
+        AuraSettingsPaneFrame(navController, it) {
+            StatsScreenHost(navController)
+        }
     }
 
     // Registry row 910: «Tu año en Aura» («2026») / «Tu mes» («2026-11»).
@@ -491,7 +493,9 @@ fun NavGraphBuilder.navigationBuilder(
     }
 
     composable("uptime") {
-        UptimeScreen(navController, scrollBehavior)
+        AuraSettingsPaneFrame(navController, it) {
+            UptimeScreen(navController, scrollBehavior)
+        }
     }
 
     composable("settings/content/romanization") {
@@ -527,7 +531,9 @@ fun NavGraphBuilder.navigationBuilder(
     }
 
     composable("settings/youtube_decryption") {
-        YoutubeDecryptionSettings(navController, scrollBehavior)
+        AuraSettingsPaneFrame(navController, it) {
+            YoutubeDecryptionSettings(navController, scrollBehavior)
+        }
     }
 
     composable("settings/sound") {
@@ -569,10 +575,12 @@ fun NavGraphBuilder.navigationBuilder(
     }
 
     composable("settings/equalizer") {
-        AxionEqScreen(
-            onBackClick = { navController.navigateUp() },
-            onAutoEqClick = { navController.navigate("settings/sound/autoeq") },
-        )
+        AuraSettingsPaneFrame(navController, it) {
+            AxionEqScreen(
+                onBackClick = { navController.navigateUp() },
+                onAutoEqClick = { navController.navigate("settings/sound/autoeq") },
+            )
+        }
     }
 
     composable("settings/privacy") {
@@ -598,29 +606,41 @@ fun NavGraphBuilder.navigationBuilder(
             navArgument("link") { type = NavType.StringType; nullable = true; defaultValue = null },
         ),
     ) { backStackEntry ->
-        SpotifyImportScreen(
-            navController,
-            onboarding = backStackEntry.arguments?.getBoolean("onboarding") ?: false,
-            initialLink = backStackEntry.arguments?.getString("link"),
-        )
+        // Owner 2026-12-02: opened from Ajustes it shows in the right pane; its welcome mode keeps its own screen (the frame
+        // checks the «onboarding» argument).
+        AuraSettingsPaneFrame(navController, backStackEntry) {
+            SpotifyImportScreen(
+                navController,
+                onboarding = backStackEntry.arguments?.getBoolean("onboarding") ?: false,
+                initialLink = backStackEntry.arguments?.getString("link"),
+            )
+        }
     }
 
     // Playlist migration (Tidal / Deezer / archivo / Apple → YouTube Music). Entry point lives in the
     // Library "Importar" menu, next to the Spotify/YouTube import options.
     composable("migration") {
-        MigrationScreenHost(navController)
+        AuraSettingsPaneFrame(navController, it) {
+            MigrationScreenHost(navController)
+        }
     }
 
     composable("migration/tidal") {
-        MigrationTidalScreenHost(navController)
+        AuraSettingsPaneFrame(navController, it) {
+            MigrationTidalScreenHost(navController)
+        }
     }
 
     composable("migration/apple") {
-        MigrationAppleScreenHost(navController)
+        AuraSettingsPaneFrame(navController, it) {
+            MigrationAppleScreenHost(navController)
+        }
     }
 
     composable("migration/amazon") {
-        MigrationAmazonScreenHost(navController)
+        AuraSettingsPaneFrame(navController, it) {
+            MigrationAmazonScreenHost(navController)
+        }
     }
 
     composable(
@@ -673,11 +693,15 @@ fun NavGraphBuilder.navigationBuilder(
     }
 
     composable("settings/terms") {
-        iad1tya.echo.music.legal.TermsScreen(navController, scrollBehavior)
+        AuraSettingsPaneFrame(navController, it) {
+            iad1tya.echo.music.legal.TermsScreen(navController, scrollBehavior)
+        }
     }
 
     composable("settings/privacy_policy") {
-        iad1tya.echo.music.legal.PrivacyPolicyScreen(navController, scrollBehavior)
+        AuraSettingsPaneFrame(navController, it) {
+            iad1tya.echo.music.legal.PrivacyPolicyScreen(navController, scrollBehavior)
+        }
     }
 
     composable("settings/logs") {
@@ -687,7 +711,9 @@ fun NavGraphBuilder.navigationBuilder(
     }
 
     composable("update") {
-        UpdateScreen(navController)
+        AuraSettingsPaneFrame(navController, it) {
+            UpdateScreen(navController)
+        }
     }
 
     composable("login") {
@@ -717,11 +743,15 @@ fun NavGraphBuilder.navigationBuilder(
     }
 
     composable("onboarding_artists") {
-        OnboardingArtistsScreen(navController)
+        AuraSettingsPaneFrame(navController, it) {
+            OnboardingArtistsScreen(navController)
+        }
     }
 
     composable("onboarding_genres") {
-        OnboardingGenresScreen(navController)
+        AuraSettingsPaneFrame(navController, it) {
+            OnboardingGenresScreen(navController)
+        }
     }
 
     composable("onboarding_spotify") {
@@ -773,7 +803,9 @@ fun NavGraphBuilder.navigationBuilder(
         RecognitionHistoryScreen(navController)
     }
     composable("settings/changelog") {
-        ChangelogScreen(navController,scrollBehavior)
+        AuraSettingsPaneFrame(navController, it) {
+            ChangelogScreen(navController,scrollBehavior)
+        }
     }
     // IA hygiene: "settings/commits" (CommitScreen) removed — it had no navigate() caller AND it fetched
     // the commit list of the UPSTREAM repo (github.com/EchoMusicApp/Echo-Music), an Aura branding leak.

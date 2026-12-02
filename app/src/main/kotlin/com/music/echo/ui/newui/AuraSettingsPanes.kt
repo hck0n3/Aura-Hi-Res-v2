@@ -62,6 +62,36 @@ val AURA_SETTINGS_PANE_CHILDREN: Map<String, String> = mapOf(
     "settings/ai/taste" to "settings/ai",
 )
 
+/**
+ * Owner 2026-12-02 (Fold unfolded: «no quiero que nada me saque de esa pantalla cuando toque cualquier opción del menú de
+ * ajustes o submenú; todo lo quiero ver en pantalla dividida»): the screens Ajustes opens that also open from elsewhere
+ * (the equalizer from the player, Estadísticas from Inicio, the updater from the account sheet…). Opened FROM Ajustes they
+ * are shown in the right pane, with the page they came from highlighted; opened from anywhere else they keep their own
+ * full screen. «Escuchar juntos» stays a tab of its own (it is opened as a tab, not on top of Ajustes).
+ */
+val AURA_SETTINGS_PANE_FROM_SETTINGS: Map<String, String> = mapOf(
+    "settings/equalizer" to "settings/sound",
+    "settings/youtube_decryption" to "settings/player",
+    "settings/changelog" to "settings/update",
+    "update" to "settings/update",
+    "settings/terms" to "settings/about",
+    "settings/privacy_policy" to "settings/about",
+    "settings/spotify_import" to "settings/accounts",
+    "migration" to "settings/backup_restore",
+    "migration/tidal" to "settings/backup_restore",
+    "migration/apple" to "settings/backup_restore",
+    "migration/amazon" to "settings/backup_restore",
+    "uptime" to "settings/content",
+    "onboarding_artists" to "settings/content",
+    "onboarding_genres" to "settings/content",
+    "stats" to "stats",
+)
+
+/** Pure: the pane selection of [route] when it was opened FROM Ajustes ([fromSettings]): the static one, or the owner's list. */
+fun auraSettingsPaneSelectionOf(route: String?, fromSettings: Boolean): String? =
+    auraSettingsPaneSelectionOf(route)
+        ?: if (fromSettings) auraSettingsRouteBase(route)?.let { AURA_SETTINGS_PANE_FROM_SETTINGS[it] } else null
+
 /** Index pane width bounds (dp) and the share of the pane it takes between them. */
 const val AURA_SETTINGS_INDEX_MIN_WIDTH_DP = 300f
 const val AURA_SETTINGS_INDEX_MAX_WIDTH_DP = 360f
@@ -111,8 +141,12 @@ fun auraSettingsSwapIsInstant(
     toRoute: String?,
     toOnboarding: Boolean,
 ): Boolean =
-    twoPanes && !fromOnboarding && !toOnboarding &&
-        auraSettingsIsPaneRoute(fromRoute) && auraSettingsIsPaneRoute(toRoute)
+    twoPanes && !fromOnboarding && !toOnboarding && (
+        (auraSettingsIsPaneRoute(fromRoute) && auraSettingsIsPaneRoute(toRoute)) ||
+            // Owner 2026-12-02: a screen Ajustes opens in its right pane, and back from it (AURA_SETTINGS_PANE_FROM_SETTINGS).
+            (auraSettingsIsPaneRoute(fromRoute) && auraSettingsRouteBase(toRoute) in AURA_SETTINGS_PANE_FROM_SETTINGS) ||
+            (auraSettingsRouteBase(fromRoute) in AURA_SETTINGS_PANE_FROM_SETTINGS && auraSettingsIsPaneRoute(toRoute))
+        )
 
 /**
  * The last two-pane decision a composed Ajustes route made. Navigation's transition lambdas are not composable, so they
