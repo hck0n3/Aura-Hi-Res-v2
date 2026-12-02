@@ -140,24 +140,32 @@ object KaraokeEngine {
             val sourceRate = pcm.sampleRate
             val seconds = pcm.frames / sourceRate
             val frames44 = pcm.frames.toLong() * MODEL_RATE / sourceRate
-            // Peak while separating: the mix and the result at 44.1 kHz plus the separator's own buffers (about 8 arrays).
-            if (!heapHasRoom(frames44 * 4L * 8L)) {
+            // Peak: the mix and the instrumental at 44.1 kHz (four arrays the length of the song) plus one piece's separator
+            // buffers — the song is separated in pieces (separateInSegments), so the piece, not the song, sets that part.
+            if (!heapHasRoom(frames44 * 4L * 4L + SEGMENT_HEAP_BYTES)) {
                 _status.update { it + (mediaId to Status.Failed(Reason.NO_MEMORY)) }
                 Timber.tag(TAG).w("KARAOKE no memory id=%s seconds=%d", mediaId, seconds)
                 return
             }
-            val left = KaraokeResampler.resample(pcm.takeLeft(), sourceRate, MODEL_RATE)
-            val right = KaraokeResampler.resample(pcm.takeRight(), sourceRate, MODEL_RATE)
+            var left: FloatArray? = KaraokeResampler.resample(pcm.takeLeft(), sourceRate, MODEL_RATE)
+            var right: FloatArray? = KaraokeResampler.resample(pcm.takeRight(), sourceRate, MODEL_RATE)
             val threads = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)
-            var (instL, instR) = KaraokeOnnxNetwork(KaraokeModelStore.file(service, model), threads).use { network ->
-                MdxSeparator(model.params, network).separate(left, right, cancelled) { done, total ->
-                    _status.update { it + (mediaId to Status.Preparing(done * 100 / total.coerceAtLeast(1))) }
-                }
+            val (instL, instR) = KaraokeOnnxNetwork(KaraokeModelStore.file(service, model), threads).use { network ->
+                val separator = MdxSeparator(model.params, network)
+                separateInSegments(
+                    left!!, right!!, SEGMENT_FRAMES, MARGIN_FRAMES, FADE_FRAMES, cancelled,
+                    progress = { done, total -> _status.update { it + (mediaId to Status.Preparing(done * 100 / total.coerceAtLeast(1))) } },
+                ) { l, r -> separator.separate(l, r, cancelled) { _, _ -> } }
             }
             if (model.outputsVocals) {
-                instL = instrumentalFromVocals(left, instL)
-                instR = instrumentalFromVocals(right, instR)
+                // In place: the instrumental is the mix minus the vocals, without a second pair of arrays.
+                val mixL = left!!
+                val mixR = right!!
+                for (i in instL.indices) instL[i] = mixL[i] - instL[i]
+                for (i in instR.indices) instR[i] = mixR[i] - instR[i]
             }
+            left = null
+            right = null
             val outL = KaraokeResampler.resample(instL, MODEL_RATE, sourceRate)
             val outR = KaraokeResampler.resample(instR, MODEL_RATE, sourceRate)
             KaraokeCache.write(service, model, mediaId, sourceRate, outL, outR, KaraokeCache.DEFAULT_MAX_BYTES)
@@ -223,5 +231,13 @@ object KaraokeEngine {
     private const val MODEL_RATE = 44_100
 
     /** What the rest of the app keeps for itself while a song is prepared. */
-    private const val HEAP_RESERVE_BYTES = 96L * 1024 * 1024
+    private const val HEAP_RESERVE_BYTES = 64L * 1024 * 1024
+
+    /** 30 s pieces with 4 s of the song on each side (the model's own chunks are ~6 s) and a 50 ms crossfade at each seam. */
+    private const val SEGMENT_FRAMES = 30 * MODEL_RATE
+    private const val MARGIN_FRAMES = 4 * MODEL_RATE
+    private const val FADE_FRAMES = MODEL_RATE / 20
+
+    /** One 38 s piece in the separator: about nine arrays of it. */
+    private const val SEGMENT_HEAP_BYTES = (SEGMENT_FRAMES + 2L * MARGIN_FRAMES) * 4L * 9L
 }
