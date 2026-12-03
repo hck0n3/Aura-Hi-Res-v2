@@ -313,6 +313,23 @@ class AppleMusicArtistPageTest {
     }
 
     @Test
+    fun `without its Apple page the artist's guest records still come from the iTunes lookup of its id`() = kotlinx.coroutines.runBlocking {
+        val sections = AppleMusicArtistPage.lookupOnly("https://music.apple.com/us/artist/bad-bunny-no-page/1126808565", "Bad Bunny")
+        val asked = ArrayList<String>()
+        val done = AppleMusicArtistPage.complete(
+            sections,
+            null,
+            { url -> asked += url; null },
+        ) { artistId, _, _ -> asked += "lookup $artistId"; fixture("itunes_lookup_albums_bad_bunny_us.json") }
+        assertTrue(done.complete)
+        assertEquals("no See All page, one lookup by the id", listOf("lookup 1126808565"), asked)
+        val credits = lookupCredits("itunes_lookup_albums_bad_bunny_us.json")
+        assertTrue(done.sections.appearsOn.size > 20)
+        assertTrue(done.sections.appearsOn.all { !credits.getValue(it.appleId).second.contains("Bad Bunny") })
+        assertTrue("no own shelf without the page", done.sections.studioAlbums.isEmpty() && done.sections.singles.isEmpty())
+    }
+
+    @Test
     fun `a co-primary credit is a whole primary name, never a guest after feat`() {
         // Real artist lines of iTunes collections (Bad Bunny's lookup, us), seen from 21 Savage.
         val lookup = """{"resultCount":3,"results":[

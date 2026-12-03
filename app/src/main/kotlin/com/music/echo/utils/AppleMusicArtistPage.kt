@@ -66,6 +66,11 @@ object AppleMusicArtistPage {
         val seeAll: Set<Shelf> = emptySet(),
         /** The artist's name as asked ([fetch]): what Apple's search page is asked for ([complete]'s extra playlists). */
         val artistName: String? = null,
+        /**
+         * Review fix: iTunes knows the artist but its Apple page could not be read (gone, another shape): no shelves, only the iTunes
+         * lookup of its id ([complete]), for the records the artist is a guest on — what the retired iTunes «artistTerm» searches gave.
+         */
+        val lookupOnly: Boolean = false,
     ) {
         val isEmpty: Boolean
             get() = liveAlbums.isEmpty() && appearsOn.isEmpty() && similarArtists.isEmpty() && singles.isEmpty() &&
@@ -552,12 +557,16 @@ object AppleMusicArtistPage {
             val body = runCatching { search.bodyAsText() }.getOrNull() ?: return null
             val url = pickArtistPageUrl(body, name) ?: return Sections.EMPTY
             val page = runCatching { client.get(url) }.getOrNull() ?: return null
-            if (!page.status.isSuccess()) return if (page.status.value == 404) Sections.EMPTY else null
+            if (!page.status.isSuccess()) return if (page.status.value == 404) lookupOnly(url, name) else null
             val html = runCatching { page.bodyAsText() }.getOrNull() ?: return null
-            return parse(html)?.copy(store = storeOf(url), pageUrl = url, artistName = name) ?: Sections.EMPTY
+            return parse(html)?.copy(store = storeOf(url), pageUrl = url, artistName = name) ?: lookupOnly(url, name)
         }
         return Sections.EMPTY
     }
+
+    /** No Apple page for the artist iTunes knows at [url]: only its lookup, for «Aparece en» ([Sections.lookupOnly]). */
+    internal fun lookupOnly(url: String, name: String): Sections =
+        Sections.EMPTY.copy(store = storeOf(url), pageUrl = url, artistName = name, lookupOnly = true)
 
     /**
      * [sections] after [complete], and whether every request answered. A partial result keeps what it read and what is still owed: the
@@ -616,7 +625,7 @@ object AppleMusicArtistPage {
         if (previous == null) completedCache[page]?.let { return Completed(it, complete = true) }
         var out = previous?.sections ?: sections
         val pending = HashSet(previous?.pending ?: sections.seeAll)
-        val overflowing = HashSet(previous?.overflowing.orEmpty())
+        val overflowing = HashSet(previous?.overflowing ?: if (sections.lookupOnly) setOf(Shelf.APPEARS_ON) else emptySet())
         for (shelf in Shelf.entries) {
             if (shelf !in pending) continue
             val seeAll = fetchPage("$page/${shelf.view}") ?: continue
