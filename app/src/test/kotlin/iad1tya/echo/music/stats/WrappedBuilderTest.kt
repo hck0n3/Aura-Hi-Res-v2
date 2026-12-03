@@ -247,6 +247,13 @@ class WrappedBuilderTest {
         assertTrue("never an empty playlist", vm.contains("if (ids.isEmpty()) return"))
         assertTrue("in the top order", vm.contains("insert(PlaylistSongMap(playlistId = playlist.id, songId = id, position = index))"))
         assertTrue("the long list for the hub", vm.contains("limit = WrappedHub.LIST_LIMIT,"))
+        assertFalse("never «Guardada» before the list is stored", vm.contains("_savedPlaylistId.value = playlist.id"))
+        assertTrue("a failed write is not swallowed", vm.contains("database.withTransaction {") && !vm.contains("database.transaction {"))
+        assertTrue("«Guardada» only once the row is there", vm.contains("database.getPlaylistById(playlist.id)?.id"))
+        assertTrue(
+            "saving again on another opening opens the list already saved",
+            vm.contains("firstOrNull { it.playlist.name == name && it.playlist.isLocal && it.playlist.browseId == null }"),
+        )
     }
 
     @Test

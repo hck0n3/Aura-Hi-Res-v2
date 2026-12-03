@@ -24,6 +24,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -70,9 +71,12 @@ constructor(
     private val _artistPhotos = MutableStateFlow<Map<String, String>>(emptyMap())
     val artistPhotos: StateFlow<Map<String, String>> = _artistPhotos
 
-    /** The playlist «Guardar en tu biblioteca» created in this visit (null = not saved yet). */
+    /** The playlist «Guardar en tu biblioteca» saved (now or on an earlier opening) and really stored; null = not yet. */
     private val _savedPlaylistId = MutableStateFlow<String?>(null)
     val savedPlaylistId: StateFlow<String?> = _savedPlaylistId
+
+    /** A save on its way: a second tap before it lands does nothing. Main thread only. */
+    private var saving = false
 
     init {
         val p = period
@@ -141,24 +145,43 @@ constructor(
 
     /**
      * «Guardar en tu biblioteca»: the top songs, in their order, as a new playlist of the library named [name] (the same
-     * rows «Pedir música» writes when it saves a list). Once per visit; songs with no library row are skipped.
+     * rows «Pedir música» writes when it saves a list). Once per visit; songs with no library row are skipped. A local
+     * library list with that name already there (saved on an earlier opening: the name carries the period) is opened
+     * instead of a second copy. The screen shows «Guardada» and opens the list only once the list is really stored.
      */
     fun saveTopSongs(name: String) {
         if (_savedPlaylistId.value != null) return
+        if (saving) return
         val summary = (_state.value as? State.Done)?.summary ?: return
         val known = _songs.value
         val ids = summary.topSongs.map { it.id }.filter { it in known }
         if (ids.isEmpty()) return
-        val playlist = PlaylistEntity(
-            name = name,
-            bookmarkedAt = LocalDateTime.now(),
-            isEditable = true,
-            isLocal = true,
-        )
-        _savedPlaylistId.value = playlist.id
-        database.transaction {
-            insert(playlist)
-            ids.forEachIndexed { index, id -> insert(PlaylistSongMap(playlistId = playlist.id, songId = id, position = index)) }
+        saving = true
+        viewModelScope.launch {
+            try {
+                _savedPlaylistId.value = withContext(Dispatchers.IO) {
+                    val existing = database.playlistsByNameAsc().first()
+                        .firstOrNull { it.playlist.name == name && it.playlist.isLocal && it.playlist.browseId == null }
+                    if (existing != null) return@withContext existing.id
+                    val playlist = PlaylistEntity(
+                        name = name,
+                        bookmarkedAt = LocalDateTime.now(),
+                        isEditable = true,
+                        isLocal = true,
+                    )
+                    database.withTransaction {
+                        insert(playlist)
+                        ids.forEachIndexed { index, id -> insert(PlaylistSongMap(playlistId = playlist.id, songId = id, position = index)) }
+                    }
+                    database.getPlaylistById(playlist.id)?.id
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w("Wrapped save failed: %s", e.javaClass.simpleName)
+            } finally {
+                saving = false
+            }
         }
     }
 
