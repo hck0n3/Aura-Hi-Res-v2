@@ -16,7 +16,7 @@ import java.io.File
 class ListMatchCacheTest {
 
     private val song = SongItem(
-        id = "abc123",
+        id = "abcDEF12345",
         title = "Billie Jean",
         artists = listOf(Artist("Michael Jackson", "UCx"), Artist("Guest\tName", null)),
         album = Album("Thriller", "MPREb_x"),
@@ -50,6 +50,90 @@ class ListMatchCacheTest {
         assertTrue(cache.isMissing("gone"))
         cache.forgetMissing(listOf("gone"))
         assertFalse(cache.isMissing("gone"))
+    }
+
+    @Test
+    fun `flushes running at once never leave a damaged or missing file`() {
+        val file = File.createTempFile("matches", ".tsv").apply { delete() }
+        val cache = ListMatchCache(file)
+        cache.load()
+        val threads = (0 until 8).map { t ->
+            Thread {
+                repeat(150) { i ->
+                    cache.put("sp:t${t}x$i", song.copy(id = "v%02d%08d".format(t, i)))
+                    cache.flush()
+                }
+            }
+        }
+        // A reader all along: once written, the file is always there and every line of it is whole.
+        val damaged = java.util.concurrent.atomic.AtomicInteger()
+        val reading = java.util.concurrent.atomic.AtomicBoolean(true)
+        val reader = Thread {
+            var seen = false
+            while (reading.get()) {
+                val text = runCatching { file.readText() }.getOrNull()
+                if (text == null) {
+                    if (seen) damaged.incrementAndGet()
+                } else if (text.isNotEmpty()) {
+                    seen = true
+                    if (text.split('\n').any { ListMatchCache.decode(it) == null }) damaged.incrementAndGet()
+                }
+            }
+        }
+        reader.start()
+        threads.forEach(Thread::start)
+        threads.forEach(Thread::join)
+        reading.set(false)
+        reader.join()
+        assertEquals(0, damaged.get())
+        // Every put was followed by a flush, so the last write holds them all.
+        val lines = file.readLines()
+        assertEquals(8 * 150, lines.size)
+        assertTrue(lines.all { ListMatchCache.decode(it) != null })
+        assertFalse(File(file.parentFile, file.name + ".tmp").exists())
+        val second = ListMatchCache(file)
+        second.load()
+        assertEquals("v0700000149", second.get("sp:t7x149")?.id)
+        file.delete()
+    }
+
+    @Test
+    fun `a damaged line is dropped, never read as another track's match`() {
+        val good = ListMatchCache.encode("sp:7J1uxwnxfQLu4APicE5Rnj", song)
+        assertEquals("abcDEF12345", ListMatchCache.decode(good)?.second?.id)
+        val apple = ListMatchCache.encode("t:billie jean|michael jackson|293", song)
+        assertEquals("t:billie jean|michael jackson|293", ListMatchCache.decode(apple)?.first)
+        // Torn in the middle, two lines run together, a key or a video id that is not one.
+        assertNull(ListMatchCache.decode(good.substring(0, good.length / 2)))
+        assertNull(ListMatchCache.decode(good.substring(0, 30) + good))
+        assertNull(ListMatchCache.decode(good.replaceFirst("sp:7J1uxwnxfQLu4APicE5Rnj", "Jean\tsp:7J1")))
+        assertNull(ListMatchCache.decode(good.replaceFirst("abcDEF12345", "abcDEF1234")))
+        assertNull(ListMatchCache.decode(good.replaceFirst("sp:", "xx:")))
+        assertNull(ListMatchCache.decode(good.dropLast(1) + "7"))
+        val file = File.createTempFile("matches", ".tsv")
+        file.writeText(listOf(good, good.substring(0, 40), "garbage").joinToString("\n"))
+        val cache = ListMatchCache(file)
+        cache.load()
+        assertEquals("abcDEF12345", cache.get("sp:7J1uxwnxfQLu4APicE5Rnj")?.id)
+        file.delete()
+    }
+
+    @Test
+    fun `a write that cannot replace the file keeps the old one and is tried again`() {
+        val dir = File.createTempFile("matches", "").apply { delete(); mkdirs() }
+        val target = File(dir, "matches.tsv").apply { mkdirs() }
+        val inside = File(target, "keep").apply { writeText("x") }
+        val cache = ListMatchCache(target)
+        cache.load()
+        cache.put("sp:7J1uxwnxfQLu4APicE5Rnj", song)
+        cache.flush()
+        assertTrue(inside.exists())
+        assertFalse(File(dir, "matches.tsv.tmp").exists())
+        target.deleteRecursively()
+        cache.flush()
+        assertTrue(target.isFile)
+        assertEquals(1, target.readLines().size)
+        dir.deleteRecursively()
     }
 
     @Test

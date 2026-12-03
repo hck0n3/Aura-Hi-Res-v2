@@ -6,6 +6,7 @@ import com.music.innertube.models.SongItem
 import iad1tya.echo.music.spotify.models.SpotifyTrack
 import iad1tya.echo.music.ui.screens.artist.ArtistDiscography
 import java.io.File
+import java.io.FileOutputStream
 
 /**
  * Owner 2026-12-03: «Necesito que todas esas cargas estén muy bien optimizadas… lo más rápido posible». The YouTube Music song each
@@ -17,6 +18,7 @@ import java.io.File
 internal class ListMatchCache(private val file: File?) {
 
     private val lock = Any()
+    private val fileLock = Any()
     private val matches = LinkedHashMap<String, SongItem>(256, 0.75f, true)
     private val missing = LinkedHashSet<String>()
     private var loaded = false
@@ -65,23 +67,32 @@ internal class ListMatchCache(private val file: File?) {
         }
     }
 
-    /** Writes the matches when something changed since the last write (a temporary file, then renamed). */
+    /**
+     * Writes the matches when something changed since the last write: a temporary file, synced, then renamed over the old one (an atomic
+     * replace), one write at a time. When the write or the rename fails the old file stays as it was and the next flush tries again.
+     */
     fun flush() {
         val target = file ?: return
-        val lines = synchronized(lock) {
-            if (!dirty || !loaded) return
-            dirty = false
-            matches.map { (key, song) -> encode(key, song) }
-        }
-        runCatching {
-            target.parentFile?.mkdirs()
-            val tmp = File(target.parentFile, target.name + ".tmp")
-            tmp.writeText(lines.joinToString("\n"))
-            if (!tmp.renameTo(target)) {
-                target.delete()
-                tmp.renameTo(target)
+        synchronized(fileLock) {
+            val lines = synchronized(lock) {
+                if (!dirty || !loaded) return
+                dirty = false
+                matches.map { (key, song) -> encode(key, song) }
             }
-        }.onFailure { synchronized(lock) { dirty = true } }
+            val written = runCatching {
+                target.parentFile?.mkdirs()
+                val tmp = File(target.parentFile, target.name + ".tmp")
+                FileOutputStream(tmp).use { out ->
+                    out.write(lines.joinToString("\n").toByteArray(Charsets.UTF_8))
+                    out.fd.sync()
+                }
+                tmp.renameTo(target) || run {
+                    tmp.delete()
+                    false
+                }
+            }.getOrDefault(false)
+            if (!written) synchronized(lock) { dirty = true }
+        }
     }
 
     companion object {
@@ -113,9 +124,16 @@ internal class ListMatchCache(private val file: File?) {
             if (song.explicit) "1" else "0",
         ).joinToString("\t")
 
+        /** [keyOf]'s two shapes ([ArtistDiscography.fold] leaves only letters, digits and single spaces), and a YouTube video id. */
+        private val KEY = Regex("sp:[0-9A-Za-z]{1,64}|t:[\\p{L}\\p{N} ]*\\|[\\p{L}\\p{N} ]*\\|\\d{1,7}")
+        private val VIDEO_ID = Regex("[0-9A-Za-z_-]{11}")
+
+        /** A line of the file, or null for one that is not whole and well formed: a damaged line is dropped, never read as another's. */
         internal fun decode(line: String): Pair<String, SongItem>? {
             val f = line.split('\t')
-            if (f.size != 11 || f[0].isBlank() || f[1].isBlank() || f[2].isBlank()) return null
+            if (f.size != 11 || !KEY.matches(f[0]) || !VIDEO_ID.matches(f[1]) || f[2].isBlank()) return null
+            if ((f[7].isNotEmpty() && f[7].toIntOrNull() == null) || (f[8].isNotEmpty() && !f[8].startsWith("http"))) return null
+            if (f[10] != "0" && f[10] != "1") return null
             val names = f[3].split(SEP)
             val ids = f[4].split(SEP)
             return f[0] to SongItem(
