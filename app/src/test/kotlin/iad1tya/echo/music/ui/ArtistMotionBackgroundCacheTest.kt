@@ -71,7 +71,13 @@ class ArtistMotionBackgroundCacheTest {
         val root = generateSequence(java.io.File("").absoluteFile) { it.parentFile }
             .first { java.io.File(it, "settings.gradle.kts").isFile }
         val s = java.io.File(root, "canvas/src/main/kotlin/com/music/echo/canvas/AppleMusicArtistBackgroundProvider.kt").readText()
-        assertTrue(s.contains("withTimeoutOrNull(LOOKUP_TIMEOUT_MS) { searchAndFetchArtistMotion(artistName, storefront) } ?: Verdict(null, NO_ANSWER_TTL_MS)"))
+        assertTrue(s.contains("verdict ?: Verdict(null, NO_ANSWER_TTL_MS)"))
+        // The token is fetched ONCE, before the 10 s cap: a slow cold extraction must be able to finish.
+        val token = s.indexOf("AppleMusicTokenProvider.getToken()")
+        assertTrue(token > 0 && s.indexOf("AppleMusicTokenProvider.getToken()", token + 1) < 0)
+        assertTrue(token < s.indexOf("withTimeoutOrNull(LOOKUP_TIMEOUT_MS)"))
+        assertTrue(s.contains("searchAndFetchArtistMotion(artistName, storefront, token).also { finished = true }"))
+        assertTrue(s.contains("if (!finished) AppleCanvasDiagnostics.log(\"APPLE_ARTIST timeout\")"))
         assertTrue(s.contains("return@runCatching Verdict(null, SEARCH_REJECTED_TTL_MS)"))
         // The exact-name artist answering «none» is Apple's answer, even when a looser candidate did not answer.
         assertTrue(s.contains("else if (score >= 10) exactAnswered = true"))

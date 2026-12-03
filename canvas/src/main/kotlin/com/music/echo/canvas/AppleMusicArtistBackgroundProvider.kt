@@ -88,13 +88,21 @@ object AppleMusicArtistBackgroundProvider {
     ): String? {
         if (artistName.isBlank()) return null
         return remembered(cacheKey("artist", artistName, storefront)) {
-            withTimeoutOrNull(LOOKUP_TIMEOUT_MS) { searchAndFetchArtistMotion(artistName, storefront) } ?: Verdict(null, NO_ANSWER_TTL_MS)
+            // The token first and OUTSIDE the cap: a cold extraction (row 508) cut at 10 s on a slow network would start over on
+            // every lookup and never finish. Only Apple's catalog requests are capped.
+            val token = AppleMusicTokenProvider.getToken()
+            var finished = false
+            val verdict = withTimeoutOrNull(LOOKUP_TIMEOUT_MS) {
+                searchAndFetchArtistMotion(artistName, storefront, token).also { finished = true }
+            }
+            if (!finished) AppleCanvasDiagnostics.log("APPLE_ARTIST timeout")
+            verdict ?: Verdict(null, NO_ANSWER_TTL_MS)
         }
     }
 
     /**
      * Apple's answer for one artist, kept [ttlMs]: [videoUrl] null = no motion background. A lookup that got no answer (offline,
-     * a rejected token, an error, more than [LOOKUP_TIMEOUT_MS]) is kept only [NO_ANSWER_TTL_MS], so the player does not ask again
+     * a rejected token, an error, Apple's requests taking more than [LOOKUP_TIMEOUT_MS]) is kept only [NO_ANSWER_TTL_MS], so the player does not ask again
      * on every song meanwhile.
      */
     class Verdict(val videoUrl: String?, val ttlMs: Long = CACHE_TTL_MS)
@@ -117,10 +125,10 @@ object AppleMusicArtistBackgroundProvider {
     private suspend fun searchAndFetchArtistMotion(
         artistName: String,
         storefront: String,
+        token: String,
     ): Verdict? {
         return runCatching {
             val url = "$AMP_BASE_URL/v1/catalog/$storefront/search"
-            val token = AppleMusicTokenProvider.getToken()
             val response = client.get(url) {
                 header("Authorization", "Bearer $token")
                 header("Origin", "https://music.apple.com")
@@ -164,7 +172,7 @@ object AppleMusicArtistBackgroundProvider {
             for ((score, obj) in scoredResults) {
                 if (score < 4) continue 
                 val artistId = obj["id"]?.jsonPrimitive?.contentOrNull ?: continue
-                val fetched = fetchArtistMotionByAppleId(artistId, storefront)
+                val fetched = fetchArtistMotionByAppleId(artistId, storefront, token)
                 if (fetched == null) answered = false
                 else if (score >= 10) exactAnswered = true
                 if (fetched?.videoUrl != null) return@runCatching fetched
@@ -176,10 +184,10 @@ object AppleMusicArtistBackgroundProvider {
     private suspend fun fetchArtistMotionByAppleId(
         artistId: String,
         storefront: String,
+        token: String,
     ): Verdict? {
         return runCatching {
             val url = "$AMP_BASE_URL/v1/catalog/$storefront/artists/$artistId"
-            val token = AppleMusicTokenProvider.getToken()
             val response = client.get(url) {
                 header("Authorization", "Bearer $token")
                 header("Origin", "https://music.apple.com")
