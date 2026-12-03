@@ -28,6 +28,8 @@ internal data class ItunesAlbumHit(
     // it. Used only to ORDER the discography like the iTunes/Apple Music app itself does (newest first) —
     // never to gate acceptance, so a missing date costs at most a worse position, never a dropped release.
     val releaseDate: String? = null,
+    // iTunes' `artistName` of the hit, as given: lets the release radar take the artist's Apple id from this search (exact name).
+    val artistName: String? = null,
 )
 
 /**
@@ -140,6 +142,7 @@ object iTunesDiscography {
                         trackCount = o["trackCount"]?.jsonPrimitive?.intOrNull ?: 0,
                         artistId = o["artistId"]?.jsonPrimitive?.contentOrNull,
                         releaseDate = o["releaseDate"]?.jsonPrimitive?.contentOrNull,
+                        artistName = resultArtist,
                     )
                 }
                 .orEmpty()

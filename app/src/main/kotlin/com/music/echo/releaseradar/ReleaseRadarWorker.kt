@@ -122,6 +122,8 @@ class ReleaseRadarWorker(
             val emptyIsTrusted: Boolean
             // Year-only YouTube rows replaced by an exact-date source this pass (see the iTunes path below).
             var dropYtIds: List<String> = emptyList()
+            // Apple ids of followed artists the iTunes path's album searches already gave (the Apple step does not search them again).
+            var itunesAppleIds: Map<String, String> = emptyMap()
             val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
             // Which releases the YouTube searches below answer for THIS pass (the Apple step does not search them again).
             val lookupsAtStart = ReleaseRadarRetention.readLookups(prefs.getStringSet(LOOKED_UP_KEY, null).orEmpty(), today)
@@ -151,6 +153,7 @@ class ReleaseRadarWorker(
                 // 1 January, so they all tied and the same one stayed first for months; it is used only if iTunes answered for
                 // nobody (no network), and the year-only rows it left go once iTunes answers.
                 val itunes = gatherItunes(database, today, windowStart, known)
+                itunesAppleIds = itunes.appleIds
                 if (itunes.feedOk) {
                     items = itunes.items
                     emptyIsTrusted = true
@@ -163,7 +166,7 @@ class ReleaseRadarWorker(
 
             // Owner 2026-12-03 («Novedades con Apple»): Apple's dates, the same day, and the releases announced for the coming days.
             val apple = try {
-                gatherApple(database, today, windowStart, known, items, lookupsAtStart)
+                gatherApple(database, today, windowStart, known, items, lookupsAtStart, itunesAppleIds)
             } catch (e: kotlin.coroutines.cancellation.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -234,7 +237,12 @@ class ReleaseRadarWorker(
 
     // ── Spotify path (exact dates) ───────────────────────────────────────
 
-    private data class SpotifyGather(val items: List<ReleaseRadarItem>, val feedOk: Boolean)
+    private data class SpotifyGather(
+        val items: List<ReleaseRadarItem>,
+        val feedOk: Boolean,
+        /** Folded artist name → Apple id, from the iTunes album searches ([AppleReleases.artistIdFromAlbums]). */
+        val appleIds: Map<String, String> = emptyMap(),
+    )
 
     private data class SpotifyReleaseHit(
         val album: SpotifyAlbum,
@@ -436,12 +444,15 @@ class ReleaseRadarWorker(
         val lookups = java.util.concurrent.ConcurrentHashMap(
             ReleaseRadarRetention.readLookups(prefs.getStringSet(LOOKED_UP_KEY, null).orEmpty(), today),
         )
+        val appleIds = java.util.concurrent.ConcurrentHashMap<String, String>()
         val candidates = coroutineScope {
             artists.map { artist ->
                 async {
                     semaphore.withPermit {
                         val hits = iad1tya.echo.music.utils.iTunesDiscography.fetchAlbumMeta(artist.name)
                         if (hits.isNotEmpty()) answered.incrementAndGet()
+                        AppleReleases.artistIdFromAlbums(artist.name, hits.map { it.artistName to it.artistId })
+                            ?.let { appleIds[AppleReleases.nameKey(artist.name)] = it }
                         val newest = hits.mapNotNull { hit -> parseExactDate(hit.releaseDate)?.let { hit to it } }
                             .filter { (_, date) -> !date.isBefore(windowStart) && !date.isAfter(today) }
                             .maxByOrNull { (_, date) -> date }
@@ -471,6 +482,7 @@ class ReleaseRadarWorker(
         return SpotifyGather(
             items = ranked.map { it.toEntity(artistIdFor(it, artists)) },
             feedOk = answered.get() > 0,
+            appleIds = appleIds,
         )
     }
 
@@ -503,6 +515,7 @@ class ReleaseRadarWorker(
         known: Map<String, ReleaseRadarItem>,
         items: List<ReleaseRadarItem>,
         lookupsAtStart: Map<String, Long>,
+        itunesAppleIds: Map<String, String>,
     ): AppleGather {
         val artists = database.artistsBookmarkedByNameAsc().first().map { it.artist }
             .filter { it.name.isNotBlank() }
@@ -515,13 +528,15 @@ class ReleaseRadarWorker(
             val tab = entry.indexOf('\t')
             if (tab > 0) entry.substring(0, tab) to entry.substring(tab + 1) else null
         }.toMap()
-        val appleIds = AppleReleases.resolveArtistIds(artists.map { it.name }, storedIds, store)
+        // One iTunes session for the pass: the first rate-limit answer stops the Apple step (the next pass asks again).
+        val session = AppleReleases.ItunesSession(store)
+        val appleIds = AppleReleases.resolveArtistIds(artists.map { it.name }, storedIds + itunesAppleIds, session)
         prefs.edit().putStringSet(APPLE_IDS_KEY, appleIds.map { (k, v) -> "$k\t$v" }.toSet()).apply()
         val byAppleId = artists.mapNotNull { artist ->
             appleIds[AppleReleases.nameKey(artist.name)]?.takeIf { it.isNotBlank() }?.let { it to artist }
         }.toMap()
         if (byAppleId.isEmpty()) return AppleGather.NONE
-        val (releases, answered) = AppleReleases.fetchRecent(byAppleId.keys.toList(), store)
+        val (releases, answered) = AppleReleases.fetchRecent(byAppleId.keys.toList(), session)
         if (answered.isEmpty()) return AppleGather.NONE
         val split = AppleReleases.split(releases, answered, today, windowStart)
 

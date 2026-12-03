@@ -149,24 +149,59 @@ object AppleReleases {
         }
     }
 
-    /** One GET of the iTunes API in [store], then `us` when that store does not answer. Null when neither answered. */
-    private suspend fun itunes(path: String, params: Map<String, String>, store: String): String? =
-        AppleMusicAlbumPage.getText("https://itunes.apple.com/$path", params + ("country" to store))
-            ?: if (store != "us") AppleMusicAlbumPage.getText("https://itunes.apple.com/$path", params + ("country" to "us")) else null
+    /** Apple answers the iTunes API's rate limit with 403 (seen 2026-12-03, empty body); 429 is the standard code for it. */
+    fun isRateLimited(status: Int): Boolean = status == 403 || status == 429
+
+    /**
+     * The Apple id of [name] from album hits already fetched (artist name to artist id, e.g. the radar's iTunes album search): the id
+     * most of the albums credited to exactly that name carry; null when none, or on a tie. Saves that artist's id search.
+     */
+    fun artistIdFromAlbums(name: String, albums: List<Pair<String?, String?>>): String? {
+        val wanted = nameKey(name)
+        if (wanted.isEmpty()) return null
+        val counts = albums.filter { (artist, _) -> nameKey(artist.orEmpty()) == wanted }
+            .mapNotNull { (_, id) -> id?.takeIf { it.isNotBlank() } }
+            .groupingBy { it }.eachCount()
+        val top = counts.values.maxOrNull() ?: return null
+        return counts.filterValues { it == top }.keys.singleOrNull()
+    }
+
+    /**
+     * The iTunes requests of ONE radar pass: in [store], then `us` when that store does not answer. The first rate-limit answer
+     * ([isRateLimited]) stops every later request of the pass ([limited]): the rest would only fail too; the next pass asks again.
+     */
+    class ItunesSession(
+        private val store: String,
+        private val fetch: suspend (String, Map<String, String>) -> Pair<Int, String?>? = { url, params -> AppleMusicAlbumPage.getWithStatus(url, params) },
+    ) {
+        var limited = false
+            private set
+
+        /** The body of one GET of the iTunes API; null when neither store answered or the pass is [limited]. */
+        suspend fun get(path: String, params: Map<String, String>): String? {
+            for (country in listOf(store, "us").distinct()) {
+                if (limited) return null
+                val (status, body) = fetch("https://itunes.apple.com/$path", params + ("country" to country)) ?: continue
+                if (isRateLimited(status)) limited = true
+                if (body != null) return body
+            }
+            return null
+        }
+    }
 
     /**
      * The Apple ids of [names] (folded name → id, "" when Apple has none), [known] first; at most [RESOLVE_PER_PASS] new searches, one at
-     * a time. A failed search is not remembered (asked again next pass).
+     * a time, none once [session] is limited. A failed search is not remembered (asked again next pass).
      */
-    suspend fun resolveArtistIds(names: List<String>, known: Map<String, String>, store: String): Map<String, String> {
+    suspend fun resolveArtistIds(names: List<String>, known: Map<String, String>, session: ItunesSession): Map<String, String> {
         val out = HashMap(known)
         var searches = 0
         for (name in names.distinctBy(::nameKey)) {
             val key = nameKey(name)
             if (key.isEmpty() || key in out) continue
-            if (searches >= RESOLVE_PER_PASS) break
+            if (searches >= RESOLVE_PER_PASS || session.limited) break
             searches++
-            val body = itunes("search", mapOf("term" to name, "entity" to "musicArtist", "limit" to "5"), store) ?: continue
+            val body = session.get("search", mapOf("term" to name, "entity" to "musicArtist", "limit" to "5")) ?: continue
             if (!isItunesAnswer(body)) continue
             out[key] = pickArtistId(body, name).orEmpty()
         }
@@ -174,17 +209,17 @@ object AppleReleases {
     }
 
     /**
-     * The newest albums of the artists [appleIds], [LOOKUP_BATCH] a request, one request at a time, plus the ids whose request answered
-     * (an artist whose batch failed must not lose its cards). Never throws.
+     * The newest albums of the artists [appleIds], [LOOKUP_BATCH] a request, one request at a time (none once [session] is limited), plus
+     * the ids whose request answered (an artist whose batch failed must not lose its cards). Never throws.
      */
-    suspend fun fetchRecent(appleIds: List<String>, store: String): Pair<List<Release>, Set<String>> {
+    suspend fun fetchRecent(appleIds: List<String>, session: ItunesSession): Pair<List<Release>, Set<String>> {
         val releases = ArrayList<Release>()
         val answered = HashSet<String>()
         for (batch in appleIds.distinct().filter { it.isNotBlank() }.chunked(LOOKUP_BATCH)) {
-            val body = itunes(
+            if (session.limited) break
+            val body = session.get(
                 "lookup",
                 mapOf("id" to batch.joinToString(","), "entity" to "album", "limit" to LOOKUP_LIMIT_PER_ARTIST.toString(), "sort" to "recent"),
-                store,
             ) ?: continue
             val parsed = parseLookup(body) ?: continue
             releases += parsed

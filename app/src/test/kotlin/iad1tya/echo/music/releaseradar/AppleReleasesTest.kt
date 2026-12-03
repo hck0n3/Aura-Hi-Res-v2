@@ -1,6 +1,7 @@
 package iad1tya.echo.music.releaseradar
 
 import iad1tya.echo.music.db.entities.UpcomingReleaseEntity
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -89,5 +90,55 @@ class AppleReleasesTest {
         val stale = row("apple:3", "Marcos Witt", "Otro", today.minusDays(ReleaseRadarRetention.LOOKUP_RETRY_DAYS + 1))
         val spotifyPast = row("5", "X", "Y", today.minusDays(30))
         assertEquals(listOf(fresh, spotifyPast), AppleReleases.visibleUpcoming(listOf(fresh, stale, spotifyPast), today))
+    }
+
+    /** A fake iTunes API: the n-th request gets the n-th answer (the last one repeats); every request is counted. */
+    private class FakeItunes(private val answers: List<Pair<Int, String?>?>) {
+        val countries = ArrayList<String?>()
+
+        suspend fun get(url: String, params: Map<String, String>): Pair<Int, String?>? {
+            countries += params["country"]
+            return answers[minOf(countries.size, answers.size) - 1]
+        }
+    }
+
+    @Test
+    fun `a rate-limit answer stops the Apple step for the rest of the pass`() = runBlocking<Unit> {
+        for (status in listOf(403, 429)) {
+            val fake = FakeItunes(listOf(status to null))
+            val session = AppleReleases.ItunesSession("mx", fake::get)
+            val ids = AppleReleases.resolveArtistIds((1..25).map { "Artist $it" }, emptyMap(), session)
+            assertTrue(session.limited)
+            assertEquals("one request: no retry in us, no other search", listOf<String?>("mx"), fake.countries)
+            assertTrue("a refused search is not remembered", ids.isEmpty())
+            val (releases, answered) = AppleReleases.fetchRecent(listOf("1", "2", "3"), session)
+            assertTrue(releases.isEmpty() && answered.isEmpty())
+            assertEquals("no lookup once limited", 1, fake.countries.size)
+        }
+    }
+
+    @Test
+    fun `a store that does not answer is asked again in us, and the pass goes on`() = runBlocking<Unit> {
+        val fake = FakeItunes(listOf(500 to null, 200 to fixture("itunes_search_artist_2chainz_mx.json")))
+        val session = AppleReleases.ItunesSession("mx", fake::get)
+        val ids = AppleReleases.resolveArtistIds(listOf("2 Chainz"), emptyMap(), session)
+        assertFalse(session.limited)
+        assertEquals(listOf<String?>("mx", "us"), fake.countries)
+        assertEquals("435300447", ids[AppleReleases.nameKey("2 Chainz")])
+    }
+
+    @Test
+    fun `the artist id the album search already gave saves its search`() = runBlocking<Unit> {
+        val albums = listOf("2 Chainz" to "435300447", "2 Chainz & Lil Wayne" to "999", "2 Chainz" to "435300447", "2 chainz" to null)
+        assertEquals("435300447", AppleReleases.artistIdFromAlbums("2 Chainz", albums))
+        assertNull("only albums credited to exactly that name", AppleReleases.artistIdFromAlbums("Kali", listOf("Kali Uchis" to "1")))
+        assertNull("a tie decides nothing", AppleReleases.artistIdFromAlbums("X", listOf("X" to "1", "X" to "2")))
+        assertNull(AppleReleases.artistIdFromAlbums("X", emptyList()))
+
+        val fake = FakeItunes(listOf(200 to fixture("itunes_search_artist_2chainz_mx.json")))
+        val known = mapOf(AppleReleases.nameKey("2 Chainz") to "435300447")
+        val ids = AppleReleases.resolveArtistIds(listOf("2 Chainz"), known, AppleReleases.ItunesSession("mx", fake::get))
+        assertEquals(known, ids)
+        assertTrue("a known id is not searched", fake.countries.isEmpty())
     }
 }

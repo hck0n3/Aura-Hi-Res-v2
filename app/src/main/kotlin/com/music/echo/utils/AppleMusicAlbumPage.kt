@@ -205,6 +205,12 @@ object AppleMusicAlbumPage {
         if (!response.status.isSuccess()) null else response.bodyAsText()
     }.getOrNull()
 
+    /** [getText] with the HTTP status: (status, body only when it is a 2xx); null when the request itself failed. Never throws. */
+    internal suspend fun getWithStatus(url: String, params: Map<String, String> = emptyMap()): Pair<Int, String?>? = runCatching {
+        val response = client.get(url) { params.forEach { (k, v) -> parameter(k, v) } }
+        response.status.value to (if (response.status.isSuccess()) response.bodyAsText() else null)
+    }.getOrNull()
+
     /**
      * The Apple data of YouTube Music album [albumId] ([title] by [artist], [year]) in the [country] store (`us` when iTunes does not
      * serve it). Null when the network failed (asked again next time); [Info.NOT_FOUND] when Apple has no such album. At most four
