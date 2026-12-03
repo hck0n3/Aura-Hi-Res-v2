@@ -1693,6 +1693,10 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.SETCONT.ARTIST_EXCEPTIONS` | «Nombres que no se separan» (Música local, fila 880) |
 | `UI.SETCONT.ARTIST_EXCEPTIONS_SAVE` | Guardar en el diálogo «Nombres que no se separan» |
 | `UI.SETCONT.ARTIST_EXCEPTIONS_CANCEL` | Cancelar en el diálogo «Nombres que no se separan» |
+| `UI.SETCONT.HOME_MODE` | «Qué muestra el inicio» (abre la elección Solo mi gusto · Híbrido · Todo) |
+| `UI.SETCONT.HOME_MODE_TASTE` | «Qué muestra el inicio»: elegir «Solo mi gusto» |
+| `UI.SETCONT.HOME_MODE_HYBRID` | «Qué muestra el inicio»: elegir «Híbrido: tu gusto + lo que suena» |
+| `UI.SETCONT.HOME_MODE_ALL` | «Qué muestra el inicio»: elegir «Todo» |
 
 ### Reporte de errores y sugerencias
 

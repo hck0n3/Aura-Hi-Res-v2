@@ -5409,3 +5409,19 @@ tiene la fecha más reciente». Cambia la fila «Artista ▸ Último lanzamiento
 Lo que se busca: la página de Spotify del artista ya se leía (no se pide otra vez); solo si el lanzamiento de Spotify es más nuevo que el
 de Apple, una búsqueda en YouTube Music y, si no hay álbum, la lista de canciones de ese lanzamiento en Spotify y su primera canción en
 YouTube Music. Una vez por artista y sesión, en segundo plano; si algo no responde, la tarjeta queda como antes.
+
+## Anexo 2026-12-03 (4.ª ronda): «Qué muestra el inicio» con modo Híbrido — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-03): «Que haya otra opción híbrida aparte de solo mi gusto para que se combine mi gusto con esto». El conmutador
+«Solo recomendaciones por mis gustos» (Ajustes ▸ Contenido ▸ Inicio y descubrimiento, fila de la línea 2983) pasa a ser una
+**elección de tres** en el mismo sitio; sus dos valores de antes siguen ahí («Solo mi gusto» = encendido, «Todo» = apagado) y la
+clave guardada no cambia (`homeTasteOnly`), así que nadie pierde su ajuste. La búsqueda de Ajustes encuentra la fila por su nombre
+nuevo, por «Híbrido» y por el nombre viejo.
+
+| Pantalla | Elemento | Dónde | Qué hace |
+|---|---|---|---|
+| Ajustes ▸ Contenido | **Qué muestra el inicio** (antes «Solo recomendaciones por mis gustos») | Inicio y descubrimiento, primera fila | Abre la elección con su explicación: **Solo mi gusto** · **Híbrido: tu gusto + lo que suena** (nuevo, por defecto) · **Todo**. La descripción de la fila dice el modo elegido |
+| Inicio | Modo **Solo mi gusto** | — | Como antes, y además sin «Lo más escuchado en tu país» ni «Lanzamientos de la semana» (ni se piden a la red) |
+| Inicio | Modo **Híbrido** | — | Los estantes de tu gusto **más** «Lo más escuchado en tu país» y «Lanzamientos de la semana»; lo demás genérico de YouTube («De la comunidad» y sus secciones crudas) sigue fuera |
+| Inicio | Modo **Todo** | — | Como el antiguo apagado: todo, con los cuatro estantes de descubrimiento |
+| Inicio | «Listas editoriales de tus géneros» y «Descubre por artistas parecidos» | — | Salen en los tres modos: se construyen con tu gusto |

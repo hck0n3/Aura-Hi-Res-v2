@@ -18,4 +18,12 @@
     <string name="discovery_popularity_score">Discoverer: %1$d/100</string>
     <string name="discovery_popularity_hint">From the monthly listeners on Spotify of your top artists: 100 means artists almost nobody knows yet, 0 the biggest stars. Only their names are looked up.</string>
     <string name="discovery_popularity_least_known">Your least-known artists</string>
+    <!-- Ajustes ▸ Contenido ▸ Inicio y descubrimiento: what Inicio shows (three choices). -->
+    <string name="home_mode_title">What Home shows</string>
+    <string name="home_mode_taste">Only my taste</string>
+    <string name="home_mode_taste_desc">Only what is built from your taste: artists you follow, what you play and your favorites. Nothing generic (community, your country\'s top, the week\'s releases).</string>
+    <string name="home_mode_hybrid">Hybrid: your taste + what\'s playing</string>
+    <string name="home_mode_hybrid_desc">Your taste plus the top in your country and this week\'s releases. YouTube\'s other generic shelves stay out.</string>
+    <string name="home_mode_all">Everything</string>
+    <string name="home_mode_all_desc">Your taste, what\'s playing and YouTube\'s generic shelves too (community and the rest).</string>
 </resources>

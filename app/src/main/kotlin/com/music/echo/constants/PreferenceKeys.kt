@@ -34,6 +34,10 @@ val LastUpdateNotifiedTagKey = stringPreferencesKey("lastUpdateNotifiedTag")
 // algorithm on those). When true, the generic "From the community" and "Mood & genres" browse
 // sections are hidden so nothing unrelated to the user's taste appears.
 val HomeTasteOnlyKey = booleanPreferencesKey("homeTasteOnly")
+// Owner 2026-12-03 («que haya otra opción híbrida aparte de solo mi gusto»): only read while HomeTasteOnlyKey is on. True =
+// «Híbrido»: the taste shelves plus «Lo más escuchado en tu país» and «Lanzamientos de la semana» (YouTube's generic shelves
+// stay out); false = «Solo mi gusto». See AuraHomeMode.
+val HomeHybridKey = booleanPreferencesKey("homeHybrid")
 // Richer/editorial home layout (bigger artwork cards in the taste rows). On by default; the user
 // can turn it off from Appearance settings to return to the compact card look.
 val HomeRichLayoutKey = booleanPreferencesKey("homeRichLayout")

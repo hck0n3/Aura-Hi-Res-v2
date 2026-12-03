@@ -42,6 +42,38 @@ import iad1tya.echo.music.viewmodels.DiscoveryViewModel
 internal enum class AuraDiscoveryShelf { RELEASES, EDITORIAL, SIMILAR, CHARTS }
 
 /**
+ * What Inicio shows (owner 2026-12-03: «que haya otra opción híbrida aparte de solo mi gusto para que se combine mi gusto con esto»),
+ * stored in two keys: `HomeTasteOnlyKey` (false = [ALL]) and `HomeHybridKey` (read only while taste-only is on). The editorial lists of
+ * the user's genres and «Descubre por artistas parecidos» are built from the user's taste and show in every mode; the country's top
+ * and the week's releases (the same for anybody in the country) only in [HYBRID] and [ALL]; YouTube's other generic shelves only in
+ * [ALL] (`computeHomeSections`).
+ */
+internal enum class AuraHomeMode {
+    TASTE, HYBRID, ALL;
+
+    /** «Lo más escuchado en tu país» and «Lanzamientos de la semana». */
+    val showsTrends: Boolean get() = this != TASTE
+
+    /** The value of `HomeTasteOnlyKey` for this mode. */
+    val tasteOnly: Boolean get() = this != ALL
+
+    /** The value of `HomeHybridKey` for this mode; [ALL] does not read it and keeps [current]. */
+    fun hybrid(current: Boolean): Boolean = when (this) {
+        TASTE -> false
+        HYBRID -> true
+        ALL -> current
+    }
+
+    companion object {
+        fun of(tasteOnly: Boolean, hybrid: Boolean): AuraHomeMode = when {
+            !tasteOnly -> ALL
+            hybrid -> HYBRID
+            else -> TASTE
+        }
+    }
+}
+
+/**
  * After which section of Inicio each discovery shelf is drawn: the section of the same kind when Inicio has it, else the nearest one
  * that does; null = after the last section. Pure.
  */

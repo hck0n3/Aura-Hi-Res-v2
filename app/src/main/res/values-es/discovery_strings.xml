@@ -12,4 +12,11 @@
     <string name="discovery_popularity_score">Descubridor: %1$d/100</string>
     <string name="discovery_popularity_hint">Según los oyentes mensuales en Spotify de tus artistas más escuchados: 100 son artistas que casi nadie conoce todavía, 0 las mayores estrellas. Solo se buscan sus nombres.</string>
     <string name="discovery_popularity_least_known">Tus artistas menos conocidos</string>
+    <string name="home_mode_title">Qué muestra el inicio</string>
+    <string name="home_mode_taste">Solo mi gusto</string>
+    <string name="home_mode_taste_desc">Solo lo basado en tus gustos: artistas seguidos, lo que escuchas y tus favoritos. Nada genérico (comunidad, lo más escuchado en tu país, lanzamientos de la semana).</string>
+    <string name="home_mode_hybrid">Híbrido: tu gusto + lo que suena</string>
+    <string name="home_mode_hybrid_desc">Tu gusto más lo más escuchado en tu país y los lanzamientos de la semana. Lo demás genérico de YouTube sigue fuera.</string>
+    <string name="home_mode_all">Todo</string>
+    <string name="home_mode_all_desc">Tu gusto, lo que suena y además las secciones genéricas de YouTube (comunidad y las demás).</string>
 </resources>

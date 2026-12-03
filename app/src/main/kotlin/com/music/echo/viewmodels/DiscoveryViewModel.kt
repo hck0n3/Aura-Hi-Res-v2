@@ -90,6 +90,7 @@ class DiscoveryViewModel @Inject constructor(
     val working: StateFlow<Boolean> = _working.asStateFlow()
 
     private var homeStarted = false
+    private var homeTrendsStarted = false
     private var exploreStarted = false
     private var trendingStarted = false
     private var popularityJob: Job? = null
@@ -123,7 +124,10 @@ class DiscoveryViewModel @Inject constructor(
 
     // ── Inicio ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-    /** Inicio's four shelves; call once Inicio's own shelves have loaded. Idempotent. */
+    /**
+     * Inicio's taste shelves (the editorial lists of the user's genres, «Descubre por artistas parecidos»), shown in every mode of
+     * Inicio; call once Inicio's own shelves have loaded. Idempotent.
+     */
     fun loadHome() {
         if (homeStarted) return
         homeStarted = true
@@ -131,14 +135,26 @@ class DiscoveryViewModel @Inject constructor(
             val country = DiscoveryRepository.contentCountry(context).also(::rememberCountry)
             val taste = taste()
             Timber.tag(TAG).i("HOME genres=%d seeds=%d", taste.topGenres.size, taste.seeds.size)
+            launch { _editorial.value = loadEditorial(taste.topGenres) }
+            launch { _similar.value = loadSimilar(taste.seeds, country) }
+        }
+    }
+
+    /**
+     * «Lo más escuchado en tu país» and «Lanzamientos de la semana»: only for the «Híbrido» and «Todo» modes of Inicio, so «Solo mi
+     * gusto» never asks for them. Call once Inicio's own shelves have loaded. Idempotent.
+     */
+    fun loadHomeTrends() {
+        if (homeTrendsStarted) return
+        homeTrendsStarted = true
+        viewModelScope.launch(Dispatchers.IO) {
+            val country = DiscoveryRepository.contentCountry(context).also(::rememberCountry)
             launch { _charts.value = DiscoveryRepository.countryCharts(context, country) }
             launch {
                 val entries = DiscoveryRepository.weekReleases(context, country) ?: return@launch
-                _releases.value = DiscoveryRules.rankNewReleases(entries, taste.topGenres, LocalDate.now(), RELEASES_SHOWN)
+                _releases.value = DiscoveryRules.rankNewReleases(entries, taste().topGenres, LocalDate.now(), RELEASES_SHOWN)
                     .takeIf { it.isNotEmpty() }
             }
-            launch { _editorial.value = loadEditorial(taste.topGenres) }
-            launch { _similar.value = loadSimilar(taste.seeds, country) }
         }
     }
 

@@ -658,6 +658,8 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple("QQ Music", "Contenido", "settings/content"),
             Triple("Inicio y descubrimiento", "Contenido", "settings/content"),
             Triple("Solo recomendaciones por mis gustos", "Contenido", "settings/content"),
+            Triple(stringResource(R.string.home_mode_title), "Contenido", "settings/content"),
+            Triple(stringResource(R.string.home_mode_hybrid), "Contenido", "settings/content"),
             Triple("Inicio enriquecido", "Contenido", "settings/content"),
             Triple("Mantener el estilo en autoplay", "Contenido", "settings/content"),
             Triple("Modo sin conexión", "Contenido", "settings/content"),

@@ -85,6 +85,7 @@ import iad1tya.echo.music.constants.GridItemSize
 import iad1tya.echo.music.constants.GridItemsSizeKey
 import iad1tya.echo.music.constants.HighPerformanceModeKey
 import iad1tya.echo.music.constants.HomeRichLayoutKey
+import iad1tya.echo.music.constants.HomeHybridKey
 import iad1tya.echo.music.constants.HomeTasteOnlyKey
 import iad1tya.echo.music.constants.OfflineModeKey
 import iad1tya.echo.music.constants.RandomizeHomeOrderKey
@@ -221,6 +222,7 @@ fun AuraHomeScreen(
     val (randomizeHomeOrder) = rememberPreference(RandomizeHomeOrderKey, false)
     val (showSpeedDial) = rememberPreference(ShowSpeedDialKey, true)
     val (tasteOnlyHome) = rememberPreference(HomeTasteOnlyKey, true)
+    val (homeHybrid) = rememberPreference(HomeHybridKey, true)
     // ── "Inicio enriquecido" (HomeRichLayoutKey) ──────────────────────────────────────────────────
     // The SAME preference, with the SAME meaning, that the classic Home reads to size its editorial
     // cards (HomeScreen.kt:818-820 — rich = GridThumbnailHeight × 1.25, compact = GridThumbnailHeight).
@@ -385,13 +387,19 @@ fun AuraHomeScreen(
     LaunchedEffect(discoveryOn, homeReady) {
         if (discoveryOn && homeReady) discoveryViewModel.loadHome()
     }
+    // «Solo mi gusto» / «Híbrido» / «Todo» (AuraHomeMode): the country's top and the week's releases only outside «Solo mi gusto».
+    val discoveryTrendsOn = discoveryOn && AuraHomeMode.of(tasteOnlyHome, homeHybrid).showsTrends
+    LaunchedEffect(discoveryTrendsOn, homeReady) {
+        if (discoveryTrendsOn && homeReady) discoveryViewModel.loadHomeTrends()
+    }
     val discoveryCharts by discoveryViewModel.charts.collectAsState()
     val discoveryReleases by discoveryViewModel.releases.collectAsState()
     val discoveryEditorial by discoveryViewModel.editorial.collectAsState()
     val discoverySimilar by discoveryViewModel.similar.collectAsState()
     val discoveryCountry = discoveryViewModel.countryName.collectAsState().value.orEmpty()
-    val discoveryHome = remember(feed, discoveryCharts, discoveryReleases, discoveryEditorial, discoverySimilar) {
-        buildAuraDiscoveryHome(auraHomeFeedKeys(feed), discoveryCharts, discoveryReleases, discoveryEditorial, discoverySimilar)
+    val discoveryHome = remember(feed, discoveryCharts, discoveryReleases, discoveryEditorial, discoverySimilar, discoveryTrendsOn) {
+        buildAuraDiscoveryHome(auraHomeFeedKeys(feed), discoveryCharts.takeIf { discoveryTrendsOn },
+            discoveryReleases.takeIf { discoveryTrendsOn }, discoveryEditorial, discoverySimilar)
     }
     val discoveryAnchors = remember(homeSections) { auraDiscoveryAnchors(homeSections) }
     val chartQueueTitle = stringResource(R.string.discovery_country_top)

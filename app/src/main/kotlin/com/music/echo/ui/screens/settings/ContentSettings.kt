@@ -257,6 +257,12 @@ fun ContentSettings(
         iad1tya.echo.music.constants.HomeTasteOnlyKey,
         defaultValue = true
     )
+    val (homeHybrid, onHomeHybridChange) = rememberPreference(
+        iad1tya.echo.music.constants.HomeHybridKey,
+        defaultValue = true
+    )
+    val homeMode = iad1tya.echo.music.ui.newui.AuraHomeMode.of(tasteOnlyHome, homeHybrid)
+    var showHomeModeDialog by rememberSaveable { mutableStateOf(false) }
     val (homeRichLayout, onHomeRichLayoutChange) = rememberPreference(
         iad1tya.echo.music.constants.HomeRichLayoutKey,
         defaultValue = true
@@ -807,6 +813,39 @@ fun ContentSettings(
                     IpVersion.IPV6 -> stringResource(R.string.ip_version_ipv6)
                 }
             }
+        )
+    }
+
+    if (showHomeModeDialog) {
+        EnumDialog(
+            onDismiss = { showHomeModeDialog = false },
+            onSelect = { mode ->
+                when (mode) {
+                    iad1tya.echo.music.ui.newui.AuraHomeMode.TASTE -> ActionLog.tap(ActionId.SETCONT_HOME_MODE_TASTE)
+                    iad1tya.echo.music.ui.newui.AuraHomeMode.HYBRID -> ActionLog.tap(ActionId.SETCONT_HOME_MODE_HYBRID)
+                    iad1tya.echo.music.ui.newui.AuraHomeMode.ALL -> ActionLog.tap(ActionId.SETCONT_HOME_MODE_ALL)
+                }
+                onTasteOnlyHomeChange(mode.tasteOnly)
+                onHomeHybridChange(mode.hybrid(homeHybrid))
+                showHomeModeDialog = false
+            },
+            title = stringResource(R.string.home_mode_title),
+            current = homeMode,
+            values = iad1tya.echo.music.ui.newui.AuraHomeMode.entries,
+            valueText = {
+                when (it) {
+                    iad1tya.echo.music.ui.newui.AuraHomeMode.TASTE -> stringResource(R.string.home_mode_taste)
+                    iad1tya.echo.music.ui.newui.AuraHomeMode.HYBRID -> stringResource(R.string.home_mode_hybrid)
+                    iad1tya.echo.music.ui.newui.AuraHomeMode.ALL -> stringResource(R.string.home_mode_all)
+                }
+            },
+            valueDescription = {
+                when (it) {
+                    iad1tya.echo.music.ui.newui.AuraHomeMode.TASTE -> stringResource(R.string.home_mode_taste_desc)
+                    iad1tya.echo.music.ui.newui.AuraHomeMode.HYBRID -> stringResource(R.string.home_mode_hybrid_desc)
+                    iad1tya.echo.music.ui.newui.AuraHomeMode.ALL -> stringResource(R.string.home_mode_all_desc)
+                }
+            },
         )
     }
 
@@ -1442,26 +1481,21 @@ fun ContentSettings(
         Material3SettingsGroup(
             title = "Inicio y descubrimiento",
             items = listOf(
+                // Owner 2026-12-03: «Solo recomendaciones por mis gustos» (a switch) became a choice of three, «Híbrido» added
+                // between them; same HomeTasteOnlyKey plus HomeHybridKey (AuraHomeMode).
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.home_outlined),
-                    title = { Text("Solo recomendaciones por mis gustos") },
-                    description = { Text("El inicio muestra solo lo basado en tus gustos: artistas seguidos, lo que escuchas y tus favoritos. Oculta lo genérico (comunidad, géneros/estados de ánimo).") },
-                    trailingContent = {
-                        Switch(
-                            checked = tasteOnlyHome,
-                            onCheckedChange = onTasteOnlyHomeChange,
-                            thumbContent = {
-                                Icon(
-                                    painter = painterResource(
-                                        id = if (tasteOnlyHome) R.drawable.check else R.drawable.close
-                                    ),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                )
+                    title = { Text(stringResource(R.string.home_mode_title)) },
+                    description = {
+                        Text(
+                            when (homeMode) {
+                                iad1tya.echo.music.ui.newui.AuraHomeMode.TASTE -> stringResource(R.string.home_mode_taste)
+                                iad1tya.echo.music.ui.newui.AuraHomeMode.HYBRID -> stringResource(R.string.home_mode_hybrid)
+                                iad1tya.echo.music.ui.newui.AuraHomeMode.ALL -> stringResource(R.string.home_mode_all)
                             }
                         )
                     },
-                    onClick = { onTasteOnlyHomeChange(!tasteOnlyHome) }
+                    onClick = { ActionLog.tap(ActionId.SETCONT_HOME_MODE); showHomeModeDialog = true }
                 ),
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.home_outlined),
