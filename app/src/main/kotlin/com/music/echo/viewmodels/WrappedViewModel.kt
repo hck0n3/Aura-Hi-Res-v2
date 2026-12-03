@@ -4,27 +4,40 @@ import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.music.innertube.YouTube
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import iad1tya.echo.music.db.MusicDatabase
+import iad1tya.echo.music.db.entities.PlaylistEntity
+import iad1tya.echo.music.db.entities.PlaylistSongMap
+import iad1tya.echo.music.db.entities.Song
+import iad1tya.echo.music.db.getSongsByIdsFlowChunked
 import iad1tya.echo.music.reco.GenreCache
 import iad1tya.echo.music.stats.ListeningStats
 import iad1tya.echo.music.stats.WrappedBuilder
+import iad1tya.echo.music.stats.WrappedHub
 import iad1tya.echo.music.stats.statsInput
 import java.time.LocalDate
+import java.time.LocalDateTime
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 
 /**
  * Registry row 910 — «Tu año en Aura» / «Tu mes». Reads the phone's own listening history once, when the screen opens,
- * and builds the cards with [WrappedBuilder]. No network, no AI: genres come from what the phone already knows
+ * and builds the cards with [WrappedBuilder]. No AI: genres come from what the phone already knows
  * ([GenreCache.snapshot]), and a failure is written to the local log by class name only (rule 4).
+ *
+ * The hub (owner 2026-12-03) adds the artwork and the actions: the top songs as library rows (to play them, open their
+ * menu and save them as a playlist), the artists' stored photos and, for the first [WrappedHub.PHOTO_FETCH_CAP] online
+ * artists with none, the photo of their artist page fetched ONCE per opening, the way the library sync fills them
+ * (`SyncUtils.fillMissingArtistImages`). Only the artist's channel id goes out, as when the user opens that artist.
  */
 @HiltViewModel
 class WrappedViewModel
@@ -37,7 +50,11 @@ constructor(
     sealed interface State {
         data object Loading : State
         data object Invalid : State
-        data class Done(val period: WrappedBuilder.Period, val story: WrappedBuilder.Story) : State
+        data class Done(
+            val period: WrappedBuilder.Period,
+            val story: WrappedBuilder.Story,
+            val summary: ListeningStats.Summary? = null,
+        ) : State
     }
 
     val period: WrappedBuilder.Period? = WrappedBuilder.parse(savedStateHandle.get<String>("period"))
@@ -45,13 +62,25 @@ constructor(
     private val _state = MutableStateFlow<State>(if (period == null) State.Invalid else State.Loading)
     val state: StateFlow<State> = _state
 
+    /** The top songs' library rows by id (live: a like or a download shows at once). Songs with no row are left out. */
+    private val _songs = MutableStateFlow<Map<String, Song>>(emptyMap())
+    val songs: StateFlow<Map<String, Song>> = _songs
+
+    /** Artist id -> photo, for the artists the hub and the stories draw. */
+    private val _artistPhotos = MutableStateFlow<Map<String, String>>(emptyMap())
+    val artistPhotos: StateFlow<Map<String, String>> = _artistPhotos
+
+    /** The playlist «Guardar en tu biblioteca» created in this visit (null = not saved yet). */
+    private val _savedPlaylistId = MutableStateFlow<String?>(null)
+    val savedPlaylistId: StateFlow<String?> = _savedPlaylistId
+
     init {
         val p = period
         if (p != null) {
             viewModelScope.launch {
-                val story = withContext(Dispatchers.IO) {
+                val summary = withContext(Dispatchers.IO) {
                     try {
-                        WrappedBuilder.build(summarize(p))
+                        summarize(p)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -59,8 +88,77 @@ constructor(
                         null
                     }
                 }
-                _state.value = if (story == null) State.Invalid else State.Done(p, story)
+                _state.value = if (summary == null) {
+                    State.Invalid
+                } else {
+                    val story = WrappedBuilder.build(summary)
+                    if (story is WrappedBuilder.Story.Ready) loadArtwork(summary)
+                    State.Done(p, story, summary)
+                }
             }
+        }
+    }
+
+    private fun loadArtwork(summary: ListeningStats.Summary) {
+        val songIds = summary.topSongs.map { it.id }
+        viewModelScope.launch {
+            database.getSongsByIdsFlowChunked(songIds).collect { rows -> _songs.value = rows.associateBy { it.id } }
+        }
+        val artistIds = (summary.topArtists.take(WrappedHub.SHELF_LIMIT) + summary.newArtists.take(1)).map { it.id }.distinct()
+        if (artistIds.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val stored = try {
+                database.getArtistEntitiesByIds(artistIds)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w("Wrapped artists failed: %s", e.javaClass.simpleName)
+                emptyList()
+            }
+            _artistPhotos.value = stored.mapNotNull { a -> a.thumbnailUrl?.takeIf { it.isNotBlank() }?.let { a.id to it } }.toMap()
+            val missing = WrappedHub.artistsNeedingPhoto(
+                ids = artistIds,
+                storedThumbnails = stored.associate { it.id to it.thumbnailUrl },
+                localIds = stored.filter { it.isLocal }.map { it.id }.toSet(),
+            )
+            val byId = stored.associateBy { it.id }
+            for (id in missing) {
+                try {
+                    val thumb = YouTube.artist(id).getOrNull()?.artist?.thumbnail
+                    val row = byId[id]
+                    if (!thumb.isNullOrBlank() && row != null) {
+                        database.update(row.copy(thumbnailUrl = thumb))
+                        _artistPhotos.update { it + (id to thumb) }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Timber.w("Wrapped artist photo failed: %s", e.javaClass.simpleName)
+                }
+            }
+        }
+    }
+
+    /**
+     * «Guardar en tu biblioteca»: the top songs, in their order, as a new playlist of the library named [name] (the same
+     * rows «Pedir música» writes when it saves a list). Once per visit; songs with no library row are skipped.
+     */
+    fun saveTopSongs(name: String) {
+        if (_savedPlaylistId.value != null) return
+        val summary = (_state.value as? State.Done)?.summary ?: return
+        val known = _songs.value
+        val ids = summary.topSongs.map { it.id }.filter { it in known }
+        if (ids.isEmpty()) return
+        val playlist = PlaylistEntity(
+            name = name,
+            bookmarkedAt = LocalDateTime.now(),
+            isEditable = true,
+            isLocal = true,
+        )
+        _savedPlaylistId.value = playlist.id
+        database.transaction {
+            insert(playlist)
+            ids.forEachIndexed { index, id -> insert(PlaylistSongMap(playlistId = playlist.id, songId = id, position = index)) }
         }
     }
 
@@ -83,6 +181,7 @@ constructor(
             genreByArtistName = GenreCache.snapshot(context),
             artistFirstPlayed = firstPlays,
             today = LocalDate.now(),
+            limit = WrappedHub.LIST_LIMIT,
         )
     }
 }

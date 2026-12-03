@@ -5203,3 +5203,40 @@ Código nuevo: `ui/tv/` (`TvShell.kt`, `TvDesign.kt`, `TvComponents.kt`, `TvTile
 | Lista online (Aura) | Lista de la TV: lo mismo que el álbum con los equivalentes de lista (`rememberAuraOnlinePlaylistShuffle`, `auraToggleOnlinePlaylistSaved`, `YouTubePlaylistMenu`), carga más canciones al final, relacionadas |
 | Listas propias, automáticas (Me gusta, Descargado…), Top, En caché, Ajustes, Historial, Estadísticas, Juntos y el resto | Las pantallas Aura de siempre, debajo de la barra de la TV y con el anillo del mando (fila 897) |
 | Anillo de foco del mando, foco inicial | Contorno blanco y un poco más grande en tarjetas, chips y botones; relleno blanco en chips, pastillas y pestañas enfocadas; foco inicial en el primer estante / en «play»; Atrás vuelve a la tarjeta de la que se salió; arriba desde cualquier pantalla llega a la barra |
+
+## Anexo 2026-12-03: «Tu año en Aura» con página y historias — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-03): «no hay portadas de artista, no se puede interactuar con las canciones, no es nada interactivo, es
+aburrido. Me gustaría algo así como lo que ofrece Spotify». Decisiones del dueño: página + historias; las cuatro formas de
+interactuar (lista reproducible y guardable, artistas y canciones que se tocan, sonido en las historias, compartir cada
+tarjeta); sin marca de Spotify (colores y tipos Aura). Ruta y entradas sin cambios: `wrapped/{AAAA|AAAA-MM}` desde la
+tarjeta de Inicio (también la de la TV) y desde los chips de Estadísticas. Código: `ui/newui/AuraWrappedScreen.kt` (página),
+`AuraWrappedStories.kt` (historias), `AuraWrappedTopSongs.kt` (lista), `stats/WrappedHub.kt` (lógica pura).
+
+### Lo que había → dónde está ahora
+
+| Antes (§13.2, «Tu año en Aura» / «Tu mes») | Ahora |
+|---|---|
+| **✕ Cerrar** (arriba a la derecha) | Igual, en la página. Las historias tienen su propio ✕ (vuelve a la página); Atrás cierra primero las historias o la lista |
+| Barra de progreso (un segmento por tarjeta; TalkBack «Tarjeta N de M») | Igual, arriba de las historias |
+| Tarjetas, en el mismo orden y con los mismos textos (intro, minutos, tops 5, día top, racha, artistas descubiertos, personalidad, resumen) | Las mismas, como historias, ahora con portadas y fotos reales y entrada animada. **Cambio visible: la ruta abre primero la página**; las tarjetas se abren con «¡Vamos allá!» (desde la primera) o con un acceso (en la suya) |
+| Pasar tarjeta: deslizar, tocar el tercio izquierdo / el resto; mando ← / → y OK | Igual en las historias; con «menos movimiento», sin animación |
+| **«Compartir como imagen»** + «Hecho en tu móvil…» (tarjeta final) | Igual en la tarjeta final (la imagen lleva ahora la foto del artista nº 1); además, icono **Compartir esta tarjeta** arriba en TODAS las historias |
+| **«Aún no hay suficiente música»** | Igual (sin página) |
+
+### Nuevo
+
+| Nombre (ES) | Dónde | archivo | Tipo | Condicional |
+|---|---|---|---|---|
+| Tarjeta grande **«Tu año en Aura AAAA»** / «Tu mes en Aura …» con las caras de tus artistas, «Descubre la banda sonora de tu año/mes.» y **«¡Vamos allá!»** | Página > arriba | `AuraWrappedScreen.kt` (`AuraWrappedHero`) | acción primaria | con datos suficientes |
+| Accesos con portada: **Tus canciones más escuchadas** (abre la lista), **Tus artistas**, **Tus géneros**, **Tus minutos**, **Tus álbumes**, **Tu personalidad musical** (abren las historias en su tarjeta) | Página > junto a / bajo la tarjeta grande | `AuraWrappedTile` | navegación | cada uno solo si su tarjeta existe |
+| Estante **«Tus canciones más escuchadas en AAAA»**: cabecera (abre la lista; ▶ reproduce), portada de la lista, las 10 primeras canciones (toque = suena la lista desde ella; pulsación larga = menú de la canción) | Página | `AuraWrappedHub` | navegación / reproducción | con canciones |
+| Estante **«Tus artistas más escuchados»** con su foto redonda (toque = página del artista) | Página | `AuraWrappedHub` | navegación | con artistas; la foto que falte se pide a la página del artista (máx. 10 por apertura) |
+| Estante **«Tus álbumes más escuchados»** (toque = álbum) | Página | `AuraWrappedHub` | navegación | un álbum agrupado solo por título no se abre |
+| **«Tus géneros más escuchados»** (baldosas de género; toque = historias en «Tus géneros») | Página | `AuraWrappedHub` | navegación | solo si el móvil conoce géneros |
+| Lista **«Tus canciones más escuchadas en AAAA»** (hasta 50): ← volver, portada, «N canciones», **Reproducir**, **Aleatorio**, **Guardar en tu biblioteca** → «Guardada en tu biblioteca» (vuelve a tocarse = abre la lista guardada); filas con nº, portada, ♥, toque = suena desde ella, **⋮** / pulsación larga = menú de la canción | Página > lista | `AuraWrappedTopSongs.kt` | reproducción / acción | con canciones |
+| **Silenciar / Activar el sonido de la vista previa** | Historias > arriba | `AuraWrappedStories.kt` | ajuste de la sesión | solo si hay alguna canción en línea que previsualizar |
+| Vista previa del sonido bajo cada historia (tus propias canciones: la nº 1, la mejor del artista nº 1, la del artista descubierto, y las siguientes de tu lista) | Historias | `AuraWrappedStories.kt` · `WrappedHub.previewSongs` | sonido | pausa lo que sonaba al abrir y lo reanuda al cerrar; se calla fuera de la app; las canciones del móvil y de la nube no se previsualizan |
+
+Tableta y plegable: la página pone la tarjeta grande y los accesos lado a lado (géneros en 4 columnas); la lista pone la
+portada y los botones a la izquierda; las historias se quedan en una columna central de 520 dp con la portada a los lados.

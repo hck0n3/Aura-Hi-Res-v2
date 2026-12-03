@@ -20,6 +20,9 @@ object WrappedBuilder {
     /** How many days into January the Home card still offers the year that just ended (and «Tu mes» the past month). */
     const val EARLY_DAYS = 7
 
+    /** Rows of each «top» story card. The summary may carry longer lists (the hub's playable top songs, [WrappedHub]). */
+    const val CARD_TOP = 5
+
     enum class Kind { YEAR, MONTH }
 
     /** The «personalidad» line, from the user's own numbers. Rules in [personality]. */
@@ -61,10 +64,10 @@ object WrappedBuilder {
         val cards = buildList {
             add(Card.Intro)
             add(Card.Minutes(summary.minutes, summary.plays, summary.listeningDays, summary.songs, summary.artists))
-            if (summary.topArtists.isNotEmpty()) add(Card.TopArtists(summary.topArtists))
-            if (summary.topSongs.isNotEmpty()) add(Card.TopSongs(summary.topSongs))
-            if (summary.topAlbums.isNotEmpty()) add(Card.TopAlbums(summary.topAlbums))
-            if (summary.topGenres.isNotEmpty()) add(Card.TopGenres(summary.topGenres))
+            if (summary.topArtists.isNotEmpty()) add(Card.TopArtists(summary.topArtists.take(CARD_TOP)))
+            if (summary.topSongs.isNotEmpty()) add(Card.TopSongs(summary.topSongs.take(CARD_TOP)))
+            if (summary.topAlbums.isNotEmpty()) add(Card.TopAlbums(summary.topAlbums.take(CARD_TOP)))
+            if (summary.topGenres.isNotEmpty()) add(Card.TopGenres(summary.topGenres.take(CARD_TOP)))
             summary.topDay?.let { add(Card.TopDay(it)) }
             summary.longestStreak?.takeIf { it.days >= 2 }?.let { add(Card.LongestStreak(it)) }
             summary.newArtists.firstOrNull()?.let { add(Card.NewArtists(summary.newArtists.size, it)) }

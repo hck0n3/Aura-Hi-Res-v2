@@ -199,6 +199,12 @@ class SongPreviewController(
     /** Stop the current preview and resume the main player if it was playing. */
     fun stop() = teardown(resumeMain = true)
 
+    /**
+     * Stop the current preview but leave the main player paused: it is resumed by the next [stop] or by [release], as if
+     * the preview were still on. For a screen that mutes its previews without handing the music back (the year recap).
+     */
+    fun silence() = teardown(resumeMain = false)
+
     private fun teardown(resumeMain: Boolean) {
         resolveJob?.cancel()
         resolveJob = null

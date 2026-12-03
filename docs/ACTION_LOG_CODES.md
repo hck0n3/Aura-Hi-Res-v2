@@ -1125,6 +1125,20 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.WRAPPED.CLOSE` | Resumen: cerrar |
 | `UI.HOME.WRAPPED_OPEN` | Inicio: tarjeta «Tu año en Aura» (diciembre y primeros días de enero) |
 | `UI.HOME.WRAPPED_DISMISS` | Inicio: ocultar la tarjeta «Tu año en Aura» de ese año |
+| `UI.WRAPPED.START` | Resumen (página): «¡Vamos allá!» (abre las historias desde el principio) |
+| `UI.WRAPPED.TILE` | Resumen (página): acceso directo (abre las historias en su tarjeta) |
+| `UI.WRAPPED.STORY_CLOSE` | Historias del resumen: cerrar (vuelve a la página) |
+| `UI.WRAPPED.MUTE` | Historias del resumen: silenciar / activar la vista previa |
+| `UI.WRAPPED.LIST_OPEN` | Resumen: abrir «Tus canciones más escuchadas en AAAA» |
+| `UI.WRAPPED.LIST_CLOSE` | Resumen: volver de la lista a la página |
+| `UI.WRAPPED.PLAY` | Resumen: reproducir la lista de canciones más escuchadas |
+| `UI.WRAPPED.SHUFFLE` | Resumen: aleatorio de la lista de canciones más escuchadas |
+| `UI.WRAPPED.SAVE` | Resumen: «Guardar en tu biblioteca» (la lista como lista de reproducción) |
+| `UI.WRAPPED.SONG` | Resumen: tocar una canción (suena la lista desde ella) |
+| `UI.WRAPPED.SONG_MENU` | Resumen: menú de una canción (⋮ o pulsación larga) |
+| `UI.WRAPPED.ARTIST` | Resumen: abrir un artista |
+| `UI.WRAPPED.ALBUM` | Resumen: abrir un álbum |
+| `UI.WRAPPED.GENRE` | Resumen: tocar un género (abre las historias en «Tus géneros») |
 
 ### «Seguir el estilo» (cola)
 

@@ -1054,4 +1054,16 @@
     <string name="eq_ab_compare_listening_b">Escuchando B: sin ecualizador ni efectos, nivel igualado en %1$s dB</string>
     <string name="eq_ab_compare_unavailable_fidelity">No disponible en Modo Fidelidad: el ecualizador y sus efectos ya están fuera, así que lo que oyes es la referencia.</string>
     <string name="eq_ab_compare_needs_eq">Activa el ecualizador para comparar.</string>
+    <!-- Registry row 910, owner 2026-12-03: «Tu año en Aura» as a hub page plus stories. -->
+    <string name="wrapped_hub_hero_body_year">Descubre la banda sonora de tu año.</string>
+    <string name="wrapped_hub_hero_body_month">Descubre la banda sonora de tu mes.</string>
+    <string name="wrapped_hub_start">¡Vamos allá!</string>
+    <string name="wrapped_hub_top_songs_list">Tus canciones más escuchadas en %1$s</string>
+    <string name="wrapped_hub_top_songs_list_body">Las canciones que más has escuchado.</string>
+    <string name="wrapped_hub_minutes">Tus minutos</string>
+    <string name="wrapped_list_save">Guardar en tu biblioteca</string>
+    <string name="wrapped_list_saved">Guardada en tu biblioteca</string>
+    <string name="wrapped_story_mute">Silenciar la vista previa</string>
+    <string name="wrapped_story_unmute">Activar el sonido de la vista previa</string>
+    <string name="wrapped_story_share">Compartir esta tarjeta</string>
 </resources>

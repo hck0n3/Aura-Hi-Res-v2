@@ -1114,4 +1114,16 @@
     <string name="eq_ab_compare_listening_b">Listening to B: no equalizer or effects, level matched by %1$s dB</string>
     <string name="eq_ab_compare_unavailable_fidelity">Not available in Fidelity mode: the equalizer and its effects are already off, so what you hear is the reference.</string>
     <string name="eq_ab_compare_needs_eq">Turn the equalizer on to compare.</string>
+    <!-- Registry row 910, owner 2026-12-03: «Tu año en Aura» as a hub page plus stories. -->
+    <string name="wrapped_hub_hero_body_year">Discover the soundtrack of your year.</string>
+    <string name="wrapped_hub_hero_body_month">Discover the soundtrack of your month.</string>
+    <string name="wrapped_hub_start">Let\'s go!</string>
+    <string name="wrapped_hub_top_songs_list">Your top songs of %1$s</string>
+    <string name="wrapped_hub_top_songs_list_body">The songs you played the most.</string>
+    <string name="wrapped_hub_minutes">Your minutes</string>
+    <string name="wrapped_list_save">Save to your library</string>
+    <string name="wrapped_list_saved">Saved to your library</string>
+    <string name="wrapped_story_mute">Mute the preview</string>
+    <string name="wrapped_story_unmute">Turn the preview on</string>
+    <string name="wrapped_story_share">Share this card</string>
 </resources>

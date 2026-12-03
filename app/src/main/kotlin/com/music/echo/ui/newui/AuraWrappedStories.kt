@@ -1,0 +1,779 @@
+package iad1tya.echo.music.ui.newui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import iad1tya.echo.music.R
+import iad1tya.echo.music.stats.ListeningStats
+import iad1tya.echo.music.stats.StatsFormat
+import iad1tya.echo.music.stats.WrappedBuilder
+import iad1tya.echo.music.ui.screens.playlist.rememberSongPreviewController
+import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
+import iad1tya.echo.music.ui.utils.tvFocusable
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.utils.rememberReducedMotion
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
+import kotlinx.coroutines.launch
+
+/**
+ * # «Tu año en Aura» — the stories (owner 2026-12-03)
+ *
+ * The cards of [WrappedBuilder] full screen, over the hub: swipe, or tap the right two thirds to advance and the left
+ * third to go back; on a TV the D-pad's left / right (and OK) do the same. A segment per card on top, then the mute, share
+ * and close buttons. Every card carries real artwork (the #1 artist's photo, the covers, the discovered artist) and moves
+ * in when it settles; on a wide window the story keeps a phone-like column in the middle and the artwork fills the sides.
+ *
+ * SOUND. Under each card a preview of one of the user's own top songs plays ([previewIds], chosen by `WrappedHub`) through
+ * the separate preview player of «Añadir música» ([rememberSongPreviewController]): opening the stories pauses what was
+ * playing, the mute button silences the preview without handing the music back, and closing the stories (or leaving the
+ * screen) releases the preview player and resumes the user's music. Leaving the app (ON_STOP) silences it too.
+ *
+ * BATTERY. Animations are short tweens started when a card settles (none with reduced motion); nothing loops, nothing
+ * runs while a card stands still, the backdrops are static images under a fixed gradient (no blur).
+ */
+@Composable
+internal fun AuraWrappedStories(
+    period: WrappedBuilder.Period,
+    cards: List<WrappedBuilder.Card>,
+    summary: ListeningStats.Summary,
+    photos: Map<String, String>,
+    previewIds: List<String?>,
+    startIndex: Int,
+    onClose: () -> Unit,
+) {
+    val pagerState = rememberPagerState(initialPage = startIndex.coerceIn(0, cards.size - 1)) { cards.size }
+    val scope = rememberCoroutineScope()
+    val focus = remember { FocusRequester() }
+    val reducedMotion = rememberReducedMotion()
+    val isTvOrCar = rememberIsTvOrCar()
+
+    fun close() {
+        ActionLog.tap(ActionId.WRAPPED_STORY_CLOSE)
+        onClose()
+    }
+    BackHandler(onBack = ::close)
+
+    fun go(delta: Int) {
+        val target = (pagerState.currentPage + delta).coerceIn(0, cards.size - 1)
+        if (target == pagerState.currentPage) return
+        scope.launch {
+            if (reducedMotion) pagerState.scrollToPage(target) else pagerState.animateScrollToPage(target)
+        }
+    }
+
+    // ── Preview sound ────────────────────────────────────────────────────────────────────────────────────────────────
+    val preview = rememberSongPreviewController()
+    val hasPreview = remember(previewIds) { previewIds.any { it != null } }
+    var muted by rememberSaveable { mutableStateOf(false) }
+    var requested by remember { mutableStateOf<String?>(null) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var foreground by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, _ ->
+            foreground = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    // The preview player clears its id when a song ends or cannot be played (it then resumes the main player itself and
+    // says so): the stories show that as muted instead of trying the next card's song again (no retry loop offline).
+    LaunchedEffect(preview) {
+        snapshotFlow { preview.currentPreviewId }.collect { current ->
+            if (current == null && requested != null) {
+                requested = null
+                muted = true
+            }
+        }
+    }
+    val settledPage = pagerState.settledPage
+    LaunchedEffect(settledPage, muted, foreground) {
+        val id = previewIds.getOrNull(settledPage)
+        if (muted || !foreground) {
+            requested = null
+            preview.silence()
+        } else if (id != null && preview.currentPreviewId != id) {
+            requested = id
+            preview.toggle(id)
+        }
+    }
+
+    // The D-pad lands here, so left / right turn the cards from the first press. Once, at entry.
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(AuraPalette.Ground)
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (event.key) {
+                    Key.DirectionRight -> {
+                        ActionLog.tap(ActionId.WRAPPED_NEXT)
+                        go(1)
+                        true
+                    }
+                    Key.DirectionLeft -> {
+                        ActionLog.tap(ActionId.WRAPPED_PREVIOUS)
+                        go(-1)
+                        true
+                    }
+                    else -> false
+                }
+            }
+            // OK / Enter on the screen itself (a focused button handles its own first).
+            .onKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown && (event.key == Key.DirectionCenter || event.key == Key.Enter)) {
+                    ActionLog.tap(ActionId.WRAPPED_NEXT)
+                    go(1)
+                    true
+                } else {
+                    false
+                }
+            }
+            .focusRequester(focus)
+            .focusable(),
+    ) {
+        val wide = maxWidth >= AURA_MEDIUM_MIN_WIDTH_DP.dp
+        val storyWidth = if (wide) min(maxWidth, AURA_WRAPPED_STORY_MAX_WIDTH) else maxWidth
+        if (wide) {
+            // The sides of a wide window: the settled card's artwork, dimmer than the card itself. Static.
+            AuraWrappedBackdrop(url = auraWrappedArt(cards[settledPage], summary, photos)?.url, alpha = 0.22f)
+        }
+        Column(
+            modifier = Modifier
+                .width(storyWidth)
+                .fillMaxHeight()
+                .align(Alignment.TopCenter),
+        ) {
+            val progress = stringResource(R.string.wrapped_progress, pagerState.currentPage + 1, cards.size)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 4.dp, top = 12.dp),
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { contentDescription = progress },
+                ) {
+                    cards.indices.forEach { index ->
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .height(3.dp)
+                                .clip(CircleShape)
+                                .background(if (index <= pagerState.currentPage) AuraPalette.Teal else AuraPalette.TrackEmpty),
+                        )
+                    }
+                }
+                if (hasPreview) {
+                    AuraIconButton(
+                        icon = if (muted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
+                        contentDescription = stringResource(if (muted) R.string.wrapped_story_unmute else R.string.wrapped_story_mute),
+                        onClick = {
+                            ActionLog.tap(ActionId.WRAPPED_MUTE)
+                            muted = !muted
+                        },
+                        modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
+                    )
+                }
+                AuraWrappedShareButton(
+                    spec = auraWrappedShareSpec(cards[pagerState.currentPage], period, summary, photos),
+                    pill = false,
+                )
+                AuraIconButton(
+                    icon = Icons.Rounded.Close,
+                    contentDescription = stringResource(R.string.close),
+                    onClick = ::close,
+                    size = 22.dp,
+                    modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
+                )
+            }
+
+            val nextLabel = stringResource(R.string.wrapped_next)
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) { page ->
+                val settled = pagerState.settledPage == page
+                val appear by animateFloatAsState(
+                    targetValue = if (settled) 1f else 0f,
+                    animationSpec = if (reducedMotion) snap() else tween(durationMillis = 420),
+                    label = "wrappedCard",
+                )
+                val card = cards[page]
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(cards.size) {
+                            detectTapGestures { offset ->
+                                if (offset.x < size.width / 3f) {
+                                    ActionLog.tap(ActionId.WRAPPED_PREVIOUS)
+                                    go(-1)
+                                } else {
+                                    ActionLog.tap(ActionId.WRAPPED_NEXT)
+                                    go(1)
+                                }
+                            }
+                        }
+                        .semantics { contentDescription = nextLabel },
+                ) {
+                    AuraWrappedBackdrop(url = auraWrappedArt(card, summary, photos)?.url, alpha = 0.34f, tint = auraWrappedTint(page))
+                    Box(
+                        contentAlignment = Alignment.CenterStart,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                alpha = 0.35f + 0.65f * appear
+                                translationY = (1f - appear) * 40.dp.toPx()
+                            }
+                            .padding(horizontal = 28.dp, vertical = 24.dp),
+                    ) {
+                        AuraWrappedStoryCard(
+                            card = card,
+                            period = period,
+                            summary = summary,
+                            photos = photos,
+                            settled = settled,
+                            reducedMotion = reducedMotion,
+                            artSize = min(storyWidth * 0.5f, 220.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Widest a story gets on a tablet or an unfolded foldable: a phone-like column in the middle of the window. */
+internal val AURA_WRAPPED_STORY_MAX_WIDTH = 520.dp
+
+/** The three Aura accents in turn, one per card: the tint of the card's backdrop. */
+private fun auraWrappedTint(page: Int): Color = when (page % 3) {
+    0 -> AuraPalette.Violet
+    1 -> AuraPalette.Teal
+    else -> AuraPalette.Blue
+}
+
+/** A card's main artwork: its URL, a seed for the placeholder, and whether it is an artist (round). */
+internal data class AuraWrappedArt(val url: String?, val seed: String, val circle: Boolean)
+
+/** The artwork a card shows (and shares): the #1 of its list, the discovered artist, or the year's #1 artist / song. */
+internal fun auraWrappedArt(
+    card: WrappedBuilder.Card,
+    summary: ListeningStats.Summary,
+    photos: Map<String, String>,
+): AuraWrappedArt? {
+    fun artist(entry: ListeningStats.Entry?) = entry?.let { AuraWrappedArt(photos[it.id], it.id, circle = true) }
+    fun cover(entry: ListeningStats.Entry?) = entry?.let { AuraWrappedArt(it.thumbnailUrl, it.id, circle = false) }
+    val topArtist = summary.topArtists.firstOrNull()
+    val topSong = summary.topSongs.firstOrNull()
+    return when (card) {
+        WrappedBuilder.Card.Intro, is WrappedBuilder.Card.PersonalityLine, is WrappedBuilder.Card.Final,
+        is WrappedBuilder.Card.TopGenres, is WrappedBuilder.Card.LongestStreak -> artist(topArtist) ?: cover(topSong)
+        is WrappedBuilder.Card.TopArtists -> artist(card.entries.firstOrNull())
+        is WrappedBuilder.Card.TopSongs -> cover(card.entries.firstOrNull())
+        is WrappedBuilder.Card.TopAlbums -> cover(card.entries.firstOrNull())
+        is WrappedBuilder.Card.NewArtists -> artist(card.first)
+        is WrappedBuilder.Card.Minutes, is WrappedBuilder.Card.TopDay -> cover(topSong)
+    }
+}
+
+/** A static full-bleed artwork under a fixed gradient: the card reads on any cover, and nothing is drawn per frame. */
+@Composable
+private fun AuraWrappedBackdrop(url: String?, alpha: Float, tint: Color = AuraPalette.Violet) {
+    Box(Modifier.fillMaxSize()) {
+        if (url != null) {
+            AuraStableCoverImage(
+                url = url,
+                contentScale = ContentScale.Crop,
+                decodeTo = 512,
+                seed = url,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { this.alpha = alpha },
+            )
+        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Brush.linearGradient(listOf(tint.copy(alpha = 0.40f), Color.Transparent)))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(AuraPalette.Ground.copy(alpha = 0.25f), AuraPalette.Ground.copy(alpha = 0.70f), AuraPalette.Ground),
+                    ),
+                ),
+        )
+    }
+}
+
+/** Fades and slides [content] in when its card settles, [order] steps after the first. Finite; snaps with reduced motion. */
+@Composable
+private fun AuraWrappedIn(order: Int, settled: Boolean, reducedMotion: Boolean, content: @Composable () -> Unit) {
+    val shown by animateFloatAsState(
+        targetValue = if (settled) 1f else 0f,
+        animationSpec = if (reducedMotion) snap() else tween(durationMillis = 380, delayMillis = 90 * order),
+        label = "wrappedIn",
+    )
+    Box(
+        Modifier.graphicsLayer {
+            alpha = shown
+            translationY = (1f - shown) * 24.dp.toPx()
+        },
+    ) { content() }
+}
+
+/** The card's big artwork, growing into place when the card settles. */
+@Composable
+private fun AuraWrappedHeroArt(art: AuraWrappedArt, size: Dp, settled: Boolean, reducedMotion: Boolean) {
+    val grown by animateFloatAsState(
+        targetValue = if (settled) 1f else 0.82f,
+        animationSpec = if (reducedMotion) snap() else tween(durationMillis = 600),
+        label = "wrappedArt",
+    )
+    AuraCover(
+        thumbnailUrl = art.url,
+        size = size,
+        seed = art.seed,
+        shape = if (art.circle) CircleShape else AuraShapes.Artwork,
+        decodeTo = 512,
+        modifier = Modifier.graphicsLayer {
+            scaleX = grown
+            scaleY = grown
+        },
+    )
+}
+
+/** The texts of a card that is not a list: what the story shows and the shared image repeats. */
+private data class AuraWrappedTexts(val label: String, val headline: String, val details: List<String>)
+
+@Composable
+private fun auraWrappedTexts(card: WrappedBuilder.Card, period: WrappedBuilder.Period): AuraWrappedTexts? = when (card) {
+    WrappedBuilder.Card.Intro -> AuraWrappedTexts(
+        auraWrappedPeriodTitle(period),
+        auraWrappedPeriodLabel(period),
+        listOf(stringResource(R.string.wrapped_intro_hint)),
+    )
+    is WrappedBuilder.Card.Minutes -> AuraWrappedTexts(
+        stringResource(R.string.wrapped_minutes_title),
+        pluralStringResource(R.plurals.wrapped_minutes, card.minutes.toInt(), card.minutes.toInt()),
+        listOf(stringResource(R.string.wrapped_minutes_detail, card.plays, card.listeningDays, card.songs, card.artists)),
+    )
+    is WrappedBuilder.Card.TopDay -> {
+        val locale = Locale.getDefault()
+        val day = remember(card.day.day, locale) {
+            DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale).format(card.day.day)
+        }
+        AuraWrappedTexts(
+            stringResource(R.string.wrapped_top_day_title),
+            day,
+            listOf(stringResource(R.string.wrapped_top_day_detail, StatsFormat.hoursMinutes(card.day.playTimeMs))),
+        )
+    }
+    is WrappedBuilder.Card.LongestStreak -> {
+        val locale = Locale.getDefault()
+        val span = remember(card.streak, locale) {
+            val f = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
+            "${f.format(card.streak.first)} – ${f.format(card.streak.last)}"
+        }
+        AuraWrappedTexts(
+            stringResource(R.string.wrapped_streak_title),
+            pluralStringResource(R.plurals.wrapped_streak_days, card.streak.days, card.streak.days),
+            listOf(span),
+        )
+    }
+    is WrappedBuilder.Card.NewArtists -> AuraWrappedTexts(
+        stringResource(R.string.wrapped_new_artists_title),
+        card.count.toString(),
+        listOf(stringResource(R.string.wrapped_new_artists_detail, card.count, card.first.name)),
+    )
+    is WrappedBuilder.Card.PersonalityLine -> AuraWrappedTexts(
+        stringResource(R.string.wrapped_personality_title),
+        stringResource(auraPersonalityName(card.personality)),
+        listOf(stringResource(auraPersonalityDescription(card.personality))),
+    )
+    else -> null
+}
+
+/** Title and rows of a top-list card. */
+@Composable
+private fun auraWrappedListTitle(card: WrappedBuilder.Card): Pair<String, List<ListeningStats.Entry>>? = when (card) {
+    is WrappedBuilder.Card.TopArtists -> stringResource(R.string.wrapped_top_artists) to card.entries
+    is WrappedBuilder.Card.TopSongs -> stringResource(R.string.wrapped_top_songs) to card.entries
+    is WrappedBuilder.Card.TopAlbums -> stringResource(R.string.wrapped_top_albums) to card.entries
+    is WrappedBuilder.Card.TopGenres -> stringResource(R.string.wrapped_top_genres) to card.entries
+    else -> null
+}
+
+/** What «Compartir esta tarjeta» draws for [card]: the same texts as the story, with its artwork. */
+@Composable
+internal fun auraWrappedShareSpec(
+    card: WrappedBuilder.Card,
+    period: WrappedBuilder.Period,
+    summary: ListeningStats.Summary,
+    photos: Map<String, String>,
+): AuraWrappedShareSpec {
+    val art = auraWrappedArt(card, summary, photos)
+    val subtitle = auraWrappedPeriodLabel(period)
+    if (card is WrappedBuilder.Card.Final) {
+        return AuraWrappedShareSpec(auraWrappedPeriodTitle(period), subtitle, auraWrappedFinalLines(card), art?.url, art?.circle == true)
+    }
+    val list = auraWrappedListTitle(card)
+    if (list != null) {
+        val lines = list.second.mapIndexed { i, e -> "${i + 1}. ${e.name} · ${StatsFormat.hoursMinutes(e.playTimeMs)}" }
+        val listArt = art.takeUnless { card is WrappedBuilder.Card.TopGenres }
+        return AuraWrappedShareSpec(list.first, subtitle, lines, listArt?.url, listArt?.circle == true)
+    }
+    val texts = auraWrappedTexts(card, period)
+    return AuraWrappedShareSpec(
+        title = texts?.label ?: auraWrappedPeriodTitle(period),
+        subtitle = subtitle,
+        lines = listOfNotNull(texts?.headline) + texts?.details.orEmpty(),
+        artUrl = art?.url,
+        artCircle = art?.circle == true,
+    )
+}
+
+@Composable
+private fun AuraWrappedStoryCard(
+    card: WrappedBuilder.Card,
+    period: WrappedBuilder.Period,
+    summary: ListeningStats.Summary,
+    photos: Map<String, String>,
+    settled: Boolean,
+    reducedMotion: Boolean,
+    artSize: Dp,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
+        when (card) {
+            WrappedBuilder.Card.Intro -> {
+                val artists = summary.topArtists.take(WrappedBuilder.CARD_TOP)
+                if (artists.isNotEmpty()) {
+                    AuraWrappedIn(0, settled, reducedMotion) { AuraWrappedFaces(artists, photos, size = 72.dp) }
+                }
+                val texts = auraWrappedTexts(card, period)!!
+                AuraWrappedIn(1, settled, reducedMotion) { AuraWrappedStoryLabel(texts.label) }
+                AuraWrappedIn(2, settled, reducedMotion) { AuraWrappedStoryHeadline(texts.headline) }
+                AuraWrappedIn(3, settled, reducedMotion) { AuraWrappedStoryDetail(texts.details.first()) }
+            }
+
+            is WrappedBuilder.Card.Minutes -> {
+                auraWrappedArt(card, summary, photos)?.let { art ->
+                    AuraWrappedIn(0, settled, reducedMotion) { AuraWrappedHeroArt(art, artSize, settled, reducedMotion) }
+                }
+                // The number counts up once, when the card settles.
+                val counted by animateFloatAsState(
+                    targetValue = if (settled) card.minutes.toFloat() else 0f,
+                    animationSpec = if (reducedMotion) snap() else tween(durationMillis = 1200),
+                    label = "wrappedMinutes",
+                )
+                val shown = counted.toInt()
+                AuraWrappedIn(1, settled, reducedMotion) { AuraWrappedStoryLabel(stringResource(R.string.wrapped_minutes_title)) }
+                AuraWrappedStoryHeadline(pluralStringResource(R.plurals.wrapped_minutes, shown, shown))
+                AuraWrappedIn(2, settled, reducedMotion) {
+                    AuraWrappedStoryDetail(
+                        stringResource(R.string.wrapped_minutes_detail, card.plays, card.listeningDays, card.songs, card.artists),
+                    )
+                }
+            }
+
+            is WrappedBuilder.Card.TopArtists, is WrappedBuilder.Card.TopSongs,
+            is WrappedBuilder.Card.TopAlbums, is WrappedBuilder.Card.TopGenres -> {
+                val (title, entries) = auraWrappedListTitle(card)!!
+                val circle = card is WrappedBuilder.Card.TopArtists
+                val genres = card is WrappedBuilder.Card.TopGenres
+                // Genres have no artwork of their own: the backdrop carries the #1 artist, the rows a colour each.
+                val art = if (genres) null else auraWrappedArt(card, summary, photos)
+                AuraWrappedIn(0, settled, reducedMotion) { AuraWrappedStoryLabel(title) }
+                if (art != null) {
+                    AuraWrappedIn(1, settled, reducedMotion) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            AuraWrappedHeroArt(art, artSize * 0.7f, settled, reducedMotion)
+                            entries.firstOrNull()?.let { top ->
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        text = "1",
+                                        style = AuraType.ScreenTitle,
+                                        color = AuraPalette.Teal,
+                                        maxLines = 1,
+                                        overflow = AuraDefaultOverflow,
+                                    )
+                                    Text(top.name, style = AuraType.SheetTitle, color = AuraPalette.OnGround, maxLines = 2, overflow = AuraDefaultOverflow)
+                                    Text(
+                                        text = StatsFormat.hoursMinutes(top.playTimeMs),
+                                        style = AuraType.RowSubtitle,
+                                        color = AuraPalette.OnGroundMuted,
+                                        maxLines = 1,
+                                        overflow = AuraDefaultOverflow,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                val rows = if (art != null) entries.drop(1) else entries
+                val firstRank = if (art != null) 2 else 1
+                rows.forEachIndexed { i, entry ->
+                    AuraWrappedIn(2 + i, settled, reducedMotion) {
+                        AuraWrappedStoryRow(
+                            rank = firstRank + i,
+                            entry = entry,
+                            artUrl = when {
+                                genres -> null
+                                circle -> photos[entry.id]
+                                else -> entry.thumbnailUrl
+                            },
+                            circle = circle,
+                            genre = genres,
+                            showSubtitle = card is WrappedBuilder.Card.TopSongs || card is WrappedBuilder.Card.TopAlbums,
+                        )
+                    }
+                }
+            }
+
+            is WrappedBuilder.Card.NewArtists -> {
+                auraWrappedArt(card, summary, photos)?.let { art ->
+                    AuraWrappedIn(0, settled, reducedMotion) { AuraWrappedHeroArt(art, artSize, settled, reducedMotion) }
+                }
+                AuraWrappedTextBlock(auraWrappedTexts(card, period)!!, settled, reducedMotion)
+            }
+
+            is WrappedBuilder.Card.TopDay -> {
+                auraWrappedArt(card, summary, photos)?.let { art ->
+                    AuraWrappedIn(0, settled, reducedMotion) { AuraWrappedHeroArt(art, artSize * 0.8f, settled, reducedMotion) }
+                }
+                AuraWrappedTextBlock(auraWrappedTexts(card, period)!!, settled, reducedMotion)
+            }
+
+            is WrappedBuilder.Card.LongestStreak, is WrappedBuilder.Card.PersonalityLine -> {
+                val artists = summary.topArtists.take(3)
+                if (artists.isNotEmpty()) {
+                    AuraWrappedIn(0, settled, reducedMotion) { AuraWrappedFaces(artists, photos, size = 64.dp) }
+                }
+                if (card is WrappedBuilder.Card.PersonalityLine) {
+                    AuraWrappedIn(0, settled, reducedMotion) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(52.dp)
+                                .clip(CircleShape)
+                                .background(AuraPalette.PlayButtonGradient),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.auto_awesome),
+                                contentDescription = null,
+                                tint = AuraPalette.OnAccent,
+                                modifier = Modifier.size(26.dp),
+                            )
+                        }
+                    }
+                }
+                AuraWrappedTextBlock(auraWrappedTexts(card, period)!!, settled, reducedMotion)
+            }
+
+            is WrappedBuilder.Card.Final -> {
+                val topArtist = summary.topArtists.firstOrNull()
+                val topSong = summary.topSongs.firstOrNull()
+                AuraWrappedIn(0, settled, reducedMotion) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        topArtist?.let { AuraCover(thumbnailUrl = photos[it.id], size = 96.dp, seed = it.id, shape = CircleShape) }
+                        topSong?.let { AuraCover(thumbnailUrl = it.thumbnailUrl, size = 96.dp, seed = it.id) }
+                    }
+                }
+                AuraWrappedIn(1, settled, reducedMotion) { AuraWrappedFinal(card, period, summary, photos) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AuraWrappedTextBlock(texts: AuraWrappedTexts, settled: Boolean, reducedMotion: Boolean) {
+    AuraWrappedIn(1, settled, reducedMotion) { AuraWrappedStoryLabel(texts.label) }
+    AuraWrappedIn(2, settled, reducedMotion) { AuraWrappedStoryHeadline(texts.headline) }
+    texts.details.forEachIndexed { i, detail ->
+        AuraWrappedIn(3 + i, settled, reducedMotion) { AuraWrappedStoryDetail(detail) }
+    }
+}
+
+/** Round artist photos overlapping in a row (the opening and the personality cards). */
+@Composable
+internal fun AuraWrappedFaces(artists: List<ListeningStats.Entry>, photos: Map<String, String>, size: Dp) {
+    val step = size * 0.7f
+    Box(Modifier.width(size + step * (artists.size - 1).coerceAtLeast(0)).height(size)) {
+        artists.forEachIndexed { i, artist ->
+            AuraCover(
+                thumbnailUrl = photos[artist.id],
+                size = size,
+                seed = artist.id,
+                shape = CircleShape,
+                modifier = Modifier
+                    .offset(x = step * i)
+                    .border(2.dp, AuraPalette.Ground, CircleShape),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AuraWrappedStoryRow(
+    rank: Int,
+    entry: ListeningStats.Entry,
+    artUrl: String?,
+    circle: Boolean,
+    genre: Boolean,
+    showSubtitle: Boolean,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            text = "$rank",
+            style = AuraType.ContentSection,
+            color = AuraPalette.Teal,
+            maxLines = 1,
+            overflow = AuraDefaultOverflow,
+            modifier = Modifier.width(28.dp),
+        )
+        if (genre) {
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .clip(AuraShapes.Artwork)
+                    .background(AuraPalette.coverPlaceholder(entry.key)),
+            )
+        } else {
+            AuraCover(thumbnailUrl = artUrl, size = 44.dp, seed = entry.id, shape = if (circle) CircleShape else AuraShapes.Artwork)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(entry.name, style = AuraType.RowTitle, color = AuraPalette.OnGround, maxLines = 2, overflow = AuraDefaultOverflow)
+            val subtitle = entry.subtitle
+            if (showSubtitle && !subtitle.isNullOrBlank()) {
+                Text(subtitle, style = AuraType.RowSubtitle, color = AuraPalette.OnGroundMuted, maxLines = 1, overflow = AuraDefaultOverflow)
+            }
+        }
+        Text(
+            text = StatsFormat.hoursMinutes(entry.playTimeMs),
+            style = AuraType.RowSubtitle,
+            color = AuraPalette.OnGroundMuted,
+            maxLines = 1,
+            overflow = AuraDefaultOverflow,
+        )
+    }
+}
+
+@Composable
+internal fun AuraWrappedStoryLabel(text: String) {
+    Text(text = text, style = AuraType.CalloutTitle, color = AuraPalette.OnGroundMuted)
+}
+
+@Composable
+internal fun AuraWrappedStoryHeadline(text: String) {
+    Text(text = text, style = AuraWrappedBig, color = AuraPalette.OnGround)
+}
+
+@Composable
+internal fun AuraWrappedStoryDetail(text: String) {
+    Text(text = text, style = AuraType.CalloutSubtitle, color = AuraPalette.OnGround)
+}
+
+/** The summary card: the same lines as before plus «Compartir como imagen» and its note. */
+@Composable
+private fun AuraWrappedFinal(
+    card: WrappedBuilder.Card.Final,
+    period: WrappedBuilder.Period,
+    summary: ListeningStats.Summary,
+    photos: Map<String, String>,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        AuraWrappedStoryLabel(auraWrappedPeriodTitle(period))
+        AuraWrappedStoryHeadline(auraWrappedPeriodLabel(period))
+        auraWrappedFinalLines(card).forEach { AuraWrappedStoryDetail(it) }
+        Spacer(Modifier.height(4.dp))
+        AuraWrappedShareButton(spec = auraWrappedShareSpec(card, period, summary, photos), pill = true)
+        AuraWrappedStoryDetail(stringResource(R.string.wrapped_share_note))
+    }
+}
+
+@Composable
+private fun auraWrappedFinalLines(card: WrappedBuilder.Card.Final): List<String> = listOfNotNull(
+    stringResource(R.string.wrapped_final_minutes, card.minutes.toString()),
+    card.topArtist?.let { stringResource(R.string.wrapped_final_artist, it) },
+    card.topSong?.let { stringResource(R.string.wrapped_final_song, it) },
+    card.topGenre?.let { stringResource(R.string.wrapped_final_genre, it) },
+    stringResource(R.string.wrapped_final_personality, stringResource(auraPersonalityName(card.personality))),
+)

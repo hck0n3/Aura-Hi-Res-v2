@@ -5,6 +5,9 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.text.Layout
@@ -18,15 +21,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Registry row 910 — the summary card of «Tu año en Aura» as a picture to share. Drawn on the phone from the texts the
- * screen already shows (no cover is downloaded, nothing is sent): the user's share sheet is the only way out. It is kept
- * in the app's private cache ([saveForShare]), never in the public gallery.
+ * Registry row 910 — a card of «Tu año en Aura» as a picture to share. Drawn on the phone from the texts the screen
+ * already shows and, since the hub (2026-12-03), the card's own artwork ([render]'s `art`: a cover or an artist photo the
+ * screen has already loaded; nothing is sent): the user's share sheet is the only way out. It is kept in the app's private
+ * cache ([saveForShare]), never in the public gallery.
  */
 object WrappedImage {
     private const val WIDTH = 1080
     private const val HEIGHT = 1920
     private const val MARGIN = 96f
     private const val SHARE_FILE = "aura_wrapped.png"
+    private const val ART_SIZE = 480f
 
     /**
      * Writes [bitmap] to `cacheDir/images` (the FileProvider's `shared_images` path) under ONE fixed name, overwritten on
@@ -48,6 +53,8 @@ object WrappedImage {
         topColor: Int,
         bottomColor: Int,
         accentColor: Int,
+        art: Bitmap? = null,
+        artCircle: Boolean = false,
     ): Bitmap = withContext(Dispatchers.Default) {
         val bitmap = createBitmap(WIDTH, HEIGHT)
         val canvas = Canvas(bitmap)
@@ -79,7 +86,21 @@ object WrappedImage {
         }
 
         block(title, 96f, 0xFFFFFFFF.toInt(), bold = true, gapAfter = 24f)
-        block(subtitle, 64f, accentColor, bold = true, gapAfter = 120f)
+        block(subtitle, 64f, accentColor, bold = true, gapAfter = if (art != null) 72f else 120f)
+        if (art != null && art.width > 0 && art.height > 0) {
+            // Centre-cropped to a square, clipped round (an artist) or with rounded corners (a cover), as on the screen.
+            val side = minOf(art.width, art.height)
+            val src = Rect((art.width - side) / 2, (art.height - side) / 2, (art.width + side) / 2, (art.height + side) / 2)
+            val dst = RectF(MARGIN, y, MARGIN + ART_SIZE, y + ART_SIZE)
+            val clip = Path().apply {
+                if (artCircle) addOval(dst, Path.Direction.CW) else addRoundRect(dst, 36f, 36f, Path.Direction.CW)
+            }
+            canvas.save()
+            canvas.clipPath(clip)
+            canvas.drawBitmap(art, src, dst, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
+            canvas.restore()
+            y += ART_SIZE + 72f
+        }
         for (line in lines) block(line, 52f, 0xFFFFFFFF.toInt(), bold = false, gapAfter = 48f)
 
         val footerPaint = TextPaint().apply {

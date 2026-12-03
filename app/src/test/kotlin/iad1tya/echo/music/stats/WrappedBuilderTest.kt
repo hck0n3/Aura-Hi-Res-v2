@@ -125,21 +125,45 @@ class WrappedBuilderTest {
     private fun code(src: String) = src.lines().filterNot { val t = it.trimStart(); t.startsWith("//") || t.startsWith("*") || t.startsWith("/*") }
         .joinToString("\n") { it.substringBefore("// ") }
 
+    /**
+     * Owner 2026-12-03 (the hub and the stories: «no hay portadas de artista … algo así como lo que ofrece Spotify»): the
+     * screen now shows the artwork the app shows everywhere, fetches the photo of an artist with none from that artist's
+     * page (like the library sync, capped, once per opening) and plays a preview of the user's own songs. The listening
+     * data itself still never leaves the phone: no AI, no sync, no crash reporter, no free text in the share; the numbers
+     * are still computed by the pure files, which stay off the network entirely.
+     */
     @Test
-    fun `the statistics and Wrapped code never reaches the network, an AI or a crash reporter`() {
-        val files = listOf(
+    fun `the listening data never leaves the phone - only artwork, the artist photo and the preview reach the network`() {
+        val pure = listOf(
             "stats/ListeningStats.kt", "stats/StatsDedupe.kt", "stats/StatsRows.kt", "stats/StatsFormat.kt", "stats/WrappedBuilder.kt",
-            "viewmodels/WrappedViewModel.kt", "ui/newui/AuraWrappedScreen.kt", "ui/newui/AuraStatsHabits.kt", "utils/WrappedImage.kt",
+            "stats/WrappedHub.kt", "ui/newui/AuraStatsHabits.kt", "utils/WrappedImage.kt",
+        )
+        val screens = listOf(
+            "viewmodels/WrappedViewModel.kt", "ui/newui/AuraWrappedScreen.kt", "ui/newui/AuraWrappedStories.kt",
+            "ui/newui/AuraWrappedTopSongs.kt",
         )
         val forbidden = listOf(
             "YouTube", "innertube", "OkHttp", "okhttp3", "HttpURLConnection", "java.net.URL", "URL(", "ktor", "HttpClient",
             "Retrofit", "AiPlaylist", "GenreCache.enrich", "iTunes", "Firebase", "CrashReporter", "reportException",
             "DeviceSync", "LibrarySync", "AccountPush", "WorkManager", "ImageLoader", "AsyncImage", "EXTRA_TEXT",
         )
-        for (f in files) {
+        for (f in pure + screens) {
             val src = code(main(f))
-            for (word in forbidden) assertFalse("$f uses $word", src.contains(word))
+            for (word in forbidden) {
+                if (word in listOf("YouTube", "innertube") && f == "viewmodels/WrappedViewModel.kt") continue
+                assertFalse("$f uses $word", src.contains(word))
+            }
         }
+        // The view model's one call out: the artist page of an artist with no photo, for its picture only.
+        val vm = code(main("viewmodels/WrappedViewModel.kt"))
+        assertEquals("only the artist page", listOf("YouTube.artist(id)"), Regex("""YouTube\.[a-zA-Z]+\([a-z]*\)""").findAll(vm).map { it.value }.toList())
+        assertEquals(1, Regex("""\bYouTube\.""").findAll(vm).count())
+        assertTrue("capped and only when missing", vm.contains("val missing = WrappedHub.artistsNeedingPhoto("))
+        assertTrue("for the picture only", vm.contains("YouTube.artist(id).getOrNull()?.artist?.thumbnail"))
+        assertTrue("stored like the library sync does", vm.contains("database.update(row.copy(thumbnailUrl = thumb))"))
+        assertFalse("never in a loop or on a timer", Regex("""while \(|delay\(|repeat\(""").containsMatchIn(vm))
+        assertTrue("logs the class name only", vm.contains("Timber.w(\"Wrapped artist photo failed: %s\", e.javaClass.simpleName)"))
+
         val screen = code(main("ui/newui/AuraWrappedScreen.kt"))
         assertEquals("one way out: the share sheet, with the image only", 1, Regex("""Intent\.ACTION_SEND\b""").findAll(screen).count())
         assertTrue(screen.contains("putExtra(Intent.EXTRA_STREAM, uri)"))
@@ -168,13 +192,72 @@ class WrappedBuilderTest {
         assertTrue("after the four tiles, before the mood chips", quick in 1 until wrapped && wrapped < chips)
 
         val screen = main("ui/newui/AuraWrappedScreen.kt")
-        assertFalse("no endless animation", Regex("""rememberInfiniteTransition|withFrameNanos|while \(true\)|delay\(""").containsMatchIn(screen))
-        assertTrue("the card animates only when it settles", screen.contains("val settled = pagerState.settledPage == page"))
-        assertTrue("reduced motion: no animation", screen.contains("if (reducedMotion) snap() else tween(durationMillis = 420)"))
-        assertTrue("D-pad right", screen.contains("Key.DirectionRight ->"))
-        assertTrue("D-pad left", screen.contains("Key.DirectionLeft ->"))
-        assertTrue("OK on the remote", screen.contains("event.key == Key.DirectionCenter || event.key == Key.Enter"))
-        assertTrue("tap left third goes back", screen.contains("if (offset.x < size.width / 3f) {"))
+        // Since 2026-12-03 the cards are the stories, in their own file.
+        val stories = main("ui/newui/AuraWrappedStories.kt")
+        for ((name, src) in listOf("screen" to screen, "stories" to stories, "list" to main("ui/newui/AuraWrappedTopSongs.kt"))) {
+            assertFalse("$name: no endless animation", Regex("""rememberInfiniteTransition|withFrameNanos|while \(true\)|delay\(""").containsMatchIn(src))
+            assertFalse("$name: no blur", src.contains(".blur("))
+        }
+        assertTrue("the card animates only when it settles", stories.contains("val settled = pagerState.settledPage == page"))
+        assertTrue("reduced motion: no animation", stories.contains("if (reducedMotion) snap() else tween(durationMillis = 420)"))
+        assertTrue("D-pad right", stories.contains("Key.DirectionRight ->"))
+        assertTrue("D-pad left", stories.contains("Key.DirectionLeft ->"))
+        assertTrue("OK on the remote", stories.contains("event.key == Key.DirectionCenter || event.key == Key.Enter"))
+        assertTrue("tap left third goes back", stories.contains("if (offset.x < size.width / 3f) {"))
         assertTrue("the Home card asks the database only when it can show", screen.contains("WrappedBuilder.homeCardYear(today, dismissedYear.takeIf { it != 0 }) ?: return"))
+    }
+
+    // ── Owner 2026-12-03: the hub page and the stories ────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `the hub opens the stories, the playable list, the artists and the albums`() {
+        val screen = code(main("ui/newui/AuraWrappedScreen.kt"))
+        assertTrue("«¡Vamos allá!» opens the stories at the start", screen.contains("ActionLog.tap(ActionId.WRAPPED_START)\n                onStories(0)"))
+        assertTrue("a tile opens its story, or the list", screen.contains(
+            "if (tile == WrappedHub.Tile.TOP_SONGS) onOpenList() else onStories(WrappedHub.storyIndex(cards, tile))",
+        ))
+        assertTrue("an artist opens its page", screen.contains("navController.navigateOnce(\"artist/\${entry.id}\")"))
+        assertTrue("an album opens only with its own id", screen.contains("val albumId = WrappedHub.albumRouteId(entry)"))
+        assertTrue("artists are round, with their photo", screen.contains("thumbnailUrl = photos[entry.id],"))
+        assertTrue("a song plays the list from it", screen.contains("playTopSongs(entry.id, false)"))
+        assertTrue("long press: the normal song menu", screen.contains("SongMenu(\n                originalSong = song,"))
+        assertTrue("Back closes the list before the screen", screen.contains("BackHandler {"))
+        assertTrue("two columns on a wide pane", screen.contains("val wide = auraPaneWidthDp() >= AURA_MEDIUM_MIN_WIDTH_DP"))
+
+        val list = code(main("ui/newui/AuraWrappedTopSongs.kt"))
+        assertTrue(list.contains("play(null, false)"))
+        assertTrue("shuffle", list.contains("play(null, true)"))
+        assertTrue("save, then open what was saved", list.contains("if (saved) onOpenSaved() else onSave(title)"))
+        assertTrue("⋮ and long press open the menu", list.contains("onMenuClick = song?.let { s -> { openMenu(s) } },"))
+
+        val vm = code(main("viewmodels/WrappedViewModel.kt"))
+        assertTrue("saved once per visit", vm.contains("if (_savedPlaylistId.value != null) return"))
+        assertTrue("never an empty playlist", vm.contains("if (ids.isEmpty()) return"))
+        assertTrue("in the top order", vm.contains("insert(PlaylistSongMap(playlistId = playlist.id, songId = id, position = index))"))
+        assertTrue("the long list for the hub", vm.contains("limit = WrappedHub.LIST_LIMIT,"))
+    }
+
+    @Test
+    fun `the stories pause the music for a preview, mute it without handing the music back, and every card shares`() {
+        val stories = code(main("ui/newui/AuraWrappedStories.kt"))
+        assertTrue("the separate preview player, released with the stories", stories.contains("val preview = rememberSongPreviewController()"))
+        assertTrue("mute keeps the user's music paused", stories.contains("preview.silence()"))
+        assertTrue("silent in the background", stories.contains("if (muted || !foreground) {"))
+        assertTrue("no restart of the song already sounding", stories.contains("} else if (id != null && preview.currentPreviewId != id) {"))
+        assertTrue("a failed preview is not retried card after card", stories.contains("if (current == null && requested != null) {"))
+        assertTrue("Back closes the stories first", stories.contains("BackHandler(onBack = ::close)"))
+        assertTrue("every card has its share button", stories.contains("spec = auraWrappedShareSpec(cards[pagerState.currentPage], period, summary, photos),"))
+        assertTrue("a phone-like column on a wide window", stories.contains("val storyWidth = if (wide) min(maxWidth, AURA_WRAPPED_STORY_MAX_WIDTH) else maxWidth"))
+
+        val controller = code(main("ui/screens/playlist/SongPreviewController.kt"))
+        assertTrue(controller.contains("fun silence() = teardown(resumeMain = false)"))
+        assertTrue("stop still hands the music back", controller.contains("fun stop() = teardown(resumeMain = true)"))
+        assertTrue("release resumes what the preview paused", controller.contains("if (resume) onResumeMain()"))
+
+        val screen = code(main("ui/newui/AuraWrappedScreen.kt"))
+        assertTrue("only online songs are previewed", screen.contains("BestSourcePolicy.sourceOf(id) == BestSourcePolicy.Source.ONLINE"))
+        assertTrue("the shared picture carries the card's artwork", screen.contains(
+            "WrappedImage.render(spec.title, spec.subtitle, spec.lines, footer, top, bottom, accent, art, spec.artCircle)",
+        ))
     }
 }
