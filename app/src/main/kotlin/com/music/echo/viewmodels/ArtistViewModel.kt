@@ -315,9 +315,17 @@ class ArtistViewModel @Inject constructor(
                             ?.items?.filterIsInstance<com.music.innertube.models.PlaylistItem>()
                     },
                     // A list that cannot be read (deleted, private, another shape) is no failure of the network: just no songs.
+                    // Review fix: an HTTP answer that is no playlist (429, 4xx, 5xx: innertube throws them) or the network is no answer —
+                    // asked again on the next pass; only a list that came back unreadable (parse failure, no songs) is «not this one».
                     playlistSongs = { id ->
                         val read = YouTube.playlist(id)
-                        read.getOrNull()?.songs ?: if (read.exceptionOrNull() is java.io.IOException) null else emptyList()
+                        val error = read.exceptionOrNull()
+                        when {
+                            error == null -> read.getOrNull()?.songs.orEmpty()
+                            error is io.ktor.client.plugins.ResponseException ||
+                                com.music.innertube.retryableInnerTubeError(error) -> null
+                            else -> emptyList()
+                        }
                     },
                     // Review fix (rule 7): one answer per release for the session, an empty one too (iTunes knows no songs of it).
                     releaseTracks = { album ->

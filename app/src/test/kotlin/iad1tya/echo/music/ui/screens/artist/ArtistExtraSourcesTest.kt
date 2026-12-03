@@ -1147,6 +1147,19 @@ class ArtistExtraSourcesTest {
     }
 
     @Test
+    fun `a playlist read that got no answer (429, 5xx, network) builds nothing and is asked again`() = runBlocking {
+        val vida = playlistCases().first { it.appleTitle == "VIDA" }
+        val memo = ArtistExtraSources.MatchMemo()
+        val builds = ArrayList<String>()
+        val refused = resolveVida(memo, playlistSongs = { null }, builds = builds)
+        assertFalse(refused.complete)
+        assertTrue(builds.isEmpty() && refused.extras.albums.isEmpty())
+        val answered = resolveVida(memo, builds = builds)
+        assertEquals(listOf(vida.playlist.id), answered.extras.albums.map { it.id })
+        assertTrue(builds.isEmpty())
+    }
+
+    @Test
     fun `a playlist that cannot be read is just not that one, never a failure of the network`() = runBlocking {
         val vida = playlistCases().first { it.appleTitle == "VIDA" }
         val gone = vida.playlist.copy(id = "PLdeleted")
