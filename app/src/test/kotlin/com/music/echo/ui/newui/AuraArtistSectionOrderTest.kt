@@ -63,4 +63,16 @@ class AuraArtistSectionOrderTest {
         assertEquals(13, appleArtistSectionRank("A los fans podría gustarles"))
         assertEquals(13, appleArtistSectionRank("Fans might also like"))
     }
+
+    @Test
+    fun shelfKeysFollowTheShelfNotItsPosition() {
+        val before = artistSectionKeys(listOf("Canciones populares", "Álbumes", "Sencillos", "Aparece en"))
+        // Apple's «Álbumes en vivo» arrives late, between Sencillos and Aparece en: no other shelf changes its key.
+        val after = artistSectionKeys(listOf("Canciones populares", "Álbumes", "Sencillos", "Álbumes en vivo", "Aparece en"))
+        assertEquals(before, after - "álbumes en vivo")
+        assertEquals("aparece en", after.last())
+        // A repeated title (not expected) still never shares a key.
+        val repeated = artistSectionKeys(listOf("Álbumes", " álbumes ", "Álbumes", "álbumes#1"))
+        assertEquals(repeated.size, repeated.toSet().size)
+    }
 }

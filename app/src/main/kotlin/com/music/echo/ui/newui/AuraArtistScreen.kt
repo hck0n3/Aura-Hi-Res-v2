@@ -303,6 +303,7 @@ fun AuraArtistScreen(
         }.sortedBy { appleArtistSectionRank(it.title) }
         pinLatestArtistRelease(ranked, latestReleaseTitle, latestReleaseDates)
     }
+    val onlineSectionKeys = remember(onlineArtistSections) { artistSectionKeys(onlineArtistSections.map { it.title }) }
 
     // The Apple-Music background clip. HOISTED out of the hero on purpose: the header needs the same
     // answer, because the classic screen hides the SMALL artist video whenever the big background video
@@ -872,8 +873,9 @@ fun AuraArtistScreen(
                         }
                         val sectionItems = iad1tya.echo.music.ui.screens.artist.ArtistDiscography.dedupe(section.items)
                         if (sectionItems.isEmpty()) return@forEachIndexed
+                        val sectionKey = "aura_artist_section_${onlineSectionKeys[sectionIndex]}"
 
-                        item(key = "aura_artist_section_${sectionIndex}_label", contentType = "aura_artist_section__label") {
+                        item(key = "${sectionKey}_label", contentType = "aura_artist_section__label") {
                             AuraSectionHeader(
                                 title = section.title,
                                 // The "ver todos" affordance is ALWAYS offered: YouTube's own "more"
@@ -949,7 +951,7 @@ fun AuraArtistScreen(
                                     sectionItems.filterIsInstance<SongItem>()
                                 }
                             if (isArtistPopularSectionTitle(section.title)) {
-                                item(key = "aura_artist_section_${sectionIndex}_pages", contentType = "aura_artist_section__pages") {
+                                item(key = "${sectionKey}_pages", contentType = "aura_artist_section__pages") {
                                     AuraSongPages(
                                         itemCount = sectionSongs.size,
                                         modifier = Modifier.animateItem(),
@@ -972,7 +974,7 @@ fun AuraArtistScreen(
                                 items(
                                     count = sectionSongs.size,
                                     key = { position ->
-                                        "aura_artist_section_${sectionIndex}_song_$position"
+                                        "${sectionKey}_song_$position"
                                     },
                                 ) { index ->
                                     val song = sectionSongs[index]
@@ -996,7 +998,7 @@ fun AuraArtistScreen(
                                 }
                             }
                         } else {
-                            item(key = "aura_artist_section_${sectionIndex}_shelf", contentType = "aura_artist_section__shelf") {
+                            item(key = "${sectionKey}_shelf", contentType = "aura_artist_section__shelf") {
                                 val videoHeavy = sectionItems.any { it is SongItem && it.isVideoSong }
                                 if (videoHeavy) {
                                     // YTM-style: one row of large full-bleed 16:9 cards (not a cramped 2×N stamp grid).
@@ -1004,7 +1006,7 @@ fun AuraArtistScreen(
                                         items(
                                             count = sectionItems.size,
                                             key = { position ->
-                                                "aura_artist_section_${sectionIndex}_card_$position"
+                                                "${sectionKey}_card_$position"
                                             },
                                         ) { position ->
                                             val item = sectionItems[position]
@@ -1069,7 +1071,7 @@ fun AuraArtistScreen(
                                     items(
                                         count = sectionItems.size,
                                         key = { position ->
-                                            "aura_artist_section_${sectionIndex}_card_$position"
+                                            "${sectionKey}_card_$position"
                                         },
                                     ) { position ->
                                         val item = sectionItems[position]
@@ -1578,6 +1580,22 @@ internal fun pinLatestArtistRelease(
     return (listOf(
         ArtistSection(title = latestTitle, items = listOf(latest), moreEndpoint = null),
     ) + sections).sortedBy { appleArtistSectionRank(it.title) }
+}
+
+/**
+ * The LazyColumn identity of each artist-page shelf: its title, case aside — not its position, so a shelf that arrives late (Apple
+ * Music's, «Aparece en», «Último lanzamiento») does not take over the keys, and the place restored on the way back, of the shelves after
+ * it. The shelves are already one per title; a repeated title still gets a key of its own.
+ */
+internal fun artistSectionKeys(titles: List<String>): List<String> {
+    val seen = HashSet<String>()
+    return titles.mapIndexed { index, title ->
+        val base = title.trim().lowercase()
+        var key = base
+        var suffix = index
+        while (!seen.add(key)) key = "$base#${suffix++}"
+        key
+    }
 }
 
 /** «Aparece en» / "Appears on" / "Featuring" — other artists' releases this one only guests on. */
