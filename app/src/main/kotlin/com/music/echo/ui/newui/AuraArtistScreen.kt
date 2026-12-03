@@ -501,9 +501,10 @@ fun AuraArtistScreen(
                         if (!showLocal && showArtistDescription && artistPage != null) {
                             val descriptionRuns = artistPage.descriptionRuns
                             // YouTube Music's own bio first; the web one (Wikipedia / Last.fm) only when it sent none.
-                            val description = artistPage.description
+                            val ownDescription = artistPage.description
                                 .takeUnless { it.isNullOrBlank() && descriptionRuns.isNullOrEmpty() }
-                                ?: fallbackBio?.text
+                            val webBio = fallbackBio?.takeIf { ownDescription == null && descriptionRuns.isNullOrEmpty() }
+                            val description = ownDescription ?: webBio?.text
                             if (!description.isNullOrEmpty() || !descriptionRuns.isNullOrEmpty()) {
                                 Spacer(Modifier.height(16.dp))
                                 AuraSectionLabel(
@@ -519,6 +520,22 @@ fun AuraArtistScreen(
                                         )
                                     },
                                 )
+                                // Attribution of the web bio: Wikipedia's and Last.fm's texts are CC BY-SA.
+                                if (webBio != null) {
+                                    Text(
+                                        text = stringResource(
+                                            when (webBio.source) {
+                                                iad1tya.echo.music.utils.ArtistBioFallback.Source.WIKIPEDIA ->
+                                                    R.string.artist_bio_source_wikipedia
+                                                iad1tya.echo.music.utils.ArtistBioFallback.Source.LAST_FM ->
+                                                    R.string.artist_bio_source_lastfm
+                                            },
+                                        ),
+                                        style = AuraType.NavLabel,
+                                        color = AuraPalette.OnGroundMuted,
+                                        modifier = Modifier.padding(top = 2.dp),
+                                    )
+                                }
                             }
                         }
 

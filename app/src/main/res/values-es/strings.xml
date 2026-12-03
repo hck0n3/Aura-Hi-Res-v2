@@ -846,6 +846,8 @@
     <string name="artist_live_albums">Álbumes en vivo</string>
     <string name="artist_appears_on">Aparece en</string>
     <string name="artist_fans_also_like">A los fans podría gustarles</string>
+    <string name="artist_bio_source_wikipedia">Fuente: Wikipedia (CC BY-SA)</string>
+    <string name="artist_bio_source_lastfm">Fuente: Last.fm (CC BY-SA)</string>
     <!-- Fila 895 (plan, fase 6.1): «Tipo de aparato». -->
     <string name="device_form_title">Tipo de aparato</string>
     <string name="device_form_auto">Automático</string>
