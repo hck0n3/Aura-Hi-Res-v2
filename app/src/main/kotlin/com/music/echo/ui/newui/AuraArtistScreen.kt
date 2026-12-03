@@ -3,9 +3,7 @@ package iad1tya.echo.music.ui.newui
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.rememberLeanMode
-import android.content.Context
 import android.content.Intent
-import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -113,6 +111,7 @@ import iad1tya.echo.music.ui.menu.YouTubePlaylistMenu
 import iad1tya.echo.music.ui.menu.YouTubeSongMenu
 import iad1tya.echo.music.ui.screens.artist.ArtistExtraSources
 import iad1tya.echo.music.ui.screens.artist.ArtistSectionBuffer
+import iad1tya.echo.music.ui.screens.artist.ArtistLists
 import iad1tya.echo.music.ui.screens.artist.ArtistThisIs
 import iad1tya.echo.music.ui.utils.rememberIsAppInForeground
 import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
@@ -318,8 +317,8 @@ fun AuraArtistScreen(
     // One menu opener for every YouTube item type, so a section, a shelf and a row can never disagree
     // about which sheet an item gets.
     val openYtMenu: (YTItem) -> Unit = { item ->
-        // The Spotify «This Is» tile is no YouTube Music playlist: none of that menu's actions apply to it.
-        if (ArtistThisIs.spotifyIdOf(item) == null) menuState.show {
+        // A list tile («This Is», Apple's or Spotify's lists, an Apple release) is no YouTube Music playlist: none of that menu applies.
+        if (!ArtistLists.isListTile(item)) menuState.show {
             when (item) {
                 is SongItem -> YouTubeSongMenu(
                     song = item,
@@ -344,17 +343,9 @@ fun AuraArtistScreen(
         }
     }
 
-    // Owner 2026-12-03: the Spotify «This Is» tile opens as a list AND plays, its songs matched on YouTube Music like the Spotify import.
-    // Only acted on while this artist page is still the one on screen.
-    val openThisIs: (String, String) -> Unit = { title, spotifyId ->
-        auraArtistOpenThisIs(context, viewModel, navController, playerConnection, title, spotifyId)
-    }
-
     val onYtItemClick: (YTItem) -> Unit = click@{ item ->
-        ArtistThisIs.spotifyIdOf(item)?.let { thisIsId ->
-            openThisIs(item.title, thisIsId)
-            return@click
-        }
+        // Owner 2026-12-03, round 2: a list tile opens its list, without playing anything.
+        if (auraArtistOpenThisIs(navController, viewModel.artistId, item)) return@click
         when (item) {
             is SongItem -> playerConnection.playQueue(
                 YouTubeQueue(WatchEndpoint(videoId = item.id), item.toMediaMetadata()),
@@ -1524,32 +1515,18 @@ internal fun auraArtistOnlineSections(
 }
 
 /**
- * Owner 2026-12-03: the Spotify «This Is» tile opens as a list AND plays, its songs matched on YouTube Music like the Spotify
- * import. Only acted on while this artist page is still the one on screen. Shared by the Aura artist page and the TV one.
+ * Owner 2026-12-03, round 2: a list tile of the artist page («This Is», «Se incluye en», Apple's playlists, an Apple release) OPENS its
+ * song list at once — what was preloaded shows straight away, the rest fills in there ([iad1tya.echo.music.viewmodels.ArtistListResolver])
+ * — and never starts playback («que cuando el usuario entre no empiece a reproducir»). False for any other item. Shared by the Aura artist
+ * page, the TV one and the «Ver todo» grids.
  */
-internal fun auraArtistOpenThisIs(
-    context: Context,
-    viewModel: ArtistViewModel,
-    navController: NavController,
-    playerConnection: PlayerConnection,
-    title: String,
-    spotifyId: String,
-) {
-    Toast.makeText(context, R.string.external_link_searching, Toast.LENGTH_SHORT).show()
-    viewModel.openThisIs(spotifyId) { songs ->
-        val entry = navController.currentBackStackEntry
-        val stillHere = entry != null && entry.destination.route == "artist/{artistId}" &&
-            entry.arguments?.getString("artistId") == viewModel.artistId
-        if (stillHere && songs.isEmpty()) {
-            Toast.makeText(context, R.string.external_link_not_found, Toast.LENGTH_LONG).show()
-        } else if (stillHere) {
-            playerConnection.playQueue(ListQueue(title = title, items = songs.map { it.toMediaItem() }))
-            ArtistSectionBuffer.open(title, songs)
-            navController.navigate(
-                "artist/${viewModel.artistId}/items?browseId=${ArtistSectionBuffer.PLAYLIST_BUFFER_BROWSE_ID}",
-            )
-        }
-    }
+internal fun auraArtistOpenThisIs(navController: NavController, artistId: String, item: YTItem): Boolean {
+    val key = ArtistLists.keyOf(item) ?: return false
+    iad1tya.echo.music.viewmodels.ArtistListResolver.register(key, item.title)
+    navController.navigate(
+        "artist/$artistId/items?browseId=${ArtistSectionBuffer.PLAYLIST_BUFFER_BROWSE_ID}&params=${key.value}",
+    )
+    return true
 }
 
 /**
@@ -1603,7 +1580,7 @@ internal fun auraArtistOpenSectionAll(
                 "?browseId=${ArtistSectionBuffer.DISCOGRAPHY_BUFFER_BROWSE_ID}_$sectionIndex",
         )
     } else {
-        // The Spotify «This Is» tile only opens from the page; a shelf holding only it opens it.
+        // The «This Is» tile only opens from the page; a shelf holding only it opens it.
         val gridItems = sectionItems.filter { ArtistThisIs.spotifyIdOf(it) == null }
         if (gridItems.isEmpty()) {
             sectionItems.firstOrNull()?.let(onYtItemClick)

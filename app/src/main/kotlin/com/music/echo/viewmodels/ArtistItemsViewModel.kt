@@ -327,6 +327,11 @@ constructor(
     /** The Spotify «This Is» list: songs, drawn as a song list even when one of its matches is a video (owner 2026-12-03). */
     val isSongPlaylist: Boolean = browseId == ArtistSectionBuffer.PLAYLIST_BUFFER_BROWSE_ID
 
+    // Owner 2026-12-03, round 2: the artist-page list in [params] («This Is», «Se incluye en», Apple's playlists, an Apple release) —
+    // shown as its songs are matched, never played on opening.
+    private val listKey = if (isSongPlaylist) iad1tya.echo.music.ui.screens.artist.ArtistLists.parseKey(params) else null
+    private var listJob: kotlinx.coroutines.Job? = null
+
     // The «Álbumes en vivo» of the artist page this list was opened from: shown there, so never repeated here — neither from YouTube
     // Music's list nor from the iTunes completion (owner 2026-12-03). Empty for any other list.
     private val liveAlbumsShown: List<AlbumItem> =
@@ -419,10 +424,22 @@ constructor(
 
     fun load() {
         hasFailed.value = false
-        // Owner 2026-12-03: the Spotify «This Is» list of the artist page, already matched on YouTube Music — shown as it is.
+        // Owner 2026-12-03, round 2: a list of the artist page. What the page preloaded shows at once; the rest fills in while it is open.
         if (browseId == ArtistSectionBuffer.PLAYLIST_BUFFER_BROWSE_ID) {
-            title.value = ArtistSectionBuffer.title
-            itemsPage.value = ItemsPage(items = ArtistSectionBuffer.items, continuation = null)
+            val key = listKey
+            if (key == null) {
+                hasFailed.value = true
+                return
+            }
+            title.value = ArtistListResolver.titleOf(key).orEmpty()
+            listJob?.cancel()
+            listJob = viewModelScope.launch {
+                launch(Dispatchers.IO) { ArtistListResolver.load(context, key, ArtistListResolver.MAX_TRACKS, retry = true) }
+                ArtistListResolver.state(key).collect { state ->
+                    if (state.songs.isNotEmpty()) itemsPage.value = ItemsPage(items = state.songs, continuation = null)
+                    hasFailed.value = state.songs.isEmpty() && (state.failed || state.done)
+                }
+            }
             return
         }
         // Ronda 2, punto 9 del dueño: cuando YouTube no da `moreEndpoint` para Álbumes/Singles, la

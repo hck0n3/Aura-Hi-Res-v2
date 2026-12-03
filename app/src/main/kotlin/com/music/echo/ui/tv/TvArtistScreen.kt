@@ -34,7 +34,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -59,7 +58,7 @@ import iad1tya.echo.music.ui.newui.auraArtistOnlineSections
 import iad1tya.echo.music.ui.newui.auraArtistOpenSectionAll
 import iad1tya.echo.music.ui.newui.auraArtistOpenThisIs
 import iad1tya.echo.music.ui.screens.artist.ArtistDiscography
-import iad1tya.echo.music.ui.screens.artist.ArtistThisIs
+import iad1tya.echo.music.ui.screens.artist.ArtistLists
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.rememberPreference
@@ -81,7 +80,6 @@ internal fun TvArtistScreen(
     viewModel: ArtistViewModel = hiltViewModel(),
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
-    val context = LocalContext.current
     val menuState = LocalMenuState.current
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
     val isPlaying by playerConnection.isEffectivelyPlaying.collectAsState(initial = false)
@@ -146,14 +144,10 @@ internal fun TvArtistScreen(
     val about = if (artistPage != null && showArtistDescription) artistAbout(artistPage, fallbackBio) else null
     val aboutTitle = stringResource(R.string.about_artist)
     val aboutSource = about?.webBio?.let { stringResource(artistBioSourceRes(it.source)) }
-    // The Spotify «This Is» tile opens (and plays) through the Aura page's own call; it has no YouTube menu.
+    // A list tile («This Is», Apple's or Spotify's lists, an Apple release) opens its list through the Aura page's own call, without
+    // playing; it has no YouTube menu.
     val openItem: (YTItem) -> Unit = { yt ->
-        val spotifyId = ArtistThisIs.spotifyIdOf(yt)
-        if (spotifyId != null) {
-            auraArtistOpenThisIs(context, viewModel, navController, playerConnection, yt.title, spotifyId)
-        } else {
-            actions.openYt(yt)
-        }
+        if (!auraArtistOpenThisIs(navController, viewModel.artistId, yt)) actions.openYt(yt)
     }
     val playing = isPlaying && mediaMetadata?.artists?.any { it.id == viewModel.artistId } == true
     memory.RestoreFocus(ready = artistPage != null || libraryArtist != null || hasFailed)
@@ -332,7 +326,7 @@ internal fun TvArtistScreen(
                                             onClick = { ActionLog.tap(ActionId.TV_ART_ITEM); openItem(yt) },
                                             onLongClick = {
                                                 ActionLog.tap(ActionId.TV_ART_ITEM_MENU)
-                                                if (ArtistThisIs.spotifyIdOf(yt) == null) actions.menuYt(yt)
+                                                if (!ArtistLists.isListTile(yt)) actions.menuYt(yt)
                                             },
                                         )
                                     }

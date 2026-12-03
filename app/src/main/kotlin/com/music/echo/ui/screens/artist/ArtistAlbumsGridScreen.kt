@@ -106,8 +106,9 @@ object ArtistSectionBuffer {
     const val DISCOGRAPHY_BUFFER_BROWSE_ID = "artist_section_buffer_discography"
 
     /**
-     * Sentinel `browseId` for the Spotify «This Is» list of the artist page (owner 2026-12-03): the songs already matched on YouTube
-     * Music, shown from this buffer as they are — no discography or song completion (they are a playlist, not the artist's own list).
+     * Sentinel `browseId` for a list of the artist page (owner 2026-12-03: «This Is»; round 2: «Se incluye en», Apple's playlists, an
+     * Apple release): `params` names the list ([ArtistLists.Key]), whose songs [iad1tya.echo.music.viewmodels.ArtistListResolver]
+     * matches on YouTube Music — no discography or song completion (a playlist, not the artist's own list).
      */
     const val PLAYLIST_BUFFER_BROWSE_ID = "artist_section_buffer_playlist"
 }

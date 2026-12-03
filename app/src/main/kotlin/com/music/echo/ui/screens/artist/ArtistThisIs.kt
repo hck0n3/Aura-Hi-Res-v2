@@ -11,9 +11,10 @@ import iad1tya.echo.music.ui.newui.isArtistGuestSectionTitle
 
 /**
  * Owner 2026-12-03: «donde dice el nombre del artista y "hizo estas playlists", agrega una playlist: la que crea Spotify de cada artista,
- * "This Is" + el nombre del artista». Only while Spotify is connected (the ViewModel checks it before any request). The playlist is drawn
- * as one more tile of the artist's playlists shelf; its id carries [ID_PREFIX] so a tap opens it here (songs matched on YouTube Music
- * like the Spotify import) instead of as a YouTube Music playlist.
+ * "This Is" + el nombre del artista». Round 2: found on the artist's Spotify page, with or without a Spotify login
+ * ([iad1tya.echo.music.spotify.SpotifyArtistInfo]). The playlist is drawn as one more tile of the artist's playlists shelf; its id carries
+ * [ID_PREFIX] so a tap opens its list here ([ArtistLists], songs matched on YouTube Music like the Spotify import, no autoplay) instead of
+ * as a YouTube Music playlist.
  */
 object ArtistThisIs {
 
