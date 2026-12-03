@@ -85,9 +85,12 @@ class DiscoveryViewModel @Inject constructor(
     private val _popularity = MutableStateFlow<Popularity?>(null)
     val popularity: StateFlow<Popularity?> = _popularity.asStateFlow()
 
-    /** True while a tap is finding a song, an album or a list on YouTube Music. */
-    private val _working = MutableStateFlow(false)
-    val working: StateFlow<Boolean> = _working.asStateFlow()
+    /**
+     * The key of the card whose tap is finding its song, album or list on YouTube Music (the card shows a spinner); null when none.
+     * One tap at a time: others are ignored while it works.
+     */
+    private val _working = MutableStateFlow<String?>(null)
+    val working: StateFlow<String?> = _working.asStateFlow()
 
     private var homeStarted = false
     private var homeTrendsStarted = false
@@ -286,20 +289,23 @@ class DiscoveryViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.Main) { Toast.makeText(context, resId, Toast.LENGTH_SHORT).show() }
     }
 
-    private fun runTap(block: suspend () -> Unit) {
+    private fun runTap(key: String, block: suspend () -> Unit) {
         if (tapJob?.isActive == true) return
         tapJob = viewModelScope.launch {
-            _working.value = true
+            _working.value = key
             try {
                 block()
             } finally {
-                _working.value = false
+                _working.value = null
             }
         }
     }
 
-    /** A chart or release song found on YouTube Music with the Spotify import's strict matching; [onFound] runs on Main. */
-    fun findSong(title: String, artist: String, durationMs: Int, onFound: (MediaMetadata) -> Unit) = runTap {
+    /**
+     * A chart or release song found on YouTube Music with the Spotify import's strict matching; [onFound] runs on Main. [key]: the
+     * tapped card ([working]).
+     */
+    fun findSong(key: String, title: String, artist: String, durationMs: Int, onFound: (MediaMetadata) -> Unit) = runTap(key) {
         val match = withContext(Dispatchers.IO) {
             runCatching { SpotifyImportRepository.get(context).matchExternalTracks(listOf(track(title, artist, durationMs)), limit = 1).firstOrNull() }
                 .getOrNull()
@@ -308,7 +314,7 @@ class DiscoveryViewModel @Inject constructor(
     }
 
     /** Every song of the country chart found on YouTube Music (at most [DiscoveryRepository.CHART_SONGS]), in chart order. */
-    fun findChart(songs: List<DiscoveryRepository.ChartSong>, onFound: (List<MediaMetadata>) -> Unit) = runTap {
+    fun findChart(key: String, songs: List<DiscoveryRepository.ChartSong>, onFound: (List<MediaMetadata>) -> Unit) = runTap(key) {
         val matched = withContext(Dispatchers.IO) {
             runCatching {
                 SpotifyImportRepository.get(context)
@@ -325,12 +331,13 @@ class DiscoveryViewModel @Inject constructor(
      * (the Spotify import's rule); else, with [appleReleaseId] (a release of the week), the release's own song list.
      */
     fun findAlbum(
+        key: String,
         title: String,
         artist: String,
         appleReleaseId: String?,
         onAlbum: (String) -> Unit,
         onReleaseList: (iad1tya.echo.music.ui.screens.artist.ArtistLists.Key) -> Unit,
-    ) = runTap {
+    ) = runTap(key) {
         val album = withContext(Dispatchers.IO) {
             try {
                 YouTube.search("$artist $title".trim(), YouTube.SearchFilter.FILTER_ALBUM).getOrNull()?.items

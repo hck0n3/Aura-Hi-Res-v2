@@ -1,11 +1,19 @@
 package iad1tya.echo.music.ui.newui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
@@ -164,6 +172,39 @@ internal fun buildAuraDiscoveryHome(
     return AuraDiscoveryHome(chartSongs, chartAlbums, releasesShown, editorialShown, similarShown)
 }
 
+/** The key of a card whose tap is matched on YouTube Music ([DiscoveryViewModel.working]): its card shows a spinner meanwhile. */
+internal object AuraDiscoveryTapKeys {
+    const val CHART_ALL = "tap_chart_all"
+    fun release(entry: DiscoveryParsers.ItunesEntry) = "tap_rel_" + entry.appleId
+    fun chartSong(song: DiscoveryRepository.ChartSong) = "tap_chs_" + DiscoveryRules.songKey(song.title, song.artist)
+    fun chartAlbum(album: DiscoveryRepository.ChartAlbum) = "tap_cha_" + DiscoveryRules.songKey(album.title, album.artist)
+}
+
+/** The spinner over a card while its tap is being matched. */
+@Composable
+private fun BoxScope.AuraDiscoveryWorkingBadge() {
+    Box(
+        modifier = Modifier
+            .align(Alignment.Center)
+            .size(36.dp)
+            .clip(CircleShape)
+            .background(AuraPalette.Ground.copy(alpha = 0.72f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        AuraDiscoverySpinner()
+    }
+}
+
+@Composable
+private fun AuraDiscoverySpinner() {
+    CircularProgressIndicator(
+        modifier = Modifier.size(20.dp),
+        strokeWidth = 2.dp,
+        color = AuraPalette.Teal,
+        trackColor = AuraPalette.OnGround.copy(alpha = 0.18f),
+    )
+}
+
 /** What a tap on a discovery card does; the screen wires these to the player and the navigation. */
 internal class AuraDiscoveryActions(
     val playChartSong: (DiscoveryRepository.ChartSong) -> Unit,
@@ -203,6 +244,8 @@ internal fun LazyListScope.auraDiscoveryHomeItems(
     cardScale: Float,
     countryName: String,
     actions: AuraDiscoveryActions,
+    /** [DiscoveryViewModel.working]: the card being matched. */
+    working: String?,
 ) {
     for (shelf in AuraDiscoveryShelf.entries) {
         if (anchors[shelf] != anchor) continue
@@ -220,6 +263,7 @@ internal fun LazyListScope.auraDiscoveryHomeItems(
                                     seed = entry.appleId,
                                     width = 150.dp * cardScale,
                                     onClick = { ActionLog.tap(ActionId.HOME_DISCOVERY_RELEASE); actions.openRelease(entry) },
+                                    badge = if (working == AuraDiscoveryTapKeys.release(entry)) ({ AuraDiscoveryWorkingBadge() }) else null,
                                 )
                             }
                         }
@@ -285,6 +329,7 @@ internal fun LazyListScope.auraDiscoveryHomeItems(
                             title = stringResource(R.string.discovery_country_top),
                             label = countryName.ifBlank { null },
                             onPlayAll = home.chartSongs?.let { songs -> { ActionLog.tap(ActionId.HOME_DISCOVERY_CHART_PLAY_ALL); actions.playChart(songs) } },
+                            leading = if (working == AuraDiscoveryTapKeys.CHART_ALL) ({ AuraDiscoverySpinner() }) else null,
                         )
                         home.chartSongs?.let { songs ->
                             AuraShelf {
@@ -296,6 +341,7 @@ internal fun LazyListScope.auraDiscoveryHomeItems(
                                         seed = song.title + song.artist,
                                         width = 140.dp * cardScale,
                                         onClick = { ActionLog.tap(ActionId.HOME_DISCOVERY_CHART_SONG); actions.playChartSong(song) },
+                                        badge = if (working == AuraDiscoveryTapKeys.chartSong(song)) ({ AuraDiscoveryWorkingBadge() }) else null,
                                     )
                                 }
                             }
@@ -314,6 +360,7 @@ internal fun LazyListScope.auraDiscoveryHomeItems(
                                         seed = album.title + album.artist,
                                         width = 140.dp * cardScale,
                                         onClick = { ActionLog.tap(ActionId.HOME_DISCOVERY_CHART_ALBUM); actions.openChartAlbum(album) },
+                                        badge = if (working == AuraDiscoveryTapKeys.chartAlbum(album)) ({ AuraDiscoveryWorkingBadge() }) else null,
                                     )
                                 }
                             }

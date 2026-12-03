@@ -408,18 +408,21 @@ fun AuraHomeScreen(
     }
     val discoveryAnchors = remember(homeSections) { auraDiscoveryAnchors(homeSections) }
     val chartQueueTitle = stringResource(R.string.discovery_country_top)
+    val discoveryWorking by discoveryViewModel.working.collectAsState()
     val discoveryActions = AuraDiscoveryActions(
         playChartSong = { song ->
-            discoveryViewModel.findSong(song.title, song.artist, song.durationMs) { playerConnection.playQueue(YouTubeQueue.radio(it)) }
+            discoveryViewModel.findSong(AuraDiscoveryTapKeys.chartSong(song), song.title, song.artist, song.durationMs) {
+                playerConnection.playQueue(YouTubeQueue.radio(it))
+            }
         },
         playChart = { songs ->
-            discoveryViewModel.findChart(songs) { matched ->
+            discoveryViewModel.findChart(AuraDiscoveryTapKeys.CHART_ALL, songs) { matched ->
                 playerConnection.playQueue(ListQueue(title = chartQueueTitle, items = matched.map { it.toMediaItem() }))
             }
         },
         openChartAlbum = { album ->
             discoveryViewModel.findAlbum(
-                album.title, album.artist, appleReleaseId = null,
+                AuraDiscoveryTapKeys.chartAlbum(album), album.title, album.artist, appleReleaseId = null,
                 onAlbum = { navController.navigateOnce("album/$it") },
                 onReleaseList = { key -> auraOpenDiscoveryList(navController, key, album.title) },
             )
@@ -427,12 +430,14 @@ fun AuraHomeScreen(
         openRelease = { entry ->
             if (entry.isAlbum) {
                 discoveryViewModel.findAlbum(
-                    entry.title, entry.artist, appleReleaseId = entry.appleId,
+                    AuraDiscoveryTapKeys.release(entry), entry.title, entry.artist, appleReleaseId = entry.appleId,
                     onAlbum = { navController.navigateOnce("album/$it") },
                     onReleaseList = { key -> auraOpenDiscoveryList(navController, key, entry.title) },
                 )
             } else {
-                discoveryViewModel.findSong(entry.title, entry.artist, entry.durationMs) { playerConnection.playQueue(YouTubeQueue.radio(it)) }
+                discoveryViewModel.findSong(AuraDiscoveryTapKeys.release(entry), entry.title, entry.artist, entry.durationMs) {
+                    playerConnection.playQueue(YouTubeQueue.radio(it))
+                }
             }
         },
         openPlaylist = { playlist -> auraOpenSpotifyList(navController, playlist) },
@@ -924,7 +929,7 @@ fun AuraHomeScreen(
                 homeSections.forEach { section ->
                     // «Estado de ánimo y géneros» closes Inicio: the discovery shelves with no section of their kind go before it.
                     if (discoveryOn && section == HomeSection.MoodAndGenres) {
-                        auraDiscoveryHomeItems(null, discoveryAnchors, discoveryHome, cardScale, discoveryCountry, discoveryActions)
+                        auraDiscoveryHomeItems(null, discoveryAnchors, discoveryHome, cardScale, discoveryCountry, discoveryActions, discoveryWorking)
                     }
                     when (section) {
                         // «Seguir escuchando»: the feed's listen-again shelf, or the albums / artists played lately.
@@ -1591,11 +1596,11 @@ fun AuraHomeScreen(
                     }
                     // Owner 2026-12-03: the discovery shelves that belong right after this section ([auraDiscoveryAnchors]).
                     if (discoveryOn) {
-                        auraDiscoveryHomeItems(section, discoveryAnchors, discoveryHome, cardScale, discoveryCountry, discoveryActions)
+                        auraDiscoveryHomeItems(section, discoveryAnchors, discoveryHome, cardScale, discoveryCountry, discoveryActions, discoveryWorking)
                     }
                 }
                 if (discoveryOn && HomeSection.MoodAndGenres !in homeSections) {
-                    auraDiscoveryHomeItems(null, discoveryAnchors, discoveryHome, cardScale, discoveryCountry, discoveryActions)
+                    auraDiscoveryHomeItems(null, discoveryAnchors, discoveryHome, cardScale, discoveryCountry, discoveryActions, discoveryWorking)
                 }
 
                 // Initial load: shimmer shelves instead of a bare "CARGANDO…" label. Once any
