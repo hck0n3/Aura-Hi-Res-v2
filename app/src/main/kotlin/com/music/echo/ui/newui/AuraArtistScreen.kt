@@ -59,6 +59,7 @@ import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
@@ -97,6 +98,7 @@ import iad1tya.echo.music.models.toMediaMetadata
 import iad1tya.echo.music.playback.PlayerConnection
 import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.playback.queues.YouTubeQueue
+import iad1tya.echo.music.spotify.SpotifyArtistInfo
 import iad1tya.echo.music.ui.component.LinkSegment
 import iad1tya.echo.music.ui.component.LocalMenuState
 import iad1tya.echo.music.ui.component.MenuState
@@ -204,6 +206,7 @@ fun AuraArtistScreen(
     val artistExtras by viewModel.artistExtras.collectAsState()
     val thisIsTile by viewModel.thisIsTile.collectAsState()
     val includedInTiles by viewModel.includedInTiles.collectAsState()
+    val spotifyInfo by viewModel.spotifyInfo.collectAsState()
 
     val hideExplicit by rememberPreference(key = HideExplicitKey, defaultValue = false)
     val showArtistDescription by rememberPreference(ShowArtistDescriptionKey, defaultValue = true)
@@ -482,6 +485,16 @@ fun AuraArtistScreen(
                                             text = "$monthly ${stringResource(R.string.monthly_listeners)}",
                                         )
                                     }
+                                // Owner-approved «Oyentes mensuales»: Spotify's, from the artist's Spotify page; nothing when unknown.
+                                spotifyInfo?.monthlyListeners?.let { count ->
+                                    AuraArtistStatChip(
+                                        icon = AuraIcons.Equalizer,
+                                        text = stringResource(
+                                            R.string.artist_spotify_monthly_listeners,
+                                            SpotifyArtistInfo.formatListeners(count, LocalConfiguration.current.locales[0]),
+                                        ),
+                                    )
+                                }
                             }
                         }
 

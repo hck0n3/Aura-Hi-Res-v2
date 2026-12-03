@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,6 +48,7 @@ import iad1tya.echo.music.constants.ShowArtistDescriptionKey
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.playback.queues.YouTubeQueue
+import iad1tya.echo.music.spotify.SpotifyArtistInfo
 import iad1tya.echo.music.ui.component.LocalMenuState
 import iad1tya.echo.music.ui.menu.YouTubeArtistMenu
 import iad1tya.echo.music.ui.newui.AuraCover
@@ -97,6 +99,7 @@ internal fun TvArtistScreen(
     val artistExtras by viewModel.artistExtras.collectAsState()
     val thisIsTile by viewModel.thisIsTile.collectAsState()
     val includedInTiles by viewModel.includedInTiles.collectAsState()
+    val spotifyInfo by viewModel.spotifyInfo.collectAsState()
     val showArtistDescription by rememberPreference(ShowArtistDescriptionKey, defaultValue = true)
     var chip by rememberSaveable { mutableIntStateOf(0) }
     var aboutExpanded by rememberSaveable { mutableStateOf(false) }
@@ -192,6 +195,19 @@ internal fun TvArtistScreen(
                 val meta = artistPage?.monthlyListenerCount ?: artistPage?.subscriberCountText
                 if (!meta.isNullOrBlank()) {
                     Text(meta, style = TvType.Body, color = TvColors.OnGroundMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                // Owner-approved «Oyentes mensuales»: Spotify's, as on the phone; nothing when unknown.
+                spotifyInfo?.monthlyListeners?.let { count ->
+                    Text(
+                        stringResource(
+                            R.string.artist_spotify_monthly_listeners,
+                            SpotifyArtistInfo.formatListeners(count, LocalConfiguration.current.locales[0]),
+                        ),
+                        style = TvType.Body,
+                        color = TvColors.OnGroundMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
                 Spacer(Modifier.height(20.dp))
                 // The big play first, at its full size (and the first focus); the rest follow and wrap to a second row: 0.34 of a

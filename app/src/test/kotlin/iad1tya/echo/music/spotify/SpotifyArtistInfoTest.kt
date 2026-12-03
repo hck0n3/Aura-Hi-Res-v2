@@ -59,6 +59,13 @@ class SpotifyArtistInfoTest {
     }
 
     @Test
+    fun `monthly listeners are written in full, grouped the way the language groups them`() {
+        assertEquals("3.004.978", SpotifyArtistInfo.formatListeners(3_004_978L, java.util.Locale.forLanguageTag("es-ES")))
+        assertEquals("3,004,978", SpotifyArtistInfo.formatListeners(3_004_978L, java.util.Locale.US))
+        assertEquals("21,418,619", SpotifyArtistInfo.formatListeners(21_418_619L, java.util.Locale.forLanguageTag("es-MX")))
+    }
+
+    @Test
     fun `an answer that is not an artist reads as nothing`() {
         assertNull(SpotifyArtistInfo.parseOverview(JsonObject(emptyMap()), "x", "Miel San Marcos"))
     }

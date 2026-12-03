@@ -46,6 +46,9 @@ object SpotifyArtistInfo {
     private fun JsonElement?.arr(): JsonArray? = this as? JsonArray
     private fun JsonElement?.str(): String? = (this as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
 
+    /** Owner-approved «Oyentes mensuales»: the full count as Spotify shows it, grouped for [locale] («3.004.978» in Spanish). */
+    fun formatListeners(count: Long, locale: java.util.Locale): String = java.text.NumberFormat.getIntegerInstance(locale).format(count)
+
     /** The Spotify id of the FIRST search hit named exactly [artistName] (accents and case aside); null when none is. */
     fun pickArtistId(artists: List<SpotifyArtist>, artistName: String): String? {
         val wanted = ArtistDiscography.fold(artistName)
