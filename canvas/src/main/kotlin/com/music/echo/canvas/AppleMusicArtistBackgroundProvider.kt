@@ -170,16 +170,20 @@ object AppleMusicArtistBackgroundProvider {
             }.sortedByDescending { it.first }
             
             var answered = true
-            var exactAnswered = false
+            var exactSeen = false
+            var exactAllAnswered = true
             for ((score, obj) in scoredResults) {
                 if (score < 4) continue 
                 val artistId = obj["id"]?.jsonPrimitive?.contentOrNull ?: continue
                 val fetched = fetchArtistMotionByAppleId(artistId, storefront, token)
                 if (fetched == null) answered = false
-                else if (score >= 10) exactAnswered = true
+                if (score >= 10) {
+                    exactSeen = true
+                    if (fetched == null) exactAllAnswered = false
+                }
                 if (fetched?.videoUrl != null) return@runCatching fetched
             }
-            if (answered || exactAnswered) Verdict(null) else null
+            if (answered || (exactSeen && exactAllAnswered)) Verdict(null) else null
         }.onFailure { if (it is CancellationException) throw it }.getOrNull()
     }
 

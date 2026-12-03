@@ -87,9 +87,10 @@ class ArtistMotionBackgroundCacheTest {
         assertTrue(s.contains("searchAndFetchArtistMotion(artistName, storefront, token).also { finished = true }"))
         assertTrue(s.contains("if (!finished) AppleCanvasDiagnostics.log(\"APPLE_ARTIST timeout\")"))
         assertTrue(s.contains("return@runCatching Verdict(null, SEARCH_REJECTED_TTL_MS)"))
-        // The exact-name artist answering «none» is Apple's answer, even when a looser candidate did not answer.
-        assertTrue(s.contains("else if (score >= 10) exactAnswered = true"))
-        assertTrue(s.contains("if (answered || exactAnswered) Verdict(null) else null"))
+        // The exact-name artists answering «none» is Apple's answer, even when a looser candidate did not answer — but only
+        // when EVERY exact-name candidate answered (two homonyms: one failing is no answer).
+        assertTrue(s.contains("if (fetched == null) exactAllAnswered = false"))
+        assertTrue(s.contains("if (answered || (exactSeen && exactAllAnswered)) Verdict(null) else null"))
         // The player's fallback lets a skipped song's cancellation through instead of carrying on with a cancelled lookup.
         val t = java.io.File(root, "app/src/main/kotlin/com/music/echo/ui/player/Thumbnail.kt").readText()
         val call = t.indexOf("AppleMusicArtistBackgroundProvider.getByArtistName(a, storefront)")
