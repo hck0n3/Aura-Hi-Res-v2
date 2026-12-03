@@ -874,13 +874,6 @@ private val NOVEDADES_HERO_WIDE_COVER = 240.dp
 private val NOVEDADES_HERO_PADDING = 18.dp
 
 /**
- * The freshest release, large. A glass plate over the page: the cover itself, decoded tiny and stretched, is the
- * soft backdrop (a 48 px bitmap scaled up IS a blur — no RenderEffect to re-run while the list scrolls), a wash
- * in the COVER'S OWN colours (the same extraction the player and the album page use, once per cover, cached) and
- * the page's ground under the text so it stays legible on any cover. Decorative colours only: the text keeps the
- * app's ink.
- */
-/**
  * The hero's «Reproducir»: the whole release as its own queue, the same album-radio path the classic NewReleaseScreen and the
  * radar's ▶ use. Radar rows have no playlist id, so it is resolved on the tap (one request per tap, never per frame); a failure
  * says so instead of doing nothing. Shared by the Aura Novedades and the TV Novedades.
@@ -902,6 +895,13 @@ internal fun novedadesPlayRelease(album: AlbumItem, scope: CoroutineScope, conte
     }
 }
 
+/**
+ * The freshest release, large. A glass plate over the page: the cover itself, decoded tiny and stretched, is the
+ * soft backdrop (a 48 px bitmap scaled up IS a blur — no RenderEffect to re-run while the list scrolls), a wash
+ * in the COVER'S OWN colours (the same extraction the player and the album page use, once per cover, cached) and
+ * the page's ground under the text so it stays legible on any cover. Decorative colours only: the text keeps the
+ * app's ink.
+ */
 @Composable
 private fun NovedadesHero(
     album: AlbumItem,
