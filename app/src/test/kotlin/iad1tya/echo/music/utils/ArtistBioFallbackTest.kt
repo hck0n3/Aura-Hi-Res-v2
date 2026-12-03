@@ -120,4 +120,18 @@ class ArtistBioFallbackTest {
         )
         assertFalse(ArtistBioFallback.isLastFmError("<html>502</html>"))
     }
+
+    /** Owner 2026-12-03, round 2: the Spotify biography when nothing else has one. A real fragment of Juanes' (2026-12-03). */
+    @Test
+    fun `Spotify's biography keeps the text of its links and its paragraphs, without HTML`() {
+        val raw = " his father to cancer.\r\n\nAs a teenager, Juanes and his guitar playing drifted toward heavy metal, influenced greatly by " +
+            "<a href=\"spotify:artist:2ye2Wgw4gimLv2eAKyk1NB\">Metallica</a> and other bands of that ilk &amp; more."
+        assertEquals(
+            "his father to cancer.\n\nAs a teenager, Juanes and his guitar playing drifted toward heavy metal, influenced greatly by " +
+                "Metallica and other bands of that ilk & more.",
+            ArtistBioFallback.cleanSpotifyBio(raw),
+        )
+        assertNull(ArtistBioFallback.cleanSpotifyBio(" <a href=\"spotify:artist:x\"></a> "))
+        assertNull(ArtistBioFallback.cleanSpotifyBio(null))
+    }
 }

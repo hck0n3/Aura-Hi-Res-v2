@@ -117,10 +117,26 @@ class ArtistViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             // Nothing is asked for while the owner keeps the description hidden; it starts if he shows it again.
             context.dataStore.data.first { it[iad1tya.echo.music.constants.ShowArtistDescriptionKey] ?: true }
-            val outcome = iad1tya.echo.music.utils.ArtistBioFallback.fetch(
+            var outcome = iad1tya.echo.music.utils.ArtistBioFallback.fetch(
                 name,
                 iad1tya.echo.music.utils.resolveAppLanguageTag(context),
             )
+            // Round 2 («agrega la información de Spotify del artista cuando no encuentres resultados»): when Wikipedia and Last.fm both
+            // answered that they have none, the biography of the artist's Spotify page (read once for the page anyway). A Spotify read
+            // that went unanswered makes this an unanswered request too.
+            if (outcome.bio == null && !outcome.failed) {
+                spotifyJob?.join()
+                val spotify = spotifyInfoCache[artistId]
+                val text = iad1tya.echo.music.utils.ArtistBioFallback.cleanSpotifyBio(spotify?.info?.biography)
+                outcome = when {
+                    text != null -> iad1tya.echo.music.utils.ArtistBioFallback.Outcome(
+                        iad1tya.echo.music.utils.ArtistBioFallback.Bio(text, iad1tya.echo.music.utils.ArtistBioFallback.Source.SPOTIFY),
+                        failed = false,
+                    )
+                    spotify == null -> iad1tya.echo.music.utils.ArtistBioFallback.Outcome(null, failed = true)
+                    else -> outcome
+                }
+            }
             // A miss is remembered for the session too: an artist no source knows is not asked for again on every visit (battery,
             // AGENTS rule 7). A request that went unanswered is not a miss: the next visit asks again.
             if (!outcome.failed) fallbackBioCache[artistId] = outcome

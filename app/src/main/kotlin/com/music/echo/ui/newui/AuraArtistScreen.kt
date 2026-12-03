@@ -1640,10 +1640,11 @@ internal fun artistAbout(page: ArtistPage, fallbackBio: iad1tya.echo.music.utils
     return ArtistAbout(description.orEmpty(), descriptionRuns, webBio)
 }
 
-/** The source line under a web bio: Wikipedia's and Last.fm's texts are CC BY-SA. */
+/** The source line under a web bio: Wikipedia's and Last.fm's texts are CC BY-SA; round 2: «Fuente: Spotify». */
 internal fun artistBioSourceRes(source: iad1tya.echo.music.utils.ArtistBioFallback.Source): Int = when (source) {
     iad1tya.echo.music.utils.ArtistBioFallback.Source.WIKIPEDIA -> R.string.artist_bio_source_wikipedia
     iad1tya.echo.music.utils.ArtistBioFallback.Source.LAST_FM -> R.string.artist_bio_source_lastfm
+    iad1tya.echo.music.utils.ArtistBioFallback.Source.SPOTIFY -> R.string.artist_bio_source_spotify
 }
 
 /**

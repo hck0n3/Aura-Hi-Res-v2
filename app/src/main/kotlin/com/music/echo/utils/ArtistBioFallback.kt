@@ -152,8 +152,23 @@ object ArtistBioFallback {
             .replace("&nbsp;", " ")
             .replace("&amp;", "&")
 
+    /**
+     * Owner 2026-12-03, round 2: «agrega la información de Spotify del artista cuando no encuentres resultados». Spotify's biography
+     * without its HTML: its `<a>` links keep their text (artist and label names), tags and entities go, paragraphs stay. Null when
+     * nothing readable is left.
+     */
+    fun cleanSpotifyBio(raw: String?): String? {
+        if (raw.isNullOrBlank()) return null
+        val text = stripTags(raw.replace("\r", ""))
+            .lines()
+            .joinToString("\n") { it.replace(Regex("[ \\t\\u00A0]+"), " ").trim() }
+            .replace(Regex("\\n{3,}"), "\n\n")
+            .trim()
+        return text.takeIf { it.any(Char::isLetter) }
+    }
+
     /** Where a fallback bio comes from: the «Acerca de» block names it under the text (attribution, CC BY-SA). */
-    enum class Source { WIKIPEDIA, LAST_FM }
+    enum class Source { WIKIPEDIA, LAST_FM, SPOTIFY }
 
     data class Bio(val text: String, val source: Source)
 
