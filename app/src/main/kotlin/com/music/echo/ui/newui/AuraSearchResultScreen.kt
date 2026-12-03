@@ -717,7 +717,7 @@ private fun auraResultFilterIsGrid(filter: YouTube.SearchFilter?): Boolean =
         filter == FILTER_FEATURED_PLAYLIST || filter == FILTER_VIDEO
 
 /** The eight filter chips of the results screen, in the classic order. */
-private fun auraResultFilters(): List<Pair<YouTube.SearchFilter?, Int>> = listOf(
+internal fun auraResultFilters(): List<Pair<YouTube.SearchFilter?, Int>> = listOf(
     null to R.string.filter_all,
     FILTER_SONG to R.string.filter_songs,
     FILTER_ARTIST to R.string.filter_artists,

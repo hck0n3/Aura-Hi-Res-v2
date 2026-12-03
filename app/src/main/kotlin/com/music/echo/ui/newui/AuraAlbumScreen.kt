@@ -349,20 +349,7 @@ fun AuraAlbumScreen(
                         descriptionRuns = descriptionRuns,
                         isTvOrCar = isTvOrCar,
                         onOpenArtist = { artistId -> navController.navigateOnce("artist/$artistId") },
-                        onToggleSave = {
-                            val willLike = album.album.bookmarkedAt == null
-                            database.query { update(album.album.toggleLike()) }
-                            // Liking an album also downloads it — the classic mirror of
-                            // download-on-like for a single song.
-                            if (willLike) {
-                                coroutineScope.launch {
-                                    iad1tya.echo.music.utils.downloadSongsIfAutoOnLike(
-                                        context,
-                                        album.songs,
-                                    )
-                                }
-                            }
-                        },
+                        onToggleSave = { auraToggleAlbumSaved(album, database, coroutineScope, context) },
                     )
                 }
 
@@ -928,6 +915,78 @@ internal fun AuraAlbumHero(
 // ── Cabecera ──────────────────────────────────────────────────────────────────────────────────────
 
 /**
+ * «Aleatorio» of an album: the shared [rememberShuffleMemoryPrompt] on the `"AL:"` context over the RAW album (never the
+ * liked-first display list). Shared by this header and the TV album (ui/tv), so the two can never shuffle differently.
+ */
+@Composable
+internal fun rememberAuraAlbumShuffle(
+    album: iad1tya.echo.music.db.entities.AlbumWithSongs,
+    playlistId: String,
+): () -> Unit {
+    val playerConnection = LocalPlayerConnection.current
+    val albumShuffleContextId = ShuffleContexts.album(album.album.id)
+    val albumPlayedForStart = rememberPlayedShuffleSet(albumShuffleContextId)
+    return rememberShuffleMemoryPrompt(
+        contextId = albumShuffleContextId,
+        playedCount = album.songs.count {
+            it.id in albumPlayedForStart
+        },
+        totalCount = album.songs.size,
+    ) { resetMemory ->
+        if (playerConnection == null) return@rememberShuffleMemoryPrompt
+        playerConnection.service.getAutomix(playlistId)
+        // The RAW album, never the liked-first display list: shuffling a biased list stays biased.
+        // Still a LocalAlbumRadio, so YouTube's album-radio continuation (what plays AFTER the album)
+        // survives and the no-repeat memory is added on top of it.
+        val seed = ShuffleContexts.seedPlayedIds(
+            resetMemory = resetMemory,
+            songIds = album.songs.map { it.id },
+            shufflePlayed = albumPlayedForStart,
+            playTimeMs = { id -> album.songs.firstOrNull { it.id == id }?.song?.totalPlayTime ?: 0L },
+        )
+        val (unheard, heard) = if (resetMemory) {
+            album.songs to emptyList()
+        } else {
+            album.songs.partition { it.id !in seed }
+        }
+        val openerId = (unheard.ifEmpty { heard }).randomOrNull()?.id
+        playerConnection.playQueue(
+            LocalAlbumRadio(
+                albumWithSongs = album,
+                startIndex = openerId
+                    ?.let { id -> album.songs.indexOfFirst { it.id == id } }
+                    ?.coerceAtLeast(0)
+                    ?: 0,
+                contextId = albumShuffleContextId,
+                startShuffled = true,
+                seedPlayedIds = seed,
+            ),
+        )
+    }
+}
+
+/** «Guardar» of an album: the bookmark toggle, and liking it also downloads it (download-on-like). Shared with the TV album. */
+internal fun auraToggleAlbumSaved(
+    album: iad1tya.echo.music.db.entities.AlbumWithSongs,
+    database: iad1tya.echo.music.db.MusicDatabase,
+    scope: kotlinx.coroutines.CoroutineScope,
+    context: android.content.Context,
+) {
+    val willLike = album.album.bookmarkedAt == null
+    database.query { update(album.album.toggleLike()) }
+    // Liking an album also downloads it — the classic mirror of
+    // download-on-like for a single song.
+    if (willLike) {
+        scope.launch {
+            iad1tya.echo.music.utils.downloadSongsIfAutoOnLike(
+                context,
+                album.songs,
+            )
+        }
+    }
+}
+
+/**
  * Title, artist(s), the technical meta line, the three actions and the "Acerca de" block.
  *
  * Every action is passed in or built from the classic call, and the shuffle is the shared
@@ -959,43 +1018,7 @@ private fun AuraAlbumHeader(
     var showDownloadSheet by remember { mutableStateOf(false) }
 
     val albumShuffleContextId = ShuffleContexts.album(album.album.id)
-    val albumPlayedForStart = rememberPlayedShuffleSet(albumShuffleContextId)
-    val onShuffleClick = rememberShuffleMemoryPrompt(
-        contextId = albumShuffleContextId,
-        playedCount = album.songs.count {
-            it.id in albumPlayedForStart
-        },
-        totalCount = album.songs.size,
-    ) { resetMemory ->
-        playerConnection.service.getAutomix(playlistId)
-        // The RAW album, never the liked-first display list: shuffling a biased list stays biased.
-        // Still a LocalAlbumRadio, so YouTube's album-radio continuation (what plays AFTER the album)
-        // survives and the no-repeat memory is added on top of it.
-        val seed = ShuffleContexts.seedPlayedIds(
-            resetMemory = resetMemory,
-            songIds = album.songs.map { it.id },
-            shufflePlayed = albumPlayedForStart,
-            playTimeMs = { id -> album.songs.firstOrNull { it.id == id }?.song?.totalPlayTime ?: 0L },
-        )
-        val (unheard, heard) = if (resetMemory) {
-            album.songs to emptyList()
-        } else {
-            album.songs.partition { it.id !in seed }
-        }
-        val openerId = (unheard.ifEmpty { heard }).randomOrNull()?.id
-        playerConnection.playQueue(
-            LocalAlbumRadio(
-                albumWithSongs = album,
-                startIndex = openerId
-                    ?.let { id -> album.songs.indexOfFirst { it.id == id } }
-                    ?.coerceAtLeast(0)
-                    ?: 0,
-                contextId = albumShuffleContextId,
-                startShuffled = true,
-                seedPlayedIds = seed,
-            ),
-        )
-    }
+    val onShuffleClick = rememberAuraAlbumShuffle(album, playlistId)
 
     Column(
         modifier = modifier

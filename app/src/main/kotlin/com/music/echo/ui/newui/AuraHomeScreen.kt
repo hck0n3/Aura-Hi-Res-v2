@@ -1594,17 +1594,17 @@ fun AuraHomeScreen(
 // ── The feed of Inicio, deduped top to bottom ─────────────────────────────────────────────────────────────────
 
 /** What the «Para ti» hero shows: the feed's songs grid / local picks / the AI list, the time-of-day mix, or the recents. */
-private enum class AuraHeroKind { FOR_YOU, TIME_OF_DAY, AI, RECENTS }
+internal enum class AuraHeroKind { FOR_YOU, TIME_OF_DAY, AI, RECENTS }
 
 /** One local mix of «Tus mixes»: a daily mix ([daily], its index for the title) or the genre mix ([genre]). */
-private class AuraLocalMix(
+internal class AuraLocalMix(
     val daily: iad1tya.echo.music.viewmodels.DailyMix?,
     val dailyIndex: Int,
     val genre: iad1tya.echo.music.models.GenreMix?,
 )
 
 /** Every shelf of Inicio after the one «already shown» set: null / empty = not drawn. */
-private class AuraHomeFeed(
+internal class AuraHomeFeed(
     val hero: List<Song>?,
     val heroKind: AuraHeroKind,
     /** The hero is the personalised feed's own song grid (its source name is not shown). */
@@ -1638,7 +1638,7 @@ private const val AURA_AI_ROWS_SHOWN = 6
  * The feed's shelves go first and the local ones are their fallback. The user's own collections (pins, account playlists)
  * are deduped but never hidden for their size. Pure list work: no I/O, no clock.
  */
-private fun buildAuraHomeFeed(
+internal fun buildAuraHomeFeed(
     sections: List<HomeSection>,
     pins: List<YTItem>,
     ytm: iad1tya.echo.music.viewmodels.YtmHomeShelves?,

@@ -749,6 +749,114 @@ fun AuraOnlinePlaylistScreen(
 
 // ── Cabecera ──────────────────────────────────────────────────────────────────────────────────────
 
+/** «Guardar» of an online playlist (save / un-save in the library). Shared by this header and the TV playlist (ui/tv). */
+internal fun auraToggleOnlinePlaylistSaved(
+    context: android.content.Context,
+    database: iad1tya.echo.music.db.MusicDatabase,
+    coroutineScope: CoroutineScope,
+    playlist: PlaylistItem,
+    songs: List<SongItem>,
+    dbPlaylist: Playlist?,
+) {
+    coroutineScope.launch(Dispatchers.IO) {
+        context.dataStore.edit { prefs ->
+            val current = prefs[SuppressedPlaylistIdsKey].orEmpty().split(',').filter { it.isNotBlank() && it != playlist.id }
+            prefs[SuppressedPlaylistIdsKey] = current.joinToString(",")
+        }
+        if (dbPlaylist != null) {
+            database.withTransaction {
+                // Save/un-save ONLY. Deliberately does NOT refresh metadata here: this
+                // screen's PlaylistItem comes from YouTube.playlist(), which hardcodes
+                // playEndpoint = null and can yield an empty title/thumbnail; and
+                // refreshing thumbnailUrl would DESTROY a custom cover. The library sync
+                // owns metadata refresh. This also un-tombstones a row removed from the
+                // app, so saving again reuses it instead of creating a duplicate.
+                update(dbPlaylist.playlist.toggleLike())
+            }
+        } else {
+            // Never persist a NEW playlist before its songs have loaded: the header
+            // renders as soon as `playlist` is set (songs arrive later), and saving in
+            // that window wrote a PlaylistEntity with remoteSongCount = N and ZERO
+            // PlaylistSongMap rows. `enabled` below already blocks the tap; this is the
+            // backstop.
+            if (songs.isEmpty()) return@launch
+            database.withTransaction {
+                val playlistEntity = PlaylistEntity(
+                    name = playlist.title,
+                    browseId = playlist.id,
+                    thumbnailUrl = playlist.thumbnail,
+                    isEditable = playlist.isEditable,
+                    remoteSongCount = playlist.songCountText?.let {
+                        Regex("""\d+""").find(it)?.value?.toIntOrNull()
+                    },
+                    playEndpointParams = playlist.playEndpoint?.params,
+                    shuffleEndpointParams = playlist.shuffleEndpoint?.params,
+                    radioEndpointParams = playlist.radioEndpoint?.params,
+                ).toggleLike()
+                insert(playlistEntity)
+                songs.map { it.toMediaMetadata() }
+                    .onEach { insert(it) }
+                    .mapIndexed { index, song ->
+                        PlaylistSongMap(
+                            songId = song.id,
+                            playlistId = playlistEntity.id,
+                            position = index,
+                            setVideoId = song.setVideoId,
+                        )
+                    }
+                    .forEach { insert(it) }
+            }
+        }
+    }
+}
+
+/**
+ * «Aleatorio» of an online playlist: the shared memory prompt on its shuffle context, unheard songs first. Shared by this
+ * header and the TV playlist (ui/tv).
+ */
+@Composable
+internal fun rememberAuraOnlinePlaylistShuffle(
+    playlist: PlaylistItem,
+    songs: List<SongItem>,
+    continuation: String?,
+    shuffleContextId: String?,
+    shufflePlayedSet: Set<String>,
+    heardIds: Set<String>,
+): () -> Unit {
+    val playerConnection = LocalPlayerConnection.current
+    val contextId = shuffleContextId ?: ShuffleContexts.onlinePlaylist(playlist.id)
+    return rememberShuffleMemoryPrompt(
+        contextId = contextId,
+        playedCount = songs.count { it.id in shufflePlayedSet },
+        totalCount = songs.size,
+    ) { resetMemory ->
+        if (playerConnection == null) return@rememberShuffleMemoryPrompt
+        val seed = ShuffleContexts.seedPlayedIds(
+            resetMemory = resetMemory,
+            songIds = songs.map { it.id },
+            shufflePlayed = shufflePlayedSet,
+            playTimeMs = { id -> if (id in heardIds) 1L else 0L },
+        )
+        val ordered = if (resetMemory) {
+            songs.shuffled()
+        } else {
+            val (unheard, heard) = songs.partition { it.id !in seed }
+            unheard.shuffled() + heard.shuffled()
+        }
+        playerConnection.playQueue(
+            YouTubePlaylistQueue(
+                playlistId = playlist.id,
+                playlistTitle = playlist.title,
+                initialSongs = ordered,
+                initialContinuation = continuation,
+                contextId = contextId,
+                startShuffled = true,
+                seedPlayedIds = seed,
+            ),
+        )
+    }
+}
+
 @Composable
 private fun AuraOnlinePlaylistHeader(
     playlist: PlaylistItem,
@@ -857,36 +965,14 @@ private fun AuraOnlinePlaylistHeader(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // Hybrid (Apple + YTM): primary actions keep their name; search/more stay icon-only.
-                val contextId = shuffleContextId ?: ShuffleContexts.onlinePlaylist(playlist.id)
-                val onShuffleClick = rememberShuffleMemoryPrompt(
-                    contextId = contextId,
-                    playedCount = songs.count { it.id in shufflePlayedSet },
-                    totalCount = songs.size,
-                ) { resetMemory ->
-                    val seed = ShuffleContexts.seedPlayedIds(
-                        resetMemory = resetMemory,
-                        songIds = songs.map { it.id },
-                        shufflePlayed = shufflePlayedSet,
-                        playTimeMs = { id -> if (id in heardIds) 1L else 0L },
-                    )
-                    val ordered = if (resetMemory) {
-                        songs.shuffled()
-                    } else {
-                        val (unheard, heard) = songs.partition { it.id !in seed }
-                        unheard.shuffled() + heard.shuffled()
-                    }
-                    playerConnection.playQueue(
-                        YouTubePlaylistQueue(
-                            playlistId = playlist.id,
-                            playlistTitle = playlist.title,
-                            initialSongs = ordered,
-                            initialContinuation = continuation,
-                            contextId = contextId,
-                            startShuffled = true,
-                            seedPlayedIds = seed,
-                        ),
-                    )
-                }
+                val onShuffleClick = rememberAuraOnlinePlaylistShuffle(
+                    playlist = playlist,
+                    songs = songs,
+                    continuation = continuation,
+                    shuffleContextId = shuffleContextId,
+                    shufflePlayedSet = shufflePlayedSet,
+                    heardIds = heardIds,
+                )
                 AuraHeaderButton(
                     icon = AuraIcons.Shuffle,
                     label = stringResource(R.string.shuffle_label),
@@ -933,56 +1019,7 @@ private fun AuraOnlinePlaylistHeader(
                     contentDescription = stringResource(if (saved) R.string.saved else R.string.save),
                     onClick = {
                         ActionLog.tap(ActionId.OPL_SAVE)
-                        coroutineScope.launch(Dispatchers.IO) {
-                            context.dataStore.edit { prefs ->
-                                val current = prefs[SuppressedPlaylistIdsKey].orEmpty().split(',').filter { it.isNotBlank() && it != playlist.id }
-                                prefs[SuppressedPlaylistIdsKey] = current.joinToString(",")
-                            }
-                            if (dbPlaylist != null) {
-                                database.withTransaction {
-                                    // Save/un-save ONLY. Deliberately does NOT refresh metadata here: this
-                                    // screen's PlaylistItem comes from YouTube.playlist(), which hardcodes
-                                    // playEndpoint = null and can yield an empty title/thumbnail; and
-                                    // refreshing thumbnailUrl would DESTROY a custom cover. The library sync
-                                    // owns metadata refresh. This also un-tombstones a row removed from the
-                                    // app, so saving again reuses it instead of creating a duplicate.
-                                    update(dbPlaylist.playlist.toggleLike())
-                                }
-                            } else {
-                                // Never persist a NEW playlist before its songs have loaded: the header
-                                // renders as soon as `playlist` is set (songs arrive later), and saving in
-                                // that window wrote a PlaylistEntity with remoteSongCount = N and ZERO
-                                // PlaylistSongMap rows. `enabled` below already blocks the tap; this is the
-                                // backstop.
-                                if (songs.isEmpty()) return@launch
-                                database.withTransaction {
-                                    val playlistEntity = PlaylistEntity(
-                                        name = playlist.title,
-                                        browseId = playlist.id,
-                                        thumbnailUrl = playlist.thumbnail,
-                                        isEditable = playlist.isEditable,
-                                        remoteSongCount = playlist.songCountText?.let {
-                                            Regex("""\d+""").find(it)?.value?.toIntOrNull()
-                                        },
-                                        playEndpointParams = playlist.playEndpoint?.params,
-                                        shuffleEndpointParams = playlist.shuffleEndpoint?.params,
-                                        radioEndpointParams = playlist.radioEndpoint?.params,
-                                    ).toggleLike()
-                                    insert(playlistEntity)
-                                    songs.map { it.toMediaMetadata() }
-                                        .onEach { insert(it) }
-                                        .mapIndexed { index, song ->
-                                            PlaylistSongMap(
-                                                songId = song.id,
-                                                playlistId = playlistEntity.id,
-                                                position = index,
-                                                setVideoId = song.setVideoId,
-                                            )
-                                        }
-                                        .forEach { insert(it) }
-                                }
-                            }
-                        }
+                        auraToggleOnlinePlaylistSaved(context, database, coroutineScope, playlist, songs, dbPlaylist)
                     },
                     accent = false,
                     // Saving a playlist that has no songs yet would store an empty one; un-saving an already

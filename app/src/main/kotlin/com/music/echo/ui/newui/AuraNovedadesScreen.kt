@@ -755,7 +755,7 @@ private const val SEEN_MIN_FRACTION_VISIBLE = 0.5f
  * ahead of time (prefetch), so composition alone over-counted. The callback runs on layout changes, not per frame.
  */
 @Composable
-private fun SeenWhenVisible(id: String, onShown: (String) -> Unit, content: @Composable () -> Unit) {
+internal fun SeenWhenVisible(id: String, onShown: (String) -> Unit, content: @Composable () -> Unit) {
     Box(Modifier.onVisibilityChanged(minFractionVisible = SEEN_MIN_FRACTION_VISIBLE) { if (it) onShown(id) }) {
         content()
     }
