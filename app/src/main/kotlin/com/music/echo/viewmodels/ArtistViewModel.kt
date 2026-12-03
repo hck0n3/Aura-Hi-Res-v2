@@ -679,10 +679,11 @@ class ArtistViewModel @Inject constructor(
             // Review fix: the shelves are done before the releases built from their songs, the users' playlists accepted and Apple's
             // latest come: the page's lists are followed as they arrive, each new one preloaded once, the same way.
             val started = HashSet<iad1tya.echo.music.ui.screens.artist.ArtistLists.Key>()
-            _artistExtras.collect { extras ->
+            // Review fix: Spotify's latest is followed too — it can win «Último lanzamiento» after the last extras emission.
+            kotlinx.coroutines.flow.combine(_artistExtras, _spotifyLatest) { e, s -> e to s }.collect { (extras, spotify) ->
                 val playlists = extras?.playlists.orEmpty()
                 val fullTiles = listOfNotNull(_thisIsTile.value) + playlists.take(ArtistListResolver.PRELOAD_FULL_PLAYLISTS) +
-                    listOfNotNull(extras?.latest?.item, _spotifyLatest.value?.item)
+                    listOfNotNull(extras?.latest?.item, spotify?.item)
                 val full = fullTiles.mapNotNull { iad1tya.echo.music.ui.screens.artist.ArtistLists.keyOf(it) }.distinct()
                 // Review fix (rule 7): every Apple release with no YouTube Music album is now a built list — they are «rest», not
                 // matched to the end in the background (the latest release still is).
