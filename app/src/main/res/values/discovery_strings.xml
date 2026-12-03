@@ -23,9 +23,9 @@
     <string name="home_mode_taste">Only my taste</string>
     <string name="home_mode_taste_desc">Only what is built from your taste: artists you follow, what you play and your favorites. Nothing generic (community, your country\'s top, the week\'s releases).</string>
     <string name="home_mode_hybrid">Hybrid: your taste + what\'s playing</string>
-    <string name="home_mode_hybrid_desc">Your taste plus the top in your country and this week\'s releases. YouTube\'s other generic shelves stay out.</string>
+    <string name="home_mode_hybrid_desc">Your taste plus the top in your country and this week\'s releases. The online catalog\'s other generic shelves stay out.</string>
     <string name="home_mode_all">Everything</string>
-    <string name="home_mode_all_desc">Your taste, what\'s playing and YouTube\'s generic shelves too (community and the rest).</string>
+    <string name="home_mode_all_desc">Your taste, what\'s playing and the online catalog\'s generic shelves too (community and the rest).</string>
     <!-- Inicio's chips row: turns the «Hybrid» mode on and off. Short: it sits among the mood chips. -->
     <string name="home_hybrid_chip">Taste + trending</string>
 </resources>

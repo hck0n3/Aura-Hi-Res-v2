@@ -16,8 +16,8 @@
     <string name="home_mode_taste">Solo mi gusto</string>
     <string name="home_mode_taste_desc">Solo lo basado en tus gustos: artistas seguidos, lo que escuchas y tus favoritos. Nada genérico (comunidad, lo más escuchado en tu país, lanzamientos de la semana).</string>
     <string name="home_mode_hybrid">Híbrido: tu gusto + lo que suena</string>
-    <string name="home_mode_hybrid_desc">Tu gusto más lo más escuchado en tu país y los lanzamientos de la semana. Lo demás genérico de YouTube sigue fuera.</string>
+    <string name="home_mode_hybrid_desc">Tu gusto más lo más escuchado en tu país y los lanzamientos de la semana. Lo demás genérico del catálogo en línea sigue fuera.</string>
     <string name="home_mode_all">Todo</string>
-    <string name="home_mode_all_desc">Tu gusto, lo que suena y además las secciones genéricas de YouTube (comunidad y las demás).</string>
+    <string name="home_mode_all_desc">Tu gusto, lo que suena y además las secciones genéricas del catálogo en línea (comunidad y las demás).</string>
     <string name="home_hybrid_chip">Gusto + tendencias</string>
 </resources>
