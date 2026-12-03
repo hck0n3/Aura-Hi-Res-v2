@@ -219,7 +219,11 @@ object ArtistExtraSources {
         return only
     }
 
-    /** The YouTube Music release of one Apple «Aparece en» album: same title and liveness, credited to its primary artist or to this one. */
+    /**
+     * The YouTube Music release of one Apple «Aparece en» album: same title and liveness, credited to its primary artist (Apple's
+     * subtitle; this artist only when Apple names none). Never one credited to this artist alone: it is HIS record of the same title,
+     * not the guest one (Kygo's «Say Say Say (feat. Paul McCartney & Michael Jackson)» is not Michael Jackson's own «Say Say Say»).
+     */
     internal fun pickAppearsOnMatch(
         apple: AppleMusicArtistPage.Album,
         candidates: List<AlbumItem>,
@@ -228,7 +232,7 @@ object ArtistExtraSources {
         val key = albumKey(apple.title)
         if (key.isEmpty()) return null
         val live = isLive(apple.title)
-        val names = creditNames(apple.subtitle.orEmpty()) + creditNames(artistName)
+        val names = creditNames(apple.subtitle.orEmpty()).ifEmpty { creditNames(artistName) }
         return candidates.firstOrNull { yt -> albumKey(yt.title) == key && isLive(yt.title) == live && creditedToAny(yt, names) }
     }
 
@@ -242,9 +246,9 @@ object ArtistExtraSources {
     /**
      * Matches the Apple shelves on YouTube Music — every item of them (round 4: no cap), in the order the page
      * draws its shelves (the latest release, the albums and singles the page lacks, the live albums, the compilations, «Aparece en», the
-     * similar artists) so the shelves on screen fill first. Each Apple item is looked for, before any search, among the page's own albums,
-     * the artist's other YouTube Music releases ([ownCatalog]: its own «Ver todos» lists, the library's albums of this artist) and [memo];
-     * else with ONE search. At most [PARALLEL_SEARCHES] searches run at a time ([searchLimit]: the artist page passes the limit all its
+     * similar artists) so the shelves on screen fill first. Each Apple item is looked for, before any search, in [memo] and — an own
+     * release, never an «Aparece en» album — among the page's own albums and the artist's other YouTube Music releases ([ownCatalog]: its
+     * own «Ver todos» lists, the library's albums of this artist); else with ONE search. At most [PARALLEL_SEARCHES] searches run at a time ([searchLimit]: the artist page passes the limit all its
      * background matching shares). [onProgress] gets what is matched so far each time an item is found, so the shelves fill in gradually.
      * A search answers null when it failed — the result then is not [Resolved.complete] — and after [MAX_CONSECUTIVE_FAILURES] such
      * answers in a row nothing more is searched in this run (the artist page resumes it later, [memo] keeping what was answered).
@@ -323,7 +327,6 @@ object ArtistExtraSources {
         for (album in apple.liveAlbums) {
             pickLiveMatch(album, ownAlbums + ownCatalog, artistName = null, studioKeys)?.let { live[album.appleId] = it }
         }
-        for (album in appearsWanted) pickAppearsOnMatch(album, ownCatalog, artistName)?.let { appears[album.appleId] = it }
         apple.latestRelease?.let { album -> (onOwnPage(album) ?: releases[album.appleId])?.let { setLatest(album, it) } }
         publish()
 
@@ -622,7 +625,9 @@ object ArtistExtraSources {
         out = intoReleaseShelf(out, extras.singles.filter { it.id !in shown }, singlesTitle, SINGLES_RANK)
         // A collaboration the page's guest shelf already shows (under another id: studio vs live edition, album vs song) is not added again.
         val shownGuests = guestKeysOf(out)
-        val appearsOn = extras.appearsOn.filter { albumKey(it.title) !in shownGuests } + includedIn
+        // Nor one of the artist's OWN releases (row 319, the other way round): a guest record is never on his own shelves too.
+        val ownIds = out.filterNot { isArtistGuestSectionTitle(it.title) }.flatMapTo(HashSet()) { section -> section.items.map { it.id } }
+        val appearsOn = extras.appearsOn.filter { albumKey(it.title) !in shownGuests && it.id !in ownIds } + includedIn
         if (appearsOn.isNotEmpty()) {
             out = unionInto(out, appearsOn, appearsOnTitle) { section ->
                 isArtistGuestSectionTitle(section.title) && section.items.none { it is PlaylistItem && !ArtistLists.isListTile(it) }

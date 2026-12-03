@@ -785,6 +785,33 @@ class ArtistExtraSourcesTest {
     // Apple Music más los de YouTube Music más los de Spotify, sin repetir a ninguno». ──
 
     @Test
+    fun `another artist's record is never matched to the artist's own release of the same title`() = runBlocking {
+        // Michael Jackson's real «Aparece en» (us, 2026-12-03): Kygo's «Say Say Say» — not his own 1983 «Say Say Say».
+        val kygo = AppleMusicArtistPage.Album("1679823778", "Say Say Say (feat. Paul McCartney & Michael Jackson) - Single", "Kygo")
+        val own = album("MPREb_sss", "Say Say Say", 1983, "Paul McCartney", "Michael Jackson")
+        val kygoYt = album("MPREb_kygo", "Say Say Say", 2023, "Kygo", "Paul McCartney", "Michael Jackson")
+        assertNull(ArtistExtraSources.pickAppearsOnMatch(kygo, listOf(own), "Michael Jackson"))
+        assertEquals(kygoYt, ArtistExtraSources.pickAppearsOnMatch(kygo, listOf(own, kygoYt), "Michael Jackson"))
+        val resolved = ArtistExtraSources.resolve(
+            apple = AppleMusicArtistPage.Sections(liveAlbums = emptyList(), appearsOn = listOf(kygo), similarArtists = emptyList()),
+            artistName = "Michael Jackson",
+            artistChannelId = "UCmj",
+            sections = emptyList(),
+            searchAlbums = { listOf(own) },
+            searchArtists = { emptyList() },
+            ownCatalog = listOf(own),
+        )
+        assertTrue("his own release is no «Aparece en» match, catalogue or search", resolved.extras.appearsOn.isEmpty())
+        // Even when a match is one of his own releases, «Aparece en» never shows what his own shelves show.
+        val merged = ArtistExtraSources.merge(
+            listOf(ArtistSection("Sencillos", listOf(own), null)),
+            ArtistExtraSources.Extras.EMPTY.copy(appearsOn = listOf(own, kygoYt)),
+            "L", "Aparece en", "F",
+        )
+        assertEquals(listOf("MPREb_kygo"), merged.single { it.title == "Aparece en" }.items.map { it.id })
+    }
+
+    @Test
     fun `the similar artists are YouTube Music's, then Apple's, then Spotify's, none twice by id or by name`() {
         val sections = listOf(
             ArtistSection("A los fans también les podría gustar", listOf(artist("UCrauw", "Rauw Alejandro"), artist("UCozuna", "Ozuna")), null),
