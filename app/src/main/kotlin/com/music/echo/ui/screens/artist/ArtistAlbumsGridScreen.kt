@@ -97,6 +97,12 @@ object ArtistSectionBuffer {
      * already has — the gap was that path never running for these artists, not the reconciliation itself.
      */
     const val DISCOGRAPHY_BUFFER_BROWSE_ID = "artist_section_buffer_discography"
+
+    /**
+     * Sentinel `browseId` for the Spotify «This Is» list of the artist page (owner 2026-12-03): the songs already matched on YouTube
+     * Music, shown from this buffer as they are — no discography or song completion (they are a playlist, not the artist's own list).
+     */
+    const val PLAYLIST_BUFFER_BROWSE_ID = "artist_section_buffer_playlist"
 }
 
 /**

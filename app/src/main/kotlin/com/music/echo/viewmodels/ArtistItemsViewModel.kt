@@ -408,6 +408,12 @@ constructor(
 
     fun load() {
         hasFailed.value = false
+        // Owner 2026-12-03: the Spotify «This Is» list of the artist page, already matched on YouTube Music — shown as it is.
+        if (browseId == ArtistSectionBuffer.PLAYLIST_BUFFER_BROWSE_ID) {
+            title.value = ArtistSectionBuffer.title
+            itemsPage.value = ItemsPage(items = ArtistSectionBuffer.items, continuation = null)
+            return
+        }
         // Ronda 2, punto 9 del dueño: cuando YouTube no da `moreEndpoint` para Álbumes/Singles, la
         // pantalla ya guarda los items ya cargados en ArtistSectionBuffer y navega aquí con este
         // browseId centinela — leer de ahí en vez de llamar a YouTube.artistItems es la ÚNICA

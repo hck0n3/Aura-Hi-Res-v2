@@ -161,6 +161,69 @@ class ArtistViewModel @Inject constructor(
         }
     }
 
+    // Owner 2026-12-03: «agrega la playlist que crea Spotify de cada artista, "This Is" + el nombre del artista». The tile of
+    // [iad1tya.echo.music.ui.screens.artist.ArtistThisIs]; only while Spotify is connected — otherwise nothing is shown and nothing is
+    // asked for. Null until found or when Spotify has none.
+    private val _thisIsTile = MutableStateFlow<com.music.innertube.models.PlaylistItem?>(null)
+    val thisIsTile: StateFlow<com.music.innertube.models.PlaylistItem?> = _thisIsTile
+    private var thisIsRequested = false
+    private var thisIsJob: Job? = null
+
+    private fun loadThisIs(page: ArtistPage) {
+        val name = page.artist.title.trim()
+        if (name.isEmpty() || thisIsRequested) return
+        thisIsRequested = true
+        viewModelScope.launch(Dispatchers.IO) {
+            if (context.dataStore.data.first()[iad1tya.echo.music.constants.SpotifySpDcKey].isNullOrBlank()) return@launch
+            val key = iad1tya.echo.music.ui.screens.artist.ArtistDiscography.fold(name)
+            thisIsCache[key]?.let { cached ->
+                _thisIsTile.value = cached.firstOrNull()
+                return@launch
+            }
+            val repository = iad1tya.echo.music.spotifyimport.SpotifyImportRepository.get(context)
+            if (!repository.restoreSession().isAuthenticated) return@launch
+            val found = iad1tya.echo.music.spotify.Spotify
+                .search("This Is $name", types = listOf("playlist"), limit = 10)
+                .getOrNull() ?: return@launch
+            val tile = iad1tya.echo.music.ui.screens.artist.ArtistThisIs
+                .pick(found.playlists?.items.orEmpty(), name)
+                ?.let(iad1tya.echo.music.ui.screens.artist.ArtistThisIs::tileOf)
+            thisIsCache[key] = listOfNotNull(tile)
+            _thisIsTile.value = tile
+        }
+    }
+
+    /**
+     * The songs of the «This Is» playlist [spotifyId] found on YouTube Music with the Spotify import's own matching
+     * ([iad1tya.echo.music.spotifyimport.SpotifyImportRepository.matchExternalTracks]), handed to [onReady] on the main thread — empty
+     * when none matched. One opening at a time; the result is kept for the session.
+     */
+    fun openThisIs(spotifyId: String, onReady: (List<SongItem>) -> Unit) {
+        if (thisIsJob?.isActive == true) return
+        thisIsJob = viewModelScope.launch {
+            val songs = thisIsSongsCache[spotifyId] ?: withContext(Dispatchers.IO) {
+                val repository = iad1tya.echo.music.spotifyimport.SpotifyImportRepository.get(context)
+                if (!repository.ensureSpotifyReadToken()) return@withContext emptyList<SongItem>()
+                val max = iad1tya.echo.music.ui.screens.artist.ArtistThisIs.MAX_TRACKS
+                val tracks = iad1tya.echo.music.spotify.Spotify.playlistTracks(spotifyId, limit = max).getOrNull()
+                    ?.items.orEmpty().mapNotNull { it.track }
+                repository.matchExternalTracks(tracks, limit = max).filterNotNull().map { it.toThisIsSong() }.distinctBy { it.id }
+            }.also { if (it.isNotEmpty()) thisIsSongsCache[spotifyId] = it }
+            onReady(songs)
+        }
+    }
+
+    private fun iad1tya.echo.music.models.MediaMetadata.toThisIsSong() = SongItem(
+        id = id,
+        title = title,
+        artists = artists.map { com.music.innertube.models.Artist(name = it.name, id = it.id) },
+        album = album?.let { com.music.innertube.models.Album(name = it.title, id = it.id) },
+        duration = duration.takeIf { it > 0 },
+        musicVideoType = musicVideoType,
+        thumbnail = thumbnailUrl.orEmpty(),
+        explicit = explicit,
+    )
+
     /**
      * Load (once per artist name per session) the iTunes release dates that break same-year ties on the
      * «Último lanzamiento» card. Two stores at most (US + the device's own region), the same public
@@ -341,6 +404,12 @@ class ArtistViewModel @Inject constructor(
         // Session cache of the Apple Music shelves matched on YouTube Music, keyed by the navigated artistId.
         private val artistExtrasCache =
             java.util.concurrent.ConcurrentHashMap<String, iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.Extras>()
+
+        // Session caches of the Spotify «This Is» tile (keyed by the folded artist name; empty = Spotify has none) and of its songs
+        // matched on YouTube Music (keyed by the Spotify playlist id).
+        private val thisIsCache =
+            java.util.concurrent.ConcurrentHashMap<String, List<com.music.innertube.models.PlaylistItem>>()
+        private val thisIsSongsCache = java.util.concurrent.ConcurrentHashMap<String, List<SongItem>>()
     }
 
     init {
@@ -474,6 +543,7 @@ class ArtistViewModel @Inject constructor(
                     loaded = true
                     loadFallbackBio(filteredPage)
                     loadArtistExtras(filteredPage)
+                    loadThisIs(filteredPage)
                     launch { ArtistPageCache.save(context, artistId, filteredPage) }
                     launch(Dispatchers.IO) {
                         expandPopularSongsSection(
