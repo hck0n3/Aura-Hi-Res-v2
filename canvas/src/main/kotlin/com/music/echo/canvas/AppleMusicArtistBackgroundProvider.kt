@@ -80,6 +80,7 @@ object AppleMusicArtistBackgroundProvider {
     private const val NO_ANSWER_TTL_MS = 3L * 60 * 1000
     private const val SEARCH_REJECTED_TTL_MS = 60L * 60 * 1000
     private const val LOOKUP_TIMEOUT_MS = 10_000L
+    private const val MAX_ENTRIES = 500
 
     suspend fun getByArtistName(
         artistName: String,
@@ -103,8 +104,15 @@ object AppleMusicArtistBackgroundProvider {
         cache[key]?.takeIf { it.expiresAtMs > now }?.let { return it.videoUrl }
         val verdict = lookup() ?: return null
         cache[key] = CacheEntry(verdict.videoUrl, now + verdict.ttlMs)
+        if (cache.size > MAX_ENTRIES) {
+            cache.entries.removeIf { it.value.expiresAtMs <= now }
+            cache.entries.sortedBy { it.value.expiresAtMs }.take((cache.size - MAX_ENTRIES).coerceAtLeast(0)).forEach { cache.remove(it.key, it.value) }
+        }
         return verdict.videoUrl
     }
+
+    /** How many artists are remembered (never more than [MAX_ENTRIES] after a lookup). */
+    val rememberedCount: Int get() = cache.size
 
     private suspend fun searchAndFetchArtistMotion(
         artistName: String,

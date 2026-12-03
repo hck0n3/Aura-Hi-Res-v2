@@ -57,6 +57,16 @@ class ArtistMotionBackgroundCacheTest {
     }
 
     @Test
+    fun `the cache never holds more than 500 artists and drops the expired ones first`() = runBlocking {
+        // Entries that expire at t = 1 ms: no other test's entry is ever evicted because of these.
+        repeat(600) { i -> AppleMusicArtistBackgroundProvider.remembered("test|cap|$i", now = 0L) { Verdict(url, 1L) } }
+        assertTrue(AppleMusicArtistBackgroundProvider.rememberedCount <= 500)
+        AppleMusicArtistBackgroundProvider.remembered("test|cap|after", now = 10L) { Verdict(url, 1L) }
+        AppleMusicArtistBackgroundProvider.remembered("test|cap|after2", now = 10L) { Verdict(url, 1L) }
+        assertTrue(AppleMusicArtistBackgroundProvider.rememberedCount < 500)
+    }
+
+    @Test
     fun `the provider keeps a lookup without answer for a few minutes and a rejected search for an hour`() {
         val root = generateSequence(java.io.File("").absoluteFile) { it.parentFile }
             .first { java.io.File(it, "settings.gradle.kts").isFile }
