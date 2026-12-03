@@ -131,11 +131,16 @@ class TvShellGuardTest {
                 assertFalse("${f.name}: $banned", src.contains(banned))
             }
         }
-        // The player's position ticks by time, only while the player is up, playing and on screen.
+        // The player's position ticks by time, only while the player is up, playing and on screen; every second in «Modo alto
+        // rendimiento», as the Aura player (row 334). Only the progress bar reads it (providers), never the player's body.
         val player = main("ui/tv/TvNowPlaying.kt")
-        assertTrue(player.contains("LaunchedEffect(isPlaying, isCasting, appInForeground) {"))
+        assertTrue(player.contains("val highPerfMode by rememberPreference(HighPerformanceModeKey, false)"))
+        assertTrue(player.contains("LaunchedEffect(isPlaying, isCasting, highPerfMode, appInForeground) {"))
         assertTrue(player.contains("if (!isCasting && isPlaying && appInForeground) {"))
-        assertTrue(player.contains("delay(500L)"))
+        assertTrue(player.contains("delay(if (highPerfMode) 1000L else 500L)"))
+        assertTrue(player.contains("positionMs = positionProvider,") && player.contains("durationMs = durationProvider,"))
+        assertTrue(player.contains("    positionMs: () -> Long,\n    durationMs: () -> Long,"))
+        assertFalse("no position read in the player's body", player.contains("var position by") || player.contains("positionMs = position,"))
         // The level glyph of the chip is static.
         assertTrue(main("ui/tv/TvShell.kt").contains("Static on purpose"))
     }

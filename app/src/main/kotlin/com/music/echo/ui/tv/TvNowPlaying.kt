@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.navigation.NavController
+import iad1tya.echo.music.constants.HighPerformanceModeKey
 import iad1tya.echo.music.extensions.metadata
 import iad1tya.echo.music.LocalListenTogetherManager
 import iad1tya.echo.music.LocalPlayerConnection
@@ -96,6 +97,7 @@ import iad1tya.echo.music.ui.utils.rememberIsAppInForeground
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.makeTimeString
+import iad1tya.echo.music.utils.rememberPreference
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
@@ -228,41 +230,45 @@ private fun TvNowPlaying(
         totalCount = shuffleQueueIds.size,
     ) { resetMemory -> playerConnection.shuffleLiveQueue(resetMemory) }
 
-    // Position: ticked by time only while this screen is up, playing and the app is on screen (rule 7).
-    var position by remember { mutableLongStateOf(playerConnection.player.currentPosition) }
-    var duration by remember { mutableLongStateOf(playerConnection.player.duration) }
+    // Position: ticked by time only while this screen is up, playing and the app is on screen (rule 7); every second in
+    // «Modo alto rendimiento», as the Aura player does (row 334). Written here, read ONLY by the progress bar (through the
+    // providers below), so a tick recomposes the bar and its two times, never the whole player.
+    val highPerfMode by rememberPreference(HighPerformanceModeKey, false)
+    val positionState = remember { mutableLongStateOf(playerConnection.player.currentPosition) }
+    val durationState = remember { mutableLongStateOf(playerConnection.player.duration) }
     val appInForeground = rememberIsAppInForeground()
-    LaunchedEffect(isPlaying, isCasting, appInForeground) {
+    LaunchedEffect(isPlaying, isCasting, highPerfMode, appInForeground) {
         if (!isCasting && isPlaying && appInForeground) {
             while (isActive) {
-                position = playerConnection.player.currentPosition
-                duration = playerConnection.player.duration
-                delay(500L)
+                positionState.longValue = playerConnection.player.currentPosition
+                durationState.longValue = playerConnection.player.duration
+                delay(if (highPerfMode) 1000L else 500L)
             }
         }
     }
     LaunchedEffect(playbackState, mediaMetadata?.id) {
         if (!isCasting) {
-            position = playerConnection.player.currentPosition
-            duration = playerConnection.player.duration
+            positionState.longValue = playerConnection.player.currentPosition
+            durationState.longValue = playerConnection.player.duration
         }
     }
     LaunchedEffect(isCasting, castPosition, castDuration) {
         if (isCasting) {
-            position = castPosition
-            if (castDuration > 0) duration = castDuration
+            positionState.longValue = castPosition
+            if (castDuration > 0) durationState.longValue = castDuration
         }
     }
-    val safeDuration = if (duration == C.TIME_UNSET) 0L else duration
+    val positionProvider: () -> Long = { positionState.longValue }
+    val durationProvider: () -> Long = { durationState.longValue.let { if (it == C.TIME_UNSET) 0L else it } }
     fun seekTo(ms: Long) {
         ActionLog.tap(ActionId.PLR_SEEK)
-        val target = ms.coerceIn(0L, safeDuration.coerceAtLeast(0L))
+        val target = ms.coerceIn(0L, durationProvider().coerceAtLeast(0L))
         when {
             remoteActive -> RemotePlayback.seekTo(target)
             castingReal -> castHandler?.seekTo(target)
             else -> playerConnection.player.seekTo(target)
         }
-        position = target
+        positionState.longValue = target
     }
 
     var showLyrics by rememberSaveable { mutableStateOf(false) }
@@ -285,7 +291,7 @@ private fun TvNowPlaying(
     LaunchedEffect(Unit) {
         snapshotFlow { state.isExpanded }.first { it }
         repeat(20) {
-            if (runCatching { playerFocus.requestFocus() }.isSuccess) return@LaunchedEffect
+            if (tvRequestFocus(playerFocus)) return@LaunchedEffect
             delay(50)
         }
     }
@@ -416,8 +422,8 @@ private fun TvNowPlaying(
                 )
                 Spacer(Modifier.width(18.dp))
                 TvProgressBar(
-                    positionMs = position,
-                    durationMs = safeDuration,
+                    positionMs = positionProvider,
+                    durationMs = durationProvider,
                     enabled = !isGuest,
                     onSeek = ::seekTo,
                     modifier = Modifier.weight(1f),
@@ -539,7 +545,9 @@ private fun TvNowPlaying(
             )
             LaunchedEffect(queueState) {
                 queueState.expandSoft()
-                snapshotFlow { queueState.isExpanded }.first { it }
+                // Closed once the sheet is back down after it started to rise — whether it reached the top first or a Back
+                // turned it round mid-way (the opening animation never has to finish).
+                snapshotFlow { queueState.isCollapsed }.first { !it }
                 snapshotFlow { queueState.isCollapsed }.first { it }
                 queueOpen = false
             }
@@ -584,15 +592,17 @@ private fun TvNowPlaying(
  */
 @Composable
 private fun TvProgressBar(
-    positionMs: Long,
-    durationMs: Long,
+    positionMs: () -> Long,
+    durationMs: () -> Long,
     enabled: Boolean,
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val fraction = tvProgressFraction(positionMs, durationMs)
+    val position = positionMs()
+    val duration = durationMs()
+    val fraction = tvProgressFraction(position, duration)
     Column(modifier = modifier) {
         Box(
             contentAlignment = Alignment.CenterStart,
@@ -600,10 +610,10 @@ private fun TvProgressBar(
                 .fillMaxWidth()
                 .height(22.dp)
                 .onPreviewKeyEvent { event ->
-                    if (!enabled || durationMs <= 0L || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    if (!enabled || durationMs() <= 0L || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     when (event.key) {
-                        Key.DirectionLeft -> { onSeek(positionMs - TV_SEEK_STEP_MS); true }
-                        Key.DirectionRight -> { onSeek(positionMs + TV_SEEK_STEP_MS); true }
+                        Key.DirectionLeft -> { onSeek(positionMs() - TV_SEEK_STEP_MS); true }
+                        Key.DirectionRight -> { onSeek(positionMs() + TV_SEEK_STEP_MS); true }
                         else -> false
                     }
                 }
@@ -636,9 +646,9 @@ private fun TvProgressBar(
             }
         }
         Row(Modifier.fillMaxWidth()) {
-            Text(makeTimeString(positionMs), style = TvType.Time, color = TvColors.OnGroundMuted)
+            Text(makeTimeString(position), style = TvType.Time, color = TvColors.OnGroundMuted)
             Spacer(Modifier.weight(1f))
-            Text("-" + makeTimeString(tvRemainingMs(positionMs, durationMs)), style = TvType.Time, color = TvColors.OnGroundMuted)
+            Text("-" + makeTimeString(tvRemainingMs(position, duration)), style = TvType.Time, color = TvColors.OnGroundMuted)
         }
     }
 }
