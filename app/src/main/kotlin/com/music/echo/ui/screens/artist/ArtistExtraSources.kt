@@ -218,15 +218,15 @@ object ArtistExtraSources {
             .map { artist -> async { pickArtistMatch(artist.name, search { searchArtists(artist.name) }) } }
 
         // Round 2: Apple's latest release, its newest albums and singles the page lacks and its compilations — each searched once as an
-        // album; one with no YouTube Music album is built from its songs ([buildRelease], at most [MAX_BUILT]).
-        val pageAlbums = sections.flatMap { it.items }.filterIsInstance<AlbumItem>()
-        fun onPage(album: AppleMusicArtistPage.Album) = pageAlbums.firstOrNull { sameRelease(album, it) }
+        // album; one with no YouTube Music album is built from its songs ([buildRelease], at most [MAX_BUILT]). Only the page's OWN shelves
+        // count as having a release (row 319): a guest shelf («Aparece en», the iTunes / «feat.» one) holds other artists' records, and a
+        // search hit must be credited to this artist ([pickReleaseMatch]).
         fun onOwnPage(album: AppleMusicArtistPage.Album) = ownAlbums.firstOrNull { sameRelease(album, it) }
-        val missingAlbums = apple.studioAlbums.filter { onPage(it) == null }.take(MAX_MISSING_PER_SHELF)
-        val missingSingles = apple.singles.filter { onPage(it) == null }.take(MAX_MISSING_PER_SHELF)
+        val missingAlbums = apple.studioAlbums.filter { onOwnPage(it) == null }.take(MAX_MISSING_PER_SHELF)
+        val missingSingles = apple.singles.filter { onOwnPage(it) == null }.take(MAX_MISSING_PER_SHELF)
         val compilations = ownCompilations(apple).take(MAX_COMPILATIONS)
         val wanted = (listOfNotNull(apple.latestRelease) + missingSingles + missingAlbums + compilations)
-            .filter { onPage(it) == null }
+            .filter { onOwnPage(it) == null }
             .distinctBy { it.appleId }
         // (the release, whether its search answered, its match)
         val answers = wanted.map { album ->
@@ -242,7 +242,7 @@ object ArtistExtraSources {
             val result = runCatching { buildRelease(album) }.getOrNull()
             if (result == null) complete.set(false) else result.tile?.let { built[album.appleId] = it }
         }
-        fun itemOf(album: AppleMusicArtistPage.Album): YTItem? = onPage(album) ?: matches[album.appleId] ?: built[album.appleId]
+        fun itemOf(album: AppleMusicArtistPage.Album): YTItem? = onOwnPage(album) ?: matches[album.appleId] ?: built[album.appleId]
         val latest = apple.latestRelease?.let { album ->
             itemOf(album)?.let { item -> Latest(item, runCatching { releaseDate(album.appleId) }.getOrNull()) }
         }

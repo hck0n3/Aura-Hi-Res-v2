@@ -515,6 +515,37 @@ class ArtistExtraSourcesTest {
     }
 
     @Test
+    fun `another artist's record on a guest shelf is neither the latest release nor one the artist already has`() = runBlocking {
+        // Row 319: only the page's own shelves compete. Real Apple items (Juanes, mx): the latest «Moster Inc. - Single» (2026) and the
+        // single «La Explosión - Single» (2026); the page's «Aparece en» holds same-title records of another artist.
+        val apple = juanesShelves()
+        val explosion = apple.singles.single { it.appleId == "6823252838" }
+        val guestMoster = album("MPREb_gm", "Moster Inc.", 2026, "Otro Artista")
+        val guestExplosion = album("MPREb_ge", "La Explosión", 2026, "Otro Artista")
+        val ownMoster = album("MPREb_om", "Moster Inc.", 2026, "Juanes")
+        val ownExplosion = album("MPREb_oe", "La Explosión", 2026, "Juanes")
+        val queries = Collections.synchronizedList(ArrayList<String>())
+        val resolved = ArtistExtraSources.resolve(
+            apple = AppleMusicArtistPage.Sections(emptyList(), emptyList(), emptyList(), singles = listOf(explosion), latestRelease = apple.latestRelease),
+            artistName = "Juanes",
+            artistChannelId = "UCjuanes",
+            sections = listOf(ArtistSection("Aparece en", listOf(guestMoster, guestExplosion), null)),
+            searchAlbums = { q ->
+                queries.add(q)
+                when (q) {
+                    "Juanes Moster Inc." -> listOf(guestMoster, ownMoster)
+                    "Juanes La Explosión" -> listOf(guestExplosion, ownExplosion)
+                    else -> emptyList()
+                }
+            },
+            searchArtists = { emptyList() },
+        )
+        assertEquals(setOf("Juanes Moster Inc.", "Juanes La Explosión"), queries.toSet())
+        assertEquals(ownMoster, resolved.extras.latest?.item)
+        assertEquals(listOf(ownExplosion.id), resolved.extras.singles.map { it.id })
+    }
+
+    @Test
     fun `the see-all of an own shelf gets the Apple releases it lacks, never twice`() {
         val list = listOf(album("MPREb_25", "Miel San Marcos 25 Años", 2026), album("MPREb_pen", "Pentecostés", 2018))
         val added = listOf(
