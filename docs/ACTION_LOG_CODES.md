@@ -2314,6 +2314,10 @@ aparece un botón nuevo sin código o si una exención ya no hace falta.
 | `UI.TV.HOME_QUICK` | Inicio de la TV ▸ Acceso rápido (Me gusta, Descargado, Mi Top) |
 | `UI.TV.HOME_SEE_ALL` | Inicio de la TV: «Ver todo» al final de un estante |
 | `UI.TV.HOME_SURPRISE` | Inicio de la TV ▸ «Aleatorio» (mezcla de tu gusto; otra pulsación la cancela) |
+| `UI.TV.INFO_BIO` | «Información» del reproductor de la TV ▸ la biografía del artista (desplegar o plegar) |
+| `UI.TV.INFO_DETAILS` | «Información» del reproductor de la TV ▸ «Detalles de la canción» (formato, la hoja de siempre) |
+| `UI.TV.INFO_FOLLOW` | «Información» del reproductor de la TV ▸ «Suscribirme» / «Suscrito» (seguir al artista) |
+| `UI.TV.INFO_GO_ARTIST` | «Información» del reproductor de la TV ▸ «Ir al artista» |
 | `UI.TV.LIB_CHIP` | Tu biblioteca de la TV: chip Todo / Listas / Podcasts / Álbumes / Artistas |
 | `UI.TV.LIB_ITEM` | Tu biblioteca de la TV: abrir una lista, álbum o artista |
 | `UI.TV.LIB_ITEM_MENU` | Tu biblioteca de la TV: pulsación larga en un elemento (su menú) |

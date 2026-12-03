@@ -15,4 +15,6 @@
     <string name="tv_library_empty">Nothing in your library yet.</string>
     <string name="tv_loading">Loading…</string>
     <string name="tv_related">Related</string>
+    <string name="tv_about_the_artist">About the artist</string>
+    <string name="tv_song_details">Song details</string>
 </resources>

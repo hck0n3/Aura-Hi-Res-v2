@@ -88,6 +88,7 @@ import iad1tya.echo.music.ui.newui.AuraLyricsInk
 import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.PlayerMenuHost
 import iad1tya.echo.music.ui.newui.QueueHost
+import iad1tya.echo.music.ui.newui.navigateOnce
 import iad1tya.echo.music.ui.player.InlineLyricsView
 import iad1tya.echo.music.ui.player.KeepScreenOnWhilePlayerExpandedEffect
 import iad1tya.echo.music.ui.player.PlayerVideoSurface
@@ -274,6 +275,8 @@ private fun TvNowPlaying(
 
     var showLyrics by rememberSaveable { mutableStateOf(false) }
     var queueOpen by remember { mutableStateOf(false) }
+    // «Información»: the artist panel of Spotify on TV ([TvArtistInfoPanel]), over the player until Back.
+    var infoOpen by rememberSaveable { mutableStateOf(false) }
     val showVideo = videoMode && !videoUrl.isNullOrEmpty()
     // One surface at a time: a video closes the lyrics (as the phone player does).
     LaunchedEffect(showVideo) { if (showVideo) showLyrics = false }
@@ -502,10 +505,8 @@ private fun TvNowPlaying(
                 }
                 TvPillButton(
                     text = stringResource(R.string.information),
-                    onClick = {
-                        ActionLog.tap(ActionId.TV_PLR_INFO)
-                        bottomSheetPageState.show { ShowMediaInfo(meta.id) }
-                    },
+                    icon = AuraIcons.Artist,
+                    onClick = { ActionLog.tap(ActionId.TV_PLR_INFO); infoOpen = true },
                 )
                 // Everything else the phone player and its menu offer (sleep timer, equalizer, speed, add to a list,
                 // download, share, «Ir a» artist / album, ambient mode, audio output…): the SAME merged menu.
@@ -529,6 +530,20 @@ private fun TvNowPlaying(
                     },
                 )
             }
+        }
+
+        if (infoOpen && meta != null) {
+            TvArtistInfoPanel(
+                meta = meta,
+                onClose = { infoOpen = false },
+                onGoToArtist = { id ->
+                    infoOpen = false
+                    state.collapseSoft()
+                    navController.navigateOnce("artist/$id")
+                },
+                // The song's format sheet the button opened before (nothing is lost).
+                onSongDetails = { bottomSheetPageState.show { ShowMediaInfo(meta.id) } },
+            )
         }
 
         // «Fila de reproducción»: the phone's queue sheet (reorder, remove, radio, lyrics, its own menu), opened over the
