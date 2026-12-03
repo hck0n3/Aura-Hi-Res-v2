@@ -2,6 +2,8 @@ package iad1tya.echo.music.ui.tv
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +25,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -46,6 +49,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
@@ -97,8 +106,11 @@ internal fun TvSearchScreen(navController: NavController) {
     val pauseSearchHistory by rememberPreference(PauseSearchHistoryKey, defaultValue = false)
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    val history by remember(database) { database.searchHistory() }.collectAsState(initial = emptyList())
+    // Null until the database answers, so the first focus waits for the recent searches.
+    val historyOrNull by remember(database) { database.searchHistory() }.collectAsState(initial = null)
+    val history = historyOrNull.orEmpty()
     val memory = rememberTvFocusMemory()
+    val listState = rememberLazyListState()
 
     val onSearch: (String) -> Unit = { raw ->
         auraRunSearch(
@@ -119,7 +131,11 @@ internal fun TvSearchScreen(navController: NavController) {
             onSearch(spoken)
         },
     )
-    memory.RestoreFocus(ready = true)
+    // The first focus goes to the first recent search (or the first tab), never to the field: a focused field raises the TV
+    // keyboard over the screen (`tvModalFocusGroup`'s warning). With text already typed, to the microphone.
+    memory.RestoreFocus(ready = historyOrNull != null)
+    // The tab pressed again: back to the top, the remote on the first row under the field.
+    memory.ScrollToTopOnReselect(navController) { listState.animateScrollToItem(0) }
 
     Column(
         modifier = Modifier
@@ -140,15 +156,14 @@ internal fun TvSearchScreen(navController: NavController) {
                     if (effectiveSource == SearchSource.LOCAL) R.string.search_library else R.string.search_yt_music,
                 ),
                 onSubmit = { ActionLog.tap(ActionId.TV_SEARCH_SUBMIT); onSearch(query.text) },
-                modifier = Modifier
-                    .weight(1f)
-                    .focusRequester(memory.fallback),
+                modifier = Modifier.weight(1f),
             )
             TvCircleButton(
                 icon = AuraIcons.Mic,
                 contentDescription = stringResource(R.string.voice_search),
                 active = voice.active,
                 onClick = { ActionLog.tap(ActionId.SEARCH_VOICE); voice.launch() },
+                modifier = if (query.text.isNotEmpty()) Modifier.focusRequester(memory.fallback) else Modifier,
             )
             if (!offlineMode) {
                 TvChip(
@@ -191,13 +206,16 @@ internal fun TvSearchScreen(navController: NavController) {
         }
 
         LazyColumn(
-            state = rememberLazyListState(),
+            state = listState,
             contentPadding = PaddingValues(bottom = 48.dp),
-            modifier = Modifier.fillMaxSize().focusRestorer(),
+            modifier = Modifier.fillMaxSize().focusRequester(memory.fallback).focusRestorer(),
         ) {
             if (history.isNotEmpty()) {
                 item(key = "tv_recent") {
-                    TvShelf(title = stringResource(R.string.tv_recent_searches), modifier = Modifier.padding(bottom = TvSpacing.ShelfGap)) {
+                    TvShelf(
+                        title = stringResource(R.string.tv_recent_searches),
+                        modifier = Modifier.padding(bottom = TvSpacing.ShelfGap).tvTop(memory),
+                    ) {
                         items(history.take(20), key = { it.id }) { entry ->
                             TvCard(
                                 tile = TvTile(key = "q_" + entry.id, title = entry.query, subtitle = null, artworkUrl = null),
@@ -222,7 +240,8 @@ internal fun TvSearchScreen(navController: NavController) {
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier
                         .padding(horizontal = TvSpacing.Edge, vertical = 8.dp)
-                        .focusRestorer(),
+                        .focusRestorer()
+                        .tvTop(memory, history.isEmpty()),
                 ) {
                     listOf(R.string.tab_explore, R.string.tab_Suggestions, R.string.tab_album).forEachIndexed { index, label ->
                         TvChip(
@@ -249,7 +268,11 @@ internal fun TvSearchScreen(navController: NavController) {
     }
 }
 
-/** The wide rounded field of the reference; focused, the white outline. OK opens the TV keyboard. */
+/**
+ * The wide rounded field of the reference; focused, the white outline. Reaching it with the remote does not raise the TV
+ * keyboard (the field stays read-only); OK on it — or a touch — makes it editable, which opens the keyboard. It goes back to
+ * read-only when the remote leaves it.
+ */
 @Composable
 private fun TvSearchField(
     value: TextFieldValue,
@@ -260,16 +283,32 @@ private fun TvSearchField(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
+    var editing by remember { mutableStateOf(false) }
+    LaunchedEffect(focused) { if (!focused) editing = false }
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
+        readOnly = !editing,
         singleLine = true,
         textStyle = TvType.Body.copy(color = TvColors.OnGround),
         cursorBrush = SolidColor(TvColors.OnGround),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
         interactionSource = interaction,
-        modifier = modifier,
+        modifier = modifier
+            .onPreviewKeyEvent { event ->
+                if (editing || !tvIsSelectKey(event.key)) return@onPreviewKeyEvent false
+                if (event.type == KeyEventType.KeyUp) editing = true
+                true
+            }
+            .pointerInput(editing) {
+                if (!editing) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        editing = true
+                    }
+                }
+            },
         decorationBox = { inner ->
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -290,6 +329,10 @@ private fun TvSearchField(
         },
     )
 }
+
+/** OK on a remote (centre of the D-pad) or Enter on a keyboard. */
+private fun tvIsSelectKey(key: Key): Boolean =
+    key == Key.DirectionCenter || key == Key.Enter || key == Key.NumPadEnter
 
 /**
  * The results of a search on the TV: the chips of the Aura results (Todo, Canciones, Artistas, Álbumes, listas, Vídeos,
@@ -358,7 +401,7 @@ internal fun TvSearchResultScreen(
                     if (section.items.isEmpty()) return@forEachIndexed
                     item(key = "tv_result_$index") {
                         TvShelf(title = section.title, modifier = Modifier.padding(bottom = TvSpacing.ShelfGap)) {
-                            items(section.items, key = { it.id }) { yt ->
+                            itemsIndexed(section.items, key = { position, item -> "${section.title}/${item.id}/$position" }) { _, yt ->
                                 TvCard(
                                     tile = yt.toTvTile(kinds),
                                     memory = memory,

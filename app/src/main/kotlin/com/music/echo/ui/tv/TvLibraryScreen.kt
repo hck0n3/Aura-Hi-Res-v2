@@ -153,7 +153,7 @@ internal fun TvLibraryScreen(
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = PaddingValues(horizontal = TvSpacing.Edge, vertical = 12.dp),
-            modifier = Modifier.focusRestorer(),
+            modifier = Modifier.focusRestorer().tvTop(memory),
         ) {
             itemsIndexed(chipLabels) { index, label ->
                 TvChip(
@@ -172,6 +172,8 @@ internal fun TvLibraryScreen(
         }
         // One grid state per chip: each chip keeps its own place.
         val gridState = rememberLazyGridState()
+        // The tab pressed again: the grid back to the top, the remote on the chips.
+        memory.ScrollToTopOnReselect(navController) { gridState.animateScrollToItem(0) }
         LazyVerticalGrid(
             state = gridState,
             columns = GridCells.Adaptive(TvCardWidth + TvSpacing.CardGap),
