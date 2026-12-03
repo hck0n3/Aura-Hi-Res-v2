@@ -160,6 +160,10 @@ class ArtistViewModel @Inject constructor(
     // The page's background matching runs one stage after the other, all under [ArtistListResolver.backgroundSearches]: Apple's shelves
     // first, then the popular songs' order, the «This Is» preload last. Each stage completes its job when it ends or has nothing to do.
     private val appleShelvesDone = Job()
+
+    // Review fix: Apple's latest release is final (its YouTube Music album, playlist or built list, and its date) — what Spotify's
+    // latest is compared with ([loadSpotifyLatest]); the shelves themselves ([appleShelvesDone]) are done before.
+    private val appleLatestReady = Job()
     private val popularOrderDone = Job()
 
     // Whether this artist page is on screen ([setOnScreen], from the screen's lifecycle). A page covered by another one (still in the
@@ -232,11 +236,13 @@ class ArtistViewModel @Inject constructor(
         // A complete result is final for the session; a partial one (a search failed) is shown as it is and asked again once.
         if (cached != null && !artistExtrasRetryOwed.remove(artistId)) {
             appleShelvesDone.complete()
+            appleLatestReady.complete()
             return
         }
         val name = page.artist.title.trim()
         if (name.isEmpty()) {
             appleShelvesDone.complete()
+            appleLatestReady.complete()
             return
         }
         artistExtrasRequested = true
@@ -248,6 +254,7 @@ class ArtistViewModel @Inject constructor(
             for (pause in APPLE_RESUME_DELAYS_MS) {
                 if (firstPage != null) break
                 appleShelvesDone.complete()
+                appleLatestReady.complete()
                 kotlinx.coroutines.delay(pause)
                 awaitOnScreen()
                 firstPage = iad1tya.echo.music.utils.AppleMusicArtistPage.fetch(name, iad1tya.echo.music.utils.systemRegionCode())
@@ -308,9 +315,11 @@ class ArtistViewModel @Inject constructor(
                                 ?.let { ArtistListResolver.appleRelease(it)?.releaseDate }
                         }
                     },
-                    // Review fix: the page's next stages (Spotify's latest and similar artists, the lists' preload) wait for the
-                    // shelves' own searches, not for the releases' lookups, playlists and built lists that come after them.
+                    // Review fix: the page's next stages (Spotify's similar artists, the popular songs' order, the lists' preload) wait
+                    // for the shelves' own searches, not for the releases' lookups, playlists and built lists that come after them.
                     onShelvesMatched = { appleShelvesDone.complete() },
+                    // Review fix: Spotify's latest waits for Apple's final one (fallback and date included), not for the shelves.
+                    onLatestReady = { appleLatestReady.complete() },
                     searchLimit = pageSearches,
                     ownCatalog = ownCatalog,
                     memo = appleMatchMemo,
@@ -363,6 +372,7 @@ class ArtistViewModel @Inject constructor(
             if (!complete) artistExtrasRetryOwed.add(artistId)
             // The next background stages (the popular songs' order, the lists' preload) go on after the first pass.
             appleShelvesDone.complete()
+            appleLatestReady.complete()
             // Round 4 («nunca te rindas»): what went unanswered (a 429, no network) is asked again after growing pauses while the page
             // is open — only that: [appleMatchMemo] keeps every answer. Still unanswered after the last one: asked again on the next visit.
             for (pause in APPLE_RESUME_DELAYS_MS) {
@@ -377,7 +387,10 @@ class ArtistViewModel @Inject constructor(
                 complete = pass()
             }
             if (complete) artistExtrasRetryOwed.remove(artistId)
-        }.invokeOnCompletion { appleShelvesDone.complete() }
+        }.invokeOnCompletion {
+            appleShelvesDone.complete()
+            appleLatestReady.complete()
+        }
     }
 
     /**
@@ -460,7 +473,7 @@ class ArtistViewModel @Inject constructor(
             val release = spotifyInfoCache[artistId]?.info?.latestRelease ?: return@launch
             val date = release.releaseDate ?: release.year?.toString()
             guestShelf.join()
-            appleShelvesDone.join()
+            appleLatestReady.join()
             // A tie goes to Apple: Spotify's is looked for only when it is known to be newer than Apple's latest.
             val apple = _artistExtras.value?.latest
             if (apple != null && !iad1tya.echo.music.ui.newui.ArtistLatestRelease.isNewer(
@@ -663,21 +676,27 @@ class ArtistViewModel @Inject constructor(
             spotifyJob?.join()
             popularOrderDone.join()
             appleShelvesDone.join()
-            val extras = _artistExtras.value
-            val playlists = extras?.playlists.orEmpty()
-            val fullTiles = listOfNotNull(_thisIsTile.value) + playlists.take(ArtistListResolver.PRELOAD_FULL_PLAYLISTS) +
-                listOfNotNull(extras?.latest?.item, _spotifyLatest.value?.item)
-            val full = fullTiles.mapNotNull { iad1tya.echo.music.ui.screens.artist.ArtistLists.keyOf(it) }.distinct()
-            // Review fix (rule 7): every Apple release with no YouTube Music album is now a built list — they are «rest», not matched
-            // to the end in the background (the latest release still is).
-            val rest = (playlists.drop(ArtistListResolver.PRELOAD_FULL_PLAYLISTS) + _includedInTiles.value +
-                extras?.albums.orEmpty() + extras?.singles.orEmpty() + extras?.compilations.orEmpty() + extras?.liveLists.orEmpty())
-                .mapNotNull { iad1tya.echo.music.ui.screens.artist.ArtistLists.keyOf(it) }.distinct() - full.toSet()
-            // Only while the page is on screen ([setOnScreen]): covered or in the background, the list being matched stops (it keeps
-            // what it found) and goes on from there when the page is shown again.
-            for (key in full + rest) whileOnScreen { ArtistListResolver.preload(context, key, ArtistListResolver.PRELOAD_TRACKS) }
-            for (key in full) whileOnScreen { ArtistListResolver.preload(context, key, ArtistListResolver.ALL) }
-            for (key in rest) whileOnScreen { ArtistListResolver.preload(context, key, ArtistListResolver.PRELOAD_REST) }
+            // Review fix: the shelves are done before the releases built from their songs, the users' playlists accepted and Apple's
+            // latest come: the page's lists are followed as they arrive, each new one preloaded once, the same way.
+            val started = HashSet<iad1tya.echo.music.ui.screens.artist.ArtistLists.Key>()
+            _artistExtras.collect { extras ->
+                val playlists = extras?.playlists.orEmpty()
+                val fullTiles = listOfNotNull(_thisIsTile.value) + playlists.take(ArtistListResolver.PRELOAD_FULL_PLAYLISTS) +
+                    listOfNotNull(extras?.latest?.item, _spotifyLatest.value?.item)
+                val full = fullTiles.mapNotNull { iad1tya.echo.music.ui.screens.artist.ArtistLists.keyOf(it) }.distinct()
+                // Review fix (rule 7): every Apple release with no YouTube Music album is now a built list — they are «rest», not
+                // matched to the end in the background (the latest release still is).
+                val rest = (playlists.drop(ArtistListResolver.PRELOAD_FULL_PLAYLISTS) + _includedInTiles.value +
+                    extras?.albums.orEmpty() + extras?.singles.orEmpty() + extras?.compilations.orEmpty() + extras?.liveLists.orEmpty())
+                    .mapNotNull { iad1tya.echo.music.ui.screens.artist.ArtistLists.keyOf(it) }.distinct() - full.toSet()
+                val newFull = full.filter { started.add(it) }
+                val newRest = rest.filter { started.add(it) }
+                // Only while the page is on screen ([setOnScreen]): covered or in the background, the list being matched stops (it
+                // keeps what it found) and goes on from there when the page is shown again.
+                for (key in newFull + newRest) whileOnScreen { ArtistListResolver.preload(context, key, ArtistListResolver.PRELOAD_TRACKS) }
+                for (key in newFull) whileOnScreen { ArtistListResolver.preload(context, key, ArtistListResolver.ALL) }
+                for (key in newRest) whileOnScreen { ArtistListResolver.preload(context, key, ArtistListResolver.PRELOAD_REST) }
+            }
         }
     }
 

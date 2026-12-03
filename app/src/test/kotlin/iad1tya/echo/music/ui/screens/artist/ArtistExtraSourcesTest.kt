@@ -1174,6 +1174,40 @@ class ArtistExtraSourcesTest {
     }
 
     @Test
+    fun `Apple's latest is ready only once its fallback and its date are done, after the shelves`() = runBlocking {
+        val latest = AppleMusicArtistPage.Album("l1", "Eterno - Single", "2026")
+        val buildMayEnd = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val shelvesMatched = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val latestReady = kotlinx.coroutines.CompletableDeferred<ArtistExtraSources.Latest?>()
+        var current: ArtistExtraSources.Extras? = null
+        val resolving = async {
+            ArtistExtraSources.resolve(
+                apple = AppleMusicArtistPage.Sections(
+                    liveAlbums = emptyList(), appearsOn = emptyList(), similarArtists = emptyList(),
+                    singles = listOf(latest), latestRelease = latest,
+                ),
+                artistName = "Marcos Witt",
+                artistChannelId = "UCwitt",
+                sections = emptyList(),
+                searchAlbums = { emptyList() },
+                searchArtists = { emptyList() },
+                buildRelease = { album -> buildMayEnd.await(); ArtistExtraSources.Built(built(album.appleId, "Eterno", 2026)) },
+                releaseDate = { "2026-11-20T08:00:00Z" },
+                onProgress = { current = it },
+                onShelvesMatched = { shelvesMatched.complete(Unit) },
+                onLatestReady = { latestReady.complete(current?.latest) },
+            )
+        }
+        kotlinx.coroutines.withTimeout(5_000) { shelvesMatched.await() }
+        assertFalse("its built list is still on its way", latestReady.isCompleted)
+        buildMayEnd.complete(Unit)
+        val ready = kotlinx.coroutines.withTimeout(5_000) { latestReady.await() }
+        assertEquals(built("l1", "Eterno", 2026).id, ready?.item?.id)
+        assertEquals("dated", "2026-11-20T08:00:00Z", ready?.releaseDate)
+        assertTrue(resolving.await().complete)
+    }
+
+    @Test
     fun `a co-primary single on the artist's own shelf leaves the guest shelves, the own copy stays`() {
         // Bad Bunny: Apple files «Te Boté (Remix)» (Nio García, Casper Mágico & Bad Bunny) as his single; YouTube Music's «Aparece en»
         // and its «feat.» search bring the same song as a guest one.

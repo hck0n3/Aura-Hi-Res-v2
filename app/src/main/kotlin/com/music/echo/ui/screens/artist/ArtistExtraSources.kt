@@ -297,6 +297,7 @@ object ArtistExtraSources {
         /** The song titles of an Apple release (null: unanswered; empty: none known). Without it, no playlist is looked for: just built. */
         releaseTracks: (suspend (AppleMusicArtistPage.Album) -> List<String>?)? = null,
         onShelvesMatched: () -> Unit = {},
+        onLatestReady: () -> Unit = {},
     ): Resolved = coroutineScope {
         val ownAlbums = sections.filterNot { isArtistGuestSectionTitle(it.title) }.flatMap { it.items }.filterIsInstance<AlbumItem>()
         val guestKeys = guestKeysOf(sections)
@@ -378,6 +379,19 @@ object ArtistExtraSources {
         }
         apple.latestRelease?.let { album -> (onOwnPage(album) ?: releases[album.appleId])?.let { setLatest(album, it) } }
         publish()
+
+        // Review fix: [onLatestReady] once Apple's latest release is final — found on the page, matched, or its fallback done — and
+        // dated; at once when Apple pins none.
+        val latestSettled = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val latestAppleId = apple.latestRelease?.appleId
+        if (latestAppleId == null || releases.containsKey(latestAppleId) || apple.latestRelease?.let(::onOwnPage) != null) {
+            latestSettled.complete(Unit)
+        }
+        val latestSignal = async {
+            latestSettled.await()
+            dating.toList().awaitAll()
+            onLatestReady()
+        }
 
         /**
          * Round 5 («la discografía complétala por medio de Apple Music… si en YouTube un usuario normal lo subió como álbum o como
@@ -467,9 +481,13 @@ object ArtistExtraSources {
                     if (album.appleId == apple.latestRelease?.appleId) setLatest(album, item)
                     publish()
                 }
-                match?.let(::show)
-                mainDone()
-                if (match == null && answered) fallback(album, playlistsFor(album))?.let(::show)
+                try {
+                    match?.let(::show)
+                    mainDone()
+                    if (match == null && answered) fallback(album, playlistsFor(album))?.let(::show)
+                } finally {
+                    if (album.appleId == latestAppleId) latestSettled.complete(Unit)
+                }
             }
         }
         jobs += liveWanted.map { album ->
@@ -515,6 +533,8 @@ object ArtistExtraSources {
         }
 
         jobs.awaitAll()
+        latestSettled.complete(Unit)
+        latestSignal.await()
         dating.toList().awaitAll()
 
         Resolved(snapshot(), complete.get())
