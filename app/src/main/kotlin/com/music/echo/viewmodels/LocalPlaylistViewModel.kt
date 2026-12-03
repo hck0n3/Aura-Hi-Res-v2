@@ -67,6 +67,7 @@ constructor(
     @ApplicationContext private val context: Context,
     private val database: MusicDatabase,
     private val syncUtils: SyncUtils,
+    private val dislikeStore: iad1tya.echo.music.dislike.DislikeStore,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
     val playlistId = savedStateHandle.get<String>("playlistId")!!
@@ -526,6 +527,12 @@ constructor(
         // rotate the batch; per-add recomputes stay deterministic so the visible list is stable.
         val isRefresh = seed > lastAppliedNonce
         val excluded = songIds.toHashSet() + sessionAddedIds
+        // «No me gusta»: one snapshot per computation; a disliked song, artist or album is never suggested (any layer).
+        val disliked = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
+        fun isDisliked(song: Song) =
+            iad1tya.echo.music.dislike.DislikeMatch.isDisliked(disliked, song.id, song.artists.map { it.id }, song.album?.id)
+        fun isDisliked(item: SongItem) =
+            iad1tya.echo.music.dislike.DislikeMatch.isDisliked(disliked, item.id, item.artists.map { it.id }, item.album?.id)
 
         // 1. Stride-sampled seeds, rotated by the refresh nonce.
         val seedCount = minOf(8, songIds.size)
@@ -539,8 +546,8 @@ constructor(
         val localPoolSize = localBySeed
             .asSequence()
             .flatMap { it.second }
+            .filter { it.id !in excluded && !isDisliked(it) }
             .map { it.id }
-            .filter { it !in excluded }
             .distinct()
             .count()
 
@@ -593,14 +600,14 @@ constructor(
         val onlineById = HashMap<String, SongItem>()
 
         fun offerLocal(seedId: String, song: Song) {
-            if (song.id in excluded) return
+            if (song.id in excluded || isDisliked(song)) return
             seedHits.getOrPut(song.id) { mutableSetOf() } += seedId
             orderIds += song.id
             localById.putIfAbsent(song.id, song)
         }
 
         fun offerOnline(seedId: String, item: SongItem) {
-            if (item.id in excluded) return
+            if (item.id in excluded || isDisliked(item)) return
             seedHits.getOrPut(item.id) { mutableSetOf() } += seedId
             orderIds += item.id
             onlineById.putIfAbsent(item.id, item)
@@ -781,7 +788,7 @@ constructor(
             val chosenSet = chosen.toHashSet()
             database.quickPicks().first()
                 .asSequence()
-                .filter { it.id !in excluded && it.id !in chosenSet && fitsPlaylist(it) }
+                .filter { it.id !in excluded && it.id !in chosenSet && !isDisliked(it) && fitsPlaylist(it) }
                 .take(limit - chosen.size)
                 .forEach { qp ->
                     localById.putIfAbsent(qp.id, qp)
@@ -802,7 +809,7 @@ constructor(
             val chosenSet = chosen.toHashSet()
             database.songsByCreateDateDesc(limit = 50).first()
                 .asSequence()
-                .filter { it.id !in excluded && it.id !in chosenSet && fitsPlaylist(it) }
+                .filter { it.id !in excluded && it.id !in chosenSet && !isDisliked(it) && fitsPlaylist(it) }
                 .take(limit - chosen.size)
                 .forEach { lib ->
                     localById.putIfAbsent(lib.id, lib)
