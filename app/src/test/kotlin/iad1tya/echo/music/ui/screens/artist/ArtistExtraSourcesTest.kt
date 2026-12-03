@@ -1147,6 +1147,25 @@ class ArtistExtraSourcesTest {
     }
 
     @Test
+    fun `a co-primary single on the artist's own shelf leaves the guest shelves, the own copy stays`() {
+        // Bad Bunny: Apple files «Te Boté (Remix)» (Nio García, Casper Mágico & Bad Bunny) as his single; YouTube Music's «Aparece en»
+        // and its «feat.» search bring the same song as a guest one.
+        val own = album("MPREb_tb", "Te Boté (Remix)", 2018, "Nio García", "Casper Mágico", "Bad Bunny")
+        val guestSong = SongItem(id = "vid_tb", title = "Te Boté (Remix)", artists = listOf(Artist("Nio García", null)), thumbnail = "")
+        val sections = listOf(
+            ArtistSection("Sencillos", listOf(album("MPREb_x", "Otra", 2019, "Bad Bunny")), null),
+            ArtistSection("Aparece en", listOf(guestSong, song("s_other")), null),
+        )
+        val extras = ArtistExtraSources.Extras.EMPTY.copy(
+            singles = listOf(own),
+            appearsOn = listOf(album("MPREb_apple", "Te Boté (Remix) [feat. Darell, Nicky Jam & Ozuna] - Single", 2018, "Nio García")),
+        )
+        val merged = ArtistExtraSources.merge(sections, extras, "L", "Aparece en", "F", singlesTitle = "Sencillos")
+        assertEquals(listOf("MPREb_x", "MPREb_tb"), merged.single { it.title == "Sencillos" }.items.map { it.id })
+        assertEquals(listOf("s_other"), merged.single { it.title == "Aparece en" }.items.map { it.id })
+    }
+
+    @Test
     fun `a playlist read that got no answer (429, 5xx, network) builds nothing and is asked again`() = runBlocking {
         val vida = playlistCases().first { it.appleTitle == "VIDA" }
         val memo = ArtistExtraSources.MatchMemo()

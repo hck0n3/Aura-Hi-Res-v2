@@ -805,11 +805,41 @@ object ArtistExtraSources {
         val shown = out.flatMapTo(HashSet()) { section -> section.items.map { it.id } }
         out = intoReleaseShelf(out, extras.albums.filter { it.id !in shown }, albumsTitle, ALBUMS_RANK, extras.years)
         out = intoReleaseShelf(out, extras.singles.filter { it.id !in shown }, singlesTitle, SINGLES_RANK, extras.years)
+        // Review fix: a release the artist's own shelves show (a co-primary single Apple files as his: «Te Boté (Remix)») leaves the
+        // guest shelves — YouTube Music's «Aparece en» and its «feat.» songs — and Apple's «Aparece en»: the own copy stays.
+        // The same release: the same title and its lead artist among the own copy's (Kygo's «Say Say Say» is not Michael Jackson's own).
+        fun creditsOf(item: YTItem): Set<String> = when (item) {
+            is AlbumItem -> item.artists.orEmpty().flatMapTo(HashSet()) { creditNames(it.name) }
+            is SongItem -> item.artists.flatMapTo(HashSet()) { creditNames(it.name) }
+            is PlaylistItem -> creditNames(item.author?.name.orEmpty())
+            else -> emptySet()
+        }
+        fun leadOf(item: YTItem): String? = when (item) {
+            is AlbumItem -> item.artists?.firstOrNull()?.name
+            is SongItem -> item.artists.firstOrNull()?.name
+            else -> null
+        }?.let(ArtistDiscography::fold)?.takeIf { it.isNotEmpty() }
+        val ownByKey = out.filterNot { isArtistGuestSectionTitle(it.title) }.flatMap { it.items }
+            .filter { it is AlbumItem || (it is PlaylistItem && ArtistLists.isListTile(it)) }
+            .groupBy { albumKey(displayTitle(it.title)) }
+        fun onOwnShelf(item: YTItem): Boolean {
+            if (item !is AlbumItem && item !is SongItem) return false
+            val lead = leadOf(item) ?: return false
+            return ownByKey[albumKey(displayTitle(item.title))].orEmpty().any { lead in creditsOf(it) }
+        }
+        if (out.any { section -> isArtistGuestSectionTitle(section.title) && section.items.any(::onOwnShelf) }) {
+            out = out.mapNotNull { section ->
+                if (!isArtistGuestSectionTitle(section.title)) return@mapNotNull section
+                section.items.filterNot(::onOwnShelf).takeIf { it.isNotEmpty() }?.let { section.copy(items = it) }
+            }
+        }
         // A collaboration the page's guest shelf already shows (under another id: studio vs live edition, album vs song) is not added again.
         val shownGuests = guestKeysOf(out)
         // Nor one of the artist's OWN releases (row 319, the other way round): a guest record is never on his own shelves too.
         val ownIds = out.filterNot { isArtistGuestSectionTitle(it.title) }.flatMapTo(HashSet()) { section -> section.items.map { it.id } }
-        val appearsOn = extras.appearsOn.filter { albumKey(it.title) !in shownGuests && it.id !in ownIds } + includedIn
+        val appearsOn = extras.appearsOn.filter {
+            albumKey(it.title) !in shownGuests && it.id !in ownIds && !onOwnShelf(it)
+        } + includedIn
         if (appearsOn.isNotEmpty()) {
             out = unionInto(out, appearsOn, appearsOnTitle) { section ->
                 isArtistGuestSectionTitle(section.title) && section.items.none { it is PlaylistItem && !ArtistLists.isListTile(it) }
