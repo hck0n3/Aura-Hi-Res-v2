@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -343,9 +344,11 @@ private fun TvSearchField(
                     .clip(TvShapes.Pill)
                     .background(TvColors.GroundRaised)
                     .border(if (focused) 3.dp else 1.dp, if (focused) TvColors.FocusOutline else TvColors.OnGroundMuted, TvShapes.Pill)
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                    // Spotify's field (photo be060cbc): 36 dp tall, full width under the bar.
+                    .heightIn(min = TvControlHeight)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
             ) {
-                Icon(AuraIcons.Search, contentDescription = null, tint = TvColors.OnGroundMuted, modifier = Modifier.size(22.dp))
+                Icon(AuraIcons.Search, contentDescription = null, tint = TvColors.OnGroundMuted, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(12.dp))
                 Box(Modifier.weight(1f)) {
                     if (value.text.isEmpty()) Text(placeholder, style = TvType.Body, color = TvColors.OnGroundMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)

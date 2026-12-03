@@ -9,7 +9,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -42,6 +41,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import com.music.innertube.YouTube
 import com.music.innertube.pages.ArtistPage
@@ -120,7 +120,7 @@ internal fun TvArtistInfoPanel(
             // The remote stays in the panel until Back.
             .tvModalFocusGroup(initialFocus = firstFocus),
     ) {
-        val coverSize = minOf(TvInfoCoverSize, maxHeight - TvTopBarHeight - 120.dp, maxWidth * 0.4f)
+        val coverSize = minOf(TvInfoCoverSize, maxHeight - TvTopBarHeight - 120.dp, maxWidth * 0.4f).coerceAtLeast(0.dp)
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
