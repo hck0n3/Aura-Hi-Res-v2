@@ -137,6 +137,23 @@ class ListMatchCacheTest {
     }
 
     @Test
+    fun `a full cache stays under 2 MB on disk`() {
+        // A YouTube Music thumbnail URL is ~130 characters (lh3.googleusercontent.com, measured on real search answers).
+        val typical = SongItem(
+            id = "abcDEF12345",
+            title = "Don't Stop 'Til You Get Enough - Single Version",
+            artists = listOf(Artist("Michael Jackson", "UCIqZ8kDm8WOiI1Nj3wS3cTQ"), Artist("Paul McCartney", "UCSu8bSnoJRZBZ2EGCZhQ5uQ")),
+            album = Album("Off the Wall (Expanded Edition)", "MPREb_abcdefghijk"),
+            duration = 365,
+            musicVideoType = "MUSIC_VIDEO_TYPE_ATV",
+            thumbnail = "https://lh3.googleusercontent.com/" + "x".repeat(83) + "=w544-h544-l90-rj",
+            explicit = false,
+        )
+        val line = ListMatchCache.encode("sp:7J1uxwnxfQLu4APicE5Rnj", typical).toByteArray().size + 1
+        assertTrue("line=$line", line.toLong() * ListMatchCache.MAX_ENTRIES < 2L * 1024 * 1024)
+    }
+
+    @Test
     fun `the same track is the same key in every list`() {
         val spotify = SpotifyTrack(id = "7J1uxwnxfQLu4APicE5Rnj", name = "Billie Jean")
         assertEquals("sp:7J1uxwnxfQLu4APicE5Rnj", ListMatchCache.keyOf(spotify))

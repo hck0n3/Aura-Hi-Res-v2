@@ -96,7 +96,8 @@ internal class ListMatchCache(private val file: File?) {
     }
 
     companion object {
-        const val MAX_ENTRIES = 2_000
+        /** One artist page's own lists can hold well over 1,000 tracks; a typical line takes ~380 bytes: the file stays under 2 MB. */
+        const val MAX_ENTRIES = 5_000
         private const val MAX_MISSING = 4_000
         private const val SEP = '\u001F'
 

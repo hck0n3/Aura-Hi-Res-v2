@@ -555,8 +555,8 @@ class ArtistViewModel @Inject constructor(
      * Owner 2026-12-03: «esas playlists o discos que pone de retorno en el artista las tiene que cargar en segundo plano». Every list tile
      * of the page (the «This Is», Apple's playlists, the releases built from their songs, «Se incluye en») is matched while the page is
      * open, as its last background stage (after Apple's shelves and the popular songs' order), one list at a time and behind any list on
-     * screen ([ArtistListResolver.preload]): first the first screenful of each, then each to its end. Leaving the page pauses it; what
-     * was matched stays.
+     * screen ([ArtistListResolver.preload]): first the first screenful of each, then the artist's own lists to their end and the «Se
+     * incluye en» ones as far as [ArtistListResolver.PRELOAD_INCLUDED_IN]. Leaving the page pauses it; what was matched stays.
      */
     private fun preloadLists() {
         if (listsPreloadStarted) return
@@ -566,12 +566,13 @@ class ArtistViewModel @Inject constructor(
             popularOrderDone.join()
             appleShelvesDone.join()
             val extras = _artistExtras.value
-            val tiles = listOfNotNull(_thisIsTile.value) + extras?.playlists.orEmpty() + extras?.albums.orEmpty() +
-                extras?.singles.orEmpty() + extras?.compilations.orEmpty() + listOfNotNull(extras?.latest?.item, _spotifyLatest.value?.item) +
-                _includedInTiles.value
-            val keys = tiles.mapNotNull { iad1tya.echo.music.ui.screens.artist.ArtistLists.keyOf(it) }.distinct()
-            for (key in keys) ArtistListResolver.preload(context, key, ArtistListResolver.PRELOAD_TRACKS)
-            for (key in keys) ArtistListResolver.preload(context, key, ArtistListResolver.ALL)
+            val ownTiles = listOfNotNull(_thisIsTile.value) + extras?.playlists.orEmpty() + extras?.albums.orEmpty() +
+                extras?.singles.orEmpty() + extras?.compilations.orEmpty() + listOfNotNull(extras?.latest?.item, _spotifyLatest.value?.item)
+            val own = ownTiles.mapNotNull { iad1tya.echo.music.ui.screens.artist.ArtistLists.keyOf(it) }.distinct()
+            val includedIn = _includedInTiles.value.mapNotNull { iad1tya.echo.music.ui.screens.artist.ArtistLists.keyOf(it) }.distinct() - own.toSet()
+            for (key in own + includedIn) ArtistListResolver.preload(context, key, ArtistListResolver.PRELOAD_TRACKS)
+            for (key in own) ArtistListResolver.preload(context, key, ArtistListResolver.ALL)
+            for (key in includedIn) ArtistListResolver.preload(context, key, ArtistListResolver.PRELOAD_INCLUDED_IN)
         }
     }
 

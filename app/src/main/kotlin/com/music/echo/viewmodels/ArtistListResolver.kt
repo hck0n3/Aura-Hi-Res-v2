@@ -52,6 +52,12 @@ object ArtistListResolver {
     /** Songs matched ahead of a tap for every list of the artist page (the first screenful), before any list is completed. */
     const val PRELOAD_TRACKS = 10
 
+    /**
+     * How far the artist page preloads the lists of other curators that include the artist («Se incluye en»): their first screenful;
+     * the rest loads when one is opened (battery and heat, AGENTS rule 7). [ALL] preloads them to the end, like the artist's own lists.
+     */
+    const val PRELOAD_INCLUDED_IN = PRELOAD_TRACKS
+
     /** YouTube Music searches the artist page's matching runs at a time, for every artist page and list together. */
     const val BACKGROUND_SEARCHES = 3
 
@@ -140,6 +146,19 @@ object ArtistListResolver {
 
     @Volatile private var matchCache: ListMatchCache? = null
 
+    /** The matches are written at most once every [SAVE_EVERY_MS] (the whole file each time): the first change after a write asks for the next. */
+    private const val SAVE_EVERY_MS = 12_000L
+    private val savePending = AtomicBoolean(false)
+
+    private fun saveLater(cache: ListMatchCache) {
+        if (!savePending.compareAndSet(false, true)) return
+        scope.launch {
+            delay(SAVE_EVERY_MS)
+            savePending.set(false)
+            cache.flush()
+        }
+    }
+
     private fun matches(context: Context): ListMatchCache =
         matchCache ?: synchronized(this) {
             matchCache ?: ListMatchCache(File(context.applicationContext.noBackupFilesDir, "artist_list_matches.tsv")).also { matchCache = it }
@@ -156,9 +175,10 @@ object ArtistListResolver {
         }
     }
 
-    /** Memory pressure (`App.onTrimMemory`): the lists not in use go. */
+    /** Memory pressure (`App.onTrimMemory`, `TRIM_MEMORY_BACKGROUND` among others): the lists not in use go; the matches are written now. */
     fun trimMemory() {
         synchronized(entries) { entries.values.removeAll { !it.inUse() } }
+        matchCache?.let { cache -> scope.launch { cache.flush() } }
     }
 
     /** Remembers the [title] its screen shows and, for an Apple playlist, the page [url] its songs are read from. */
@@ -273,14 +293,14 @@ object ArtistListResolver {
                                 }
                             }.awaitAll()
                         }
-                        cache.flush()
+                        saveLater(cache)
                     }
                     // Searches that still get answers are not a stall: the count of pauses starts again after each pass that found rows.
                     if (answered.get()) pauses = 0
                     if (unanswered.get() && !pause(entry, pauses++, background)) return
                 }
             } finally {
-                cache.flush()
+                saveLater(cache)
             }
         }
     }
