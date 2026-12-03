@@ -75,4 +75,32 @@ class RemoteLatencyTest {
         val run = engine.substringAfter("private suspend fun runCommand(").substringBefore("when (cmd) {")
         assertTrue(run.contains("attachPlayerListener()"))
     }
+
+    @Test
+    fun `reports of several devices heard before the hello is handled are all kept`() {
+        val kept = RemotePlayback.nowsAfterHello(emptyList(), listOf(now("tv", 2_500), now("tab", 2_600)), 2_000)
+        assertEquals(setOf("tv", "tab"), kept.keys)
+    }
+
+    /** Row 603: `hello_ok` (in turn) and `now` (at once) run on two coroutines; what was heard changes under one lock only. */
+    @Test
+    fun `what was heard changes under one lock`() {
+        val hello = engine.substringAfter("\"hello_ok\" -> {").substringBefore("onConnected()")
+        val locked = hello.substringAfter("synchronized(nowLock) {")
+        listOf("serverOffsetMs = it - System.currentTimeMillis()", "perDeviceNow = msg[\"nows\"] is JsonArray", "remoteNows.clear()", "remoteNows.putAll(kept)", "showRemoteNow(")
+            .forEach { assertTrue(it, locked.contains(it)) }
+        val set = engine.substringAfter("private fun setRemoteNow(state: JsonObject) {").substringBefore("private fun showRemoteNow(")
+        val setLocked = set.substringAfter("synchronized(nowLock) {")
+        assertTrue("every report is kept per device, before the first hello too", setLocked.indexOf("remoteNows[now.deviceId] = now") in 0 until setLocked.indexOf("if (perDeviceNow) {"))
+        val collect = engine.substringAfter("client.state.collect {").substringBefore("when (it) {")
+        assertTrue("a drop forgets what the last connection heard", collect.contains("if (it !is DeviceSyncHub.Connection.Connected) synchronized(nowLock) { remoteNows.clear() }"))
+        val stop = engine.substringAfter("fun stop() {").substringBefore("// ── configuration")
+        assertTrue(stop.substringAfter("synchronized(nowLock) {").contains("remoteNows.clear()"))
+        val config = engine.substringAfter("private suspend fun configLoop() {").substringBefore("private suspend fun ensureDeviceId()")
+        assertTrue(config.substringAfter("synchronized(nowLock) {").contains("remoteNows.clear()"))
+        // A new writer must take the lock too: these are all of them (drop, stop, configuration, hello / stop, configuration, show).
+        assertEquals(4, Regex.fromLiteral("remoteNows.clear()").findAll(engine).count())
+        assertEquals(3, Regex.fromLiteral("DeviceSyncHub.remoteNow.value = ").findAll(engine).count())
+    }
+
 }

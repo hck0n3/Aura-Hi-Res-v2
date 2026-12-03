@@ -74,6 +74,12 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
     /** Row 745: the room keeps one «now» per device (its `hello_ok` says so with `nows`): the last one heard from each device. */
     @Volatile private var perDeviceNow = false
     private val remoteNows = java.util.concurrent.ConcurrentHashMap<String, NowState>()
+    /**
+     * Row 603: `hello_ok` keeps its turn behind the library while reports (`now`) are handled at once, on another coroutine. Every
+     * change to what was heard ([remoteNows], [perDeviceNow], [serverOffsetMs], [DeviceSyncHub.remoteNow]) holds this lock, so a
+     * stale report can never overwrite a newer one between the two.
+     */
+    private val nowLock = Any()
     private var remoteTick: Job? = null
     @Volatile private var listenedPlayer: androidx.media3.exoplayer.ExoPlayer? = null
     private val playWhenReadyListener = object : Player.Listener {
@@ -115,6 +121,9 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
             client.state.collect {
                 DeviceSyncHub.connection.value = it
                 if (it !is DeviceSyncHub.Connection.Connected) library?.onDisconnected()
+                // What the last connection heard is not picked before the next hello: the remote shown stays (holdRemoteThroughDrop),
+                // and that hello drops anything older than itself.
+                if (it !is DeviceSyncHub.Connection.Connected) synchronized(nowLock) { remoteNows.clear() }
                 when (it) {
                     DeviceSyncHub.Connection.Connected -> {
                         dropHold?.cancel()
@@ -178,8 +187,10 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
         RemotePlayback.update(null, 0L)
         client.stop()
         DeviceSyncHub.devices.value = emptyList()
-        DeviceSyncHub.remoteNow.value = null
-        remoteNows.clear()
+        synchronized(nowLock) {
+            DeviceSyncHub.remoteNow.value = null
+            remoteNows.clear()
+        }
         scope.cancel()
     }
 
@@ -214,8 +225,10 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
                 deviceName = name.ifBlank { Build.MODEL.orEmpty().ifBlank { "Aura" } }.take(40)
                 client.stop()
                 DeviceSyncHub.devices.value = emptyList()
-                DeviceSyncHub.remoteNow.value = null
-                remoteNows.clear()
+                synchronized(nowLock) {
+                    DeviceSyncHub.remoteNow.value = null
+                    remoteNows.clear()
+                }
                 // A typed code wins; otherwise the license pairs the buyer's devices on its own.
                 val normalized = SyncCode.normalize(code)
                 val (groupId, by) = when {
@@ -282,18 +295,20 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
         when (msg.str("t")) {
             "hello_ok" -> {
                 helloLib = msg.int("lib") ?: 0
-                msg.long("serverTime")?.let { serverOffsetMs = it - System.currentTimeMillis(); DeviceSyncHub.serverOffsetMs = serverOffsetMs; DeviceSyncHub.serverClockKnown = true }
                 DeviceSyncHub.devices.value = parseDevices(msg["devices"])
-                // Row 745: a room that keeps one «now» per device lists them all (`nows`); an older room only has its single `now`.
-                perDeviceNow = msg["nows"] is JsonArray
-                val heard = remoteNows.values.toList() + listOfNotNull(DeviceSyncHub.remoteNow.value)
-                remoteNows.clear()
-                val nows = (msg["nows"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let { o -> parseNow(o) } }
-                val kept = RemotePlayback.nowsAfterHello(nows, heard, msg.long("serverTime"))
-                if (kept.isNotEmpty()) {
-                    remoteNows.putAll(kept)
-                    showRemoteNow(RemotePlayback.pickRemote(remoteNows.values, deviceId, serverNow()))
-                } else (msg["now"] as? JsonObject)?.let { setRemoteNow(it) }
+                synchronized(nowLock) {
+                    msg.long("serverTime")?.let { serverOffsetMs = it - System.currentTimeMillis(); DeviceSyncHub.serverOffsetMs = serverOffsetMs; DeviceSyncHub.serverClockKnown = true }
+                    // Row 745: a room that keeps one «now» per device lists them all (`nows`); an older room only has its single `now`.
+                    perDeviceNow = msg["nows"] is JsonArray
+                    val heard = remoteNows.values.toList() + listOfNotNull(DeviceSyncHub.remoteNow.value)
+                    remoteNows.clear()
+                    val nows = (msg["nows"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let { o -> parseNow(o) } }
+                    val kept = RemotePlayback.nowsAfterHello(nows, heard, msg.long("serverTime"))
+                    if (kept.isNotEmpty()) {
+                        remoteNows.putAll(kept)
+                        showRemoteNow(RemotePlayback.pickRemote(remoteNows.values, deviceId, serverNow()))
+                    } else (msg["now"] as? JsonObject)?.let { setRemoteNow(it) }
+                }
                 Timber.tag(TAG).i("DEVICE_SYNC connected devices=%d", DeviceSyncHub.devices.value.size)
                 onConnected()
             }
@@ -348,10 +363,13 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
 
     private fun setRemoteNow(state: JsonObject) {
         val now = parseNow(state) ?: return
-        if (perDeviceNow) {
+        synchronized(nowLock) {
+            // Kept per device even before the first hello says the room does so: that hello keeps every one heard after it.
             remoteNows[now.deviceId] = now
-            showRemoteNow(RemotePlayback.pickRemote(remoteNows.values, deviceId, serverNow()))
-        } else showRemoteNow(if (now.deviceId == deviceId) null else now)
+            if (perDeviceNow) {
+                showRemoteNow(RemotePlayback.pickRemote(remoteNows.values, deviceId, serverNow()))
+            } else showRemoteNow(if (now.deviceId == deviceId) null else now)
+        }
     }
 
     private fun showRemoteNow(now: NowState?) {
