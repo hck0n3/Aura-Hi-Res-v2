@@ -696,11 +696,16 @@ object ArtistExtraSources {
     ): Boolean {
         val n = appleTracks.size
         if (n < PLAYLIST_MIN_TRACKS) return false
-        // Review fix: the live record is never the studio one, nor the other way round — by the playlist's title AND by most of its
-        // songs against most of Apple's (titles and tracks alike lose «(En Vivo)» in the comparison below).
-        if (isLive(candidate.title) != isLive(appleTitle)) return false
+        // Review fixes: the live record is never the studio one, nor the other way round (titles and tracks alike lose «(En Vivo)» in
+        // the comparison below) — rejected only when the playlist contradicts Apple: a studio release against a playlist whose title
+        // or most of whose songs say live; a live one against a playlist that says live neither in its title nor in its songs. A playlist
+        // titled live like Apple whose songs just omit «(En Vivo)» is taken (Alex Campos' «Tiempo De La Cruz(En Vivo)»).
         fun mostlyLive(titles: List<String>) = titles.count { isLive(it) } * 2 > titles.size
-        if (mostlyLive(songs.map { it.title }) != mostlyLive(appleTracks)) return false
+        val appleLive = isLive(appleTitle) || mostlyLive(appleTracks)
+        val titleLive = isLive(candidate.title)
+        val songsLive = mostlyLive(songs.map { it.title })
+        if (!appleLive && (titleLive || songsLive)) return false
+        if (appleLive && !titleLive && !songsLive) return false
         // Review fix: never a karaoke, backing-track («pistas»), instrumental, cover, tribute or 8D / slowed / nightcore list — by its
         // title or most of its songs (unless Apple's own release says so) — and always mostly the artist's own songs.
         if (!isAltVersion(appleTitle) && (isAltVersion(candidate.title) || songs.count { isAltVersion(it.title) } * 2 > songs.size)) return false

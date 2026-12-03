@@ -1,5 +1,5 @@
 {
-  "note": "Real answers of 2026-12-03: Apple Music (iTunes lookup, mx) track lists of Alex Campos releases and the YouTube Music playlists a search for them brings (public browse, songs trimmed to title and artists). Tiempo de la Cruz: the playlist says live, but none of its songs does while Apple's all do: not taken (review fix).",
+  "note": "Real answers of 2026-12-03: Apple Music (iTunes lookup, mx) track lists of Alex Campos releases and the YouTube Music playlists a search for them brings (public browse, songs trimmed to title and artists). Tiempo de la Cruz: titled live like Apple, its songs just omit «(En Vivo)»: taken.",
   "cases": [
     {
       "playlistId": "PLSBWvYm8t6uZRHxVgunap17iCRiAd89aJ",
@@ -361,7 +361,7 @@
       ],
       "playlistTitle": "Alex Campos:Tiempo De La Cruz(En Vivo)",
       "playlistAuthor": "Mauro",
-      "accept": false
+      "accept": true
     },
     {
       "playlistId": "PLn3oMNqeWFzWv2T1IVGyCaIe7W_b_5nIm",

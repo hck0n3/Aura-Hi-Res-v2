@@ -977,15 +977,15 @@ class ArtistExtraSourcesTest {
             ArtistExtraSources.acceptPlaylist("VIDA", vida.appleTracks, "Alex Campos", vida.playlist.copy(title = "Alex Campos - VIDA (En Vivo)"), vida.songs),
         )
         assertFalse("a single is never looked for as a playlist", ArtistExtraSources.acceptPlaylist("Agua - Single", listOf("Agua"), "Alex Campos", vida.playlist, vida.songs.take(1)))
-        // Review fix: liveness by the title AND by most songs, both ways.
+        // Review fixes: liveness rejects only a playlist that contradicts Apple.
         val liveTracks = vida.appleTracks.map { "$it (En Vivo)" }
-        assertFalse(
-            "the studio playlist is not the live record, even named so",
-            ArtistExtraSources.acceptPlaylist("VIDA (En Vivo)", liveTracks, "Alex Campos", vida.playlist.copy(title = "Alex Campos - VIDA (En Vivo)"), vida.songs),
-        )
+        val liveTitle = vida.playlist.copy(title = "Alex Campos - VIDA (En Vivo)")
         val liveSongs = vida.songs.map { it.copy(title = "${it.title} (En Vivo)") }
-        assertTrue(ArtistExtraSources.acceptPlaylist("VIDA (En Vivo)", liveTracks, "Alex Campos", vida.playlist.copy(title = "Alex Campos - VIDA (En Vivo)"), liveSongs))
-        assertFalse("live songs under a studio title", ArtistExtraSources.acceptPlaylist("VIDA", vida.appleTracks, "Alex Campos", vida.playlist, liveSongs))
+        assertTrue("titled live like Apple, songs just not marked", ArtistExtraSources.acceptPlaylist("VIDA (En Vivo)", liveTracks, "Alex Campos", liveTitle, vida.songs))
+        assertTrue(ArtistExtraSources.acceptPlaylist("VIDA (En Vivo)", liveTracks, "Alex Campos", liveTitle, liveSongs))
+        assertFalse("the studio playlist is not the live record", ArtistExtraSources.acceptPlaylist("VIDA (En Vivo)", liveTracks, "Alex Campos", vida.playlist, vida.songs))
+        assertFalse("live songs under a studio release", ArtistExtraSources.acceptPlaylist("VIDA", vida.appleTracks, "Alex Campos", vida.playlist, liveSongs))
+        assertFalse("a live playlist for a studio release", ArtistExtraSources.acceptPlaylist("VIDA", vida.appleTracks, "Alex Campos", liveTitle, vida.songs))
         // Review fix: backing tracks, karaoke, instrumentals, covers… never; and always mostly the artist's songs.
         val pistas = vida.playlist.copy(title = "Alex Campos - VIDA (Pistas)", author = Artist("Pistas Cristianas", null))
         val pistaSongs = vida.songs.map { it.copy(title = "${it.title} (Pista)", artists = listOf(Artist("Pistas Cristianas", null))) }
@@ -1048,9 +1048,9 @@ class ArtistExtraSourcesTest {
             resolved.extras.albums.map { it.id },
         )
         assertEquals("shown with Apple's title", listOf("Esencia", "VIDA", "Soldados"), resolved.extras.albums.take(3).map { it.title })
-        // Review fix: «Tiempo de la Cruz (En Vivo)»'s playlist has none of Apple's live tracks as live: built from its songs instead.
-        assertEquals(setOf("Derroche de Amor", "Tiempo de la Cruz (En Vivo)"), builds.toSet())
-        assertEquals(listOf(built("1887979776", "", null).id), resolved.extras.liveLists.map { it.id })
+        // «Tiempo de la Cruz (En Vivo)»: the playlist titled live like Apple, its songs just not marked — taken.
+        assertEquals(listOf("Derroche de Amor"), builds)
+        assertEquals(listOf(cases.getValue("Tiempo de la Cruz (En Vivo)").playlist.id), resolved.extras.liveLists.map { it.id })
         assertEquals(2023, resolved.extras.years[cases.getValue("VIDA").playlist.id])
         assertTrue(resolved.complete)
         // On the page: by Apple's date among the page's own albums, the live one on the live shelf.
