@@ -205,6 +205,15 @@ class SongPreviewController(
      */
     fun silence() = teardown(resumeMain = false)
 
+    /**
+     * The main player was started by someone else while a preview held it paused (the user, from the mini player): stop the
+     * preview and forget that the main player was paused for it, so neither [stop] nor [release] resumes it later.
+     */
+    fun yieldToMain() {
+        mainWasPlaying = false
+        teardown(resumeMain = false)
+    }
+
     private fun teardown(resumeMain: Boolean) {
         resolveJob?.cancel()
         resolveJob = null

@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.min
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
 import iad1tya.echo.music.stats.ListeningStats
 import iad1tya.echo.music.stats.StatsFormat
@@ -155,6 +156,21 @@ internal fun AuraWrappedStories(
                 requested = null
                 muted = true
             }
+        }
+    }
+    // The mini player stays under the stories: if the user's own music starts again there (paused → playing), the stories
+    // give way: the preview stops, the stories turn muted and nothing pauses that music again until the user unmutes.
+    val playerConnection = LocalPlayerConnection.current
+    LaunchedEffect(playerConnection, preview) {
+        val playing = playerConnection?.isPlaying ?: return@LaunchedEffect
+        var was = playing.value
+        playing.collect { now ->
+            if (now && !was) {
+                requested = null
+                muted = true
+                preview.yieldToMain()
+            }
+            was = now
         }
     }
     val settledPage = pagerState.settledPage

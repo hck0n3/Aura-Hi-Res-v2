@@ -263,6 +263,11 @@ class WrappedBuilderTest {
         assertTrue(controller.contains("fun silence() = teardown(resumeMain = false)"))
         assertTrue("stop still hands the music back", controller.contains("fun stop() = teardown(resumeMain = true)"))
         assertTrue("release resumes what the preview paused", controller.contains("if (resume) onResumeMain()"))
+        assertTrue(
+            "the user's own music started from the mini player wins: the preview stops, the stories mute, nothing resumes it later",
+            stories.contains("if (now && !was) {\n                requested = null\n                muted = true\n                preview.yieldToMain()") &&
+                controller.contains("fun yieldToMain() {\n        mainWasPlaying = false\n        teardown(resumeMain = false)"),
+        )
 
         val screen = code(main("ui/newui/AuraWrappedScreen.kt"))
         assertTrue("only online songs are previewed", screen.contains("BestSourcePolicy.sourceOf(id) == BestSourcePolicy.Source.ONLINE"))
