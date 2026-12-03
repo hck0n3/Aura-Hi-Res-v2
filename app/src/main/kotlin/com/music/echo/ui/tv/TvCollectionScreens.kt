@@ -79,6 +79,7 @@ import iad1tya.echo.music.ui.newui.AuraCover
 import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.albumReleaseType
+import iad1tya.echo.music.ui.newui.appleReleaseDateText
 import iad1tya.echo.music.ui.newui.albumStaticDescription
 import iad1tya.echo.music.ui.newui.auraToggleAlbumSaved
 import iad1tya.echo.music.ui.newui.auraToggleOnlinePlaylistSaved
@@ -111,6 +112,8 @@ private fun TvCollectionLayout(
     actions: @Composable FlowRowScope.() -> Unit,
     content: LazyListScope.() -> Unit,
     onNearEnd: (() -> Unit)? = null,
+    /** A second line under [meta] (the album's Apple Music ℗ line). */
+    metaNote: String? = null,
 ) {
     val listState = rememberLazyListState()
     if (onNearEnd != null) {
@@ -155,6 +158,10 @@ private fun TvCollectionLayout(
                 if (!meta.isNullOrBlank()) {
                     Spacer(Modifier.height(6.dp))
                     Text(meta, style = TvType.Body, color = TvColors.OnGroundMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (!metaNote.isNullOrBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(metaNote, style = TvType.CardSubtitle, color = TvColors.OnGroundMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Spacer(Modifier.height(20.dp))
                 // The big play first, at its full size; the round actions follow and wrap to a second row when the column is
@@ -321,6 +328,7 @@ internal fun TvAlbumScreen(
     val description by viewModel.description.collectAsState()
     val descriptionRuns by viewModel.descriptionRuns.collectAsState()
     val descriptionFromApple by viewModel.descriptionFromApple.collectAsState()
+    val appleInfo by viewModel.appleInfo.collectAsState()
     val radarType by viewModel.radarType.collectAsState()
     val youTubeType by viewModel.youTubeType.collectAsState()
     var aboutExpanded by rememberSaveable { mutableStateOf(false) }
@@ -360,7 +368,8 @@ internal fun TvAlbumScreen(
     val onShuffle = rememberAuraAlbumShuffle(album, playlistId)
     val saved = album.album.bookmarkedAt != null
     val artist = album.artists.firstOrNull()
-    val year = album.album.year?.toString()
+    // Owner 2026-12-03: Apple Music's exact release date in place of the year, as on the Aura album page.
+    val year = appleReleaseDateText(appleInfo) ?: album.album.year?.toString()
     val meta = listOfNotNull(kinds.album, year, pluralStringResource(R.plurals.n_song, songs.size, songs.size)).joinToString(" • ")
     // «Acerca de este álbum», as the Aura album page shows it: YouTube Music's text, else the sentence it writes for the type.
     val aboutTitle = stringResource(R.string.about_album)
@@ -376,6 +385,7 @@ internal fun TvAlbumScreen(
         artistAvatar = artist?.thumbnailUrl,
         onArtistClick = artist?.let { a -> { ActionLog.tap(ActionId.TV_COL_ARTIST); navController.navigateOnce("artist/${a.id}") } },
         meta = meta,
+        metaNote = appleInfo?.copyright,
         backdropUrl = artist?.thumbnailUrl ?: album.album.thumbnailUrl,
         memory = memory,
         actions = {

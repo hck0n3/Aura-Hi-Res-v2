@@ -62,6 +62,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
@@ -124,6 +125,8 @@ import iad1tya.echo.music.utils.rememberPerfGatedBoolean
 import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.viewmodels.AlbumViewModel
 import java.util.Locale
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import kotlinx.coroutines.launch
 import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.HazeState
@@ -199,6 +202,7 @@ fun AuraAlbumScreen(
     val description by viewModel.description.collectAsState()
     val descriptionRuns by viewModel.descriptionRuns.collectAsState()
     val descriptionFromApple by viewModel.descriptionFromApple.collectAsState()
+    val appleInfo by viewModel.appleInfo.collectAsState()
     val hasFailed by viewModel.hasFailed.collectAsState()
     val notFound by viewModel.notFound.collectAsState()
     val radarType by viewModel.radarType.collectAsState()
@@ -349,6 +353,7 @@ fun AuraAlbumScreen(
                         description = description,
                         descriptionRuns = descriptionRuns,
                         descriptionFromApple = descriptionFromApple,
+                        appleInfo = appleInfo,
                         isTvOrCar = isTvOrCar,
                         onOpenArtist = { artistId -> navController.navigateOnce("artist/$artistId") },
                         onToggleSave = { auraToggleAlbumSaved(album, database, coroutineScope, context) },
@@ -1008,6 +1013,7 @@ private fun AuraAlbumHeader(
     description: String?,
     descriptionRuns: List<com.music.innertube.models.Run>?,
     descriptionFromApple: Boolean,
+    appleInfo: iad1tya.echo.music.utils.AppleMusicAlbumPage.Info?,
     isTvOrCar: Boolean,
     onOpenArtist: (String) -> Unit,
     onToggleSave: () -> Unit,
@@ -1078,14 +1084,18 @@ private fun AuraAlbumHeader(
         // type. The track word is the app's own plural (the classic literal was English "Tracks").
         val totalSeconds = remember(album) { album.songs.sumOf { it.song.duration } }
         val releaseType = albumReleaseType(album, radarType, youTubeType)
+        // Owner 2026-12-03: Apple Music's exact release date in place of the year, and its ℗ line under it, when Apple knows the album.
         val metaLine = listOfNotNull(
             stringResource(albumTypeLabelRes(releaseType)),
-            album.album.year?.toString(),
+            appleReleaseDateText(appleInfo) ?: album.album.year?.toString(),
             pluralStringResource(R.plurals.n_song, album.songs.size, album.songs.size),
             makeTimeString(totalSeconds * 1000L),
         ).joinToString(" · ").uppercase(Locale.ROOT)
 
         AuraTechnicalText(text = metaLine)
+        appleInfo?.copyright?.let { copyright ->
+            AuraTechnicalText(text = copyright, modifier = Modifier.padding(top = 2.dp))
+        }
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -1259,6 +1269,14 @@ private fun AuraAlbumHeader(
             onDismiss = { showDownloadSheet = false },
         )
     }
+}
+
+/** Owner 2026-12-03: Apple Music's exact release date of the album in the app's locale («21 de octubre de 2022»); null without one. */
+@Composable
+internal fun appleReleaseDateText(info: iad1tya.echo.music.utils.AppleMusicAlbumPage.Info?): String? {
+    val date = info?.releaseDate ?: return null
+    val locale = LocalConfiguration.current.locales[0]
+    return remember(date, locale) { date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale)) }
 }
 
 /** Row 710: the album page's type (Sencillo/EP/Álbum), shared with the classic AlbumScreen. */
