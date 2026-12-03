@@ -1018,6 +1018,7 @@ private fun AuraAlbumHeader(
     var showDownloadSheet by remember { mutableStateOf(false) }
 
     val albumShuffleContextId = ShuffleContexts.album(album.album.id)
+    val albumPlayedForStart = rememberPlayedShuffleSet(albumShuffleContextId)
     val onShuffleClick = rememberAuraAlbumShuffle(album, playlistId)
 
     Column(
