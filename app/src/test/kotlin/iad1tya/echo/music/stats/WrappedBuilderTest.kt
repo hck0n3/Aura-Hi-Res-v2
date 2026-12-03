@@ -145,7 +145,7 @@ class WrappedBuilderTest {
         val forbidden = listOf(
             "YouTube", "innertube", "OkHttp", "okhttp3", "HttpURLConnection", "java.net.URL", "URL(", "ktor", "HttpClient",
             "Retrofit", "AiPlaylist", "GenreCache.enrich", "iTunes", "Firebase", "CrashReporter", "reportException",
-            "DeviceSync", "LibrarySync", "AccountPush", "WorkManager", "ImageLoader", "AsyncImage", "EXTRA_TEXT",
+            "DeviceSync", "LibrarySync", "AccountPush", "WorkManager", "EXTRA_TEXT",
         )
         for (f in pure + screens) {
             val src = code(main(f))
@@ -154,6 +154,26 @@ class WrappedBuilderTest {
                 assertFalse("$f uses $word", src.contains(word))
             }
         }
+        // Images: the screens draw the artwork the app draws everywhere (AuraCover / AuraStableCoverImage). The ONE image
+        // they fetch themselves is the shared card's artwork, and it is the very request the screen already made (the
+        // upgraded URL at the 512 px bucket the story artwork decodes to), so it comes from the cache, at the screen's quality.
+        val imageApis = listOf("imageLoader", "ImageLoader", "ImageRequest", "AsyncImage")
+        for (f in pure + screens - "ui/newui/AuraWrappedScreen.kt") {
+            val src = code(main(f))
+            for (api in imageApis) assertFalse("$f loads an image itself ($api)", src.contains(api))
+        }
+        val shareScreen = code(main("ui/newui/AuraWrappedScreen.kt"))
+        assertEquals("one image fetched by the screen itself", 1, Regex("""\.imageLoader\.execute\(""").findAll(shareScreen).count())
+        assertEquals(1, Regex("""ImageRequest\.Builder\(""").findAll(shareScreen).count())
+        assertTrue("through the screen's cover request", shareScreen.contains(".data(auraWrappedShareArtRequest(url))"))
+        assertTrue(shareScreen.contains("internal fun auraWrappedShareArtRequest(url: String): String = upgradeAuraYoutubeCover(url).resize(512, 512)"))
+        assertFalse("never the raw URL", shareScreen.contains(".data(url)"))
+        val cover = code(main("ui/newui/AuraContent.kt"))
+        assertTrue("the screen's covers upgrade the same way", cover.contains("var loadUrl by remember(identity) { mutableStateOf(url?.let(::upgradeAuraYoutubeCover)) }"))
+        assertTrue("and ask for the same size", cover.contains("if (decodeTo != null) raw.resize(decodeTo, decodeTo) else raw"))
+        val storyArt = code(main("ui/newui/AuraWrappedStories.kt"))
+        assertEquals("the backdrop and the hero artwork decode to 512", 2, Regex("""decodeTo = 512,""").findAll(storyArt).count())
+        assertTrue("the shared URL is the one AuraCover draws", storyArt.contains("val coverUrl: String? get() = youtubeCoverOrFallback(seed, url)"))
         // The view model's one call out: the artist page of an artist with no photo, for its picture only.
         val vm = code(main("viewmodels/WrappedViewModel.kt"))
         assertEquals("only the artist page", listOf("YouTube.artist(id)"), Regex("""YouTube\.[a-zA-Z]+\([a-z]*\)""").findAll(vm).map { it.value }.toList())
