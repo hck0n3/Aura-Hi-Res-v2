@@ -1,6 +1,8 @@
 package iad1tya.echo.music.ui.tv
 
 import iad1tya.echo.music.license.LicenseLogic
+import iad1tya.echo.music.ui.component.AuraNavMotion
+import iad1tya.echo.music.ui.screens.Screens
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -71,6 +73,44 @@ class TvShellGuardTest {
         for (route in listOf("auto_playlist/liked", "auto_playlist/exported", "auto_playlist/exported_videos", "auto_playlist/downloaded", "cache_playlist/cached", "favorite_albums", "podcasts")) {
             assertTrue(route, tabs.contains("navController.navigate(\"$route\")"))
         }
+    }
+
+    @Test
+    fun `the top bar's zones never overlap, the tabs centred when there is room`() {
+        val gap = 12
+        // A 960 dp TV at density 2: 1728 px between the 48 dp edges; tabs ~1134 px; the avatar 92 px, «Suscripción Pro» + avatar ~404.
+        for (width in listOf(1728, 2400, 3456)) for (tabs in listOf(900, 1134, 1300)) for (right in listOf(92, 404)) {
+            if (tabs + right + 2 * gap > width) continue
+            for (chipWanted in listOf(0, 120, 600)) {
+                val chip = minOf(chipWanted, tvTopBarChipMaxWidth(width, tabs, right, gap, cap = 600))
+                val x = tvTopBarTabsX(width, tabs, chip, width - right, gap)
+                assertTrue("tabs after the chip ($width/$tabs/$right/$chip)", x >= chip + gap)
+                assertTrue("tabs before the right zone ($width/$tabs/$right/$chip)", x + tabs + gap <= width - right)
+            }
+        }
+        // Room on both sides: exactly centred.
+        assertEquals((3456 - 1134) / 2, tvTopBarTabsX(3456, 1134, 200, 3456 - 92, 12))
+        assertEquals(0, tvTopBarChipMaxWidth(1000, 900, 200, 12, cap = 600))
+        assertEquals(600, tvTopBarChipMaxWidth(3456, 1134, 92, 12, cap = 600))
+        val shell = main("ui/tv/TvShell.kt")
+        assertTrue(shell.contains("val chipMax = tvTopBarChipMaxWidth(width, tabs.width, right.width, gap, TvNowPlayingChipMaxWidth.roundToPx())"))
+        assertTrue(shell.contains("val tabsX = tvTopBarTabsX(width, tabs.width, chip.width, width - right.width, gap)"))
+        assertFalse("no zone laid over another any more", shell.contains("Modifier.align(Alignment.Center)"))
+    }
+
+    @Test
+    fun `the TV transitions slide in the order of the TV bar`() {
+        val phone = Screens.NewUiMainScreens
+        assertEquals(TvTopBarTabs, tvTabTransitionOrder(true, phone))
+        assertEquals(phone, tvTabTransitionOrder(false, phone))
+        val tv = tvTabTransitionOrder(true, phone)
+        assertTrue("Inicio → Buscar goes forward on the TV", AuraNavMotion.forward(tv.indexOf(Screens.Home), tv.indexOf(Screens.Search)))
+        assertFalse("Novedades → Buscar goes back on the TV", AuraNavMotion.forward(tv.indexOf(Screens.Novedades), tv.indexOf(Screens.Search)))
+        assertTrue(AuraNavMotion.forward(tv.indexOf(Screens.Library), tv.indexOf(Screens.ListenTogether)))
+        val activity = main("MainActivity.kt")
+        assertTrue(activity.contains("val tabTransitionOrder = tvTabTransitionOrder(tvShell, navigationItems)"))
+        assertEquals("the four transitions, from and to", 8, Regex("""tabTransitionOrder\.indexOfFirst \{""").findAll(activity).count())
+        assertFalse(activity.contains("navigationItems.indexOfFirst {"))
     }
 
     @Test
@@ -214,6 +254,100 @@ class TvShellGuardTest {
         // Library «Gestionar»: the full Aura library on its own route.
         val nav = main("ui/screens/NavigationBuilder.kt")
         assertTrue(nav.contains("composable(TV_LIBRARY_MANAGE_ROUTE) {\n        LibraryScreenHost(navController)"))
+        // What the Aura pages show and the TV used to leave out («ocultar también es perder»), through the same functions.
+        val artist = main("ui/tv/TvArtistScreen.kt")
+        val auraArtist = main("ui/newui/AuraArtistScreen.kt")
+        for (call in listOf("auraArtistOnlineSections(", "artistAbout(artistPage, fallbackBio)", "auraArtistOpenSectionAll(", "auraArtistOpenThisIs(")) {
+            assertTrue(call, artist.contains(call))
+            assertTrue("Aura: $call", auraArtist.contains(call))
+        }
+        assertTrue(artist.contains("viewModel.loadLatestReleaseDates(name)") && artist.contains("artistBioSourceRes("))
+        assertTrue(tv.contains("albumStaticDescription(album, albumReleaseType(album, radarType, youTubeType))"))
+        val home = main("ui/tv/TvHomeScreen.kt")
+        assertTrue(home.contains("auraPlayAllSongs(playerConnection, title, songs)") && home.contains("auraPlayAllYtSongs(playerConnection, title, items)"))
+        assertEquals("the four YouTube shelves with «Reproducir todo»", 4, Regex("""playAllYt\(""").findAll(home).count())
+        assertEquals("the Aura Inicio's nine «Reproducir todo»", 9, Regex("""onPlayAll = """).findAll(main("ui/newui/AuraHomeScreen.kt")).count())
+        assertTrue(nov.contains("novedadesPlayRelease(featured, scope, context, playerConnection)"))
+        assertTrue(main("ui/newui/AuraNovedadesScreen.kt").contains("novedadesPlayRelease(album, scope, context, playerConnection)"))
+    }
+
+    @Test
+    fun `the left column of the album, list and artist fits a 960 dp TV, the big play first`() {
+        val col = main("ui/tv/TvCollectionScreens.kt")
+        assertTrue(col.contains("FlowRow(") && col.contains("actions()"))
+        assertTrue("the cover gives way, the play never", col.contains("BoxWithConstraints(Modifier.weight(1f, fill = false)) {"))
+        for (screen in listOf("TvAlbumScreen(", "TvOnlinePlaylistScreen(")) {
+            val actions = col.substringAfter("internal fun $screen").substringAfter("actions = {").substringBefore("content = {")
+            assertTrue("$screen: the play first", actions.indexOf("TvPlayButton(") in 0 until actions.indexOf("TvCircleButton("))
+            assertTrue(actions.contains("modifier = Modifier.focusRequester(memory.fallback),"))
+        }
+        val artist = main("ui/tv/TvArtistScreen.kt")
+        val buttons = artist.substringAfter("FlowRow(").substringBefore("if (allLibrarySongs.isNotEmpty()) {")
+        assertTrue("the play first", buttons.indexOf("TvPlayButton(") in 0 until buttons.indexOf("TvPillButton("))
+        assertTrue(buttons.contains("modifier = Modifier.focusRequester(memory.fallback),"))
+        assertTrue("no play: the first focus on «Suscribirme»", buttons.contains("if (canPlay) Modifier else Modifier.focusRequester(memory.fallback)"))
+        assertTrue(artist.contains("BoxWithConstraints(Modifier.weight(1f, fill = false)) {"))
+        // At 960 dp the columns (0.38 / 0.34 of the width, less 72 dp of margins) hold the 76 dp play and a 52 dp button beside it.
+        assertTrue(0.38 * 960 - 72 >= 76 + 14 + 52)
+        assertTrue(0.34 * 960 - 72 >= 76 + 12 + 52)
+    }
+
+    @Test
+    fun `pressing the open tab again scrolls the TV screen up and lands on its first row`() {
+        val memory = main("ui/tv/TvFocusMemory.kt")
+        assertTrue(memory.contains("AuraScrollToTopOnReselect(navController) {"))
+        assertTrue(memory.contains("if (topHasFocus) return@AuraScrollToTopOnReselect"))
+        for (screen in listOf("TvHomeScreen.kt", "TvSearchScreens.kt", "TvNovedadesScreen.kt", "TvLibraryScreen.kt")) {
+            val src = main("ui/tv/$screen")
+            assertTrue(screen, src.contains("memory.ScrollToTopOnReselect(navController) {"))
+            assertTrue(screen, src.contains(".tvTop(memory"))
+        }
+        // MainActivity still sets the flag the phone screens read.
+        assertTrue(
+            main("MainActivity.kt").substringAfter("val onTvTabClick").substringBefore("val onTvSettingsClick")
+                .contains("savedStateHandle?.set(\"scrollToTop\", true)"),
+        )
+    }
+
+    @Test
+    fun `Buscar never opens on the text field, and the keyboard waits for OK`() {
+        val search = main("ui/tv/TvSearchScreens.kt")
+        val field = search.substringAfter("TvSearchField(\n").substringBefore("TvCircleButton(")
+        assertFalse("the field is not the first focus", field.contains("memory.fallback"))
+        assertTrue(search.contains("memory.RestoreFocus(ready = historyOrNull != null)"))
+        assertTrue(search.contains("modifier = Modifier.fillMaxSize().focusRequester(memory.fallback).focusRestorer(),"))
+        assertTrue("typed text: the microphone", search.contains("if (query.text.isNotEmpty()) Modifier.focusRequester(memory.fallback) else Modifier"))
+        assertTrue(search.contains("readOnly = !editing,"))
+        assertTrue(search.contains("if (event.type == KeyEventType.KeyUp) editing = true"))
+        assertTrue(search.contains("LaunchedEffect(focused) { if (!focused) editing = false }"))
+    }
+
+    @Test
+    fun `the TV search shelves never crash on a repeated id`() {
+        val search = main("ui/tv/TvSearchScreens.kt")
+        assertTrue(search.contains("itemsIndexed(section.items, key = { position, item -> \"\${section.title}/\${item.id}/\$position\" })"))
+        assertFalse(search.contains("items(section.items, key = { it.id })"))
+        // The same key as the Aura results (docs/CRASH_REPORTS.md, crash 4).
+        assertTrue(main("ui/newui/AuraSearchResultScreen.kt").contains("key = { index, item -> \"\${summary.title}/\${item.id}/\$index\" },"))
+    }
+
+    @Test
+    fun `focus retries look at the answer, and the queue closes whatever its animation did`() {
+        val memory = main("ui/tv/TvFocusMemory.kt")
+        assertTrue(memory.contains("runCatching { requester.requestFocus(FocusDirection.Enter) }.getOrDefault(false)"))
+        for (f in tvFiles) {
+            val src = f.readText()
+            assertFalse("${f.name}: a request that never fails is no retry", Regex("""requestFocus\(\)\s*\}\.isSuccess""").containsMatchIn(src))
+        }
+        val restore = memory.substringAfter("internal fun TvFocusMemory.RestoreFocus(").substringBefore("\n}\n")
+        assertTrue(restore.contains("if (tvRequestFocus(requester)) return@LaunchedEffect"))
+        assertTrue("the remembered card gone: the default focus", restore.contains("if (tvRequestFocus(fallback)) return@LaunchedEffect"))
+        val player = main("ui/tv/TvNowPlaying.kt")
+        assertTrue(player.contains("if (tvRequestFocus(playerFocus)) return@LaunchedEffect"))
+        assertTrue(main("ui/tv/TvShell.kt").contains("if (tvRequestFocus(first)) return@LaunchedEffect"))
+        // Back while the queue opens: it closes once the sheet is down again; the opening never has to finish.
+        assertTrue(player.contains("snapshotFlow { queueState.isCollapsed }.first { !it }"))
+        assertFalse(player.contains("snapshotFlow { queueState.isExpanded }.first { it }"))
     }
 
     @Test
