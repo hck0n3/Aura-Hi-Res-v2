@@ -24,8 +24,9 @@ class RecognitionWindowGuardTest {
     fun `no door navigates to the recognition route any more, they all open the window`() {
         val activity = main("MainActivity.kt")
         assertFalse("la ruta ya solo redirige", activity.contains("navController.navigate(\"recognition"))
-        // toolbar mic + header button (one lambda), rail long-press, and the notification / tile / widget intent
-        assertEquals(3, Regex("""RecognitionWindowState\.open\(""").findAll(activity).count())
+        // toolbar mic + header button + the TV avatar menu (one lambda), and the notification / tile / widget intent.
+        // Owner 2026-12-03: the TV side rail (and its long-press door) was retired with the Spotify-style TV mode.
+        assertEquals(2, Regex("""RecognitionWindowState\.open\(""").findAll(activity).count())
         assertEquals(1, Regex("""RecognitionWindowHost\(navController\)""").findAll(activity).count())
     }
 
