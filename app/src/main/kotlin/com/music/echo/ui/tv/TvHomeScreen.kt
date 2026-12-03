@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
@@ -339,6 +341,25 @@ internal fun TvHomeScreen(
                     .focusRequester(memory.fallback)
                     .focusRestorer(),
             ) {
+                // «Tu año en Aura» like Spotify's Wrapped (owner 2026-12-03): the Aura Inicio's own banner (December 1 – January 16,
+                // nothing otherwise), the FIRST row under the hero, centred and at most TvWrappedMaxWidth wide; the remote reaches it.
+                item(key = "tv_home_wrapped") {
+                    Box(
+                        contentAlignment = Alignment.TopCenter,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = TvSpacing.Edge),
+                    ) {
+                        AuraTvFocusScope {
+                            AuraWrappedHomeCard(
+                                navController = navController,
+                                modifier = Modifier
+                                    .widthIn(max = TvWrappedMaxWidth)
+                                    .fillMaxWidth()
+                                    .padding(vertical = 8.dp),
+                            )
+                        }
+                    }
+                }
+
                 homePage?.chips?.takeIf { it.isNotEmpty() }?.let { chips ->
                     item(key = "tv_home_chips") {
                         LazyRow(
@@ -542,18 +563,10 @@ internal fun TvHomeScreen(
                     }
                 }
 
-                // «Pedir música» and «Tu año en Aura» (UI_INVENTORY §10), the Aura Inicio's own cards.
+                // «Pedir música» (UI_INVENTORY §10), the Aura Inicio's own card.
                 item(key = "tv_home_request") {
                     AuraTvFocusScope {
                         AuraMusicRequestCard(modifier = Modifier.padding(horizontal = TvSpacing.Edge, vertical = 8.dp))
-                    }
-                }
-                item(key = "tv_home_wrapped") {
-                    AuraTvFocusScope {
-                        AuraWrappedHomeCard(
-                            navController = navController,
-                            modifier = Modifier.padding(horizontal = TvSpacing.Edge, vertical = 8.dp),
-                        )
                     }
                 }
             }

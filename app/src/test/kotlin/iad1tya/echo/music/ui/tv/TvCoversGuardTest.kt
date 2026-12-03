@@ -72,4 +72,14 @@ class TvCoversGuardTest {
         assertTrue(home.contains("ActionLog.tap(ActionId.TV_HOME_SURPRISE); onSurprise()"))
         assertTrue(home.contains("pins.forEach { pin ->"))
     }
+
+    @Test
+    fun `Tu año en Aura is the first row of Inicio, centred like Spotify's Wrapped`() {
+        val home = main("ui/tv/TvHomeScreen.kt")
+        val wrapped = home.indexOf("item(key = \"tv_home_wrapped\")")
+        assertTrue(wrapped in 0 until home.indexOf("item(key = \"tv_home_chips\")"))
+        assertTrue(wrapped < home.indexOf("item(key = \"tv_home_quick\")"))
+        assertTrue(home.contains(".widthIn(max = TvWrappedMaxWidth)"))
+        assertTrue(home.substringAfter("item(key = \"tv_home_wrapped\")").substringBefore("item(key =").contains("AuraWrappedHomeCard("))
+    }
 }

@@ -166,6 +166,9 @@ internal val TvInfoArtistPhotoSize: Dp = 50.dp
 /** A mood / genre tile of Buscar: Spotify's coloured category card, at the height of a card's title block. */
 internal val TvGenreTileHeight: Dp = 72.dp
 
+/** «Tu año en Aura» on the TV Inicio: centred, never wider than this (the 960 dp design less ~120 dp each side). */
+internal val TvWrappedMaxWidth: Dp = 720.dp
+
 /** Inicio's quick tiles (2e18bbf8: 195 × 49 dp, four columns, 12 dp apart, 11 dp between rows; the art square on the left). */
 internal val TvQuickTileHeight: Dp = 50.dp
 internal const val TV_QUICK_COLUMNS = 4
