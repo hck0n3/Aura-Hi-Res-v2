@@ -203,6 +203,10 @@ class WrappedBuilderTest {
         assertTrue("D-pad right", stories.contains("Key.DirectionRight ->"))
         assertTrue("D-pad left", stories.contains("Key.DirectionLeft ->"))
         assertTrue("OK on the remote", stories.contains("event.key == Key.DirectionCenter || event.key == Key.Enter"))
+        assertTrue(
+            "← / → turn the cards only from the cards: Mute / Share / Close sit outside that box, so the remote moves between them",
+            stories.indexOf("contentDescription = stringResource(R.string.close),") in 0 until stories.indexOf(".onPreviewKeyEvent { event ->"),
+        )
         assertTrue("tap left third goes back", stories.contains("if (offset.x < size.width / 3f) {"))
         assertTrue("the Home card asks the database only when it can show", screen.contains("WrappedBuilder.homeCardYear(today, dismissedYear.takeIf { it != 0 }) ?: return"))
     }
@@ -231,7 +235,7 @@ class WrappedBuilderTest {
         assertTrue("save, then open what was saved", list.contains("if (saved) onOpenSaved() else onSave(title)"))
         assertTrue("⋮ and long press open the menu", list.contains("onMenuClick = song?.let { s -> { openMenu(s) } },"))
         assertTrue("the side column only on a wide window, never a phone on its side", list.contains(wideRule))
-        assertTrue("the side column scrolls when it is taller than the window", list.contains(".fillMaxHeight()\n                    .verticalScroll(rememberScrollState())"))
+        assertTrue("the side column scrolls when it is taller than the window", Regex("""\.fillMaxHeight\(\)\s*\.verticalScroll\(rememberScrollState\(\)\)""").containsMatchIn(list))
 
         val vm = code(main("viewmodels/WrappedViewModel.kt"))
         assertTrue("saved once per visit", vm.contains("if (_savedPlaylistId.value != null) return"))
@@ -253,7 +257,7 @@ class WrappedBuilderTest {
         assertTrue("a phone-like column on a wide window", stories.contains("val storyWidth = if (wide) min(maxWidth, AURA_WRAPPED_STORY_MAX_WIDTH) else maxWidth"))
         assertTrue("never a phone on its side", stories.contains("val wide = isWideLayoutWindow(window.widthDp, window.heightDp) && maxWidth >= AURA_MEDIUM_MIN_WIDTH_DP.dp"))
         assertTrue("a short window: a smaller artwork", stories.contains("val artMax = if (isAuraCompactHeight(window.heightDp)) min(220.dp, maxHeight * 0.3f) else 220.dp"))
-        assertTrue("a card taller than the window scrolls", stories.contains(".verticalScroll(rememberScrollState())\n                                .heightIn(min = viewport)"))
+        assertTrue("a card taller than the window scrolls", Regex("""\.verticalScroll\(rememberScrollState\(\)\)\s*\.heightIn\(min = viewport\)""").containsMatchIn(stories))
 
         val controller = code(main("ui/screens/playlist/SongPreviewController.kt"))
         assertTrue(controller.contains("fun silence() = teardown(resumeMain = false)"))

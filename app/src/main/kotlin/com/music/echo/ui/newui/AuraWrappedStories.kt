@@ -175,35 +175,7 @@ internal fun AuraWrappedStories(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(AuraPalette.Ground)
-            .onPreviewKeyEvent { event ->
-                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                when (event.key) {
-                    Key.DirectionRight -> {
-                        ActionLog.tap(ActionId.WRAPPED_NEXT)
-                        go(1)
-                        true
-                    }
-                    Key.DirectionLeft -> {
-                        ActionLog.tap(ActionId.WRAPPED_PREVIOUS)
-                        go(-1)
-                        true
-                    }
-                    else -> false
-                }
-            }
-            // OK / Enter on the screen itself (a focused button handles its own first).
-            .onKeyEvent { event ->
-                if (event.type == KeyEventType.KeyDown && (event.key == Key.DirectionCenter || event.key == Key.Enter)) {
-                    ActionLog.tap(ActionId.WRAPPED_NEXT)
-                    go(1)
-                    true
-                } else {
-                    false
-                }
-            }
-            .focusRequester(focus)
-            .focusable(),
+            .background(AuraPalette.Ground),
     ) {
         // The wide shell's own rule: never a phone on its side, which keeps the whole width and a smaller artwork instead.
         val window = auraWindowInfo()
@@ -269,63 +241,97 @@ internal fun AuraWrappedStories(
             }
 
             val nextLabel = stringResource(R.string.wrapped_next)
-            HorizontalPager(
-                state = pagerState,
+            // The cards take the remote's ← / → only while the focus is on them: on Mute / Share / Close (above, outside
+            // this box) left / right move between those buttons, and down comes back here.
+            Box(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth(),
-            ) { page ->
-                val settled = pagerState.settledPage == page
-                val appear by animateFloatAsState(
-                    targetValue = if (settled) 1f else 0f,
-                    animationSpec = if (reducedMotion) snap() else tween(durationMillis = 420),
-                    label = "wrappedCard",
-                )
-                val card = cards[page]
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .pointerInput(cards.size) {
-                            detectTapGestures { offset ->
-                                if (offset.x < size.width / 3f) {
-                                    ActionLog.tap(ActionId.WRAPPED_PREVIOUS)
-                                    go(-1)
-                                } else {
-                                    ActionLog.tap(ActionId.WRAPPED_NEXT)
-                                    go(1)
-                                }
+                    .fillMaxWidth()
+                    .onPreviewKeyEvent { event ->
+                        if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                        when (event.key) {
+                            Key.DirectionRight -> {
+                                ActionLog.tap(ActionId.WRAPPED_NEXT)
+                                go(1)
+                                true
                             }
+                            Key.DirectionLeft -> {
+                                ActionLog.tap(ActionId.WRAPPED_PREVIOUS)
+                                go(-1)
+                                true
+                            }
+                            else -> false
                         }
-                        .semantics { contentDescription = nextLabel },
-                ) {
-                    AuraWrappedBackdrop(url = auraWrappedArt(card, summary, photos)?.url, alpha = 0.34f, tint = auraWrappedTint(page))
-                    BoxWithConstraints(
+                    }
+                    // OK / Enter on the cards.
+                    .onKeyEvent { event ->
+                        if (event.type == KeyEventType.KeyDown && (event.key == Key.DirectionCenter || event.key == Key.Enter)) {
+                            ActionLog.tap(ActionId.WRAPPED_NEXT)
+                            go(1)
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    .focusRequester(focus)
+                    .focusable(),
+            ) {
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxSize(),
+                ) { page ->
+                    val settled = pagerState.settledPage == page
+                    val appear by animateFloatAsState(
+                        targetValue = if (settled) 1f else 0f,
+                        animationSpec = if (reducedMotion) snap() else tween(durationMillis = 420),
+                        label = "wrappedCard",
+                    )
+                    val card = cards[page]
+                    Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .graphicsLayer {
-                                alpha = 0.35f + 0.65f * appear
-                                translationY = (1f - appear) * 40.dp.toPx()
-                            },
+                            .pointerInput(cards.size) {
+                                detectTapGestures { offset ->
+                                    if (offset.x < size.width / 3f) {
+                                        ActionLog.tap(ActionId.WRAPPED_PREVIOUS)
+                                        go(-1)
+                                    } else {
+                                        ActionLog.tap(ActionId.WRAPPED_NEXT)
+                                        go(1)
+                                    }
+                                }
+                            }
+                            .semantics { contentDescription = nextLabel },
                     ) {
-                        // Centred while it fits; a card taller than the window (a short one) scrolls instead of being cut.
-                        val viewport = maxHeight
-                        Box(
-                            contentAlignment = Alignment.CenterStart,
+                        AuraWrappedBackdrop(url = auraWrappedArt(card, summary, photos)?.url, alpha = 0.34f, tint = auraWrappedTint(page))
+                        BoxWithConstraints(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .verticalScroll(rememberScrollState())
-                                .heightIn(min = viewport)
-                                .padding(horizontal = 28.dp, vertical = 24.dp),
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    alpha = 0.35f + 0.65f * appear
+                                    translationY = (1f - appear) * 40.dp.toPx()
+                                },
                         ) {
-                            AuraWrappedStoryCard(
-                                card = card,
-                                period = period,
-                                summary = summary,
-                                photos = photos,
-                                settled = settled,
-                                reducedMotion = reducedMotion,
-                                artSize = min(storyWidth * 0.5f, artMax),
-                            )
+                            // Centred while it fits; a card taller than the window (a short one) scrolls instead of being cut.
+                            val viewport = maxHeight
+                            Box(
+                                contentAlignment = Alignment.CenterStart,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .verticalScroll(rememberScrollState())
+                                    .heightIn(min = viewport)
+                                    .padding(horizontal = 28.dp, vertical = 24.dp),
+                            ) {
+                                AuraWrappedStoryCard(
+                                    card = card,
+                                    period = period,
+                                    summary = summary,
+                                    photos = photos,
+                                    settled = settled,
+                                    reducedMotion = reducedMotion,
+                                    artSize = min(storyWidth * 0.5f, artMax),
+                                )
+                            }
                         }
                     }
                 }
