@@ -473,7 +473,7 @@ object AppleMusicArtistPage {
         }.getOrDefault(sections)
 
     /** Where an artist line's guests start: «feat.», «ft.», «featuring», «with», «con». */
-    private val GUEST_CREDIT = Regex("""\s+(?:feat\.?|ft\.?|featuring|with|con)\s+""", RegexOption.IGNORE_CASE)
+    private val GUEST_CREDIT = Regex("""(?:\s+|\s*[(\[]\s*)(?:feat\.?|ft\.?|featuring|with|con)(?=[\s.])\s*""", RegexOption.IGNORE_CASE)
 
     /** How many collections an iTunes lookup answer lists (200 = iTunes' cap: there may be more). */
     internal fun lookupCollections(body: String): Int = runCatching {
