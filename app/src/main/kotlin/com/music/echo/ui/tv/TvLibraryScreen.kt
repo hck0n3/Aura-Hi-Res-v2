@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.key
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -188,8 +188,11 @@ internal fun TvLibraryScreen(
                 )
             }
         }
-        // One grid state per chip: each chip keeps its own place.
-        val gridState = remember(filterIndex) { LazyGridState() }
+        // One grid state per chip, saved with the screen: Back (and a chip chosen again) comes back to the same place.
+        val gridStates = TvLibraryFilter.entries.map { chip ->
+            key(chip.ordinal) { rememberSaveable(saver = LazyGridState.Saver) { LazyGridState() } }
+        }
+        val gridState = gridStates[filterIndex]
         // The tab pressed again: the grid back to the top, the remote on the chips.
         memory.ScrollToTopOnReselect(navController) { gridState.animateScrollToItem(0) }
         LazyVerticalGrid(
