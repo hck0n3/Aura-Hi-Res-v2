@@ -115,7 +115,7 @@ object AppleMusicAboutAlbum {
             
             description?.replace(Regex("<[^>]*>"), "")?.trim()
         }.onFailure {
-            Timber.w("Failed to fetch Apple Music description for $albumTitle: ${it.message}")
+            Timber.w("Failed to fetch Apple Music description: %s", it.javaClass.simpleName)
         }.getOrNull()
     }
 }
