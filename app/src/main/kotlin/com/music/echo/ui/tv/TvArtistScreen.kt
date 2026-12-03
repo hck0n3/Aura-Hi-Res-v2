@@ -1,6 +1,5 @@
 package iad1tya.echo.music.ui.tv
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -169,7 +168,7 @@ internal fun TvArtistScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(TvColors.Ground),
+            .tvGround(),
     ) {
         TvBackdrop(url = portrait, widthFraction = 0.55f, heightFraction = 0.7f, modifier = Modifier.tvBleedUnderTopBar())
         Row(Modifier.fillMaxSize()) {

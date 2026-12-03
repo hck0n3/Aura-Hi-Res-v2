@@ -140,7 +140,7 @@ internal fun TvSearchScreen(navController: NavController) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(TvColors.Ground),
+            .tvGround(),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -357,7 +357,7 @@ internal fun TvSearchResultScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(TvColors.Ground),
+            .tvGround(),
     ) {
         Text(
             text = viewModel.query,

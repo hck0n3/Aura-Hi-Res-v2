@@ -128,7 +128,7 @@ private fun TvCollectionLayout(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(TvColors.Ground),
+            .tvGround(),
     ) {
         TvBackdrop(url = backdropUrl, widthFraction = 0.6f, heightFraction = 0.85f, modifier = Modifier.tvBleedUnderTopBar())
         Row(Modifier.fillMaxSize()) {
@@ -341,7 +341,7 @@ internal fun TvAlbumScreen(
     val album = albumWithSongs
     memory.RestoreFocus(ready = album != null || hasFailed || notFound)
     if (album == null || album.songs.isEmpty()) {
-        Box(Modifier.fillMaxSize().background(TvColors.Ground), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().tvGround(), contentAlignment = Alignment.Center) {
             when {
                 notFound -> TvMessage(stringResource(R.string.album_no_longer_available))
                 hasFailed -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -518,7 +518,7 @@ internal fun TvOnlinePlaylistScreen(
     val current = playlist
     memory.RestoreFocus(ready = current != null || error != null)
     if (current == null) {
-        Box(Modifier.fillMaxSize().background(TvColors.Ground), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().tvGround(), contentAlignment = Alignment.Center) {
             if (error != null) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     TvMessage(error.orEmpty())

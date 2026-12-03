@@ -1,6 +1,5 @@
 package iad1tya.echo.music.ui.tv
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -113,7 +112,7 @@ internal fun TvNovedadesScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(TvColors.Ground),
+            .tvGround(),
     ) {
         TvBackdrop(url = heroTile?.artworkUrl, modifier = Modifier.tvBleedUnderTopBar())
         Column(Modifier.fillMaxSize()) {

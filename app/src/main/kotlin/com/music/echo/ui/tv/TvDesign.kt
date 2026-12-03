@@ -6,6 +6,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
@@ -147,4 +150,15 @@ internal fun Modifier.tvBleedUnderTopBar(): Modifier = this.layout { measurable,
     layout(placeable.width, (placeable.height - extra).coerceAtLeast(0)) {
         placeable.place(0, -extra)
     }
+}
+
+/**
+ * The page's dark grey ground, painted from the top of the screen: over the page AND up under the top bar. The screens are laid
+ * out below the bar, so a page that only painted its own box left the window's darker colour under the bar — a band with a
+ * hard edge, cut at the backdrop's left side (the owner's photos 2026-12-03: «los cortes en el fondo»). One draw call, no
+ * layer.
+ */
+internal fun Modifier.tvGround(): Modifier = this.drawBehind {
+    val bar = TvTopBarHeight.toPx()
+    drawRect(color = TvColors.Ground, topLeft = Offset(0f, -bar), size = Size(size.width, size.height + bar))
 }

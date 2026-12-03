@@ -1,6 +1,5 @@
 package iad1tya.echo.music.ui.tv
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -165,7 +164,7 @@ internal fun TvLibraryScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(TvColors.Ground),
+            .tvGround(),
     ) {
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
