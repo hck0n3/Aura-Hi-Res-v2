@@ -283,11 +283,11 @@ object ArtistListResolver {
                     val pending = synchronized(entry) { (0 until target).filter { entry.results[it] == null || it in entry.recheck } }
                     if (pending.isEmpty()) {
                         if (entry.tracks.size >= upTo || entry.sourceRead) {
-                            publish(entry)
+                            publish(entry, background)
                             return
                         }
                         if (readMore(context, key, entry)) {
-                            publish(entry)
+                            publish(entry, background)
                             continue
                         }
                         // Nothing read yet: a list on screen asks again twice before showing «Reintentar»; a preload gives up at once.
@@ -314,7 +314,7 @@ object ArtistListResolver {
                                             entry.results[index] = row
                                             entry.recheck.remove(index)
                                         }
-                                        publish(entry)
+                                        publish(entry, background)
                                     }
                                 }
                             }.awaitAll()
@@ -346,7 +346,8 @@ object ArtistListResolver {
         return true
     }
 
-    private fun publish(entry: Entry) {
+    /** [background]: a preload's list ends at DEBUG (not in the shared app.log); a list the user opened, at INFO. */
+    private fun publish(entry: Entry, background: Boolean) {
         val finished = synchronized(entry) {
             val rows = entry.results.filterNotNull()
             val total = entry.total ?: entry.tracks.size.takeIf { entry.sourceRead }
@@ -355,12 +356,12 @@ object ArtistListResolver {
             State(rows = distinctRows(rows), total = total, done = done).also { entry.state.value = it }.takeIf { done && !wasDone }
         }
         if (finished != null) {
-            Timber.tag("ArtistLists").i(
-                "LIST_DONE rows=%d found=%d missing=%d",
-                finished.rows.size,
-                finished.songs.size,
-                finished.rows.size - finished.songs.size,
-            )
+            val counts = arrayOf<Any?>(finished.rows.size, finished.songs.size, finished.rows.size - finished.songs.size)
+            if (background) {
+                Timber.tag("ArtistLists").d("LIST_DONE rows=%d found=%d missing=%d", *counts)
+            } else {
+                Timber.tag("ArtistLists").i("LIST_DONE rows=%d found=%d missing=%d", *counts)
+            }
         }
     }
 
