@@ -333,7 +333,8 @@ object DiscoveryRepository {
      * with an anonymous token ([anonymousRead]), never the user's session. Once per artist and session; null when Spotify did not
      * answer (tried again next session).
      */
-    suspend fun artistFacts(artistName: String): ArtistFacts? = withContext(Dispatchers.IO) {
+    @Suppress("UNUSED_PARAMETER")
+    suspend fun artistFacts(context: Context, artistName: String): ArtistFacts? = withContext(Dispatchers.IO) {
         val key = DiscoveryRules.fold(artistName)
         if (key.isEmpty()) return@withContext ArtistFacts(found = false)
         artistCache[key]?.let { return@withContext it }

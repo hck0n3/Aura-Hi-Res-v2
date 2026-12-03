@@ -183,7 +183,7 @@ class DiscoveryViewModel @Inject constructor(
             names.map(DiscoveryRules::fold).filterTo(HashSet()) { it.isNotEmpty() }
         }
         val perSeed = seeds.map { seed ->
-            val spotify = DiscoveryRepository.artistFacts(seed)?.related.orEmpty()
+            val spotify = DiscoveryRepository.artistFacts(context, seed)?.related.orEmpty()
                 .map { Candidate(it.name, it.imageUrl, seed) }
             // Apple's «Artistas similares» when Spotify gave nothing for this artist (two requests, no token).
             spotify.ifEmpty {
@@ -257,7 +257,7 @@ class DiscoveryViewModel @Inject constructor(
                 top.map { artist ->
                     async {
                         gate.withPermit {
-                            val listeners = DiscoveryRepository.artistFacts(artist.artist.name)?.monthlyListeners
+                            val listeners = DiscoveryRepository.artistFacts(context, artist.artist.name)?.monthlyListeners
                             listeners?.let { artist to it }
                         }
                     }
