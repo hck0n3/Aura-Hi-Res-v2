@@ -231,6 +231,37 @@ class AppleMusicArtistPageTest {
     }
 
     @Test
+    fun `a retry asks again only what went unanswered, and the lookup once every See All page answered`() = kotlinx.coroutines.runBlocking {
+        val onPage = requireNotNull(AppleMusicArtistPage.parse(fixture("artist_michael_jackson_us.html")))
+            .copy(pageUrl = "https://music.apple.com/us/artist/michael-jackson-retry/32940")
+        val asked = ArrayList<String>()
+        var compilationsAnswer = false
+        suspend fun run(previous: AppleMusicArtistPage.Completed?) = AppleMusicArtistPage.complete(
+            onPage,
+            previous,
+            { url ->
+                asked += url.substringAfterLast('/')
+                when {
+                    url.endsWith("/full-albums") -> AppleMusicArtistPage.parseSeeAll(fixture("see_all_albums_michael_jackson_us.html"))
+                    compilationsAnswer -> AppleMusicArtistPage.parseSeeAll(fixture("see_all_compilations_michael_jackson_us.html"))
+                    else -> null // unanswered
+                }
+            },
+        ) { _, _ -> asked += "lookup"; fixture("itunes_lookup_albums_michael_jackson_us.json") }
+        val first = run(null)
+        assertEquals(false, first.complete)
+        assertEquals(listOf("full-albums", "compilation-albums"), asked)
+        assertEquals("the albums it read are kept", 16, first.sections.studioAlbums.size)
+        asked.clear()
+        compilationsAnswer = true
+        val second = run(first)
+        assertEquals("only the page that failed, then the lookup", listOf("compilation-albums", "lookup"), asked)
+        assertTrue(second.complete)
+        assertEquals(16, second.sections.studioAlbums.size)
+        assertEquals(22, second.sections.compilations.size)
+    }
+
+    @Test
     fun `when both the albums and the compilations go past 20, a compilation's title sends it to the compilations`() {
         // Frank Sinatra (us, Apple id 171366, real answers of 2026-12-03): both shelves have more than their See All page's 20.
         val onPage = requireNotNull(AppleMusicArtistPage.parse(fixture("artist_frank_sinatra_us.html")))

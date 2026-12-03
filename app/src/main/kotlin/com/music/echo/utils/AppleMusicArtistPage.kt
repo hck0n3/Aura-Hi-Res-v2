@@ -428,8 +428,18 @@ object AppleMusicArtistPage {
         return Sections.EMPTY
     }
 
-    /** [sections] after [complete], and whether every request answered (a partial result keeps what it read and is asked again). */
-    data class Completed(val sections: Sections, val complete: Boolean)
+    /**
+     * [sections] after [complete], and whether every request answered. A partial result keeps what it read and what is still owed: the
+     * «See All» pages that went unanswered ([pending]), the shelves known to have more than 20 ([overflowing]) and whether the iTunes
+     * lookup is still to be read ([lookupDone]) — handed back to [complete], only those are asked again.
+     */
+    data class Completed(
+        val sections: Sections,
+        val complete: Boolean,
+        val pending: Set<Shelf> = emptySet(),
+        val overflowing: Set<Shelf> = emptySet(),
+        val lookupDone: Boolean = true,
+    )
 
     /** Artist pages read in full this session, by page URL (each a few hundred titles and ids at most); cleared when it reaches [MAX_COMPLETED]. */
     private val completedCache = java.util.concurrent.ConcurrentHashMap<String, Sections>()
@@ -439,21 +449,37 @@ object AppleMusicArtistPage {
      * Round 4 («quiero todas»): [sections] with every shelf that has a «See All» page ([Sections.seeAll]) read in full from it — one
      * request per such shelf, at most six, none for an artist whose shelves all fit on the page — and, when a release shelf has more than
      * its first 20 there, one iTunes lookup of the artist's collections ([completeFromLookup]). A request that failed leaves its shelf as
-     * the artist page had it and the result not [Completed.complete]. A complete result is kept for the session. Never throws.
+     * the artist page had it and the result not [Completed.complete]; given back as [previous], only what it still owes is asked again
+     * (the lookup once every «See All» page answered: it files what they lack). A complete result is kept for the session. Never throws.
      */
-    suspend fun complete(sections: Sections): Completed {
+    suspend fun complete(sections: Sections, previous: Completed? = null): Completed =
+        complete(sections, previous, { fetchSeeAll(it) }) { artistId, store ->
+            runCatching {
+                client.get("https://itunes.apple.com/lookup") {
+                    parameter("id", artistId)
+                    parameter("entity", "album")
+                    parameter("limit", "200")
+                    parameter("country", store)
+                }
+            }.getOrNull()?.takeIf { it.status.isSuccess() }?.let { runCatching { it.bodyAsText() }.getOrNull() }
+        }
+
+    /** [complete] with its two requests given: a «See All» page by URL, and the iTunes lookup body (null: unanswered). */
+    internal suspend fun complete(
+        sections: Sections,
+        previous: Completed?,
+        fetchPage: suspend (String) -> SeeAllPage?,
+        fetchLookup: suspend (artistId: String, store: String) -> String?,
+    ): Completed {
         val page = sections.pageUrl ?: return Completed(sections, complete = true)
-        completedCache[page]?.let { return Completed(it, complete = true) }
-        var out = sections
-        var answered = true
-        val overflowing = HashSet<Shelf>()
+        if (previous == null) completedCache[page]?.let { return Completed(it, complete = true) }
+        var out = previous?.sections ?: sections
+        val pending = HashSet(previous?.pending ?: sections.seeAll)
+        val overflowing = HashSet(previous?.overflowing.orEmpty())
         for (shelf in Shelf.entries) {
-            if (shelf !in sections.seeAll) continue
-            val seeAll = fetchSeeAll("$page/${shelf.view}")
-            if (seeAll == null) {
-                answered = false
-                continue
-            }
+            if (shelf !in pending) continue
+            val seeAll = fetchPage("$page/${shelf.view}") ?: continue
+            pending.remove(shelf)
             if (seeAll.hasMore) overflowing.add(shelf)
             out = when (shelf) {
                 Shelf.ALBUMS -> out.copy(studioAlbums = withSeeAll(out.studioAlbums, seeAll.albums) { it.appleId })
@@ -468,23 +494,25 @@ object AppleMusicArtistPage {
                 }
             }
         }
-        if (overflowing.any { it != Shelf.APPEARS_ON && it != Shelf.PLAYLISTS }) {
-            val artistId = page.substringAfterLast('/')
-            val body = runCatching {
-                client.get("https://itunes.apple.com/lookup") {
-                    parameter("id", artistId)
-                    parameter("entity", "album")
-                    parameter("limit", "200")
-                    parameter("country", sections.store)
+        var lookupDone = previous?.lookupDone ?: false
+        if (pending.isEmpty() && !lookupDone) {
+            if (overflowing.none { it != Shelf.APPEARS_ON && it != Shelf.PLAYLISTS }) {
+                lookupDone = true
+            } else {
+                val artistId = page.substringAfterLast('/')
+                val body = fetchLookup(artistId, sections.store)
+                if (body != null) {
+                    out = completeFromLookup(out, overflowing, artistId, body)
+                    lookupDone = true
                 }
-            }.getOrNull()?.takeIf { it.status.isSuccess() }?.let { runCatching { it.bodyAsText() }.getOrNull() }
-            if (body == null) answered = false else out = completeFromLookup(out, overflowing, artistId, body)
+            }
         }
+        val answered = pending.isEmpty() && lookupDone
         if (answered) {
             if (completedCache.size >= MAX_COMPLETED) completedCache.clear()
             completedCache[page] = out
         }
-        return Completed(out, answered)
+        return Completed(out, answered, pending, overflowing, lookupDone)
     }
 
     /** One «See All» page; null when the network failed, an empty page when Apple has none at that address. */

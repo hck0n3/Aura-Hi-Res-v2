@@ -277,7 +277,7 @@ class ArtistViewModel @Inject constructor(
                 if (complete) break
                 kotlinx.coroutines.delay(pause)
                 if (!completed.complete) {
-                    completed = iad1tya.echo.music.utils.AppleMusicArtistPage.complete(completed.sections)
+                    completed = iad1tya.echo.music.utils.AppleMusicArtistPage.complete(completed.sections, completed)
                     apple = completed.sections
                     showPlaylists()
                 }
