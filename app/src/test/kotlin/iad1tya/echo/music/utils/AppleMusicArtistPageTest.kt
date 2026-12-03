@@ -247,7 +247,7 @@ class AppleMusicArtistPageTest {
                     else -> null // unanswered
                 }
             },
-        ) { _, _ -> asked += "lookup"; fixture("itunes_lookup_albums_michael_jackson_us.json") }
+        ) { _, _, _ -> asked += "lookup"; fixture("itunes_lookup_albums_michael_jackson_us.json") }
         val first = run(null)
         assertEquals(false, first.complete)
         assertEquals(listOf("full-albums", "compilation-albums"), asked)
@@ -295,5 +295,87 @@ class AppleMusicArtistPageTest {
         assertEquals(seen.compilations, albumsOnly.compilations)
         assertTrue(albumsOnly.studioAlbums.none { it.title == "The Essential Frank Sinatra" })
         assertTrue(albumsOnly.studioAlbums.any { it.title == "In the Wee Small Hours" })
+    }
+
+    // ── Round 6 (owner 2026-12-03, «haz la 1»): «Aparece en» past Apple's 20 from the same iTunes lookup. Real answers of 2026-12-03. ──
+
+    private fun lookupCredits(name: String): Map<String, Pair<String, String>> {
+        val results = kotlinx.serialization.json.Json.parseToJsonElement(fixture(name)).let {
+            (it as kotlinx.serialization.json.JsonObject)["results"] as kotlinx.serialization.json.JsonArray
+        }
+        return results.mapNotNull { element ->
+            val o = element as kotlinx.serialization.json.JsonObject
+            fun s(key: String) = (o[key] as? kotlinx.serialization.json.JsonPrimitive)?.content
+            if (s("wrapperType") != "collection") null else s("collectionId")!! to (s("artistId")!! to s("artistName").orEmpty())
+        }.toMap()
+    }
+
+    @Test
+    fun `the lookup's other artists' records go to Aparece en, a co-primary credit to the artist's own shelves`() {
+        // Bad Bunny (us, 1126808565): «Sencillos y EP» and «Aparece en» both past their See All page's 20.
+        val onPage = requireNotNull(AppleMusicArtistPage.parse(fixture("artist_bad_bunny_us.html")))
+        val singles = requireNotNull(AppleMusicArtistPage.parseSeeAll(fixture("see_all_singles_bad_bunny_us.html")))
+        val appears = requireNotNull(AppleMusicArtistPage.parseSeeAll(fixture("see_all_appears_on_albums_bad_bunny_us.html")))
+        assertTrue(singles.hasMore && appears.hasMore)
+        val seen = onPage.copy(
+            singles = AppleMusicArtistPage.withSeeAll(onPage.singles, singles.albums) { it.appleId },
+            appearsOn = AppleMusicArtistPage.withSeeAll(onPage.appearsOn, appears.albums) { it.appleId },
+        )
+        val overflowing = setOf(AppleMusicArtistPage.Shelf.SINGLES, AppleMusicArtistPage.Shelf.APPEARS_ON, AppleMusicArtistPage.Shelf.PLAYLISTS)
+        val full = AppleMusicArtistPage.completeFromLookup(seen, overflowing, "1126808565", fixture("itunes_lookup_albums_bad_bunny_us.json"))
+        val credits = lookupCredits("itunes_lookup_albums_bad_bunny_us.json")
+        val addedAppears = full.appearsOn.drop(seen.appearsOn.size)
+        val addedSingles = full.singles.drop(seen.singles.size)
+        assertTrue("more than Apple's 20", addedAppears.isNotEmpty())
+        assertEquals("Apple's own first, as they were", seen.appearsOn, full.appearsOn.take(seen.appearsOn.size))
+        for (album in addedAppears) {
+            val (artistId, credit) = credits.getValue(album.appleId)
+            assertTrue(album.title, artistId != "1126808565" && !credit.contains("Bad Bunny"))
+            assertEquals("the primary artist as its subtitle", credit, album.subtitle)
+        }
+        assertTrue("guest records never on an own shelf (row 319)", addedSingles.none { credits.getValue(it.appleId).first != "1126808565" && !credits.getValue(it.appleId).second.contains("Bad Bunny") })
+        assertTrue("a co-primary single («J Balvin & Bad Bunny») joins his singles", addedSingles.any { credits.getValue(it.appleId).first != "1126808565" })
+        val shown = (seen.studioAlbums + seen.singles + seen.liveAlbums + seen.compilations + seen.appearsOn).mapTo(HashSet()) { it.appleId }
+        val added = addedAppears + addedSingles
+        assertTrue("never one already shown", added.none { it.appleId in shown })
+        assertEquals("never twice", added.size, added.distinctBy { it.appleId }.size)
+        assertEquals("the albums shelf was complete: nothing added", seen.studioAlbums, full.studioAlbums)
+    }
+
+    @Test
+    fun `a lookup at iTunes' 200 is asked again newest first and both are joined`() = kotlinx.coroutines.runBlocking {
+        // Drake (us, 271256): 200 collections by default order, 225 with the newest ones.
+        val onPage = requireNotNull(AppleMusicArtistPage.parse(fixture("artist_drake_us.html")))
+            .copy(pageUrl = "https://music.apple.com/us/artist/drake-test/271256")
+        val pages = mapOf(
+            "full-albums" to "see_all_full_albums_drake_us.html",
+            "singles" to "see_all_singles_drake_us.html",
+            "appears-on-albums" to "see_all_appears_on_albums_drake_us.html",
+            "playlists" to "see_all_playlists_drake_us.html",
+        )
+        val asked = ArrayList<Boolean>()
+        val done = AppleMusicArtistPage.complete(
+            onPage,
+            null,
+            { url -> pages[url.substringAfterLast('/')]?.let { AppleMusicArtistPage.parseSeeAll(fixture(it)) } },
+        ) { _, _, recent ->
+            asked += recent
+            fixture(if (recent) "itunes_lookup_recent_albums_drake_us.json" else "itunes_lookup_albums_drake_us.json")
+        }
+        assertTrue(done.complete)
+        assertEquals("the default order, then the newest", listOf(false, true), asked)
+        val one = AppleMusicArtistPage.completeFromLookup(
+            done.sections.copy(appearsOn = done.sections.appearsOn.take(20), singles = onPage.singles),
+            done.overflowing, "271256", fixture("itunes_lookup_albums_drake_us.json"),
+        )
+        assertTrue("the newest ones add «Aparece en» records", done.sections.appearsOn.size > one.appearsOn.size)
+        val shownByApple = AppleMusicArtistPage.withSeeAll(
+            onPage.appearsOn, AppleMusicArtistPage.parseSeeAll(fixture("see_all_appears_on_albums_drake_us.html"))!!.albums,
+        ) { it.appleId }.size
+        val added = done.sections.appearsOn.drop(shownByApple)
+        assertTrue(added.size > 20)
+        val elsewhere = (done.sections.studioAlbums + done.sections.singles).mapTo(HashSet()) { it.appleId }
+        assertTrue("never one another shelf shows", added.none { it.appleId in elsewhere })
+        assertEquals("never twice", added.size, added.distinctBy { it.appleId }.size)
     }
 }

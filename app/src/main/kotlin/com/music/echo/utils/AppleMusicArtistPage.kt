@@ -64,6 +64,8 @@ object AppleMusicArtistPage {
         val pageUrl: String? = null,
         /** The shelves whose header links to a «See All» page: the artist page carries only their first items ([complete] reads the rest). */
         val seeAll: Set<Shelf> = emptySet(),
+        /** The artist's name as asked ([fetch]): what Apple's search page is asked for ([complete]'s extra playlists). */
+        val artistName: String? = null,
     ) {
         val isEmpty: Boolean
             get() = liveAlbums.isEmpty() && appearsOn.isEmpty() && similarArtists.isEmpty() && singles.isEmpty() &&
@@ -246,45 +248,78 @@ object AppleMusicArtistPage {
      * « - Single» / « - EP» to the singles, a live title to the live albums; any other to the compilations when its title says it is one
      * ([looksLikeCompilation]), else to the albums — or, when the albums shelf is complete, to the compilations (Michael Jackson's
      * «Farewell My Summer Love»). One that would go to a shelf that is already complete is left out as doubtful: Apple does not show
-     * it there (a catalogue duplicate, another edition, a compilation Apple files elsewhere). [sections] unchanged when nothing
-     * overflows or the body is not a lookup answer.
+     * it there (a catalogue duplicate, another edition, a compilation Apple files elsewhere).
+     *
+     * Round 6 («Aparece en» past 20): the same answer also lists other artists' collections the artist is on. One whose artist line
+     * names this artist (a co-primary credit, «J Balvin & Bad Bunny») is filed on the artist's own shelves as above, as Apple does; any
+     * other (a guest credit) goes to «Aparece en» when that shelf has more ([Shelf.APPEARS_ON] in [overflowing]), its artist line as
+     * Apple's subtitle (the primary artist), newest first. Row 319: a guest record never lands on an own shelf. [lookupBodies]: one
+     * answer, or two (the default order and `sort=recent`) when the first one hit iTunes' 200; their collections are joined. [sections]
+     * unchanged when nothing overflows or no body is a lookup answer.
      */
     internal fun completeFromLookup(sections: Sections, overflowing: Set<Shelf>, artistId: String, lookupBody: String): Sections =
+        completeFromLookup(sections, overflowing, artistId, listOf(lookupBody))
+
+    internal fun completeFromLookup(sections: Sections, overflowing: Set<Shelf>, artistId: String, lookupBodies: List<String>): Sections =
         runCatching {
-            if (overflowing.none { it != Shelf.APPEARS_ON && it != Shelf.PLAYLISTS }) return@runCatching sections
-            val results = json.parseToJsonElement(lookupBody.trim()).obj()?.get("results").arr() ?: return@runCatching sections
+            if (overflowing.none { it != Shelf.PLAYLISTS }) return@runCatching sections
+            val results = lookupBodies.flatMap { body ->
+                runCatching { json.parseToJsonElement(body.trim()).obj()?.get("results").arr() }.getOrNull().orEmpty().mapNotNull { it.obj() }
+            }
+            if (results.isEmpty()) return@runCatching sections
+            val artistName = results.firstOrNull { it["wrapperType"].str() == "artist" && it["artistId"].str() == artistId }
+                ?.get("artistName").str() ?: sections.artistName
+            val artistWords = iad1tya.echo.music.ui.screens.artist.ArtistDiscography.fold(artistName.orEmpty())
             val known = sections.studioAlbums + sections.singles + sections.liveAlbums + sections.compilations + sections.appearsOn
             val knownIds = known.mapTo(HashSet()) { it.appleId }
             val knownTitles = known.mapTo(HashSet()) { titleKey(it.title) }
-            val added = HashMap<Shelf, MutableList<Album>>()
-            for (result in results.mapNotNull { it.obj() }) {
-                if (result["wrapperType"].str() != "collection" || result["artistId"].str() != artistId) continue
+            val added = HashMap<Shelf, MutableList<Pair<Album, String>>>()
+            for (result in results) {
+                if (result["wrapperType"].str() != "collection") continue
                 val id = result["collectionId"].str() ?: continue
                 val title = result["collectionName"].str()?.trim() ?: continue
                 if (id in knownIds) continue
+                val credit = result["artistName"].str()?.trim().orEmpty()
+                val own = result["artistId"].str() == artistId
+                val coPrimary = !own && artistWords.isNotEmpty() &&
+                    " ${iad1tya.echo.music.ui.screens.artist.ArtistDiscography.fold(credit)} ".contains(" $artistWords ")
                 val key = titleKey(title)
-                if (key.isEmpty() || key.startsWith("|") || !knownTitles.add(key)) continue
+                if (key.isEmpty() || key.startsWith("|")) continue
                 val shelf = when {
+                    !own && !coPrimary -> Shelf.APPEARS_ON
                     SINGLE_OR_EP.containsMatchIn(title) -> Shelf.SINGLES
                     iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.isLive(title) -> Shelf.LIVE
                     looksLikeCompilation(title) -> Shelf.COMPILATIONS
                     Shelf.ALBUMS in overflowing -> Shelf.ALBUMS
                     else -> Shelf.COMPILATIONS
                 }
-                if (shelf !in overflowing) continue
+                if (shelf !in overflowing || !knownTitles.add(key)) continue
+                knownIds.add(id)
                 val artwork = result["artworkUrl100"].str()?.takeIf { ITUNES_ARTWORK_SIZE.containsMatchIn(it) }
                     ?.replace(ITUNES_ARTWORK_SIZE, "/{w}x{h}{c}.{f}")
-                val year = result["releaseDate"].str()?.take(4)?.takeIf { it.length == 4 && it.all(Char::isDigit) }
-                added.getOrPut(shelf) { ArrayList() }.add(Album(id, title, year, artwork))
+                val date = result["releaseDate"].str().orEmpty()
+                val year = date.take(4).takeIf { it.length == 4 && it.all(Char::isDigit) }
+                // An «Aparece en» album's subtitle is its primary artist (as on Apple's shelf); an own one's, its year.
+                val subtitle = if (shelf == Shelf.APPEARS_ON) credit.ifEmpty { null } else year
+                added.getOrPut(shelf) { ArrayList() }.add(Album(id, title, subtitle, artwork) to date)
             }
-            fun newestFirst(shelf: Shelf) = added[shelf].orEmpty().sortedByDescending { it.year ?: 0 }
+            fun newestFirst(shelf: Shelf) = added[shelf].orEmpty().sortedByDescending { it.second }.map { it.first }
             sections.copy(
                 studioAlbums = sections.studioAlbums + newestFirst(Shelf.ALBUMS),
                 singles = sections.singles + newestFirst(Shelf.SINGLES),
                 liveAlbums = sections.liveAlbums + newestFirst(Shelf.LIVE),
                 compilations = sections.compilations + newestFirst(Shelf.COMPILATIONS),
+                appearsOn = sections.appearsOn + newestFirst(Shelf.APPEARS_ON),
             )
         }.getOrDefault(sections)
+
+    /** How many collections an iTunes lookup answer lists (200 = iTunes' cap: there may be more). */
+    internal fun lookupCollections(body: String): Int = runCatching {
+        json.parseToJsonElement(body.trim()).obj()?.get("results").arr().orEmpty().count { it.obj()?.get("wrapperType").str() == "collection" }
+    }.getOrDefault(0)
+
+    /** iTunes' cap on a lookup's related collections: an answer with this many is asked again newest first (`sort=recent`). */
+    internal const val LOOKUP_CAP = 200
 
     /** The songs of an Apple playlist page (its `trackLockup` shelf), in order; null when the page does not have that shape. */
     internal fun parsePlaylistTracks(html: String): List<Track>? = runCatching {
@@ -423,7 +458,7 @@ object AppleMusicArtistPage {
             val page = runCatching { client.get(url) }.getOrNull() ?: return null
             if (!page.status.isSuccess()) return if (page.status.value == 404) Sections.EMPTY else null
             val html = runCatching { page.bodyAsText() }.getOrNull() ?: return null
-            return parse(html)?.copy(store = storeOf(url), pageUrl = url) ?: Sections.EMPTY
+            return parse(html)?.copy(store = storeOf(url), pageUrl = url, artistName = name) ?: Sections.EMPTY
         }
         return Sections.EMPTY
     }
@@ -451,25 +486,28 @@ object AppleMusicArtistPage {
      * its first 20 there, one iTunes lookup of the artist's collections ([completeFromLookup]). A request that failed leaves its shelf as
      * the artist page had it and the result not [Completed.complete]; given back as [previous], only what it still owes is asked again
      * (the lookup once every «See All» page answered: it files what they lack). A complete result is kept for the session. Never throws.
+     * Round 6: the lookup also when only «Aparece en» has more (it lists the records the artist is a guest on), asked again newest
+     * first when it hits iTunes' [LOOKUP_CAP].
      */
     suspend fun complete(sections: Sections, previous: Completed? = null): Completed =
-        complete(sections, previous, { fetchSeeAll(it) }) { artistId, store ->
+        complete(sections, previous, { fetchSeeAll(it) }) { artistId, store, recent ->
             runCatching {
                 client.get("https://itunes.apple.com/lookup") {
                     parameter("id", artistId)
                     parameter("entity", "album")
-                    parameter("limit", "200")
+                    parameter("limit", LOOKUP_CAP.toString())
                     parameter("country", store)
+                    if (recent) parameter("sort", "recent")
                 }
             }.getOrNull()?.takeIf { it.status.isSuccess() }?.let { runCatching { it.bodyAsText() }.getOrNull() }
         }
 
-    /** [complete] with its two requests given: a «See All» page by URL, and the iTunes lookup body (null: unanswered). */
+    /** [complete] with its requests given: a «See All» page by URL, and an iTunes lookup body ([recent]: newest first; null: unanswered). */
     internal suspend fun complete(
         sections: Sections,
         previous: Completed?,
         fetchPage: suspend (String) -> SeeAllPage?,
-        fetchLookup: suspend (artistId: String, store: String) -> String?,
+        fetchLookup: suspend (artistId: String, store: String, recent: Boolean) -> String?,
     ): Completed {
         val page = sections.pageUrl ?: return Completed(sections, complete = true)
         if (previous == null) completedCache[page]?.let { return Completed(it, complete = true) }
@@ -496,13 +534,19 @@ object AppleMusicArtistPage {
         }
         var lookupDone = previous?.lookupDone ?: false
         if (pending.isEmpty() && !lookupDone) {
-            if (overflowing.none { it != Shelf.APPEARS_ON && it != Shelf.PLAYLISTS }) {
+            if (overflowing.none { it != Shelf.PLAYLISTS }) {
                 lookupDone = true
             } else {
                 val artistId = page.substringAfterLast('/')
-                val body = fetchLookup(artistId, sections.store)
-                if (body != null) {
-                    out = completeFromLookup(out, overflowing, artistId, body)
+                val body = fetchLookup(artistId, sections.store, false)
+                // At iTunes' cap, the newest ones are asked too: Drake (us) lists 225 collections, 200 a call.
+                val bodies = when {
+                    body == null -> null
+                    lookupCollections(body) < LOOKUP_CAP -> listOf(body)
+                    else -> fetchLookup(artistId, sections.store, true)?.let { listOf(body, it) }
+                }
+                if (bodies != null) {
+                    out = completeFromLookup(out, overflowing, artistId, bodies)
                     lookupDone = true
                 }
             }
