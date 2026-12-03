@@ -472,7 +472,11 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
             level == android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE
         ) {
             iad1tya.echo.music.utils.discovery.DiscoveryRepository.trimMemory()
-            iad1tya.echo.music.viewmodels.ArtistListResolver.trimMemory()
+            iad1tya.echo.music.viewmodels.ArtistListResolver.trimMemory(
+                writeMatches = level == android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND ||
+                    level == android.content.ComponentCallbacks2.TRIM_MEMORY_MODERATE ||
+                    level == android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE,
+            )
         }
         if (level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
             level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||

@@ -63,8 +63,8 @@ internal class ListMatchCache(private val file: File?, private val nowMs: () -> 
     fun load() {
         val target = file ?: return
         synchronized(lock) { if (loaded) return }
-        val read = runCatching { if (target.exists()) target.readLines() else emptyList() }.getOrDefault(emptyList())
-            .mapNotNull(::decode)
+        val read = runCatching { if (target.exists()) target.useLines { lines -> lines.mapNotNull(::decode).toList() } else emptyList() }
+            .getOrDefault(emptyList())
         synchronized(lock) {
             if (loaded) return
             loaded = true
@@ -83,16 +83,23 @@ internal class ListMatchCache(private val file: File?, private val nowMs: () -> 
     fun flush() {
         val target = file ?: return
         synchronized(fileLock) {
-            val lines = synchronized(lock) {
+            // Under the lock only a copy of the entries (get/put/isMissing never wait for the encoding); each line is encoded and written
+            // as it goes, so no whole copy of the file is held in memory.
+            val entries = synchronized(lock) {
                 if (!dirty || !loaded) return
                 dirty = false
-                matches.map { (key, song) -> encode(key, song) }
+                matches.entries.map { it.key to it.value }
             }
             val written = runCatching {
                 target.parentFile?.mkdirs()
                 val tmp = File(target.parentFile, target.name + ".tmp")
                 FileOutputStream(tmp).use { out ->
-                    out.write(lines.joinToString("\n").toByteArray(Charsets.UTF_8))
+                    val writer = out.bufferedWriter(Charsets.UTF_8)
+                    entries.forEachIndexed { index, (key, song) ->
+                        if (index > 0) writer.write("\n")
+                        writer.write(encode(key, song))
+                    }
+                    writer.flush()
                     out.fd.sync()
                 }
                 tmp.renameTo(target) || run {
@@ -119,7 +126,9 @@ internal class ListMatchCache(private val file: File?, private val nowMs: () -> 
                 "t:${ArtistDiscography.fold(track.name)}|${ArtistDiscography.fold(track.artists.firstOrNull()?.name.orEmpty())}|${track.durationMs / 1000}"
             }
 
-        private fun clean(text: String?): String = text.orEmpty().replace(Regex("[\\t\\r\\n\\u001F]"), " ")
+        private val SEPARATORS = Regex("[\\t\\r\\n\\u001F]")
+
+        private fun clean(text: String?): String = text.orEmpty().replace(SEPARATORS, " ")
 
         internal fun encode(key: String, song: SongItem): String = listOf(
             clean(key),

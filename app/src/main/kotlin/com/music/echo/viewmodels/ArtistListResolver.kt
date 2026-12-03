@@ -187,10 +187,13 @@ object ArtistListResolver {
         }
     }
 
-    /** Memory pressure (`App.onTrimMemory`, `TRIM_MEMORY_BACKGROUND` among others): the lists not in use go; the matches are written now. */
-    fun trimMemory() {
+    /**
+     * Memory pressure (`App.onTrimMemory`): the lists not in use go. [writeMatches] (the app is in the background, may be killed next):
+     * the matches are written now — not while the app runs short of memory in the foreground, when a whole-file write would add to it.
+     */
+    fun trimMemory(writeMatches: Boolean) {
         synchronized(entries) { entries.values.removeAll { !it.inUse() } }
-        matchCache?.let { cache -> scope.launch { cache.flush() } }
+        if (writeMatches) matchCache?.let { cache -> scope.launch { cache.flush() } }
     }
 
     /** Remembers the [title] its screen shows and, for an Apple playlist, the page [url] its songs are read from. */
