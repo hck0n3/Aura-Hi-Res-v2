@@ -852,6 +852,7 @@
     <string name="album_apple_audio_label">En Apple Music: %1$s</string>
     <string name="artist_bio_source_spotify">Fuente: Spotify</string>
     <string name="artist_spotify_monthly_listeners">%1$s oyentes mensuales en Spotify</string>
+    <string name="player_about_album">Sobre el álbum</string>
     <string name="artist_singles_eps">Sencillos y EP</string>
     <string name="artist_music_videos">Videos musicales</string>
     <!-- Fila 895 (plan, fase 6.1): «Tipo de aparato». -->

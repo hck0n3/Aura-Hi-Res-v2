@@ -1672,6 +1672,8 @@ enum class ActionId(val code: String) {
     PLR_QUALITY_BADGE("UI.PLR.QUALITY_BADGE"),
     // Owner 2026-12-03 («como Spotify»): «Acerca del artista» under the lyrics opens the artist page.
     PLR_INFO_ARTIST("UI.PLR.INFO_ARTIST"),
+    // Owner 2026-12-03: «Sobre el álbum» under the lyrics unfolds or folds Apple's notes.
+    PLR_INFO_ALBUM_NOTES("UI.PLR.INFO_ALBUM_NOTES"),
 
     // ── Player menu (more) ──
     PMENU_ARTIST_PICK("UI.PMENU.ARTIST_PICK"),

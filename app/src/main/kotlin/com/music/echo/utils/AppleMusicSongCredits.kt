@@ -13,14 +13,24 @@ import kotlin.math.abs
  * Owner 2026-12-03 («Créditos de la canción»): the performers, the composers and lyricists, and the production and engineering credits of
  * a song, from Apple Music's PUBLIC song page (`music.apple.com/{cc}/song/{slug}/{id}`, no token; the role names come in the store's
  * language). The song is found with the iTunes Search API by artist + title (+ the closest duration), or Apple's search page when iTunes
- * does not list it. Asked only when the song's «Información» opens; any failure means «no credits» and the sheet stays as it was.
+ * does not list it. Asked when the song's «Información» opens or the player's «Créditos» under the lyrics scrolls into view; any failure
+ * means «no credits» and the sheet stays as it was.
  * Nothing here is logged (titles and artists are user data, AGENTS rule 4).
  */
 object AppleMusicSongCredits {
 
     data class Credit(val name: String, val roles: List<String>)
 
-    data class Credits(val performers: List<Credit>, val writers: List<Credit>, val production: List<Credit>) {
+    /**
+     * [albumUrl]: the public page of the Apple album the song is on (`music.apple.com/{cc}/album/{slug}/{id}`), the song page's own
+     * link; null when the page has none. The player's «Sobre el álbum» reads that album's notes from it.
+     */
+    data class Credits(
+        val performers: List<Credit>,
+        val writers: List<Credit>,
+        val production: List<Credit>,
+        val albumUrl: String? = null,
+    ) {
         val isEmpty: Boolean get() = performers.isEmpty() && writers.isEmpty() && production.isEmpty()
 
         companion object {
@@ -100,10 +110,13 @@ object AppleMusicSongCredits {
             .firstOrNull()?.first
     }
 
-    /** The three credit groups of a public song page (a group Apple does not list is empty); null when the page has another shape. */
+    /**
+     * The three credit groups of a public song page (a group Apple does not list is empty) and its album's page; null when the page
+     * has another shape.
+     */
     internal fun parseCredits(html: String): Credits? {
         val sections = AppleMusicAlbumPage.pageSections(html) ?: return null
-        if (sections.none { it["itemKind"].str() == "songDetailHeader" }) return null
+        val header = sections.firstOrNull { it["itemKind"].str() == "songDetailHeader" } ?: return null
         fun group(id: String): List<Credit> =
             sections.firstOrNull { it["id"].str() == id }?.get("items").arr().orEmpty()
                 .mapNotNull { it.obj() }
@@ -112,7 +125,11 @@ object AppleMusicSongCredits {
                     Credit(name, item["roleNames"].arr().orEmpty().mapNotNull { it.str()?.trim() })
                 }
                 .distinctBy { it.name }
-        return Credits(group("performer"), group("composer-and-lyrics"), group("production-and-engineering"))
+        // `…/album/{slug}/{albumId}?i={songId}`: the album, without the track.
+        val albumUrl = header["items"].arr()?.firstOrNull().obj()?.get("contentDescriptor").obj()?.get("url").str()
+            ?.substringBefore('?')
+            ?.takeIf { it.startsWith("https://music.apple.com/") && "/album/" in it }
+        return Credits(group("performer"), group("composer-and-lyrics"), group("production-and-engineering"), albumUrl)
     }
 
     /**

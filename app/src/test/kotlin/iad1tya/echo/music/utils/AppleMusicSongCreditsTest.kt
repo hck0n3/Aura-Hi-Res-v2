@@ -77,6 +77,19 @@ class AppleMusicSongCreditsTest {
     }
 
     @Test
+    fun `the song page links the album it is on, without the track`() {
+        assertEquals(
+            "https://music.apple.com/us/album/lavender-haze/1649434996",
+            AppleMusicSongCredits.parseCredits(fixture("song_lavender_haze_us.html"))!!.albumUrl,
+        )
+        assertEquals(
+            "https://music.apple.com/mx/album/kloufrens/1787022393",
+            AppleMusicSongCredits.parseCredits(fixture("song_kloufrens_mx.html"))!!.albumUrl,
+        )
+        assertNull(AppleMusicSongCredits.Credits.NONE.albumUrl)
+    }
+
+    @Test
     fun `a page of another shape is no answer, not an empty one`() {
         assertNull(AppleMusicSongCredits.parseCredits("<html><body>busy</body></html>"))
         // An album page is not a song page.

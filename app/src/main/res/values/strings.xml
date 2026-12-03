@@ -918,6 +918,7 @@
     <string name="album_apple_audio_label">On Apple Music: %1$s</string>
     <string name="artist_bio_source_spotify">Source: Spotify</string>
     <string name="artist_spotify_monthly_listeners">%1$s monthly listeners on Spotify</string>
+    <string name="player_about_album">About the album</string>
     <string name="artist_singles_eps">Singles &amp; EPs</string>
     <string name="artist_music_videos">Music videos</string>
     <!-- Registry row 895 (plan, phase 6.1): «Tipo de aparato». -->

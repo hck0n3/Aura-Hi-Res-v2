@@ -40,15 +40,19 @@ import iad1tya.echo.music.ui.tv.rememberTvArtistWebBio
 import iad1tya.echo.music.ui.tv.tvFetchesArtistPhoto
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.utils.AppleMusicAlbumPage
+import iad1tya.echo.music.utils.AppleMusicSongCredits
 import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.utils.resolveAppLanguageTag
+import iad1tya.echo.music.utils.systemRegionCode
 import iad1tya.echo.music.viewmodels.ArtistViewModel
 
 /**
  * Owner 2026-12-03 («como Spotify»): what the phone, foldable and tablet player show under the lyrics, in Spotify's order —
- * «Acerca del artista». It is a lazy list's last item (the lyrics view, the queue's LETRA tab and the full-screen lyrics), so
- * nothing is asked until it is scrolled into view; every source is the TV «Información» panel's or the artist page's own, with
- * their session caches. Follows the song the lyrics show (the outgoing one during a crossfade). Nothing is logged.
+ * «Acerca del artista», then the song's «Créditos» and «Sobre el álbum». It is a lazy list's last item (the lyrics view, the
+ * queue's LETRA tab and the full-screen lyrics), so nothing is asked until it is scrolled into view; every source is the TV
+ * «Información» panel's, the artist page's or the song's «Información» sheet's own, with their session caches. Follows the song
+ * the lyrics show (the outgoing one during a crossfade). Nothing is logged.
  */
 @Composable
 internal fun AuraLyricsFooter(onOpenArtist: (String) -> Unit) {
@@ -62,8 +66,15 @@ internal fun AuraLyricsFooter(onOpenArtist: (String) -> Unit) {
             .padding(top = 32.dp, bottom = 16.dp),
     ) {
         AuraAboutArtistCard(song, onOpenArtist)
+        AuraSongCreditsCards(song)
     }
 }
+
+/** The cards' surface: the player's own card shape, a faint fill and the hairline. */
+private fun Modifier.auraInfoCard(): Modifier = fillMaxWidth()
+    .clip(AuraShapes.Card)
+    .background(AuraPalette.OnGround.copy(alpha = 0.06f))
+    .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)
 
 /**
  * «Acerca del artista», as Spotify's: the artist's photo and name, the monthly listeners (Spotify's, the artist page's own read
@@ -95,10 +106,7 @@ private fun AuraAboutArtistCard(meta: MediaMetadata, onOpenArtist: (String) -> U
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
-            .fillMaxWidth()
-            .clip(AuraShapes.Card)
-            .background(AuraPalette.OnGround.copy(alpha = 0.06f))
-            .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)
+            .auraInfoCard()
             .clickable(role = Role.Button) {
                 ActionLog.tap(ActionId.PLR_INFO_ARTIST)
                 onOpenArtist(artistId)
@@ -178,4 +186,139 @@ private fun rememberPlayerArtistSpotify(artistId: String, pageName: String?, ena
         info = outcome.info
     }
     return info
+}
+
+/**
+ * «Créditos» (Apple Music's performers, writers and production, the song's «Información» sheet's own source and cache
+ * [AppleMusicSongCredits], keyed by the same song id) and «Sobre el álbum»: the editor notes of the Apple album that song page
+ * links ([AppleMusicSongCredits.Credits.albumUrl]; Apple's song pages carry no note of the song itself). Each card only when
+ * Apple has something; nothing otherwise.
+ */
+@Composable
+private fun AuraSongCreditsCards(meta: MediaMetadata) {
+    var credits by remember(meta.id) { mutableStateOf<AppleMusicSongCredits.Credits?>(null) }
+    LaunchedEffect(meta.id) {
+        val title = meta.title
+        val artist = meta.artists.firstOrNull()?.name
+        if (title.isBlank() || artist.isNullOrBlank()) return@LaunchedEffect
+        val duration = meta.duration.takeIf { it > 0 }
+        credits = AuraPlayerInfoRequests.shared.once("credits:${meta.id}") {
+            AppleMusicSongCredits.fetch(meta.id, title, artist, duration, systemRegionCode())
+        }
+    }
+    val albumUrl = credits?.albumUrl
+    var notes by remember(albumUrl) { mutableStateOf(albumUrl?.let(AppleAlbumNotes::cached)) }
+    LaunchedEffect(albumUrl) {
+        val url = albumUrl ?: return@LaunchedEffect
+        if (notes != null) return@LaunchedEffect
+        notes = AuraPlayerInfoRequests.shared.once("album-notes:$url") { AppleAlbumNotes.fetch(url) }
+    }
+
+    credits?.takeIf { !it.isEmpty }?.let { found ->
+        Column(
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier
+                .auraInfoCard()
+                .padding(16.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.song_info_credits),
+                style = AuraType.RowTitle,
+                color = AuraPalette.OnGround,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            listOf(
+                R.string.song_info_credits_performers to found.performers,
+                R.string.song_info_credits_writers to found.writers,
+                R.string.song_info_credits_production to found.production,
+            ).forEach { (label, group) ->
+                if (group.isNotEmpty()) {
+                    Text(
+                        text = stringResource(label),
+                        style = AuraType.RowSubtitle,
+                        color = AuraPalette.OnGroundMuted,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                    group.forEach { credit ->
+                        Text(
+                            text = if (credit.roles.isEmpty()) credit.name else "${credit.name} · ${credit.roles.joinToString(", ")}",
+                            style = AuraType.RowSubtitle,
+                            color = AuraPalette.OnGround,
+                        )
+                    }
+                }
+            }
+            Text(
+                text = stringResource(R.string.song_info_credits_source),
+                style = AuraType.NavLabel,
+                color = AuraPalette.OnGroundMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+    }
+
+    notes?.takeIf { it.isNotBlank() }?.let { text ->
+        var expanded by remember(albumUrl) { mutableStateOf(false) }
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .auraInfoCard()
+                .clickable(role = Role.Button) {
+                    ActionLog.tap(ActionId.PLR_INFO_ALBUM_NOTES)
+                    expanded = !expanded
+                }
+                .padding(16.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.player_about_album),
+                style = AuraType.RowTitle,
+                color = AuraPalette.OnGround,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = text,
+                style = AuraType.RowSubtitle,
+                color = AuraPalette.OnGround,
+                maxLines = if (expanded) Int.MAX_VALUE else ALBUM_NOTES_FOLDED_LINES,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = stringResource(R.string.album_description_source_apple),
+                style = AuraType.NavLabel,
+                color = AuraPalette.OnGroundMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** Folded, the notes' first lines; a tap unfolds the whole text (nothing of it is lost). */
+private const val ALBUM_NOTES_FOLDED_LINES = 4
+
+/**
+ * Apple's editor notes of an album page, by its URL, for the session (the most recently asked kept): «no notes» is an answer and
+ * kept; a page that did not answer is asked again next time. One request (~50 KB compressed) per album. Never throws.
+ */
+private object AppleAlbumNotes {
+    private const val CACHE_SIZE = 50
+    private val cache = object : LinkedHashMap<String, String>(CACHE_SIZE, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean = size > CACHE_SIZE
+    }
+
+    /** The notes already answered ("" = the album has none), or null when not asked yet. */
+    fun cached(albumUrl: String): String? = synchronized(cache) { cache[albumUrl] }
+
+    /** The notes ("" when the album has none); null when the page did not answer. */
+    suspend fun fetch(albumUrl: String): String? {
+        cached(albumUrl)?.let { return it }
+        val html = AppleMusicAlbumPage.getText(albumUrl) ?: return null
+        val notes = AppleMusicAlbumPage.parseAlbumPage(html)?.notes.orEmpty()
+        synchronized(cache) { cache[albumUrl] = notes }
+        return notes
+    }
 }
