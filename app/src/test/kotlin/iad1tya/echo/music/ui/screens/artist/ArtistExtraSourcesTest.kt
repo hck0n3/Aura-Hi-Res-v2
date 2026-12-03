@@ -843,6 +843,21 @@ class ArtistExtraSourcesTest {
     }
 
     @Test
+    fun `a resumed run keeps the similar artists an earlier one showed, in the source's order`() {
+        val order = listOf("Rauw Alejandro", "Tainy", "Feid", "Eladio Carrión")
+        val earlier = listOf(artist("UCtainy", "Tainy"), artist("UCeladio", "Eladio Carrion"))
+        // The resumed run: only one found so far (the others still on their way), then one new.
+        assertEquals(
+            listOf("UCtainy", "UCeladio"),
+            ArtistExtraSources.keepingEarlier(order, earlier, listOf(artist("UCtainy", "Tainy"))).map { it.id },
+        )
+        assertEquals(
+            listOf("UCtainy", "UCfeid", "UCeladio"),
+            ArtistExtraSources.keepingEarlier(order, earlier, listOf(artist("UCtainy", "Tainy"), artist("UCfeid", "Feid"))).map { it.id },
+        )
+    }
+
+    @Test
     fun `the similar artists are YouTube Music's, then Apple's, then Spotify's, none twice by id or by name`() {
         val sections = listOf(
             ArtistSection("A los fans también les podría gustar", listOf(artist("UCrauw", "Rauw Alejandro"), artist("UCozuna", "Ozuna")), null),

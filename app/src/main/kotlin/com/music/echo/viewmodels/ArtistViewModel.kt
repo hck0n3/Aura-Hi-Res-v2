@@ -55,6 +55,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import iad1tya.echo.music.extensions.filterVideoSongs as filterVideoSongsLocal
@@ -500,6 +502,7 @@ class ArtistViewModel @Inject constructor(
             if (related.isEmpty()) return@launch
             // Apple's similar artists first: a name they already brought is not searched again.
             appleShelvesDone.join()
+            val order = related.map { it.name }
             suspend fun pass(): Boolean {
                 val known = (artistPage ?: page).sections.flatMap { it.items }.filterIsInstance<com.music.innertube.models.ArtistItem>() +
                     _artistExtras.value?.similarArtists.orEmpty()
@@ -515,10 +518,11 @@ class ArtistViewModel @Inject constructor(
                     },
                     searchLimit = ArtistListResolver.backgroundSearches,
                     memo = appleMatchMemo,
-                    onProgress = { _spotifySimilar.value = it },
+                    // A resumed pass keeps what an earlier one showed, in Spotify's order (no artist vanishes and comes back).
+                    onProgress = { found -> _spotifySimilar.update { ArtistExtraSources.keepingEarlier(order, it, found) } },
                 )
-                _spotifySimilar.value = resolved.artists
-                if (resolved.complete) spotifySimilarCache[artistId] = resolved.artists
+                val artists = _spotifySimilar.updateAndGet { ArtistExtraSources.keepingEarlier(order, it, resolved.artists) }
+                if (resolved.complete) spotifySimilarCache[artistId] = artists
                 return resolved.complete
             }
             // What went unanswered is asked again after the same growing pauses as Apple's shelves (the memo keeps every answer).

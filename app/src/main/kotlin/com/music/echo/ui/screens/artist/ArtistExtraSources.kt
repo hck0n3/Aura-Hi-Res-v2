@@ -455,6 +455,17 @@ object ArtistExtraSources {
     }
 
     /**
+     * A later run's similar artists ([now]) with those an earlier one already showed ([earlier]) kept, in the source's order ([names],
+     * as [resolveSimilar]'s candidates): a resumed run never makes a shown artist vanish and come back.
+     */
+    internal fun keepingEarlier(names: List<String>, earlier: List<ArtistItem>, now: List<ArtistItem>): List<ArtistItem> {
+        val rank = HashMap<String, Int>()
+        names.forEachIndexed { index, name -> rank.putIfAbsent(ArtistDiscography.fold(name), index) }
+        return (now + earlier).distinctBy { it.id }.distinctBy { ArtistDiscography.fold(it.title) }
+            .sortedBy { rank[ArtistDiscography.fold(it.title)] ?: Int.MAX_VALUE }
+    }
+
+    /**
      * The similar artists to add to the page's artists shelf: Apple's ([apple]) and then another store's ([others]), each in its order,
      * without one the shelf ([shown]) or an earlier one of them already has — by channel id or by name (accents and case aside).
      */
