@@ -288,13 +288,30 @@ class AppleMusicArtistPageTest {
             assertTrue(title, title in addedAlbums)
         }
         assertTrue("never on both shelves", addedAlbums.none { it in addedCompilations })
-        // A compilation-looking title Apple does not show among complete compilations is doubtful: left out, never filed as an album.
+        // Review fix: when only the albums have more, everything goes to them — the title only breaks a tie between two shelves with more.
         val albumsOnly = AppleMusicArtistPage.completeFromLookup(
             seen, setOf(AppleMusicArtistPage.Shelf.ALBUMS), "171366", fixture("itunes_lookup_albums_frank_sinatra_us.json"),
         )
         assertEquals(seen.compilations, albumsOnly.compilations)
-        assertTrue(albumsOnly.studioAlbums.none { it.title == "The Essential Frank Sinatra" })
+        assertTrue(albumsOnly.studioAlbums.any { it.title == "The Essential Frank Sinatra" })
         assertTrue(albumsOnly.studioAlbums.any { it.title == "In the Wee Small Hours" })
+    }
+
+    @Test
+    fun `a studio album whose title looks like a compilation stays an album when only the albums have more`() {
+        // Cristian Castro's studio «Lo Mejor de Mí» (1997) and a «Vol. 2» studio record.
+        val lookup = """{"resultCount":3,"results":[
+            {"wrapperType":"artist","artistId":7,"artistName":"Cristian Castro"},
+            {"wrapperType":"collection","artistId":7,"collectionId":1,"artistName":"Cristian Castro","collectionName":"Lo Mejor de Mí","releaseDate":"1997-01-01T08:00:00Z"},
+            {"wrapperType":"collection","artistId":7,"collectionId":2,"artistName":"Cristian Castro","collectionName":"Mi Amigo el Príncipe Vol. 2","releaseDate":"2011-01-01T08:00:00Z"}]}"""
+        val none = AppleMusicArtistPage.Sections(emptyList(), emptyList(), emptyList())
+        val albumsOnly = AppleMusicArtistPage.completeFromLookup(none, setOf(AppleMusicArtistPage.Shelf.ALBUMS), "7", lookup)
+        assertEquals(listOf("2", "1"), albumsOnly.studioAlbums.map { it.appleId })
+        assertTrue(albumsOnly.compilations.isEmpty())
+        val both = AppleMusicArtistPage.completeFromLookup(
+            none, setOf(AppleMusicArtistPage.Shelf.ALBUMS, AppleMusicArtistPage.Shelf.COMPILATIONS), "7", lookup,
+        )
+        assertEquals("both have more: the title decides", listOf("2", "1"), both.compilations.map { it.appleId })
     }
 
     // ── Round 6 (owner 2026-12-03, «haz la 1»): «Aparece en» past Apple's 20 from the same iTunes lookup. Real answers of 2026-12-03. ──

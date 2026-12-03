@@ -265,10 +265,10 @@ object AppleMusicArtistPage {
      * Apple's «See All» pages give a shelf's first 20 releases only; the artist's own collections from an iTunes
      * `lookup?id=<artist>&entity=album` answer ([lookupBody]) fill in the rest of the release shelves that have more ([overflowing]). A
      * collection credited to this artist ([artistId]) that no shelf has — not by id, nor as the same title — goes to its shelf: a
-     * « - Single» / « - EP» to the singles, a live title to the live albums; any other to the compilations when its title says it is one
-     * ([looksLikeCompilation]), else to the albums — or, when the albums shelf is complete, to the compilations (Michael Jackson's
-     * «Farewell My Summer Love»). One that would go to a shelf that is already complete is left out as doubtful: Apple does not show
-     * it there (a catalogue duplicate, another edition, a compilation Apple files elsewhere).
+     * « - Single» / « - EP» to the singles, a live title to the live albums; any other to whichever of the albums and the compilations has
+     * more — when both do, to the compilations if its title says it is one ([looksLikeCompilation]), else to the albums (Michael
+     * Jackson's «Farewell My Summer Love»: only the compilations have more). One that would go to a shelf that is already complete is left
+     * out as doubtful: Apple does not show it there (a catalogue duplicate, another edition).
      *
      * Round 6 («Aparece en» past 20): the same answer also lists other artists' collections the artist is on. One whose artist line
      * names this artist (a co-primary credit, «J Balvin & Bad Bunny») is filed on the artist's own shelves as above, as Apple does; any
@@ -309,7 +309,10 @@ object AppleMusicArtistPage {
                     !own && !coPrimary -> Shelf.APPEARS_ON
                     SINGLE_OR_EP.containsMatchIn(title) -> Shelf.SINGLES
                     iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.isLive(title) -> Shelf.LIVE
-                    looksLikeCompilation(title) -> Shelf.COMPILATIONS
+                    // Only the shelf that has more can take it; the title decides only when both have more (a studio «… Vol. 2» or
+                    // «Lo Mejor de Mí» stays an album when only the albums have more).
+                    Shelf.ALBUMS in overflowing && Shelf.COMPILATIONS in overflowing ->
+                        if (looksLikeCompilation(title)) Shelf.COMPILATIONS else Shelf.ALBUMS
                     Shelf.ALBUMS in overflowing -> Shelf.ALBUMS
                     else -> Shelf.COMPILATIONS
                 }
