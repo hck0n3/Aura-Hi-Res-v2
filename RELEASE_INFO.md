@@ -1,4 +1,36 @@
-# Aura Hi-Res v2.0.69-beta37 — beta privada: fuera el karaoke y el deslizamiento del mini reproductor como antes
+# Aura Hi-Res v2.0.69-beta38 — beta privada: TV al estilo de Spotify, artista con Apple Music y Tu año en Aura nuevo
+
+Beta para probar, sobre la 2.0.69-beta37 (que se incluye entera; sus notas siguen abajo). Te llega por el actualizador con «Recibir versiones beta» encendido.
+
+## Modo TV nuevo
+
+- **La TV se rehace al estilo de Spotify en Google TV:** barra arriba con Inicio · Buscar · Novedades · Tu biblioteca · Juntos; tu avatar a la derecha abre Ajustes, Cuenta, Historial, Reconocimiento y Modo sin conexión; arriba a la izquierda, lo que está sonando.
+- **Inicio** con la portada de lo que señalas de fondo; **Tu biblioteca** con filtros y cuadrícula; **artista** y **álbum/lista** con la información a la izquierda y las canciones o estanterías a la derecha.
+- **Reproductor a pantalla completa** en la TV: portada, título grande, barra de tiempo (← → mueven 10 s) y botones de Letra, Cola, Vídeo, Información y Más.
+- Se retiran en la TV el riel lateral, el mini reproductor y el botón «Pantalla». En el móvil, plegable, tablet y coche no cambia nada.
+
+## Página del artista
+
+- **Biografía de la web** cuando YouTube Music no trae una (Wikipedia y, si no, Last.fm), con su fuente debajo.
+- **Álbumes en vivo** separados, como en Apple Music, sin repetirse en Álbumes ni en «Ver todo».
+- **«Aparece en» y «A los fans podría gustarles»** suman lo de Apple Music a lo de YouTube Music, sin repetidos y solo lo que se puede reproducir.
+- **«This Is <artista>» de Spotify** en las listas del artista si tienes Spotify conectado: al tocarla suena y se abre como lista.
+
+## Tu año en Aura
+
+- **Nueva página** con tu año: tarjeta grande, accesos con portadas, tus canciones, artistas con su foto, álbumes y géneros.
+- **Tus canciones más escuchadas del año** como lista: Reproducir, Aleatorio y Guardar en tu biblioteca.
+- **Historias** con fotos y portadas, un fragmento de música de fondo (con silencio) y compartir en cada tarjeta. Tu música se pausa al abrirlas y vuelve al cerrarlas o al salir de la app.
+
+## Más
+
+- **Botones flotantes de cristal líquido:** el «+» de Biblioteca y el «Guardar» del ecualizador, con «Cristal interactivo» encendido.
+- **El QR de la TV también la agrega a tus dispositivos conectados** (con tu código de emparejamiento, o por tu licencia).
+- **Política de privacidad v6:** ahora dice que, al enviar la sesión a tu TV, también viajan cifrados tu licencia y tu código de emparejamiento.
+- **Ajustes en el móvil:** el fondo llega hasta abajo, sin el corte detrás del mini reproductor.
+- **Actualización en tablet:** la pantalla aprovecha el ancho (centrada, o en dos columnas en pantallas grandes).
+
+---
 
 Beta para probar, sobre la 2.0.69-beta36 (que se incluye entera; sus notas siguen abajo). Te llega por el actualizador con «Recibir versiones beta» encendido.
 
