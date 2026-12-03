@@ -412,6 +412,8 @@
     <string name="feedback_attach_screenshot">Attach screenshot</string>
     <string name="more_to_listen">More to listen to</string>
     <string name="more_from_artist">More from this artist</string>
+    <!-- %1$s: the album artist's name. -->
+    <string name="more_from_artist_named">More by %1$s</string>
     <string name="album_you_might_also_like">You might also like</string>
     <string name="appears_on">Appears on</string>
     <string name="more_to_watch">More to watch</string>

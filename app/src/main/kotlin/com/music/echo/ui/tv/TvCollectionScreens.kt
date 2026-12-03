@@ -86,6 +86,7 @@ import iad1tya.echo.music.ui.newui.albumStaticDescription
 import iad1tya.echo.music.ui.newui.auraToggleAlbumSaved
 import iad1tya.echo.music.ui.newui.auraToggleOnlinePlaylistSaved
 import iad1tya.echo.music.ui.newui.navigateOnce
+import iad1tya.echo.music.ui.newui.openArtistDiscography
 import iad1tya.echo.music.ui.newui.rememberAuraAlbumShuffle
 import iad1tya.echo.music.ui.newui.rememberAuraOnlinePlaylistShuffle
 import iad1tya.echo.music.utils.ActionId
@@ -283,6 +284,7 @@ private fun LazyListScope.tvRelatedShelf(
     kinds: TvKinds,
     memory: TvFocusMemory,
     actions: TvItemActions,
+    onSeeAll: (() -> Unit)? = null,
 ) {
     if (list.isEmpty()) return
     item(key = key) {
@@ -301,6 +303,7 @@ private fun LazyListScope.tvRelatedShelf(
                         onLongClick = { ActionLog.tap(ActionId.TV_COL_RELATED_MENU); actions.menuYt(yt) },
                     )
                 }
+                if (onSeeAll != null) item(key = "see_all") { TvSeeAllCard(onClick = onSeeAll) }
             }
         }
     }
@@ -327,6 +330,7 @@ internal fun TvAlbumScreen(
     val otherVersions by viewModel.otherVersions.collectAsState()
     val releasesForYou by viewModel.releasesForYou.collectAsState()
     val moreFromArtist by viewModel.moreFromArtist.collectAsState()
+    val moreFromArtistLink by viewModel.moreFromArtistLink.collectAsState()
     val youMightAlsoLike by viewModel.youMightAlsoLike.collectAsState()
     val appearsOn by viewModel.appearsOn.collectAsState()
     val hasFailed by viewModel.hasFailed.collectAsState()
@@ -480,9 +484,21 @@ internal fun TvAlbumScreen(
             }
             tvRelatedShelf("other_versions", context.getString(R.string.other_versions), otherVersions, kinds, memory, actions)
             tvRelatedShelf("releases", context.getString(R.string.more_to_listen), releasesForYou, kinds, memory, actions)
-            tvRelatedShelf("more_from_artist", context.getString(R.string.more_from_artist), moreFromArtist, kinds, memory, actions)
             tvRelatedShelf("might_like", context.getString(R.string.album_you_might_also_like), youMightAlsoLike, kinds, memory, actions)
             tvRelatedShelf("appears_on", context.getString(R.string.appears_on), appearsOn, kinds, memory, actions)
+            // Owner 2026-12-03: «Más de <artista>» is the last shelf, like Spotify on the TV; its last card opens the discography.
+            val fromArtistName = moreFromArtistLink?.artistName?.takeIf { it.isNotBlank() }
+            tvRelatedShelf(
+                "more_from_artist",
+                if (fromArtistName != null) context.getString(R.string.more_from_artist_named, fromArtistName) else context.getString(R.string.more_from_artist),
+                moreFromArtist,
+                kinds,
+                memory,
+                actions,
+                onSeeAll = moreFromArtistLink?.let { link ->
+                    { ActionLog.tap(ActionId.TV_COL_MORE_FROM_ARTIST_ALL); openArtistDiscography(navController, link) }
+                },
+            )
             item(key = "about") {
                 TvAboutCard(
                     title = aboutTitle,

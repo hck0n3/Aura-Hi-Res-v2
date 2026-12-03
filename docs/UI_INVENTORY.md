@@ -5444,3 +5444,13 @@ elegido: los dos pueden estar marcados; mientras hay un estado de ánimo abierto
 Nota 2026-12-03 (4.ª ronda): al tocar una canción o un álbum de «Lo más escuchado en tu país» o de «Lanzamientos de la semana», la
 tarjeta tocada muestra un círculo de carga mientras se busca en YouTube Music (con «Reproducir todo», junto al título del estante); si no
 se encuentra, sale el aviso «No se encontró en el catálogo de Aura» como antes. Mientras busca, los demás toques se ignoran.
+
+## Anexo 2026-12-03 (c): «Más de <artista>» al final del álbum — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-03): «Más de este artista» al final de cada álbum, como Spotify. El estante que ya existía («Más del mismo artista»,
+`moreFromArtist`) **se mueve** al final de la página y cambia lo que muestra; ningún otro estante cambia.
+
+| Nombre (ES) | Dónde | archivo | Tipo | Condicional |
+|---|---|---|---|---|
+| Estante **«Más de <artista>»** (antes «Más del mismo artista», en medio): los álbumes, EP y sencillos del artista del álbum, **del más nuevo al más viejo**, sin el álbum abierto, sin estantes de invitado, cada lanzamiento una vez; tocar → `album/{id}`, pulsación larga → su menú (como antes) | Álbum > último estante (móvil, plegable, tableta); TV: último estante antes de «Acerca de» | `ui/newui/AuraAlbumScreen.kt` · `ui/tv/TvCollectionScreens.kt` · `viewmodels/AlbumViewModel.kt` · `viewmodels/AlbumMoreFromArtist.kt` | navegación | si el artista tiene otros lanzamientos; sin nombre de artista, el título de siempre («Más del mismo artista») |
+| **Cabecera con chevrón** del estante (móvil) / **tarjeta «Ver todo»** al final (TV) → la discografía del artista: el mismo «Ver todos» de su estante de álbumes en la página del artista (lista de YouTube Music o la reconciliada con iTunes); la página del artista si no tiene ese estante | Álbum > «Más de <artista>» | `AuraAlbumScreen.kt` (`openArtistDiscography`) · `TvCollectionScreens.kt` | navegación | ídem |

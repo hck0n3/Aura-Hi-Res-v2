@@ -282,6 +282,8 @@
     <string name="feedback_attach_screenshot">Adjuntar captura</string>
     <string name="more_to_listen">Más para escuchar</string>
     <string name="more_from_artist">Más del mismo artista</string>
+    <!-- %1$s: el nombre del artista del álbum. -->
+    <string name="more_from_artist_named">Más de %1$s</string>
     <string name="album_you_might_also_like">Quizá te interese</string>
     <string name="appears_on">Aparece en</string>
     <string name="more_to_watch">Más para ver</string>

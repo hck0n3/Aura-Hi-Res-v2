@@ -2066,6 +2066,7 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.ALBUM.BACK` | Atrás (álbum) |
 | `UI.ALBUM.RELATED` | Tocar un elemento relacionado (álbum) |
 | `UI.ALBUM.RELATED_MENU` | Pulsación larga en un elemento relacionado (álbum): menú |
+| `UI.ALBUM.MORE_FROM_ARTIST_ALL` | Álbum: cabecera de «Más de <artista>» (abre su discografía) |
 | `UI.ALBUM.DESCRIPTION` | Desplegar / plegar la descripción del álbum |
 | `UI.ALBUM.RETRY` | «Reintentar» (álbum) |
 
@@ -2322,6 +2323,7 @@ aparece un botón nuevo sin código o si una exención ya no hace falta.
 | `UI.TV.COL_QUEUE` | Álbum / lista de la TV ▸ «Añadir a la cola» |
 | `UI.TV.COL_RELATED` | Álbum / lista de la TV: abrir una tarjeta de un estante relacionado |
 | `UI.TV.COL_RELATED_MENU` | Álbum / lista de la TV: pulsación larga en una tarjeta relacionada (su menú) |
+| `UI.TV.COL_MORE_FROM_ARTIST_ALL` | Álbum de la TV: «Ver todo» de «Más de <artista>» (abre su discografía) |
 | `UI.TV.COL_RETRY` | Álbum / lista de la TV ▸ «Reintentar» |
 | `UI.TV.COL_SAVE` | Álbum / lista de la TV ▸ «Guardar / Guardado» |
 | `UI.TV.COL_SHUFFLE` | Álbum / lista de la TV ▸ aleatorio |

@@ -2,6 +2,7 @@
 
 package iad1tya.echo.music.viewmodels
 
+import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -15,6 +16,10 @@ import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.releaseradar.ReleaseRadarMatching
 import iad1tya.echo.music.utils.reportException
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import com.music.innertube.pages.ArtistSection
+import iad1tya.echo.music.ui.newui.isArtistGuestSectionTitle
+import iad1tya.echo.music.utils.ArtistPageCache
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,6 +46,7 @@ constructor(
     // [load], and a constructor parameter is only in scope for property initializers / init blocks.
     private val database: MusicDatabase,
     savedStateHandle: SavedStateHandle,
+    @ApplicationContext private val context: Context,
 ) : ViewModel() {
     val albumId = savedStateHandle.get<String>("albumId")!!
     val playlistId = MutableStateFlow("")
@@ -58,6 +64,8 @@ constructor(
     var otherVersions = MutableStateFlow<List<AlbumItem>>(emptyList())
     var releasesForYou = MutableStateFlow<List<AlbumItem>>(emptyList())
     var moreFromArtist = MutableStateFlow<List<AlbumItem>>(emptyList())
+    /** Owner 2026-12-03: whose releases «Más de este artista» shows and where its «Ver todo» goes; null until the artist page is read. */
+    val moreFromArtistLink = MutableStateFlow<MoreFromArtistLink?>(null)
     var youMightAlsoLike = MutableStateFlow<List<YTItem>>(emptyList())
     var appearsOn = MutableStateFlow<List<PlaylistItem>>(emptyList())
     var description = MutableStateFlow<String?>(null)
@@ -96,8 +104,17 @@ constructor(
     // patrón que ArtistViewModel.pageCache: en memoria, por proceso, solo pinta instantáneo una
     // REVISITA dentro de la misma sesión — no acelera la primera vez que se ve un álbum nunca visto,
     // esa sigue siendo una espera de red real e irreducible.
+    /** The album artist ([artistId], [artistName]) and their discography shelf ([section] at [sectionIndex] of their page; null = none). */
+    data class MoreFromArtistLink(
+        val artistId: String,
+        val artistName: String,
+        val sectionIndex: Int,
+        val section: ArtistSection?,
+    )
+
     private data class RelatedArtistData(
         val moreFromArtist: List<AlbumItem>,
+        val moreFromArtistLink: MoreFromArtistLink?,
         val appearsOn: List<PlaylistItem>,
         val youMightAlsoLike: List<YTItem>,
     )
@@ -105,6 +122,8 @@ constructor(
     companion object {
         private val albumPageCache = java.util.concurrent.ConcurrentHashMap<String, AlbumPage>()
         private val relatedArtistCache = java.util.concurrent.ConcurrentHashMap<String, RelatedArtistData>()
+        /** The album artist's page read by an album visit this session, by artist id: another album of theirs asks for nothing. */
+        private val artistPageCache = java.util.concurrent.ConcurrentHashMap<String, com.music.innertube.pages.ArtistPage>()
     }
 
     init {
@@ -150,6 +169,7 @@ constructor(
             }
             relatedArtistCache[albumId]?.let { cached ->
                 moreFromArtist.value = cached.moreFromArtist
+                moreFromArtistLink.value = cached.moreFromArtistLink
                 appearsOn.value = cached.appearsOn
                 youMightAlsoLike.value = cached.youMightAlsoLike
             }
@@ -196,14 +216,30 @@ constructor(
                     val singleArtist = albumArtists?.size == 1
                     if (firstArtistId != null) {
                         viewModelScope.launch(Dispatchers.IO) {
-                            YouTube.artist(firstArtistId).onSuccess { artistPage ->
-                                moreFromArtist.value = artistPage.sections.asSequence()
-                                    .flatMap { section -> section.items }
-                                    .filterIsInstance<AlbumItem>()
-                                    .filter { album -> album.id != albumId }
-                                    .distinctBy { album -> album.id }
-                                    .take(12)
-                                    .toList()
+                            // Owner 2026-12-03: the artist's page this session, else the one the artist page kept on disk
+                            // (ArtistPageCache), cost no request; only without either is it read from YouTube, once.
+                            val known = artistPageCache[firstArtistId] ?: ArtistPageCache.load(context, firstArtistId)
+                            val page = if (known != null) {
+                                Result.success(known)
+                            } else {
+                                YouTube.artist(firstArtistId)
+                            }
+                            page.onSuccess { artistPage ->
+                                artistPageCache[firstArtistId] = artistPage
+                                moreFromArtist.value = AlbumMoreFromArtist.releases(
+                                    sections = artistPage.sections,
+                                    artistId = firstArtistId,
+                                    currentId = albumId,
+                                    current = it.album,
+                                    isGuestSection = ::isArtistGuestSectionTitle,
+                                )
+                                val discography = AlbumMoreFromArtist.discographySection(artistPage.sections, ::isArtistGuestSectionTitle)
+                                moreFromArtistLink.value = MoreFromArtistLink(
+                                    artistId = firstArtistId,
+                                    artistName = artistPage.artist.title,
+                                    sectionIndex = discography?.index ?: -1,
+                                    section = discography?.value,
+                                )
                                 appearsOn.value = artistPage.sections.asSequence()
                                     .flatMap { section -> section.items }
                                     .filterIsInstance<PlaylistItem>()
@@ -236,6 +272,7 @@ constructor(
                                 }
                                 relatedArtistCache[albumId] = RelatedArtistData(
                                     moreFromArtist = moreFromArtist.value,
+                                    moreFromArtistLink = moreFromArtistLink.value,
                                     appearsOn = appearsOn.value,
                                     youMightAlsoLike = youMightAlsoLike.value,
                                 )

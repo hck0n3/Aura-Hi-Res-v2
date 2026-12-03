@@ -197,6 +197,7 @@ fun AuraAlbumScreen(
     val otherVersions by viewModel.otherVersions.collectAsState()
     val releasesForYou by viewModel.releasesForYou.collectAsState()
     val moreFromArtist by viewModel.moreFromArtist.collectAsState()
+    val moreFromArtistLink by viewModel.moreFromArtistLink.collectAsState()
     val youMightAlsoLike by viewModel.youMightAlsoLike.collectAsState()
     val appearsOn by viewModel.appearsOn.collectAsState()
     val description by viewModel.description.collectAsState()
@@ -577,24 +578,6 @@ fun AuraAlbumScreen(
                     )
                 }
 
-                val fromArtist = moreFromArtist.distinctBy { it.id }
-                    .filter { album -> album.id != albumWithSongs?.album?.id && album.id !in releases.map { it.id }.toSet() }
-                if (fromArtist.isNotEmpty()) {
-                    auraAlbumRelatedShelf(
-                        key = "from_artist",
-                        titleRes = R.string.more_from_artist,
-                        items = fromArtist,
-                        navController = navController,
-                        playerConnection = playerConnection,
-                        haptic = haptic,
-                        menuState = menuState,
-                        coroutineScope = coroutineScope,
-                        isTvOrCar = isTvOrCar,
-                        mediaMetadata = mediaMetadata,
-                        isPlaying = isPlaying,
-                    )
-                }
-
                 val related = youMightAlsoLike.distinctBy { it.id }
                     .filter { item -> item.id != albumWithSongs?.album?.id }
                 if (related.isNotEmpty()) {
@@ -619,6 +602,33 @@ fun AuraAlbumScreen(
                         key = "appears_on",
                         titleRes = R.string.appears_on,
                         items = featuredOn,
+                        navController = navController,
+                        playerConnection = playerConnection,
+                        haptic = haptic,
+                        menuState = menuState,
+                        coroutineScope = coroutineScope,
+                        isTvOrCar = isTvOrCar,
+                        mediaMetadata = mediaMetadata,
+                        isPlaying = isPlaying,
+                    )
+                }
+
+                // Owner 2026-12-03: «Más de <artista>» closes the page, like Spotify; its header opens the artist's discography.
+                val fromArtist = moreFromArtist.distinctBy { it.id }
+                    .filter { album -> album.id != albumWithSongs?.album?.id && album.id !in releases.map { it.id }.toSet() }
+                if (fromArtist.isNotEmpty()) {
+                    val link = moreFromArtistLink
+                    auraAlbumRelatedShelf(
+                        key = "from_artist",
+                        titleRes = if (link?.artistName.isNullOrBlank()) R.string.more_from_artist else R.string.more_from_artist_named,
+                        titleArg = link?.artistName?.takeIf { it.isNotBlank() },
+                        onSeeAll = link?.let { l ->
+                            {
+                                ActionLog.tap(ActionId.ALBUM_MORE_FROM_ARTIST_ALL)
+                                openArtistDiscography(navController, l)
+                            }
+                        },
+                        items = fromArtist,
                         navController = navController,
                         playerConnection = playerConnection,
                         haptic = haptic,
@@ -1434,10 +1444,13 @@ private fun androidx.compose.foundation.lazy.LazyListScope.auraAlbumRelatedShelf
     isTvOrCar: Boolean,
     mediaMetadata: iad1tya.echo.music.models.MediaMetadata?,
     isPlaying: Boolean,
+    titleArg: String? = null,
+    onSeeAll: (() -> Unit)? = null,
 ) {
     item(key = "aura_album_${key}_label", contentType = "aura_album__label") {
         AuraSectionHeader(
-            title = stringResource(titleRes),
+            title = if (titleArg != null) stringResource(titleRes, titleArg) else stringResource(titleRes),
+            onClick = onSeeAll,
             modifier = Modifier.animateItem(),
         )
     }
@@ -1504,6 +1517,29 @@ private fun androidx.compose.foundation.lazy.LazyListScope.auraAlbumRelatedShelf
             }
         }
     }
+}
+
+/**
+ * «Ver todo» of «Más de <artista>» (owner 2026-12-03): the artist page's own «Ver todos» of their discography shelf
+ * ([auraArtistOpenSectionAll]: YouTube Music's list, or the discography reconciled with iTunes); the artist page when that page
+ * has no album shelf. Shared by the Aura album page and the TV one.
+ */
+internal fun openArtistDiscography(navController: NavController, link: iad1tya.echo.music.viewmodels.AlbumViewModel.MoreFromArtistLink) {
+    val section = link.section
+    if (section == null) {
+        navController.navigateOnce("artist/${link.artistId}")
+        return
+    }
+    auraArtistOpenSectionAll(
+        navController = navController,
+        artistId = link.artistId,
+        section = section,
+        sectionIndex = link.sectionIndex,
+        sectionItems = section.items,
+        artistExtras = null,
+        liveAlbumsTitle = "",
+        onYtItemClick = { item -> if (item is AlbumItem) navController.navigateOnce("album/${item.id}") },
+    )
 }
 
 /** The redesign's horizontal shelf: gutter-aligned, 11 dp gaps, D-pad focus restored. */
