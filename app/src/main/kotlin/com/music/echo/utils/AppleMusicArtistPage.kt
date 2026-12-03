@@ -376,11 +376,16 @@ object AppleMusicArtistPage {
      */
     private val SURE_COMPILATION_TITLE = Regex(
         """\b(?:essentials?|esenciales|best of|greatest hits|grandes exitos|\d+ exitos|collection|coleccion|anthology|antologia)\b|""" +
-            """\bserie (?:platino|oro|gold|diamante)\b|\blo mejor de (?!mi\b|ti\b|nosotros\b|vos\b|ustedes\b)\w+|\bthe \w+ years\b""",
+            """\bserie (?:platino|oro|gold|diamante)\b|\bthe \w+ years\b""",
     )
 
-    internal fun isCompilationTitle(title: String): Boolean =
-        SURE_COMPILATION_TITLE.containsMatchIn(iad1tya.echo.music.ui.screens.artist.ArtistDiscography.fold(title))
+    /** Review fix: «lo mejor de» is sure only followed by the artist's own name («Lo Mejor de Los Bukis»), never «… de Tu Vida». */
+    internal fun isCompilationTitle(title: String, artistName: String? = null): Boolean {
+        val folded = iad1tya.echo.music.ui.screens.artist.ArtistDiscography.fold(title)
+        if (SURE_COMPILATION_TITLE.containsMatchIn(folded)) return true
+        val artist = iad1tya.echo.music.ui.screens.artist.ArtistDiscography.fold(artistName.orEmpty())
+        return artist.isNotEmpty() && " $folded ".contains(" lo mejor de $artist ")
+    }
 
     /**
      * Apple's «See All» pages give a shelf's first 20 releases only; the artist's own collections from an iTunes
@@ -438,7 +443,7 @@ object AppleMusicArtistPage {
                     iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.isLive(title) -> Shelf.LIVE
                     // Review fix: a title that can only be a compilation («Grandes Éxitos», «20 Éxitos», «Serie Platino», «The
                     // Essential…») is one, even when Apple's compilations shelf is complete (after Apple's own, never in «Álbumes»).
-                    isCompilationTitle(title) -> Shelf.COMPILATIONS
+                    isCompilationTitle(title, artistName) -> Shelf.COMPILATIONS
                     // Otherwise only the shelf that has more can take it; the looser pattern decides only when both have more (a studio
                     // «… Vol. 2» or «Lo Mejor de Mí» stays an album when only the albums have more).
                     Shelf.ALBUMS in overflowing && Shelf.COMPILATIONS in overflowing ->
@@ -446,7 +451,7 @@ object AppleMusicArtistPage {
                     Shelf.ALBUMS in overflowing -> Shelf.ALBUMS
                     else -> Shelf.COMPILATIONS
                 }
-                val sure = shelf == Shelf.COMPILATIONS && isCompilationTitle(title)
+                val sure = shelf == Shelf.COMPILATIONS && isCompilationTitle(title, artistName)
                 if ((shelf !in overflowing && !sure) || !knownTitles.add(key)) continue
                 knownIds.add(id)
                 val artwork = result["artworkUrl100"].str()?.takeIf { ITUNES_ARTWORK_SIZE.containsMatchIn(it) }

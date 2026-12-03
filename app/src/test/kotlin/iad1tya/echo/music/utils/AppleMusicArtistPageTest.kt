@@ -304,11 +304,17 @@ class AppleMusicArtistPageTest {
 
     @Test
     fun `a title that can only be a compilation is one, a first-person or numbered one is not`() {
-        for (title in listOf("Grandes Éxitos", "20 Éxitos de Frank Sinatra", "Serie Platino", "Lo Mejor de Marcos Witt", "The Essential Frank Sinatra", "Best of Duets", "Antología", "The Columbia Years 1943-1952: The Complete Recordings")) {
+        for (title in listOf("Grandes Éxitos", "20 Éxitos de Frank Sinatra", "Serie Platino", "The Essential Frank Sinatra", "Best of Duets", "Antología", "The Columbia Years 1943-1952: The Complete Recordings")) {
             assertTrue(title, AppleMusicArtistPage.isCompilationTitle(title))
         }
         for (title in listOf("Lo Mejor de Mí", "Fórmula, Vol. 2", "Classic Sinatra", "September of My Years", "Platinum")) {
             assertFalse(title, AppleMusicArtistPage.isCompilationTitle(title))
+        }
+        // Review fix: «lo mejor de» only followed by the artist's own name.
+        assertTrue(AppleMusicArtistPage.isCompilationTitle("Lo Mejor de Marcos Witt", "Marcos Witt"))
+        assertTrue(AppleMusicArtistPage.isCompilationTitle("Lo Mejor de Los Bukis", "Los Bukis"))
+        for (title in listOf("Lo Mejor de Tu Vida", "Lo Mejor de Mis Días", "Lo Mejor de Nuestras Vidas", "Lo Mejor de la Vida", "Lo Mejor de Mí")) {
+            assertFalse(title, AppleMusicArtistPage.isCompilationTitle(title, "Cristian Castro"))
         }
     }
 
