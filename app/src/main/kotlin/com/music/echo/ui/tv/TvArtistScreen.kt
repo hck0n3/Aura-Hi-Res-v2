@@ -98,6 +98,7 @@ internal fun TvArtistScreen(
     val latestReleaseDates by viewModel.latestReleaseDates.collectAsState()
     val fallbackBio by viewModel.fallbackBio.collectAsState()
     val artistExtras by viewModel.artistExtras.collectAsState()
+    val spotifyLatest by viewModel.spotifyLatest.collectAsState()
     val thisIsTile by viewModel.thisIsTile.collectAsState()
     val includedInTiles by viewModel.includedInTiles.collectAsState()
     val spotifyInfo by viewModel.spotifyInfo.collectAsState()
@@ -125,7 +126,7 @@ internal fun TvArtistScreen(
     // Exact release dates for «Último lanzamiento», as the Aura artist page asks for them.
     LaunchedEffect(name) { viewModel.loadLatestReleaseDates(name) }
     val onlineSections = remember(
-        artistPage?.sections, artistExtras, thisIsTile, latestReleaseDates, fromYourLibraryTitle, yourLibraryTitle,
+        artistPage?.sections, artistExtras, spotifyLatest, thisIsTile, latestReleaseDates, fromYourLibraryTitle, yourLibraryTitle,
         latestReleaseTitle, liveAlbumsTitle, appearsOnTitle, fansAlsoLikeTitle, playlistsTitle, includedInTiles,
         albumsTitle, singlesTitle, compilationsTitle, popularRanking,
     ) {
@@ -148,6 +149,7 @@ internal fun TvArtistScreen(
             singlesTitle = singlesTitle,
             compilationsTitle = compilationsTitle,
             popularRanking = popularRanking,
+            spotifyLatest = spotifyLatest,
         )
     }
     // Keyed by title, as on the Aura page: a shelf that arrives late does not take over the others' keys.

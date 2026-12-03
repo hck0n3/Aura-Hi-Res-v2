@@ -205,6 +205,7 @@ fun AuraArtistScreen(
     val expandedPopularSongs by viewModel.expandedPopularSongs.collectAsState()
     val fallbackBio by viewModel.fallbackBio.collectAsState()
     val artistExtras by viewModel.artistExtras.collectAsState()
+    val spotifyLatest by viewModel.spotifyLatest.collectAsState()
     val thisIsTile by viewModel.thisIsTile.collectAsState()
     val includedInTiles by viewModel.includedInTiles.collectAsState()
     val spotifyInfo by viewModel.spotifyInfo.collectAsState()
@@ -290,6 +291,7 @@ fun AuraArtistScreen(
         latestReleaseTitle,
         latestReleaseDates,
         artistExtras,
+        spotifyLatest,
         liveAlbumsTitle,
         appearsOnTitle,
         fansAlsoLikeTitle,
@@ -320,6 +322,7 @@ fun AuraArtistScreen(
             singlesTitle = singlesTitle,
             compilationsTitle = compilationsTitle,
             popularRanking = popularRanking,
+            spotifyLatest = spotifyLatest,
         )
     }
     val onlineSectionKeys = remember(onlineArtistSections) { artistSectionKeys(onlineArtistSections.map { it.title }) }
@@ -1529,6 +1532,7 @@ internal fun auraArtistOnlineSections(
     singlesTitle: String = "",
     compilationsTitle: String = "",
     popularRanking: ArtistPopularOrder.Ranking? = null,
+    spotifyLatest: ArtistExtraSources.Latest? = null,
 ): List<ArtistSection> {
     val seenTitles = linkedSetOf<String>()
     // Owner 2026-12-03: Apple Music's live albums / appears on / similar artists, matched on YouTube Music, joined in here only.
@@ -1568,7 +1572,7 @@ internal fun auraArtistOnlineSections(
             section.copy(items = ArtistPopularOrder.reorder(songs, popularRanking))
         }
     }
-    return pinLatestArtistRelease(ranked, latestReleaseTitle, latestReleaseDates, artistExtras?.latest)
+    return pinLatestArtistRelease(ranked, latestReleaseTitle, latestReleaseDates, artistExtras?.latest, spotifyLatest)
 }
 
 /**
@@ -1690,6 +1694,9 @@ internal fun pinLatestArtistRelease(
     dates: ArtistLatestRelease.DateIndex? = null,
     // Round 2 («que el último lanzamiento sea el que diga Apple»): Apple's latest, matched on YouTube Music or built from its songs.
     appleLatest: ArtistExtraSources.Latest? = null,
+    // Round 3 («lo compare de YouTube Music, Apple Music y Spotify… el que tiene la fecha más reciente»): Spotify's latest, matched the
+    // same way; the newest of the three dates takes the card ([ArtistLatestRelease.newestSource]).
+    spotifyLatest: ArtistExtraSources.Latest? = null,
 ): List<ArtistSection> {
     if (sections.any { isArtistLatestSectionTitle(it.title) }) return sections
     val albums = ArrayList<AlbumItem>()
@@ -1715,10 +1722,20 @@ internal fun pinLatestArtistRelease(
         }
     }
     val picked = ArtistLatestRelease.pick(candidates, dates?.newest)
-    val fromApple = appleLatest?.takeIf { apple ->
-        ArtistLatestRelease.appleWins(picked?.let { candidates[it].releaseDate }, picked?.let { candidates[it].year }, apple.releaseDate)
-    }
-    val latest: YTItem = fromApple?.item ?: picked?.let { albums[it] } ?: return sections
+    fun datedOf(other: ArtistExtraSources.Latest?) =
+        other?.let { ArtistLatestRelease.Dated(it.releaseDate, ArtistExtraSources.releaseYear(it.item)) }
+    val latest: YTItem = when (
+        ArtistLatestRelease.newestSource(
+            youTube = picked?.let { ArtistLatestRelease.Dated(candidates[it].releaseDate, candidates[it].year) },
+            apple = datedOf(appleLatest),
+            spotify = datedOf(spotifyLatest),
+        )
+    ) {
+        ArtistLatestRelease.Source.YOUTUBE_MUSIC -> picked?.let { albums[it] }
+        ArtistLatestRelease.Source.APPLE_MUSIC -> appleLatest?.item
+        ArtistLatestRelease.Source.SPOTIFY -> spotifyLatest?.item
+        null -> null
+    } ?: return sections
     return (listOf(
         ArtistSection(title = latestTitle, items = listOf(latest), moreEndpoint = null),
     ) + sections).sortedBy { appleArtistSectionRank(it.title) }

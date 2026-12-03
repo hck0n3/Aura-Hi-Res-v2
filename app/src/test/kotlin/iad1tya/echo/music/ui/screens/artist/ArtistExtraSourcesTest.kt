@@ -6,8 +6,11 @@ import com.music.innertube.models.ArtistItem
 import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.SongItem
 import com.music.innertube.pages.ArtistSection
+import iad1tya.echo.music.spotify.SpotifyArtistInfo
 import iad1tya.echo.music.utils.AppleMusicArtistPage
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -599,5 +602,80 @@ class ArtistExtraSourcesTest {
         assertSame(list, ArtistExtraSources.withAdditions(list, emptyList()))
         assertEquals(2026, ArtistExtraSources.releaseYear(added[2]))
         assertNull(ArtistExtraSources.releaseYear(PlaylistItem("VL1", "Lista", null, "2026", null, null, null, null)))
+    }
+
+    // ── Round 3 («el último lanzamiento… lo compare de YouTube Music, Apple Music y Spotify»): Spotify's latest release on YouTube Music,
+    // matched as Apple's is. Real Spotify answers of 2026-12-03 ([SpotifyArtistInfo] fixtures). ──
+
+    private fun spotifyLatest(fixture: String): SpotifyArtistInfo.Release {
+        val text = requireNotNull(javaClass.getResource("/spotify/$fixture")) { "missing fixture" }.readText()
+        val union = Json.parseToJsonElement(text).jsonObject["data"]!!.jsonObject["artistUnion"]!!.jsonObject
+        return requireNotNull(SpotifyArtistInfo.parseOverview(union, "x", "x")?.latestRelease)
+    }
+
+    private suspend fun resolveSpotify(
+        release: SpotifyArtistInfo.Release,
+        artistName: String,
+        sections: List<ArtistSection>,
+        searchAlbums: suspend (String) -> List<AlbumItem>?,
+        buildRelease: suspend () -> ArtistExtraSources.Built? = { ArtistExtraSources.Built(null) },
+    ) = ArtistExtraSources.resolveLatest(
+        title = release.name,
+        year = release.year,
+        releaseDate = release.releaseDate ?: release.year?.toString(),
+        artistName = artistName,
+        sections = sections,
+        searchAlbums = searchAlbums,
+        buildRelease = buildRelease,
+    )
+
+    @Test
+    fun `Spotify's latest is the page's own release when it has it, else the searched one, version markers respected`() = runBlocking {
+        // Miel San Marcos on Spotify: «Nada Es Imposible (Live)» (2026-11-27). The studio single of the same title is another release.
+        val release = spotifyLatest("artist_overview_miel_san_marcos.json")
+        val studio = album("MPREb_n", "Nada Es Imposible", 2026, "Planetshakers", "Miel San Marcos")
+        val live = album("MPREb_nl", "Nada Es Imposible (Live)", 2026, "Planetshakers", "Miel San Marcos")
+        val queries = Collections.synchronizedList(ArrayList<String>())
+        val onPage = resolveSpotify(release, "Miel San Marcos", listOf(ArtistSection("Sencillos", listOf(studio, live), null)), { q -> queries.add(q); emptyList() })
+        assertEquals(live, onPage.latest?.item)
+        assertEquals("2026-11-27", onPage.latest?.releaseDate)
+        assertTrue("on the page: no search", queries.isEmpty())
+        assertTrue(onPage.complete)
+        val searched = resolveSpotify(release, "Miel San Marcos", listOf(ArtistSection("Sencillos", listOf(studio), null)), { q -> queries.add(q); listOf(studio, live) })
+        assertEquals(listOf("Miel San Marcos Nada Es Imposible (Live)"), queries)
+        assertEquals(live, searched.latest?.item)
+    }
+
+    @Test
+    fun `a guest record is never Spotify's latest`() = runBlocking {
+        // Juanes on Spotify: «Moster Inc.» (2026-12-01; Carlos Vives & Juanes). The page's «Aparece en» holds a same-title record of another
+        // artist (row 319): neither the guest shelf nor a search hit credited to someone else counts.
+        val release = spotifyLatest("artist_overview_juanes.json")
+        val guest = album("MPREb_gm", "Moster Inc.", 2026, "Otro Artista")
+        val own = album("MPREb_om", "Moster Inc.", 2026, "Carlos Vives", "Juanes")
+        val sections = listOf(ArtistSection("Aparece en", listOf(guest), null))
+        val tile = ArtistLists.tile(requireNotNull(ArtistLists.spotifyReleaseKey(release.id)), release.name, "Juanes", release.artwork, "2026")
+        val builds = java.util.concurrent.atomic.AtomicInteger()
+        val built = resolveSpotify(release, "Juanes", sections, { listOf(guest) }) { builds.incrementAndGet(); ArtistExtraSources.Built(tile) }
+        assertEquals("no album of the artist's own: the release built from its songs", tile, built.latest?.item)
+        assertEquals(1, builds.get())
+        val none = resolveSpotify(release, "Juanes", sections, { listOf(guest) })
+        assertNull("none of its songs on YouTube Music: no card from Spotify", none.latest)
+        assertTrue(none.complete)
+        val found = resolveSpotify(release, "Juanes", sections, { listOf(guest, own) }) { builds.incrementAndGet(); ArtistExtraSources.Built(tile) }
+        assertEquals(own, found.latest?.item)
+        assertEquals("found: nothing built", 1, builds.get())
+    }
+
+    @Test
+    fun `an unanswered search leaves Spotify's latest to the next visit, never built`() = runBlocking {
+        val builds = java.util.concurrent.atomic.AtomicInteger()
+        val resolved = resolveSpotify(spotifyLatest("artist_overview_bad_bunny.json"), "Bad Bunny", emptyList(), { null }) {
+            builds.incrementAndGet()
+            ArtistExtraSources.Built(null)
+        }
+        assertNull(resolved.latest)
+        assertFalse(resolved.complete)
+        assertEquals(0, builds.get())
     }
 }

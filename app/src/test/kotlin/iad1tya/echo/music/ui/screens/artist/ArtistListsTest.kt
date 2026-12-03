@@ -23,6 +23,8 @@ class ArtistListsTest {
             ArtistLists.Key(ArtistLists.Kind.SPOTIFY_PLAYLIST, "-", "37i9dQZF1DZ06evO4tYhX2"),
             ArtistLists.Key(ArtistLists.Kind.APPLE_PLAYLIST, "mx", "pl.392196559bf949beb47406ea4feb85c3"),
             ArtistLists.Key(ArtistLists.Kind.APPLE_RELEASE, "us", "6832872349"),
+            // Round 3: Spotify's «Nada Es Imposible (Live)», built from its songs when YouTube Music has no album of it.
+            requireNotNull(ArtistLists.spotifyReleaseKey("7nKA7YfMZhUFzy8ZCAgEX9")),
         )
         for (key in keys) {
             assertEquals(key, ArtistLists.parseKey(key.value))

@@ -75,18 +75,38 @@ object ArtistLatestRelease {
         return bestDated.index
     }
 
+    /** Where a «Último lanzamiento» candidate comes from, in the order a same-day tie is settled (YouTube Music's plays directly). */
+    enum class Source { YOUTUBE_MUSIC, APPLE_MUSIC, SPOTIFY }
+
+    /** A candidate's release date: [date] is ISO-8601 (`yyyy-MM-dd…`) or just its year (`yyyy`); [year] counts when [date] says nothing. */
+    data class Dated(val date: String?, val year: Int?) {
+        internal val knownYear: Int? get() = date?.take(4)?.toIntOrNull() ?: year
+        internal val knownDay: String? get() = date?.take(10)?.takeIf { it.length == 10 && knownYear != null }
+    }
+
+    /** True when [a] is KNOWN to be newer than [b]: a later year, else (same year) a known day against none, else a later day. */
+    fun isNewer(a: Dated, b: Dated): Boolean {
+        val ya = a.knownYear ?: return false
+        val yb = b.knownYear ?: return true
+        if (ya != yb) return ya > yb
+        val da = a.knownDay ?: return false
+        val db = b.knownDay ?: return true
+        return da > db
+    }
+
     /**
-     * Owner 2026-12-03, round 2: «quiero que el último lanzamiento sea el que diga Apple». Apple's latest release takes the card unless
-     * YouTube Music's pick is KNOWN to be newer: a later exact date when both are dated ([ytDate], [appleDate]: ISO-8601), else a later
-     * year ([ytYear] against [appleDate]'s). Unknown dates leave it to Apple.
+     * Owner 2026-12-03, round 3: «el último lanzamiento de cada artista, lo compare de YouTube Music, Apple Music y Spotify Music y que
+     * ponga el que tiene la fecha más reciente». The source of the newest of the three candidates (null = that source has none). A
+     * candidate takes the card only when its date is known to be newer ([isNewer]); a tie — the same day, or no date to tell them apart —
+     * goes to YouTube Music, then Apple Music, then Spotify, so an unknown date never wins over a known one.
      */
-    fun appleWins(ytDate: String?, ytYear: Int?, appleDate: String?): Boolean {
-        val apple = appleDate?.take(10)?.takeIf { it.length == 10 }
-        val yt = ytDate?.take(10)?.takeIf { it.length == 10 }
-        if (apple != null && yt != null) return apple >= yt
-        val appleYear = appleDate?.take(4)?.toIntOrNull()
-        val youTubeYear = yt?.take(4)?.toIntOrNull() ?: ytYear
-        return appleYear == null || youTubeYear == null || appleYear >= youTubeYear
+    fun newestSource(youTube: Dated?, apple: Dated?, spotify: Dated?): Source? {
+        var best: Pair<Source, Dated>? = null
+        for ((source, dated) in listOf(Source.YOUTUBE_MUSIC to youTube, Source.APPLE_MUSIC to apple, Source.SPOTIFY to spotify)) {
+            if (dated == null) continue
+            if (best == null || isNewer(dated, best.second)) best = source to dated
+        }
+        return best?.first
     }
 
     /** iTunes release dates for one artist, split by release type so "X - Single" never dates album "X". */

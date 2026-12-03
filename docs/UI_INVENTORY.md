@@ -5395,3 +5395,17 @@ caché), `viewmodels/DiscoveryViewModel.kt`, `ui/newui/AuraDiscoveryShelves.kt` 
 Peticiones y caché: listas del país y lanzamientos, una vez al día por país (guardadas en el móvil); categorías de Spotify, una
 vez al día por idioma; las listas de una categoría, las canciones de una lista y los datos de un artista, una vez por sesión.
 Del móvil solo salen el país de contenido y los nombres de tus artistas más escuchados (para buscarlos en Spotify y Apple Music).
+
+## Anexo 2026-12-03 (3.ª ronda): «Último lanzamiento» compara YouTube Music, Apple Music y Spotify — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-03): «El último lanzamiento de cada artista, lo compare de YouTube Music, Apple Music y Spotify Music y que ponga el que
+tiene la fecha más reciente». Cambia la fila «Artista ▸ Último lanzamiento» del anexo de la 2.ª ronda; el resto de la página no cambia.
+
+| Pantalla | Qué cambia |
+|---|---|
+| Artista ▸ **Último lanzamiento** (móvil, plegable, tableta y TV) | Compiten tres candidatos: el de YouTube Music (fechado con iTunes, como antes), el que Apple Music marca como último lanzamiento y el más reciente de Spotify (su «Último lanzamiento», o el primer álbum o sencillo si Spotify no lo marca). Gana la **fecha más reciente**. Si dos salen el mismo día gana YouTube Music, luego Apple Music, luego Spotify. Un candidato sin fecha conocida nunca gana a uno con fecha. |
+| Candidato de Apple Music o de Spotify | Solo cuenta si es del propio artista: un álbum de sus propias secciones, o uno encontrado en YouTube Music acreditado a él y que sea la misma versión (en vivo, remix…); nunca un disco de «Aparece en» (fila 319). Si YouTube Music no tiene el álbum, es una **baldosa armada con sus canciones**, como la de Apple: al tocarla se abre la lista y no suena nada. |
+
+Lo que se busca: la página de Spotify del artista ya se leía (no se pide otra vez); solo si el lanzamiento de Spotify es más nuevo que el
+de Apple, una búsqueda en YouTube Music y, si no hay álbum, la lista de canciones de ese lanzamiento en Spotify y su primera canción en
+YouTube Music. Una vez por artista y sesión, en segundo plano; si algo no responde, la tarjeta queda como antes.

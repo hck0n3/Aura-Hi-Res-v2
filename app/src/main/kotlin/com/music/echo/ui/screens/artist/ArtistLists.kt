@@ -15,7 +15,7 @@ object ArtistLists {
 
     const val ID_PREFIX = "aura_list~"
 
-    enum class Kind(val tag: String) { SPOTIFY_PLAYLIST("sp"), APPLE_PLAYLIST("ap"), APPLE_RELEASE("ar") }
+    enum class Kind(val tag: String) { SPOTIFY_PLAYLIST("sp"), APPLE_PLAYLIST("ap"), APPLE_RELEASE("ar"), SPOTIFY_RELEASE("sr") }
 
     /** Where a list's songs come from: [store] is the Apple store (`-` for Spotify), [id] the Spotify or Apple id. */
     data class Key(val kind: Kind, val store: String, val id: String) {
@@ -35,6 +35,9 @@ object ArtistLists {
     }
 
     fun spotifyKey(spotifyId: String): Key? = parseKey("${Kind.SPOTIFY_PLAYLIST.tag}~-~$spotifyId")
+
+    /** Round 3: a Spotify release YouTube Music has no album for (the «Último lanzamiento» candidate built from its songs). */
+    fun spotifyReleaseKey(spotifyAlbumId: String): Key? = parseKey("${Kind.SPOTIFY_RELEASE.tag}~-~$spotifyAlbumId")
 
     /** An Apple list ([Kind.APPLE_PLAYLIST] or [Kind.APPLE_RELEASE]) of the [store] store; null for an id that is not route-safe. */
     fun appleKey(kind: Kind, store: String, appleId: String): Key? = parseKey("${kind.tag}~$store~$appleId")

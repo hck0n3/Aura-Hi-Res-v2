@@ -3,6 +3,7 @@ package iad1tya.echo.music.spotify
 import iad1tya.echo.music.spotify.models.SpotifyArtist
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -63,6 +64,48 @@ class SpotifyArtistInfoTest {
         assertEquals("3.004.978", SpotifyArtistInfo.formatListeners(3_004_978L, java.util.Locale.forLanguageTag("es-ES")))
         assertEquals("3,004,978", SpotifyArtistInfo.formatListeners(3_004_978L, java.util.Locale.US))
         assertEquals("21,418,619", SpotifyArtistInfo.formatListeners(21_418_619L, java.util.Locale.forLanguageTag("es-MX")))
+    }
+
+    // ── Round 3: «el último lanzamiento… lo compare de YouTube Music, Apple Music y Spotify». Real anonymous-token answers of 2026-12-03,
+    // trimmed to `discography` (`latest` and the first album and single; for Juanes also his 10th album, the one dated to the year). ──
+
+    private fun overviewOf(fixture: String): JsonObject {
+        val text = requireNotNull(javaClass.getResource("/spotify/$fixture")) { "missing fixture $fixture" }.readText()
+        return Json.parseToJsonElement(text).jsonObject["data"]!!.jsonObject["artistUnion"]!!.jsonObject
+    }
+
+    @Test
+    fun `the latest release is Spotify's latest card, with its exact day`() {
+        val msm = requireNotNull(SpotifyArtistInfo.parseOverview(overview(), "7zpvy5B9gb5KprNUzNCOEE", "Miel San Marcos")?.latestRelease)
+        assertEquals("7nKA7YfMZhUFzy8ZCAgEX9", msm.id)
+        assertEquals("Nada Es Imposible (Live)", msm.name)
+        assertEquals("2026-11-27", msm.releaseDate)
+        assertEquals(2026, msm.year)
+        assertEquals("https://i.scdn.co/image/ab67616d0000b27327d63063aaafb79e70d9d8b4", msm.artwork)
+        val juanes = requireNotNull(SpotifyArtistInfo.parseOverview(overviewOf("artist_overview_juanes.json"), "0UWZUmn7sybxMCqrw9tGa7", "Juanes"))
+        assertEquals("Moster Inc.", juanes.latestRelease?.name)
+        assertEquals("2026-12-01", juanes.latestRelease?.releaseDate)
+    }
+
+    @Test
+    fun `without a latest card it is the newest of the first album and the first single`() {
+        // Bad Bunny's real answer has no `latest`: the single «Super Bowl LX Halftime Show (Live)» (2026-02-08) is newer than the album
+        // «DeBÍ TiRAR MáS FOToS» (2025-01-05).
+        val info = requireNotNull(SpotifyArtistInfo.parseOverview(overviewOf("artist_overview_bad_bunny.json"), "4q3ewBCX7sLwd24euuV69X", "Bad Bunny"))
+        assertEquals("Super Bowl LX Halftime Show (Live)", info.latestRelease?.name)
+        assertEquals("2026-02-08", info.latestRelease?.releaseDate)
+        assertEquals("28vAC4dZDuZTEZ2gfM1mWq", info.latestRelease?.id)
+    }
+
+    @Test
+    fun `a date Spotify only knows to the year has no day`() {
+        // Juanes' «P.A.R.C.E. (Deluxe Version)»: `{"day":1,"month":1,"precision":"YEAR","year":2010}` — January 1st is a filler.
+        val albums = overviewOf("artist_overview_juanes.json")["discography"]!!.jsonObject["albums"]!!.jsonObject["items"]!!.jsonArray
+        val parce = requireNotNull(SpotifyArtistInfo.releaseOf(albums[1].jsonObject["releases"]!!.jsonObject["items"]!!.jsonArray[0]))
+        assertEquals("P.A.R.C.E. (Deluxe Version)", parce.name)
+        assertNull(parce.releaseDate)
+        assertEquals(2010, parce.year)
+        assertNull(SpotifyArtistInfo.latestReleaseOf(null))
     }
 
     @Test

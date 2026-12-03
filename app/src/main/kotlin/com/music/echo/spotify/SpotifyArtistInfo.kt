@@ -37,7 +37,12 @@ object SpotifyArtistInfo {
         val thisIs: SpotifyPlaylist?,
         /** The other playlists that include the artist, «Featuring» first and then «Discovered on», without repeats. */
         val includedIn: List<SpotifyPlaylist>,
+        /** Owner 2026-12-03 (round 3): the artist's newest release on Spotify ([latestReleaseOf]), one of the «Último lanzamiento» candidates. */
+        val latestRelease: Release? = null,
     )
+
+    /** One release of the artist's Spotify discography: [releaseDate] is `yyyy-MM-dd` when Spotify knows the day, else null. */
+    data class Release(val id: String, val name: String, val releaseDate: String?, val year: Int?, val artwork: String?)
 
     /** [info] when Spotify has the artist; without it, [failed] tells a request that went unanswered from «Spotify has no such artist». */
     data class Outcome(val info: Info?, val failed: Boolean)
@@ -93,6 +98,40 @@ object SpotifyArtistInfo {
         )
     }
 
+    /**
+     * One release node of `discography` (`latest`, or one of `albums` / `singles` `items[].releases.items[]`). Spotify fills a date it only
+     * knows to the year with January 1st (`"precision":"YEAR"`), so only a `DAY` precision gives a [Release.releaseDate].
+     */
+    internal fun releaseOf(element: JsonElement?): Release? {
+        val node = element.obj() ?: return null
+        val id = node["uri"].str()?.substringAfterLast(':')?.takeIf { it.isNotBlank() } ?: node["id"].str() ?: return null
+        val name = node["name"].str()?.trim() ?: return null
+        val date = node["date"].obj()
+        val year = date?.get("year").str()?.toIntOrNull()
+        val month = date?.get("month").str()?.toIntOrNull()
+        val day = date?.get("day").str()?.toIntOrNull()
+        val releaseDate = if (year != null && month != null && day != null && date?.get("precision").str() == "DAY") {
+            "%04d-%02d-%02d".format(year, month, day)
+        } else {
+            null
+        }
+        val artwork = node["coverArt"].obj()?.get("sources").arr().orEmpty().mapNotNull { it.obj() }
+            .maxByOrNull { it["width"].str()?.toIntOrNull() ?: 0 }?.get("url").str()
+        return Release(id, name, releaseDate, year, artwork)
+    }
+
+    /**
+     * The artist's newest release on Spotify: `discography.latest` and the first (newest) of its albums and of its singles — Spotify sends
+     * no `latest` for some artists — the most recent of them by date (year, then the known day), `latest` on a tie.
+     */
+    internal fun latestReleaseOf(discography: JsonObject?): Release? {
+        discography ?: return null
+        fun firstOf(group: String) = discography[group].obj()?.get("items").arr()?.firstOrNull().obj()
+            ?.let { it["releases"].obj()?.get("items").arr()?.firstOrNull() ?: it }
+        return listOfNotNull(releaseOf(discography["latest"]), releaseOf(firstOf("albums")), releaseOf(firstOf("singles")))
+            .maxWithOrNull(compareBy<Release>({ it.year ?: Int.MIN_VALUE }, { it.releaseDate != null }, { it.releaseDate.orEmpty() }))
+    }
+
     /** The parts of one `artistUnion` (see [Spotify.artistOverview]) the artist page uses; null when it is not an artist. */
     fun parseOverview(artistUnion: JsonObject, spotifyId: String, artistName: String): Info? = runCatching {
         if (artistUnion["profile"].obj() == null) return@runCatching null
@@ -109,6 +148,7 @@ object SpotifyArtistInfo {
             topTracks = artistUnion["discography"].obj()?.get("topTracks").obj()?.get("items").arr().orEmpty().mapNotNull(::trackOf),
             thisIs = thisIs,
             includedIn = playlists.filter { it.id != thisIs?.id && it.name.isNotBlank() }.take(MAX_INCLUDED_IN),
+            latestRelease = latestReleaseOf(artistUnion["discography"].obj()),
         )
     }.getOrNull()
 

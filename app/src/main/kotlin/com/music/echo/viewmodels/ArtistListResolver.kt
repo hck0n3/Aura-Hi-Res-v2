@@ -134,6 +134,9 @@ object ArtistListResolver {
             AppleMusicArtistPage.fetchPlaylistTracks(url)?.map { it.toSpotifyTrack() }
         }
         ArtistLists.Kind.APPLE_RELEASE -> appleRelease(key)?.tracks?.map { it.toSpotifyTrack() }
+        ArtistLists.Kind.SPOTIFY_RELEASE -> iad1tya.echo.music.spotify.SpotifyArtistInfo
+            .withReadToken(context) { Spotify.album(key.id) }
+            ?.tracks?.items
     }
 
     private val CREDIT_SPLIT = Regex("\\s*(?:,|&)\\s*")

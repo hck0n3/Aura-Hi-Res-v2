@@ -240,6 +240,69 @@ class ArtistViewModel @Inject constructor(
         }.invokeOnCompletion { appleShelvesDone.complete() }
     }
 
+    // Owner 2026-12-03, round 3: «el último lanzamiento de cada artista, lo compare de YouTube Music, Apple Music y Spotify Music y que
+    // ponga el que tiene la fecha más reciente». Spotify's latest release ([iad1tya.echo.music.spotify.SpotifyArtistInfo.Info.latestRelease],
+    // from the Spotify page read once for the artist) on YouTube Music, matched as Apple's is; the screen compares the three dates
+    // ([iad1tya.echo.music.ui.newui.ArtistLatestRelease.newestSource]). Null while loading, when Spotify has none or it is not on YouTube
+    // Music. Starts from the session cache.
+    private val _spotifyLatest = MutableStateFlow(spotifyLatestCache[artistId]?.latest)
+    val spotifyLatest: StateFlow<ArtistExtraSources.Latest?> = _spotifyLatest
+    private var spotifyLatestRequested = false
+
+    /** Spotify's release [release] as a list tile built from its songs, as [buildAppleRelease] builds Apple's. */
+    private suspend fun buildSpotifyRelease(
+        release: iad1tya.echo.music.spotify.SpotifyArtistInfo.Release,
+        artistName: String,
+    ): ArtistExtraSources.Built? {
+        val key = ArtistLists.spotifyReleaseKey(release.id) ?: return ArtistExtraSources.Built(null)
+        ArtistListResolver.register(key, release.name)
+        ArtistListResolver.load(context, key, ArtistExtraSources.BUILT_CHECK_TRACKS, retry = true, background = true)
+        val state = ArtistListResolver.state(key).value
+        if (state.failed) return null
+        if (state.songs.isEmpty()) return ArtistExtraSources.Built(null)
+        return ArtistExtraSources.Built(ArtistLists.tile(key, release.name, artistName, release.artwork, release.year?.toString()))
+    }
+
+    private fun loadSpotifyLatest(page: ArtistPage, guestShelf: Job) {
+        if (spotifyLatestRequested || spotifyLatestCache.containsKey(artistId)) return
+        val name = page.artist.title.trim()
+        if (name.isEmpty()) return
+        spotifyLatestRequested = true
+        viewModelScope.launch(Dispatchers.IO) {
+            // No request of its own for the Spotify page: the one [loadSpotify] reads (or its session cache).
+            spotifyJob?.join()
+            val release = spotifyInfoCache[artistId]?.info?.latestRelease ?: return@launch
+            val date = release.releaseDate ?: release.year?.toString()
+            guestShelf.join()
+            appleShelvesDone.join()
+            // A tie goes to Apple: Spotify's is looked for only when it is known to be newer than Apple's latest.
+            val apple = _artistExtras.value?.latest
+            if (apple != null && !iad1tya.echo.music.ui.newui.ArtistLatestRelease.isNewer(
+                    iad1tya.echo.music.ui.newui.ArtistLatestRelease.Dated(date, release.year),
+                    iad1tya.echo.music.ui.newui.ArtistLatestRelease.Dated(apple.releaseDate, ArtistExtraSources.releaseYear(apple.item)),
+                )
+            ) {
+                return@launch
+            }
+            val resolved = ArtistExtraSources.resolveLatest(
+                title = release.name,
+                year = release.year,
+                releaseDate = date,
+                artistName = name,
+                sections = artistPage?.sections ?: page.sections,
+                searchAlbums = { query ->
+                    YouTube.search(query, YouTube.SearchFilter.FILTER_ALBUM).getOrNull()
+                        ?.items?.filterIsInstance<com.music.innertube.models.AlbumItem>()
+                },
+                buildRelease = { buildSpotifyRelease(release, name) },
+                searchLimit = ArtistListResolver.backgroundSearches,
+            )
+            // A request that went unanswered is asked again on the next visit; an answer (found or not) is kept for the session.
+            if (resolved.complete) spotifyLatestCache[artistId] = resolved
+            _spotifyLatest.value = resolved.latest
+        }
+    }
+
     // Owner 2026-12-03, round 2: the artist's public Spotify page ([iad1tya.echo.music.spotify.SpotifyArtistInfo]) — read with an
     // anonymous token when Spotify is not connected, so it works for everyone. Null while loading, when the network failed or when
     // Spotify has no artist of that name: the page is then as before. Starts from the session cache (no layout jump on the way back).
@@ -534,6 +597,9 @@ class ArtistViewModel @Inject constructor(
         // Artists whose cached Apple shelves came from a run with a failed search and have not been retried yet (at most once a session).
         private val artistExtrasRetryOwed = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
+        // Session cache of Spotify's latest release matched on YouTube Music, keyed by the navigated artistId (a null latest = not found).
+        private val spotifyLatestCache = java.util.concurrent.ConcurrentHashMap<String, ArtistExtraSources.LatestResolved>()
+
         // Session cache of the artist's Spotify page, keyed by the navigated artistId (a null info = Spotify has no such artist). The
         // songs of its lists are kept by [ArtistListResolver].
         private val spotifyInfoCache =
@@ -823,6 +889,7 @@ class ArtistViewModel @Inject constructor(
                         }
                     }
                     loadArtistExtras(filteredPage, guestShelf)
+                    loadSpotifyLatest(filteredPage, guestShelf)
 
                     // "Videos oficiales": the artist's official music videos from YouTube, playable via the
                     // integrated video mode. (iTunes only exposes ~30s previews + Apple links, not playable

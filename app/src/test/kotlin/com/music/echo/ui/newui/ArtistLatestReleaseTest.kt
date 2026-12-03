@@ -1,5 +1,7 @@
 package iad1tya.echo.music.ui.newui
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -102,16 +104,98 @@ class ArtistLatestReleaseTest {
         assertEquals("2026-10-01T08:00:00Z", index.newest)
     }
 
-    /** Owner 2026-12-03, round 2: «quiero que el último lanzamiento sea el que diga Apple». */
+    // ── Owner 2026-12-03, round 3: «El último lanzamiento de cada artista, lo compare de YouTube Music, Apple Music y Spotify Music y que
+    // ponga el que tiene la fecha más reciente» (replaces round 2's «el que diga Apple», which kept Apple's card on a same-day tie and
+    // when Apple's date was unknown). Dates from real answers of 2026-12-03: Apple's from its iTunes lookups, Spotify's from its artist
+    // pages. ──
+
+    private fun resource(path: String) = requireNotNull(javaClass.getResource(path)) { "missing fixture $path" }.readText()
+
+    /** The date the artist page reads for an Apple release ([iad1tya.echo.music.viewmodels.ArtistListResolver.appleRelease]). */
+    private fun appleDate(lookup: String) =
+        ArtistLatestRelease.Dated(iad1tya.echo.music.utils.AppleMusicArtistPage.parseReleaseLookup(resource("/apple_music/$lookup"))?.releaseDate, null)
+
+    /** Spotify's latest release of the artist page, dated as the view model passes it. */
+    private fun spotifyDate(overview: String): ArtistLatestRelease.Dated {
+        val union = Json.parseToJsonElement(resource("/spotify/$overview")).jsonObject["data"]!!.jsonObject["artistUnion"]!!.jsonObject
+        val release = requireNotNull(iad1tya.echo.music.spotify.SpotifyArtistInfo.parseOverview(union, "x", "x")?.latestRelease)
+        return ArtistLatestRelease.Dated(release.releaseDate ?: release.year?.toString(), release.year)
+    }
+
+    private fun youTube(date: String?, year: Int?) = ArtistLatestRelease.Dated(date, year)
+
     @Test
-    fun appleLatestWinsUnlessYouTubesPickIsKnownToBeNewer() {
-        // Apple's «Nada Es Imposible (Deluxe Edition) - Single» (2026-11-27, iTunes lookup) against older YouTube Music picks.
-        assertTrue(ArtistLatestRelease.appleWins("2026-09-30T07:00:00Z", 2026, "2026-11-27T08:00:00Z"))
-        assertTrue("the same day: Apple's", ArtistLatestRelease.appleWins("2026-11-27T12:00:00Z", 2026, "2026-11-27T08:00:00Z"))
-        assertFalse("a newer YouTube Music release keeps the card", ArtistLatestRelease.appleWins("2026-12-01T08:00:00Z", 2026, "2026-11-27T08:00:00Z"))
-        assertTrue("no date on YouTube's side: the year decides", ArtistLatestRelease.appleWins(null, 2026, "2026-11-27T08:00:00Z"))
-        assertFalse(ArtistLatestRelease.appleWins(null, 2027, "2026-11-27T08:00:00Z"))
-        assertTrue("Apple's date unknown: Apple's", ArtistLatestRelease.appleWins("2026-12-01T08:00:00Z", 2026, null))
-        assertTrue("no YouTube pick at all", ArtistLatestRelease.appleWins(null, null, "2026-11-27T08:00:00Z"))
+    fun spotifysNewestReleaseWins() {
+        // Bad Bunny: YouTube Music's pick «DeBÍ TiRAR MáS FOToS» (iTunes: 2025-01-05), Apple's page has no «Latest Release» card, Spotify's
+        // newest is the single «Super Bowl LX Halftime Show (Live)» (2026-02-08).
+        val deBi = appleDate("itunes_lookup_1787022393_mx.json")
+        assertEquals("2025-01-05T08:00:00Z", deBi.date)
+        assertEquals(
+            ArtistLatestRelease.Source.SPOTIFY,
+            ArtistLatestRelease.newestSource(youTube(deBi.date, 2025), apple = null, spotify = spotifyDate("artist_overview_bad_bunny.json")),
+        )
+    }
+
+    @Test
+    fun applesNewestReleaseWins() {
+        // Miel San Marcos: YouTube Music's «Miel San Marcos 25 Años» (2026-09-30) against Apple's «Nada Es Imposible (Deluxe Edition) -
+        // Single» (2026-11-27); Spotify's page did not answer.
+        val apple = appleDate("itunes_lookup_nada_es_imposible_us.json")
+        assertEquals("2026-11-27T08:00:00Z", apple.date)
+        assertEquals(ArtistLatestRelease.Source.APPLE_MUSIC, ArtistLatestRelease.newestSource(youTube("2026-09-30T07:00:00Z", 2026), apple, null))
+        // Spotify's «Nada Es Imposible (Live)» is of the same day: a tie, which Apple takes before Spotify.
+        assertEquals(
+            ArtistLatestRelease.Source.APPLE_MUSIC,
+            ArtistLatestRelease.newestSource(youTube("2026-09-30T07:00:00Z", 2026), apple, spotifyDate("artist_overview_miel_san_marcos.json")),
+        )
+        assertEquals("no YouTube Music pick at all", ArtistLatestRelease.Source.APPLE_MUSIC, ArtistLatestRelease.newestSource(null, apple, null))
+    }
+
+    @Test
+    fun youTubeMusicsNewestReleaseWins() {
+        // A YouTube Music release iTunes dates a day after Apple's and Spotify's (Miel San Marcos, 2026-11-27) keeps the card.
+        assertEquals(
+            ArtistLatestRelease.Source.YOUTUBE_MUSIC,
+            ArtistLatestRelease.newestSource(
+                youTube("2026-11-28T08:00:00Z", 2026),
+                appleDate("itunes_lookup_nada_es_imposible_us.json"),
+                spotifyDate("artist_overview_miel_san_marcos.json"),
+            ),
+        )
+        assertEquals(
+            "no date on YouTube Music's side: a later year still tells",
+            ArtistLatestRelease.Source.YOUTUBE_MUSIC,
+            ArtistLatestRelease.newestSource(youTube(null, 2027), appleDate("itunes_lookup_nada_es_imposible_us.json"), null),
+        )
+    }
+
+    @Test
+    fun aSameDayTieGoesToYouTubeMusic() {
+        // Juanes, 2026-12-01: YouTube Music's «Moster Inc.» (dated by iTunes), Apple's «Moster Inc. - Single» and Spotify's «Moster Inc.».
+        val apple = appleDate("itunes_lookup_moster_inc_mx.json")
+        val spotify = spotifyDate("artist_overview_juanes.json")
+        assertEquals("2026-12-01T08:00:00Z", apple.date)
+        assertEquals("2026-12-01", spotify.date)
+        assertEquals(ArtistLatestRelease.Source.YOUTUBE_MUSIC, ArtistLatestRelease.newestSource(youTube(apple.date, 2026), apple, spotify))
+        assertEquals("Apple before Spotify", ArtistLatestRelease.Source.APPLE_MUSIC, ArtistLatestRelease.newestSource(null, apple, spotify))
+    }
+
+    @Test
+    fun anUnknownDateNeverWinsOverAKnownOne() {
+        val apple = appleDate("itunes_lookup_nada_es_imposible_us.json")
+        val unknown = ArtistLatestRelease.Dated(null, null)
+        assertEquals(
+            "Apple's lookup failed (no date, a built tile with no year)",
+            ArtistLatestRelease.Source.YOUTUBE_MUSIC,
+            ArtistLatestRelease.newestSource(youTube("2026-09-30T07:00:00Z", 2026), unknown, null),
+        )
+        assertEquals(ArtistLatestRelease.Source.SPOTIFY, ArtistLatestRelease.newestSource(unknown, unknown, spotifyDate("artist_overview_juanes.json")))
+        assertEquals("only the year on YouTube Music's side, Apple knows the day", ArtistLatestRelease.Source.APPLE_MUSIC, ArtistLatestRelease.newestSource(youTube(null, 2026), apple, null))
+        // Spotify's «P.A.R.C.E. (Deluxe Version)» is dated to the year only (2010): an album of that year with a known day is newer.
+        val yearOnly = ArtistLatestRelease.Dated("2010", 2010)
+        assertTrue(ArtistLatestRelease.isNewer(ArtistLatestRelease.Dated("2010-11-23T08:00:00Z", 2010), yearOnly))
+        assertFalse(ArtistLatestRelease.isNewer(yearOnly, ArtistLatestRelease.Dated("2010-11-23T08:00:00Z", 2010)))
+        assertFalse(ArtistLatestRelease.isNewer(unknown, unknown))
+        assertNull(ArtistLatestRelease.newestSource(null, null, null))
     }
 }

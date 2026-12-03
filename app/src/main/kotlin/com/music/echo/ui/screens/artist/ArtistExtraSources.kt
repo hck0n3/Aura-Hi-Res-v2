@@ -75,8 +75,14 @@ object ArtistExtraSources {
     /** [extras] plus whether every search answered (a partial result is asked again once in the session). */
     data class Resolved(val extras: Extras, val complete: Boolean)
 
-    /** Apple's latest release on the page: [item] is its YouTube Music album or its built list; [releaseDate] is Apple's (ISO-8601). */
+    /**
+     * Apple's (or Spotify's, [resolveLatest]) latest release on the page: [item] is its YouTube Music album or its built list;
+     * [releaseDate] is that store's (ISO-8601, or just the year when the store knows no more).
+     */
     data class Latest(val item: YTItem, val releaseDate: String?)
+
+    /** What [resolveLatest] gave, and whether every request answered (a partial result is asked again on the next visit). */
+    data class LatestResolved(val latest: Latest?, val complete: Boolean)
 
     /** What building a release from its songs gave: the list tile, or null when none of its songs is on YouTube Music. */
     data class Built(val tile: PlaylistItem?)
@@ -279,6 +285,33 @@ object ArtistExtraSources {
             ),
             complete.get(),
         )
+    }
+
+    /**
+     * Owner 2026-12-03, round 3 («el último lanzamiento… lo compare de YouTube Music, Apple Music y Spotify»): another store's latest
+     * release ([title], [year], [releaseDate]) on YouTube Music, matched as Apple's is in [resolve]: the page's OWN shelves first (row 319:
+     * never a guest shelf), else one album search whose hit must be the same release ([sameRelease], version markers included) credited
+     * to this artist ([pickReleaseMatch]), else — that search answered with no such album — the release built from its songs
+     * ([buildRelease]). The release is read in the shape the matching reads (a title and its year).
+     */
+    suspend fun resolveLatest(
+        title: String,
+        year: Int?,
+        releaseDate: String?,
+        artistName: String,
+        sections: List<ArtistSection>,
+        searchAlbums: suspend (String) -> List<AlbumItem>?,
+        buildRelease: suspend () -> Built?,
+        searchLimit: Semaphore = Semaphore(PARALLEL_SEARCHES),
+    ): LatestResolved {
+        val release = AppleMusicArtistPage.Album(appleId = "", title = title, subtitle = year?.toString())
+        val ownAlbums = sections.filterNot { isArtistGuestSectionTitle(it.title) }.flatMap { it.items }.filterIsInstance<AlbumItem>()
+        ownAlbums.firstOrNull { sameRelease(release, it) }?.let { return LatestResolved(Latest(it, releaseDate), complete = true) }
+        val found = searchLimit.withPermit { runCatching { searchAlbums("$artistName ${displayTitle(title)}") }.getOrNull() }
+            ?: return LatestResolved(null, complete = false)
+        pickReleaseMatch(release, found, artistName)?.let { return LatestResolved(Latest(it, releaseDate), complete = true) }
+        val built = runCatching { buildRelease() }.getOrNull() ?: return LatestResolved(null, complete = false)
+        return LatestResolved(built.tile?.let { Latest(it, releaseDate) }, complete = true)
     }
 
     /**
