@@ -213,19 +213,21 @@ object ArtistListResolver {
     /**
      * The user opened [key]: the whole list is read and matched in this object's scope, so it goes on while the screen is away and the
      * same run is found when it comes back. [fresh] («Reintentar»): read again from the source, the misses looked for again (the
-     * matches found stay in [ListMatchCache]). [recheck] (the screen opened): the tracks the list shows as missing are looked for once
-     * more, their rows kept meanwhile. Another call while a run is going on changes nothing.
+     * matches found stay in [ListMatchCache]). [recheck] (the screen opened): the tracks the list shows as missing whose mark expired
+     * ([ListMatchCache.MISSING_FOR_MS]) are looked for once more, their rows kept meanwhile. [force] («Reintentar» at the end of a list
+     * with rows): every track shown as missing is looked for again, rows kept. Another call while a run is going on changes nothing,
+     * unless [fresh] or [force].
      */
-    fun open(context: Context, key: ArtistLists.Key, fresh: Boolean = false, recheck: Boolean = false) {
+    fun open(context: Context, key: ArtistLists.Key, fresh: Boolean = false, recheck: Boolean = false, force: Boolean = false) {
         val entry = entry(key)
         synchronized(entry) {
-            if (!fresh && entry.userJob?.isActive == true) return
+            if (!fresh && !force && entry.userJob?.isActive == true) return
             // A preload that failed or stalled is not this run's verdict: no «Reintentar» while it is trying.
             entry.state.value = entry.state.value.copy(failed = false, stalled = false)
             val previous = entry.userJob
             entry.userJob = scope.launch {
                 previous?.cancelAndJoin()
-                load(context.applicationContext, key, ALL, fresh = fresh, recheck = recheck)
+                load(context.applicationContext, key, ALL, fresh = fresh, recheck = recheck, force = force)
             }
         }
     }
@@ -243,7 +245,7 @@ object ArtistListResolver {
      * Reads and matches [key] up to its [upTo]-th track ([ALL]: to the end), going on from what earlier runs found. A source that could
      * not be read is read again; a list paused after unanswered searches ([State.stalled]) goes on. [background]: the artist page's own
      * preload. Only a list on screen searches at the front of the [gate]; any other run (a preload, a list the user opened and left)
-     * waits behind it. [fresh], [recheck]: see [open]. Cancellation is passed on.
+     * waits behind it. [fresh], [recheck], [force]: see [open]. Cancellation is passed on.
      */
     suspend fun load(
         context: Context,
@@ -252,6 +254,7 @@ object ArtistListResolver {
         background: Boolean = false,
         fresh: Boolean = false,
         recheck: Boolean = false,
+        force: Boolean = false,
     ) {
         val entry = entry(key)
         val cache = matches(context)
@@ -262,13 +265,18 @@ object ArtistListResolver {
                 entry.reset()
                 entry.state.value = State()
             }
-            if (recheck) {
-                val missingKeys = synchronized(entry) {
-                    entry.results.forEachIndexed { index, row -> if (row != null && isMissingRow(row)) entry.recheck.add(index) }
+            if (recheck || force) {
+                val forgotten = synchronized(entry) {
+                    entry.results.forEachIndexed { index, row ->
+                        // An opening looks again only for the tracks whose «missing» mark expired; «Reintentar» ([force]) for all of them.
+                        if (row != null && isMissingRow(row) && (force || !cache.isMissing(ListMatchCache.keyOf(entry.tracks[index])))) {
+                            entry.recheck.add(index)
+                        }
+                    }
                     if (entry.recheck.isNotEmpty()) entry.state.value = entry.state.value.copy(done = false)
-                    entry.recheck.map { ListMatchCache.keyOf(entry.tracks[it]) }
+                    if (force) entry.recheck.map { ListMatchCache.keyOf(entry.tracks[it]) } else emptyList()
                 }
-                cache.forgetMissing(missingKeys)
+                cache.forgetMissing(forgotten)
             }
             if (!background) entry.state.value = entry.state.value.copy(failed = false, stalled = false)
             if (entry.state.value.done) return

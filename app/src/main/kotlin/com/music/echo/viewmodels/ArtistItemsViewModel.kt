@@ -358,7 +358,7 @@ constructor(
     // the screen STOPS the shimmer and offers Retry instead of spinning forever (itemsPage stays null).
     val hasFailed = MutableStateFlow(false)
     // An artist-page list that stopped with rows on screen and some tracks still missing or unanswered: «Reintentar» at its end looks
-    // for them again ([load]).
+    // for them again ([retryList]).
     val listCanRetry = MutableStateFlow(false)
 
     companion object {
@@ -1418,6 +1418,11 @@ constructor(
             item.id !in ids && reconKey(item.title) !in albumNorms
         }
         return primary + extras
+    }
+
+    /** «Reintentar» at the end of an artist-page list with rows: every track shown as missing is looked for again, the rows kept. */
+    fun retryList() {
+        listKey?.let { ArtistListResolver.open(context, it, force = true) }
     }
 
     fun loadMore() {

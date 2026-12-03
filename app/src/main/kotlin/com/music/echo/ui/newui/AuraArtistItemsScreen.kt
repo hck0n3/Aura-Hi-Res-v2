@@ -339,7 +339,7 @@ fun AuraArtistItemsScreen(
                                 AuraHeaderButton(
                                     icon = AuraIcons.Radio,
                                     label = stringResource(R.string.retry),
-                                    onClick = { ActionLog.tap(ActionId.ARTITEMS_RETRY); viewModel.load() },
+                                    onClick = { ActionLog.tap(ActionId.ARTITEMS_RETRY); viewModel.retryList() },
                                     accent = true,
                                     modifier = Modifier.padding(horizontal = AuraSpacing.Gutter),
                                 )
