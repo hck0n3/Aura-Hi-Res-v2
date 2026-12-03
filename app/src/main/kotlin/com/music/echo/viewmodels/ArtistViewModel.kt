@@ -329,10 +329,12 @@ class ArtistViewModel @Inject constructor(
                     playlistSongs = { id ->
                         val read = YouTube.playlist(id)
                         val error = read.exceptionOrNull()
+                        // A 429, a 5xx or the network: no answer. Any other 4xx (400, 403, 404, 410: a deleted or private
+                        // list) is final — not this one.
+                        val status = (error as? io.ktor.client.plugins.ResponseException)?.response?.status?.value
                         when {
                             error == null -> read.getOrNull()?.songs.orEmpty()
-                            error is io.ktor.client.plugins.ResponseException ||
-                                com.music.innertube.retryableInnerTubeError(error) -> null
+                            status == 429 || com.music.innertube.retryableInnerTubeError(error) -> null
                             else -> emptyList()
                         }
                     },
