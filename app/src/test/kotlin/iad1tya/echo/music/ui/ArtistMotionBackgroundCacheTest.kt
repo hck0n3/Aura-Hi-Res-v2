@@ -63,6 +63,9 @@ class ArtistMotionBackgroundCacheTest {
         val s = java.io.File(root, "canvas/src/main/kotlin/com/music/echo/canvas/AppleMusicArtistBackgroundProvider.kt").readText()
         assertTrue(s.contains("withTimeoutOrNull(LOOKUP_TIMEOUT_MS) { searchAndFetchArtistMotion(artistName, storefront) } ?: Verdict(null, NO_ANSWER_TTL_MS)"))
         assertTrue(s.contains("return@runCatching Verdict(null, SEARCH_REJECTED_TTL_MS)"))
+        // The exact-name artist answering «none» is Apple's answer, even when a looser candidate did not answer.
+        assertTrue(s.contains("else if (score >= 10) exactAnswered = true"))
+        assertTrue(s.contains("if (answered || exactAnswered) Verdict(null) else null"))
     }
 
     @Test
