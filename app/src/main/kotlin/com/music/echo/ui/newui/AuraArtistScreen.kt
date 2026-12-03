@@ -881,6 +881,13 @@ fun AuraArtistScreen(
                                 // grid through ArtistSectionBuffer — the classic rule.
                                 onClick = {
                                     ActionLog.tap(ActionId.ART_SECTION_MORE)
+                                    // The «Álbumes en vivo» are left out of the «Ver todos» of the artist's own album / single shelves,
+                                    // YouTube Music's list and its iTunes completion alike (owner 2026-12-03: «sin ponerlos repetidos»).
+                                    ArtistSectionBuffer.liveAlbumsArtistId = viewModel.artistId
+                                    ArtistSectionBuffer.liveAlbums = artistExtras?.liveAlbums?.takeIf {
+                                        sectionItems.any { item -> item is AlbumItem } &&
+                                            section.title != liveAlbumsTitle && !isArtistGuestSectionTitle(section.title)
+                                    }.orEmpty()
                                     val more = section.moreEndpoint
                                     if (more != null) {
                                         navController.navigate(

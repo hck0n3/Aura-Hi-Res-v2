@@ -72,6 +72,13 @@ object ArtistSectionBuffer {
     var videoSearchQuery: String? = null
     var videoSearchArtistFilter: String? = null
 
+    /**
+     * Owner 2026-12-03 («álbumes en vivo… sin ponerlos repetidos»): the «Álbumes en vivo» of the artist page [liveAlbumsArtistId] that
+     * last opened a «Ver todos» of its own discography; [iad1tya.echo.music.viewmodels.ArtistItemsViewModel] leaves them out of that list.
+     */
+    var liveAlbumsArtistId: String? = null
+    var liveAlbums: List<AlbumItem> = emptyList()
+
     fun open(title: String, items: List<YTItem>) {
         this.title = title
         this.items = items

@@ -230,6 +230,22 @@ object ArtistExtraSources {
         return out
     }
 
+    /**
+     * [items] (an own discography «Ver todos» list) without the albums the artist page shows under «Álbumes en vivo» ([live]): the same
+     * id, the same release ([ArtistDiscography.keyOf]) or, for a title that says live, an album or playlist with that live title — what the
+     * iTunes completion of the list files a live edition under ([reconKey]).
+     */
+    fun withoutLiveAlbums(items: List<YTItem>, live: List<AlbumItem>): List<YTItem> {
+        if (live.isEmpty()) return items
+        val ids = live.mapTo(HashSet()) { it.id }
+        val releases = live.mapTo(HashSet()) { ArtistDiscography.keyOf(it) }
+        val liveTitles = live.filter { isLive(it.title) }.mapTo(HashSet()) { reconKey(it.title) }
+        return items.filterNot { item ->
+            (item is AlbumItem && (item.id in ids || ArtistDiscography.keyOf(item) in releases)) ||
+                ((item is AlbumItem || item is PlaylistItem) && reconKey(item.title) in liveTitles)
+        }
+    }
+
     private fun unionInto(
         sections: List<ArtistSection>,
         added: List<YTItem>,

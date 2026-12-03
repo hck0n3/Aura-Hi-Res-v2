@@ -327,6 +327,14 @@ constructor(
     /** The Spotify «This Is» list: songs, drawn as a song list even when one of its matches is a video (owner 2026-12-03). */
     val isSongPlaylist: Boolean = browseId == ArtistSectionBuffer.PLAYLIST_BUFFER_BROWSE_ID
 
+    // The «Álbumes en vivo» of the artist page this list was opened from: shown there, so never repeated here — neither from YouTube
+    // Music's list nor from the iTunes completion (owner 2026-12-03). Empty for any other list.
+    private val liveAlbumsShown: List<AlbumItem> =
+        if (artistId != null && ArtistSectionBuffer.liveAlbumsArtistId == artistId) ArtistSectionBuffer.liveAlbums else emptyList()
+
+    private fun withoutLive(items: List<YTItem>): List<YTItem> =
+        iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.withoutLiveAlbums(items, liveAlbumsShown)
+
     val title = MutableStateFlow("")
     val itemsPage = MutableStateFlow<ItemsPage?>(null)
     // Terminal-failure flag: when YouTube.artistItems fails (e.g. the Videos "more" browse), flip this so
@@ -462,7 +470,7 @@ constructor(
                     // of extra albums popping in seconds later. Other lists publish as-is.
                     // Show the YouTube list IMMEDIATELY (fast), then complete it against iTunes/Apple Music
                     // in the background and publish the full discography in ONE update (not in batches).
-                    itemsPage.value = ItemsPage(items = baseItems, continuation = continuation)
+                    itemsPage.value = ItemsPage(items = withoutLive(baseItems), continuation = continuation)
                     // Row 613: the artist's SONGS list (YouTube's own page of it) leaves songs out; add what a search for the artist finds.
                     // Not for the artist's VIDEOS list (those are songs flagged as video): a song search must not add audio tracks to it.
                     if (baseItems.isNotEmpty() && baseItems.all { it is SongItem && !it.isVideoSong }) {
@@ -501,7 +509,7 @@ constructor(
                             // base duplicate (e.g. instrumental) that the fresh base publish re-introduced.
                             val current = itemsPage.value
                             itemsPage.value = ItemsPage(
-                                items = mergeDiscography(cached.items, current?.items ?: emptyList()),
+                                items = withoutLive(mergeDiscography(cached.items, current?.items ?: emptyList())),
                                 continuation = current?.continuation ?: continuation,
                             )
                             // ONLY AFTER that instant publish (no shimmer, no added latency, no network on
@@ -532,7 +540,7 @@ constructor(
                                     // rewinds paging back to page 1.
                                     val current = itemsPage.value
                                     itemsPage.value = ItemsPage(
-                                        items = mergeDiscography(complete, current?.items ?: emptyList()),
+                                        items = withoutLive(mergeDiscography(complete, current?.items ?: emptyList())),
                                         continuation = current?.continuation ?: continuation,
                                     )
                                 }
@@ -1117,7 +1125,7 @@ constructor(
             // the repair was in flight, and republishing a stale snapshot would erase it.
             itemsPage.update { current ->
                 ItemsPage(
-                    items = mergeDiscography(healed, current?.items ?: emptyList()),
+                    items = withoutLive(mergeDiscography(healed, current?.items ?: emptyList())),
                     continuation = current?.continuation,
                 )
             }
@@ -1395,6 +1403,7 @@ constructor(
                         .filterExplicit(hideExplicit)
                         .filterVideoSongs(hideVideoSongs)
                         .let { iad1tya.echo.music.utils.UnavailableSongs.playableOnly(it) }
+                        .let(::withoutLive)
                     itemsPage.update { current ->
                         ItemsPage(
                             // distinctBy keeps the FIRST occurrence, so a completed release already in

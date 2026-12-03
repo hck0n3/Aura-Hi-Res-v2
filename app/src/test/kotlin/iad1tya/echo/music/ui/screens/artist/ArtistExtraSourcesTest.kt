@@ -235,6 +235,24 @@ class ArtistExtraSourcesTest {
     }
 
     @Test
+    fun `the see-all of the own albums leaves out the live albums the page shows on their own shelf`() {
+        val poderoso = album("MPREb_pod", "Poderoso", 1993)
+        val exaltamos = album("MPREb_te", "Te Exaltamos (En Vivo)", 1992)
+        val list = listOf(
+            album("MPREb_et", "Eterno", 2026),
+            poderoso,
+            album("MPREb_pod2", "Poderoso", 1993), // the same release under another id (YouTube Music's own list)
+            album("MPREb_pods", "Poderoso", 2025), // the studio single of the same name: stays
+            album("MPREb_te2", "Te Exaltamos (En Vivo)", 1993, "Marcos Witt"), // the iTunes completion's copy of the live album
+            PlaylistItem("VLte", "Te Exaltamos (En Vivo)", null, null, null, null, null, null), // or its community playlist
+            album("MPREb_tes", "Te Exaltamos", 1992), // the studio album of the same title: stays
+        )
+        val kept = ArtistExtraSources.withoutLiveAlbums(list, listOf(poderoso, exaltamos))
+        assertEquals(listOf("MPREb_et", "MPREb_pods", "MPREb_tes"), kept.map { it.id })
+        assertSame(list, ArtistExtraSources.withoutLiveAlbums(list, emptyList()))
+    }
+
+    @Test
     fun `a retry keeps what the partial run found, without repeats`() {
         val partial = ArtistExtraSources.Extras(listOf(album("MPREb_a", "A", 1993)), emptyList(), listOf(artist("UCa", "A")))
         val retry = ArtistExtraSources.Extras(emptyList(), listOf(album("MPREb_b", "B", 2018)), listOf(artist("UCb", "B"), artist("UCa", "A")))
