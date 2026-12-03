@@ -35,6 +35,8 @@ object CanvasAlbumMemo {
     private const val MAX_ENTRIES = 300
     private const val HIT_TTL_MS = 7L * 24 * 60 * 60 * 1000
     private const val NONE_TTL_MS = 20L * 60 * 1000
+    /** A lookup that ran out of time is no answer: kept this long only, so the album's other songs do not repeat it each time. */
+    const val TIMED_OUT_TTL_MS = 3L * 60 * 1000
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val hits = LinkedHashMap<String, Stored>(64, 0.75f, true)
@@ -75,10 +77,10 @@ object CanvasAlbumMemo {
 
     /** [artwork] null = the lookup ANSWERED «none» (never call this for a timeout). */
     @Synchronized
-    fun remember(context: Context, key: String, artwork: CanvasArtwork?, now: Long = System.currentTimeMillis()) {
+    fun remember(context: Context, key: String, artwork: CanvasArtwork?, now: Long = System.currentTimeMillis(), noneTtlMs: Long = NONE_TTL_MS) {
         ensureLoaded(context)
         if (artwork == null || artwork.preferredAnimationUrl.isNullOrBlank()) {
-            nones[key] = now + NONE_TTL_MS
+            nones[key] = now + noneTtlMs
             return
         }
         nones.remove(key)

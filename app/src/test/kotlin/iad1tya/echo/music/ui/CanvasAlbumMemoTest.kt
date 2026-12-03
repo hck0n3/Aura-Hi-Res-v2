@@ -42,8 +42,17 @@ class CanvasAlbumMemoTest {
         assertTrue(t.contains("(spotifyCanvas ?: linkedSetOf("))
         // Row 598's album retry: a retry cut by its own 14 s clock is no answer either.
         assertTrue(t.contains(").also { retryAnswered = true }"))
-        assertTrue(t.contains("albumRetryTimedOut = viaAlbum == null && !retryAnswered"))
+        assertTrue(t.contains("albumRetryTimedOut = viaAlbum == null && (!retryAnswered || retryStepTimedOut)"))
+        assertTrue(t.contains("onTimeout = { retryStepTimedOut = true },"))
         assertTrue(t.contains("memoKey != null && memo == null && lookupAnswered && !albumRetryTimedOut &&"))
+        // …and is kept only a few minutes, so the album's other songs do not repeat the 8 s + 14 s chain each time.
+        assertTrue(t.contains("} else if (memoKey != null && memo == null && albumRetryTimedOut) {"))
+        assertTrue(t.contains("CanvasAlbumMemo.remember(memoContext, memoKey, null, noneTtlMs = CanvasAlbumMemo.TIMED_OUT_TTL_MS)"))
+        assertTrue(main("ui/player/CanvasAlbumMemo.kt").contains("nones[key] = now + noneTtlMs"))
+        // resolveAlbumCanvas says when one of its own 8 s caps cut a step (it returns null either way).
+        val resolve = main("ui/screens/CanvasAlbum.kt")
+        assertTrue(resolve.contains("}.also { appleDone = true } }\n    if (!appleDone) onTimeout()"))
+        assertTrue(resolve.contains("}.also { tidalDone = true } }\n        if (!tidalDone) onTimeout()"))
     }
 
     @Test

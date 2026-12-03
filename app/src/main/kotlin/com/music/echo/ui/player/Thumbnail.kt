@@ -1271,16 +1271,18 @@ internal suspend fun canvasLookupOverNetwork(
         } else {
             albumRetryRan = true
             var retryAnswered = false
+            var retryStepTimedOut = false
             val viaAlbum = withTimeoutOrNull(14_000L) {
                 iad1tya.echo.music.ui.screens.resolveAlbumCanvas(
                     albumTitle = albumForPage,
                     artistName = artistForPage,
                     firstSongTitle = item.mediaMetadata.title?.toString(),
                     storefront = storefront,
+                    onTimeout = { retryStepTimedOut = true },
                 ).also { retryAnswered = true }
             }
             timber.log.Timber.tag("CANVAS").i("CANVAS_ALBUM_RETRY found=%b", viaAlbum != null)
-            albumRetryTimedOut = viaAlbum == null && !retryAnswered
+            albumRetryTimedOut = viaAlbum == null && (!retryAnswered || retryStepTimedOut)
             viaAlbum
         }
     }
@@ -1292,6 +1294,8 @@ internal suspend fun canvasLookupOverNetwork(
         CanvasAlbumMemo.remember(memoContext, memoKey, validated)
         // Function 3: what this search found helps everyone else (the cache refuses anything off-key or off-host).
         if (validated != null) iad1tya.echo.music.edge.EdgeClient.canvasShare(memoContext, memoKey, validated)
+    } else if (memoKey != null && memo == null && albumRetryTimedOut) {
+        CanvasAlbumMemo.remember(memoContext, memoKey, null, noneTtlMs = CanvasAlbumMemo.TIMED_OUT_TTL_MS)
     }
 
     // Fallback: when no per-song/album canvas passed validation, use the artist's

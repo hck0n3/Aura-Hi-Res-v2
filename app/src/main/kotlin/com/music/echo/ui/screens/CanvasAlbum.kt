@@ -81,7 +81,9 @@ internal suspend fun resolveAlbumCanvas(
     artistName: String,
     firstSongTitle: String?,
     storefront: String,
+    onTimeout: () -> Unit = {},
 ): CanvasArtwork? {
+    var appleDone = false
     // Overall cap so a slow/hanging canvas provider can't leave the album "loading forever" — and so
     // the flow reliably falls through to the Tidal fallback below instead of blocking on it.
     val fetched = withTimeoutOrNull(8000L) { withContext(Dispatchers.IO) {
@@ -115,7 +117,8 @@ internal suspend fun resolveAlbumCanvas(
                     artist = a
                 )?.takeIf { !it.preferredAnimationUrl.isNullOrBlank() }
             }
-    } }
+    }.also { appleDone = true } }
+    if (!appleDone) onTimeout()
 
 
     var validated = fetched?.let { artwork ->
@@ -129,12 +132,14 @@ internal suspend fun resolveAlbumCanvas(
     }
 
     if (validated == null) {
+        var tidalDone = false
         val tidalFetched = withTimeoutOrNull(8000L) { withContext(Dispatchers.IO) {
             TidalCanvasProvider.getByAlbumArtist(
                 album = albumTitle,
                 artist = artistName
             )?.takeIf { !it.preferredAnimationUrl.isNullOrBlank() }
-        } }
+        }.also { tidalDone = true } }
+        if (!tidalDone) onTimeout()
         validated = tidalFetched?.let { artwork ->
             val resultArtist = artwork.artist
             val canvasAlbumName = artwork.albumName
