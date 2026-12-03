@@ -236,8 +236,8 @@ object ArtistListResolver {
     /**
      * Reads and matches [key] up to its [upTo]-th track ([ALL]: to the end), going on from what earlier runs found. A source that could
      * not be read is read again; a list paused after unanswered searches ([State.stalled]) goes on. [background]: the artist page's own
-     * preload, behind a list on screen at the [gate] (it moves to the front while the list is shown). [fresh], [recheck]: see [open].
-     * Cancellation is passed on.
+     * preload. Only a list on screen searches at the front of the [gate]; any other run (a preload, a list the user opened and left)
+     * waits behind it. [fresh], [recheck]: see [open]. Cancellation is passed on.
      */
     suspend fun load(
         context: Context,
@@ -266,7 +266,7 @@ object ArtistListResolver {
             }
             if (entry.state.value.done) return
             val permits = object : Semaphore {
-                private fun line() = if (!background || entry.watched()) gate.foreground else gate.background
+                private fun line() = if (entry.watched()) gate.foreground else gate.background
                 override val availablePermits: Int get() = line().availablePermits
                 override suspend fun acquire() = line().acquire()
                 override fun tryAcquire(): Boolean = line().tryAcquire()
