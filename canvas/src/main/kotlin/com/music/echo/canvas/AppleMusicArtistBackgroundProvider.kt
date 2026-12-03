@@ -13,6 +13,7 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.serialization.kotlinx.KotlinxSerializationConverter
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -81,18 +82,27 @@ object AppleMusicArtistBackgroundProvider {
         storefront: String = "us",
     ): String? {
         if (artistName.isBlank()) return null
-        val key = cacheKey("artist", artistName, storefront)
-        cache[key]?.takeIf { it.expiresAtMs > System.currentTimeMillis() }?.let { return it.videoUrl }
+        return remembered(cacheKey("artist", artistName, storefront)) { searchAndFetchArtistMotion(artistName, storefront) }
+    }
 
-        val result = searchAndFetchArtistMotion(artistName, storefront)
-        cache[key] = CacheEntry(result, System.currentTimeMillis() + CACHE_TTL_MS)
-        return result
+    /** Apple's answer for one artist: [videoUrl] null = Apple answered and the artist has no motion background. */
+    class Verdict(val videoUrl: String?)
+
+    /**
+     * The 24 h cache around [lookup]. Only Apple's [Verdict] is kept: a null (the answer never arrived — offline, a rejected
+     * token, an error) and a cancelled lookup (the page left, the song changed) are not «this artist has none».
+     */
+    suspend fun remembered(key: String, lookup: suspend () -> Verdict?): String? {
+        cache[key]?.takeIf { it.expiresAtMs > System.currentTimeMillis() }?.let { return it.videoUrl }
+        val verdict = lookup() ?: return null
+        cache[key] = CacheEntry(verdict.videoUrl, System.currentTimeMillis() + CACHE_TTL_MS)
+        return verdict.videoUrl
     }
 
     private suspend fun searchAndFetchArtistMotion(
         artistName: String,
         storefront: String,
-    ): String? {
+    ): Verdict? {
         return runCatching {
             val url = "$AMP_BASE_URL/v1/catalog/$storefront/search"
             val token = AppleMusicTokenProvider.getToken()
@@ -114,7 +124,7 @@ object AppleMusicArtistBackgroundProvider {
             }
 
             val root = response.body<JsonObject>()
-            val results = root["results"]?.jsonObject?.get("artists")?.jsonObject?.get("data")?.jsonArray ?: return@runCatching null
+            val results = root["results"]?.jsonObject?.get("artists")?.jsonObject?.get("data")?.jsonArray ?: return@runCatching Verdict(null)
             
             val scoredResults = results.mapNotNull { item ->
                 val obj = item.jsonObject
@@ -131,20 +141,22 @@ object AppleMusicArtistBackgroundProvider {
                 score to obj
             }.sortedByDescending { it.first }
             
+            var answered = true
             for ((score, obj) in scoredResults) {
                 if (score < 4) continue 
                 val artistId = obj["id"]?.jsonPrimitive?.contentOrNull ?: continue
                 val fetched = fetchArtistMotionByAppleId(artistId, storefront)
-                if (fetched != null) return@runCatching fetched
+                if (fetched == null) answered = false
+                if (fetched?.videoUrl != null) return@runCatching fetched
             }
-            null
-        }.getOrNull()
+            if (answered) Verdict(null) else null
+        }.onFailure { if (it is CancellationException) throw it }.getOrNull()
     }
 
     private suspend fun fetchArtistMotionByAppleId(
         artistId: String,
         storefront: String,
-    ): String? {
+    ): Verdict? {
         return runCatching {
             val url = "$AMP_BASE_URL/v1/catalog/$storefront/artists/$artistId"
             val token = AppleMusicTokenProvider.getToken()
@@ -165,9 +177,9 @@ object AppleMusicArtistBackgroundProvider {
 
             val root = response.body<JsonObject>()
             val data = root["data"]?.jsonArray
-            if (data.isNullOrEmpty()) return@runCatching null
+            if (data.isNullOrEmpty()) return@runCatching Verdict(null)
             
-            val artistObj = data.firstOrNull()?.jsonObject ?: return@runCatching null
+            val artistObj = data.firstOrNull()?.jsonObject ?: return@runCatching Verdict(null)
             val attributes = artistObj["attributes"]?.jsonObject
             
             // Look for editorialVideo first
@@ -175,7 +187,7 @@ object AppleMusicArtistBackgroundProvider {
             if (ev != null) {
                 val videoUrl = extractEditorialVideoUrl(ev)
                 if (!videoUrl.isNullOrBlank()) {
-                    return@runCatching videoUrl
+                    return@runCatching Verdict(videoUrl)
                 }
             }
 
@@ -184,15 +196,15 @@ object AppleMusicArtistBackgroundProvider {
             if (ea != null) {
                 val videoUrl = extractEditorialVideoUrl(ea)
                 if (!videoUrl.isNullOrBlank()) {
-                    return@runCatching videoUrl
+                    return@runCatching Verdict(videoUrl)
                 }
             }
 
-            null
-        }.getOrNull()
+            Verdict(null)
+        }.onFailure { if (it is CancellationException) throw it }.getOrNull()
     }
 
-    private fun extractEditorialVideoUrl(editorialData: JsonObject): String? {
+    fun extractEditorialVideoUrl(editorialData: JsonObject): String? {
         val preferredKeys = listOf("motionDetailRaw", "motionDetailTall", "motionDetailSquare", "motionSquareVideo1x1", "motionTallVideo3x4")
         for (key in preferredKeys) {
             val videoUrl = editorialData[key]?.jsonObject?.get("video")?.jsonPrimitive?.contentOrNull
