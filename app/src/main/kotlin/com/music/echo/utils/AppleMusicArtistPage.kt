@@ -494,6 +494,7 @@ object AppleMusicArtistPage {
             client.get("https://itunes.apple.com/lookup") {
                 parameter("id", appleId)
                 parameter("entity", "song")
+                parameter("limit", "200")
                 parameter("country", store)
             }
         }.getOrNull() ?: return null
