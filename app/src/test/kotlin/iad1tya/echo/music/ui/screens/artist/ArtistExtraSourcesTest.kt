@@ -457,6 +457,64 @@ class ArtistExtraSourcesTest {
     }
 
     @Test
+    fun `a version the other title does not have is another release`() {
+        // Real Apple singles (Juanes, mx): «Una Noche Contigo» and «Una Noche Contigo (Versión Cumbia)», both 2025.
+        val singles = juanesShelves().singles
+        val cumbia = singles.single { it.appleId == "1850557597" }
+        val plain = singles.single { it.appleId == "1851298605" }
+        val ytPlain = album("MPREb_unc", "Una Noche Contigo", 2025, "Juanes")
+        val ytCumbia = album("MPREb_uncc", "Una Noche Contigo (Versión Cumbia)", 2025, "Juanes")
+        assertFalse(ArtistExtraSources.sameRelease(cumbia, ytPlain))
+        assertTrue(ArtistExtraSources.sameRelease(cumbia, ytCumbia))
+        assertTrue(ArtistExtraSources.sameRelease(plain, ytPlain))
+        assertFalse(ArtistExtraSources.sameRelease(plain, ytCumbia))
+        // Without a year only the version tells an old release apart: «La Camisa Negra (Versión Cumbia)» is not the 2005 song.
+        val camisaNoYear = singles.single { it.appleId == "1847708952" }.copy(subtitle = null)
+        assertFalse(ArtistExtraSources.sameRelease(camisaNoYear, album("MPREb_cn", "La Camisa Negra", 2005, "Juanes")))
+        assertFalse(ArtistExtraSources.sameRelease(AppleMusicArtistPage.Album("1", "Ganas [Remix] - Single", null), album("x", "Ganas", 2025)))
+        assertFalse(ArtistExtraSources.sameRelease(AppleMusicArtistPage.Album("1", "Ganas (feat. Otro) - Single", null), album("x", "Ganas", 2019)))
+        assertTrue(
+            "a guest only one store writes is no other release when both years agree",
+            ArtistExtraSources.sameRelease(AppleMusicArtistPage.Album("1", "Ganas (feat. Otro) - Single", "2025"), album("x", "Ganas", 2025)),
+        )
+        // Edition words are no version.
+        assertTrue(ArtistExtraSources.sameRelease(juanesShelves().studioAlbums.single { it.appleId == "1707040796" }, album("y", "Vida Cotidiana", 2023)))
+        assertEquals(emptySet<String>(), ArtistExtraSources.versionMarkers("Un Día Normal (20th Anniversary Remastered)"))
+        assertEquals(emptySet<String>(), ArtistExtraSources.versionMarkers("Dios De Milagros (En Vivo Desde México) - Single"))
+    }
+
+    @Test
+    fun `an old release of the same title never becomes the latest one`() = runBlocking {
+        // Juanes' real «Latest Release» card is «Moster Inc. - Single» (2026, from the singles shelf). A same-title release of 2019 on the
+        // page, or a cumbia single the page only has in its plain version, is not it.
+        val apple = juanesShelves()
+        assertEquals(2026, apple.latestRelease?.year)
+        val old = album("MPREb_old", "Moster Inc.", 2019, "Juanes")
+        val queries = Collections.synchronizedList(ArrayList<String>())
+        val resolved = ArtistExtraSources.resolve(
+            apple = AppleMusicArtistPage.Sections(emptyList(), emptyList(), emptyList(), latestRelease = apple.latestRelease),
+            artistName = "Juanes",
+            artistChannelId = "UCjuanes",
+            sections = listOf(ArtistSection("Sencillos", listOf(old), null)),
+            searchAlbums = { q -> queries.add(q); listOf(old) },
+            searchArtists = { emptyList() },
+        )
+        assertEquals(listOf("Juanes Moster Inc."), queries)
+        assertNull(resolved.extras.latest)
+        val cumbia = apple.singles.single { it.appleId == "1847708952" }.copy(subtitle = null)
+        val camisa = album("MPREb_cn", "La Camisa Negra", 2005, "Juanes")
+        val second = ArtistExtraSources.resolve(
+            apple = AppleMusicArtistPage.Sections(emptyList(), emptyList(), emptyList(), latestRelease = cumbia),
+            artistName = "Juanes",
+            artistChannelId = "UCjuanes",
+            sections = listOf(ArtistSection("Sencillos", listOf(camisa), null)),
+            searchAlbums = { listOf(camisa) },
+            searchArtists = { emptyList() },
+        )
+        assertNull(second.extras.latest)
+    }
+
+    @Test
     fun `the see-all of an own shelf gets the Apple releases it lacks, never twice`() {
         val list = listOf(album("MPREb_25", "Miel San Marcos 25 Años", 2026), album("MPREb_pen", "Pentecostés", 2018))
         val added = listOf(

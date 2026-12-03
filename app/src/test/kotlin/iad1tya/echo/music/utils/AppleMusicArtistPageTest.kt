@@ -111,6 +111,14 @@ class AppleMusicArtistPageTest {
         val latest = requireNotNull(page.latestRelease)
         assertEquals("6840845194", latest.appleId)
         assertEquals("Moster Inc. - Single", latest.title)
+        assertEquals("the card has no year: the one of the same id on the singles shelf", 2026, latest.year)
+        // A card whose release is on no other shelf: the year of its date line (the real card's shape, its id changed).
+        val html = fixture("artist_juanes_mx_shelves.html")
+        val card = "\"featuredContent\":{\"id\":\"6840845194\",\"contentDescriptor\":{\"kind\":\"album\",\"identifiers\":{\"storeAdamID\":\"6840845194\"}"
+        assertTrue(card in html)
+        val alone = requireNotNull(AppleMusicArtistPage.parse(html.replace(card, card.replace("6840845194", "1"))))
+        assertEquals("1", alone.latestRelease?.appleId)
+        assertEquals(2026, alone.latestRelease?.year)
         assertEquals(listOf("Amárrame (feat. Juanes)", "Es por Ti", "Besos En Guerra"), page.topSongs.take(3))
     }
 

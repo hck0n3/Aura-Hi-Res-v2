@@ -289,13 +289,44 @@ object ArtistExtraSources {
     /** An Apple title as YouTube Music writes it: without the store's « - Single» / « - EP» tail. */
     internal fun displayTitle(appleTitle: String): String = appleTitle.replace(SINGLE_OR_EP_SUFFIX, "").trim()
 
-    /** The same release: same title (edition words aside) and liveness, and the same year (±1) when both sides have one. */
+    private val BRACKETED_PART = Regex("""[(\[]([^)\]]*)[)\]]""")
+    private val VERSION_WORD = Regex("""\b(?:version|remix|mix|edit|instrumental|acapella|karaoke|demo|sped|slowed)\b""")
+    private val CREDIT_WORD = Regex("""^(?:feat|ft|featuring|with|con)\b""")
+    private val EDITION_WORDS = setOf(
+        "deluxe", "edition", "edicion", "version", "remaster", "remastered", "remasterizado", "remasterizada", "expanded", "bonus",
+        "track", "tracks", "anniversary", "aniversario", "special", "especial",
+    )
+    private val NUMBER = Regex("""^\d+(?:st|nd|rd|th)?$""")
+
+    /**
+     * What a title's (…) and […] parts say about WHICH recording it is — what [albumKey] drops with them: «(Versión Cumbia)» →
+     * «version cumbia», «[Remix]» → «remix», a «(feat. X)» → «feat». Edition words («Deluxe Version», «20th Anniversary Remastered») and
+     * liveness ([isLive], compared on its own) are no version.
+     */
+    internal fun versionMarkers(raw: String): Set<String> = BRACKETED_PART.findAll(raw).mapNotNull { part ->
+        val words = ArtistDiscography.fold(part.groupValues[1])
+        when {
+            words.isEmpty() || isLive(part.groupValues[1]) -> null
+            CREDIT_WORD.containsMatchIn(words) -> "feat"
+            !VERSION_WORD.containsMatchIn(words) -> null
+            else -> words.split(' ').filterNot { it in EDITION_WORDS || NUMBER.matches(it) }.ifEmpty { null }?.let { words }
+        }
+    }.toSet()
+
+    /**
+     * The same release: same title (edition words aside) and liveness, the same year (±1) when both sides have one, and the same
+     * [versionMarkers] — «Una Noche Contigo (Versión Cumbia)» is not «Una Noche Contigo». A «(feat. X)» that only one side writes counts
+     * only when a year is missing (the stores write guests differently; with both years the year tells an old release apart).
+     */
     internal fun sameRelease(apple: AppleMusicArtistPage.Album, yt: AlbumItem): Boolean {
         val key = albumKey(apple.title)
         if (key.isEmpty() || key != albumKey(yt.title) || isLive(apple.title) != isLive(yt.title)) return false
         val appleYear = apple.year
         val ytYear = yt.year
-        return appleYear == null || ytYear == null || abs(appleYear - ytYear) <= 1
+        if (appleYear != null && ytYear != null && abs(appleYear - ytYear) > 1) return false
+        val appleMarkers = versionMarkers(apple.title)
+        val ytMarkers = versionMarkers(yt.title)
+        return if (appleYear != null && ytYear != null) appleMarkers - "feat" == ytMarkers - "feat" else appleMarkers == ytMarkers
     }
 
     /** The YouTube Music album of one of the artist's own Apple releases: the same release, credited to this artist. */

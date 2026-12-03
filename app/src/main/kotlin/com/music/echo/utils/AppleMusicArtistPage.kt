@@ -157,7 +157,11 @@ object AppleMusicArtistPage {
             singles = singles.distinctBy { it.appleId },
             compilations = compilations.distinctBy { it.appleId },
             playlists = playlists.distinctBy { it.appleId },
-            latestRelease = latest,
+            // The card itself carries no year: the one the same release (by id) shows on another shelf, else its date line's.
+            latestRelease = latest?.let { card ->
+                (studio + singles + live + compilations).firstOrNull { it.appleId == card.appleId && it.year != null }
+                    ?.let { card.copy(subtitle = it.subtitle) } ?: card
+            },
             topSongs = topSongs.distinct(),
         )
     }.getOrNull()
@@ -249,12 +253,19 @@ object AppleMusicArtistPage {
         )
     }
 
-    /** The album of the «Latest Release» card: its id, the title the card shows (`detailText.title`) and its artwork. */
+    private val YEAR = Regex("""\b(?:19|20)\d{2}\b""")
+
+    /**
+     * The album of the «Latest Release» card: its id, the title the card shows (`detailText.title`), its artwork and, as [Album.year],
+     * the year of its date line (`detailText.headline`, «1 dic 2026») when that line holds exactly one.
+     */
     private fun featuredAlbumOf(featured: JsonObject): Album? {
         val (kind, id) = descriptor(featured) ?: return null
         if (kind != "album") return null
-        val title = featured["detailText"].obj()?.get("title").str() ?: return null
-        return Album(id, title.trim(), null, artworkOf(featured))
+        val detail = featured["detailText"].obj()
+        val title = detail?.get("title").str() ?: return null
+        val year = detail?.get("headline").str()?.let { line -> YEAR.findAll(line).map { it.value }.toList().singleOrNull() }
+        return Album(id, title.trim(), year, artworkOf(featured))
     }
 
     private fun artistOf(item: JsonObject): Artist? {
