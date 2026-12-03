@@ -264,7 +264,12 @@ class ArtistViewModel @Inject constructor(
     }
 
     private fun loadSpotifyLatest(page: ArtistPage, guestShelf: Job) {
-        if (spotifyLatestRequested || spotifyLatestCache.containsKey(artistId)) return
+        if (spotifyLatestRequested) return
+        if (spotifyLatestCache.containsKey(artistId)) {
+            // Another page of the same artist may have filled the session cache after this one started from it.
+            _spotifyLatest.value = spotifyLatestCache[artistId]?.latest
+            return
+        }
         val name = page.artist.title.trim()
         if (name.isEmpty()) return
         spotifyLatestRequested = true

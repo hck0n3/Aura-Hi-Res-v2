@@ -111,7 +111,9 @@ object SpotifyArtistInfo {
         val month = date?.get("month").str()?.toIntOrNull()
         val day = date?.get("day").str()?.toIntOrNull()
         val releaseDate = if (year != null && month != null && day != null && date?.get("precision").str() == "DAY") {
-            "%04d-%02d-%02d".format(year, month, day)
+            // ROOT: the app sets the default locale to the user's language, and %d would write Persian/Arabic/Bengali digits,
+            // which then compare as text above any ASCII day (the latest-release choice compares these strings).
+            String.format(java.util.Locale.ROOT, "%04d-%02d-%02d", year, month, day)
         } else {
             null
         }
