@@ -2251,6 +2251,8 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.TVLINK.CONTINUE` | «Continuar» tras escribir o escanear el código de la TV (también «reintentar») |
 | `UI.TVLINK.SEND` | «Enviar» la sesión a la TV confirmada |
 | `UI.TVLINK.CANCEL` | «Cancelar» en la confirmación del envío |
+| `UI.TVLINK.SETUP_SKIP` | «Configurar sin el móvil» en el primer arranque de la TV (sigue a las pantallas de licencia) |
+| `UI.TVLINK.SETUP_ON_DEVICE` | «Iniciar sesión en este dispositivo» en el primer arranque de la tablet (sigue a las pantallas de licencia y a «Conecta tu música») |
 
 ### Lo que sigue sin código, a propósito (fila 824)
 

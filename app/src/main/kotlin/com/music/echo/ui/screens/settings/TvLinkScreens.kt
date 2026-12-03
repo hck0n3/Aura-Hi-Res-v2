@@ -4,11 +4,13 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -31,7 +33,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -55,8 +56,8 @@ import iad1tya.echo.music.tvlink.TvLinkSession
 import iad1tya.echo.music.ui.component.AuraOutlinedButton
 import iad1tya.echo.music.ui.component.AuraTopAppBar
 import iad1tya.echo.music.ui.component.IconButton
-import iad1tya.echo.music.ui.component.QrImage
 import iad1tya.echo.music.ui.screens.completeLogin
+import iad1tya.echo.music.ui.utils.tvFocusable
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.DeviceForm
@@ -95,10 +96,15 @@ fun TvLinkReceiveScreen(
  * The receiving half of row 907, shared by Ajustes ▸ Cuentas and the TV's first start ([TvFirstRunSetupGate]). Owner 2026-12-01:
  * the session that arrives may also carry the phone's Aura license; it is activated FIRST through the same
  * [LicenseManager.activateSubscription] the «Ya me suscribí» screen uses, then the Google session signs in as before. [onSignedIn]
- * runs once everything that arrived was applied.
+ * runs once everything that arrived was applied. Drawn by [TvLinkSignInLayout] (owner 2026-12-03); [eyebrow] and [extraActions]
+ * are the first start's own heading and way out.
  */
 @Composable
-fun androidx.compose.foundation.layout.ColumnScope.TvLinkReceiveContent(onSignedIn: () -> Unit) {
+fun androidx.compose.foundation.layout.ColumnScope.TvLinkReceiveContent(
+    onSignedIn: () -> Unit,
+    eyebrow: String? = null,
+    extraActions: (@Composable () -> Unit)? = null,
+) {
     val context = LocalContext.current
     val syncUtils = LocalSyncUtils.current
     // Not saved across a rotation on purpose: the key pair below lives only in memory, so a recreated screen shows a new code.
@@ -179,15 +185,8 @@ fun androidx.compose.foundation.layout.ColumnScope.TvLinkReceiveContent(onSigned
         }
     }
 
-    Text(stringResource(R.string.tvlink_receive_howto), style = MaterialTheme.typography.bodyMedium)
-    QrImage(text = TvLinkCode.link(code), size = 240.dp, modifier = Modifier.align(Alignment.CenterHorizontally))
-    Text(
-        TvLinkCode.pretty(code),
-        style = MaterialTheme.typography.headlineSmall,
-        fontFamily = FontFamily.Monospace,
-        modifier = Modifier.align(Alignment.CenterHorizontally),
-    )
     val status = when {
+        signInOk == true -> stringResource(R.string.done)
         signInOk == false -> stringResource(R.string.tvlink_sign_in_failed)
         received != null -> stringResource(R.string.tvlink_signing_in, received.session.fromDevice)
         else -> when (state) {
@@ -200,21 +199,29 @@ fun androidx.compose.foundation.layout.ColumnScope.TvLinkReceiveContent(onSigned
             is TvLinkRelay.Receiver.State.Received -> ""
         }
     }
-    Text(status, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
     val ended = signInOk == false || state is TvLinkRelay.Receiver.State.Expired ||
         state is TvLinkRelay.Receiver.State.AlreadyUsed || state is TvLinkRelay.Receiver.State.Invalid
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (state is TvLinkRelay.Receiver.State.Disconnected) {
-            Button(onClick = { ActionLog.tap(ActionId.TVLINK_RECONNECT); receiver.start(code, device, keys) }) { Text(stringResource(R.string.tvlink_reconnect)) }
-        }
-        if (ended || state is TvLinkRelay.Receiver.State.Disconnected) {
-            AuraOutlinedButton(onClick = { ActionLog.tap(ActionId.TVLINK_NEW_CODE); code = TvLinkCode.generate() }) { Text(stringResource(R.string.tvlink_new_code)) }
-        }
+    // Owner 2026-12-03: the expiry is shown with «Código nuevo» next to it. A clock time worked out once per code, never a
+    // per-second countdown (rule 7); «Código nuevo» stays offered while waiting, and is hidden only while a session that
+    // arrived is being applied.
+    val expiresAt = remember(code) {
+        android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(System.currentTimeMillis() + TvLinkCode.TTL_MS))
     }
-    Text(
-        stringResource(R.string.tvlink_receive_privacy),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    val waiting = received == null && signInOk == null &&
+        (state is TvLinkRelay.Receiver.State.Connecting || state is TvLinkRelay.Receiver.State.Waiting)
+    TvLinkSignInLayout(
+        link = TvLinkCode.link(code),
+        prettyCode = TvLinkCode.pretty(code),
+        eyebrow = eyebrow,
+        status = status,
+        statusIsProblem = ended || state is TvLinkRelay.Receiver.State.Disconnected,
+        waiting = waiting,
+        expiry = if (waiting) stringResource(R.string.tvlink_pro_expires, expiresAt) else null,
+        showReconnect = state is TvLinkRelay.Receiver.State.Disconnected,
+        onReconnect = { ActionLog.tap(ActionId.TVLINK_RECONNECT); receiver.start(code, device, keys) },
+        showNewCode = received == null || signInOk == false,
+        onNewCode = { ActionLog.tap(ActionId.TVLINK_NEW_CODE); code = TvLinkCode.generate() },
+        extraActions = extraActions,
     )
 }
 
@@ -224,6 +231,11 @@ fun androidx.compose.foundation.layout.ColumnScope.TvLinkReceiveContent(onSigned
  * first thing shown is the QR: scanned with the phone, it brings the license, the Google session and, with them, the library sync.
  * «Configurar sin el móvil» falls through to the usual license screens (demo, key typed by hand). Everywhere else this is a
  * pass-through.
+ *
+ * Owner 2026-12-03 («a la hora de que se ponga en TV o tablet pida el QR»): also on a TABLET — the form row 895 resolves, never
+ * a phone or a foldable — and there only on the first start: while the welcome is still owed ([WelcomeFlow.showWelcome], the
+ * same first-run test the welcome uses) and nothing can play yet. A tablet can sign in by itself, so its way out reads
+ * «Iniciar sesión en este dispositivo»: the same fall-through to the license screens, then «Conecta tu música» (Google).
  */
 @Composable
 fun TvFirstRunSetupGate(content: @Composable () -> Unit) {
@@ -231,23 +243,70 @@ fun TvFirstRunSetupGate(content: @Composable () -> Unit) {
     var done by rememberSaveable {
         mutableStateOf(!DeviceForm.isTelevision(context) || !LicenseManager.playbackBlocked(context))
     }
-    if (done) {
+    val tablet = iad1tya.echo.music.ui.utils.LocalDeviceForm.current?.form == iad1tya.echo.music.utils.DeviceFormFactor.TABLET
+    var tabletDone by rememberSaveable { mutableStateOf(false) }
+    val welcomeDone by rememberPreference(iad1tya.echo.music.constants.WelcomeDoneKey, false)
+    val lastOpenedVersionCode by rememberPreference(
+        iad1tya.echo.music.constants.LastOpenedVersionCodeKey,
+        iad1tya.echo.music.ui.screens.welcome.WelcomeFlow.NEVER_OPENED,
+    )
+    val onboardingArtistsDone by rememberPreference(iad1tya.echo.music.constants.OnboardingArtistsDoneKey, false)
+    val termsAcceptedAppVersionCode by rememberPreference(iad1tya.echo.music.constants.TermsAcceptedAppVersionKey, 0)
+    val tabletFirstRun = tablet && !tabletDone &&
+        iad1tya.echo.music.ui.screens.welcome.WelcomeFlow.showWelcome(
+            welcomeDone = welcomeDone,
+            lastOpenedVersionCode = lastOpenedVersionCode,
+            onboardingArtistsDone = onboardingArtistsDone,
+            termsAcceptedAppVersionCode = termsAcceptedAppVersionCode,
+        ) &&
+        LicenseManager.playbackBlocked(context)
+    if (done && !tabletFirstRun) {
         content()
         return
     }
-    // Outside the app's theme (it sits before the license gate, like the license screens, which set their own dark scheme).
-    MaterialTheme(colorScheme = androidx.compose.material3.darkColorScheme()) {
+    val remote = iad1tya.echo.music.ui.utils.rememberIsTvOrCar()
+    // Outside the app's theme (it sits before the license gate, like the license screens, which set their own dark scheme):
+    // the TV design's flat grey ground (ui/tv/TvDesign.kt) with Aura's accent.
+    MaterialTheme(
+        colorScheme = androidx.compose.material3.darkColorScheme(
+            primary = iad1tya.echo.music.ui.newui.AuraPalette.Teal,
+            onPrimary = iad1tya.echo.music.ui.newui.AuraPalette.OnAccent,
+            background = iad1tya.echo.music.ui.tv.TvColors.Ground,
+            onBackground = iad1tya.echo.music.ui.tv.TvColors.OnGround,
+            surface = iad1tya.echo.music.ui.tv.TvColors.Ground,
+            onSurface = iad1tya.echo.music.ui.tv.TvColors.OnGround,
+            surfaceVariant = iad1tya.echo.music.ui.tv.TvColors.GroundRaised,
+            onSurfaceVariant = iad1tya.echo.music.ui.tv.TvColors.OnGroundMuted,
+        ),
+    ) {
     androidx.compose.material3.Surface(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
                 .verticalScroll(androidx.compose.foundation.rememberScrollState())
-                .padding(32.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(horizontal = 48.dp, vertical = 32.dp),
+            verticalArrangement = Arrangement.Center,
         ) {
-            Text(stringResource(R.string.tvlink_setup_title), style = MaterialTheme.typography.headlineMedium)
-            TvLinkReceiveContent(onSignedIn = { done = true })
-            AuraOutlinedButton(onClick = { done = true }) { Text(stringResource(R.string.tvlink_setup_skip)) }
+            TvLinkReceiveContent(
+                onSignedIn = {
+                    done = true
+                    tabletDone = true
+                },
+                eyebrow = stringResource(R.string.tvlink_setup_title),
+                extraActions = {
+                    AuraOutlinedButton(
+                        onClick = {
+                            if (tablet) ActionLog.tap(ActionId.TVLINK_SETUP_ON_DEVICE) else ActionLog.tap(ActionId.TVLINK_SETUP_SKIP)
+                            done = true
+                            tabletDone = true
+                        },
+                        modifier = Modifier.tvFocusable(remote),
+                    ) {
+                        Text(stringResource(if (tablet) R.string.tvlink_setup_on_device else R.string.tvlink_setup_skip))
+                    }
+                },
+            )
         }
     }
     }

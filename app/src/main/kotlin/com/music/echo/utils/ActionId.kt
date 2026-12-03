@@ -1758,6 +1758,8 @@ enum class ActionId(val code: String) {
     TVLINK_CONTINUE("UI.TVLINK.CONTINUE"),
     TVLINK_SEND("UI.TVLINK.SEND"),
     TVLINK_CANCEL("UI.TVLINK.CANCEL"),
+    TVLINK_SETUP_SKIP("UI.TVLINK.SETUP_SKIP"),
+    TVLINK_SETUP_ON_DEVICE("UI.TVLINK.SETUP_ON_DEVICE"),
 
     // ── TV shell in the style of Spotify on Google TV (owner 2026-12-03), ui/tv ──
     TV_ART_ABOUT("UI.TV.ART_ABOUT"),

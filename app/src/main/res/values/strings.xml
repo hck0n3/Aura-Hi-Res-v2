@@ -997,6 +997,14 @@
     <string name="tvlink_err_used">That code was already used. Show a new one on the TV.</string>
     <string name="tvlink_err_network">Could not reach the Aura server. Check your connection.</string>
     <string name="tvlink_invalid_link">That QR is not a valid TV code</string>
+    <string name="tvlink_pro_title">Sign in with your phone</string>
+    <string name="tvlink_pro_step_open">On your phone, signed in to Aura, open the camera (or Aura ▸ Settings ▸ Accounts ▸ Sign in on the TV)</string>
+    <string name="tvlink_pro_step_scan">Scan the QR code, or type the code</string>
+    <string name="tvlink_pro_step_confirm">Confirm with “%1$s”</string>
+    <string name="tvlink_pro_code_hint">No camera? Type this code</string>
+    <string name="tvlink_pro_expires">Expires at %1$s</string>
+    <string name="tvlink_pro_qr_description">QR code to sign in with your phone</string>
+    <string name="tvlink_setup_on_device">Sign in on this device</string>
     <!-- Registry row 908: automatic periodic backup -->
     <string name="auto_backup_title">Automatic backup</string>
     <string name="auto_backup_desc">Saves the same copy as “Copia de seguridad local” to a folder you choose, every day or every week, and keeps the last 5. Without your Google session, cookies or licence.</string>

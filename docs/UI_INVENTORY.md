@@ -5257,3 +5257,35 @@ Mismos estados, textos, botones, toques, registros y comprobaciones de instalaci
 ## Anexo 2026-12-03: «Compartir Aura Hi-Res» comparte la descarga directa
 
 Dueño (2026-12-03): «el enlace de compartir Aura me gustaría que siempre comparta la última versión de descarga directa, pero la versión universal». Los dos botones (hoja de cuenta ▸ «Compartir Aura Hi-Res» y Acerca de ▸ «Compartir Aura Hi-Res») comparten el enlace de descarga directa del **APK universal de la última versión estable** (nunca una beta), leído de la release al pulsar. Sin conexión o si falla, se comparte la página de la release como antes. Mismo texto, mismo menú de compartir.
+
+## Anexo 2026-12-03: inicio de sesión con QR en TV y tablet, con diseño nuevo (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-03): «Y que a la hora de que se ponga en TV o tablet pida el QR, pero que salga de una manera más pro y
+más bonita. Así como Spotify». Afecta a §18.16b2 (Ajustes ▸ Cuentas ▸ **Iniciar sesión con el móvil**,
+`TvLinkReceiveScreen`) y a la pantalla del primer arranque (`TvFirstRunSetupGate`), que comparten el mismo contenido
+(`TvLinkReceiveContent`, dibujado ahora por `TvLinkSignInLayout.kt`). El envío, las claves, el sellado, la licencia, el
+código de emparejamiento y `completeLogin` no cambian.
+
+| Elemento | Antes | Ahora |
+|---|---|---|
+| QR | Imagen de 240 dp con margen fino | Tarjeta blanca redondeada, QR dibujado en vectores (nítido a cualquier tamaño), margen de 4 módulos, corrección de errores H y la marca de Aura en el centro (22 % del ancho) |
+| Código en texto | Una línea `ABCDE-FGHJK-…` | «¿Sin cámara? Escribe este código» y los cinco grupos grandes y separados en dos líneas |
+| Texto «En tu móvil, con la sesión iniciada en Aura, escanea este QR…» | Un párrafo | Título **«Inicia sesión con tu teléfono»** y tres pasos numerados: 1 abre la cámara (o Aura ▸ Ajustes ▸ Cuentas ▸ Iniciar sesión en la TV), 2 escanea o escribe el código, 3 confirma con «Configurar la TV». Misma información |
+| Marca | — | Logo y «Aura Hi-Res» encima del título |
+| Estado | Texto | Punto de color + texto; el punto late suave solo mientras espera, con la pantalla delante y sin «Modo alto rendimiento». Al terminar dice «Listo» |
+| Caducidad | Solo en el texto de privacidad | Además «Caduca a las HH:MM» junto al estado mientras espera (hora calculada una vez por código; sin cuenta atrás) |
+| **Código nuevo** | Solo con el código caducado, usado, inválido, fallido o sin conexión | También mientras espera; se oculta solo mientras se aplica una sesión recibida |
+| **Reconectar** | Igual | Igual (sin conexión) |
+| Texto de privacidad | Igual | Igual, al pie |
+| Disposición | Una columna | Ventana ancha y apaisada (TV, tablet girada): QR y código a la izquierda, pasos, estado y botones a la derecha. Resto (tablet vertical, móvil): apilado, QR arriba |
+| Mando de la TV | — | El foco empieza en el botón principal visible («Reconectar» o «Código nuevo»); todos los botones tienen anillo de foco y se alcanzan con las flechas |
+
+**Primer arranque** (antes de la licencia, igual que en la TV):
+
+| Aparato | Cuándo sale | Salida |
+|---|---|---|
+| TV | Como antes: si todavía no puede sonar nada (sin demo ni licencia) | **Configurar sin el móvil** → pantallas de licencia (igual que antes) |
+| Tablet (la forma «Tablet» de la fila 895; nunca móvil ni plegable) | NUEVO: solo en el primer arranque (mientras la bienvenida sigue pendiente) y si todavía no puede sonar nada | **Iniciar sesión en este dispositivo** → las mismas pantallas de licencia y después «Conecta tu música» (cuenta de Google) |
+
+Encima del título se lee «Configura Aura con tu móvil». No hay ninguna salida nueva que salte la licencia: las dos llevan a
+la puerta de licencia de siempre.
