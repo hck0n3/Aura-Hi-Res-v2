@@ -1091,6 +1091,40 @@ class ArtistExtraSourcesTest {
     )
 
     @Test
+    fun `a compilation is never a user's playlist, it is built from Apple's own songs`() = runBlocking {
+        val vida = playlistCases().first { it.appleTitle == "VIDA" }
+        val searched = ArrayList<String>()
+        val builds = ArrayList<String>()
+        // Apple's «Greatest Hits» (a compilation, and by its title): a user's mix of the same hits passes every other check.
+        val greatest = AppleMusicArtistPage.Album("c9", "Greatest Hits", "2010")
+        val mix = vida.playlist.copy(title = "Alex Campos Greatest Hits")
+        val resolved = resolveVida(
+            memo = null,
+            searchPlaylists = { q -> searched += q; listOf(mix) },
+            playlistSongs = { vida.songs },
+            builds = builds,
+            apple = AppleMusicArtistPage.Sections(
+                liveAlbums = emptyList(), appearsOn = emptyList(), similarArtists = emptyList(),
+                compilations = listOf(greatest, AppleMusicArtistPage.Album("c10", "Mis Favoritas", "2012")), store = "mx",
+            ),
+        )
+        assertTrue("no playlist search for a compilation", searched.isEmpty())
+        assertEquals(listOf("Greatest Hits", "Mis Favoritas"), builds.sorted())
+        assertEquals(listOf(built("c9", "", null).id, built("c10", "", null).id), resolved.extras.compilations.map { it.id })
+        // An album whose title says compilation, even on the albums shelf, the same.
+        val byTitle = resolveVida(
+            memo = null,
+            searchPlaylists = { q -> searched += q; listOf(mix) },
+            apple = AppleMusicArtistPage.Sections(
+                liveAlbums = emptyList(), appearsOn = emptyList(), similarArtists = emptyList(),
+                studioAlbums = listOf(greatest), store = "mx",
+            ),
+        )
+        assertTrue(searched.isEmpty())
+        assertEquals(listOf(built("c9", "", null).id), byTitle.extras.albums.map { it.id })
+    }
+
+    @Test
     fun `a playlist that cannot be read is just not that one, never a failure of the network`() = runBlocking {
         val vida = playlistCases().first { it.appleTitle == "VIDA" }
         val gone = vida.playlist.copy(id = "PLdeleted")

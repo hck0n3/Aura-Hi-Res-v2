@@ -366,9 +366,10 @@ object ArtistExtraSources {
          * playlist, agrégalo»): an Apple release YouTube Music answered it has no album for. (b) A playlist that IS that release — a user's,
          * or YouTube Music's own album playlist — found with one playlist search and checked song by song ([acceptPlaylist]), shown as a
          * tile with Apple's title that opens it; (c) else, as before, the list built from its songs ([buildRelease]). A single video of the
-         * whole album is never taken. Null when there is none; remembered in [memo] once every request answered.
+         * whole album is never taken; nor a user's playlist for a compilation ([playlists] false). Null when there is none; remembered in
+         * [memo] once every request answered.
          */
-        suspend fun fallback(album: AppleMusicArtistPage.Album): PlaylistItem? {
+        suspend fun fallback(album: AppleMusicArtistPage.Album, playlists: Boolean): PlaylistItem? {
             val memoKey = "${apple.store}|fallback|${album.appleId}"
             memo?.lookup(memoKey)?.let { hit ->
                 // A remembered user's playlist takes its place by Apple's year, as when it was found.
@@ -379,7 +380,7 @@ object ArtistExtraSources {
             var answered = true
             val tracks = runCatching { releaseTracks(album) }.getOrNull()
             if (tracks == null) answered = false
-            if (tracks != null && tracks.size >= PLAYLIST_MIN_TRACKS) {
+            if (playlists && tracks != null && tracks.size >= PLAYLIST_MIN_TRACKS) {
                 val title = displayTitle(album.title)
                 val found = run.search { searchPlaylists("$artistName $title") }
                 if (found == null) answered = false
@@ -411,6 +412,12 @@ object ArtistExtraSources {
             return built.tile
         }
 
+        // Review fix: a compilation is never a user's playlist — a «Greatest Hits» mix of the same hits is another list, under Apple's
+        // title and artwork; it is built from Apple's exact songs.
+        val compilationIds = compilations.mapTo(HashSet()) { it.appleId }
+        fun playlistsFor(album: AppleMusicArtistPage.Album) =
+            album.appleId !in compilationIds && !AppleMusicArtistPage.looksLikeCompilation(album.title)
+
         // Every search is queued on the shared limit in this order (each job starts at once and waits its turn there, first come first
         // served), so the shelves higher on the page are matched first; a release's fallback ([fallback]) queues after its album search.
         val jobs = ArrayList<Deferred<Unit>>()
@@ -419,7 +426,7 @@ object ArtistExtraSources {
                 val (answered, match) = matchOnce("release|${album.appleId}", { searchAlbums("$artistName ${displayTitle(album.title)}") }) {
                     pickReleaseMatch(album, it, artistName)
                 }
-                val item = match ?: if (answered) fallback(album) else null
+                val item = match ?: if (answered) fallback(album, playlistsFor(album)) else null
                 if (item != null) {
                     releases[album.appleId] = item
                     if (album.appleId == apple.latestRelease?.appleId) setLatest(album, item)
@@ -436,7 +443,7 @@ object ArtistExtraSources {
                     live[album.appleId] = match
                     publish()
                 } else if (answered) {
-                    fallback(album)?.let { list ->
+                    fallback(album, playlistsFor(album))?.let { list ->
                         liveLists[album.appleId] = list
                         publish()
                     }
