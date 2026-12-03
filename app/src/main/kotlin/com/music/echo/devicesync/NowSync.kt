@@ -16,4 +16,10 @@ object NowSync {
         val expected = if (wasPlaying) lastPositionMs + (nowMs - lastAtMs).coerceAtLeast(0L) else lastPositionMs
         return abs(positionMs - expected) > DRIFT_TOLERANCE_MS
     }
+
+    /**
+     * Owner 2026-12-03 («reacciona muy lento»): a song is published the moment it changes, before its stream is ready, so without its
+     * length. The length becoming known is worth telling at once (the other device's bar has no end until then), once per song.
+     */
+    fun durationLearned(lastPublishedDurationMs: Long, durationMs: Long): Boolean = lastPublishedDurationMs <= 0L && durationMs > 0L
 }

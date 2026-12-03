@@ -424,6 +424,28 @@ object RemotePlayback {
     }
 
     /**
+     * Pure (owner 2026-12-03: «en la TV, cuando se vincula por el QR y quiero cambiar la canción desde el cel, reacciona muy lento»):
+     * the messages that are handled the moment they arrive, never behind the library pages or the shuffle merge, which write to the
+     * database and keep one queue between them (a freshly paired TV pulls the whole library). An order from the device that
+     * controls this one ([type] `cmd`), its refusal by the room, and another device's report of what it plays.
+     */
+    fun handledAtOnce(type: String?): Boolean = type == "cmd" || type == "cmd_fail" || type == "now"
+
+    /**
+     * Pure: the reports kept when the room's `hello_ok` lists [listed]. Reports are handled at once ([handledAtOnce]) while `hello_ok`
+     * keeps its turn behind the library, so a report [heard] after this hello ([helloAtMs], the room's clock; null = not said) may
+     * already be here, and it is newer than the list: it stays. Anything heard before this hello is dropped, as before.
+     */
+    fun nowsAfterHello(listed: Collection<NowState>, heard: Collection<NowState>, helloAtMs: Long?): Map<String, NowState> {
+        val kept = LinkedHashMap<String, NowState>()
+        listed.forEach { kept[it.deviceId] = it }
+        if (helloAtMs != null) {
+            heard.filter { it.atMs >= helloAtMs && it.atMs > (kept[it.deviceId]?.atMs ?: Long.MIN_VALUE) }.forEach { kept[it.deviceId] = it }
+        }
+        return kept
+    }
+
+    /**
      * Pure: should THIS device show and control [remote]? Another device, that is playing and recently heard — or paused but just
      * controlled from here — while this device is silent, connected, and the user allows handing over.
      */

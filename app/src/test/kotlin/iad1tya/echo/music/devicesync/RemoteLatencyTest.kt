@@ -1,0 +1,71 @@
+package iad1tya.echo.music.devicesync
+
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Owner 2026-12-03: «en la TV, cuando se vincula por el QR y quiero cambiar la canción desde el cel, reacciona muy lento». Orders and
+ * reports no longer wait behind the library, the song is told the moment it changes and its length the moment it is known.
+ */
+class RemoteLatencyTest {
+    private val engine: String = run {
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }
+            .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
+        File(root, "app/src/main/kotlin/com/music/echo/devicesync/DeviceSyncEngine.kt").readText()
+    }
+
+    private fun now(device: String, at: Long, song: String = "s") =
+        NowState(listOf(NowItem(song, "t", "a", "")), 0, 0L, true, device, device, at)
+
+    @Test
+    fun `orders and reports are handled at once, the library and the shuffle keep their turn`() {
+        listOf("cmd", "cmd_fail", "now").forEach { assertTrue(it, RemotePlayback.handledAtOnce(it)) }
+        listOf("hello_ok", "devices", "lib_state", "lib_ops", "lib_ack", "shuffle", "shuffle_full", "library", "cmd_ok", "", null)
+            .forEach { assertFalse("$it", RemotePlayback.handledAtOnce(it)) }
+    }
+
+    @Test
+    fun `hello_ok keeps a report heard after it, and drops what was heard before`() {
+        val listed = listOf(now("tv", 1_000, "old"))
+        val kept = RemotePlayback.nowsAfterHello(listed, listOf(now("tv", 2_500, "new"), now("tab", 900)), helloAtMs = 2_000)
+        assertEquals("new", kept["tv"]?.current?.id)
+        assertFalse("heard before this hello: the previous connection's", "tab" in kept)
+    }
+
+    @Test
+    fun `hello_ok alone is what it always was`() {
+        val listed = listOf(now("tv", 1_000), now("tab", 1_500))
+        assertEquals(listed.associateBy { it.deviceId }, RemotePlayback.nowsAfterHello(listed, emptyList(), 2_000))
+        assertEquals("no serverTime: nothing heard is kept", listed.associateBy { it.deviceId }, RemotePlayback.nowsAfterHello(listed, listOf(now("tv", 9_000)), null))
+        assertEquals("the list's own newer report wins", 3_000L, RemotePlayback.nowsAfterHello(listOf(now("tv", 3_000)), listOf(now("tv", 2_500)), 2_000)["tv"]?.atMs)
+        assertEquals("a report heard after hello while the list is empty", setOf("tv"), RemotePlayback.nowsAfterHello(emptyList(), listOf(now("tv", 2_500)), 2_000).keys)
+    }
+
+    @Test
+    fun `the length is told once, when it becomes known`() {
+        assertTrue(NowSync.durationLearned(0L, 215_000L))
+        assertFalse("still unknown", NowSync.durationLearned(0L, 0L))
+        assertFalse("already told", NowSync.durationLearned(215_000L, 215_000L))
+        assertFalse("a refined length is not news", NowSync.durationLearned(215_000L, 214_000L))
+    }
+
+    @Test
+    fun `the engine wiring`() {
+        val start = engine.substringAfter("fun start() {").substringBefore("fun onAppForegrounded()")
+        assertTrue(start.contains("if (RemotePlayback.handledAtOnce(it.str(\"t\"))) handleSafely(it) else inTurn.send(it)"))
+        assertTrue("one queue keeps the library in its order", start.contains("scope.launch { for (msg in inTurn) handleSafely(msg) }"))
+        assertTrue(engine.contains("if (library?.handle(msg) == true) return"))
+        assertTrue(engine.contains("val kept = RemotePlayback.nowsAfterHello(nows, heard, msg.long(\"serverTime\"))"))
+        assertTrue(engine.contains("override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = publishSoon()"))
+        assertTrue(engine.contains("if (playbackState == Player.STATE_READY) publishSoon()"))
+        assertTrue(engine.contains("NowSync.durationLearned(lastPublishedDuration, duration)"))
+        val publish = engine.substringAfter("private suspend fun publishNow(force: Boolean) {").substringBefore("// ── shuffle progress")
+        assertTrue("a mirror never announces itself (row 662)", publish.indexOf("if (RemotePlayback.active) return") in 0 until publish.indexOf("client.send"))
+        assertTrue(publish.indexOf("if (mirrorHeld) return") in 0 until publish.indexOf("client.send"))
+        val run = engine.substringAfter("private suspend fun runCommand(").substringBefore("when (cmd) {")
+        assertTrue(run.contains("attachPlayerListener()"))
+    }
+}

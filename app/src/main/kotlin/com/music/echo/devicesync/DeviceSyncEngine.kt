@@ -19,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -79,6 +80,20 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             scope.launch { runCatching { evaluateRemote() } }
         }
+
+        // Owner 2026-12-03 («reacciona muy lento»): the device that controls this one learned of a new song only from the report sent
+        // RESPOND_AFTER_COMMAND_MS after its order, or at the next tick (TICK_MS); and of its length at the next heartbeat. Now the
+        // song is told the moment it changes, and its length the moment the stream is ready ([NowSync.durationLearned]).
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = publishSoon()
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_READY) publishSoon()
+        }
+    }
+
+    private fun publishSoon() {
+        if (DeviceSyncHub.connection.value !is DeviceSyncHub.Connection.Connected) return
+        scope.launch { runCatching { publishNow(force = false) } }
     }
     @Volatile private var everPlayed = false
     /** The local player holds the other device's queue only as a mirror, and has not played it here since. */
@@ -87,6 +102,7 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
     private var lastPublishedAt = 0L
     private var lastPublishedPosition = 0L
     private var lastPublishedPlaying = false
+    private var lastPublishedDuration = 0L
     private var pendingTake: Job? = null
     private var libraryPing: Job? = null
     private val pushedEpoch = HashMap<String, Int>()
@@ -114,7 +130,12 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
                 }
             }
         }
-        scope.launch { client.messages.collect { runCatching { handle(it) }.onFailure { e -> Timber.tag(TAG).w("handle failed: %s", e.javaClass.simpleName) } } }
+        // Owner 2026-12-03 («en la TV… cambiar la canción desde el cel reacciona muy lento»): every message waited its turn behind the
+        // library pages (database work, seconds each on a TV that just paired and pulls the whole library). Orders and reports are now
+        // handled as they arrive ([RemotePlayback.handledAtOnce]); everything else keeps its order, as before, in its own queue.
+        val inTurn = Channel<JsonObject>(Channel.UNLIMITED)
+        scope.launch { for (msg in inTurn) handleSafely(msg) }
+        scope.launch { client.messages.collect { if (RemotePlayback.handledAtOnce(it.str("t"))) handleSafely(it) else inTurn.send(it) } }
         scope.launch { configLoop() }
         scope.launch { tickLoop() }
     }
@@ -252,6 +273,10 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
 
     // ── incoming ───────────────────────────────────────────────────────────────────────────────────
 
+    private suspend fun handleSafely(msg: JsonObject) {
+        runCatching { handle(msg) }.onFailure { e -> Timber.tag(TAG).w("handle failed: %s", e.javaClass.simpleName) }
+    }
+
     private suspend fun handle(msg: JsonObject) {
         if (library?.handle(msg) == true) return
         when (msg.str("t")) {
@@ -261,10 +286,12 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
                 DeviceSyncHub.devices.value = parseDevices(msg["devices"])
                 // Row 745: a room that keeps one «now» per device lists them all (`nows`); an older room only has its single `now`.
                 perDeviceNow = msg["nows"] is JsonArray
+                val heard = remoteNows.values.toList() + listOfNotNull(DeviceSyncHub.remoteNow.value)
                 remoteNows.clear()
                 val nows = (msg["nows"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let { o -> parseNow(o) } }
-                if (nows.isNotEmpty()) {
-                    nows.forEach { remoteNows[it.deviceId] = it }
+                val kept = RemotePlayback.nowsAfterHello(nows, heard, msg.long("serverTime"))
+                if (kept.isNotEmpty()) {
+                    remoteNows.putAll(kept)
                     showRemoteNow(RemotePlayback.pickRemote(remoteNows.values, deviceId, serverNow()))
                 } else (msg["now"] as? JsonObject)?.let { setRemoteNow(it) }
                 Timber.tag(TAG).i("DEVICE_SYNC connected devices=%d", DeviceSyncHub.devices.value.size)
@@ -540,6 +567,9 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
         lastOrderHereAt = System.currentTimeMillis()
         // The other device is addressing THIS one as the player: what it orders may start playback here.
         RemotePlayback.grantLocalStart()
+        // A crossfade swaps the player instance every song and the tick moves the listener only every TICK_MS: the song this order
+        // brings must be heard by the listener that tells it at once.
+        attachPlayerListener()
         if (cmd == "play" || cmd == "pause" || cmd == "next" || cmd == "prev" || cmd == "seek" || cmd == "dislike" || cmd == "like" || cmd == "playitem" || cmd == "volume" || cmd == "shuffle" || cmd == CMD_QUEUE) {
             // The device that sent the order is showing OUR timeline: tell it the new state as soon as the player has settled,
             // not at the next heartbeat (row 534).
@@ -989,9 +1019,11 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
         val signature = "$currentId|$playing"
         val now = System.currentTimeMillis()
         val position = state.long("positionMs") ?: 0L
+        val duration = state.long("durationMs") ?: 0L
         // A seek (here or from another device) changes neither the song nor play/pause, so it would only reach the others at the
         // next heartbeat: compare the position with where it should be by now.
-        val changed = signature != lastSignature || NowSync.jumped(lastPublishedPosition, lastPublishedAt, lastPublishedPlaying, position, now)
+        val changed = signature != lastSignature || NowSync.jumped(lastPublishedPosition, lastPublishedAt, lastPublishedPlaying, position, now) ||
+            NowSync.durationLearned(lastPublishedDuration, duration)
         val due = playing && now - lastPublishedAt >= HEARTBEAT_MS
         if (!force && !changed && !due) return
         if (!everPlayed) return
@@ -999,6 +1031,7 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
         lastPublishedAt = now
         lastPublishedPosition = position
         lastPublishedPlaying = playing
+        lastPublishedDuration = duration
         client.send(buildJsonObject { put("t", "now"); put("state", state) })
     }
 
