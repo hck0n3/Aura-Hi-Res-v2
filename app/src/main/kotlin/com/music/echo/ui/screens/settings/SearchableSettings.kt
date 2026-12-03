@@ -711,14 +711,6 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple(stringResource(R.string.feedback_attach_logs), "Reportar y sugerir", "settings/feedback"),
             Triple(stringResource(R.string.feedback_attach_screenshot), "Reportar y sugerir", "settings/feedback"),
             Triple(stringResource(R.string.feedback_send), "Reportar y sugerir", "settings/feedback"),
-            // Owner 2026-12-02: karaoke, a group of Ajustes ▸ Reproductor.
-            Triple(stringResource(R.string.karaoke_title), "Reproductor", "settings/player"),
-            Triple(stringResource(R.string.karaoke_intro), "Reproductor", "settings/player"),
-            Triple(stringResource(R.string.karaoke_model_light), "Karaoke", "settings/player"),
-            Triple(stringResource(R.string.karaoke_model_balanced), "Karaoke", "settings/player"),
-            Triple(stringResource(R.string.karaoke_model_best), "Karaoke", "settings/player"),
-            Triple(stringResource(R.string.karaoke_power), "Karaoke", "settings/player"),
-            Triple(stringResource(R.string.karaoke_clear), "Karaoke", "settings/player"),
             Triple(stringResource(R.string.listen_together_unblock), "Ajustes de Escuchar juntos", "settings/integrations/listen_together"),
             Triple(stringResource(R.string.force_update_cipher_desc), "Descifrado de reproducción", "settings/youtube_decryption"),
     )

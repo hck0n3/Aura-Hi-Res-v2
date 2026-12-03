@@ -3108,11 +3108,12 @@ class MusicService :
                 scrobbleManager?.enableScrobbling = it
             }
         }
-        // Owner 2026-12-02 (karaoke): the switch under the lyrics and the model in Ajustes take effect at once.
-        scope.launch {
-            dataStore.data.map {
-                (it[iad1tya.echo.music.karaoke.KaraokeEnabledKey] ?: false) to it[iad1tya.echo.music.karaoke.KaraokeModelKey]
-            }.distinctUntilChanged().collect { refreshKaraoke(it) }
+        // Owner 2026-12-03 («todo lo del karaoke elimínalo»): the on-device karaoke is gone; its downloaded models
+        // (filesDir/karaoke, up to ~150 MB) and prepared songs (cacheDir/karaoke, up to 1 GB) are deleted once, off the
+        // main thread. Nothing is there on an install that never had it, so this is a cheap no-op from then on.
+        scope.launch(Dispatchers.IO) {
+            runCatching { java.io.File(filesDir, "karaoke").deleteRecursively() }
+            runCatching { java.io.File(cacheDir, "karaoke").deleteRecursively() }
         }
         scope.launch {
             dataStore.data.map { it[LastFMUseNowPlaying] ?: false }.distinctUntilChanged().collect {
@@ -3917,7 +3918,7 @@ class MusicService :
             .setMediaSourceFactory(createMediaSourceFactory())
             .setTrackSelector(videoTrackSelector)
             .setRenderersFactory(
-                createRenderersFactory(silenceProcessor, eqProcessor, normProcessor, limiterProcessor, iad1tya.echo.music.karaoke.KaraokeAudioProcessor()),
+                createRenderersFactory(silenceProcessor, eqProcessor, normProcessor, limiterProcessor),
             )
             .setLoadControl(
                 DefaultLoadControl.Builder()
@@ -7552,15 +7553,6 @@ class MusicService :
     /** Consecutive automatic-radio NO_MUSIC skips; see the skip-storm guard in [onMediaItemTransition]. */
     private var consecutiveNoMusicSkips = 0
 
-    /** Owner 2026-12-02 (karaoke): what [iad1tya.echo.music.karaoke.KaraokeEngine] should prepare — the song playing and the next. */
-    internal fun refreshKaraoke(settings: Pair<Boolean, String?>? = null) {
-        if (!playerInitialized.value) return
-        val current = player.currentMediaItem?.mediaId
-        val nextIndex = player.nextMediaItemIndex
-        val next = if (nextIndex != C.INDEX_UNSET) player.getMediaItemAt(nextIndex).mediaId else null
-        iad1tya.echo.music.karaoke.KaraokeEngine.onQueue(this, current, next, settings)
-    }
-
     override fun onMediaItemTransition(
         mediaItem: MediaItem?,
         reason: Int,
@@ -7571,8 +7563,6 @@ class MusicService :
         if (trackChanged) streamTierOpens.trackChanged(mediaItem?.mediaId)
         // Owner 2026-12-01: a trial that ends during a listening session stops at the next song.
         if (trackChanged && player.playWhenReady) refuseUnlicensedPlayback()
-        // Owner 2026-12-02 (karaoke): with the switch on, prepare this song and the next one (nothing at all with it off).
-        if (trackChanged) refreshKaraoke()
         // A stale offline refusal earns one re-prepare per item: a new item starts with its own.
         if (trackChanged) staleRejectionRetryId = null
         // Row 854: once another song starts with the «Sin conexión» sign on, it no longer says «esta canción sigue desde lo cargado».
@@ -11006,8 +10996,6 @@ class MusicService :
         eqProcessor: CustomEqualizerAudioProcessor,
         normProcessor: iad1tya.echo.music.eq.audio.NormalizationGainAudioProcessor,
         limiterProcessor: iad1tya.echo.music.eq.audio.TruePeakLimiterAudioProcessor,
-        // Owner 2026-12-02: karaoke — the instrumental in place of the song, FIRST so the equalizer still shapes it.
-        karaokeProcessor: iad1tya.echo.music.karaoke.KaraokeAudioProcessor,
     ) =
         object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(
@@ -11038,9 +11026,6 @@ class MusicService :
                 // state cannot be read, assume a room: the int16 chain is the conservative answer.
                 // Row 902: «Modo Fidelidad» keeps 16-bit tracks 16-bit (a 16-bit bit-perfect mixer must match them).
                 val float16Allowed: () -> Boolean = {
-                    // Owner 2026-12-02 (karaoke): the instrumental is played by a processor of the int16 chain, so with the
-                    // switch on and a model on the phone a 16-bit song stays on that chain instead of the float takeover.
-                    !iad1tya.echo.music.karaoke.KaraokeEngine.armed &&
                     float32ProcessingHint && !fidelityModeHint &&
                         !runCatching { listenTogetherManager.isInRoom }.getOrDefault(true)
                 }
@@ -11056,7 +11041,6 @@ class MusicService :
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                     .setAudioProcessorChain(
                         DefaultAudioSink.DefaultAudioProcessorChain(
-                            karaokeProcessor,
                             silenceProcessor,
                             eqProcessor,
                             normProcessor,

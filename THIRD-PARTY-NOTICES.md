@@ -244,15 +244,3 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
-
-## Karaoke (vocal removal)
-
-- **limusic** — https://github.com/SimoHypers/limusic (commit 27e1360), GPL-3.0, the same licence as Aura. The STFT,
-  the MDX-Net chunking and the model catalogue in `app/src/main/kotlin/com/music/echo/karaoke/` are adapted from its
-  `crates/karaoke/src/{stft,mdx,pipeline,models}.rs`.
-- **Ultimate Vocal Remover models** (UVR_MDXNET_3_9662, UVR-MDX-NET-Inst_Main, UVR-MDX-NET-Inst_HQ_3) by Anjok07 and
-  aufr33, MIT — https://github.com/Anjok07/ultimatevocalremovergui. Not shipped with the app: downloaded only when the
-  user picks one, from the `all_public_uvr_models` release of https://github.com/TRvlvr/model_repo, and checked against a
-  pinned size and SHA-256.
-- **ONNX Runtime** (`com.microsoft.onnxruntime:onnxruntime-android`) © Microsoft Corporation, MIT —
-  https://github.com/microsoft/onnxruntime.

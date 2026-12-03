@@ -217,5 +217,3 @@
     native <methods>;
 }
 
-# Karaoke (owner 2026-12-02): ONNX Runtime's Java API is called from its JNI library by class and member name.
--keep class ai.onnxruntime.** { *; }
