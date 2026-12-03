@@ -382,7 +382,9 @@ fun AuraHomeScreen(
     // Asked for only once Inicio's own shelves are there (they never wait for these), never in Performance mode (lean Inicio,
     // registry 395) nor offline. Drawn after the section of their kind, under the same «already shown» rule as the feed.
     val discoveryViewModel: DiscoveryViewModel = hiltViewModel()
-    val discoveryOn = !perfOn && !offlineMode
+    // Phone, foldable and tablet only, like Buscar and Estadísticas: never on a car head unit or a box without a touchscreen.
+    val discoveryTvOrCar = rememberIsTvOrCar()
+    val discoveryOn = !perfOn && !offlineMode && !discoveryTvOrCar
     val homeReady = !isLoading && (homePage != null || quickPicks != null)
     LaunchedEffect(discoveryOn, homeReady) {
         if (discoveryOn && homeReady) discoveryViewModel.loadHome()

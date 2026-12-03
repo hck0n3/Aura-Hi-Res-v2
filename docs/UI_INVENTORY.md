@@ -5425,3 +5425,7 @@ nuevo, por «Híbrido» y por el nombre viejo.
 | Inicio | Modo **Híbrido** | — | Los estantes de tu gusto **más** «Lo más escuchado en tu país» y «Lanzamientos de la semana»; lo demás genérico de YouTube («De la comunidad» y sus secciones crudas) sigue fuera |
 | Inicio | Modo **Todo** | — | Como el antiguo apagado: todo, con los cuatro estantes de descubrimiento |
 | Inicio | «Listas editoriales de tus géneros» y «Descubre por artistas parecidos» | — | Salen en los tres modos: se construyen con tu gusto |
+
+Nota 2026-12-03 (4.ª ronda): los cuatro estantes de descubrimiento de Inicio tampoco salen en un coche ni en una caja sin pantalla
+táctil (la misma regla `rememberIsTvOrCar()` que ya seguían Buscar y Estadísticas); antes solo los quitaban el Modo rendimiento y sin
+conexión.
