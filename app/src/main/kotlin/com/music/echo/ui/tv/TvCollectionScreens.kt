@@ -374,8 +374,7 @@ internal fun TvAlbumScreen(
     val onShuffle = rememberAuraAlbumShuffle(album, playlistId)
     val saved = album.album.bookmarkedAt != null
     val artist = album.artists.firstOrNull()
-    // Owner 2026-12-03: Apple Music's exact release date in place of the year, as on the Aura album page.
-    val year = appleReleaseDateText(appleInfo) ?: album.album.year?.toString()
+    val year = album.album.year?.toString()
     val meta = listOfNotNull(kinds.album, year, pluralStringResource(R.plurals.n_song, songs.size, songs.size)).joinToString(" • ")
     // «Acerca de este álbum», as the Aura album page shows it: YouTube Music's text, else the sentence it writes for the type.
     val aboutTitle = stringResource(R.string.about_album)
@@ -391,7 +390,11 @@ internal fun TvAlbumScreen(
         artistAvatar = artist?.thumbnailUrl,
         onArtistClick = artist?.let { a -> { ActionLog.tap(ActionId.TV_COL_ARTIST); navController.navigateOnce("artist/${a.id}") } },
         meta = meta,
-        metaNote = listOfNotNull(appleInfo?.copyright, appleAudioLabel(appleInfo)).joinToString("\n"),
+        // Owner 2026-12-03: Apple Music's exact date beside its ℗ line («21 oct 2022 · ℗ 2022 Sello»); the meta line keeps the year.
+        metaNote = listOfNotNull(
+            listOfNotNull(appleReleaseDateText(appleInfo), appleInfo?.copyright).joinToString(" · ").ifEmpty { null },
+            appleAudioLabel(appleInfo),
+        ).joinToString("\n"),
         backdropUrl = artist?.thumbnailUrl ?: album.album.thumbnailUrl,
         memory = memory,
         actions = {

@@ -1084,15 +1084,19 @@ private fun AuraAlbumHeader(
         // type. The track word is the app's own plural (the classic literal was English "Tracks").
         val totalSeconds = remember(album) { album.songs.sumOf { it.song.duration } }
         val releaseType = albumReleaseType(album, radarType, youTubeType)
-        // Owner 2026-12-03: Apple Music's exact release date in place of the year, and its ℗ line under it, when Apple knows the album.
         val metaLine = listOfNotNull(
             stringResource(albumTypeLabelRes(releaseType)),
-            appleReleaseDateText(appleInfo) ?: album.album.year?.toString(),
+            album.album.year?.toString(),
             pluralStringResource(R.plurals.n_song, album.songs.size, album.songs.size),
             makeTimeString(totalSeconds * 1000L),
         ).joinToString(" · ").uppercase(Locale.ROOT)
 
         AuraTechnicalText(text = metaLine)
+        // Owner 2026-12-03: Apple Music's exact release date on its own line, and its ℗ line under it, when Apple knows the album. The
+        // meta line keeps the year: with the date in it, the track count and the duration were cut at 360 dp.
+        appleReleaseDateText(appleInfo)?.let { date ->
+            AuraTechnicalText(text = date, modifier = Modifier.padding(top = 2.dp))
+        }
         appleInfo?.copyright?.let { copyright ->
             AuraTechnicalText(text = copyright, modifier = Modifier.padding(top = 2.dp))
         }
@@ -1275,12 +1279,12 @@ private fun AuraAlbumHeader(
     }
 }
 
-/** Owner 2026-12-03: Apple Music's exact release date of the album in the app's locale («21 de octubre de 2022»); null without one. */
+/** Owner 2026-12-03: Apple Music's exact release date of the album in the app's locale, short («21 oct 2022»); null without one. */
 @Composable
 internal fun appleReleaseDateText(info: iad1tya.echo.music.utils.AppleMusicAlbumPage.Info?): String? {
     val date = info?.releaseDate ?: return null
     val locale = LocalConfiguration.current.locales[0]
-    return remember(date, locale) { date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale)) }
+    return remember(date, locale) { date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)) }
 }
 
 /** «En Apple Music: Hi-Res Lossless · Dolby Atmos» when Apple offers the album so; null otherwise. */
