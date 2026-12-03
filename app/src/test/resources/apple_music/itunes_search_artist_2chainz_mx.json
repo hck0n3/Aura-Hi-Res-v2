@@ -1,0 +1,35 @@
+{
+ "resultCount": 5,
+ "results": [
+  {
+   "wrapperType": "artist",
+   "artistId": 435300447,
+   "artistName": "2 Chainz",
+   "artistLinkUrl": "https://music.apple.com/mx/artist/2-chainz/435300447?uo=4"
+  },
+  {
+   "wrapperType": "artist",
+   "artistId": 1442194514,
+   "artistName": "2Chainz",
+   "artistLinkUrl": "https://music.apple.com/mx/artist/2chainz/1442194514?uo=4"
+  },
+  {
+   "wrapperType": "artist",
+   "artistId": 1656731329,
+   "artistName": "Anna2Chainz",
+   "artistLinkUrl": "https://music.apple.com/mx/artist/anna2chainz/1656731329?uo=4"
+  },
+  {
+   "wrapperType": "artist",
+   "artistId": 1750563151,
+   "artistName": "TITTYBOYAKA2CHAINZ",
+   "artistLinkUrl": "https://music.apple.com/mx/artist/tittyboyaka2chainz/1750563151?uo=4"
+  },
+  {
+   "wrapperType": "artist",
+   "artistId": 1488682298,
+   "artistName": "Tha 2thick Family",
+   "artistLinkUrl": "https://music.apple.com/mx/artist/tha-2thick-family/1488682298?uo=4"
+  }
+ ]
+}

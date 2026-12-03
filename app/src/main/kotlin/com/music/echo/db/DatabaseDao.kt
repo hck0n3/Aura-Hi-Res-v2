@@ -2599,8 +2599,12 @@ interface DatabaseDao {
     @Query("UPDATE upcoming_release SET presaved = :presaved WHERE id = :id")
     suspend fun setUpcomingPresaved(id: String, presaved: Boolean)
 
-    @Query("DELETE FROM upcoming_release WHERE releaseEpochMs < :nowMs")
+    /** Apple Music's cards («No disponible aún» once out) are pruned by the radar pass that wrote them (`AppleReleases`). */
+    @Query("DELETE FROM upcoming_release WHERE releaseEpochMs < :nowMs AND id NOT LIKE 'apple:%'")
     suspend fun prunePastUpcoming(nowMs: Long)
+
+    @Query("DELETE FROM upcoming_release WHERE id IN (:ids)")
+    suspend fun deleteUpcomingByIds(ids: List<String>)
 
     // ---- Enhanced Shuffle ("Aleatorio mejorado") persistent per-context no-repeat memory ----
 

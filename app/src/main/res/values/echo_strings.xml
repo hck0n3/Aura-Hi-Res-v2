@@ -388,6 +388,8 @@
     <string name="novedades_daily_top">Daily top</string>
     <string name="novedades_everyones_listening">Everyone’s listening to</string>
     <string name="novedades_coming_soon">Coming soon</string>
+    <string name="novedades_upcoming_on">Coming soon · %1$s</string>
+    <string name="novedades_not_available_yet">Not available yet</string>
     <string name="novedades_see_all">See all</string>
     <string name="novedades_see_less">See less</string>
     <string name="novedades_this_month">This month</string>

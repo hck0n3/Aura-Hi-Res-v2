@@ -41,6 +41,7 @@ import iad1tya.echo.music.ui.newui.NovedadesShelves
 import iad1tya.echo.music.ui.newui.SeenWhenVisible
 import iad1tya.echo.music.ui.newui.novedadesPlayRelease
 import iad1tya.echo.music.ui.newui.novedadesVisitEnds
+import iad1tya.echo.music.ui.newui.upcomingStatusLabel
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.rememberOfflineState
@@ -187,13 +188,15 @@ internal fun TvNovedadesScreen(
                             modifier = Modifier.padding(bottom = TvSpacing.ShelfGap),
                         ) {
                             items(upcomingShown, key = { it.id }) { item ->
+                                // Owner 2026-12-03: «Próximamente · fecha» / «No disponible aún», as on the Aura card.
+                                val status = upcomingStatusLabel(item)
                                 val tile = TvTile(
                                     key = item.id,
                                     title = item.title,
                                     subtitle = if (item.presaved) {
-                                        tvSubtitle(item.artistName, stringResource(R.string.action_presaved))
+                                        tvSubtitle(tvSubtitle(item.artistName, status), stringResource(R.string.action_presaved))
                                     } else {
-                                        item.artistName
+                                        tvSubtitle(item.artistName, status)
                                     },
                                     artworkUrl = item.artworkUri,
                                 )

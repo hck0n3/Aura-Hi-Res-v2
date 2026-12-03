@@ -843,6 +843,7 @@ private fun UpcomingCard(
         LocalDate.ofInstant(Instant.ofEpochMilli(item.releaseEpochMs), ZoneOffset.UTC)
             .format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault()))
     }
+    val status = upcomingStatusLabel(item)
     Column {
         AuraCoverCard(
             title = item.title,
@@ -851,6 +852,25 @@ private fun UpcomingCard(
             seed = item.id,
             width = width,
             onClick = { ActionLog.tap(ActionId.NOV_UPCOMING_OPEN); onOpen() },
+            badge = {
+                // Owner 2026-12-03: «Próximamente · fecha» until it is out; out and not on YouTube Music yet, «No disponible aún».
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(8.dp)
+                        .clip(AuraShapes.Pill)
+                        .background(AuraPalette.Ground.copy(alpha = 0.72f))
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = status,
+                        style = AuraType.QualityBadge,
+                        color = AuraPalette.Teal,
+                        maxLines = 1,
+                        overflow = AuraDefaultOverflow,
+                    )
+                }
+            },
         )
         androidx.compose.material3.TextButton(onClick = { ActionLog.tap(ActionId.NOV_PRESAVE); onPresave() }) {
             Text(
@@ -862,6 +882,18 @@ private fun UpcomingCard(
             )
         }
     }
+}
+
+/**
+ * Owner 2026-12-03: what a «Próximamente» card says — «Próximamente · 4 dic» while its day is ahead, «No disponible aún» once it is out
+ * (an Apple Music release YouTube Music does not have yet). Shared with the TV Novedades.
+ */
+@Composable
+internal fun upcomingStatusLabel(item: UpcomingReleaseEntity): String {
+    val day = LocalDate.ofInstant(Instant.ofEpochMilli(item.releaseEpochMs), ZoneOffset.UTC)
+    if (!day.isAfter(LocalDate.now())) return stringResource(R.string.novedades_not_available_yet)
+    val short = remember(day) { day.format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())) }
+    return stringResource(R.string.novedades_upcoming_on, short)
 }
 
 // ── Hero ──────────────────────────────────────────────────────────────────────────────────────────

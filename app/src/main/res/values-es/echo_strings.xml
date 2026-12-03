@@ -258,6 +258,8 @@
     <string name="novedades_daily_top">Top diario</string>
     <string name="novedades_everyones_listening">Lo que todos escuchan</string>
     <string name="novedades_coming_soon">Próximamente</string>
+    <string name="novedades_upcoming_on">Próximamente · %1$s</string>
+    <string name="novedades_not_available_yet">No disponible aún</string>
     <string name="novedades_see_all">Ver todo</string>
     <string name="novedades_see_less">Ver menos</string>
     <string name="novedades_this_month">Este mes</string>

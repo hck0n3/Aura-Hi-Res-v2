@@ -24,6 +24,7 @@ import iad1tya.echo.music.extensions.filterExplicit
 import iad1tya.echo.music.playlistimport.MusicRequestRanking
 import iad1tya.echo.music.reco.AffinityEngine
 import iad1tya.echo.music.reco.TasteProfile
+import iad1tya.echo.music.releaseradar.AppleReleases
 import iad1tya.echo.music.releaseradar.RadarView
 import iad1tya.echo.music.releaseradar.ReleaseRadarFeed
 import iad1tya.echo.music.releaseradar.ReleaseRadarWorker
@@ -88,8 +89,10 @@ constructor(
     /** Novedades left the screen: a release seen and played meanwhile goes on the next visit, not under the finger. */
     fun endRadarVisit() = radarFeed.endVisit()
 
+    // Owner 2026-12-03: Apple Music's announced releases too; an Apple card another source already shows is not drawn twice.
     val upcoming: StateFlow<List<UpcomingReleaseEntity>> =
         database.upcomingReleases()
+            .map { AppleReleases.visibleUpcoming(it, LocalDate.now()) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val _isRefreshing = MutableStateFlow(false)

@@ -1,0 +1,195 @@
+package iad1tya.echo.music.releaseradar
+
+import iad1tya.echo.music.db.entities.UpcomingReleaseEntity
+import iad1tya.echo.music.ui.screens.artist.ArtistDiscography
+import iad1tya.echo.music.utils.AppleMusicAlbumPage
+import iad1tya.echo.music.utils.ExternalCatalog
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import java.time.LocalDate
+import java.time.ZoneOffset
+
+/**
+ * Owner 2026-12-03 («Novedades con Apple»): the followed artists' releases as Apple Music lists them, with Apple's exact date — the day
+ * it comes out even when YouTube Music has not got it yet, and the releases ANNOUNCED for the coming days (Apple's pre-releases). Read
+ * from the public iTunes API: the artist's Apple id once (`search?entity=musicArtist`, exact name), then their newest albums ten artists a
+ * request (`lookup?id=…&entity=album&sort=recent`; checked 2026-12-03: it lists pre-releases with their future date, which the iTunes
+ * search does not). The radar pass ([ReleaseRadarWorker]) turns them into the normal playable radar row once YouTube Music has the album,
+ * and meanwhile into a «Próximamente» card ([UpcomingReleaseEntity], id [UPCOMING_ID_PREFIX]…) that says its date or «No disponible aún».
+ * Nothing here is logged (artist names and titles are user data, AGENTS rule 4).
+ */
+object AppleReleases {
+
+    /** `release_radar.source` of a release Apple dated (its row is playable: it holds the YouTube Music album). */
+    const val SOURCE_APPLE = "apple"
+
+    /** Id prefix of the «Próximamente» rows this source writes, so it prunes only its own. */
+    const val UPCOMING_ID_PREFIX = "apple:"
+
+    /** Artists per `lookup` request. */
+    const val LOOKUP_BATCH = 10
+
+    /**
+     * Albums asked per artist. `sort=recent` orders by when Apple ADDED the album, not by its date (a re-added 2012 album came first);
+     * on 2026-12-03 every release of the last 60 days and every pre-release of six artists sat within the first six of fifty. 25 per
+     * artist keeps margin at ~22 KB (compressed) for ten artists.
+     */
+    const val LOOKUP_LIMIT_PER_ARTIST = 25
+
+    /** New artist-id searches per pass: Apple documents about 20 calls a minute for the iTunes API. The answers are remembered. */
+    const val RESOLVE_PER_PASS = 20
+
+    data class Release(
+        val appleId: String,
+        val artistId: String,
+        val artist: String,
+        /** Without iTunes' «- Single» / «- EP» suffix ([ExternalCatalog.itunesCollectionTitle]), as YouTube Music names the album. */
+        val title: String,
+        val rawTitle: String,
+        val date: LocalDate,
+        val trackCount: Int,
+        val artworkUrl: String?,
+    )
+
+    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+    private val ARTWORK_SIZE = Regex("""\d+x\d+bb""")
+
+    private fun JsonElement?.obj(): JsonObject? = this as? JsonObject
+    private fun JsonElement?.arr(): JsonArray? = this as? JsonArray
+    private fun JsonElement?.str(): String? = (this as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+
+    /** Folded name: the key of the remembered artist ids. */
+    fun nameKey(name: String): String = ArtistDiscography.fold(name)
+
+    /** The Apple id of [name] from an iTunes `entity=musicArtist` search: the first artist with exactly that name; null when none. */
+    internal fun pickArtistId(body: String, name: String): String? = runCatching {
+        val wanted = nameKey(name)
+        if (wanted.isEmpty()) return@runCatching null
+        json.parseToJsonElement(body.trim()).obj()?.get("results").arr().orEmpty()
+            .mapNotNull { it.obj() }
+            .firstOrNull { it["wrapperType"].str() == "artist" && nameKey(it["artistName"].str().orEmpty()) == wanted }
+            ?.get("artistId").str()
+    }.getOrNull()
+
+    /** Whether an iTunes answer came back at all (an empty search is an answer: «Apple has no such artist»). */
+    internal fun isItunesAnswer(body: String): Boolean =
+        runCatching { json.parseToJsonElement(body.trim()).obj()?.get("results") is JsonArray }.getOrDefault(false)
+
+    /** Every dated album of a `lookup` answer (the artist rows and undated albums left out); null when it is not an iTunes answer. */
+    internal fun parseLookup(body: String): List<Release>? = runCatching {
+        val results = json.parseToJsonElement(body.trim()).obj()?.get("results").arr() ?: return@runCatching null
+        results.mapNotNull { it.obj() }.mapNotNull { o ->
+            if (o["wrapperType"].str() != "collection") return@mapNotNull null
+            val id = o["collectionId"].str() ?: return@mapNotNull null
+            val raw = o["collectionName"].str()?.trim() ?: return@mapNotNull null
+            val date = o["releaseDate"].str()?.takeIf { it.length >= 10 }?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }
+                ?: return@mapNotNull null
+            Release(
+                appleId = id,
+                artistId = o["artistId"].str().orEmpty(),
+                artist = o["artistName"].str().orEmpty().trim(),
+                title = ExternalCatalog.itunesCollectionTitle(raw),
+                rawTitle = raw,
+                date = date,
+                trackCount = (o["trackCount"] as? JsonPrimitive)?.intOrNull ?: 0,
+                artworkUrl = o["artworkUrl100"].str()?.replace(ARTWORK_SIZE, "600x600bb"),
+            )
+        }
+    }.getOrNull()
+
+    /** What one pass learns, split: released inside [windowStart]..[today] and announced for after [today]; only the artists' OWN albums. */
+    data class Split(val released: List<Release>, val upcoming: List<Release>)
+
+    fun split(releases: List<Release>, ownIds: Set<String>, today: LocalDate, windowStart: LocalDate): Split {
+        val own = releases.filter { it.artistId in ownIds }.distinctBy { it.appleId }
+        return Split(
+            released = own.filter { !it.date.isBefore(windowStart) && !it.date.isAfter(today) },
+            upcoming = own.filter { it.date.isAfter(today) },
+        )
+    }
+
+    /** A released Apple release keeps its «No disponible aún» card while the radar still searches YouTube Music for it every pass. */
+    fun unavailableKeptSince(today: LocalDate): LocalDate = today.minusDays(ReleaseRadarRetention.LOOKUP_RETRY_DAYS)
+
+    fun isAppleUpcoming(row: UpcomingReleaseEntity): Boolean = row.id.startsWith(UPCOMING_ID_PREFIX)
+
+    /** The day of an upcoming row (its epoch is that day's start in UTC, as every writer of the table stores it). */
+    fun dayOf(row: UpcomingReleaseEntity): LocalDate = java.time.Instant.ofEpochMilli(row.releaseEpochMs).atZone(ZoneOffset.UTC).toLocalDate()
+
+    fun epochOf(date: LocalDate): Long = date.atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli()
+
+    /** The «Próximamente» row of an Apple release; [previous] keeps the user's «Guardar al salir». */
+    fun upcomingRow(release: Release, auraArtistId: String, previous: UpcomingReleaseEntity?): UpcomingReleaseEntity =
+        UpcomingReleaseEntity(
+            id = UPCOMING_ID_PREFIX + release.appleId,
+            artistId = auraArtistId,
+            artistName = release.artist,
+            title = release.title,
+            releaseEpochMs = epochOf(release.date),
+            artworkUri = release.artworkUrl ?: previous?.artworkUri,
+            youtubeBrowseId = null,
+            presaved = previous?.presaved == true,
+        )
+
+    /**
+     * The «Próximamente» shelf as drawn: an Apple card for a release another source already announces is left out (the other card
+     * stays), and an Apple «No disponible aún» card older than [unavailableKeptSince] is dropped even before the next pass prunes it.
+     */
+    fun visibleUpcoming(rows: List<UpcomingReleaseEntity>, today: LocalDate): List<UpcomingReleaseEntity> {
+        val others = rows.filterNot(::isAppleUpcoming).mapTo(HashSet()) { ReleaseRadarMatching.dedupeKey(it.artistName, it.title) }
+        val oldest = unavailableKeptSince(today)
+        return rows.filter { row ->
+            !isAppleUpcoming(row) ||
+                (ReleaseRadarMatching.dedupeKey(row.artistName, row.title) !in others && !dayOf(row).isBefore(oldest))
+        }
+    }
+
+    /** One GET of the iTunes API in [store], then `us` when that store does not answer. Null when neither answered. */
+    private suspend fun itunes(path: String, params: Map<String, String>, store: String): String? =
+        AppleMusicAlbumPage.getText("https://itunes.apple.com/$path", params + ("country" to store))
+            ?: if (store != "us") AppleMusicAlbumPage.getText("https://itunes.apple.com/$path", params + ("country" to "us")) else null
+
+    /**
+     * The Apple ids of [names] (folded name → id, "" when Apple has none), [known] first; at most [RESOLVE_PER_PASS] new searches, one at
+     * a time. A failed search is not remembered (asked again next pass).
+     */
+    suspend fun resolveArtistIds(names: List<String>, known: Map<String, String>, store: String): Map<String, String> {
+        val out = HashMap(known)
+        var searches = 0
+        for (name in names.distinctBy(::nameKey)) {
+            val key = nameKey(name)
+            if (key.isEmpty() || key in out) continue
+            if (searches >= RESOLVE_PER_PASS) break
+            searches++
+            val body = itunes("search", mapOf("term" to name, "entity" to "musicArtist", "limit" to "5"), store) ?: continue
+            if (!isItunesAnswer(body)) continue
+            out[key] = pickArtistId(body, name).orEmpty()
+        }
+        return out
+    }
+
+    /**
+     * The newest albums of the artists [appleIds], [LOOKUP_BATCH] a request, one request at a time, plus the ids whose request answered
+     * (an artist whose batch failed must not lose its cards). Never throws.
+     */
+    suspend fun fetchRecent(appleIds: List<String>, store: String): Pair<List<Release>, Set<String>> {
+        val releases = ArrayList<Release>()
+        val answered = HashSet<String>()
+        for (batch in appleIds.distinct().filter { it.isNotBlank() }.chunked(LOOKUP_BATCH)) {
+            val body = itunes(
+                "lookup",
+                mapOf("id" to batch.joinToString(","), "entity" to "album", "limit" to LOOKUP_LIMIT_PER_ARTIST.toString(), "sort" to "recent"),
+                store,
+            ) ?: continue
+            val parsed = parseLookup(body) ?: continue
+            releases += parsed
+            answered += batch
+        }
+        return releases to answered
+    }
+}

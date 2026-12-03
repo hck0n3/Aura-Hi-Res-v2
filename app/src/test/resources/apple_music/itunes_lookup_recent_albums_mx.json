@@ -1,0 +1,287 @@
+{
+ "resultCount": 27,
+ "results": [
+  {
+   "wrapperType": "artist",
+   "artistType": "Artist",
+   "artistId": 159260351,
+   "artistName": "Taylor Swift"
+  },
+  {
+   "wrapperType": "collection",
+   "collectionType": "Album",
+   "artistId": 159260351,
+   "artistName": "Taylor Swift",
+   "collectionId": 6828075698,
+   "collectionName": "Red",
+   "releaseDate": "2012-10-22T07:00:00Z",
+   "trackCount": 16,
+   "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/f0/bc/a9/f0bca9a9-47bc-ec59-0f28-361b7ef5bfde/12UMDIM01011.rgb.jpg/100x100bb.jpg",
+   "collectionViewUrl": "https://music.apple.com/mx/album/red/6828075698?uo=4"
+  },
+  {
+   "wrapperType": "collection",
+   "collectionType": "Album",
+   "artistId": 159260351,
+   "artistName": "Taylor Swift",
+   "collectionId": 6821937445,
+   "collectionName": "Patient Zero - Single",
+   "releaseDate": "2026-10-16T07:00:00Z",
+   "trackCount": 3,
+   "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/89/98/98/8998984f-9a80-c3e1-d59d-e6a6db859e0c/26UM1IM31403.rgb.jpg/100x100bb.jpg",
+   "collectionViewUrl": "https://music.apple.com/mx/album/patient-zero-single/6821937445?uo=4"
+  },
+  {
+   "wrapperType": "collection",
+   "collectionType": "Album",
+   "artistId": 159260351,
+   "artistName": "Taylor Swift",
+   "collectionId": 6820714226,
+   "collectionName": "Patient Zero (Piano Version) - Single",
+   "releaseDate": "2026-10-09T07:00:00Z",
+   "trackCount": 1,
+   "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/ef/c0/d4/efc0d4c7-557d-e255-849a-ae1c0c3a6ac2/26UM1IM31398.rgb.jpg/100x100bb.jpg",
+   "collectionViewUrl": "https://music.apple.com/mx/album/patient-zero-piano-version-single/6820714226?uo=4"
+  },
+  {
+   "wrapperType": "collection",
+   "collectionType": "Album",
+   "artistId": 159260351,
+   "artistName": "Taylor Swift",
+   "collectionId": 6820695082,
+   "collectionName": "Patient Zero (Acoustic Version) - Single",
+   "releaseDate": "2026-10-09T07:00:00Z",
+   "trackCount": 1,
+   "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/66/d9/ad/66d9ad66-7a21-5de5-bad0-3130997a7057/26UM1IM31399.rgb.jpg/100x100bb.jpg",
+   "collectionViewUrl": "https://music.apple.com/mx/album/patient-zero-acoustic-version-single/6820695082?uo=4"
+  },
+  {
+   "wrapperType": "collection",
+   "collectionType": "Album",
+   "artistId": 159260351,
+   "artistName": "Taylor Swift",
+   "collectionId": 6818017938,
+   "collectionName": "Patient Zero (Video Bundle) - Single",
+   "releaseDate": "2026-10-03T07:00:00Z",
+   "trackCount": 3,
+   "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/04/6c/a2/046ca23f-517e-d872-d2bc-2f13129da63d/26UM1IM28233.rgb.jpg/100x100bb.jpg",
+   "collectionViewUrl": "https://music.apple.com/mx/album/patient-zero-video-bundle-single/6818017938?uo=4"
+  },
+  {
+   "wrapperType": "collection",
+   "collectionType": "Album",
+   "artistId": 159260351,
+   "artistName": "Taylor Swift",
+   "collectionId": 6814997249,
+   "collectionName": "The Life of a Showgirl: The Encore",
+   "releaseDate": "2026-09-24T07:00:00Z",
+   "trackCount": 16,
+   "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/a0/dd/fd/a0ddfd72-ee9e-f046-6466-a5dbefc696fa/26UM1IM21436.rgb.jpg/100x100bb.jpg",
+   "collectionViewUrl": "https://music.apple.com/mx/album/the-life-of-a-showgirl-the-encore/6814997249?uo=4"
+  },
+  {
+   "wrapperType": "collection",
+   "collectionType": "Album",
+   "artistId": 159260351,
+   "artistName": "Taylor Swift",
+   "collectionId": 6814995859,
+   "collectionName": "The Life of a Showgirl: The Encore",
+   "releaseDate": "2026-09-24T07:00:00Z",
+   "trackCount": 16,
+   "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/f1/a3/c7/f1a3c711-ff60-caee-2314-37c0dd3f7616/26UM1IM21436.rgb.jpg/100x100bb.jpg",
+   "collectionViewUrl": "https://music.apple.com/mx/album/the-life-of-a-showgirl-the-encore/6814995859?uo=4"
+  },
+  {
+   "wrapperType": "collection",
+   "collectionType": "Album",
+   "artistId": 159260351,
+   "artistName": "Taylor Swift",
+   "collectionId": 6814832200,
+   "collectionName": "Patient Zero - Single",
+   "releaseDate": "2026-09-24T07:00:00Z",
+   "trackCount": 1,
+   "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/7c/b8/07/7cb8073f-c5c5-edaf-d202-957f55866f04/26UM1IM20315.rgb.jpg/100x100bb.jpg",
+   "collectionViewUrl": "https://music.apple.com/mx/album/patient-zero-single/6814832200?uo=4"
+  },
+  {
+   "wrapperType": "artist",
+   "artistType": "Artist",
+   "artistId": 1126808565,
+   "artistName": "Bad Bunny"
+  },
+  {
+   "wrapperType": "collection",
+   "collectionType": "Album",
+   "artistId": 666648192,
+   "artistName": "PARTYNEXTDOOR",
+   "collectionId": 6814093626,
+   "collectionName": "LOYAL (feat. Drake and Bad Bunny) [Remix] - Single",
+   "releaseDate": "2022-12-30T08:00:00Z",
+   "trackCount": 1,
+   "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/79/92/fa/7992faee-c9ce-2dba-0890-1d604712b733/54391937902.jpg/100x100bb.jpg",
+   "collectionViewUrl": "https://music.apple.com/mx/album/loyal-feat-drake-and-bad-bunny-remix-single/6814093626?uo=4"
+  },
+  {
+   "wrapperType": "collection",
+   "collectionType": "Album",
+   "artistId": 666648192,
+   "artistName": "PARTYNEXTDOOR",
+   "collectionId": 6814092932,
+   "collectionName": "LOYAL (feat. Drake and Bad Bunny) [Remix] - Single",
+   "releaseDate": "2022-12-30T08:00:00Z",
+   "trackCount": 1,
+   "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/ba/9a/b5/ba9ab507-1d45-5c05-8eee-5ddc4dee600d/54391937896.jpg/100x100bb.jpg",
+   "collectionViewUrl": "https://music.apple.com/mx/album/loyal-feat-drake-and-bad-bunny-remix-single/6814092932?uo=4"
+  },
+  {
+   "wrapperType": "collection",
+   "collectionType": "Album",
+   "artistId": 581011374,
+   "artistName": "Kelmitt, Bad Bunny & Darell",
+   "collectionId": 6812030463,
+   "collectionName": "Otra Vez (Remix) - Single",
+   "releaseDate": "2016-07-29T07:00:00Z",
+   "trackCount": 1,
+   "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/e1/e3/77/e1e3779f-520d-a7ff-bf42-b03929160726/398.jpg/100x100bb.jpg",
+   "collectionViewUrl": "https://music.apple.com/mx/album/otra-vez-remix-single/6812030463?uo=4"
+  },
+  {
+   "wrapperType": "artist",
+   "artistType": "Artist",
+   "artistId": 1424342162,
+   "artistName": "Slayyyter"
+  },
+  {
+   "wrapperType": "collection",
+   "collectionType": "Album",
+   "artistId": 1424342162,
+   "artistName": "Slayyyter",
+   "collectionId": 6818244685,
+   "collectionName": "WOR$T GIRL IN AMERICA / wor$t man in america",
+   "releaseDate": "2026-12-04T08:00:00Z",
+   "trackCount": 23,
+   "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/36/31/c0/3631c09b-428c-59d9-f2a0-7b93ff0d24a2/196874787007.jpg/100x100bb.jpg",
+   "collectionViewUrl": "https://music.apple.com/mx/album/wor%24t-girl-in-america-wor%24t-man-in-america/6818244685?uo=4"
+  },
+  {
+   "wrapperType": "artist",
+   "artistType": "Artist",
+   "artistId": 435300447,
+   "artistName": "2 Chainz"
+  },
+  {
+   "wrapperType": "collection",
+   "collectionType": "Album",
+   "artistId": 435300447,
+   "artistName": "2 Chainz",
+   "collectionId": 6835905699,
+   "collectionName": "A Week in Paris - A COLORS SHOW - Single",
+   "releaseDate": "2026-11-25T08:00:00Z",
+   "trackCount": 1,
+   "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/e5/16/2d/e5162d9b-eaa0-77d5-f23d-4c8b52be1da4/ticket.bofatefy.jpg/100x100bb.jpg",
+   "collectionViewUrl": "https://music.apple.com/mx/album/a-week-in-paris-a-colors-show-single/6835905699?uo=4"
+  },
+  {
+   "wrapperType": "collection",
+   "collectionType": "Album",
+   "artistId": 435300447,
+   "artistName": "2 Chainz",
+   "collectionId": 6830946257,
+   "collectionName": "Situation (feat. Big Sean, Erykah Badu, & Aasher Saintt)",
+   "releaseDate": "2026-11-13T08:00:00Z",
+   "trackCount": 1,
+   "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/d7/95/66/d7956658-421a-5f6b-1475-5a8ad8bcc2fa/199316849233_cover.jpg/100x100bb.jpg",
+   "collectionViewUrl": "https://music.apple.com/mx/album/situation-feat-big-sean-erykah-badu-aasher-saintt/6830946257?uo=4"
+  },
+  {
+   "wrapperType": "collection",
+   "collectionType": "Album",
+   "artistId": 435300447,
+   "artistName": "2 Chainz",
+   "collectionId": 6830937085,
+   "collectionName": "Situation (feat. Big Sean, Erykah Badu, & Aasher Saintt)",
+   "releaseDate": "2026-11-13T08:00:00Z",
+   "trackCount": 1,
+   "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/fe/ba/59/feba5950-2149-9587-f42a-265c07ee3c1e/199316849240_cover.jpg/100x100bb.jpg",
+   "collectionViewUrl": "https://music.apple.com/mx/album/situation-feat-big-sean-erykah-badu-aasher-saintt/6830937085?uo=4"
+  },
+  {
+   "wrapperType": "collection",
+   "collectionType": "Album",
+   "artistId": 435300447,
+   "artistName": "2 Chainz",
+   "collectionId": 6829963970,
+   "collectionName": "A Week In Paris - Single",
+   "releaseDate": "2026-10-29T07:00:00Z",
+   "trackCount": 1,
+   "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/57/a2/bf/57a2bf2a-0af0-b5ec-c7de-b415f78d0c44/199316846782_cover.jpg/100x100bb.jpg",
+   "collectionViewUrl": "https://music.apple.com/mx/album/a-week-in-paris-single/6829963970?uo=4"
+  },
+  {
+   "wrapperType": "collection",
+   "collectionType": "Album",
+   "artistId": 435300447,
+   "artistName": "2 Chainz",
+   "collectionId": 6826405056,
+   "collectionName": "Playaz Only Live Once",
+   "releaseDate": "2026-12-04T08:00:00Z",
+   "trackCount": 18,
+   "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/b8/b0/56/b8b0569c-3853-3750-e9d3-45bb5b8ad4ac/199316834338_cover.jpg/100x100bb.jpg",
+   "collectionViewUrl": "https://music.apple.com/mx/album/playaz-only-live-once/6826405056?uo=4"
+  },
+  {
+   "wrapperType": "collection",
+   "collectionType": "Album",
+   "artistId": 435300447,
+   "artistName": "2 Chainz",
+   "collectionId": 6822978274,
+   "collectionName": "A Week In Paris - Single",
+   "releaseDate": "2026-10-30T07:00:00Z",
+   "trackCount": 1,
+   "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/b6/f4/41/b6f44130-b82b-a22e-e4af-dc9c7611f357/ticket.voegtgmj.jpg/100x100bb.jpg",
+   "collectionViewUrl": "https://music.apple.com/mx/album/a-week-in-paris-single/6822978274?uo=4"
+  },
+  {
+   "wrapperType": "artist",
+   "artistType": "Artist",
+   "artistId": 6557918,
+   "artistName": "Marcos Witt"
+  },
+  {
+   "wrapperType": "collection",
+   "collectionType": "Album",
+   "artistId": 6557918,
+   "artistName": "Marcos Witt",
+   "collectionId": 6830220939,
+   "collectionName": "Es Navidad - Single",
+   "releaseDate": "2026-11-18T08:00:00Z",
+   "trackCount": 1,
+   "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/6d/6b/b3/6d6bb390-c796-531e-9dc2-655b6a807a0f/11393.jpg/100x100bb.jpg",
+   "collectionViewUrl": "https://music.apple.com/mx/album/es-navidad-single/6830220939?uo=4"
+  },
+  {
+   "wrapperType": "artist",
+   "artistType": "Artist",
+   "artistId": 966309175,
+   "artistName": "Post Malone"
+  },
+  {
+   "wrapperType": "collection",
+   "collectionType": "Album",
+   "artistId": 966309175,
+   "artistName": "Post Malone",
+   "collectionId": 6834523892,
+   "collectionName": "Stoney (10 Year Anniversary)",
+   "releaseDate": "2026-12-11T08:00:00Z",
+   "trackCount": 26,
+   "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/82/45/bd/8245bd24-d458-a389-661c-0fd42caae30f/26UM1IM28630.rgb.jpg/100x100bb.jpg",
+   "collectionViewUrl": "https://music.apple.com/mx/album/stoney-10-year-anniversary/6834523892?uo=4"
+  },
+  {
+   "wrapperType": "artist",
+   "artistType": "Artist",
+   "artistId": 331066376,
+   "artistName": "Dinos"
+  }
+ ]
+}
