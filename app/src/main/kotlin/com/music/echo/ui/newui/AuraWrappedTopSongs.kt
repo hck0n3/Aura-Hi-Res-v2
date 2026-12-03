@@ -143,7 +143,7 @@ internal fun AuraWrappedTopSongs(
                 .fillMaxSize()
                 .tvFocusRestorer(),
         ) {
-            item(key = "wrapped_list_header") {
+            item(key = "wrapped_list_header", contentType = "wrapped_list_header") {
                 header(
                     Modifier
                         .fillMaxWidth()

@@ -389,7 +389,7 @@ private fun AuraWrappedHub(
                     },
                 )
                 AuraWrappedShelf {
-                    item(key = "wrapped_list_cover") {
+                    item(key = "wrapped_list_cover", contentType = "wrapped_list_cover") {
                         AuraWrappedListCover(
                             title = listTitle,
                             body = stringResource(R.string.wrapped_hub_top_songs_list_body),
