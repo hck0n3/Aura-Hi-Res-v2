@@ -438,8 +438,9 @@ constructor(
     }
 
     fun load() {
-        // «Reintentar» is only shown on a failure: a load from there reads the list again from its source.
-        val retrying = hasFailed.value
+        // «Reintentar» is only shown on a failure: a load from there reads the list again from its source. A list with rows on screen
+        // is never read again from scratch here (it would collapse and lose the scroll): its «Reintentar» is [retryList].
+        val retrying = hasFailed.value && itemsPage.value == null
         hasFailed.value = false
         // Owner 2026-12-03, round 2: a list of the artist page. What the page preloaded shows at once; the rest fills in while it is open
         // — every track, in the source's order, a missing one as unavailable — and goes on when the screen is left
