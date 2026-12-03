@@ -977,6 +977,15 @@ class ArtistExtraSourcesTest {
             ArtistExtraSources.acceptPlaylist("VIDA", vida.appleTracks, "Alex Campos", vida.playlist.copy(title = "Alex Campos - VIDA (En Vivo)"), vida.songs),
         )
         assertFalse("a single is never looked for as a playlist", ArtistExtraSources.acceptPlaylist("Agua - Single", listOf("Agua"), "Alex Campos", vida.playlist, vida.songs.take(1)))
+        // Review fix: liveness by the title AND by most songs, both ways.
+        val liveTracks = vida.appleTracks.map { "$it (En Vivo)" }
+        assertFalse(
+            "the studio playlist is not the live record, even named so",
+            ArtistExtraSources.acceptPlaylist("VIDA (En Vivo)", liveTracks, "Alex Campos", vida.playlist.copy(title = "Alex Campos - VIDA (En Vivo)"), vida.songs),
+        )
+        val liveSongs = vida.songs.map { it.copy(title = "${it.title} (En Vivo)") }
+        assertTrue(ArtistExtraSources.acceptPlaylist("VIDA (En Vivo)", liveTracks, "Alex Campos", vida.playlist.copy(title = "Alex Campos - VIDA (En Vivo)"), liveSongs))
+        assertFalse("live songs under a studio title", ArtistExtraSources.acceptPlaylist("VIDA", vida.appleTracks, "Alex Campos", vida.playlist, liveSongs))
         val mix = PlaylistItem("PLmix", "LA MEJOR MUSICA CRISTIANA 2021 - ALEX CAMPOS SUS MEJORES EXITOS", Artist("Música Cristiana Latina", null), null, null, null, null, null)
         assertFalse("a mix whose title is not the record's", ArtistExtraSources.acceptPlaylist("VIDA", vida.appleTracks, "Alex Campos", mix, vida.songs))
     }
@@ -1025,8 +1034,9 @@ class ArtistExtraSourcesTest {
             resolved.extras.albums.map { it.id },
         )
         assertEquals("shown with Apple's title", listOf("Esencia", "VIDA", "Soldados"), resolved.extras.albums.take(3).map { it.title })
-        assertEquals(listOf("Derroche de Amor"), builds)
-        assertEquals(listOf(cases.getValue("Tiempo de la Cruz (En Vivo)").playlist.id), resolved.extras.liveLists.map { it.id })
+        // Review fix: «Tiempo de la Cruz (En Vivo)»'s playlist has none of Apple's live tracks as live: built from its songs instead.
+        assertEquals(setOf("Derroche de Amor", "Tiempo de la Cruz (En Vivo)"), builds.toSet())
+        assertEquals(listOf(built("1887979776", "", null).id), resolved.extras.liveLists.map { it.id })
         assertEquals(2023, resolved.extras.years[cases.getValue("VIDA").playlist.id])
         assertTrue(resolved.complete)
         // On the page: by Apple's date among the page's own albums, the live one on the live shelf.

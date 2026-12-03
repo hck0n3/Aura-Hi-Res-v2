@@ -629,7 +629,7 @@ object ArtistExtraSources {
     internal fun playlistTitleFits(appleTitle: String, artistName: String, candidate: PlaylistItem): Boolean {
         val title = ArtistDiscography.fold(candidate.title)
         if (!hasWords(title, albumKey(displayTitle(appleTitle)))) return false
-        if (isLive(candidate.title) && !isLive(appleTitle)) return false
+        if (isLive(candidate.title) != isLive(appleTitle)) return false
         val artist = ArtistDiscography.fold(artistName)
         return hasWords(title, artist) || ArtistDiscography.fold(candidate.author?.name.orEmpty()) == artist
     }
@@ -649,7 +649,11 @@ object ArtistExtraSources {
     ): Boolean {
         val n = appleTracks.size
         if (n < PLAYLIST_MIN_TRACKS) return false
-        if (isLive(candidate.title) && !isLive(appleTitle)) return false
+        // Review fix: the live record is never the studio one, nor the other way round — by the playlist's title AND by most of its
+        // songs against most of Apple's (titles and tracks alike lose «(En Vivo)» in the comparison below).
+        if (isLive(candidate.title) != isLive(appleTitle)) return false
+        fun mostlyLive(titles: List<String>) = titles.count { isLive(it) } * 2 > titles.size
+        if (mostlyLive(songs.map { it.title }) != mostlyLive(appleTracks)) return false
         if (!playlistTitleFits(appleTitle, artistName, candidate)) {
             val names = creditNames(artistName)
             val byArtist = songs.count { song -> song.artists.any { artist -> creditNames(artist.name).any { it in names } } }
