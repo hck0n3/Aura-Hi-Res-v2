@@ -318,8 +318,18 @@ object ArtistExtraSources {
         val publishLock = Any()
         fun publish() = synchronized(publishLock) { onProgress(snapshot()) }
 
-        suspend fun setLatest(album: AppleMusicArtistPage.Album, item: YTItem) {
-            latest.set(Latest(item, runCatching { releaseDate(album.appleId) }.getOrNull()))
+        // The latest release is shown at once; its date ([releaseDate]: an iTunes lookup, slow at times) comes on its own, never holding
+        // the shelves or the searches back.
+        val dating = java.util.concurrent.ConcurrentLinkedQueue<Deferred<Unit>>()
+        fun setLatest(album: AppleMusicArtistPage.Album, item: YTItem) {
+            latest.set(Latest(item, null))
+            dating += async {
+                val date = runCatching { releaseDate(album.appleId) }.getOrNull() ?: return@async
+                if (latest.get()?.item === item) {
+                    latest.set(Latest(item, date))
+                    publish()
+                }
+            }
         }
 
         // What the page and the artist's own catalogue already have needs no search: shown at once.
@@ -396,6 +406,7 @@ object ArtistExtraSources {
         }
         if (built) publish()
         jobs.awaitAll()
+        dating.toList().awaitAll()
 
         Resolved(snapshot(), complete.get())
     }

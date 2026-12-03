@@ -785,6 +785,37 @@ class ArtistExtraSourcesTest {
     // Apple Music más los de YouTube Music más los de Spotify, sin repetir a ninguno». ──
 
     @Test
+    fun `a slow date of the latest release holds back neither the shelves nor the searches`() = runBlocking {
+        val latest = AppleMusicArtistPage.Album("l1", "Eterno", "2026")
+        val apple = AppleMusicArtistPage.Sections(
+            liveAlbums = emptyList(),
+            appearsOn = emptyList(),
+            similarArtists = emptyList(),
+            compilations = listOf(AppleMusicArtistPage.Album("c1", "Grandes Exitos", "2010")),
+            latestRelease = latest,
+        )
+        val searched = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val firstProgress = kotlinx.coroutines.CompletableDeferred<ArtistExtraSources.Extras>()
+        val resolved = kotlinx.coroutines.withTimeout(5_000) {
+            ArtistExtraSources.resolve(
+                apple = apple,
+                artistName = "Marcos Witt",
+                artistChannelId = "UCwitt",
+                sections = listOf(ArtistSection("Álbumes", listOf(album("MPREb_et", "Eterno", 2026)), null)),
+                searchAlbums = { searched.complete(Unit); listOf(album("MPREb_ge", "Grandes Exitos", 2010, "Marcos Witt")) },
+                searchArtists = { emptyList() },
+                // iTunes answers only once the search ran: a date asked before queueing the searches would never come.
+                releaseDate = { searched.await(); "2026-11-20T08:00:00Z" },
+                onProgress = { firstProgress.complete(it) },
+            )
+        }
+        assertEquals("shown at once, before its date", "MPREb_et", firstProgress.await().latest?.item?.id)
+        assertNull(firstProgress.await().latest?.releaseDate)
+        assertEquals("2026-11-20T08:00:00Z", resolved.extras.latest?.releaseDate)
+        assertEquals(listOf("MPREb_ge"), resolved.extras.compilations.map { it.id })
+    }
+
+    @Test
     fun `another artist's record is never matched to the artist's own release of the same title`() = runBlocking {
         // Michael Jackson's real «Aparece en» (us, 2026-12-03): Kygo's «Say Say Say» — not his own 1983 «Say Say Say».
         val kygo = AppleMusicArtistPage.Album("1679823778", "Say Say Say (feat. Paul McCartney & Michael Jackson) - Single", "Kygo")
