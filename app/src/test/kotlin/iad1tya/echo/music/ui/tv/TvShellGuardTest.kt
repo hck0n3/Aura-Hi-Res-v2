@@ -183,8 +183,12 @@ class TvShellGuardTest {
         assertTrue(player.contains("positionMs = positionProvider,") && player.contains("durationMs = durationProvider,"))
         assertTrue(player.contains("    positionMs: () -> Long,\n    durationMs: () -> Long,"))
         assertFalse("no position read in the player's body", player.contains("var position by") || player.contains("positionMs = position,"))
-        // The level glyph of the chip is static.
-        assertTrue(main("ui/tv/TvShell.kt").contains("Static on purpose"))
+        // The level bars of the chip move (owner 2026-12-03: «el mini reproductor de arriba se anima mientras reproduce y en Aura
+        // no»), only while music plays and the app is on screen, read in the draw phase.
+        val shell = main("ui/tv/TvShell.kt")
+        assertTrue(shell.contains("animate = isPlaying && appInForeground,"))
+        assertTrue(shell.contains("LaunchedEffect(animate) {"))
+        assertTrue(shell.contains(".drawBehind {") && shell.contains("val h = size.height * bar.value.coerceIn(0.1f, 1f)"))
     }
 
     @Test

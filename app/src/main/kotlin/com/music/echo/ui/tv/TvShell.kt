@@ -1,6 +1,20 @@
 package iad1tya.echo.music.ui.tv
 
 import androidx.activity.compose.BackHandler
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
+import iad1tya.echo.music.ui.utils.rememberIsAppInForeground
+import iad1tya.echo.music.ui.newui.rememberAuraBloom
+import iad1tya.echo.music.ui.newui.AuraBloomCache
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
@@ -377,12 +391,21 @@ private fun TvNowPlayingChip(playerOpen: Boolean, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val shape = RoundedCornerShape(6.dp)
+    // Spotify's chip takes the cover's colour (the shared bloom cache: one extraction per track, never per frame).
+    rememberAuraBloom(meta.id)
+    val tint = AuraBloomCache.accentSeed(meta.id)
+    val plate by animateColorAsState(
+        targetValue = tint?.let { lerp(TvColors.GroundRaised, it.copy(alpha = 1f), 0.45f) } ?: TvColors.GroundRaised,
+        animationSpec = tween(TV_BACKDROP_FADE_MS),
+        label = "tvChipPlate",
+    )
+    val appInForeground = rememberIsAppInForeground()
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .tvFocusScale(focused, 1.04f)
             .clip(shape)
-            .background(if (focused) TvColors.OnGround else TvColors.GroundRaised.copy(alpha = 0.85f))
+            .background(if (focused) TvColors.OnGround else plate)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -422,22 +445,67 @@ private fun TvNowPlayingChip(playerOpen: Boolean, onClick: () -> Unit) {
                 )
             }
         }
-        if (isPlaying && !playerOpen) {
+        if (!playerOpen) {
             Spacer(Modifier.width(10.dp))
-            TvLevelGlyph(color = if (focused) TvColors.OnFocus else AuraPalette.Teal)
+            TvLevelGlyph(
+                color = if (focused) TvColors.OnFocus else AuraPalette.Teal,
+                // Moves only while music plays and the app is on screen (rule 7); paused, the bars rest.
+                animate = isPlaying && appInForeground,
+            )
         }
     }
 }
 
-/** Three static bars: «this is playing». Static on purpose — an animated equalizer would redraw every frame. */
+/**
+ * Spotify's level bars beside the now-playing chip (owner 2026-12-03: «el mini reproductor de arriba se anima mientras reproduce
+ * y en Aura no»). [animate]: each bar rises and falls on its own period ([TV_LEVEL_BAR_PERIODS_MS]); otherwise they rest at
+ * their resting heights. The heights are read in the DRAW phase only (one small redraw per frame of the chip while playing,
+ * never a recomposition or a re-layout), and the loop ends as soon as the music stops or the app leaves the screen.
+ */
 @Composable
-private fun TvLevelGlyph(color: Color) {
-    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom, modifier = Modifier.height(14.dp)) {
-        listOf(0.55f, 1f, 0.75f).forEach { h ->
-            Box(Modifier.width(3.dp).fillMaxHeight(h).background(color, RoundedCornerShape(1.dp)))
+private fun TvLevelGlyph(color: Color, animate: Boolean) {
+    val bars = remember { TV_LEVEL_BAR_REST.map { Animatable(it) } }
+    LaunchedEffect(animate) {
+        if (!animate) {
+            bars.forEachIndexed { i, bar -> bar.animateTo(TV_LEVEL_BAR_REST[i], tween(TV_FOCUS_ANIM_MS)) }
+            return@LaunchedEffect
+        }
+        bars.forEachIndexed { i, bar ->
+            launch {
+                val half = TV_LEVEL_BAR_PERIODS_MS[i] / 2
+                while (isActive) {
+                    bar.animateTo(1f, tween(half, easing = FastOutSlowInEasing))
+                    bar.animateTo(TV_LEVEL_BAR_LOW, tween(half, easing = FastOutSlowInEasing))
+                }
+            }
         }
     }
+    Box(
+        Modifier
+            .width(TV_LEVEL_BAR_WIDTH * bars.size + TV_LEVEL_BAR_GAP * (bars.size - 1))
+            .height(14.dp)
+            .drawBehind {
+                val w = TV_LEVEL_BAR_WIDTH.toPx()
+                val gap = TV_LEVEL_BAR_GAP.toPx()
+                bars.forEachIndexed { i, bar ->
+                    val h = size.height * bar.value.coerceIn(0.1f, 1f)
+                    drawRoundRect(
+                        color = color,
+                        topLeft = Offset(i * (w + gap), size.height - h),
+                        size = Size(w, h),
+                        cornerRadius = CornerRadius(w / 3f),
+                    )
+                }
+            },
+    )
 }
+
+/** The bars' resting heights (paused), their low point and their periods while playing (~0.4–0.8 s, never in step). */
+internal val TV_LEVEL_BAR_REST = listOf(0.55f, 1f, 0.75f, 0.4f)
+internal const val TV_LEVEL_BAR_LOW = 0.25f
+internal val TV_LEVEL_BAR_PERIODS_MS = listOf(460, 720, 560, 640)
+private val TV_LEVEL_BAR_WIDTH = 3.dp
+private val TV_LEVEL_BAR_GAP = 2.dp
 
 @Composable
 private fun TvProPill(onClick: () -> Unit) {
