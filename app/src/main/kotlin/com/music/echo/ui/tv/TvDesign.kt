@@ -39,10 +39,22 @@ import iad1tya.echo.music.ui.theme.AppFontFamily
 // and nothing sampled per frame (AGENTS rule 7: TV GPUs are weak).
 // ──────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Flat colours of the TV shell. The ground is a dark grey, not the phone's near-black (the reference photos). */
+/**
+ * Flat colours of the TV shell, Spotify on Android TV's (owner 2026-12-03: «que los fondos oscuros en modo TV sean igual que los
+ * de Spotify»). Sampled on his photos, where the camera lifts the blacks and tints them blue (his own Aura ground #262626 reads
+ * #2c2e3b–#373a3f in 4c2de93b): the neutral value under that cast is kept.
+ */
 internal object TvColors {
-    val Ground = Color(0xFF262626)
-    val GroundRaised = Color(0xFF3A3A3A)
+    /**
+     * The one ground of every TV page: a neutral near-black. Sampled #14141c (34b09746 artist, under the shelves), #131419 and
+     * #0f0e14 (246e0c50 artist), #1a191f–#181822 (ed4f14b0 library, between the tiles): blue cast and black lift removed.
+     */
+    val Ground = Color(0xFF121212)
+    /**
+     * Chips, pills, round buttons and the menu: Spotify's grey on that ground. Sampled #2f313d–#424348 (246e0c50 «Siguiendo»,
+     * the shuffle circle, the chips) against that photo's #131419 ground: about 2.6× the ground, neutral.
+     */
+    val GroundRaised = Color(0xFF333333)
     val OnGround = Color.White
     val OnGroundMuted = Color(0xFFB3B3B3)
     val OnFocus = Color(0xFF121212)

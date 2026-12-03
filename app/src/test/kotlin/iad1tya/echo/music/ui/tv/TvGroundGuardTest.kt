@@ -33,6 +33,19 @@ class TvGroundGuardTest {
     }
 
     @Test
+    fun `the grounds are Spotify's neutral near-black and grey`() {
+        // Owner 2026-12-03: «que los fondos oscuros en modo TV sean igual que los de Spotify» (sampled on his photos).
+        assertTrue(TvColors.Ground.red == TvColors.Ground.green && TvColors.Ground.green == TvColors.Ground.blue)
+        assertTrue(TvColors.GroundRaised.red == TvColors.GroundRaised.green && TvColors.GroundRaised.green == TvColors.GroundRaised.blue)
+        val design = main("ui/tv/TvDesign.kt")
+        assertTrue(design.contains("val Ground = Color(0xFF121212)"))
+        assertTrue(design.contains("val GroundRaised = Color(0xFF333333)"))
+        for (f in File(root, "app/src/main/kotlin/com/music/echo/ui/tv").listFiles().orEmpty().filter { it.extension == "kt" && it.name != "TvDesign.kt" }) {
+            assertFalse("${f.name}: a ground colour outside TvDesign.kt", Regex("""Color\(0x[0-9A-Fa-f]{8}\)""").containsMatchIn(f.readText()))
+        }
+    }
+
+    @Test
     fun `the top bar is a full-width scrim, never a partial plate`() {
         val shell = main("ui/tv/TvShell.kt")
         val bar = shell.substringAfter("internal fun TvTopBar(").substringBefore("Layout(")
