@@ -90,6 +90,42 @@ object DiscoveryParsers {
             .distinctBy { it.kind to it.appleId }
     }.getOrDefault(emptyList())
 
+    /**
+     * The song and album cards of the ONE section of an Apple Music page whose header title is [title] (case ignored), in page order,
+     * each Apple id once; empty when the page has no such section. Owner 2026-12-03 («Lanzamientos por género»): a genre's page
+     * (`/{cc}/curator/{id}?l=en-US`) titles its shelves in English, «New Releases» and «Best New Songs» among them.
+     */
+    fun appleShelf(html: String, title: String): List<AppleItem> = runCatching {
+        appleSections(html)
+            .firstOrNull { section ->
+                section["header"].obj()?.get("item").obj()?.get("titleLink").obj()?.get("title").str()?.trim()
+                    .equals(title, ignoreCase = true)
+            }
+            ?.get("items").arr().orEmpty()
+            .mapNotNull { it.obj()?.let(::appleItemOf) }
+            .filter { it.kind != AppleKind.PLAYLIST }
+            .distinctBy { it.kind to it.appleId }
+    }.getOrDefault(emptyList())
+
+    /** One genre of Apple Music's «Browse by Genre» room: the genre's page (an Apple curator) and its name. */
+    data class AppleGenre(val curatorId: String, val title: String)
+
+    /** The genres of Apple Music's «Browse by Genre» room (`/{cc}/room/6456176470`), in Apple's order, each once. */
+    fun appleGenres(html: String): List<AppleGenre> = runCatching {
+        appleSections(html)
+            .flatMap { section -> section["items"].arr().orEmpty() }
+            .mapNotNull { element ->
+                val item = element.obj() ?: return@mapNotNull null
+                val descriptor = item["contentDescriptor"].obj() ?: return@mapNotNull null
+                if (descriptor["kind"].str() != "appleCurator") return@mapNotNull null
+                val id = descriptor["identifiers"].obj()?.get("storeAdamID").str()?.takeIf { it.all(Char::isDigit) } ?: return@mapNotNull null
+                val title = (item["title"].str() ?: item["titleLinks"].arr()?.firstOrNull().obj()?.get("title").str())
+                    ?.trim()?.trimStart('⁦', '⁧', '⁨', '⁩', '‎', '‏')?.trim() ?: return@mapNotNull null
+                AppleGenre(id, title)
+            }
+            .distinctBy { it.curatorId }
+    }.getOrDefault(emptyList())
+
     // ── iTunes lookup ──────────────────────────────────────────────────────────────────────────────────────────────
 
     /** One iTunes catalogue entry (`wrapperType` collection = an album / EP / single, track = a song). */

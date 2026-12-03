@@ -1020,6 +1020,8 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.NOV.DETAIL_MENU` | «Más opciones» de un estreno (detalle) |
 | `UI.NOV.GRID_OPEN` | Abrir un estreno (cuadrícula) |
 | `UI.NOV.GRID_MENU` | Pulsación larga en un estreno (cuadrícula): menú |
+| `UI.NOV.GENRE` | Chip de género de «Lanzamientos por género» (Novedades) |
+| `UI.NOV.GENRE_RELEASE` | Abrir un álbum o reproducir una canción de «Lanzamientos por género» (Novedades) |
 
 ### Búsqueda sin conexión
 

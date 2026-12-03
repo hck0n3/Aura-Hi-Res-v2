@@ -117,4 +117,18 @@ class DiscoveryRulesTest {
         assertTrue(mostlySmall in 85..95)
         assertNull(DiscoveryRules.discovererScore(emptyList()))
     }
+
+    @Test
+    fun `the user's genres lead the genre chips, Apple's order after them`() {
+        fun g(id: String, title: String) = DiscoveryParsers.AppleGenre(id, title)
+        val apple = listOf(g("1", "Acoustic"), g("2", "Hip-Hop/Rap"), g("3", "Latin"), g("4", "Pop"), g("5", "Urbano Latino"))
+        val ordered = DiscoveryRules.orderGenres(apple, listOf("Latin", "Pop"))
+        assertEquals(listOf("Latin", "Pop", "Acoustic", "Hip-Hop/Rap", "Urbano Latino"), ordered.map { it.title })
+        // iTunes calls it «Latin Urban»: the genre sharing a word is chosen.
+        assertEquals("Latin", DiscoveryRules.preferredGenre(apple, listOf("Latin Urban"))?.title)
+        assertEquals("Hip-Hop/Rap", DiscoveryRules.preferredGenre(apple, listOf("Hip-Hop/Rap", "Latin"))?.title)
+        assertNull("no taste, nothing is asked", DiscoveryRules.preferredGenre(apple, emptyList()))
+        assertNull(DiscoveryRules.preferredGenre(apple, listOf("Classical")))
+        assertEquals(apple, DiscoveryRules.orderGenres(apple, emptyList()))
+    }
 }

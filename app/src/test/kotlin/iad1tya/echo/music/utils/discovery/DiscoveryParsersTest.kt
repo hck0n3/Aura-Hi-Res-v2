@@ -115,4 +115,34 @@ class DiscoveryParsersTest {
         assertEquals("not listed: the featured one", "Top 50 - USA", DiscoveryRules.localTop50(shelves, "Narnia")?.title)
         assertNull(DiscoveryRules.localTop50(emptyList(), "Mexico"))
     }
+
+    @Test
+    fun `a genre page gives only its New Releases albums and Best New Songs, in page order`() {
+        val html = fixture("apple_music/genre_latin_mx.html")
+        val albums = DiscoveryParsers.appleShelf(html, "New Releases")
+        assertEquals(listOf("Real Hasta La Muerte II", "Disco Duro", "Latinaje Deluxe", "CUANDO SEA GRANDE"), albums.map { it.title })
+        assertTrue(albums.all { it.kind == AppleKind.ALBUM })
+        assertEquals("6839341139", albums.first().appleId)
+        assertEquals("Anuel AA", albums.first().subtitle)
+        assertTrue(albums.first().artworkUrl!!.endsWith("/600x600bb.jpg"))
+        val songs = DiscoveryParsers.appleShelf(html, "best new songs")
+        assertEquals(4, songs.size)
+        assertTrue(songs.all { it.kind == AppleKind.SONG })
+        assertEquals("Malas Ideas", songs.first().title)
+        assertEquals("Anuel AA", songs[1].subtitle)
+        assertTrue(DiscoveryParsers.appleShelf(html, "Nuevos lanzamientos").isEmpty())
+        assertTrue(DiscoveryParsers.appleShelf("<html></html>", "New Releases").isEmpty())
+    }
+
+    @Test
+    fun `the genre room gives every genre page with its English name`() {
+        val genres = DiscoveryParsers.appleGenres(fixture("apple_music/genre_room_mx.html"))
+        assertEquals(52, genres.size)
+        assertEquals(genres.size, genres.distinctBy { it.curatorId }.size)
+        assertTrue(genres.all { it.curatorId.all(Char::isDigit) && it.title.isNotBlank() })
+        assertEquals("1531542847", genres.first { it.title == "Latin" }.curatorId)
+        assertEquals("989061415", genres.first { it.title == "Hip-Hop/Rap" }.curatorId)
+        assertTrue("no invisible marks before a name", genres.any { it.title == "T-Pop" })
+        assertTrue(DiscoveryParsers.appleGenres("<html></html>").isEmpty())
+    }
 }

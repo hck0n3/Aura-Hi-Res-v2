@@ -3,6 +3,8 @@
     <!-- Owner 2026-12-03: the discovery shelves of Inicio, read from Apple Music, Spotify and YouTube Music. -->
     <string name="discovery_country_top">Top in your country</string>
     <string name="discovery_week_releases">This week\'s releases</string>
+    <!-- Novedades: the country's new releases of one Apple Music genre at a time (genre chips). -->
+    <string name="discovery_genre_releases">New releases by genre</string>
     <string name="discovery_editorial">Editorial playlists for your genres</string>
     <string name="discovery_similar">Discover through similar artists</string>
     <!-- %1$s: one to three artists the user listens to, comma-separated. -->

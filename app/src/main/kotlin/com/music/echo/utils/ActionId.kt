@@ -787,6 +787,8 @@ enum class ActionId(val code: String) {
     NOV_DETAIL_MENU("UI.NOV.DETAIL_MENU"),
     NOV_GRID_OPEN("UI.NOV.GRID_OPEN"),
     NOV_GRID_MENU("UI.NOV.GRID_MENU"),
+    NOV_GENRE("UI.NOV.GENRE"),
+    NOV_GENRE_RELEASE("UI.NOV.GENRE_RELEASE"),
 
     // ── Offline search ──
     OFFSEARCH_FILTER("UI.OFFSEARCH.FILTER"),

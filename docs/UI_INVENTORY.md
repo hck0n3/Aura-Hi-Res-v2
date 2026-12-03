@@ -5454,3 +5454,14 @@ Dueño (2026-12-03): «Más de este artista» al final de cada álbum, como Spot
 |---|---|---|---|---|
 | Estante **«Más de <artista>»** (antes «Más del mismo artista», en medio): los álbumes, EP y sencillos del artista del álbum, **del más nuevo al más viejo**, sin el álbum abierto, sin estantes de invitado, cada lanzamiento una vez; tocar → `album/{id}`, pulsación larga → su menú (como antes) | Álbum > último estante (móvil, plegable, tableta); TV: último estante antes de «Acerca de» | `ui/newui/AuraAlbumScreen.kt` · `ui/tv/TvCollectionScreens.kt` · `viewmodels/AlbumViewModel.kt` · `viewmodels/AlbumMoreFromArtist.kt` | navegación | si el artista tiene otros lanzamientos; sin nombre de artista, el título de siempre («Más del mismo artista») |
 | **Cabecera con chevrón** del estante (móvil) / **tarjeta «Ver todo»** al final (TV) → la discografía del artista: el mismo «Ver todos» de su estante de álbumes en la página del artista (lista de YouTube Music o la reconciliada con iTunes); la página del artista si no tiene ese estante | Álbum > «Más de <artista>» | `AuraAlbumScreen.kt` (`openArtistDiscography`) · `TvCollectionScreens.kt` | navegación | ídem |
+
+## Anexo 2026-12-03 (d): «Lanzamientos por género» en Novedades — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-03): lanzamientos por género en Novedades, con tus géneros primero. Es **añadido** y va **después** de los estantes de
+los artistas que sigues (fila 517: ellos siguen primero y no cambian); si Apple no contesta, Novedades queda como antes.
+
+| Nombre (ES) | Dónde | archivo | Tipo | Condicional |
+|---|---|---|---|---|
+| Sección **«Lanzamientos por género»** (con el país de contenido al lado) y su fila de **chips de género** de Apple Music (los que encajan con tus géneros primero, luego el orden de Apple); tocar un chip carga ese género | Novedades > al final (móvil, plegable, tableta) | `ui/newui/AuraNovedadesScreen.kt` · `ui/newui/AuraDiscoveryShelves.kt` (`auraGenreReleasesItems`) · `viewmodels/DiscoveryViewModel.kt` · `utils/discovery/DiscoveryRepository.kt` | navegación | solo con el filtro «Todo»; nunca sin conexión, en Modo rendimiento, en un coche ni en una caja sin pantalla táctil; sin género tuyo conocido no se abre ninguno hasta tocar un chip |
+| Tarjetas de **álbumes nuevos** del género → su álbum de YouTube Music (o la lista de canciones del lanzamiento de Apple si no está); círculo de carga mientras busca | Novedades > «Lanzamientos por género» | ídem | navegación | si el género trae álbumes nuevos |
+| Fila **CANCIONES** (las «mejores canciones nuevas» del género) → la reproduce (radio de esa canción); círculo de carga mientras busca | Novedades > «Lanzamientos por género» | ídem | reproducción | si el género trae canciones |

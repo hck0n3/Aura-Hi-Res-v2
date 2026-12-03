@@ -79,6 +79,7 @@ import com.music.innertube.models.YTItem
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
+import iad1tya.echo.music.constants.HighPerformanceModeKey
 import iad1tya.echo.music.constants.HomeRichLayoutKey
 import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.db.entities.UpcomingReleaseEntity
@@ -101,7 +102,10 @@ import iad1tya.echo.music.utils.rememberLeanMode
 import iad1tya.echo.music.utils.rememberOfflineState
 import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.utils.reportException
+import iad1tya.echo.music.utils.discovery.DiscoveryRepository
+import iad1tya.echo.music.viewmodels.DiscoveryViewModel
 import iad1tya.echo.music.viewmodels.NovedadesViewModel
+import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -310,6 +314,30 @@ fun AuraNovedadesScreen(
             }
         }
         return
+    }
+
+    // Owner 2026-12-03: «Lanzamientos por género», from Apple Music's genre pages for the content country. Like Inicio's discovery
+    // shelves: not in Performance mode, nor on a car head unit or a box without a touchscreen; offline returned above.
+    val discoveryViewModel: DiscoveryViewModel = hiltViewModel()
+    val perfOn by rememberPreference(HighPerformanceModeKey, false)
+    val genresOn = !perfOn && !rememberIsTvOrCar()
+    LaunchedEffect(genresOn) { if (genresOn) discoveryViewModel.loadGenres() }
+    val genres by discoveryViewModel.genres.collectAsState()
+    val genre by discoveryViewModel.genre.collectAsState()
+    val genreReleases by discoveryViewModel.genreReleases.collectAsState()
+    val discoveryWorking by discoveryViewModel.working.collectAsState()
+    val genreCountry = discoveryViewModel.countryName.collectAsState().value.orEmpty()
+    val openGenreAlbum: (DiscoveryRepository.GenreItem) -> Unit = { item ->
+        discoveryViewModel.findAlbum(
+            AuraDiscoveryTapKeys.genreAlbum(item), item.title, item.artist, appleReleaseId = item.appleId,
+            onAlbum = { navController.navigateOnce("album/$it") },
+            onReleaseList = { key -> auraOpenDiscoveryList(navController, key, item.title) },
+        )
+    }
+    val playGenreSong: (DiscoveryRepository.GenreItem) -> Unit = { item ->
+        discoveryViewModel.findSong(AuraDiscoveryTapKeys.genreSong(item), item.title, item.artist, item.durationMs) {
+            playerConnection.playQueue(YouTubeQueue.radio(it))
+        }
     }
 
     // Row 877: the same window reading and height line (`isCompactHeight`, 480 dp) as the wide shell.
@@ -538,6 +566,21 @@ fun AuraNovedadesScreen(
                             item.youtubeBrowseId?.let { navController.navigate("album/$it") }
                         },
                         onPresave = { viewModel.togglePresave(item) },
+                    )
+                }
+
+                // Owner 2026-12-03: after the followed artists' releases, the country's new releases by genre (the user's first).
+                if (genresOn && !filtered) {
+                    auraGenreReleasesItems(
+                        genres = genres,
+                        selected = genre,
+                        releases = genreReleases,
+                        countryName = genreCountry,
+                        cardScale = shelfScale,
+                        working = discoveryWorking,
+                        onGenre = discoveryViewModel::selectGenre,
+                        openAlbum = openGenreAlbum,
+                        playSong = playGenreSong,
                     )
                 }
             }

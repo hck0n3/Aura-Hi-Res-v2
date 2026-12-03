@@ -85,6 +85,18 @@ class DiscoveryViewModel @Inject constructor(
     private val _popularity = MutableStateFlow<Popularity?>(null)
     val popularity: StateFlow<Popularity?> = _popularity.asStateFlow()
 
+    /** Novedades' «Lanzamientos por género»: Apple's genres for the country, those of the user's taste first; null = not shown. */
+    private val _genres = MutableStateFlow<List<DiscoveryParsers.AppleGenre>?>(null)
+    val genres: StateFlow<List<DiscoveryParsers.AppleGenre>?> = _genres.asStateFlow()
+
+    /** The genre whose releases are shown; null until one fits the user's taste or a chip is tapped. */
+    private val _genre = MutableStateFlow<DiscoveryParsers.AppleGenre?>(null)
+    val genre: StateFlow<DiscoveryParsers.AppleGenre?> = _genre.asStateFlow()
+
+    /** The releases of [genre]; null while they load or when Apple gave none. */
+    private val _genreReleases = MutableStateFlow<DiscoveryRepository.GenreReleases?>(null)
+    val genreReleases: StateFlow<DiscoveryRepository.GenreReleases?> = _genreReleases.asStateFlow()
+
     /**
      * The key of the card whose tap is finding its song, album or list on YouTube Music (the card shows a spinner); null when none.
      * One tap at a time: others are ignored while it works.
@@ -95,6 +107,8 @@ class DiscoveryViewModel @Inject constructor(
     private var homeStarted = false
     private var homeTrendsStarted = false
     private var exploreStarted = false
+    private var genresStarted = false
+    private var genreJob: Job? = null
     private var popularityJob: Job? = null
     private var popularityFor: List<String> = emptyList()
     private var tapJob: Job? = null
@@ -212,6 +226,37 @@ class DiscoveryViewModel @Inject constructor(
         throw e
     } catch (e: Exception) {
         null
+    }
+
+    // ── Novedades ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+    /**
+     * Owner 2026-12-03 («Lanzamientos por género» in Novedades): Apple Music's genres for the content country (one request a day),
+     * the user's genres first, and the releases of the one that fits best (one request a day per genre). Idempotent.
+     */
+    fun loadGenres() {
+        if (genresStarted) return
+        genresStarted = true
+        viewModelScope.launch {
+            val (genres, top) = withContext(Dispatchers.IO) {
+                val country = DiscoveryRepository.contentCountry(context).also(::rememberCountry)
+                DiscoveryRepository.appleGenres(context, country)?.let { it to taste().topGenres }
+            } ?: return@launch
+            _genres.value = DiscoveryRules.orderGenres(genres, top)
+            // On the main thread, like a tap: [selectGenre] swaps [genreJob].
+            DiscoveryRules.preferredGenre(genres, top)?.let(::selectGenre)
+        }
+    }
+
+    /** Shows [genre]'s releases (a chip was tapped); the one already shown or loading is not asked again. */
+    fun selectGenre(genre: DiscoveryParsers.AppleGenre) {
+        if (_genre.value?.curatorId == genre.curatorId && (_genreReleases.value != null || genreJob?.isActive == true)) return
+        _genre.value = genre
+        _genreReleases.value = null
+        genreJob?.cancel()
+        genreJob = viewModelScope.launch(Dispatchers.IO) {
+            _genreReleases.value = DiscoveryRepository.genreReleases(context, country, genre.curatorId)
+        }
     }
 
     // ── Buscar ─────────────────────────────────────────────────────────────────────────────────────────────────────

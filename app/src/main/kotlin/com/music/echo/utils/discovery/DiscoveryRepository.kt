@@ -326,6 +326,66 @@ object DiscoveryRepository {
             }
         }
 
+    // ── 2b. «Lanzamientos por género» (Novedades) ──────────────────────────────────────────────────────────────────
+
+    /**
+     * Apple Music's «Browse by Genre» room, linked from its «Nuevo» page (read on 2026-12-03: the same id in the «us» and «mx»
+     * storefronts). Its tiles are the genres' own pages (Apple curators), each with a «New Releases» and a «Best New Songs» shelf.
+     */
+    private const val APPLE_GENRE_ROOM = "6456176470"
+
+    /** The English shelf titles of a genre's page, asked with `l=en-US` so they are the same in every storefront (2026-12-03). */
+    private const val GENRE_NEW_ALBUMS_SHELF = "New Releases"
+    private const val GENRE_NEW_SONGS_SHELF = "Best New Songs"
+
+    @Serializable
+    private data class CachedGenre(val curatorId: String, val title: String)
+
+    /** One album or song of a genre's page. */
+    @Serializable
+    data class GenreItem(val appleId: String, val title: String, val artist: String, val artworkUrl: String?, val durationMs: Int = 0)
+
+    @Serializable
+    data class GenreReleases(val albums: List<GenreItem>, val songs: List<GenreItem>)
+
+    private val genresMutex = Mutex()
+
+    /** Apple Music's genres for [country], in Apple's order and English names. One request a day per country, on disk. */
+    suspend fun appleGenres(context: Context, country: String, today: LocalDate = LocalDate.now()): List<DiscoveryParsers.AppleGenre>? =
+        withContext(Dispatchers.IO) {
+            genresMutex.withLock {
+                readDaily(context, "genres.json", country, today, ListSerializer(CachedGenre.serializer()))?.let { cached ->
+                    return@withContext cached.map { DiscoveryParsers.AppleGenre(it.curatorId, it.title) }
+                }
+                val genres = get("https://music.apple.com/$country/room/$APPLE_GENRE_ROOM?l=en-US")?.let(DiscoveryParsers::appleGenres).orEmpty()
+                Timber.tag(TAG).i("GENRES count=%d", genres.size)
+                if (genres.isEmpty()) return@withContext null
+                writeDaily(context, "genres.json", country, today, ListSerializer(CachedGenre.serializer()), genres.map { CachedGenre(it.curatorId, it.title) })
+                genres
+            }
+        }
+
+    /**
+     * The «New Releases» (albums) and «Best New Songs» of one genre's page ([curatorId]) for [country]: one request a day per
+     * country and genre, on disk (`genre_<id>.json`); asked only for the genre the user opened. Null = nothing to show.
+     */
+    suspend fun genreReleases(context: Context, country: String, curatorId: String, today: LocalDate = LocalDate.now()): GenreReleases? =
+        withContext(Dispatchers.IO) {
+            if (!curatorId.all(Char::isDigit)) return@withContext null
+            genresMutex.withLock {
+                val file = "genre_$curatorId.json"
+                readDaily(context, file, country, today, GenreReleases.serializer())?.let { return@withContext it }
+                val html = get("https://music.apple.com/$country/curator/$curatorId?l=en-US") ?: return@withContext null
+                fun shelf(title: String) = DiscoveryParsers.appleShelf(html, title)
+                    .map { GenreItem(it.appleId, it.title, it.subtitle, it.artworkUrl, it.durationMs) }
+                val albums = shelf(GENRE_NEW_ALBUMS_SHELF).filter { it.appleId.all(Char::isDigit) }
+                val songs = shelf(GENRE_NEW_SONGS_SHELF).filter { it.appleId.all(Char::isDigit) }
+                Timber.tag(TAG).i("GENRE releases albums=%d songs=%d", albums.size, songs.size)
+                if (albums.isEmpty() && songs.isEmpty()) return@withContext null
+                GenreReleases(albums, songs).also { writeDaily(context, file, country, today, GenreReleases.serializer(), it) }
+            }
+        }
+
     // ── 3 and 5. Spotify categories and their playlists ────────────────────────────────────────────────────────────
 
     @Serializable

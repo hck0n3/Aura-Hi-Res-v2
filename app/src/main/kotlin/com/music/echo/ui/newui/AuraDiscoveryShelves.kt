@@ -1,12 +1,15 @@
 package iad1tya.echo.music.ui.newui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -27,6 +30,7 @@ import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.ui.screens.HomeSection
 import iad1tya.echo.music.ui.screens.artist.ArtistLists
 import iad1tya.echo.music.ui.screens.artist.ArtistSectionBuffer
+import iad1tya.echo.music.ui.utils.tvFocusRestorer
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.discovery.DiscoveryParsers
@@ -178,6 +182,8 @@ internal object AuraDiscoveryTapKeys {
     fun release(entry: DiscoveryParsers.ItunesEntry) = "tap_rel_" + entry.appleId
     fun chartSong(song: DiscoveryRepository.ChartSong) = "tap_chs_" + DiscoveryRules.songKey(song.title, song.artist)
     fun chartAlbum(album: DiscoveryRepository.ChartAlbum) = "tap_cha_" + DiscoveryRules.songKey(album.title, album.artist)
+    fun genreAlbum(item: DiscoveryRepository.GenreItem) = "tap_gal_" + item.appleId
+    fun genreSong(item: DiscoveryRepository.GenreItem) = "tap_gso_" + item.appleId
 }
 
 /** The spinner over a card while its tap is being matched. */
@@ -365,6 +371,77 @@ internal fun LazyListScope.auraDiscoveryHomeItems(
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Novedades' «Lanzamientos por género» (owner 2026-12-03): one chip per Apple Music genre of the country ([genres], the user's genres
+ * first), and the chosen genre's new albums and best new songs ([releases]). A tap finds the album or song on YouTube Music
+ * ([DiscoveryViewModel.findAlbum] / [DiscoveryViewModel.findSong]); [working] is the card being matched.
+ */
+internal fun LazyListScope.auraGenreReleasesItems(
+    genres: List<DiscoveryParsers.AppleGenre>?,
+    selected: DiscoveryParsers.AppleGenre?,
+    releases: DiscoveryRepository.GenreReleases?,
+    countryName: String,
+    cardScale: Float,
+    working: String?,
+    onGenre: (DiscoveryParsers.AppleGenre) -> Unit,
+    openAlbum: (DiscoveryRepository.GenreItem) -> Unit,
+    playSong: (DiscoveryRepository.GenreItem) -> Unit,
+) {
+    if (genres.isNullOrEmpty()) return
+    item(key = "aura_genre_releases", contentType = "aura_genre_releases") {
+        Column(Modifier.animateItem()) {
+            AuraSectionHeader(title = stringResource(R.string.discovery_genre_releases), label = countryName.ifBlank { null })
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = AuraSpacing.Gutter),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(top = 6.dp).tvFocusRestorer(),
+            ) {
+                items(genres, key = { "gen_" + it.curatorId }) { genre ->
+                    AuraChip(
+                        text = genre.title,
+                        selected = genre.curatorId == selected?.curatorId,
+                        onClick = { ActionLog.tap(ActionId.NOV_GENRE); onGenre(genre) },
+                    )
+                }
+            }
+            releases?.albums?.takeIf { it.isNotEmpty() }?.let { albums ->
+                AuraShelf {
+                    items(albums, key = { "gal_" + it.appleId }) { album ->
+                        AuraCoverCard(
+                            title = album.title,
+                            subtitle = album.artist,
+                            thumbnailUrl = album.artworkUrl,
+                            seed = album.appleId,
+                            width = 150.dp * cardScale,
+                            onClick = { ActionLog.tap(ActionId.NOV_GENRE_RELEASE); openAlbum(album) },
+                            badge = if (working == AuraDiscoveryTapKeys.genreAlbum(album)) ({ AuraDiscoveryWorkingBadge() }) else null,
+                        )
+                    }
+                }
+            }
+            releases?.songs?.takeIf { it.isNotEmpty() }?.let { songs ->
+                AuraSectionLabel(
+                    text = stringResource(R.string.songs).uppercase(),
+                    modifier = Modifier.padding(start = AuraSpacing.Gutter, end = AuraSpacing.Gutter, top = 10.dp),
+                )
+                AuraShelf {
+                    items(songs, key = { "gso_" + it.appleId }) { song ->
+                        AuraCoverCard(
+                            title = song.title,
+                            subtitle = song.artist,
+                            thumbnailUrl = song.artworkUrl,
+                            seed = song.appleId,
+                            width = 140.dp * cardScale,
+                            onClick = { ActionLog.tap(ActionId.NOV_GENRE_RELEASE); playSong(song) },
+                            badge = if (working == AuraDiscoveryTapKeys.genreSong(song)) ({ AuraDiscoveryWorkingBadge() }) else null,
+                        )
                     }
                 }
             }

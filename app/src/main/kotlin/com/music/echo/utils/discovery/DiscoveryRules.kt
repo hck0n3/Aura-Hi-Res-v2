@@ -123,6 +123,21 @@ object DiscoveryRules {
             .toList()
     }
 
+    // ── «Lanzamientos por género» (Novedades) ──────────────────────────────────────────────────────────────────────
+
+    /**
+     * Apple's genres for Novedades' chips: those that fit the user's [topGenres] ([genreFit]: the same genre first, then one that
+     * shares a word; the user's first genre before the third) ahead, the rest in Apple's order. Pure.
+     */
+    fun orderGenres(genres: List<DiscoveryParsers.AppleGenre>, topGenres: List<String>): List<DiscoveryParsers.AppleGenre> =
+        genres.withIndex()
+            .sortedWith(compareByDescending<IndexedValue<DiscoveryParsers.AppleGenre>> { genreFit(it.value.title, topGenres) }.thenBy { it.index })
+            .map { it.value }
+
+    /** The genre opened first: the best fit of the user's genres; null when none fits (nothing is asked until a chip is tapped). */
+    fun preferredGenre(genres: List<DiscoveryParsers.AppleGenre>, topGenres: List<String>): DiscoveryParsers.AppleGenre? =
+        orderGenres(genres, topGenres).firstOrNull()?.takeIf { genreFit(it.title, topGenres) > 0 }
+
     // ── Spotify categories ─────────────────────────────────────────────────────────────────────────────────────────
 
     /**
