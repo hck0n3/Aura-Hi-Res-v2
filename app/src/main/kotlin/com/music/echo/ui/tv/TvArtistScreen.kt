@@ -96,6 +96,7 @@ internal fun TvArtistScreen(
     val fallbackBio by viewModel.fallbackBio.collectAsState()
     val artistExtras by viewModel.artistExtras.collectAsState()
     val thisIsTile by viewModel.thisIsTile.collectAsState()
+    val includedInTiles by viewModel.includedInTiles.collectAsState()
     val showArtistDescription by rememberPreference(ShowArtistDescriptionKey, defaultValue = true)
     var chip by rememberSaveable { mutableIntStateOf(0) }
     var aboutExpanded by rememberSaveable { mutableStateOf(false) }
@@ -116,12 +117,13 @@ internal fun TvArtistScreen(
     LaunchedEffect(name) { viewModel.loadLatestReleaseDates(name) }
     val onlineSections = remember(
         artistPage?.sections, artistExtras, thisIsTile, latestReleaseDates, fromYourLibraryTitle, yourLibraryTitle,
-        latestReleaseTitle, liveAlbumsTitle, appearsOnTitle, fansAlsoLikeTitle, playlistsTitle,
+        latestReleaseTitle, liveAlbumsTitle, appearsOnTitle, fansAlsoLikeTitle, playlistsTitle, includedInTiles,
     ) {
         auraArtistOnlineSections(
             pageSections = artistPage?.sections.orEmpty(),
             artistExtras = artistExtras,
             thisIsTile = thisIsTile,
+            spotifyIncludedIn = includedInTiles,
             artistTitle = artistPage?.artist?.title,
             showedLocalLibraryPreview = false,
             fromYourLibraryTitle = fromYourLibraryTitle,

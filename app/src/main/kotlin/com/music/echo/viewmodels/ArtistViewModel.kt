@@ -187,6 +187,23 @@ class ArtistViewModel @Inject constructor(
     )
     val thisIsTile: StateFlow<com.music.innertube.models.PlaylistItem?> = _thisIsTile
 
+    // Owner 2026-12-03, round 2: «que en "Aparece en" salga el apartado de Spotify donde dice "Se incluye en"». The playlists the Spotify
+    // page lists the artist in, as list tiles (their songs are matched only when one is opened).
+    private val _includedInTiles = MutableStateFlow(includedInTilesOf(spotifyInfoCache[artistId]?.info))
+    val includedInTiles: StateFlow<List<com.music.innertube.models.PlaylistItem>> = _includedInTiles
+
+    private fun includedInTilesOf(info: iad1tya.echo.music.spotify.SpotifyArtistInfo.Info?) =
+        info?.includedIn.orEmpty().mapNotNull { playlist ->
+            val key = iad1tya.echo.music.ui.screens.artist.ArtistLists.spotifyKey(playlist.id) ?: return@mapNotNull null
+            ArtistListResolver.register(key, playlist.name)
+            iad1tya.echo.music.ui.screens.artist.ArtistLists.tile(
+                key = key,
+                title = playlist.name,
+                author = playlist.owner?.displayName,
+                thumbnail = playlist.images.filter { it.url.isNotBlank() }.maxByOrNull { it.width ?: 0 }?.url,
+            )
+        }
+
     private fun loadSpotify(page: ArtistPage) {
         val name = page.artist.title.trim()
         if (name.isEmpty() || spotifyRequested) return
@@ -197,6 +214,7 @@ class ArtistViewModel @Inject constructor(
                 ?: iad1tya.echo.music.spotify.SpotifyArtistInfo.fetch(context, name).also { if (!it.failed) spotifyInfoCache[artistId] = it }
             val info = outcome.info ?: return@launch
             _spotifyInfo.value = info
+            _includedInTiles.value = includedInTilesOf(info)
             val thisIs = info.thisIs ?: return@launch
             _thisIsTile.value = iad1tya.echo.music.ui.screens.artist.ArtistThisIs.tileOf(thisIs)
             // «Trata de precargarla en segundo plano»: its first songs are matched now (bounded, once a session), so a tap opens at once.

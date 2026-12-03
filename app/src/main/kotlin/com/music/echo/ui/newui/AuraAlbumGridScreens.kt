@@ -51,6 +51,7 @@ import iad1tya.echo.music.ui.menu.YouTubeAlbumMenu
 import iad1tya.echo.music.ui.menu.YouTubeArtistMenu
 import iad1tya.echo.music.ui.menu.YouTubePlaylistMenu
 import iad1tya.echo.music.ui.menu.YouTubeSongMenu
+import iad1tya.echo.music.ui.screens.artist.ArtistLists
 import iad1tya.echo.music.ui.screens.artist.ArtistSectionBuffer
 import iad1tya.echo.music.ui.screens.artist.loadArtistVideoSearchContinuation
 import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
@@ -286,7 +287,8 @@ fun AuraArtistSectionGridScreen(
                                 mediaAlbumId = mediaMetadata?.album?.id,
                                 onClick = {
                                     ActionLog.tap(ActionId.ALBGRID_SECTION_ITEM)
-                                    when (item) {
+                                    // A list of the artist page (Spotify's or Apple's) opens its list, without playing.
+                                    if (!auraArtistOpenThisIs(navController, ArtistSectionBuffer.liveAlbumsArtistId ?: "aura", item)) when (item) {
                                         is SongItem -> playerConnection.playQueue(
                                             YouTubeQueue(
                                                 item.endpoint ?: WatchEndpoint(videoId = item.id),
@@ -301,7 +303,7 @@ fun AuraArtistSectionGridScreen(
                                 onLongClick = {
                                     ActionLog.tap(ActionId.ALBGRID_SECTION_ITEM_MENU)
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    menuState.show {
+                                    if (!ArtistLists.isListTile(item)) menuState.show {
                                         when (item) {
                                             is SongItem -> YouTubeSongMenu(
                                                 song = item,

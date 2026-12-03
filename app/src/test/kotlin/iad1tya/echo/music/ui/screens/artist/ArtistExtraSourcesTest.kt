@@ -276,4 +276,25 @@ class ArtistExtraSourcesTest {
         )
         assertEquals(listOf("Álbumes", "A", "F"), merged.map { it.title })
     }
+
+    @Test
+    fun `Spotify's «Se incluye en» playlists join «Aparece en» after Apple's albums, once, also without Apple data`() {
+        val spotify = listOf(
+            ArtistLists.tile(ArtistLists.Key(ArtistLists.Kind.SPOTIFY_PLAYLIST, "-", "37i9dQZF1DWUjxqgjSiQ9K"), "Éxitos Cristianos", "Spotify", null),
+            ArtistLists.tile(ArtistLists.Key(ArtistLists.Kind.SPOTIFY_PLAYLIST, "-", "2saNaj0SzId7Uk4wI5mSHs"), "ADORACIÓN 2026", "Samuel Elias", null),
+        )
+        val sections = listOf(
+            ArtistSection("Featured on", listOf(PlaylistItem("VL1", "Lista", null, null, null, null, null, null)), null),
+            ArtistSection("Aparece en", listOf(song("s1")), null),
+        )
+        val extras = ArtistExtraSources.Extras(emptyList(), listOf(album("MPREb_be", "Bendito Eres", 2018)), emptyList())
+        val merged = ArtistExtraSources.merge(sections, extras, "L", "Aparece en", "F", includedIn = spotify)
+        val byTitle = merged.associate { it.title to it.items.map { item -> item.id } }
+        assertEquals(listOf("s1", "MPREb_be") + spotify.map { it.id }, byTitle["Aparece en"])
+        assertEquals("YouTube Music's playlists shelf is left as it is", listOf("VL1"), byTitle["Featured on"])
+        assertEquals(merged, ArtistExtraSources.merge(merged, null, "L", "Aparece en", "F", includedIn = spotify))
+        val alone = ArtistExtraSources.merge(emptyList(), null, "L", "Aparece en", "F", includedIn = spotify)
+        assertEquals(listOf("Aparece en"), alone.map { it.title })
+        assertEquals(spotify.map { it.id }, alone.single().items.map { it.id })
+    }
 }

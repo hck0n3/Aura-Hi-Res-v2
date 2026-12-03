@@ -188,7 +188,8 @@ object ArtistExtraSources {
     /**
      * The page's shelves with [extras] merged in, before the screen ranks them:
      * - the live albums leave every own shelf (Álbumes, Sencillos…; a shelf left empty goes) and get their own [liveTitle] shelf;
-     * - the «Aparece en» matches join the page's guest shelf after its own items (a new [appearsOnTitle] shelf when it has none);
+     * - the «Aparece en» matches join the page's guest shelf after its own items (a new [appearsOnTitle] shelf when it has none), and
+     *   after them Spotify's «Se incluye en» playlists ([includedIn], round 2);
      * - the similar artists join the page's artists shelf, YouTube Music's first and then Apple's (a new [similarTitle] shelf when none).
      * A repeated id is never added twice.
      */
@@ -198,8 +199,10 @@ object ArtistExtraSources {
         liveTitle: String,
         appearsOnTitle: String,
         similarTitle: String,
+        includedIn: List<PlaylistItem> = emptyList(),
     ): List<ArtistSection> {
-        if (extras == null || extras.isEmpty) return sections
+        if ((extras == null || extras.isEmpty) && includedIn.isEmpty()) return sections
+        val extras = extras ?: Extras.EMPTY
         var out = sections
         if (extras.liveAlbums.isNotEmpty()) {
             val liveIds = extras.liveAlbums.mapTo(HashSet()) { it.id }
@@ -216,10 +219,10 @@ object ArtistExtraSources {
         }
         // A collaboration the page's guest shelf already shows (under another id: studio vs live edition, album vs song) is not added again.
         val shownGuests = guestKeysOf(out)
-        val appearsOn = extras.appearsOn.filter { albumKey(it.title) !in shownGuests }
+        val appearsOn = extras.appearsOn.filter { albumKey(it.title) !in shownGuests } + includedIn
         if (appearsOn.isNotEmpty()) {
             out = unionInto(out, appearsOn, appearsOnTitle) { section ->
-                isArtistGuestSectionTitle(section.title) && section.items.none { it is PlaylistItem }
+                isArtistGuestSectionTitle(section.title) && section.items.none { it is PlaylistItem && !ArtistLists.isListTile(it) }
             }
         }
         if (extras.similarArtists.isNotEmpty()) {

@@ -203,6 +203,7 @@ fun AuraArtistScreen(
     val fallbackBio by viewModel.fallbackBio.collectAsState()
     val artistExtras by viewModel.artistExtras.collectAsState()
     val thisIsTile by viewModel.thisIsTile.collectAsState()
+    val includedInTiles by viewModel.includedInTiles.collectAsState()
 
     val hideExplicit by rememberPreference(key = HideExplicitKey, defaultValue = false)
     val showArtistDescription by rememberPreference(ShowArtistDescriptionKey, defaultValue = true)
@@ -282,11 +283,13 @@ fun AuraArtistScreen(
         fansAlsoLikeTitle,
         thisIsTile,
         playlistsTitle,
+        includedInTiles,
     ) {
         auraArtistOnlineSections(
             pageSections = artistPage?.sections.orEmpty(),
             artistExtras = artistExtras,
             thisIsTile = thisIsTile,
+            spotifyIncludedIn = includedInTiles,
             artistTitle = artistPage?.artist?.title,
             showedLocalLibraryPreview = showedLocalLibraryPreview,
             fromYourLibraryTitle = fromYourLibraryTitle,
@@ -1490,15 +1493,18 @@ internal fun auraArtistOnlineSections(
     appearsOnTitle: String,
     fansAlsoLikeTitle: String,
     playlistsTitle: String,
+    spotifyIncludedIn: List<PlaylistItem> = emptyList(),
 ): List<ArtistSection> {
     val seenTitles = linkedSetOf<String>()
     // Owner 2026-12-03: Apple Music's live albums / appears on / similar artists, matched on YouTube Music, joined in here only.
+    // Round 2: Spotify's «Se incluye en» playlists join «Aparece en» after them.
     val merged = ArtistExtraSources.merge(
         pageSections,
         artistExtras,
         liveAlbumsTitle,
         appearsOnTitle,
         fansAlsoLikeTitle,
+        includedIn = spotifyIncludedIn,
     ).let { ArtistThisIs.withTile(it, thisIsTile, artistTitle, playlistsTitle) }
     val ranked = merged.filter { section ->
         val title = section.title.trim()
