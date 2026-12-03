@@ -249,7 +249,11 @@ class WrappedBuilderTest {
         val stories = code(main("ui/newui/AuraWrappedStories.kt"))
         assertTrue("the separate preview player, released with the stories", stories.contains("val preview = rememberSongPreviewController()"))
         assertTrue("mute keeps the user's music paused", stories.contains("preview.silence()"))
-        assertTrue("silent in the background", stories.contains("if (muted || !foreground) {"))
+        assertTrue(
+            "in the background the preview stops and the music comes back, as on closing; back in the app, still muted",
+            stories.contains("if (event == Lifecycle.Event.ON_STOP) {\n                requested = null\n                muted = true\n                preview.stop()"),
+        )
+        assertTrue("muted: no preview", stories.contains("        if (muted) {\n            requested = null\n            preview.silence()"))
         assertTrue("no restart of the song already sounding", stories.contains("} else if (id != null && preview.currentPreviewId != id) {"))
         assertTrue("a failed preview is not retried card after card", stories.contains("if (current == null && requested != null) {"))
         assertTrue("Back closes the stories first", stories.contains("BackHandler(onBack = ::close)"))

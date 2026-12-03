@@ -99,7 +99,8 @@ import kotlinx.coroutines.launch
  * SOUND. Under each card a preview of one of the user's own top songs plays ([previewIds], chosen by `WrappedHub`) through
  * the separate preview player of «Añadir música» ([rememberSongPreviewController]): opening the stories pauses what was
  * playing, the mute button silences the preview without handing the music back, and closing the stories (or leaving the
- * screen) releases the preview player and resumes the user's music. Leaving the app (ON_STOP) silences it too.
+ * screen) releases the preview player and resumes the user's music. Leaving the app (ON_STOP) stops the preview and hands
+ * the music back as closing does; back in the app the stories stay muted until the user unmutes.
  *
  * BATTERY. Animations are short tweens started when a card settles (none with reduced motion); nothing loops, nothing
  * runs while a card stands still, the backdrops are static images under a fixed gradient (no blur).
@@ -140,10 +141,14 @@ internal fun AuraWrappedStories(
     var muted by rememberSaveable { mutableStateOf(false) }
     var requested by remember { mutableStateOf<String?>(null) }
     val lifecycleOwner = LocalLifecycleOwner.current
-    var foreground by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, _ ->
-            foreground = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+    // Done in the callback itself, not through a state read by an effect, so it happens as the app leaves.
+    DisposableEffect(lifecycleOwner, preview) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                requested = null
+                muted = true
+                preview.stop()
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -174,9 +179,9 @@ internal fun AuraWrappedStories(
         }
     }
     val settledPage = pagerState.settledPage
-    LaunchedEffect(settledPage, muted, foreground) {
+    LaunchedEffect(settledPage, muted) {
         val id = previewIds.getOrNull(settledPage)
-        if (muted || !foreground) {
+        if (muted) {
             requested = null
             preview.silence()
         } else if (id != null && preview.currentPreviewId != id) {
