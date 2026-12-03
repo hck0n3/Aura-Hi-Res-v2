@@ -155,6 +155,16 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
         scope.launch { client.messages.collect { if (RemotePlayback.handledAtOnce(it.str("t"))) handleSafely(it) else inTurn.send(it) } }
         scope.launch { configLoop() }
         scope.launch { tickLoop() }
+        // With crossfade on (the default) an automatic song change swaps the player instance and skips onMediaItemTransition
+        // (performCrossfadeSwap, CrossfadeEngine.kt), so the listener stayed on the outgoing player until the next tick: it moves to
+        // the new one the moment the service publishes it (playerFlow), and the new song is told at once.
+        scope.launch {
+            service.playerFlow.collect { p ->
+                if (p == null || DeviceSyncHub.connection.value !is DeviceSyncHub.Connection.Connected) return@collect
+                runCatching { attachPlayerListener() }
+                publishSoon()
+            }
+        }
     }
 
     /**

@@ -113,4 +113,15 @@ class RemoteLatencyTest {
         assertTrue(publish.trimEnd().endsWith("} }"))
     }
 
+    /** With crossfade on (the default) an automatic change swaps the player and skips onMediaItemTransition. */
+    @Test
+    fun `a crossfade swap is told at once`() {
+        val start = engine.substringAfter("fun start() {").substringBefore("fun onAppForegrounded()")
+        val follow = start.substringAfter("service.playerFlow.collect { p ->")
+        assertTrue(follow.indexOf("attachPlayerListener()") in 0 until follow.indexOf("publishSoon()"))
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").isFile }
+        val swap = File(root, "app/src/main/kotlin/com/music/echo/playback/CrossfadeEngine.kt").readText()
+            .substringAfter("internal fun MusicService.performCrossfadeSwap() {").substringBefore("crossfadeJob = scope.launch {")
+        assertTrue("the swap publishes the new player", swap.indexOf("player = nextPlayer") in 0 until swap.indexOf("_playerFlow.value = player"))
+    }
 }
