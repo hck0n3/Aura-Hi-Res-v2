@@ -297,4 +297,33 @@ class ArtistExtraSourcesTest {
         assertEquals(listOf("Aparece en"), alone.map { it.title })
         assertEquals(spotify.map { it.id }, alone.single().items.map { it.id })
     }
+
+    @Test
+    fun `Apple's editorial playlists become list tiles of their store, in Apple's order, at most six`() {
+        // Juanes' «Artist Playlists» in the mx store (real ids, 2026-12-03).
+        val playlists = listOf(
+            "pl.392196559bf949beb47406ea4feb85c3" to "Juanes Essentials",
+            "pl bad" to "Not route-safe",
+            "pl.7a830b42d9a64a29995c5d541275ae44" to "Juanes: vídeos imprescindibles",
+            "pl.d9ce6dc5de00439e95298e7a8ab046e1" to "Juanes: Hardwired",
+            "pl.45ca795a04fd496c8df7c632a3f0f9de" to "Juanes: canciones de amor",
+            "pl.31d515452ec9418e92bb05089627e1c1" to "Setlist: tour 2026 World de Juanes",
+            "pl.6" to "Seis",
+            "pl.7" to "Siete",
+        ).map { (id, title) ->
+            AppleMusicArtistPage.Playlist(id, title, "Apple Music Pop latino", "https://is1-ssl.mzstatic.com/x.png/{w}x{h}SC.FPESS05.{f}", null)
+        }
+        val tiles = ArtistExtraSources.playlistTiles(
+            AppleMusicArtistPage.Sections(emptyList(), emptyList(), emptyList(), playlists = playlists, store = "mx"),
+        )
+        assertEquals("the first six, one of them not route-safe", ArtistExtraSources.MAX_PLAYLISTS - 1, tiles.size)
+        assertEquals("Juanes Essentials", tiles.first().title)
+        assertEquals("Apple Music Pop latino", tiles.first().author?.name)
+        assertEquals("https://is1-ssl.mzstatic.com/x.png/600x600SC.FPESS05.jpg", tiles.first().thumbnail)
+        assertEquals(
+            ArtistLists.Key(ArtistLists.Kind.APPLE_PLAYLIST, "mx", "pl.392196559bf949beb47406ea4feb85c3"),
+            ArtistLists.keyOf(tiles.first()),
+        )
+        assertTrue(tiles.none { it.title == "Not route-safe" })
+    }
 }

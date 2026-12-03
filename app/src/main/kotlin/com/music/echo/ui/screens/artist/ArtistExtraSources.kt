@@ -33,14 +33,17 @@ object ArtistExtraSources {
         val liveAlbums: List<AlbumItem>,
         val appearsOn: List<AlbumItem>,
         val similarArtists: List<ArtistItem>,
+        /** Round 2: Apple's editorial playlists of the artist («Esenciales», «Set list»…) as list tiles ([ArtistLists]). */
+        val playlists: List<PlaylistItem> = emptyList(),
     ) {
-        val isEmpty: Boolean get() = liveAlbums.isEmpty() && appearsOn.isEmpty() && similarArtists.isEmpty()
+        val isEmpty: Boolean get() = liveAlbums.isEmpty() && appearsOn.isEmpty() && similarArtists.isEmpty() && playlists.isEmpty()
 
         /** These items, then those of [other] that are not here (by id): a retry never loses what an earlier partial run found. */
         operator fun plus(other: Extras) = Extras(
             (liveAlbums + other.liveAlbums).distinctBy { it.id },
             (appearsOn + other.appearsOn).distinctBy { it.id },
             (similarArtists + other.similarArtists).distinctBy { it.id },
+            (playlists + other.playlists).distinctBy { it.id },
         )
 
         companion object {
@@ -180,10 +183,21 @@ object ArtistExtraSources {
                 similarArtists = similar.awaitAll().filterNotNull()
                     .filter { it.id != artistChannelId }
                     .distinctBy { it.id },
+                playlists = playlistTiles(apple),
             ),
             complete.get(),
         )
     }
+
+    /** Apple shows a handful of editorial playlists per artist; their songs are only read and matched when one is opened. */
+    const val MAX_PLAYLISTS = 6
+
+    /** Round 2 («Esenciales de Apple»): Apple's editorial playlists of the artist as list tiles, in Apple's order (no search at all). */
+    internal fun playlistTiles(apple: AppleMusicArtistPage.Sections): List<PlaylistItem> =
+        apple.playlists.take(MAX_PLAYLISTS).mapNotNull { playlist ->
+            val key = ArtistLists.appleKey(ArtistLists.Kind.APPLE_PLAYLIST, apple.store, playlist.appleId) ?: return@mapNotNull null
+            ArtistLists.tile(key, playlist.title, playlist.curator, AppleMusicArtistPage.artworkUrl(playlist.artwork))
+        }
 
     /**
      * The page's shelves with [extras] merged in, before the screen ranks them:

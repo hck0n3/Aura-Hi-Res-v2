@@ -146,6 +146,12 @@ class ArtistViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             val apple = iad1tya.echo.music.utils.AppleMusicArtistPage
                 .fetch(name, iad1tya.echo.music.utils.systemRegionCode()) ?: return@launch
+            // Round 2 («Esenciales de Apple»): where each editorial playlist's songs are read from once it is opened.
+            for (playlist in apple.playlists) {
+                val key = iad1tya.echo.music.ui.screens.artist.ArtistLists
+                    .appleKey(iad1tya.echo.music.ui.screens.artist.ArtistLists.Kind.APPLE_PLAYLIST, apple.store, playlist.appleId) ?: continue
+                ArtistListResolver.register(key, playlist.title, playlist.url)
+            }
             // Apple's guest albums are compared with the page's «Aparece en» once the iTunes / «feat.» one is built, so a
             // collaboration that shelf already found is not searched again nor shown twice.
             guestShelf.join()

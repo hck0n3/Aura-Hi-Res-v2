@@ -1497,7 +1497,8 @@ internal fun auraArtistOnlineSections(
 ): List<ArtistSection> {
     val seenTitles = linkedSetOf<String>()
     // Owner 2026-12-03: Apple Music's live albums / appears on / similar artists, matched on YouTube Music, joined in here only.
-    // Round 2: Spotify's «Se incluye en» playlists join «Aparece en» after them.
+    // Round 2: Spotify's «Se incluye en» playlists join «Aparece en» after them, and Apple's editorial playlists («Esenciales»…)
+    // follow «This Is» in the playlists shelf.
     val merged = ArtistExtraSources.merge(
         pageSections,
         artistExtras,
@@ -1505,7 +1506,9 @@ internal fun auraArtistOnlineSections(
         appearsOnTitle,
         fansAlsoLikeTitle,
         includedIn = spotifyIncludedIn,
-    ).let { ArtistThisIs.withTile(it, thisIsTile, artistTitle, playlistsTitle) }
+    ).let {
+        ArtistLists.withPlaylistTiles(it, listOfNotNull(thisIsTile) + artistExtras?.playlists.orEmpty(), artistTitle, playlistsTitle)
+    }
     val ranked = merged.filter { section ->
         val title = section.title.trim()
         if (title.isEmpty() || section.items.isEmpty()) return@filter false

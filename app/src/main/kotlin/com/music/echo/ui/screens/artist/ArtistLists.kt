@@ -36,6 +36,9 @@ object ArtistLists {
 
     fun spotifyKey(spotifyId: String): Key? = parseKey("${Kind.SPOTIFY_PLAYLIST.tag}~-~$spotifyId")
 
+    /** An Apple list ([Kind.APPLE_PLAYLIST] or [Kind.APPLE_RELEASE]) of the [store] store; null for an id that is not route-safe. */
+    fun appleKey(kind: Kind, store: String, appleId: String): Key? = parseKey("${kind.tag}~$store~$appleId")
+
     /** The list behind a tile of the artist page; null for every YouTube Music item. */
     fun keyOf(item: YTItem): Key? {
         if (item !is PlaylistItem) return null
