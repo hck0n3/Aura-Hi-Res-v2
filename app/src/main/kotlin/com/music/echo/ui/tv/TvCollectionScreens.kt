@@ -320,6 +320,7 @@ internal fun TvAlbumScreen(
     val notFound by viewModel.notFound.collectAsState()
     val description by viewModel.description.collectAsState()
     val descriptionRuns by viewModel.descriptionRuns.collectAsState()
+    val descriptionFromApple by viewModel.descriptionFromApple.collectAsState()
     val radarType by viewModel.radarType.collectAsState()
     val youTubeType by viewModel.youTubeType.collectAsState()
     var aboutExpanded by rememberSaveable { mutableStateOf(false) }
@@ -467,6 +468,7 @@ internal fun TvAlbumScreen(
                 TvAboutCard(
                     title = aboutTitle,
                     text = aboutText,
+                    footnote = if (descriptionFromApple) stringResource(R.string.album_description_source_apple) else null,
                     expanded = aboutExpanded,
                     onClick = { ActionLog.tap(ActionId.TV_COL_ABOUT); aboutExpanded = !aboutExpanded },
                     modifier = Modifier.padding(top = TvSpacing.ShelfGap),

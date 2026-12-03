@@ -198,6 +198,7 @@ fun AuraAlbumScreen(
     val appearsOn by viewModel.appearsOn.collectAsState()
     val description by viewModel.description.collectAsState()
     val descriptionRuns by viewModel.descriptionRuns.collectAsState()
+    val descriptionFromApple by viewModel.descriptionFromApple.collectAsState()
     val hasFailed by viewModel.hasFailed.collectAsState()
     val notFound by viewModel.notFound.collectAsState()
     val radarType by viewModel.radarType.collectAsState()
@@ -347,6 +348,7 @@ fun AuraAlbumScreen(
                         downloadState = downloadState,
                         description = description,
                         descriptionRuns = descriptionRuns,
+                        descriptionFromApple = descriptionFromApple,
                         isTvOrCar = isTvOrCar,
                         onOpenArtist = { artistId -> navController.navigateOnce("artist/$artistId") },
                         onToggleSave = { auraToggleAlbumSaved(album, database, coroutineScope, context) },
@@ -1005,6 +1007,7 @@ private fun AuraAlbumHeader(
     downloadState: Int,
     description: String?,
     descriptionRuns: List<com.music.innertube.models.Run>?,
+    descriptionFromApple: Boolean,
     isTvOrCar: Boolean,
     onOpenArtist: (String) -> Unit,
     onToggleSave: () -> Unit,
@@ -1209,6 +1212,15 @@ private fun AuraAlbumHeader(
                     LinkSegment(text = it.text, url = it.navigationEndpoint?.urlEndpoint?.url)
                 },
             )
+            // Owner 2026-12-03: Apple Music's editor notes say where they come from, like the artist page's web bio.
+            if (descriptionFromApple) {
+                Text(
+                    text = stringResource(R.string.album_description_source_apple),
+                    style = AuraType.NavLabel,
+                    color = AuraPalette.OnGroundMuted,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
         }
 
         if (album.artists.size > 1) {

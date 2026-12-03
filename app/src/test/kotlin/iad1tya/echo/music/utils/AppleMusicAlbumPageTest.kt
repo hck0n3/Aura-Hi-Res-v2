@@ -1,0 +1,97 @@
+package iad1tya.echo.music.utils
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+
+/**
+ * Owner 2026-12-03 («aprovechar Apple Music» on the album page). The fixtures are REAL answers fetched on 2026-12-03, trimmed to the
+ * fields read: the iTunes album searches «Taylor Swift Midnights» (us) and «Bad Bunny DeBÍ TiRAR MáS FOToS» (mx, which does NOT list the
+ * album), Apple's search page for the latter (mx), the iTunes lookup of its id, and the public album pages of Midnights (us: English notes,
+ * Atmos + Lossless; mx: no notes), Kind of Blue (us: Hi-Res Lossless) and DeBÍ TiRAR MáS FOToS (mx: Spanish notes).
+ */
+class AppleMusicAlbumPageTest {
+
+    private fun fixture(name: String): String =
+        requireNotNull(javaClass.getResource("/apple_music/$name")) { "missing fixture $name" }.readText()
+
+    @Test
+    fun `the album is matched by artist, exact title and year, never a deluxe edition or another artist's cover`() {
+        val hits = AppleMusicAlbumPage.parseItunes(fixture("itunes_search_album_midnights_us.json"))
+        assertNotNull(hits)
+        val hit = AppleMusicAlbumPage.pickAlbum(hits!!, "Midnights", "Taylor Swift", 2022)
+        assertEquals("1649434996", hit?.appleId)
+        assertEquals(LocalDate.of(2022, 10, 21), hit?.releaseDate)
+        assertEquals("℗ 2022 Taylor Swift", hit?.copyright)
+        assertEquals("https://music.apple.com/us/album/midnights/1649434996", hit?.url)
+        // Unknown year on YouTube's side still matches; a year two apart does not.
+        assertEquals("1649434996", AppleMusicAlbumPage.pickAlbum(hits, "Midnights", "Taylor Swift", null)?.appleId)
+        assertNull(AppleMusicAlbumPage.pickAlbum(hits, "Midnights", "Taylor Swift", 2024))
+        // Another artist with the same album title is not it.
+        assertNull(AppleMusicAlbumPage.pickAlbum(hits, "Midnights", "Lana Del Rey", 2022))
+        // A YouTube «Midnights (3am Edition)» finds that edition, not the standard one.
+        assertEquals("1650859878", AppleMusicAlbumPage.pickAlbum(hits, "Midnights (3am Edition)", "Taylor Swift", 2022)?.appleId)
+    }
+
+    @Test
+    fun `an answer that is not iTunes is a failure, not an empty catalogue`() {
+        assertNull(AppleMusicAlbumPage.parseItunes("<html>403 Forbidden</html>"))
+        assertEquals(emptyList<AppleMusicAlbumPage.Hit>(), AppleMusicAlbumPage.parseItunes("""{"resultCount":0,"results":[]}"""))
+    }
+
+    @Test
+    fun `when iTunes Search misses the album, Apple's search page finds it and a lookup dates it`() {
+        val itunes = AppleMusicAlbumPage.parseItunes(fixture("itunes_search_album_dtmf_mx.json"))!!
+        assertNull("iTunes lists only covers of it", AppleMusicAlbumPage.pickAlbum(itunes, "DeBÍ TiRAR MáS FOToS", "Bad Bunny", 2025))
+
+        val page = AppleMusicAlbumPage.parseSearchPage(fixture("search_dtmf_mx.html"))
+        assertNotNull(page)
+        val candidate = AppleMusicAlbumPage.pickAlbum(page!!, "DeBÍ TiRAR MáS FOToS", "Bad Bunny", null)
+        assertEquals("1787022393", candidate?.appleId)
+        assertEquals("https://music.apple.com/mx/album/deb%C3%AD-tirar-m%C3%A1s-fotos/1787022393", candidate?.url)
+
+        val lookup = AppleMusicAlbumPage.parseItunes(fixture("itunes_lookup_1787022393_mx.json"))!!.single()
+        assertEquals(LocalDate.of(2025, 1, 5), lookup.releaseDate)
+        assertEquals("℗ 2024 Rimas Entertainment LLC.", lookup.copyright)
+    }
+
+    @Test
+    fun `the album page gives the editor notes as plain text and the audio badges`() {
+        val midnights = AppleMusicAlbumPage.parseAlbumPage(fixture("album_midnights_us.html"))
+        assertNotNull(midnights)
+        val notes = midnights!!.notes!!
+        assertTrue(notes.startsWith("Let‘s start with that speech."))
+        assertFalse("tags are dropped", notes.contains("<i>"))
+        assertTrue("the italic title stays as text", notes.contains("On Midnights, her tenth LP"))
+        assertTrue("paragraphs are kept", notes.contains("\n\n"))
+        assertEquals(AppleMusicAlbumPage.AudioBadges(lossless = true, hiResLossless = false, dolbyAtmos = true), midnights.badges)
+
+        val kindOfBlue = AppleMusicAlbumPage.parseAlbumPage(fixture("album_kind_of_blue_us.html"))!!
+        assertTrue(kindOfBlue.badges.hiResLossless)
+        assertTrue(kindOfBlue.notes!!.startsWith("100 Best Albums In the years"))
+
+        val spanish = AppleMusicAlbumPage.parseAlbumPage(fixture("album_dtmf_mx.html"))!!
+        assertTrue(spanish.notes!!.startsWith("Un sinnúmero de artistas boricuas"))
+    }
+
+    @Test
+    fun `a store without notes for the album answers no notes, and a page of another shape answers null`() {
+        val mx = AppleMusicAlbumPage.parseAlbumPage(fixture("album_midnights_mx.html"))
+        assertNotNull(mx)
+        assertNull(mx!!.notes)
+        assertTrue(mx.badges.any)
+        assertNull(AppleMusicAlbumPage.parseAlbumPage("<html><body>nothing</body></html>"))
+    }
+
+    @Test
+    fun `the source line recognises the stored notes whatever the whitespace`() {
+        val notes = AppleMusicAlbumPage.parseAlbumPage(fixture("album_midnights_us.html"))!!.notes!!
+        assertTrue(AppleMusicAlbumPage.isSameText(notes.replace("\n\n", "\n"), notes))
+        assertFalse(AppleMusicAlbumPage.isSameText("Midnights is the tenth studio album by Taylor Swift.", notes))
+        assertFalse(AppleMusicAlbumPage.isSameText(null, notes))
+    }
+}

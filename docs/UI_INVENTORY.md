@@ -5289,3 +5289,12 @@ código de emparejamiento y `completeLogin` no cambian.
 
 Encima del título se lee «Configura Aura con tu móvil». No hay ninguna salida nueva que salte la licencia: las dos llevan a
 la puerta de licencia de siempre.
+
+## Anexo 2026-12-03 (b): datos de Apple Music en el álbum, la información de la canción y Novedades — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-03), ideas aprobadas «para aprovechar los datos de Apple Music y Spotify». Todo es **añadido**: si Apple no
+contesta o no tiene ese álbum o canción, cada pantalla queda exactamente como antes.
+
+| Nombre (ES) | Dónde | archivo | Tipo | Condicional |
+|---|---|---|---|---|
+| **«Fuente: Apple Music»** bajo «Acerca de este álbum» (las notas del editor de Apple cuando YouTube no trae descripción; el orden YouTube ▸ Wikipedia ▸ Apple no cambia) | Álbum > Acerca de (móvil); tarjeta «Acerca de» (TV, como nota al pie) | `AuraAlbumScreen.kt` · `TvCollectionScreens.kt` · `AlbumViewModel.kt` · `utils/AppleMusicAlbumPage.kt` | texto informativo | solo si el texto mostrado es el de Apple |

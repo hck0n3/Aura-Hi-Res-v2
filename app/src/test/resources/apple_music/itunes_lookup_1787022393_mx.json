@@ -1,0 +1,18 @@
+{
+ "resultCount": 1,
+ "results": [
+  {
+   "wrapperType": "collection",
+   "collectionType": "Album",
+   "artistId": 1126808565,
+   "collectionId": 1787022393,
+   "artistName": "Bad Bunny",
+   "collectionName": "DeBÍ TiRAR MáS FOToS",
+   "collectionViewUrl": "https://music.apple.com/mx/album/deb%C3%AD-tirar-m%C3%A1s-fotos/1787022393?uo=4",
+   "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/90/5e/7e/905e7ed5-a8fa-a8f3-cd06-0028fdf3afaa/199066342442.jpg/100x100bb.jpg",
+   "trackCount": 17,
+   "copyright": "℗ 2024 Rimas Entertainment LLC.",
+   "releaseDate": "2025-01-05T08:00:00Z"
+  }
+ ]
+}

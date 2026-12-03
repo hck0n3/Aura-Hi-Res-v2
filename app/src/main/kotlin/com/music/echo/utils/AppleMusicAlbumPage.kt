@@ -1,0 +1,235 @@
+package iad1tya.echo.music.utils
+
+import iad1tya.echo.music.ui.screens.artist.ArtistDiscography
+import iad1tya.echo.music.ui.screens.artist.ArtistExtraSources
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.request.get
+import io.ktor.client.request.parameter
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.isSuccess
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import java.time.LocalDate
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.abs
+
+/**
+ * Owner 2026-12-03 («aprovechar Apple Music»): what the album page learns from Apple Music about a YouTube Music album — the editor notes
+ * («Acerca de este álbum» when YouTube has no description), the exact release date and the copyright line (the meta line), and whether
+ * Apple offers it in Lossless, Hi-Res Lossless or Dolby Atmos (an informative label about APPLE's catalogue, never about what Aura plays).
+ *
+ * No token: the album is found with the public iTunes Search API (by artist + normalized title + year, the normalizers of
+ * [ArtistExtraSources]) or, when iTunes does not list it, Apple's public search page; the notes and the audio badges come from the public
+ * album page (`<script id="serialized-server-data">`), like [AppleMusicArtistPage]. Defensive by design: any surprise is «no Apple data»
+ * and the page stays as it is today. Nothing here is logged (titles and artists are user data, AGENTS rule 4).
+ */
+object AppleMusicAlbumPage {
+
+    data class AudioBadges(val lossless: Boolean, val hiResLossless: Boolean, val dolbyAtmos: Boolean) {
+        val any: Boolean get() = lossless || hiResLossless || dolbyAtmos
+
+        companion object {
+            val NONE = AudioBadges(lossless = false, hiResLossless = false, dolbyAtmos = false)
+        }
+    }
+
+    /** One Apple album: an iTunes hit (or a search-page item completed by an iTunes lookup). */
+    data class Hit(
+        val appleId: String,
+        val title: String,
+        val artist: String,
+        val url: String,
+        val releaseDate: LocalDate?,
+        val copyright: String?,
+    )
+
+    /** What the public album page adds to a [Hit]. */
+    data class PageData(val notes: String?, val badges: AudioBadges)
+
+    /** Everything the album page shows from Apple. [NOT_FOUND] when Apple has no such album. */
+    data class Info(
+        val appleId: String,
+        val releaseDate: LocalDate?,
+        val copyright: String?,
+        val notes: String?,
+        val badges: AudioBadges,
+    ) {
+        companion object {
+            val NOT_FOUND = Info("", null, null, null, AudioBadges.NONE)
+        }
+    }
+
+    private val SERVER_DATA =
+        Regex("""<script[^>]*id="serialized-server-data"[^>]*>(.*?)</script>""", RegexOption.DOT_MATCHES_ALL)
+    private val TAG = Regex("<[^>]+>")
+    private val SPACES = Regex("[ \\t\\u00A0]+")
+
+    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+
+    private val client by lazy {
+        HttpClient(OkHttp) {
+            install(HttpTimeout) {
+                connectTimeoutMillis = 10_000
+                requestTimeoutMillis = 15_000
+                socketTimeoutMillis = 15_000
+            }
+            expectSuccess = false
+        }
+    }
+
+    /** By YouTube album id, for the session: a definitive answer (found or [Info.NOT_FOUND]) is not asked again. */
+    private val cache = ConcurrentHashMap<String, Info>()
+
+    private fun JsonElement?.obj(): JsonObject? = this as? JsonObject
+    private fun JsonElement?.arr(): JsonArray? = this as? JsonArray
+    private fun JsonElement?.str(): String? = (this as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+    private fun JsonElement?.bool(): Boolean = (this as? JsonPrimitive)?.booleanOrNull == true
+
+    private fun dateOf(iso: String?): LocalDate? = iso?.takeIf { it.length >= 10 }?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }
+
+    private fun withoutTracking(url: String): String = url.substringBefore('?')
+
+    /** The same title: exactly (accents, case, punctuation and a «- Single»/«- EP» suffix ignored) or, a weaker match, by [ArtistExtraSources.albumKey] and the same liveness. */
+    private fun titleRank(appleTitle: String, ytTitle: String): Int {
+        val apple = ExternalCatalog.itunesCollectionTitle(appleTitle)
+        if (ArtistDiscography.fold(apple) == ArtistDiscography.fold(ytTitle)) return 2
+        val key = ArtistExtraSources.albumKey(ytTitle)
+        if (key.isNotEmpty() && ArtistExtraSources.albumKey(apple) == key && ArtistExtraSources.isLive(apple) == ArtistExtraSources.isLive(ytTitle)) return 1
+        return 0
+    }
+
+    private fun sameArtist(appleArtist: String, ytArtist: String): Boolean {
+        val wanted = ArtistExtraSources.creditNames(ytArtist)
+        return ArtistExtraSources.creditNames(appleArtist).any { it in wanted }
+    }
+
+    /** Same year, or one apart (Apple and YouTube Music date some re-issues a year apart — the rule of [ArtistExtraSources.sameLiveAlbum]); unknown on either side passes. */
+    private fun sameYear(apple: LocalDate?, ytYear: Int?): Boolean =
+        apple == null || ytYear == null || abs(apple.year - ytYear) <= 1
+
+    private fun hitOf(o: JsonObject): Hit? {
+        if (o["wrapperType"].str() != "collection") return null
+        val id = o["collectionId"].str() ?: return null
+        val title = o["collectionName"].str() ?: return null
+        val url = o["collectionViewUrl"].str()?.let(::withoutTracking)?.takeIf { it.startsWith("https://music.apple.com/") } ?: return null
+        return Hit(id, title.trim(), o["artistName"].str().orEmpty().trim(), url, dateOf(o["releaseDate"].str()), o["copyright"].str()?.trim())
+    }
+
+    /** Every album of an iTunes search or lookup answer; null when it is not an iTunes answer (an error page, a throttle). */
+    internal fun parseItunes(body: String): List<Hit>? = runCatching {
+        val results = json.parseToJsonElement(body.trim()).obj()?.get("results").arr() ?: return@runCatching null
+        results.mapNotNull { it.obj()?.let(::hitOf) }
+    }.getOrNull()
+
+    /**
+     * The Apple album of a YouTube Music album among [hits]: credited to [artist], the same title ([titleRank]) and year ([sameYear]).
+     * An exact title wins over a normalized one, then the exact year; among equals, Apple's order.
+     */
+    internal fun pickAlbum(hits: List<Hit>, title: String, artist: String, year: Int?): Hit? =
+        hits.asSequence()
+            .filter { sameArtist(it.artist, artist) && sameYear(it.releaseDate, year) }
+            .map { it to titleRank(it.title, title) }
+            .filter { it.second > 0 }
+            .sortedWith(compareByDescending<Pair<Hit, Int>> { it.second }.thenByDescending { it.first.releaseDate?.year == year })
+            .firstOrNull()?.first
+
+    /** The albums of Apple's public search page ([Hit.releaseDate] and [Hit.copyright] unknown: an iTunes lookup completes them). */
+    internal fun parseSearchPage(html: String): List<Hit>? = runCatching {
+        val raw = SERVER_DATA.find(html)?.groupValues?.get(1) ?: return@runCatching null
+        val sections = json.parseToJsonElement(raw).obj()?.get("data").arr()?.firstOrNull().obj()
+            ?.get("data").obj()?.get("sections").arr() ?: return@runCatching null
+        sections.mapNotNull { it.obj() }
+            .filter { it["id"].str()?.startsWith("square-section - album") == true }
+            .flatMap { it["items"].arr().orEmpty().mapNotNull { item -> item.obj() } }
+            .mapNotNull { item ->
+                val descriptor = item["contentDescriptor"].obj() ?: return@mapNotNull null
+                if (descriptor["kind"].str() != "album") return@mapNotNull null
+                val id = descriptor["identifiers"].obj()?.get("storeAdamID").str() ?: return@mapNotNull null
+                val url = descriptor["url"].str()?.let(::withoutTracking)?.takeIf { it.startsWith("https://music.apple.com/") } ?: return@mapNotNull null
+                val title = item["titleLinks"].arr()?.firstOrNull().obj()?.get("title").str() ?: return@mapNotNull null
+                val artist = item["subtitleLinks"].arr().orEmpty().mapNotNull { it.obj()?.get("title").str() }.joinToString(", ")
+                Hit(id, title.trim(), artist, url, null, null)
+            }
+    }.getOrNull()
+
+    /** The editor notes (tags dropped, paragraphs kept) and the audio badges of a public album page; null when it has another shape. */
+    internal fun parseAlbumPage(html: String): PageData? = runCatching {
+        val raw = SERVER_DATA.find(html)?.groupValues?.get(1) ?: return@runCatching null
+        val sections = json.parseToJsonElement(raw).obj()?.get("data").arr()?.firstOrNull().obj()
+            ?.get("data").obj()?.get("sections").arr() ?: return@runCatching null
+        val header = sections.mapNotNull { it.obj() }
+            .firstOrNull { it["itemKind"].str() == "containerDetailHeaderLockup" }
+            ?.get("items").arr()?.firstOrNull().obj() ?: return@runCatching null
+        val notes = header["modalPresentationDescriptor"].obj()?.get("paragraphText").str()?.let(::plainText)
+        val badges = header["audioBadges"].obj()?.let { b ->
+            AudioBadges(lossless = b["lossless"].bool(), hiResLossless = b["hiResLossless"].bool(), dolbyAtmos = b["dolbyAtmos"].bool())
+        } ?: AudioBadges.NONE
+        PageData(notes?.takeIf { it.isNotBlank() }, badges)
+    }.getOrNull()
+
+    /** Apple's notes carry `<i>`/`<b>` tags and a few entities; the screen shows plain text. */
+    internal fun plainText(html: String): String =
+        html.replace(TAG, "")
+            .replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'").replace("&lt;", "<").replace("&gt;", ">")
+            .lines().joinToString("\n") { it.replace(SPACES, " ").trim() }
+            .replace(Regex("\n{3,}"), "\n\n")
+            .trim()
+
+    /** Whether [description] is [notes] (as the album page stored it), whitespace ignored: the «Fuente: Apple Music» line. */
+    fun isSameText(description: String?, notes: String?): Boolean {
+        if (description.isNullOrBlank() || notes.isNullOrBlank()) return false
+        fun squash(s: String) = s.replace(TAG, "").filterNot { it.isWhitespace() }
+        return squash(description) == squash(notes)
+    }
+
+    private suspend fun getText(url: String, params: Map<String, String> = emptyMap()): String? = runCatching {
+        val response = client.get(url) { params.forEach { (k, v) -> parameter(k, v) } }
+        if (!response.status.isSuccess()) null else response.bodyAsText()
+    }.getOrNull()
+
+    /**
+     * The Apple data of YouTube Music album [albumId] ([title] by [artist], [year]) in the [country] store (`us` when iTunes does not
+     * serve it). Null when the network failed (asked again next time); [Info.NOT_FOUND] when Apple has no such album. At most four
+     * requests, once per album and session: the iTunes search (~10 KB), Apple's search page and an iTunes lookup only when iTunes did
+     * not list it, and the album page (~50 KB compressed). Never throws.
+     */
+    suspend fun fetch(albumId: String, title: String, artist: String?, year: Int?, country: String): Info? {
+        cache[albumId]?.let { return it }
+        val name = artist?.trim().orEmpty()
+        if (title.isBlank() || name.isEmpty()) return Info.NOT_FOUND
+        val store = country.lowercase().ifBlank { "us" }
+        val term = "$name $title"
+        var searchBody = getText(
+            "https://itunes.apple.com/search",
+            mapOf("term" to term, "entity" to "album", "country" to store, "limit" to "25"),
+        )
+        var usedStore = store
+        if (searchBody == null && store != "us") {
+            usedStore = "us"
+            searchBody = getText("https://itunes.apple.com/search", mapOf("term" to term, "entity" to "album", "country" to "us", "limit" to "25"))
+        }
+        val hits = searchBody?.let(::parseItunes) ?: return null
+        var hit = pickAlbum(hits, title, name, year)
+        if (hit == null) {
+            // iTunes Search does not list every album (it missed Bad Bunny's «DeBÍ TiRAR MáS FOToS», 2026-12-03); Apple's own search does.
+            val page = getText("https://music.apple.com/$usedStore/search", mapOf("term" to term)) ?: return null
+            val candidate = parseSearchPage(page)?.let { pickAlbum(it, title, name, year = null) }
+            if (candidate != null) {
+                val lookup = getText("https://itunes.apple.com/lookup", mapOf("id" to candidate.appleId, "country" to usedStore)) ?: return null
+                hit = parseItunes(lookup)?.firstOrNull { it.appleId == candidate.appleId }
+                    ?.takeIf { sameYear(it.releaseDate, year) }
+            }
+        }
+        if (hit == null) return Info.NOT_FOUND.also { cache[albumId] = it }
+        val page = getText(hit.url) ?: return null
+        val data = parseAlbumPage(page) ?: PageData(null, AudioBadges.NONE)
+        return Info(hit.appleId, hit.releaseDate, hit.copyright, data.notes, data.badges).also { cache[albumId] = it }
+    }
+}

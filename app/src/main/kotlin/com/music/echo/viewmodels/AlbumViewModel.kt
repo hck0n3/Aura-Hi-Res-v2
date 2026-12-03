@@ -15,9 +15,12 @@ import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.releaseradar.ReleaseRadarMatching
 import iad1tya.echo.music.utils.reportException
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -26,6 +29,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import iad1tya.echo.music.utils.Wikipedia
 import iad1tya.echo.music.utils.AppleMusicAboutAlbum
+import iad1tya.echo.music.utils.AppleMusicAlbumPage
+import iad1tya.echo.music.utils.systemRegionCode
 import javax.inject.Inject
 
 @HiltViewModel
@@ -57,6 +62,17 @@ constructor(
     var appearsOn = MutableStateFlow<List<PlaylistItem>>(emptyList())
     var description = MutableStateFlow<String?>(null)
     var descriptionRuns = MutableStateFlow<List<com.music.innertube.models.Run>?>(null)
+
+    /** Owner 2026-12-03: what Apple Music says about this album ([AppleMusicAlbumPage]); null until it answers, or when Apple has no such album. */
+    val appleInfo = MutableStateFlow<AppleMusicAlbumPage.Info?>(null)
+    /** The text the Apple step of «Acerca de» gave in this visit (the album page's notes, or the token API's). */
+    private val appleDescriptionText = MutableStateFlow<String?>(null)
+    /** «Fuente: Apple Music» under «Acerca de»: the text shown is Apple's — given in this visit, or stored by an earlier one. */
+    val descriptionFromApple: StateFlow<Boolean> =
+        combine(description, descriptionRuns, appleInfo, appleDescriptionText) { text, runs, info, appleText ->
+            runs.isNullOrEmpty() && text != null && (text == appleText || AppleMusicAlbumPage.isSameText(text, info?.notes))
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    private var appleJob: Deferred<AppleMusicAlbumPage.Info?>? = null
 
     // Terminal-failure flag: true once the album fetch stops without having succeeded. The screen uses it
     // to stop the endless spinner and offer Retry, mirroring ArtistItemsViewModel.hasFailed. Irrelevant
@@ -173,6 +189,7 @@ constructor(
                         }
                     }
                     albumPageCache[albumId] = it
+                    val apple = appleAlbumAsync(it, album)
 
                     val albumArtists = it.album.artists
                     val firstArtistId = albumArtists?.firstOrNull()?.id
@@ -240,8 +257,11 @@ constructor(
                                     }
                                 }
                             } else {
-                                val appleDescription = AppleMusicAboutAlbum.fetchAlbumDescription(it.album.title, artistName)
+                                // Owner 2026-12-03: the editor notes of the matched Apple album page (no token) first; the token API as before.
+                                val appleDescription = apple.await()?.notes
+                                    ?: AppleMusicAboutAlbum.fetchAlbumDescription(it.album.title, artistName)
                                 if (appleDescription != null) {
+                                    appleDescriptionText.value = appleDescription
                                     description.value = appleDescription
                                     val currentAlbum = database.album(albumId).first()
                                     if (currentAlbum != null) {
@@ -289,6 +309,20 @@ constructor(
             // One track is a single: the radar row (typed by Spotify or, YouTube-only, by its title) learns it.
             if (database.album(albumId).first()?.album?.songCount == 1) database.markRadarReleaseSingle(albumId)
         }
+    }
+
+    /**
+     * The Apple Music album of this YouTube album, asked once per visit (a failed or empty answer is asked again on a Retry; the object
+     * keeps a definitive answer for the session). Off the main thread; it never fails the album page.
+     */
+    private fun appleAlbumAsync(page: AlbumPage, stored: iad1tya.echo.music.db.entities.Album?): Deferred<AppleMusicAlbumPage.Info?> {
+        appleJob?.takeIf { !it.isCompleted || appleInfo.value != null }?.let { return it }
+        val artistName = page.album.artists?.firstOrNull()?.name ?: stored?.artists?.firstOrNull()?.name
+        return viewModelScope.async(Dispatchers.IO) {
+            AppleMusicAlbumPage.fetch(albumId, page.album.title, artistName, page.album.year, systemRegionCode())
+                ?.takeIf { it.appleId.isNotEmpty() }
+                .also { appleInfo.value = it }
+        }.also { appleJob = it }
     }
 
     private fun isSimilarArtistSection(title: String): Boolean {
