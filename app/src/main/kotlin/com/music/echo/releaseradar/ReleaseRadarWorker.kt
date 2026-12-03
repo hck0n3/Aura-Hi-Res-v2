@@ -164,15 +164,6 @@ class ReleaseRadarWorker(
                 }
             }
 
-            // Owner 2026-12-03 («Novedades con Apple»): Apple's dates, the same day, and the releases announced for the coming days.
-            val apple = try {
-                gatherApple(database, today, windowStart, known, items, lookupsAtStart, itunesAppleIds)
-            } catch (e: kotlin.coroutines.cancellation.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Timber.tag(TAG).w("Apple releases failed: %s", iad1tya.echo.music.utils.privacySafeSummary(e))
-                AppleGather.NONE
-            }
             val upgrade = ReleaseRadarRetention.upgradeYtRows(known.values, items)
             var migratedNow = false
             // One transaction: a screen reading the table never sees it empty between the clear and the insert
@@ -195,6 +186,35 @@ class ReleaseRadarWorker(
                     val toInsert = ReleaseRadarRetention.withoutDuplicateAlbums(known.values, items)
                     if (toInsert.isNotEmpty()) insertNewReleasesIgnore(toInsert)
                 }
+            }
+            if (migratedNow) prefs.edit().putBoolean(CUMULATIVE_MIGRATED_KEY, true).apply()
+            database.pruneExpiredReleases(
+                threshold = ReleaseRadarRetention.pruneThreshold(today).atStartOfDay(),
+                ytThreshold = ReleaseRadarRetention.ytPruneThreshold(today).atStartOfDay(),
+            )
+            if (items.isNotEmpty()) prefs.edit().putBoolean(HAD_RELEASES_KEY, true).apply()
+            // An album the table already held (a fallback row a Spotify row just replaced) is not news.
+            val heldAlbums = known.values.mapNotNull { it.playId.takeIf(String::isNotBlank) }.toSet()
+            val newCount = items.count { it.id !in existingIds && it.playId !in heldAlbums }
+            if (newCount > 0) postNotification(newCount)
+            // Counts only (rule 4): which source answered and what the pass changed.
+            Timber.tag(TAG).i("RADAR_PASS items=%d new=%d droppedYearOnly=%d", items.size, newCount, dropYtIds.size)
+
+            // Record a successful completion so the on-entry opportunistic refresh (refreshIfStale) can
+            // gate itself: a run that finished — even with no new drop — resets the 6h staleness clock.
+            prefs.edit().putLong(LAST_RUN_KEY, System.currentTimeMillis()).apply()
+
+            // Owner 2026-12-03 («Novedades con Apple»): Apple's dates, the same day, and the releases announced for the coming days. Its own
+            // step AFTER the pass above is written: a cancellation here (WorkManager, battery saver) no longer loses that, nor LAST_RUN_KEY.
+            val apple = try {
+                gatherApple(database, today, windowStart, known, items, lookupsAtStart, itunesAppleIds)
+            } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.tag(TAG).w("Apple releases failed: %s", iad1tya.echo.music.utils.privacySafeSummary(e))
+                AppleGather.NONE
+            }
+            database.withTransaction {
                 // Apple's releases YouTube Music now has: playable rows like the others (one replaces a year-only fallback row of the
                 // same release). Its «Próximamente» / «No disponible aún» cards are replaced as a whole for the artists Apple answered.
                 if (apple.rows.isNotEmpty()) {
@@ -206,25 +226,14 @@ class ReleaseRadarWorker(
                 if (apple.dropUpcomingIds.isNotEmpty()) deleteUpcomingByIds(apple.dropUpcomingIds)
                 if (apple.upcoming.isNotEmpty()) upsertUpcomingReleases(apple.upcoming)
             }
-            if (migratedNow) prefs.edit().putBoolean(CUMULATIVE_MIGRATED_KEY, true).apply()
-            database.pruneExpiredReleases(
-                threshold = ReleaseRadarRetention.pruneThreshold(today).atStartOfDay(),
-                ytThreshold = ReleaseRadarRetention.ytPruneThreshold(today).atStartOfDay(),
-            )
-            if (items.isNotEmpty() || apple.rows.isNotEmpty()) prefs.edit().putBoolean(HAD_RELEASES_KEY, true).apply()
-            // An album the table already held (a fallback row a Spotify row just replaced) is not news.
-            val heldAlbums = known.values.mapNotNull { it.playId.takeIf(String::isNotBlank) }.toSet()
-            val newCount = (items + apple.rows).count { it.id !in existingIds && it.playId !in heldAlbums }
-            if (newCount > 0) postNotification(newCount)
-            // Counts only (rule 4): which source answered and what the pass changed.
+            if (apple.rows.isNotEmpty()) prefs.edit().putBoolean(HAD_RELEASES_KEY, true).apply()
+            val appleNewCount = apple.rows.count { it.id !in existingIds && it.playId !in heldAlbums }
+            // One notification a pass (the same one; it does not say how many).
+            if (appleNewCount > 0 && newCount == 0) postNotification(appleNewCount)
             Timber.tag(TAG).i(
-                "RADAR_PASS items=%d new=%d droppedYearOnly=%d apple=%d appleUpcoming=%d",
-                items.size, newCount, dropYtIds.size, apple.rows.size, apple.upcoming.size,
+                "RADAR_APPLE rows=%d new=%d upcoming=%d dropped=%d",
+                apple.rows.size, appleNewCount, apple.upcoming.size, apple.dropUpcomingIds.size,
             )
-
-            // Record a successful completion so the on-entry opportunistic refresh (refreshIfStale) can
-            // gate itself: a run that finished — even with no new drop — resets the 6h staleness clock.
-            prefs.edit().putLong(LAST_RUN_KEY, System.currentTimeMillis()).apply()
 
             true
         } catch (e: kotlin.coroutines.cancellation.CancellationException) {

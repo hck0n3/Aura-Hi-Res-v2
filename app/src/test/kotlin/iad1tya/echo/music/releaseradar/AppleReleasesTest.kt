@@ -163,4 +163,19 @@ class AppleReleasesTest {
         assertFalse(gather.contains("return AppleGather.NONE"))
         assertTrue(gather.contains("dropUpcomingIds = (drop + unfollowed).distinct()"))
     }
+
+    @Test
+    fun `the Apple step runs after the pass is written, in its own transaction`() {
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").isFile }
+        val worker = File(root, "app/src/main/kotlin/com/music/echo/releaseradar/ReleaseRadarWorker.kt").readText()
+        val pass = worker.substringAfter("private suspend fun runLocked()").substringBefore("// ── Spotify path")
+        val mainTx = pass.indexOf("database.withTransaction {")
+        val lastRun = pass.indexOf("prefs.edit().putLong(LAST_RUN_KEY, System.currentTimeMillis()).apply()")
+        val gather = pass.indexOf("gatherApple(database, today, windowStart, known, items, lookupsAtStart, itunesAppleIds)")
+        val appleTx = pass.indexOf("database.withTransaction {", mainTx + 1)
+        assertTrue(mainTx in 0 until lastRun && lastRun < gather && gather < appleTx)
+        assertFalse("the Spotify/iTunes transaction holds nothing of Apple's", pass.substring(mainTx, lastRun).contains("apple"))
+        val appleWrite = pass.substring(appleTx)
+        assertTrue(appleWrite.contains("insertNewReleasesIgnore(apple.rows)") && appleWrite.contains("deleteUpcomingByIds(apple.dropUpcomingIds)"))
+    }
 }
