@@ -1,7 +1,9 @@
 package iad1tya.echo.music.utils.discovery
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CountryDetectionTest {
@@ -51,6 +53,34 @@ class CountryDetectionTest {
         assertEquals("hn", CountryDetection.resolve(Fake(explicit = "SYSTEM_DEFAULT", network = "h1", sim = "hnd", locale = "Hn")))
         assertNull(CountryDetection.normalize("ñu"))
         assertNull(CountryDetection.normalize(null))
+    }
+
+    private val hour = 60 * 60 * 1000L
+    private val ttl = 12 * hour
+    private val retry = 5 * 60 * 1000L
+
+    @Test
+    fun `a failed ask keeps the last internet country however old, and is not repeated for a while`() {
+        val stale = CountryDetection.InternetMemory(country = "hn", seenAtMs = 0L)
+        val now = 30 * hour
+        assertTrue("older than the TTL: asked again", CountryDetection.shouldAsk(stale, now, ttl, retry))
+        val failed = CountryDetection.afterAsk(stale, null, now)
+        assertEquals("hn", failed.country)
+        assertEquals(now, failed.failedAtMs)
+        assertFalse("just failed: not asked again", CountryDetection.shouldAsk(failed, now + retry - 1, ttl, retry))
+        assertTrue("the retry window is over", CountryDetection.shouldAsk(failed, now + retry, ttl, retry))
+        val answered = CountryDetection.afterAsk(failed, "GT", now + retry)
+        assertEquals(CountryDetection.InternetMemory("gt", now + retry), answered)
+        assertFalse("a fresh answer is reused", CountryDetection.shouldAsk(answered, now + retry + ttl - 1, ttl, retry))
+    }
+
+    @Test
+    fun `with no country ever known a failure gives none, and is remembered too`() {
+        val failed = CountryDetection.afterAsk(CountryDetection.InternetMemory(), null, 1_000L)
+        assertNull(failed.country)
+        assertFalse(CountryDetection.shouldAsk(failed, 1_000L + retry - 1, ttl, retry))
+        assertTrue("a clock moved back asks again", CountryDetection.shouldAsk(failed, 0L, ttl, retry))
+        assertNull("an invalid answer is a failure", CountryDetection.afterAsk(CountryDetection.InternetMemory(), "usa", 5L).country)
     }
 
     @Test

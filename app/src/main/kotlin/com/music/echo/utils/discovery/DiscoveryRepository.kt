@@ -126,11 +126,14 @@ object DiscoveryRepository {
     /** How long the internet connection's country is reused (memory and `filesDir/discovery`) before it is asked again. */
     private const val INTERNET_COUNTRY_TTL_MS = 12 * 60 * 60 * 1000L
 
+    /** After a failed ask, how long the internet connection's country is not asked again (the last one known is used meanwhile). */
+    private const val INTERNET_COUNTRY_RETRY_MS = 5 * 60 * 1000L
+
     @Serializable
     private data class InternetCountry(val country: String, val atMs: Long)
 
     @Volatile
-    private var internetCountryHeld: InternetCountry? = null
+    private var internetMemory: CountryDetection.InternetMemory? = null
     private val internetCountryLock = Any()
 
     private val noRedirectClient by lazy { client.newBuilder().followRedirects(false).followSslRedirects(false).build() }
@@ -138,35 +141,39 @@ object DiscoveryRepository {
     /**
      * The country of the internet connection, for a device with no mobile network or SIM (a tablet on Wi-Fi): the Apple Music
      * storefront `music.apple.com/` redirects to by IP, read without following it (no body, nothing of the user sent). At most one
-     * request per [INTERNET_COUNTRY_TTL_MS]; null when it fails (asked again next time).
+     * request per [INTERNET_COUNTRY_TTL_MS]; when it fails, the last country known however old ([CountryDetection.InternetMemory]),
+     * not asked again for [INTERNET_COUNTRY_RETRY_MS]; null only when none was ever known.
      */
     private fun internetCountry(context: Context): String? {
         synchronized(internetCountryLock) {
             val now = System.currentTimeMillis()
-            fun InternetCountry?.fresh() = this?.takeIf { now - it.atMs in 0L until INTERNET_COUNTRY_TTL_MS }
             val file = cacheFile(context, "internet_country.json")
-            internetCountryHeld.fresh()?.let { return it.country }
-            runCatching { json.decodeFromString(InternetCountry.serializer(), file.readText()) }.getOrNull().fresh()?.let {
-                internetCountryHeld = it
-                return it.country
+            val memory = internetMemory
+                ?: runCatching { json.decodeFromString(InternetCountry.serializer(), file.readText()) }.getOrNull()
+                    ?.let { CountryDetection.InternetMemory(CountryDetection.normalize(it.country), it.atMs) }
+                ?: CountryDetection.InternetMemory()
+            if (!CountryDetection.shouldAsk(memory, now, INTERNET_COUNTRY_TTL_MS, INTERNET_COUNTRY_RETRY_MS)) {
+                internetMemory = memory
+                return memory.country
             }
-            val country = try {
-                val request = Request.Builder().url("https://music.apple.com/").header("User-Agent", DESKTOP_UA).build()
-                noRedirectClient.newCall(request).execute().use { response ->
-                    CountryDetection.appleStorefront(response.header("Location"))
-                        .also { if (it == null) Timber.tag(TAG).w("COUNTRY storefront -> HTTP %d", response.code) }
-                }
-            } catch (e: Exception) {
-                Timber.tag(TAG).w("COUNTRY storefront failed: %s", e.javaClass.simpleName)
-                null
+            val next = CountryDetection.afterAsk(memory, appleStorefront(), now)
+            internetMemory = next
+            if (next.failedAtMs == null && next.country != null) {
+                runCatching { file.writeText(json.encodeToString(InternetCountry.serializer(), InternetCountry(next.country, next.seenAtMs))) }
             }
-            if (country == null) return null
-            InternetCountry(country, now).also { held ->
-                internetCountryHeld = held
-                runCatching { file.writeText(json.encodeToString(InternetCountry.serializer(), held)) }
-            }
-            return country
+            return next.country
         }
+    }
+
+    private fun appleStorefront(): String? = try {
+        val request = Request.Builder().url("https://music.apple.com/").header("User-Agent", DESKTOP_UA).build()
+        noRedirectClient.newCall(request).execute().use { response ->
+            CountryDetection.appleStorefront(response.header("Location"))
+                .also { if (it == null) Timber.tag(TAG).w("COUNTRY storefront -> HTTP %d", response.code) }
+        }
+    } catch (e: Exception) {
+        Timber.tag(TAG).w("COUNTRY storefront failed: %s", e.javaClass.simpleName)
+        null
     }
 
     /** The app's language for Spotify's localized titles («Latina», «Décadas»). */

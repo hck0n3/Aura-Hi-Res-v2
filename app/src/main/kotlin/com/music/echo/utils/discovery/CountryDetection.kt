@@ -33,6 +33,24 @@ object CountryDetection {
             ?: normalize(sources.locale())
             ?: FALLBACK
 
+    /**
+     * What the internet source remembers: the last storefront seen ([country] at [seenAtMs], kept on disk) and when asking last
+     * failed ([failedAtMs], memory only). The source answers [country] however old it is: a failed ask must not fall back to the
+     * system region (a TV waking before its Wi-Fi is up would get «es» again, and the day's charts saved under it).
+     */
+    data class InternetMemory(val country: String? = null, val seenAtMs: Long = 0L, val failedAtMs: Long? = null)
+
+    /** Ask again only when there is no country younger than [ttlMs] and no ask failed in the last [retryMs]. */
+    fun shouldAsk(memory: InternetMemory, nowMs: Long, ttlMs: Long, retryMs: Long): Boolean {
+        val fresh = memory.country != null && nowMs - memory.seenAtMs in 0L until ttlMs
+        val failedRecently = memory.failedAtMs?.let { nowMs - it in 0L until retryMs } == true
+        return !fresh && !failedRecently
+    }
+
+    /** After an ask ([answer] null = failed): a new country replaces the old one; a failure keeps the last country and is dated. */
+    fun afterAsk(memory: InternetMemory, answer: String?, nowMs: Long): InternetMemory =
+        normalize(answer)?.let { InternetMemory(it, nowMs) } ?: memory.copy(failedAtMs = nowMs)
+
     private val STOREFRONT = Regex("""^(?:https?://music\.apple\.com)?/([A-Za-z]{2})(?:[/?#]|$)""", RegexOption.IGNORE_CASE)
 
     /** The storefront of the redirect `music.apple.com/` answers by IP («https://music.apple.com/us/new» → «us»); null otherwise. */
