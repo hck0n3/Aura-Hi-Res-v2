@@ -1,0 +1,321 @@
+package iad1tya.echo.music.utils.discovery
+
+import android.content.Context
+import iad1tya.echo.music.constants.ContentCountryKey
+import iad1tya.echo.music.spotify.Spotify
+import iad1tya.echo.music.spotify.SpotifyArtistInfo
+import iad1tya.echo.music.utils.dataStore
+import iad1tya.echo.music.utils.systemRegionCode
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import timber.log.Timber
+import java.io.File
+import java.time.LocalDate
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+
+/**
+ * The network side of the discovery shelves (owner 2026-12-03): public Apple Music and Spotify pages, read with no account and no
+ * token except where the app already mints one (Spotify search and the artist overview, the same calls as the artist page). Every
+ * call runs on IO, never throws (null = «hide the shelf»), and is BOUNDED and CACHED:
+ *  · country charts and the week's releases: once a day per country, kept on disk (`filesDir/discovery`), so a cold start the
+ *    same day costs no request;
+ *  · Spotify's category grid: once a day per language, on disk;
+ *  · a category's playlists, a playlist's songs, an artist's overview: once per session, in memory.
+ * Logs carry counts and HTTP codes only — never a title, an artist, a playlist name or a URL with its query (AGENTS rule 4).
+ */
+object DiscoveryRepository {
+
+    private const val TAG = "Discovery"
+
+    /** Spotify's «Listas de éxitos» category (read from its grid on 2026-12-03; the id is the same in every country and language). */
+    private const val SPOTIFY_CHARTS_CATEGORY = "0JQ5DAudkNjCgYMM0TZXDw"
+
+    /** Songs and albums kept of the country charts. */
+    const val CHART_SONGS = 25
+    const val CHART_ALBUMS = 15
+
+    /** Apple ids looked up for the week's releases: one iTunes request (its documented limit is 200 ids). */
+    private const val NEW_PAGE_IDS = 150
+
+    private const val DESKTOP_UA =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+    private val client by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(12, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .build()
+    }
+
+    private val json = Json { ignoreUnknownKeys = true }
+
+    private fun get(url: String, language: String? = null): String? = try {
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", DESKTOP_UA)
+            .apply { if (language != null) header("Accept-Language", language) }
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                Timber.tag(TAG).w("GET %s -> HTTP %d", request.url.host, response.code)
+                null
+            } else {
+                response.body?.string()
+            }
+        }
+    } catch (e: Exception) {
+        Timber.tag(TAG).w("GET %s failed: %s", runCatching { java.net.URI(url).host }.getOrNull(), e.javaClass.simpleName)
+        null
+    }
+
+    // ── Country and language ───────────────────────────────────────────────────────────────────────────────────────
+
+    /** Ajustes ▸ Contenido ▸ «País de contenido», else the device's region (not the forced UI language), lowercase. */
+    suspend fun contentCountry(context: Context): String = withContext(Dispatchers.IO) {
+        val configured = runCatching { context.dataStore.data.first()[ContentCountryKey] }.getOrNull()
+        val code = if (configured.isNullOrBlank() || configured == "system") systemRegionCode() else configured
+        code.lowercase(Locale.ROOT).takeIf { it.length == 2 } ?: "us"
+    }
+
+    /** The app's language for Spotify's localized titles («Latina», «Décadas»). */
+    fun appLanguage(): String = Locale.getDefault().language.ifBlank { "en" }
+
+    // ── Daily disk cache ───────────────────────────────────────────────────────────────────────────────────────────
+
+    /** One day's answer: [day] (ISO date) and [key] (country or language) must both match for it to be reused. */
+    @Serializable
+    data class Daily<T>(val day: String, val key: String, val value: T)
+
+    private fun cacheFile(context: Context, name: String) = File(File(context.filesDir, "discovery").apply { mkdirs() }, name)
+
+    private fun <T> readDaily(context: Context, name: String, key: String, today: LocalDate, serializer: KSerializer<T>): T? = runCatching {
+        val file = cacheFile(context, name)
+        if (!file.isFile) return@runCatching null
+        val cached = json.decodeFromString(Daily.serializer(serializer), file.readText())
+        cached.value.takeIf { cached.day == today.toString() && cached.key == key }
+    }.getOrNull()
+
+    private fun <T> writeDaily(context: Context, name: String, key: String, today: LocalDate, serializer: KSerializer<T>, value: T) {
+        runCatching { cacheFile(context, name).writeText(json.encodeToString(Daily.serializer(serializer), Daily(today.toString(), key, value))) }
+    }
+
+    // ── 1. «Lo más escuchado en tu país» ───────────────────────────────────────────────────────────────────────────
+
+    @Serializable
+    data class ChartSong(
+        val title: String,
+        val artist: String,
+        val durationMs: Int,
+        val artworkUrl: String?,
+    )
+
+    @Serializable
+    data class ChartAlbum(val title: String, val artist: String, val artworkUrl: String?)
+
+    @Serializable
+    data class CountryCharts(val songs: List<ChartSong>, val albums: List<ChartAlbum>)
+
+    private val chartsMutex = Mutex()
+
+    /**
+     * Today's top of [country]: Apple Music's chart page (songs with their length, and albums) merged with Spotify's «Top 50» of
+     * the country when Spotify lists one; the Apple charts feed the Sugerencias tab already reads when the page fails. At most four
+     * requests a day: Apple's page, Spotify's charts page and the Top 50 itself (or the feed instead of Apple's page).
+     */
+    suspend fun countryCharts(context: Context, country: String, today: LocalDate = LocalDate.now()): CountryCharts? =
+        withContext(Dispatchers.IO) {
+            chartsMutex.withLock {
+                readDaily(context, "charts.json", country, today, CountryCharts.serializer())?.let { return@withContext it }
+                val apple = get("https://music.apple.com/$country/new/top-charts")?.let(DiscoveryParsers::appleItems).orEmpty()
+                var appleSongs = apple.filter { it.kind == DiscoveryParsers.AppleKind.SONG }
+                    .map { ChartSong(it.title, it.subtitle, it.durationMs, it.artworkUrl) }
+                if (appleSongs.isEmpty()) {
+                    appleSongs = runCatching {
+                        iad1tya.echo.music.ui.screens.search.suggestions.AppleMusicScraper.fetchTopSongs(country)
+                    }.getOrDefault(emptyList()).map { ChartSong(it.title, it.artist, 0, it.thumbnailUrl) }
+                }
+                val albums = apple.filter { it.kind == DiscoveryParsers.AppleKind.ALBUM }
+                    .map { ChartAlbum(it.title, it.subtitle, it.artworkUrl) }
+                    .take(CHART_ALBUMS)
+                val spotifySongs = spotifyTop50(country)
+                val songs = DiscoveryRules.mergeCharts(
+                    listOf(appleSongs, spotifySongs),
+                    keyOf = { DiscoveryRules.songKey(it.title, it.artist) },
+                    limit = CHART_SONGS,
+                )
+                Timber.tag(TAG).i(
+                    "CHARTS cc=%s apple_songs=%d spotify_songs=%d albums=%d shown=%d",
+                    country, appleSongs.size, spotifySongs.size, albums.size, songs.size,
+                )
+                if (songs.isEmpty() && albums.isEmpty()) return@withContext null
+                CountryCharts(songs, albums).also { writeDaily(context, "charts.json", country, today, CountryCharts.serializer(), it) }
+            }
+        }
+
+    private fun spotifyTop50(country: String): List<ChartSong> {
+        val englishName = Locale("", country.uppercase(Locale.ROOT)).getDisplayCountry(Locale.ENGLISH).takeIf { it.isNotBlank() }
+        val shelves = get("https://open.spotify.com/genre/$SPOTIFY_CHARTS_CATEGORY", language = "en")
+            ?.let(DiscoveryParsers::spotifyCategoryShelves).orEmpty()
+        val top50 = DiscoveryRules.localTop50(shelves, englishName) ?: return emptyList()
+        val playlist = embedPlaylistBlocking(top50.id) ?: return emptyList()
+        return playlist.tracks.map { t ->
+            ChartSong(t.title, t.artists.joinToString(", "), t.durationMs, null)
+        }
+    }
+
+    // ── 2. «Lanzamientos de la semana» ─────────────────────────────────────────────────────────────────────────────
+
+    @Serializable
+    data class Release(
+        val appleId: String,
+        val isAlbum: Boolean,
+        val title: String,
+        val artist: String,
+        val genre: String?,
+        val releaseDate: String?,
+        val artworkUrl: String?,
+        val durationMs: Int,
+    ) {
+        fun toEntry() = DiscoveryParsers.ItunesEntry(
+            appleId, isAlbum, title, artist, genre,
+            releaseDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }, artworkUrl, durationMs,
+        )
+    }
+
+    private val releasesMutex = Mutex()
+
+    /**
+     * The albums and songs of Apple Music's «Nuevo» page for [country] with their release date and genre (one iTunes lookup for
+     * all of them, genres in English so they compare with the phone's genre cache). Two requests a day; not ranked here.
+     */
+    suspend fun weekReleases(context: Context, country: String, today: LocalDate = LocalDate.now()): List<DiscoveryParsers.ItunesEntry>? =
+        withContext(Dispatchers.IO) {
+            releasesMutex.withLock {
+                readDaily(context, "releases.json", country, today, ListSerializer(Release.serializer()))?.let { cached ->
+                    return@withContext cached.map { it.toEntry() }
+                }
+                val ids = get("https://music.apple.com/$country/new")?.let(DiscoveryParsers::appleItems).orEmpty()
+                    .filter { (it.kind == DiscoveryParsers.AppleKind.ALBUM || it.kind == DiscoveryParsers.AppleKind.SONG) && it.appleId.all(Char::isDigit) }
+                    .map { it.appleId }
+                    .distinct()
+                    .take(NEW_PAGE_IDS)
+                if (ids.isEmpty()) return@withContext null
+                val body = get("https://itunes.apple.com/lookup?id=${ids.joinToString(",")}&country=$country&lang=en_us")
+                    ?: return@withContext null
+                val order = ids.withIndex().associate { it.value to it.index }
+                val entries = DiscoveryParsers.itunesEntries(body).sortedBy { order[it.appleId] ?: Int.MAX_VALUE }
+                Timber.tag(TAG).i("RELEASES cc=%s ids=%d entries=%d", country, ids.size, entries.size)
+                if (entries.isEmpty()) return@withContext null
+                writeDaily(
+                    context, "releases.json", country, today, ListSerializer(Release.serializer()),
+                    entries.map { Release(it.appleId, it.isAlbum, it.title, it.artist, it.genre, it.releaseDate?.toString(), it.artworkUrl, it.durationMs) },
+                )
+                entries
+            }
+        }
+
+    // ── 3 and 5. Spotify categories and their playlists ────────────────────────────────────────────────────────────
+
+    @Serializable
+    private data class CachedCategory(val id: String, val title: String, val imageUrl: String?, val color: String?)
+
+    private val gridMutex = Mutex()
+
+    /** Spotify's «Explorar todo» grid in the app's language (one request a day), music categories only. */
+    suspend fun spotifyCategories(context: Context, today: LocalDate = LocalDate.now()): List<DiscoveryParsers.SpotifyCategory>? =
+        withContext(Dispatchers.IO) {
+            gridMutex.withLock {
+                val language = appLanguage()
+                readDaily(context, "categories.json", language, today, ListSerializer(CachedCategory.serializer()))?.let { cached ->
+                    return@withContext cached.map { DiscoveryParsers.SpotifyCategory(it.id, it.title, it.imageUrl, it.color) }
+                }
+                val grid = get("https://open.spotify.com/search", language)?.let(DiscoveryParsers::spotifyCategories).orEmpty()
+                val music = DiscoveryRules.musicCategories(grid)
+                Timber.tag(TAG).i("CATEGORIES lang=%s grid=%d music=%d", language, grid.size, music.size)
+                if (music.isEmpty()) return@withContext null
+                writeDaily(context, "categories.json", language, today, ListSerializer(CachedCategory.serializer()), music.map { CachedCategory(it.id, it.title, it.imageUrl, it.color) })
+                music
+            }
+        }
+
+    private val shelvesCache = ConcurrentHashMap<String, List<DiscoveryParsers.SpotifyShelf>>()
+
+    /** The playlist shelves of one category, in the app's language. One request per category and session. */
+    suspend fun categoryShelves(categoryId: String): List<DiscoveryParsers.SpotifyShelf>? = withContext(Dispatchers.IO) {
+        shelvesCache[categoryId]?.let { return@withContext it }
+        val shelves = get("https://open.spotify.com/genre/$categoryId", appLanguage())
+            ?.let(DiscoveryParsers::spotifyCategoryShelves).orEmpty()
+        Timber.tag(TAG).i("CATEGORY shelves=%d playlists=%d", shelves.size, shelves.sumOf { it.playlists.size })
+        shelves.takeIf { it.isNotEmpty() }?.also { shelvesCache[categoryId] = it }
+    }
+
+    private val embedCache = ConcurrentHashMap<String, DiscoveryParsers.SpotifyEmbedPlaylist>()
+
+    private fun embedPlaylistBlocking(playlistId: String): DiscoveryParsers.SpotifyEmbedPlaylist? {
+        embedCache[playlistId]?.let { return it }
+        val playlist = get("https://open.spotify.com/embed/playlist/$playlistId")?.let(DiscoveryParsers::spotifyEmbedPlaylist)
+        return playlist?.takeIf { it.tracks.isNotEmpty() }?.also { embedCache[playlistId] = it }
+    }
+
+    /** A Spotify playlist's songs from its public embed page (no token). One request per playlist and session. */
+    suspend fun embedPlaylist(playlistId: String): DiscoveryParsers.SpotifyEmbedPlaylist? =
+        withContext(Dispatchers.IO) { embedPlaylistBlocking(playlistId) }
+
+    // ── 4 and 7. Artists: related artists and monthly listeners ────────────────────────────────────────────────────
+
+    /** What Spotify says of one of the user's artists; [found] false = Spotify has no artist of that name. */
+    data class ArtistFacts(
+        val found: Boolean,
+        val spotifyId: String? = null,
+        val monthlyListeners: Long? = null,
+        val related: List<DiscoveryParsers.RelatedArtist> = emptyList(),
+    )
+
+    private val artistCache = ConcurrentHashMap<String, ArtistFacts>()
+
+    /**
+     * Spotify's overview of the artist named [artistName] (only that name leaves the phone): one search and one `queryArtistOverview`
+     * with the read token the app already uses for the artist page ([SpotifyArtistInfo.withReadToken]). Once per artist and session;
+     * null when Spotify did not answer (tried again next session).
+     */
+    suspend fun artistFacts(context: Context, artistName: String): ArtistFacts? = withContext(Dispatchers.IO) {
+        val key = DiscoveryRules.fold(artistName)
+        if (key.isEmpty()) return@withContext ArtistFacts(found = false)
+        artistCache[key]?.let { return@withContext it }
+        try {
+            val found = SpotifyArtistInfo.withReadToken(context) { Spotify.search(artistName, types = listOf("artist"), limit = 5) }
+                ?: return@withContext null
+            val id = SpotifyArtistInfo.pickArtistId(found.artists?.items.orEmpty(), artistName)
+            val facts = if (id == null) {
+                ArtistFacts(found = false)
+            } else {
+                val union = SpotifyArtistInfo.withReadToken(context) { Spotify.artistOverview(id) } ?: return@withContext null
+                ArtistFacts(
+                    found = true,
+                    spotifyId = id,
+                    monthlyListeners = DiscoveryParsers.spotifyMonthlyListeners(union),
+                    related = DiscoveryParsers.spotifyRelatedArtists(union),
+                )
+            }
+            artistCache[key] = facts
+            facts
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.tag(TAG).w("ARTIST facts failed: %s", e.javaClass.simpleName)
+            null
+        }
+    }
+}

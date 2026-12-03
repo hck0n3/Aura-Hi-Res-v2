@@ -1,0 +1,120 @@
+package iad1tya.echo.music.utils.discovery
+
+import iad1tya.echo.music.utils.discovery.DiscoveryParsers.ItunesEntry
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+
+class DiscoveryRulesTest {
+
+    private val today = LocalDate.of(2026, 12, 3)
+
+    private fun entry(title: String, genre: String?, date: LocalDate?, artist: String = "A") =
+        ItunesEntry(appleId = title, isAlbum = true, title = title, artist = artist, genre = genre, releaseDate = date, artworkUrl = null, durationMs = 0)
+
+    @Test
+    fun `the same song across services, accents, case and feat aside`() {
+        assertEquals(
+            DiscoveryRules.songKey("Sexo Nama (feat. De La Rose)", "Anuel AA"),
+            DiscoveryRules.songKey("sexo nama", "Anuel AA & De La Rose"),
+        )
+        assertEquals(DiscoveryRules.fold("Canción"), DiscoveryRules.fold("CANCION"))
+        assertEquals("Fuerza Regida", DiscoveryRules.leadArtist("Fuerza Regida, Grand Theft Auto VI"))
+    }
+
+    @Test
+    fun `a discovery shelf never repeats what Inicio already shows, and hides when fewer than three are left`() {
+        val shown = hashSetOf("a|x")
+        assertEquals(listOf("b|x", "c|x", "d|x"), DiscoveryRules.claimFresh(listOf("a|x", "b|x", "c|x", "b|x", "d|x"), shown, { it }, min = 3))
+        assertTrue(shown.containsAll(listOf("b|x", "c|x", "d|x")))
+        assertNull("only one new: hidden", DiscoveryRules.claimFresh(listOf("b|x", "c|x", "e|x"), shown, { it }, min = 3))
+        assertTrue("a hidden shelf claims nothing", "e|x" !in shown)
+    }
+
+    @Test
+    fun `top genres weigh the listening time and skip unknown artists`() {
+        val genres = DiscoveryRules.topGenres(
+            artistWeights = listOf("Bad Bunny" to 500L, "Feid" to 300L, "Coldplay" to 600L, "Unknown" to 9_000L),
+            genreByArtist = mapOf("bad bunny" to "Latin Urban", "feid" to "Latin Urban", "coldplay" to "Alternative"),
+        )
+        assertEquals(listOf("Latin Urban", "Alternative"), genres)
+    }
+
+    @Test
+    fun `the week's releases fit the user's genres first and leave out DJ mixes, pre-releases and old ones`() {
+        val ranked = DiscoveryRules.rankNewReleases(
+            entries = listOf(
+                entry("Rock record", "Rock", today.minusDays(1)),
+                entry("Mix (DJ Mix)", "Latin Urban", today.minusDays(1)),
+                entry("Old", "Latin Urban", today.minusDays(30)),
+                entry("Future", "Latin Urban", today.plusDays(10)),
+                entry("Urbano", "Latin Urban", today.minusDays(6)),
+                entry("Pop in Spanish", "Pop in Spanish", today),
+                entry("No date", "Latin Urban", null),
+            ),
+            topGenres = listOf("Latin Urban", "Pop"),
+            today = today,
+            limit = 10,
+        )
+        assertEquals(listOf("Urbano", "Pop in Spanish", "Rock record"), ranked.map { it.title })
+    }
+
+    @Test
+    fun `iTunes genres map to Spotify's categories, the most specific first`() {
+        assertEquals("0JQ5DAqbMKFxXaXKP7zcDp", DiscoveryRules.categoryIdForGenre("Pop Latino"))
+        assertEquals("0JQ5DAqbMKFxXaXKP7zcDp", DiscoveryRules.categoryIdForGenre("Latin Urban"))
+        assertEquals("0JQ5DAqbMKFDTEtSaS4R92", DiscoveryRules.categoryIdForGenre("Regional Mexican"))
+        assertEquals("0JQ5DAqbMKFy0OenPG51Av", DiscoveryRules.categoryIdForGenre("Christian & Gospel"))
+        assertEquals("0JQ5DAqbMKFQ00XGBls6ym", DiscoveryRules.categoryIdForGenre("Hip-Hop/Rap"))
+        assertEquals("0JQ5DAqbMKFEZPnFQSFB1T", DiscoveryRules.categoryIdForGenre("R&B/Soul"))
+        assertEquals("0JQ5DAqbMKFCWjUTdzaG0e", DiscoveryRules.categoryIdForGenre("Indie Pop"))
+        assertEquals("0JQ5DAqbMKFEC4WFtoNRpw", DiscoveryRules.categoryIdForGenre("Pop"))
+        assertNull(DiscoveryRules.categoryIdForGenre("Soundtrack"))
+    }
+
+    @Test
+    fun `editorial playlists take turns between genres and never repeat`() {
+        val latin = DiscoveryParsers.SpotifyCategory("l", "Latina", null, null)
+        val pop = DiscoveryParsers.SpotifyCategory("p", "Pop", null, null)
+        fun card(id: String) = DiscoveryParsers.SpotifyPlaylistCard(id, id, null, null)
+        val out = DiscoveryRules.interleavePlaylists(
+            listOf(
+                latin to listOf(DiscoveryParsers.SpotifyShelf("a", listOf(card("1"), card("2"), card("3")))),
+                pop to listOf(DiscoveryParsers.SpotifyShelf("b", listOf(card("2"), card("4")))),
+            ),
+            perCategory = 3,
+            limit = 4,
+        )
+        assertEquals(listOf("1", "2", "3", "4"), out.map { it.second.id })
+    }
+
+    @Test
+    fun `charts merge, a song in both sources climbs and shows once`() {
+        val apple = listOf("a|x", "b|x", "c|x")
+        val spotify = listOf("c|x", "d|x")
+        assertEquals(listOf("c|x", "a|x", "b|x"), DiscoveryRules.mergeCharts(listOf(apple, spotify), { it }, limit = 3))
+    }
+
+    @Test
+    fun `new to you leaves out known artists, takes turns between seeds and never repeats`() {
+        val out = DiscoveryRules.newToYou(
+            seeds = listOf(listOf("Rauw Alejandro", "J Balvin", "Feid"), listOf("Feid", "Tainy"), listOf("JHAYCO")),
+            nameOf = { it },
+            knownArtists = setOf(DiscoveryRules.fold("J Balvin")),
+            limit = 4,
+        )
+        assertEquals(listOf("Rauw Alejandro", "Feid", "JHAYCO", "Tainy"), out)
+    }
+
+    @Test
+    fun `the discoverer score is 0 for the biggest artists, 100 for the smallest, weighted by listening`() {
+        assertEquals(0, DiscoveryRules.discovererScore(listOf(90_000_000L to 10L)))
+        assertEquals(100, DiscoveryRules.discovererScore(listOf(5_000L to 10L)))
+        assertEquals(50, DiscoveryRules.discovererScore(listOf(316_228L to 1L)))
+        val mostlySmall = DiscoveryRules.discovererScore(listOf(90_000_000L to 1L, 5_000L to 9L))!!
+        assertTrue(mostlySmall in 85..95)
+        assertNull(DiscoveryRules.discovererScore(emptyList()))
+    }
+}

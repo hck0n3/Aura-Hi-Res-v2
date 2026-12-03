@@ -1,0 +1,364 @@
+package iad1tya.echo.music.viewmodels
+
+import android.content.Context
+import android.widget.Toast
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.music.innertube.YouTube
+import com.music.innertube.models.AlbumItem
+import com.music.innertube.models.SongItem
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import iad1tya.echo.music.R
+import iad1tya.echo.music.db.MusicDatabase
+import iad1tya.echo.music.models.MediaMetadata
+import iad1tya.echo.music.reco.GenreCache
+import iad1tya.echo.music.spotify.models.SpotifySimpleArtist
+import iad1tya.echo.music.spotify.models.SpotifyTrack
+import iad1tya.echo.music.spotifyimport.SpotifyExactImportPolicy
+import iad1tya.echo.music.spotifyimport.SpotifyImportRepository
+import iad1tya.echo.music.ui.screens.search.suggestions.SuggestionMatch
+import iad1tya.echo.music.utils.AppleMusicArtistPage
+import iad1tya.echo.music.utils.discovery.DiscoveryParsers
+import iad1tya.echo.music.utils.discovery.DiscoveryRepository
+import iad1tya.echo.music.utils.discovery.DiscoveryRules
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import timber.log.Timber
+import java.time.LocalDate
+import javax.inject.Inject
+
+/**
+ * Owner 2026-12-03 («usa lo que Aura ya puede leer de Spotify, Apple Music y YouTube Music para mejorar la app»): the discovery shelves
+ * of Inicio («Lo más escuchado en tu país», «Lanzamientos de la semana», «Listas editoriales de tus géneros», «Descubre por artistas
+ * parecidos»), Buscar (Spotify's categories, «Tendencias») and Estadísticas («Popularidad»).
+ *
+ * Each screen asks only for its own part ([loadHome], [loadExplore], [loadTrending], [loadPopularity]); every load runs once per
+ * instance, on IO, AFTER the screen's own content (the screen decides when), and its shelf stays null — hidden — until it has
+ * something or for good when it fails. Network work and caches live in [DiscoveryRepository]; the choices in [DiscoveryRules].
+ * Nothing about the user's listening leaves the phone except the names of their top artists (Spotify search) and the country.
+ */
+@HiltViewModel
+class DiscoveryViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val database: MusicDatabase,
+) : ViewModel() {
+
+    /** «Descubre por artistas parecidos»: an artist new to the user, the seed it came from and its most popular song. */
+    data class SimilarArtist(val name: String, val imageUrl: String?, val becauseOf: String, val song: SongItem)
+
+    /** One editorial playlist of a category that fits the user's genres. */
+    data class EditorialPick(val category: DiscoveryParsers.SpotifyCategory, val playlist: DiscoveryParsers.SpotifyPlaylistCard)
+
+    /** «Popularidad»: the discoverer score and the user's artists with Spotify's monthly listeners, least known first. */
+    data class Popularity(val score: Int, val artists: List<ArtistListeners>)
+
+    data class ArtistListeners(val artistId: String, val name: String, val thumbnailUrl: String?, val monthlyListeners: Long)
+
+    private val _charts = MutableStateFlow<DiscoveryRepository.CountryCharts?>(null)
+    val charts: StateFlow<DiscoveryRepository.CountryCharts?> = _charts.asStateFlow()
+
+    private val _releases = MutableStateFlow<List<DiscoveryParsers.ItunesEntry>?>(null)
+    val releases: StateFlow<List<DiscoveryParsers.ItunesEntry>?> = _releases.asStateFlow()
+
+    private val _editorial = MutableStateFlow<List<EditorialPick>?>(null)
+    val editorial: StateFlow<List<EditorialPick>?> = _editorial.asStateFlow()
+
+    private val _similar = MutableStateFlow<List<SimilarArtist>?>(null)
+    val similar: StateFlow<List<SimilarArtist>?> = _similar.asStateFlow()
+
+    private val _categories = MutableStateFlow<List<DiscoveryParsers.SpotifyCategory>?>(null)
+    val categories: StateFlow<List<DiscoveryParsers.SpotifyCategory>?> = _categories.asStateFlow()
+
+    private val _popularity = MutableStateFlow<Popularity?>(null)
+    val popularity: StateFlow<Popularity?> = _popularity.asStateFlow()
+
+    /** True while a tap is finding a song, an album or a list on YouTube Music. */
+    private val _working = MutableStateFlow(false)
+    val working: StateFlow<Boolean> = _working.asStateFlow()
+
+    private var homeStarted = false
+    private var exploreStarted = false
+    private var trendingStarted = false
+    private var popularityJob: Job? = null
+    private var popularityFor: List<String> = emptyList()
+    private var tapJob: Job? = null
+
+    /** The content country of the last load (Apple's store for a release's own song list). */
+    private var country = "us"
+
+    private data class Taste(val topGenres: List<String>, val seeds: List<String>)
+
+    private suspend fun taste(): Taste = withContext(Dispatchers.IO) {
+        val since = System.currentTimeMillis() - TASTE_WINDOW_MS
+        val top = runCatching { database.mostPlayedArtists(since, limit = TASTE_ARTISTS).first() }.getOrDefault(emptyList())
+        val genres = runCatching { GenreCache.snapshot(context) }.getOrDefault(emptyMap())
+        Taste(
+            topGenres = DiscoveryRules.topGenres(top.map { it.artist.name to (it.timeListened ?: 0).toLong() }, genres),
+            seeds = top.map { it.artist.name }.filter { it.isNotBlank() }.take(SIMILAR_SEEDS),
+        )
+    }
+
+    // ── Inicio ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    /** Inicio's four shelves; call once Inicio's own shelves have loaded. Idempotent. */
+    fun loadHome() {
+        if (homeStarted) return
+        homeStarted = true
+        viewModelScope.launch(Dispatchers.IO) {
+            val country = DiscoveryRepository.contentCountry(context).also { this@DiscoveryViewModel.country = it }
+            val taste = taste()
+            Timber.tag(TAG).i("HOME genres=%d seeds=%d", taste.topGenres.size, taste.seeds.size)
+            launch { _charts.value = DiscoveryRepository.countryCharts(context, country) }
+            launch {
+                val entries = DiscoveryRepository.weekReleases(context, country) ?: return@launch
+                _releases.value = DiscoveryRules.rankNewReleases(entries, taste.topGenres, LocalDate.now(), RELEASES_SHOWN)
+                    .takeIf { it.isNotEmpty() }
+            }
+            launch { _editorial.value = loadEditorial(taste.topGenres) }
+            launch { _similar.value = loadSimilar(taste.seeds, country) }
+        }
+    }
+
+    private suspend fun loadEditorial(topGenres: List<String>): List<EditorialPick>? {
+        if (topGenres.isEmpty()) return null
+        val grid = DiscoveryRepository.spotifyCategories(context) ?: return null
+        val categories = DiscoveryRules.categoriesForGenres(topGenres, grid, EDITORIAL_CATEGORIES)
+        if (categories.isEmpty()) return null
+        val shelves = categories.mapNotNull { category -> DiscoveryRepository.categoryShelves(category.id)?.let { category to it } }
+        return DiscoveryRules.interleavePlaylists(shelves, EDITORIAL_PER_CATEGORY, EDITORIAL_SHOWN)
+            .map { (category, playlist) -> EditorialPick(category, playlist) }
+            .takeIf { it.isNotEmpty() }
+    }
+
+    private class Candidate(val name: String, val imageUrl: String?, val seed: String)
+
+    private suspend fun loadSimilar(seeds: List<String>, country: String): List<SimilarArtist>? {
+        if (seeds.isEmpty()) return null
+        val known = withContext(Dispatchers.IO) {
+            val names = runCatching { database.allArtistsByPlayTime().first().map { it.artist.name } }.getOrDefault(emptyList()) +
+                runCatching { database.artistsByNameAsc().first().map { it.artist.name } }.getOrDefault(emptyList()) +
+                seeds
+            names.map(DiscoveryRules::fold).filterTo(HashSet()) { it.isNotEmpty() }
+        }
+        val perSeed = seeds.map { seed ->
+            val spotify = DiscoveryRepository.artistFacts(context, seed)?.related.orEmpty()
+                .map { Candidate(it.name, it.imageUrl, seed) }
+            // Apple's «Artistas similares» when Spotify gave nothing for this artist (two requests, no token).
+            spotify.ifEmpty {
+                runCatching { AppleMusicArtistPage.fetch(seed, country)?.similarArtists }.getOrNull().orEmpty()
+                    .map { Candidate(it.name, null, seed) }
+            }
+        }
+        val picked = DiscoveryRules.newToYou(perSeed, { it.name }, known, SIMILAR_CANDIDATES)
+        val gate = Semaphore(SEARCH_CONCURRENCY)
+        val found = coroutineScope {
+            picked.map { candidate ->
+                async { gate.withPermit { popularSong(candidate.name)?.let { SimilarArtist(candidate.name, candidate.imageUrl, candidate.seed, it) } } }
+            }.awaitAll()
+        }.filterNotNull().distinctBy { it.song.id }
+        Timber.tag(TAG).i("SIMILAR seeds=%d candidates=%d shown=%d", seeds.size, picked.size, found.size)
+        return found.takeIf { it.size >= MIN_SHELF }
+    }
+
+    /** The first song YouTube Music lists for [artistName] that really is theirs (its most popular one). One search. */
+    private suspend fun popularSong(artistName: String): SongItem? = try {
+        YouTube.search(artistName, YouTube.SearchFilter.FILTER_SONG).getOrNull()?.items
+            ?.filterIsInstance<SongItem>()
+            ?.firstOrNull { song -> !song.unavailable && song.artists.any { SuggestionMatch.artistMatches(it.name, artistName) } }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
+
+    // ── Buscar ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    /** Spotify's categories for Buscar ▸ Explorar. Idempotent. */
+    fun loadExplore() {
+        if (exploreStarted) return
+        exploreStarted = true
+        viewModelScope.launch(Dispatchers.IO) { _categories.value = DiscoveryRepository.spotifyCategories(context) }
+    }
+
+    /** The country's top for «Tendencias» (the same daily cache as Inicio's charts). Idempotent. */
+    fun loadTrending() {
+        if (trendingStarted) return
+        trendingStarted = true
+        viewModelScope.launch(Dispatchers.IO) {
+            _charts.value = DiscoveryRepository.countryCharts(context, DiscoveryRepository.contentCountry(context))
+        }
+    }
+
+    /** The playlists of a category, for its sheet; null when Spotify did not answer. */
+    suspend fun categoryPlaylists(categoryId: String): List<DiscoveryParsers.SpotifyPlaylistCard>? =
+        DiscoveryRepository.categoryShelves(categoryId)?.flatMap { it.playlists }?.distinctBy { it.id }?.take(CATEGORY_PLAYLISTS)
+
+    // ── Estadísticas ───────────────────────────────────────────────────────────────────────────────────────────────
+
+    /**
+     * «Popularidad» of the user's top [artists] (id, name, thumbnail, listening time) of the selected period: Spotify's monthly listeners
+     * of at most [POPULARITY_ARTISTS] of them (two requests per artist, once per session). Runs again only when the artists change.
+     */
+    fun loadPopularity(artists: List<iad1tya.echo.music.db.entities.Artist>) {
+        val top = artists.filter { it.artist.name.isNotBlank() && !it.artist.isLocal }.take(POPULARITY_ARTISTS)
+        val ids = top.map { it.id }
+        if (ids == popularityFor) return
+        popularityFor = ids
+        popularityJob?.cancel()
+        if (top.isEmpty()) {
+            _popularity.value = null
+            return
+        }
+        popularityJob = viewModelScope.launch(Dispatchers.IO) {
+            val gate = Semaphore(SPOTIFY_CONCURRENCY)
+            val rows = coroutineScope {
+                top.map { artist ->
+                    async {
+                        gate.withPermit {
+                            val listeners = DiscoveryRepository.artistFacts(context, artist.artist.name)?.monthlyListeners
+                            listeners?.let { artist to it }
+                        }
+                    }
+                }.awaitAll()
+            }.filterNotNull()
+            val score = DiscoveryRules.discovererScore(rows.map { (artist, listeners) -> listeners to (artist.timeListened ?: 0).toLong() })
+            Timber.tag(TAG).i("POPULARITY artists=%d with_listeners=%d", top.size, rows.size)
+            _popularity.value = if (score == null || rows.size < MIN_POPULARITY_ARTISTS) {
+                null
+            } else {
+                Popularity(
+                    score,
+                    rows.sortedBy { it.second }
+                        .map { (artist, listeners) -> ArtistListeners(artist.id, artist.artist.name, artist.artist.thumbnailUrl, listeners) },
+                )
+            }
+        }
+    }
+
+    // ── Taps ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private fun track(title: String, artist: String, durationMs: Int) = SpotifyTrack(
+        name = title,
+        artists = artist.split(CREDIT_SPLIT).map { it.trim() }.filter { it.isNotEmpty() }.map { SpotifySimpleArtist(name = it) },
+        durationMs = durationMs,
+    )
+
+    private fun toast(resId: Int) {
+        viewModelScope.launch(Dispatchers.Main) { Toast.makeText(context, resId, Toast.LENGTH_SHORT).show() }
+    }
+
+    private fun runTap(block: suspend () -> Unit) {
+        if (tapJob?.isActive == true) return
+        tapJob = viewModelScope.launch {
+            _working.value = true
+            try {
+                block()
+            } finally {
+                _working.value = false
+            }
+        }
+    }
+
+    /** A chart or release song found on YouTube Music with the Spotify import's strict matching; [onFound] runs on Main. */
+    fun findSong(title: String, artist: String, durationMs: Int, onFound: (MediaMetadata) -> Unit) = runTap {
+        val match = withContext(Dispatchers.IO) {
+            runCatching { SpotifyImportRepository.get(context).matchExternalTracks(listOf(track(title, artist, durationMs)), limit = 1).firstOrNull() }
+                .getOrNull()
+        }
+        if (match != null) onFound(match) else toast(R.string.external_link_not_found)
+    }
+
+    /** Every song of the country chart found on YouTube Music (at most [DiscoveryRepository.CHART_SONGS]), in chart order. */
+    fun findChart(songs: List<DiscoveryRepository.ChartSong>, onFound: (List<MediaMetadata>) -> Unit) = runTap {
+        val matched = withContext(Dispatchers.IO) {
+            runCatching {
+                SpotifyImportRepository.get(context)
+                    .matchExternalTracks(songs.map { track(it.title, it.artist, it.durationMs) }, limit = DiscoveryRepository.CHART_SONGS)
+                    .filterNotNull()
+                    .distinctBy { it.id }
+            }.getOrDefault(emptyList())
+        }
+        if (matched.isNotEmpty()) onFound(matched) else toast(R.string.external_link_not_found)
+    }
+
+    /**
+     * An album of the charts or the week's releases: its YouTube Music album when one has the same title and one of the same artists
+     * (the Spotify import's rule); else, with [appleReleaseId] (a release of the week), the release's own song list.
+     */
+    fun findAlbum(
+        title: String,
+        artist: String,
+        appleReleaseId: String?,
+        onAlbum: (String) -> Unit,
+        onReleaseList: (iad1tya.echo.music.ui.screens.artist.ArtistLists.Key) -> Unit,
+    ) = runTap {
+        val album = withContext(Dispatchers.IO) {
+            try {
+                YouTube.search("$artist $title".trim(), YouTube.SearchFilter.FILTER_ALBUM).getOrNull()?.items
+                    ?.filterIsInstance<AlbumItem>()
+                    ?.firstOrNull { item ->
+                        SpotifyExactImportPolicy.isSameAlbum(
+                            spotifyTitle = title,
+                            spotifyArtists = artist.split(CREDIT_SPLIT).map { it.trim() }.filter { it.isNotEmpty() },
+                            youTubeTitle = item.title,
+                            youTubeArtists = item.artists.orEmpty().map { it.name },
+                        )
+                    }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+        }
+        val releaseKey = appleReleaseId?.let { id ->
+            iad1tya.echo.music.ui.screens.artist.ArtistLists.appleKey(iad1tya.echo.music.ui.screens.artist.ArtistLists.Kind.APPLE_RELEASE, country, id)
+        }
+        when {
+            album != null -> onAlbum(album.browseId)
+            releaseKey != null -> onReleaseList(releaseKey)
+            else -> toast(R.string.external_link_not_found)
+        }
+    }
+
+    companion object {
+        private const val TAG = "Discovery"
+
+        /** The listening that defines the user's genres and seed artists: the last 90 days. */
+        private const val TASTE_WINDOW_MS = 90L * 24 * 60 * 60 * 1000
+        private const val TASTE_ARTISTS = 50
+
+        const val RELEASES_SHOWN = 15
+        private const val EDITORIAL_CATEGORIES = 2
+        private const val EDITORIAL_PER_CATEGORY = 6
+        const val EDITORIAL_SHOWN = 10
+        private const val CATEGORY_PLAYLISTS = 30
+
+        /** Seed artists (each: one Spotify search and one overview, or Apple's page instead) and new artists looked for. */
+        private const val SIMILAR_SEEDS = 4
+        const val SIMILAR_CANDIDATES = 10
+        private const val SEARCH_CONCURRENCY = 3
+
+        /** Top artists of Estadísticas whose monthly listeners are read, and how many must answer for a score. */
+        const val POPULARITY_ARTISTS = 8
+        private const val MIN_POPULARITY_ARTISTS = 3
+        private const val SPOTIFY_CONCURRENCY = 2
+
+        /** Like the rest of Inicio (`AURA_HOME_MIN_SHELF`): a shelf with fewer is not shown. */
+        const val MIN_SHELF = 3
+
+        private val CREDIT_SPLIT = Regex("\\s*(?:,|&)\\s*")
+    }
+}

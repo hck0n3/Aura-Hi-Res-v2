@@ -1,0 +1,85 @@
+{
+ "resultCount": 6,
+ "results": [
+  {
+   "wrapperType": "collection",
+   "collectionType": "Album",
+   "artistName": "Anuel AA",
+   "collectionName": "Real Hasta La Muerte II",
+   "collectionId": 6839341139,
+   "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/05/b9/53/05b9530f-a9b2-37a4-3f91-fdbbac74f231/711641426653.jpg/100x100bb.jpg",
+   "releaseDate": "2026-11-26T08:00:00Z",
+   "primaryGenreName": "Latin Urban",
+   "collectionViewUrl": "https://music.apple.com/mx/album/real-hasta-la-muerte-ii/6839341139?l=en&uo=4",
+   "country": "MEX"
+  },
+  {
+   "wrapperType": "collection",
+   "collectionType": "Album",
+   "artistName": "Fatboy Slim",
+   "collectionName": "ADE 2026: Fatboy Slim at Crane Hotel (DJ Mix)",
+   "collectionId": 6836954170,
+   "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/34/6d/5d/346d5d6f-ded1-772c-804e-f96226ebb67e/9b287a5b-1506-448b-ac1c-992a05145c1b.jpg/100x100bb.jpg",
+   "releaseDate": "2026-10-21T07:00:00Z",
+   "primaryGenreName": "House",
+   "collectionViewUrl": "https://music.apple.com/mx/album/ade-2026-fatboy-slim-at-crane-hotel-dj-mix/6836954170?l=en&uo=4",
+   "country": "MEX"
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "artistName": "Anuel AA",
+   "collectionName": "Real Hasta La Muerte II",
+   "trackName": "Bichote",
+   "collectionId": 6839341139,
+   "trackId": 6839341145,
+   "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/05/b9/53/05b9530f-a9b2-37a4-3f91-fdbbac74f231/711641426653.jpg/100x100bb.jpg",
+   "releaseDate": "2026-11-26T12:00:00Z",
+   "primaryGenreName": "Latin Urban",
+   "trackTimeMillis": 200870,
+   "collectionViewUrl": "https://music.apple.com/mx/album/bichote/6839341139?i=6839341145&l=en&uo=4",
+   "trackViewUrl": "https://music.apple.com/mx/album/bichote/6839341139?i=6839341145&l=en&uo=4",
+   "country": "MEX"
+  },
+  {
+   "wrapperType": "track",
+   "kind": "song",
+   "artistName": "La Arrolladora Banda el Limón de René Camacho",
+   "collectionName": "Último Aviso - Single",
+   "trackName": "Último Aviso",
+   "collectionId": 6833702927,
+   "trackId": 6833702936,
+   "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/6e/30/55/6e3055df-bfee-f4c0-2cb9-815d25d3b7f1/26UM1IM46307.rgb.jpg/100x100bb.jpg",
+   "releaseDate": "2026-11-27T12:00:00Z",
+   "primaryGenreName": "Regional Mexican",
+   "trackTimeMillis": 149778,
+   "collectionViewUrl": "https://music.apple.com/mx/album/%C3%BAltimo-aviso/6833702927?i=6833702936&l=en&uo=4",
+   "trackViewUrl": "https://music.apple.com/mx/album/%C3%BAltimo-aviso/6833702927?i=6833702936&l=en&uo=4",
+   "country": "MEX"
+  },
+  {
+   "wrapperType": "collection",
+   "collectionType": "Album",
+   "artistName": "ARIA VEGA",
+   "collectionName": "COSTEÑITA (core)",
+   "collectionId": 6834157476,
+   "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/af/61/58/af615895-d4a3-020f-6f34-8ed619502831/1200220459933.jpg/100x100bb.jpg",
+   "releaseDate": "2027-01-21T08:00:00Z",
+   "primaryGenreName": "Pop in Spanish",
+   "collectionViewUrl": "https://music.apple.com/mx/album/coste%C3%B1ita-core/6834157476?l=en&uo=4",
+   "country": "MEX"
+  },
+  {
+   "wrapperType": "collection",
+   "collectionType": "Album",
+   "artistName": "Omar Courtz",
+   "collectionName": "POR SI MAÑANA NO ESTOY",
+   "collectionId": 1877481995,
+   "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/0b/13/d6/0b13d6d1-d5b9-03f4-a7b8-29f00faad00f/820200317964.jpg/100x100bb.jpg",
+   "releaseDate": "2026-02-19T08:00:00Z",
+   "primaryGenreName": "Latin Urban",
+   "collectionViewUrl": "https://music.apple.com/mx/album/por-si-ma%C3%B1ana-no-estoy/1877481995?l=en&uo=4",
+   "country": "MEX"
+  }
+ ]
+}
