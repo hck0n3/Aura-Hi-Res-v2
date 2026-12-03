@@ -1159,6 +1159,19 @@ class ArtistExtraSourcesTest {
     }
 
     @Test
+    fun `a release iTunes knows no songs of is asked once and never built`() = runBlocking {
+        val memo = ArtistExtraSources.MatchMemo()
+        val builds = ArrayList<String>()
+        val searched = ArrayList<String>()
+        repeat(2) {
+            val resolved = resolveVida(memo, searchPlaylists = { q -> searched += q; emptyList() }, builds = builds, tracks = emptyList())
+            assertTrue(resolved.complete)
+            assertTrue(resolved.extras.albums.isEmpty())
+        }
+        assertTrue("nothing to compare a playlist with nor to build from", builds.isEmpty() && searched.isEmpty())
+    }
+
+    @Test
     fun `a playlist remembered from an earlier run keeps its place by Apple's year`() = runBlocking {
         val memo = ArtistExtraSources.MatchMemo()
         val first = resolveVida(memo)

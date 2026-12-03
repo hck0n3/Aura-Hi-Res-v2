@@ -109,6 +109,27 @@ object AppleMusicArtistPage {
         }
     }
 
+    /**
+     * Review fix (rule 7): iTunes answers 403 to a burst (~20 calls a minute; /search after 2 in ~10 s, measured 2026-12-03), and then
+     * to everyone in the app that asks it. Every iTunes call made here — the artist search, the discography lookup, each release's
+     * lookup — takes its turn: one at a time, at least [ITUNES_SPACING_MS] apart.
+     */
+    internal const val ITUNES_SPACING_MS = 3_000L
+    private val itunesLock = kotlinx.coroutines.sync.Mutex()
+    private var lastItunesCallMs: Long? = null
+
+    private suspend fun <T> itunesTurn(block: suspend () -> T): T {
+        itunesLock.lock()
+        try {
+            val now = System.nanoTime() / 1_000_000
+            lastItunesCallMs?.let { last -> (last + ITUNES_SPACING_MS - now).takeIf { it > 0 }?.let { kotlinx.coroutines.delay(it) } }
+            return block()
+        } finally {
+            lastItunesCallMs = System.nanoTime() / 1_000_000
+            itunesLock.unlock()
+        }
+    }
+
     private fun JsonElement?.obj(): JsonObject? = this as? JsonObject
     private fun JsonElement?.arr(): JsonArray? = this as? JsonArray
     private fun JsonElement?.str(): String? = (this as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
@@ -464,12 +485,12 @@ object AppleMusicArtistPage {
         val stores = listOf(country.lowercase().ifBlank { "us" }, "us").distinct()
         for (store in stores) {
             val search = runCatching {
-                client.get("https://itunes.apple.com/search") {
+                itunesTurn { client.get("https://itunes.apple.com/search") {
                     parameter("term", name)
                     parameter("entity", "musicArtist")
                     parameter("country", store)
                     parameter("limit", "5")
-                }
+                } }
             }.getOrNull() ?: return null
             // A store iTunes does not serve answers 400: try the US one. Any other failure is the network's.
             if (!search.status.isSuccess()) {
@@ -518,13 +539,13 @@ object AppleMusicArtistPage {
     suspend fun complete(sections: Sections, previous: Completed? = null): Completed =
         complete(sections, previous, { fetchSeeAll(it) }, { store, term -> fetchSearchPage(store, term) }) { artistId, store, recent ->
             runCatching {
-                client.get("https://itunes.apple.com/lookup") {
+                itunesTurn { client.get("https://itunes.apple.com/lookup") {
                     parameter("id", artistId)
                     parameter("entity", "album")
                     parameter("limit", LOOKUP_CAP.toString())
                     parameter("country", store)
                     if (recent) parameter("sort", "recent")
-                }
+                } }
             }.getOrNull()?.takeIf { it.status.isSuccess() }?.let { runCatching { it.bodyAsText() }.getOrNull() }
         }
 
@@ -633,12 +654,12 @@ object AppleMusicArtistPage {
      */
     suspend fun lookupRelease(appleId: String, store: String): Release? {
         val response = runCatching {
-            client.get("https://itunes.apple.com/lookup") {
+            itunesTurn { client.get("https://itunes.apple.com/lookup") {
                 parameter("id", appleId)
                 parameter("entity", "song")
                 parameter("limit", "200")
                 parameter("country", store)
-            }
+            } }
         }.getOrNull() ?: return null
         if (!response.status.isSuccess()) return null
         val body = runCatching { response.bodyAsText() }.getOrNull() ?: return null

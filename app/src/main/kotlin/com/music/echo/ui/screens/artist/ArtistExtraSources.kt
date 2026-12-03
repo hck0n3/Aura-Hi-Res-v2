@@ -294,7 +294,8 @@ object ArtistExtraSources {
         onProgress: (Extras) -> Unit = {},
         searchPlaylists: suspend (String) -> List<PlaylistItem>? = { emptyList() },
         playlistSongs: suspend (String) -> List<SongItem>? = { emptyList() },
-        releaseTracks: suspend (AppleMusicArtistPage.Album) -> List<String>? = { emptyList() },
+        /** The song titles of an Apple release (null: unanswered; empty: none known). Without it, no playlist is looked for: just built. */
+        releaseTracks: (suspend (AppleMusicArtistPage.Album) -> List<String>?)? = null,
     ): Resolved = coroutineScope {
         val ownAlbums = sections.filterNot { isArtistGuestSectionTitle(it.title) }.flatMap { it.items }.filterIsInstance<AlbumItem>()
         val guestKeys = guestKeysOf(sections)
@@ -395,12 +396,21 @@ object ArtistExtraSources {
             }
             // Review fix: a request that went unanswered builds nothing — the next pass decides, so one release is never shown twice
             // (built now, its playlist accepted later).
-            val tracks = runCatching { releaseTracks(album) }.getOrNull()
-            if (tracks == null) {
-                complete.set(false)
+            val trackSource = releaseTracks
+            val tracks = if (trackSource == null) {
+                null
+            } else {
+                runCatching { trackSource(album) }.getOrNull() ?: run {
+                    complete.set(false)
+                    return null
+                }
+            }
+            // iTunes knows no songs of it: nothing to compare a playlist with nor to build from (asked once, rule 7).
+            if (tracks != null && tracks.isEmpty()) {
+                memo?.put(memoKey, null)
                 return null
             }
-            if (playlists && tracks.size >= PLAYLIST_MIN_TRACKS) {
+            if (playlists && tracks != null && tracks.size >= PLAYLIST_MIN_TRACKS) {
                 val title = displayTitle(album.title)
                 val found = run.search { searchPlaylists("$artistName $title") } ?: return null
                 for (candidate in found.filter { playlistTitleFits(album.title, artistName, it) }.take(PLAYLIST_CANDIDATES)) {

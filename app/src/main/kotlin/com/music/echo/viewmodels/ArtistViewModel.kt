@@ -309,23 +309,27 @@ class ArtistViewModel @Inject constructor(
                     onProgress = { partial -> _artistExtras.value = base?.let { partial + it } ?: partial },
                     // Round 5 («si en YouTube un usuario normal lo subió como álbum o como playlist, agrégalo»): a release YouTube Music
                     // has no album for is looked for among the playlists (users' and YouTube Music's own), checked against Apple's songs.
+                    // One search a release (review fix, rule 7: the featured-playlists search is not asked as well).
                     searchPlaylists = { query ->
                         YouTube.search(query, YouTube.SearchFilter.FILTER_COMMUNITY_PLAYLIST).getOrNull()
                             ?.items?.filterIsInstance<com.music.innertube.models.PlaylistItem>()
-                            ?.let { community ->
-                                val featured = YouTube.search(query, YouTube.SearchFilter.FILTER_FEATURED_PLAYLIST).getOrNull()
-                                    ?.items?.filterIsInstance<com.music.innertube.models.PlaylistItem>().orEmpty()
-                                (community + featured).distinctBy { it.id }
-                            }
                     },
                     // A list that cannot be read (deleted, private, another shape) is no failure of the network: just no songs.
                     playlistSongs = { id ->
                         val read = YouTube.playlist(id)
                         read.getOrNull()?.songs ?: if (read.exceptionOrNull() is java.io.IOException) null else emptyList()
                     },
+                    // Review fix (rule 7): one answer per release for the session, an empty one too (iTunes knows no songs of it).
                     releaseTracks = { album ->
                         val key = ArtistLists.appleKey(ArtistLists.Kind.APPLE_RELEASE, apple.store, album.appleId)
-                        if (key == null) emptyList() else ArtistListResolver.appleRelease(key)?.tracks?.map { it.title }
+                        if (key == null) {
+                            emptyList()
+                        } else {
+                            appleTrackTitles[key.value] ?: ArtistListResolver.appleRelease(key)?.tracks?.map { it.title }?.also {
+                                if (appleTrackTitles.size >= 500) appleTrackTitles.clear()
+                                appleTrackTitles[key.value] = it
+                            }
+                        }
                     },
                 )
                 // A partial run keeps what an earlier one found.
@@ -642,10 +646,12 @@ class ArtistViewModel @Inject constructor(
             val extras = _artistExtras.value
             val playlists = extras?.playlists.orEmpty()
             val fullTiles = listOfNotNull(_thisIsTile.value) + playlists.take(ArtistListResolver.PRELOAD_FULL_PLAYLISTS) +
-                extras?.albums.orEmpty() + extras?.singles.orEmpty() + extras?.compilations.orEmpty() +
                 listOfNotNull(extras?.latest?.item, _spotifyLatest.value?.item)
             val full = fullTiles.mapNotNull { iad1tya.echo.music.ui.screens.artist.ArtistLists.keyOf(it) }.distinct()
-            val rest = (playlists.drop(ArtistListResolver.PRELOAD_FULL_PLAYLISTS) + _includedInTiles.value)
+            // Review fix (rule 7): every Apple release with no YouTube Music album is now a built list — they are «rest», not matched
+            // to the end in the background (the latest release still is).
+            val rest = (playlists.drop(ArtistListResolver.PRELOAD_FULL_PLAYLISTS) + _includedInTiles.value +
+                extras?.albums.orEmpty() + extras?.singles.orEmpty() + extras?.compilations.orEmpty() + extras?.liveLists.orEmpty())
                 .mapNotNull { iad1tya.echo.music.ui.screens.artist.ArtistLists.keyOf(it) }.distinct() - full.toSet()
             // Only while the page is on screen ([setOnScreen]): covered or in the background, the list being matched stops (it keeps
             // what it found) and goes on from there when the page is shown again.
@@ -867,6 +873,10 @@ class ArtistViewModel @Inject constructor(
         // Round 4: every Apple item's YouTube Music match answered this session (bounded LRU), so a resumed run or another visit
         // searches only what was never answered.
         private val appleMatchMemo = ArtistExtraSources.MatchMemo()
+
+        // Review fix (rule 7): the song titles of each Apple release looked up this session (an empty list = iTunes knows none), so it is
+        // asked once. Bounded: cleared past 500 releases.
+        private val appleTrackTitles = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
 
         // Round 4: the pauses before an unanswered Apple page or search is asked again while the artist page is open.
         private val APPLE_RESUME_DELAYS_MS = listOf(10_000L, 30_000L, 90_000L, 240_000L)
