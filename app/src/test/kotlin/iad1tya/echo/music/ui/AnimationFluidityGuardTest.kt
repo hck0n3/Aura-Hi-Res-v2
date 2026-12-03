@@ -22,8 +22,8 @@ class AnimationFluidityGuardTest {
     @Test
     fun `the shell glass is its tint while it slides with the player sheet`() {
         val shell = main("ui/newui/AuraShell.kt")
-        // Mini pill: frozen mid-swipe (b6e653ab) AND while the sheet is away from its collapsed rest.
-        assertTrue(shell.contains("if ((pillMoving || !gesturesEnabled) && (pillInteractiveGlass ||"))
+        // Mini pill: while the sheet is away from its collapsed rest (owner 2026-12-03: it keeps its glass mid-swipe).
+        assertTrue(shell.contains("if (!gesturesEnabled && (pillInteractiveGlass ||"))
         // Phone bar: both glass recipes give way to the tint while it moves.
         val bar = shell.substringAfter("fun AuraNavigationBar(").substringBefore("private fun AuraNavIndicator(")
         assertTrue(bar.contains("val glassMoving = glassPaused()"))

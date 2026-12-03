@@ -58,11 +58,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.layout
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
@@ -1036,26 +1033,17 @@ fun AuraMiniPlayer(
     val settleSpec = remember {
         spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow)
     }
-    // The carousel of a committed swipe: out fast, in with a soft landing.
-    val swipeOutSpec = remember { tween<Float>(durationMillis = 140, easing = androidx.compose.animation.core.FastOutLinearInEasing) }
-    val swipeInSpec = remember {
-        spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
-    }
     // The classic logistic sensitivity curve (MiniPlayer.kt) — same constants, same feel.
     val autoSwipeThreshold = remember(swipeSensitivity) {
         (600 / (1f + exp(-(-11.44748 * swipeSensitivity + 9.04945)))).roundToInt()
     }
     // Owner 2026-12-02 («la animación cuando cambio la canción deslizando el mini reproductor se traba, no es fluido»):
     //  · the gesture handler is installed once (pointerInput(Unit)), so what it reads must be the CURRENT values;
-    //  · a committed swipe slides the pill out the way it was thrown and the next song in from the other side
-    //    (a carousel), instead of springing back to the middle while the song changes under the finger;
-    //  · while the pill moves, its glass gives way to the same tint: a haze/liquid glass that moves re-blurs the
-    //    screen behind it on every frame, which is what made the drag stutter (it comes back the moment it rests).
+    // Owner 2026-12-03: the pill keeps its glass while dragged and springs back to the middle as the song changes
+    // (no carousel: «no quería que hicieras ese cambio»).
     val swipeThreshold by rememberUpdatedState(autoSwipeThreshold)
     val skipPreviousNow by rememberUpdatedState(canSkipPrevious)
     val skipNextNow by rememberUpdatedState(canSkipNext)
-    var pillWidthPx by remember { mutableIntStateOf(0) }
-    val pillMoving by remember { derivedStateOf { offsetX.value != 0f } }
 
     Box(
         modifier = modifier
@@ -1066,7 +1054,6 @@ fun AuraMiniPlayer(
             // su derecha. 0 en todo lo demás.
             .padding(horizontal = AuraFloatingInset)
             .padding(start = LocalAuraMiniStartInset.current)
-            .onSizeChanged { pillWidthPx = it.width }
             .then(
                 if (swipeEnabled) {
                     Modifier.pointerInputSwipe(
@@ -1083,25 +1070,16 @@ fun AuraMiniPlayer(
                             val velocity = kotlin.math.abs(totalDrag) / elapsed * 1000f
                             val committed = kotlin.math.abs(offsetX.value) > swipeThreshold ||
                                 velocity > swipeThreshold * 4
-                            val previous = offsetX.value > 0
-                            val allowed = if (previous) skipPreviousNow else skipNextNow
-                            if (committed && allowed && pillWidthPx > 0) {
-                                if (previous) ActionLog.tap(ActionId.MINI_SWIPE_PREV) else ActionLog.tap(ActionId.MINI_SWIPE_NEXT)
-                                val out = if (previous) pillWidthPx.toFloat() else -pillWidthPx.toFloat()
-                                scope.launch {
-                                    offsetX.animateTo(out, swipeOutSpec)
-                                    if (previous) {
-                                        iad1tya.echo.music.devicesync.RemotePlayback.previousOrLocal { playerConnection.player.seekToPreviousMediaItem() }
-                                    } else {
-                                        iad1tya.echo.music.devicesync.RemotePlayback.nextOrLocal { playerConnection.player.seekToNext() }
-                                    }
-                                    offsetX.snapTo(-out)
-                                    offsetX.animateTo(0f, swipeInSpec)
+                            if (committed) {
+                                if (offsetX.value > 0) {
+                                    ActionLog.tap(ActionId.MINI_SWIPE_PREV)
+                                    if (skipPreviousNow) iad1tya.echo.music.devicesync.RemotePlayback.previousOrLocal { playerConnection.player.seekToPreviousMediaItem() }
+                                } else {
+                                    ActionLog.tap(ActionId.MINI_SWIPE_NEXT)
+                                    if (skipNextNow) iad1tya.echo.music.devicesync.RemotePlayback.nextOrLocal { playerConnection.player.seekToNext() }
                                 }
-                            } else {
-                                if (committed) { if (previous) ActionLog.tap(ActionId.MINI_SWIPE_PREV) else ActionLog.tap(ActionId.MINI_SWIPE_NEXT) }
-                                scope.launch { offsetX.animateTo(0f, settleSpec) }
                             }
+                            scope.launch { offsetX.animateTo(0f, settleSpec) }
                         },
                     )
                 } else Modifier,
@@ -1227,8 +1205,8 @@ fun AuraMiniPlayer(
                 // SCROLL FREEZE (row 196): mid-gesture the film is REPLACED by the frozen tint, not
                 // painted over — the swap is exclusive, the ground recipe underneath is unchanged.
                 .then(
-                    if ((pillMoving || !gesturesEnabled) && (pillInteractiveGlass || (pillHazeState != null && pillGlassConfig.miniPlayerEnabled))) {
-                        // Mid-swipe, and while the player sheet opens or closes (gesturesEnabled = the sheet rests
+                    if (!gesturesEnabled && (pillInteractiveGlass || (pillHazeState != null && pillGlassConfig.miniPlayerEnabled))) {
+                        // While the player sheet opens or closes (gesturesEnabled = the sheet rests
                         // collapsed): the glass's own tint, not a glass re-blurring the screen on every frame.
                         Modifier.background(shellGlassTint)
                     } else if (pillInteractiveGlass) {
