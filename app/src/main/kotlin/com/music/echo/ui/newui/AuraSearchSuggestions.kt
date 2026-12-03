@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -66,6 +67,9 @@ import iad1tya.echo.music.ui.menu.YouTubeAlbumMenu
 import iad1tya.echo.music.ui.menu.YouTubeArtistMenu
 import iad1tya.echo.music.ui.menu.YouTubePlaylistMenu
 import iad1tya.echo.music.ui.menu.YouTubeSongMenu
+import iad1tya.echo.music.utils.discovery.DiscoveryRepository
+import iad1tya.echo.music.utils.discovery.DiscoveryRules
+import iad1tya.echo.music.viewmodels.DiscoveryViewModel
 import iad1tya.echo.music.viewmodels.LocalFilter
 import iad1tya.echo.music.viewmodels.LocalSearchViewModel
 import iad1tya.echo.music.viewmodels.OnlineSearchSuggestionViewModel
@@ -102,6 +106,7 @@ fun AuraOnlineSearchSuggestions(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: OnlineSearchSuggestionViewModel = hiltViewModel(),
+    discoveryViewModel: DiscoveryViewModel = hiltViewModel(),
 ) {
     val database = LocalDatabase.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -114,7 +119,23 @@ fun AuraOnlineSearchSuggestions(
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
     val viewState by viewModel.viewState.collectAsState()
 
+    // Owner 2026-12-03 («Tendencias de búsqueda»): with the field empty, what the country listens to today (Inicio's daily chart,
+    // one cache for both). Phone, foldable and tablet only: the TV's Buscar, which reuses this panel, stays as it was.
+    val isTvOrCar = iad1tya.echo.music.ui.utils.rememberIsTvOrCar()
+    val showTrending = query.isBlank() && !isTvOrCar
+    LaunchedEffect(showTrending) { if (showTrending) discoveryViewModel.loadTrending() }
+    val trending = discoveryViewModel.charts.collectAsState().value?.songs?.takeIf { showTrending }
+
     val lazyListState = rememberLazyListState()
+    // The trends arrive above the history: when the list is still at its top, it stays at the top so they come into view.
+    val trendingItems = trending?.takeIf { it.isNotEmpty() }?.let { 1 + minOf(it.size, AURA_TRENDING_SHOWN) } ?: 0
+    LaunchedEffect(trendingItems) {
+        if (trendingItems > 0 && !lazyListState.isScrollInProgress &&
+            lazyListState.firstVisibleItemIndex == trendingItems && lazyListState.firstVisibleItemScrollOffset == 0
+        ) {
+            lazyListState.scrollToItem(0)
+        }
+    }
     // Registry row 196: freeze the shell chrome's haze sampling while any list is mid-gesture/fling.
     ScrollStateBusReporter { lazyListState.isScrollInProgress }
 
@@ -198,6 +219,12 @@ fun AuraOnlineSearchSuggestions(
             .fillMaxSize()
             .focusProperties { canFocus = false },
     ) {
+        auraTrendingItems(
+            songs = trending,
+            onSearch = onSearch,
+            onFill = { text -> onQueryChange(TextFieldValue(text, TextRange(text.length))) },
+        )
+
         if (viewState.history.isNotEmpty()) {
             item(key = "aura_history_header", contentType = "aura_history_header") {
                 AuraSearchHistoryHeader(onClearAll = { database.query { clearSearchHistory() } })
@@ -886,5 +913,40 @@ internal fun AuraSearchHistoryHeader(onClearAll: () -> Unit, modifier: Modifier 
                 color = AuraPalette.Teal,
             )
         }
+    }
+}
+
+/** Trending searches shown at most. */
+private const val AURA_TRENDING_SHOWN = 8
+
+/**
+ * «Tendencias de búsqueda»: with the field empty, the country's top songs today (the same daily chart as Inicio) as query rows —
+ * a tap searches «title artist», ↖ copies it into the field.
+ */
+internal fun LazyListScope.auraTrendingItems(
+    songs: List<DiscoveryRepository.ChartSong>?,
+    onSearch: (String) -> Unit,
+    onFill: (String) -> Unit,
+) {
+    val list = songs?.take(AURA_TRENDING_SHOWN)?.takeIf { it.isNotEmpty() } ?: return
+    item(key = "aura_trending_searches_header", contentType = "aura_suggestions_header") {
+        AuraSectionHeader(title = stringResource(R.string.discovery_trending), modifier = Modifier.animateItem())
+    }
+    itemsIndexed(
+        items = list,
+        key = { _, song -> "aura_trending_search_" + DiscoveryRules.songKey(song.title, song.artist) },
+        contentType = { _, _ -> "aura_trending_search" },
+    ) { index, song ->
+        val query = "${song.title} ${DiscoveryRules.leadArtist(song.artist)}".trim()
+        AuraQueryRow(
+            query = if (song.artist.isBlank()) song.title else "${song.title} · ${song.artist}",
+            fromHistory = false,
+            first = index == 0,
+            last = index == list.lastIndex,
+            onClick = { ActionLog.tap(ActionId.SEARCH_TRENDING); onSearch(query) },
+            onDelete = null,
+            onFillTextField = { ActionLog.tap(ActionId.SEARCH_TRENDING_FILL); onFill(query) },
+            modifier = Modifier.animateItem(),
+        )
     }
 }

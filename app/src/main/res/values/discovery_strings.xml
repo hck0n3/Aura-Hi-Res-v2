@@ -10,4 +10,6 @@
     <!-- Buscar ▸ Explorar: Spotify's browse categories (genres, moods, decades, activities). -->
     <string name="discovery_categories">Browse categories</string>
     <string name="discovery_category_failed">Could not load this category\'s playlists</string>
+    <!-- Buscar, empty field: what the content country listens to today. -->
+    <string name="discovery_trending">Trending searches</string>
 </resources>
