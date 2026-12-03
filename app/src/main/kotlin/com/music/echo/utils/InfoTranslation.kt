@@ -1,0 +1,215 @@
+package iad1tya.echo.music.utils
+
+import java.security.MessageDigest
+import java.util.Locale
+
+/**
+ * Owner 2026-12-03: «la información de artistas, álbumes, EPs… en otro idioma, que me la ofrezca en español». The pure parts of it
+ * (JVM-tested): the languages of a text, the order of the sources (texts written by people in the app's language first, machine
+ * translation only for what does not exist in it), the split of a text into Google-sized pieces, and the bounded caches.
+ */
+object InfoLanguage {
+    /** The base language of a tag («es-419» → «es»; the old Java codes «iw»/«in»/«ji» mapped); null for a blank or invalid tag. */
+    fun base(tag: String?): String? {
+        if (tag.isNullOrBlank()) return null
+        val language = runCatching { Locale.forLanguageTag(tag.trim().replace('_', '-')).language }.getOrNull().orEmpty().lowercase(Locale.ROOT)
+        val mapped = when (language) {
+            "iw" -> "he"
+            "in" -> "id"
+            "ji" -> "yi"
+            else -> language
+        }
+        return mapped.takeIf { it.matches(Regex("[a-z]{2,3}")) }
+    }
+
+    /** Both tags name the same language (regions aside); false when either is unknown. */
+    fun same(a: String?, b: String?): Boolean {
+        val x = base(a) ?: return false
+        return x == base(b)
+    }
+
+    /**
+     * The language the information is translated into: the lyrics' target language ([iad1tya.echo.music.constants.TranslateLanguageKey])
+     * when it is the app's language (its regional variant, «es-419»), else the app's own language — the information is always offered
+     * in the language the app is shown in.
+     */
+    fun translationTarget(appLanguageTag: String, preferredTag: String?): String =
+        preferredTag?.takeIf { same(it, appLanguageTag) } ?: appLanguageTag
+
+    /** Whether a text in [sourceLanguage] (null: unknown, the translator detects it) is offered translated to the app's language. */
+    fun needsTranslation(sourceLanguage: String?, appLanguageTag: String): Boolean =
+        sourceLanguage == null || !same(sourceLanguage, appLanguageTag)
+}
+
+/** Where the «Acerca de» texts are looked for, in order: texts in the app's language first, English after. */
+object InfoSourceOrder {
+    sealed interface Step {
+        /** Wikipedia's [edition] (`es`, `en`…). */
+        data class Wikipedia(val edition: String) : Step
+
+        /** Apple Music's text in [language] (its editor notes, or the artist's bio). */
+        data class Apple(val language: String) : Step
+    }
+
+    /** Albums: Wikipedia and Apple in the app's language, then Wikipedia and Apple in English. */
+    fun album(appLanguageTag: String?): List<Step> {
+        val language = InfoLanguage.base(appLanguageTag) ?: "en"
+        return listOf(Step.Wikipedia(language), Step.Apple(language), Step.Wikipedia("en"), Step.Apple("en")).distinct()
+    }
+
+    /**
+     * Artists, when YouTube Music sends no bio: Wikipedia and Apple's bio in the app's language, then English Wikipedia (Last.fm and
+     * Spotify come after, as before). Apple's bio is never taken in another language: its page shows the app's language or the store's.
+     */
+    fun artist(appLanguageTag: String?): List<Step> {
+        val language = InfoLanguage.base(appLanguageTag) ?: "en"
+        return listOf(Step.Wikipedia(language), Step.Apple(language), Step.Wikipedia("en")).distinct()
+    }
+}
+
+/** A text cut into pieces Google translates one line each, and put back together with its paragraphs. */
+object TranslationText {
+    /**
+     * The pieces of [text]: each non-blank line, or — a line longer than [maxChars] — its sentences (a sentence still longer is cut).
+     * [lines] says which pieces make each line of the text (an empty list: a blank line).
+     */
+    class Plan(val pieces: List<String>, val lines: List<List<Int>>)
+
+    private val SENTENCE_END = Regex("(?<=[.!?…])\\s+")
+
+    fun plan(text: String, maxChars: Int): Plan {
+        val pieces = ArrayList<String>()
+        val lines = text.replace("\r", "").split('\n').map { raw ->
+            val line = raw.trim()
+            if (line.isEmpty()) return@map emptyList()
+            val parts = if (line.length <= maxChars) listOf(line) else split(line, maxChars)
+            parts.map { part -> pieces.add(part); pieces.size - 1 }
+        }
+        return Plan(pieces, lines)
+    }
+
+    private fun split(line: String, maxChars: Int): List<String> {
+        val out = ArrayList<String>()
+        var current = StringBuilder()
+        for (sentence in line.split(SENTENCE_END)) {
+            var rest = sentence
+            while (rest.length > maxChars) {
+                if (current.isNotEmpty()) { out.add(current.toString()); current = StringBuilder() }
+                out.add(rest.substring(0, maxChars))
+                rest = rest.substring(maxChars)
+            }
+            if (current.isNotEmpty() && current.length + 1 + rest.length > maxChars) { out.add(current.toString()); current = StringBuilder() }
+            if (current.isNotEmpty()) current.append(' ')
+            current.append(rest)
+        }
+        if (current.isNotEmpty()) out.add(current.toString())
+        return out.filter { it.isNotBlank() }
+    }
+
+    /** The batches of [pieces], one piece a line, each at most [maxChars] (a piece is never split across two). */
+    fun batches(pieces: List<String>, maxChars: Int): List<List<String>> {
+        val out = ArrayList<List<String>>()
+        var current = ArrayList<String>()
+        var length = 0
+        for (piece in pieces) {
+            if (current.isNotEmpty() && length + 1 + piece.length > maxChars) {
+                out.add(current)
+                current = ArrayList()
+                length = 0
+            }
+            if (current.isNotEmpty()) length++
+            current.add(piece)
+            length += piece.length
+        }
+        if (current.isNotEmpty()) out.add(current)
+        return out
+    }
+
+    /** The text again, its pieces replaced by [translated] (one per piece, in order); null when the count does not match. */
+    fun rebuild(plan: Plan, translated: List<String>): String? {
+        if (translated.size != plan.pieces.size) return null
+        return plan.lines.joinToString("\n") { indices -> indices.joinToString(" ") { translated[it].trim() } }
+    }
+
+    /** The same text, spaces and case aside: Google answered it unchanged (names, or already in the target language). */
+    fun unchanged(original: String, translated: String): Boolean {
+        fun squash(s: String) = s.filterNot { it.isWhitespace() }.lowercase(Locale.ROOT)
+        return squash(original) == squash(translated)
+    }
+}
+
+/** What a translation gave: [translated] null when the text needed none (it already is in the target language). */
+data class TranslationEntry(val translated: String?, val sourceLanguage: String?)
+
+object TranslationDecision {
+    /**
+     * The outcome of one translation of [original] into [target]: [hint] is the language its source says it is in (trusted over Google's
+     * detection, which only decides when the source does not say), [detected] the one Google reported.
+     */
+    fun decide(original: String, translated: String, detected: String?, hint: String?, target: String): TranslationEntry {
+        val source = hint ?: detected
+        if (hint != null && InfoLanguage.same(hint, target)) return TranslationEntry(null, hint)
+        if (hint == null && detected != null && InfoLanguage.same(detected, target)) return TranslationEntry(null, detected)
+        if (TranslationText.unchanged(original, translated)) return TranslationEntry(null, source)
+        return TranslationEntry(translated, source?.let { InfoLanguage.base(it) })
+    }
+}
+
+/** The key of a text and a target language: a SHA-256 of the text (never the text itself) and the target's base language. */
+fun translationCacheKey(text: String, targetLanguage: String): String {
+    val digest = MessageDigest.getInstance("SHA-256").digest(text.trim().toByteArray(Charsets.UTF_8))
+    return digest.joinToString("") { "%02x".format(it) } + "|" + (InfoLanguage.base(targetLanguage) ?: targetLanguage)
+}
+
+/** A bounded least-recently-used map, safe to share between threads. */
+class BoundedLru<K, V>(private val maxEntries: Int) {
+    private val map = object : LinkedHashMap<K, V>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?): Boolean = size > maxEntries
+    }
+
+    @Synchronized operator fun get(key: K): V? = map[key]
+
+    @Synchronized operator fun set(key: K, value: V) {
+        map[key] = value
+    }
+
+    /** Oldest first. */
+    @Synchronized fun entries(): List<Pair<K, V>> = map.entries.map { it.key to it.value }
+
+    @Synchronized fun size(): Int = map.size
+}
+
+/** The disk form of the translation cache: one entry a line, `key \t source \t text` (escaped); a blank text = no translation needed. */
+object TranslationCacheCodec {
+    private fun escape(s: String) = s.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n").replace("\r", "")
+
+    private fun unescape(s: String): String {
+        val out = StringBuilder(s.length)
+        var i = 0
+        while (i < s.length) {
+            val c = s[i]
+            if (c == '\\' && i + 1 < s.length) {
+                when (s[i + 1]) {
+                    'n' -> out.append('\n')
+                    't' -> out.append('\t')
+                    else -> out.append(s[i + 1])
+                }
+                i += 2
+            } else {
+                out.append(c)
+                i++
+            }
+        }
+        return out.toString()
+    }
+
+    fun encode(entries: List<Pair<String, TranslationEntry>>): String =
+        entries.joinToString("\n") { (key, entry) -> "${escape(key)}\t${entry.sourceLanguage.orEmpty()}\t${escape(entry.translated.orEmpty())}" }
+
+    /** Every well-formed line, in order; a damaged line is skipped. */
+    fun decode(text: String): List<Pair<String, TranslationEntry>> = text.split('\n').mapNotNull { line ->
+        val parts = line.split('\t')
+        if (parts.size != 3 || parts[0].isEmpty()) return@mapNotNull null
+        unescape(parts[0]) to TranslationEntry(unescape(parts[2]).ifEmpty { null }, parts[1].ifEmpty { null })
+    }
+}
