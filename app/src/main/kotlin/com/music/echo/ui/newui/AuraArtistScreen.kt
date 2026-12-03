@@ -204,6 +204,11 @@ fun AuraArtistScreen(
     val latestReleaseDates by viewModel.latestReleaseDates.collectAsState()
     val expandedPopularSongs by viewModel.expandedPopularSongs.collectAsState()
     val fallbackBio by viewModel.fallbackBio.collectAsState()
+    // The page's background matching runs only while it is on screen (covered by another page or in the background: paused).
+    androidx.lifecycle.compose.LifecycleStartEffect(viewModel) {
+        viewModel.setOnScreen(true)
+        onStopOrDispose { viewModel.setOnScreen(false) }
+    }
     val artistExtras by viewModel.artistExtras.collectAsState()
     val spotifyLatest by viewModel.spotifyLatest.collectAsState()
     val thisIsTile by viewModel.thisIsTile.collectAsState()

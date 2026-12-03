@@ -161,6 +161,47 @@ class ArtistViewModel @Inject constructor(
     private val appleShelvesDone = Job()
     private val popularOrderDone = Job()
 
+    // Whether this artist page is on screen ([setOnScreen], from the screen's lifecycle). A page covered by another one (still in the
+    // back stack) or left in the background matches nothing more and retries nothing until it is shown again: the next artist page
+    // opened never waits behind it on the shared search limit. True until the screen says otherwise.
+    private val onScreen = MutableStateFlow(true)
+
+    fun setOnScreen(visible: Boolean) {
+        onScreen.value = visible
+    }
+
+    private suspend fun awaitOnScreen() {
+        onScreen.first { it }
+    }
+
+    /**
+     * [ArtistListResolver.backgroundSearches] for this page's own background matching (Apple's shelves, Spotify's similar artists, the
+     * popular songs' order, the own catalogue): a search waits until the page is on screen, and one whose turn comes while the page is
+     * covered gives its permit straight back (to the page in front) and waits to be shown again.
+     */
+    private val pageSearches: Semaphore = object : Semaphore {
+        private val shared = ArtistListResolver.backgroundSearches
+        override val availablePermits: Int get() = if (onScreen.value) shared.availablePermits else 0
+
+        override suspend fun acquire() {
+            while (true) {
+                awaitOnScreen()
+                shared.acquire()
+                if (onScreen.value) return
+                shared.release()
+            }
+        }
+
+        override fun tryAcquire(): Boolean {
+            if (!onScreen.value || !shared.tryAcquire()) return false
+            if (onScreen.value) return true
+            shared.release()
+            return false
+        }
+
+        override fun release() = shared.release()
+    }
+
     /**
      * Owner 2026-12-03, round 2: «si alguna canción en YouTube existe pero en video pues la agregas de igual manera». The Apple release
      * [album] as a list tile built from its songs ([ArtistListResolver]: song search, then the video); null when the lookup or the
@@ -205,6 +246,7 @@ class ArtistViewModel @Inject constructor(
                 if (firstPage != null) break
                 appleShelvesDone.complete()
                 kotlinx.coroutines.delay(pause)
+                awaitOnScreen()
                 firstPage = iad1tya.echo.music.utils.AppleMusicArtistPage.fetch(name, iad1tya.echo.music.utils.systemRegionCode())
             }
             var apple = firstPage ?: return@launch
@@ -256,7 +298,7 @@ class ArtistViewModel @Inject constructor(
                         ArtistLists.appleKey(ArtistLists.Kind.APPLE_RELEASE, apple.store, appleId)
                             ?.let { ArtistListResolver.appleRelease(it)?.releaseDate }
                     },
-                    searchLimit = ArtistListResolver.backgroundSearches,
+                    searchLimit = pageSearches,
                     ownCatalog = ownCatalog,
                     memo = appleMatchMemo,
                     // Round 4: each item shows up in its shelf as soon as it is matched.
@@ -278,6 +320,7 @@ class ArtistViewModel @Inject constructor(
             for (pause in APPLE_RESUME_DELAYS_MS) {
                 if (complete) break
                 kotlinx.coroutines.delay(pause)
+                awaitOnScreen()
                 if (!completed.complete) {
                     completed = iad1tya.echo.music.utils.AppleMusicArtistPage.complete(completed.sections, completed)
                     apple = completed.sections
@@ -303,13 +346,13 @@ class ArtistViewModel @Inject constructor(
         }
         for (shelf in shelves) {
             val endpoint = shelf.moreEndpoint ?: continue
-            val first = ArtistListResolver.backgroundSearches.withPermit { YouTube.artistItems(endpoint).getOrNull() } ?: continue
+            val first = pageSearches.withPermit { YouTube.artistItems(endpoint).getOrNull() } ?: continue
             out += first.items.filterIsInstance<com.music.innertube.models.AlbumItem>()
             var continuation = first.continuation
             var pages = 1
             while (continuation != null && pages < OWN_CATALOG_PAGES) {
                 val token = continuation
-                val next = ArtistListResolver.backgroundSearches.withPermit { YouTube.artistItemsContinuation(token).getOrNull() } ?: break
+                val next = pageSearches.withPermit { YouTube.artistItemsContinuation(token).getOrNull() } ?: break
                 out += next.items.filterIsInstance<com.music.innertube.models.AlbumItem>()
                 continuation = next.continuation
                 pages++
@@ -390,7 +433,7 @@ class ArtistViewModel @Inject constructor(
                         ?.items?.filterIsInstance<com.music.innertube.models.AlbumItem>()
                 },
                 buildRelease = { buildSpotifyRelease(release, name) },
-                searchLimit = ArtistListResolver.backgroundSearches,
+                searchLimit = pageSearches,
             )
             // A request that went unanswered is asked again on the next visit; an answer (found or not) is kept for the session.
             if (resolved.complete) spotifyLatestCache[artistId] = resolved
@@ -472,7 +515,7 @@ class ArtistViewModel @Inject constructor(
             } else {
                 withTimeoutOrNull(APPLE_TOP_SONGS_WAIT_MS) { appleShelvesDone.join() }
                 iad1tya.echo.music.spotifyimport.SpotifyImportRepository.get(context)
-                    .matchExternalTracks(missing, limit = missing.size, backgroundLimit = ArtistListResolver.backgroundSearches)
+                    .matchExternalTracks(missing, limit = missing.size, backgroundLimit = pageSearches)
             }
             val extra = missing.zip(matched).mapNotNull { (track, match) ->
                 match?.let(ArtistListResolver::songOf)?.takeIf { !it.isVideoSong }?.let { ArtistPopularOrder.songKey(track.name) to it }
@@ -516,7 +559,7 @@ class ArtistViewModel @Inject constructor(
                         YouTube.search(query, YouTube.SearchFilter.FILTER_ARTIST).getOrNull()
                             ?.items?.filterIsInstance<com.music.innertube.models.ArtistItem>()
                     },
-                    searchLimit = ArtistListResolver.backgroundSearches,
+                    searchLimit = pageSearches,
                     memo = appleMatchMemo,
                     // A resumed pass keeps what an earlier one showed, in Spotify's order (no artist vanishes and comes back).
                     onProgress = { found -> _spotifySimilar.update { ArtistExtraSources.keepingEarlier(order, it, found) } },
@@ -529,6 +572,7 @@ class ArtistViewModel @Inject constructor(
             if (pass()) return@launch
             for (pause in APPLE_RESUME_DELAYS_MS) {
                 kotlinx.coroutines.delay(pause)
+                awaitOnScreen()
                 if (pass()) break
             }
         }
