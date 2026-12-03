@@ -1,4 +1,34 @@
-# Aura Hi-Res v2.0.69-beta39 — beta privada: TV como Spotify, artista con Apple y Spotify, Inicio que descubre
+# Aura Hi-Res v2.0.69-beta40 — beta privada: listas completas, artista completo con Apple y TV que responde al instante
+
+Beta para probar, sobre la 2.0.69-beta39 (que se incluye entera; sus notas siguen abajo). Te llega por el actualizador con «Recibir versiones beta» encendido.
+
+## Listas de Apple Music y Spotify
+
+- **Se cargan completas** (antes se cortaban en 50 canciones) y en el mismo orden que el original; la que no está en YouTube sale atenuada en su sitio.
+- **«Reintentar» funciona de verdad** y un fallo pasajero de red ya no deja la lista vacía (caso «This Is Michael Jackson»).
+- **Siguen cargando en segundo plano** aunque salgas, y lo ya encontrado se guarda en el móvil: al volver a abrirlas no se busca otra vez.
+- La lista que tienes en pantalla va siempre primero; las de «Se incluye en» se preparan con sus 10 primeras canciones y se completan al abrirlas.
+
+## Página del artista, completa con Apple Music
+
+- **Todas las playlists de Apple Music**, las **recopilaciones** completas (las 22 de Michael Jackson) y **«Aparece en»** más allá de 20, para todos los artistas.
+- **Discografía completa:** cada disco de Apple que YouTube Music no tiene como álbum sale con la lista de un usuario de YouTube (si es exactamente ese disco) o armado con sus canciones; también los discos en vivo.
+- Nunca se aceptan listas de karaoke, pistas, covers, tributos ni versiones «8D» o «slowed».
+- **«A los fans también les podría gustar»** junta YouTube Music, Apple Music y Spotify, sin repetir a nadie.
+- La página carga solo mientras la ves: si abres otro artista, el nuevo va primero.
+
+## TV y celular
+
+- **El TV responde al instante** cuando cambias la canción desde el celular vinculado por QR, también en los cambios automáticos con crossfade.
+- El celular ya no salta a la canción anterior ni a otro aparato.
+
+## Más
+
+- **Portadas animadas:** un fallo pasajero de Apple ya no deja quieta la portada de un artista 24 h ni la de un álbum 20 min.
+- **Cierre al deslizar hacia atrás** (beta39) arreglado con la librería de navegación actualizada.
+- **Buscar:** se quitaron las «Tendencias de búsqueda» del buscador vacío.
+
+---
 
 Beta para probar, sobre la 2.0.69-beta38 (que se incluye entera; sus notas siguen abajo). Te llega por el actualizador con «Recibir versiones beta» encendido.
 
