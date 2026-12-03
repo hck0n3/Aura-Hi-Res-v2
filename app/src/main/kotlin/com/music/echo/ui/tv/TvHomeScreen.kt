@@ -328,7 +328,8 @@ internal fun TvHomeScreen(
     ) {
         TvHomeBackdrop(focus)
         // Away from the top of the list the hero folds away (Android TV's immersive list): a 540 dp screen shows more shelves.
-        val atTop by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
+        // «At the top» = nothing above to scroll back to (a first row that draws nothing, «Tu año en Aura» out of season, counts as top).
+        val atTop by remember { derivedStateOf { !listState.canScrollBackward } }
         val heroHeight = animateDpAsState(if (atTop) TvHomeHeroHeight else 0.dp, tween(TV_FOCUS_ENTER_MS, easing = TvEase), label = "tvHeroHeight")
         Column(Modifier.fillMaxSize()) {
             TvHomeHero(focus, Modifier.tvFoldedHeight(TvHomeHeroHeight) { heroHeight.value })
