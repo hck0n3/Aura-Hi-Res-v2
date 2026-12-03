@@ -18,9 +18,11 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.heightIn
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -50,7 +52,6 @@ import iad1tya.echo.music.playback.queues.YouTubeQueue
 import iad1tya.echo.music.spotify.SpotifyArtistInfo
 import iad1tya.echo.music.ui.component.LocalMenuState
 import iad1tya.echo.music.ui.menu.YouTubeArtistMenu
-import iad1tya.echo.music.ui.newui.AuraCover
 import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.artistAbout
 import iad1tya.echo.music.ui.newui.artistBioSourceRes
@@ -165,37 +166,39 @@ internal fun TvArtistScreen(
     val playing = isPlaying && mediaMetadata?.artists?.any { it.id == viewModel.artistId } == true
     memory.RestoreFocus(ready = artistPage != null || libraryArtist != null || hasFailed)
 
+    // The chips jump to their shelf, as Spotify's do (Todo = the top): one list, never a filter that hides the rest.
+    val shelvesState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .tvGround(),
     ) {
-        TvBackdrop(url = portrait, widthFraction = 0.55f, heightFraction = 0.7f, modifier = Modifier.tvBleedUnderTopBar())
+        // Spotify's artist page (photos 34b09746, 246e0c50): the artist's photo fills the upper LEFT of the screen and fades into
+        // the ground to the right and to the bottom, behind the name, the bio and the buttons.
+        TvBackdrop(
+            url = portrait,
+            widthFraction = TV_ARTIST_BANNER_WIDTH_FRACTION,
+            heightFraction = TV_ARTIST_BANNER_HEIGHT_FRACTION,
+            fromStart = true,
+            modifier = Modifier.tvBleedUnderTopBar(),
+        )
         Row(Modifier.fillMaxSize()) {
             // ── LEFT: who it is and what to do ──
             Column(
                 horizontalAlignment = Alignment.Start,
-                verticalArrangement = Arrangement.Center,
+                verticalArrangement = Arrangement.Bottom,
                 modifier = Modifier
-                    .fillMaxWidth(0.34f)
+                    .fillMaxWidth(TV_ARTIST_LEFT_FRACTION)
                     .fillMaxHeight()
-                    .padding(start = TvSpacing.Edge, end = 24.dp, bottom = 24.dp),
+                    .padding(start = TvSpacing.Edge, end = 24.dp, bottom = TvSpacing.Edge),
             ) {
-                // The portrait takes the height the text and the buttons leave (a 540 dp TV has little), at most 180 dp.
-                BoxWithConstraints(Modifier.weight(1f, fill = false)) {
-                    AuraCover(
-                        thumbnailUrl = portrait,
-                        size = minOf(maxWidth, maxHeight, 180.dp),
-                        seed = viewModel.artistId,
-                        shape = CircleShape,
-                        decodeTo = TV_CARD_DECODE_PX,
-                    )
-                }
-                Spacer(Modifier.height(18.dp))
                 Text(name, style = TvType.Title, color = TvColors.OnGround, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val meta = artistPage?.monthlyListenerCount ?: artistPage?.subscriberCountText
                 if (!meta.isNullOrBlank()) {
-                    Text(meta, style = TvType.Body, color = TvColors.OnGroundMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(6.dp))
+                    Text(meta, style = TvType.Body, color = TvColors.OnGround, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 // Owner-approved «Oyentes mensuales»: Spotify's, as on the phone; nothing when unknown.
                 spotifyInfo?.monthlyListeners?.let { count ->
@@ -205,14 +208,29 @@ internal fun TvArtistScreen(
                             SpotifyArtistInfo.formatListeners(count, LocalConfiguration.current.locales[0]),
                         ),
                         style = TvType.Body,
-                        color = TvColors.OnGroundMuted,
+                        color = TvColors.OnGround,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Spacer(Modifier.height(20.dp))
-                // The big play first, at its full size (and the first focus); the rest follow and wrap to a second row: 0.34 of a
-                // 960 dp TV holds the play and «Suscribirme», then the round buttons.
+                // The bio excerpt under the name (Spotify's three lines, outlined when the remote is on it); OK unfolds it. It
+                // gives way to the buttons on a short screen, never the other way round.
+                if (about != null) {
+                    Spacer(Modifier.height(10.dp))
+                    BoxWithConstraints(Modifier.weight(1f, fill = false)) {
+                        TvAboutCard(
+                            title = aboutTitle,
+                            text = about.runs?.takeIf { it.isNotEmpty() }?.joinToString("") { it.text } ?: about.text,
+                            footnote = aboutSource,
+                            expanded = aboutExpanded,
+                            onClick = { ActionLog.tap(ActionId.TV_ART_ABOUT); aboutExpanded = !aboutExpanded },
+                            modifier = Modifier.heightIn(max = maxHeight),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                // The big play first (and the first focus), «Siguiendo», shuffle, radio and more; they wrap to a second row
+                // when the column is narrow.
                 val playEndpoint = artistPage?.artist?.playEndpoint
                     ?: artistPage?.artist?.shuffleEndpoint
                     ?: artistPage?.artist?.radioEndpoint
@@ -276,7 +294,7 @@ internal fun TvArtistScreen(
                     }
                 }
                 if (allLibrarySongs.isNotEmpty()) {
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(12.dp))
                     // Row 673: «Tu biblioteca» on an artist (likes and own playlists only).
                     TvPillButton(
                         text = stringResource(R.string.your_library),
@@ -288,7 +306,7 @@ internal fun TvArtistScreen(
                     )
                 }
                 if (hasFailed && artistPage == null) {
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(12.dp))
                     TvPillButton(
                         text = stringResource(R.string.retry),
                         onClick = { ActionLog.tap(ActionId.TV_ART_RETRY); viewModel.fetchArtistsFromYTM() },
@@ -308,25 +326,33 @@ internal fun TvArtistScreen(
                             TvChip(
                                 text = stringResource(R.string.filter_all),
                                 selected = chip == 0,
-                                onClick = { ActionLog.tap(ActionId.TV_ART_CHIP); chip = 0 },
+                                onClick = {
+                                    ActionLog.tap(ActionId.TV_ART_CHIP)
+                                    chip = 0
+                                    scope.launch { shelvesState.animateScrollToItem(0) }
+                                },
                             )
                         }
                         itemsIndexed(sections, key = { _, shelf -> "chip_" + sectionKeys[shelf.index] }) { i, shelf ->
                             TvChip(
                                 text = shelf.section.title,
                                 selected = chip == i + 1,
-                                onClick = { ActionLog.tap(ActionId.TV_ART_CHIP); chip = i + 1 },
+                                onClick = {
+                                    ActionLog.tap(ActionId.TV_ART_CHIP)
+                                    chip = i + 1
+                                    // Each shelf is one item of the list below, in the chips' order.
+                                    scope.launch { shelvesState.animateScrollToItem(i) }
+                                },
                             )
                         }
                     }
                 }
                 LazyColumn(
-                    state = rememberLazyListState(),
+                    state = shelvesState,
                     contentPadding = PaddingValues(bottom = 48.dp),
                     modifier = Modifier.fillMaxSize().focusRestorer(),
                 ) {
-                    sections.forEachIndexed { position, shelf ->
-                        if (chip != 0 && chip != position + 1) return@forEachIndexed
+                    sections.forEach { shelf ->
                         val section = shelf.section
                         val sectionItems = shelf.items
                         item(key = "section_" + sectionKeys[shelf.index]) {
@@ -337,7 +363,7 @@ internal fun TvArtistScreen(
                                     color = TvColors.OnGround,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(start = 8.dp, bottom = 12.dp),
+                                    modifier = Modifier.padding(start = 8.dp, bottom = 10.dp),
                                 )
                                 LazyRow(
                                     horizontalArrangement = Arrangement.spacedBy(TvSpacing.CardGap),
@@ -377,19 +403,6 @@ internal fun TvArtistScreen(
                                     }
                                 }
                             }
-                        }
-                    }
-                    // «Acerca de» (YouTube Music's bio, or the web one with its source line), under «Todo».
-                    if (chip == 0 && about != null) {
-                        item(key = "about") {
-                            TvAboutCard(
-                                title = aboutTitle,
-                                text = about.runs?.takeIf { it.isNotEmpty() }?.joinToString("") { it.text } ?: about.text,
-                                footnote = aboutSource,
-                                expanded = aboutExpanded,
-                                onClick = { ActionLog.tap(ActionId.TV_ART_ABOUT); aboutExpanded = !aboutExpanded },
-                                modifier = Modifier.padding(start = 8.dp, end = TvSpacing.Edge, bottom = TvSpacing.ShelfGap),
-                            )
                         }
                     }
                     if (artistPage == null && !hasFailed) {

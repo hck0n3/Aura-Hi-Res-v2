@@ -139,6 +139,13 @@ internal val TvPortraitSize: Dp = 140.dp
 /** Where a page's right side starts (7a284efa track list: 0.36 of the width · 246e0c50 / 34b09746 chips: 0.37–0.39). */
 internal const val TV_PAGE_LEFT_FRACTION = 0.36f
 
+/** The artist's photo: the upper left of the screen (34b09746: about half the width, 0.6 of the height). */
+internal const val TV_ARTIST_BANNER_WIDTH_FRACTION = 0.55f
+internal const val TV_ARTIST_BANNER_HEIGHT_FRACTION = 0.62f
+
+/** Where the artist page's shelves start (34b09746 / 246e0c50: the chips at 0.37–0.39 of the width). */
+internal const val TV_ARTIST_LEFT_FRACTION = 0.37f
+
 /** A track row: cover and height (7a284efa: 63 dp cover, 82 dp pitch). */
 internal val TvTrackThumbSize: Dp = 62.dp
 internal val TvTrackRowHeight: Dp = 82.dp

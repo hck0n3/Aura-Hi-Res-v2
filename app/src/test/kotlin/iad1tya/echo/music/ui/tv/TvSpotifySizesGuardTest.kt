@@ -67,6 +67,20 @@ class TvSpotifySizesGuardTest {
     }
 
     @Test
+    fun `the artist page is Spotify's - photo upper left, chips that jump to their shelf`() {
+        val artist = main("ui/tv/TvArtistScreen.kt")
+        assertTrue(artist.contains("fromStart = true,"))
+        assertTrue(artist.contains(".fillMaxWidth(TV_ARTIST_LEFT_FRACTION)"))
+        assertTrue(artist.contains("scope.launch { shelvesState.animateScrollToItem(i) }"))
+        assertTrue(artist.contains("scope.launch { shelvesState.animateScrollToItem(0) }"))
+        assertTrue("no chip hides the other shelves any more", !artist.contains("if (chip != 0 && chip != position + 1)"))
+        // The bio stays reachable (under the name now), the page's own rule.
+        assertTrue(artist.contains("onClick = { ActionLog.tap(ActionId.TV_ART_ABOUT); aboutExpanded = !aboutExpanded },"))
+        val design = main("ui/tv/TvDesign.kt")
+        assertTrue(design.contains("internal const val TV_ARTIST_BANNER_WIDTH_FRACTION = 0.55f"))
+    }
+
+    @Test
     fun `album, EP and list pages have Spotify's proportions`() {
         val col = main("ui/tv/TvCollectionScreens.kt")
         assertTrue(col.contains(".fillMaxWidth(TV_PAGE_LEFT_FRACTION)"))

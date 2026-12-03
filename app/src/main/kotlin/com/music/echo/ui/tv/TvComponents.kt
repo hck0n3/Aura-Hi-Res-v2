@@ -459,9 +459,9 @@ internal fun TvPlayButton(
 }
 
 /**
- * The faded artwork behind a screen (the reference's Inicio, album and artist): a plain image in the upper right, faded into
- * the ground to the left and to the bottom by two gradients. No blur. [url] changes are debounced by the caller
- * ([rememberTvDebounced]) and crossfaded here, once per change.
+ * The faded artwork behind a screen (the reference's Inicio, album and artist): a plain image in the upper right — or, with
+ * [fromStart], the upper left (the artist page) — faded into the ground towards the content side and to the bottom by two
+ * gradients. No blur. [url] changes are debounced by the caller ([rememberTvDebounced]) and crossfaded here, once per change.
  */
 @Composable
 internal fun TvBackdrop(
@@ -469,6 +469,7 @@ internal fun TvBackdrop(
     modifier: Modifier = Modifier,
     widthFraction: Float = 0.62f,
     heightFraction: Float = 0.78f,
+    fromStart: Boolean = false,
 ) {
     val context = LocalContext.current
     Box(modifier = modifier.fillMaxSize()) {
@@ -477,7 +478,7 @@ internal fun TvBackdrop(
             animationSpec = tween(TV_BACKDROP_FADE_MS),
             label = "tvBackdrop",
             modifier = Modifier
-                .align(Alignment.TopEnd)
+                .align(if (fromStart) Alignment.TopStart else Alignment.TopEnd)
                 .fillMaxWidth(widthFraction)
                 .fillMaxHeight(heightFraction),
         ) { shown ->
@@ -493,11 +494,19 @@ internal fun TvBackdrop(
                     modifier = Modifier
                         .fillMaxSize()
                         .drawWithCache {
-                            val toLeft = Brush.horizontalGradient(
-                                0f to TvColors.Ground,
-                                0.45f to TvColors.Ground.copy(alpha = 0.55f),
-                                1f to Color.Transparent,
-                            )
+                            val toLeft = if (fromStart) {
+                                Brush.horizontalGradient(
+                                    0f to Color.Transparent,
+                                    0.55f to TvColors.Ground.copy(alpha = 0.55f),
+                                    1f to TvColors.Ground,
+                                )
+                            } else {
+                                Brush.horizontalGradient(
+                                    0f to TvColors.Ground,
+                                    0.45f to TvColors.Ground.copy(alpha = 0.55f),
+                                    1f to Color.Transparent,
+                                )
+                            }
                             val toBottom = Brush.verticalGradient(
                                 0f to Color.Transparent,
                                 0.55f to Color.Transparent,
