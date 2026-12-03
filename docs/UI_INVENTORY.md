@@ -5133,3 +5133,7 @@ superior global de Escuchar juntos (`MainActivity`) y la pantalla de fallo (`Cra
 ## Anexo 2026-12-03: karaoke eliminado — orden del dueño
 
 Dueño (2026-12-03): «todo lo que implementamos con lo del karaoke elimínalo, no es funcional, aparte consume demasiados recursos, es muy lento». Se quitan: el grupo **Karaoke** de Ajustes ▸ Reproductor (modelos Ligero/Equilibrado/Mejor, «Potencia máxima», «Borrar modelos y canciones preparadas»), el chip **«Karaoke (sin voz)»** bajo la letra y su fila en el menú ⋮ de la letra, y sus entradas del buscador de Ajustes. Al abrir la app se borran una vez los modelos descargados y las canciones preparadas que hubiera en el teléfono. **No se toca** «Pedir música» ▸ pistas de karaoke de YouTube (filas 359, 470), que es otra función.
+
+## Anexo 2026-12-03: botones flotantes de cristal líquido
+
+Dueño (2026-12-03): «los botones flotantes no son de cristal líquido como lo pedí, el botón flotante de biblioteca más el botón de guardar del ecualizador». Con «Cristal interactivo» encendido, el «+» de Biblioteca ▸ Listas y el «Guardar» del ecualizador usan el mismo cristal líquido que el mini reproductor y la cápsula de navegación. Cada pantalla graba su propia capa y el botón, que es su hermano, la muestrea (fila 289), nunca la del NavHost (fila 281, la que cerraba la app). Con el cristal interactivo apagado, el cristal apagado o el modo ligero, todo sigue como antes (placa + haze). Mismo toque, mismo foco de TV, mismas acciones.

@@ -162,9 +162,10 @@ fun Modifier.liquidGlassInteractive(
     interactive: Boolean = true,
     pressedScale: Float = 1.12f,
     minScrim: Float = 0.12f,
+    /** What the glass shows. Default: the NavHost's layer — only for surfaces OUTSIDE it (row 281). */
+    backdrop: Backdrop = LocalAppBackdrop.current,
 ): Modifier {
     if (!isGlassSupported()) return this
-    val backdrop = LocalAppBackdrop.current
     val density = LocalDensity.current
     val press = rememberGlassPressState()
     val resolutionScale = glassResolutionScale(config.blurRadius)

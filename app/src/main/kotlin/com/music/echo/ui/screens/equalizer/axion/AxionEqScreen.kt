@@ -18,6 +18,8 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.runtime.CompositionLocalProvider
+import iad1tya.echo.music.ui.component.backdrop.backdrops.layerBackdrop
+import iad1tya.echo.music.ui.component.liquidGlassInteractive
 import androidx.compose.runtime.State
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
@@ -313,12 +315,25 @@ fun AxionEqScreen(
             val saveGlass = enabled &&
                 iad1tya.echo.music.ui.newui.LocalShellHazeState.current != null &&
                 !iad1tya.echo.music.utils.rememberLeanMode()
+            // Owner 2026-12-03 («los botones flotantes no son de cristal líquido como lo pedí»): with «Cristal interactivo»
+            // on, «Guardar» is the mini player's liquid glass over this page's OWN recorded layer (row 289; never the
+            // NavHost's — row 281). Same accepted cost as the haze: the meter repaints the page every frame.
+            val saveGlassConfig = iad1tya.echo.music.ui.component.LocalGlassEffectConfig.current
+            val saveLiquid = saveGlass && saveGlassConfig.interactive && saveGlassConfig.globalEnabled &&
+                iad1tya.echo.music.ui.component.isGlassSupported()
+            val saveBackdrop = iad1tya.echo.music.ui.component.backdrop.backdrops.rememberLayerBackdrop()
             Column(
                 modifier = Modifier
                     .width(contentWidth)
                     .align(Alignment.TopCenter)
                     .fillMaxHeight()
-                    .then(if (saveGlass) Modifier.hazeSource(saveHaze) else Modifier)
+                    .then(
+                        when {
+                            saveLiquid -> Modifier.layerBackdrop(saveBackdrop)
+                            saveGlass -> Modifier.hazeSource(saveHaze)
+                            else -> Modifier
+                        },
+                    )
                     .nestedScroll(freezePageScroll)
                     .verticalScroll(pageScroll, enabled = !sliderDragActive)
                     .padding(innerPadding)
@@ -389,9 +404,21 @@ fun AxionEqScreen(
                         )
                         .height(52.dp)
                         .clip(AuraShapes.Pill)
-                        .background(AuraPalette.FloatingFill)
-                        .then(if (saveGlass) Modifier.shellGlass(saveHaze) else Modifier)
-                        .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill)
+                        .then(
+                            if (saveLiquid) {
+                                Modifier.liquidGlassInteractive(
+                                    config = saveGlassConfig,
+                                    shape = AuraShapes.Pill,
+                                    backgroundLuminance = iad1tya.echo.music.ui.newui.rememberShellBackdropLuminance(),
+                                    backdrop = saveBackdrop,
+                                )
+                            } else {
+                                Modifier
+                                    .background(AuraPalette.FloatingFill)
+                                    .then(if (saveGlass) Modifier.shellGlass(saveHaze) else Modifier)
+                                    .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill)
+                            },
+                        )
                         .auraClickableInternal(onClick = { ActionLog.tap(ActionId.EQ_PROFILE_SAVE); showSaveDialog = true }),
                     contentAlignment = Alignment.Center,
                 ) {

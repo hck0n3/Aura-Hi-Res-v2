@@ -29,6 +29,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import iad1tya.echo.music.ui.component.backdrop.backdrops.layerBackdrop
+import iad1tya.echo.music.ui.component.liquidGlassInteractive
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -175,6 +177,13 @@ fun AuraLibraryScreen(navController: NavController) {
     // Liquid Glass off or lean mode (registry 395): no source, the plate as before.
     val fabHaze = remember { dev.chrisbanes.haze.HazeState() }
     val fabGlass = isPlaylists && LocalShellHazeState.current != null && !iad1tya.echo.music.utils.rememberLeanMode()
+    // Owner 2026-12-03 («los botones flotantes no son de cristal líquido como lo pedí»): with «Cristal interactivo» on, the
+    // «+» is the mini player's liquid glass. Row 289's safe way: the list records ITS OWN layer and the button, a sibling
+    // of it, samples that layer — never the NavHost's (row 281: a descendant sampling its own layer closed the app).
+    val fabGlassConfig = iad1tya.echo.music.ui.component.LocalGlassEffectConfig.current
+    val fabLiquid = fabGlass && fabGlassConfig.interactive && fabGlassConfig.globalEnabled &&
+        iad1tya.echo.music.ui.component.isGlassSupported()
+    val fabBackdrop = iad1tya.echo.music.ui.component.backdrop.backdrops.rememberLayerBackdrop()
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -183,7 +192,13 @@ fun AuraLibraryScreen(navController: NavController) {
         Column(
             Modifier
                 .fillMaxSize()
-                .then(if (fabGlass) Modifier.hazeSource(fabHaze) else Modifier)
+                .then(
+                    when {
+                        fabLiquid -> Modifier.layerBackdrop(fabBackdrop)
+                        fabGlass -> Modifier.hazeSource(fabHaze)
+                        else -> Modifier
+                    },
+                )
                 .windowInsetsPadding(topInsetOnly),
         ) {
             // Same header as Inicio, Buscar and Novedades (owner 2026-10-29: «en biblioteca los botones que tienen que
@@ -301,6 +316,7 @@ fun AuraLibraryScreen(navController: NavController) {
                         icon = AuraIcons.Plus,
                         label = null,
                         glassState = if (fabGlass) fabHaze else null,
+                        liquidBackdrop = if (fabLiquid) fabBackdrop else null,
                         contentDescription = stringResource(R.string.create_playlist),
                         onClick = { ActionLog.tap(ActionId.LIB_ADD_MENU); showImportMenu = true },
                     )
@@ -579,6 +595,8 @@ private fun AuraFab(
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    /** The list's own recorded layer (row 289), or null: then the haze / plate below. */
+    liquidBackdrop: iad1tya.echo.music.ui.component.backdrop.backdrops.LayerBackdrop? = null,
 ) {
     // LIQUID GLASS REAL (owner directive 2026-08-31, UNIFIED CONTRACT): the FABs live INSIDE the
     // shell window and sample the SAME haze source the nav bar reads — ALWAYS LIVE, like the
@@ -605,12 +623,24 @@ private fun AuraFab(
     // 🔴 CERRADO POR EL DUEÑO (2026-09-17): *"el punto dos omítelo"*. Después de que esto le cerrara
     // la app al entrar en la biblioteca en la beta 2.0.45-beta2, decidió quitarlo de la lista. No se
     // vuelve a intentar salvo que él lo pida: queda con la placa + haze de siempre.
+    // ✅ PEDIDO DE NUEVO POR EL DUEÑO (2026-12-03): hecho por la vía correcta de arriba — `liquidBackdrop` es la capa
+    // PROPIA de la lista (hermana de este botón), provista solo a este modificador; la del NavHost no se toca.
+    val liquidGlass = if (liquidBackdrop != null) {
+        Modifier.liquidGlassInteractive(
+            config = iad1tya.echo.music.ui.component.LocalGlassEffectConfig.current,
+            shape = AuraShapes.Pill,
+            backgroundLuminance = rememberShellBackdropLuminance(),
+            backdrop = liquidBackdrop,
+        )
+    } else null
     val base = modifier
         .auraTvRing(AuraShapes.Pill, scaleFocused = 1.06f)
         .height(52.dp)
         .clip(AuraShapes.Pill)
         .then(
-            if (glassState != null) {
+            if (liquidGlass != null) {
+                liquidGlass
+            } else if (glassState != null) {
                 // AUDIT 2026-08-31 (fix P3): these FABs live INSIDE the NavHost, i.e. DESCENDANTS
                 // of the haze source — in haze 1.7.2 the descendant filter is a silent no-op (the
                 // glass never draws) and the opaque plate was dropped when the glass arrived, so
