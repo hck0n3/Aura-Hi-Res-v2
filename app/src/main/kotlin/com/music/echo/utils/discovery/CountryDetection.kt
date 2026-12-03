@@ -15,7 +15,7 @@ object CountryDetection {
         fun explicit(): String?
         fun network(): String?
         fun sim(): String?
-        fun internet(): String?
+        suspend fun internet(): String?
         fun locale(): String?
     }
 
@@ -25,7 +25,7 @@ object CountryDetection {
     fun normalize(raw: String?): String? =
         raw?.trim()?.lowercase(Locale.ROOT)?.takeIf { code -> code.length == 2 && code.all { it in 'a'..'z' } }
 
-    fun resolve(sources: Sources): String =
+    suspend fun resolve(sources: Sources): String =
         normalize(sources.explicit())
             ?: normalize(sources.network())
             ?: normalize(sources.sim())

@@ -119,7 +119,7 @@ object DiscoveryRepository {
         override fun explicit() = explicit
         override fun network() = runCatching { telephony?.networkCountryIso }.getOrNull()
         override fun sim() = runCatching { telephony?.simCountryIso }.getOrNull()
-        override fun internet() = internetCountry(context)
+        override suspend fun internet() = internetCountry(context)
         override fun locale() = systemRegionCode()
     }
 
@@ -134,9 +134,18 @@ object DiscoveryRepository {
 
     @Volatile
     private var internetMemory: CountryDetection.InternetMemory? = null
-    private val internetCountryLock = Any()
+    private val internetCountryMutex = Mutex()
 
-    private val noRedirectClient by lazy { client.newBuilder().followRedirects(false).followSslRedirects(false).build() }
+    /** Bounded as a whole: the blocking call is not stopped by a cancelled coroutine, so it must end on its own. */
+    private val noRedirectClient by lazy {
+        client.newBuilder()
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(5, TimeUnit.SECONDS)
+            .callTimeout(5, TimeUnit.SECONDS)
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build()
+    }
 
     /**
      * The country of the internet connection, for a device with no mobile network or SIM (a tablet on Wi-Fi): the Apple Music
@@ -144,8 +153,8 @@ object DiscoveryRepository {
      * request per [INTERNET_COUNTRY_TTL_MS]; when it fails, the last country known however old ([CountryDetection.InternetMemory]),
      * not asked again for [INTERNET_COUNTRY_RETRY_MS]; null only when none was ever known.
      */
-    private fun internetCountry(context: Context): String? {
-        synchronized(internetCountryLock) {
+    private suspend fun internetCountry(context: Context): String? {
+        internetCountryMutex.withLock {
             val now = System.currentTimeMillis()
             val file = cacheFile(context, "internet_country.json")
             val memory = internetMemory
