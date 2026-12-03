@@ -72,10 +72,8 @@ import iad1tya.echo.music.constants.SearchSource
 import iad1tya.echo.music.constants.SearchSourceKey
 import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.AuraLocalSearchResults
-import iad1tya.echo.music.ui.newui.AuraNewAlbumsTab
 import iad1tya.echo.music.ui.newui.AuraOfflineSearchResults
 import iad1tya.echo.music.ui.newui.AuraOnlineSearchSuggestions
-import iad1tya.echo.music.ui.newui.AuraTrendingTab
 import iad1tya.echo.music.ui.newui.auraResultFilters
 import iad1tya.echo.music.ui.newui.auraRunSearch
 import iad1tya.echo.music.ui.newui.rememberAuraVoiceSearch
@@ -112,6 +110,8 @@ internal fun TvSearchScreen(navController: NavController) {
     val history = historyOrNull.orEmpty()
     val memory = rememberTvFocusMemory()
     val listState = rememberLazyListState()
+    val kinds = rememberTvKinds()
+    val actions = rememberTvItemActions(navController)
     // «Explorar» (genres and moods): the Aura tab's own view model, read here so its tiles are rows of this list.
     val moodsViewModel: MoodAndGenresViewModel = hiltViewModel()
     val moodsSections by moodsViewModel.moodAndGenres.collectAsState()
@@ -210,6 +210,9 @@ internal fun TvSearchScreen(navController: NavController) {
             return@Column
         }
 
+        // The Aura tabs' own view models, asked only while their tab is open (as when the tabs themselves were shown here).
+        val trending = if (tab == 1) rememberTvTrending(navController) else null
+        val newAlbums = if (tab == 2) rememberTvNewAlbums() else null
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(bottom = 48.dp),
@@ -281,15 +284,11 @@ internal fun TvSearchScreen(navController: NavController) {
                         navController.navigate(tvGenreRoute(entry))
                     }
                 }
-            } else {
-                item(key = "tv_search_tab_body") {
-                    // The Aura tabs, as they are: the charts, the new albums.
-                    Box(Modifier.fillMaxWidth().height(720.dp).padding(horizontal = TvSpacing.Edge - 16.dp)) {
-                        AuraTvFocusScope {
-                            if (tab == 1) AuraTrendingTab(navController) else AuraNewAlbumsTab(navController)
-                        }
-                    }
-                }
+            } else if (trending != null) {
+                // «Tendencias» and «Álbumes nuevos» too: rows of THIS list, never a list in a 720 dp box (taller than the screen).
+                tvTrendingShelves(trending, memory)
+            } else if (newAlbums != null) {
+                tvNewAlbumRows(newAlbums, memory, kinds, actions)
             }
         }
     }
