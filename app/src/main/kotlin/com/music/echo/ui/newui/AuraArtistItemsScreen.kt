@@ -103,8 +103,8 @@ fun AuraArtistItemsScreen(
     val hasFailed by viewModel.hasFailed.collectAsState()
     val bloom = rememberAuraBloom(mediaMetadata?.id)
     val pageItems = itemsPage?.items.orEmpty().distinctBy { it.id }
-    val asSongList = pageItems.firstOrNull() is SongItem &&
-        pageItems.filterIsInstance<SongItem>().none { it.isVideoSong }
+    val asSongList = viewModel.isSongPlaylist || (pageItems.firstOrNull() is SongItem &&
+        pageItems.filterIsInstance<SongItem>().none { it.isVideoSong })
 
     // Registry row 196: freeze the shell chrome's haze sampling while any list is mid-gesture/fling.
     // Only ONE of the two states is attached to a list (asSongList picks), so report the active one.

@@ -324,6 +324,9 @@ constructor(
     private val params = savedStateHandle.get<String>("params")
     private val artistId = savedStateHandle.get<String>("artistId")
 
+    /** The Spotify «This Is» list: songs, drawn as a song list even when one of its matches is a video (owner 2026-12-03). */
+    val isSongPlaylist: Boolean = browseId == ArtistSectionBuffer.PLAYLIST_BUFFER_BROWSE_ID
+
     val title = MutableStateFlow("")
     val itemsPage = MutableStateFlow<ItemsPage?>(null)
     // Terminal-failure flag: when YouTube.artistItems fails (e.g. the Videos "more" browse), flip this so
