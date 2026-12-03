@@ -3,6 +3,7 @@ package iad1tya.echo.music.ui.screens.artist
 import com.music.innertube.models.AlbumItem
 import com.music.innertube.models.ArtistItem
 import com.music.innertube.models.PlaylistItem
+import com.music.innertube.models.SongItem
 import com.music.innertube.models.YTItem
 import com.music.innertube.pages.ArtistSection
 import iad1tya.echo.music.ui.newui.isArtistGuestSectionTitle
@@ -35,12 +36,19 @@ object ArtistExtraSources {
     ) {
         val isEmpty: Boolean get() = liveAlbums.isEmpty() && appearsOn.isEmpty() && similarArtists.isEmpty()
 
+        /** These items, then those of [other] that are not here (by id): a retry never loses what an earlier partial run found. */
+        operator fun plus(other: Extras) = Extras(
+            (liveAlbums + other.liveAlbums).distinctBy { it.id },
+            (appearsOn + other.appearsOn).distinctBy { it.id },
+            (similarArtists + other.similarArtists).distinctBy { it.id },
+        )
+
         companion object {
             val EMPTY = Extras(emptyList(), emptyList(), emptyList())
         }
     }
 
-    /** [extras] plus whether every search answered (only then is it worth remembering for the session). */
+    /** [extras] plus whether every search answered (a partial result is asked again once in the session). */
     data class Resolved(val extras: Extras, val complete: Boolean)
 
     /** Apple shows 12 items a shelf at most; never more YouTube Music searches than that per shelf (battery, AGENTS rule 7). */
@@ -57,6 +65,11 @@ object ArtistExtraSources {
     /** Every artist named in one credit line ("Miel San Marcos & Daniel Calveti" → both), folded, plus the whole line. */
     internal fun creditNames(credit: String): Set<String> =
         (credit.split(CREDIT_SPLIT) + credit).map(ArtistDiscography::fold).filterTo(HashSet()) { it.isNotEmpty() }
+
+    /** The [albumKey]s of the albums and songs on the page's guest shelves (YouTube Music's own, and the iTunes / «feat.» «Aparece en»). */
+    internal fun guestKeysOf(sections: List<ArtistSection>): Set<String> =
+        sections.filter { isArtistGuestSectionTitle(it.title) }.flatMap { it.items }
+            .filter { it is AlbumItem || it is SongItem }.mapTo(HashSet()) { albumKey(it.title) }
 
     private fun creditedToAny(album: AlbumItem, names: Set<String>): Boolean =
         album.artists.orEmpty().any { artist -> creditNames(artist.name).any { it in names } }
@@ -129,8 +142,7 @@ object ArtistExtraSources {
         searchArtists: suspend (String) -> List<ArtistItem>?,
     ): Resolved = coroutineScope {
         val ownAlbums = sections.filterNot { isArtistGuestSectionTitle(it.title) }.flatMap { it.items }.filterIsInstance<AlbumItem>()
-        val guestKeys = sections.filter { isArtistGuestSectionTitle(it.title) }.flatMap { it.items }
-            .filterIsInstance<AlbumItem>().mapTo(HashSet()) { albumKey(it.title) }
+        val guestKeys = guestKeysOf(sections)
         val knownArtists = sections.flatMap { it.items }.filterIsInstance<ArtistItem>()
             .mapTo(HashSet()) { ArtistDiscography.fold(it.title) }
             .apply { add(ArtistDiscography.fold(artistName)) }
@@ -202,8 +214,11 @@ object ArtistExtraSources {
                 }
             } + ArtistSection(title = liveTitle, items = extras.liveAlbums, moreEndpoint = null)
         }
-        if (extras.appearsOn.isNotEmpty()) {
-            out = unionInto(out, extras.appearsOn, appearsOnTitle) { section ->
+        // A collaboration the page's guest shelf already shows (under another id: studio vs live edition, album vs song) is not added again.
+        val shownGuests = guestKeysOf(out)
+        val appearsOn = extras.appearsOn.filter { albumKey(it.title) !in shownGuests }
+        if (appearsOn.isNotEmpty()) {
+            out = unionInto(out, appearsOn, appearsOnTitle) { section ->
                 isArtistGuestSectionTitle(section.title) && section.items.none { it is PlaylistItem }
             }
         }

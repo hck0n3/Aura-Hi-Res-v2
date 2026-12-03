@@ -200,6 +200,51 @@ class ArtistExtraSourcesTest {
     }
 
     @Test
+    fun `a collaboration the iTunes appears-on shelf already has is neither searched nor shown twice`() = runBlocking {
+        // The iTunes / «feat.» «Aparece en» built by ArtistViewModel: one album and one song (other ids than Apple's matches would have).
+        val sections = listOf(
+            ArtistSection("Aparece en", listOf(album("MPREb_cor", "Coritos", 2025, "Miel San Marcos"), song("Cien (feat. Juanes)")), null),
+        )
+        val queries = Collections.synchronizedList(ArrayList<String>())
+        val resolved = ArtistExtraSources.resolve(
+            apple = AppleMusicArtistPage.Sections(
+                liveAlbums = emptyList(),
+                appearsOn = listOf(
+                    apple("Coritos (En Vivo) [feat. Marcos Witt & Ingrid Rosario] - EP", "Miel San Marcos & Daniel Calveti"),
+                    apple("Cien (feat. Juanes) - Single", "Cultura Tres"),
+                ),
+                similarArtists = emptyList(),
+            ),
+            artistName = "Marcos Witt",
+            artistChannelId = "UCwitt",
+            sections = sections,
+            searchAlbums = { q -> queries.add(q); emptyList() },
+            searchArtists = { q -> queries.add(q); emptyList() },
+        )
+        assertTrue("nothing searched: $queries", queries.isEmpty())
+        assertTrue(resolved.complete)
+        // Apple matches cached from an earlier run are still not added next to the same collaboration.
+        val merged = ArtistExtraSources.merge(
+            sections,
+            ArtistExtraSources.Extras(emptyList(), listOf(album("MPREb_corlive", "Coritos (En Vivo)", 2025, "Miel San Marcos")), emptyList()),
+            "L",
+            "Aparece en",
+            "F",
+        )
+        assertEquals(listOf("MPREb_cor", "Cien (feat. Juanes)"), merged.single().items.map { it.id })
+    }
+
+    @Test
+    fun `a retry keeps what the partial run found, without repeats`() {
+        val partial = ArtistExtraSources.Extras(listOf(album("MPREb_a", "A", 1993)), emptyList(), listOf(artist("UCa", "A")))
+        val retry = ArtistExtraSources.Extras(emptyList(), listOf(album("MPREb_b", "B", 2018)), listOf(artist("UCb", "B"), artist("UCa", "A")))
+        val union = retry + partial
+        assertEquals(listOf("MPREb_a"), union.liveAlbums.map { it.id })
+        assertEquals(listOf("MPREb_b"), union.appearsOn.map { it.id })
+        assertEquals(listOf("UCb", "UCa"), union.similarArtists.map { it.id })
+    }
+
+    @Test
     fun `merge creates the shelves the page lacks and leaves the page alone without Apple data`() {
         val sections = listOf(ArtistSection("Álbumes", listOf(album("MPREb_et", "Eterno", 2026)), null))
         assertSame(sections, ArtistExtraSources.merge(sections, null, "L", "A", "F"))

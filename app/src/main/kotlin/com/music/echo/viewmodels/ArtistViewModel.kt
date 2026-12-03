@@ -135,19 +135,25 @@ class ArtistViewModel @Inject constructor(
     val artistExtras: StateFlow<iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.Extras?> = _artistExtras
     private var artistExtrasRequested = false
 
-    private fun loadArtistExtras(page: ArtistPage) {
-        if (_artistExtras.value != null || artistExtrasRequested) return
+    private fun loadArtistExtras(page: ArtistPage, guestShelf: Job) {
+        if (artistExtrasRequested) return
+        val cached = artistExtrasCache[artistId]
+        // A complete result is final for the session; a partial one (a search failed) is shown as it is and asked again once.
+        if (cached != null && !artistExtrasRetryOwed.remove(artistId)) return
         val name = page.artist.title.trim()
         if (name.isEmpty()) return
         artistExtrasRequested = true
         viewModelScope.launch(Dispatchers.IO) {
             val apple = iad1tya.echo.music.utils.AppleMusicArtistPage
                 .fetch(name, iad1tya.echo.music.utils.systemRegionCode()) ?: return@launch
+            // Apple's guest albums are compared with the page's «Aparece en» once the iTunes / «feat.» one is built, so a
+            // collaboration that shelf already found is not searched again nor shown twice.
+            guestShelf.join()
             val resolved = iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.resolve(
                 apple = apple,
                 artistName = name,
                 artistChannelId = page.artist.id,
-                sections = page.sections,
+                sections = artistPage?.sections ?: page.sections,
                 searchAlbums = { query ->
                     YouTube.search(query, YouTube.SearchFilter.FILTER_ALBUM).getOrNull()
                         ?.items?.filterIsInstance<com.music.innertube.models.AlbumItem>()
@@ -157,9 +163,12 @@ class ArtistViewModel @Inject constructor(
                         ?.items?.filterIsInstance<com.music.innertube.models.ArtistItem>()
                 },
             )
-            // Remembered for the session only when every search answered: a half-failed run is tried again on the next visit.
-            if (resolved.complete) artistExtrasCache[artistId] = resolved.extras
-            _artistExtras.value = resolved.extras
+            // Remembered for the session even when a search failed (no ~40 requests again on every visit); such a run owes one retry,
+            // and the retry keeps what this run found.
+            val extras = if (cached != null && !resolved.complete) resolved.extras + cached else resolved.extras
+            artistExtrasCache[artistId] = extras
+            if (!resolved.complete && cached == null) artistExtrasRetryOwed.add(artistId)
+            _artistExtras.value = extras
         }
     }
 
@@ -408,6 +417,9 @@ class ArtistViewModel @Inject constructor(
         private val artistExtrasCache =
             java.util.concurrent.ConcurrentHashMap<String, iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.Extras>()
 
+        // Artists whose cached Apple shelves came from a run with a failed search and have not been retried yet (at most once a session).
+        private val artistExtrasRetryOwed = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
         // Session caches of the Spotify «This Is» tile (keyed by the folded artist name; empty = Spotify has none) and of its songs
         // matched on YouTube Music (keyed by the Spotify playlist id).
         private val thisIsCache =
@@ -545,7 +557,6 @@ class ArtistViewModel @Inject constructor(
                     pageCache[artistId] = filteredPage
                     loaded = true
                     loadFallbackBio(filteredPage)
-                    loadArtistExtras(filteredPage)
                     loadThisIs(filteredPage)
                     launch { ArtistPageCache.save(context, artistId, filteredPage) }
                     launch(Dispatchers.IO) {
@@ -574,7 +585,7 @@ class ArtistViewModel @Inject constructor(
                         }
                     }
 
-                    launch(Dispatchers.IO) {
+                    val guestShelf = launch(Dispatchers.IO) {
                         val artistName = page.artist?.title ?: return@launch
                         val items: List<com.music.innertube.models.YTItem> = if (cachedAppearsOn != null) {
                             cachedAppearsOn.items.filter { !hideExplicit || !it.explicit }
@@ -687,6 +698,7 @@ class ArtistViewModel @Inject constructor(
                             launch { ArtistPageCache.save(context, artistId, updated) }
                         }
                     }
+                    loadArtistExtras(filteredPage, guestShelf)
 
                     // "Videos oficiales": the artist's official music videos from YouTube, playable via the
                     // integrated video mode. (iTunes only exposes ~30s previews + Apple links, not playable
