@@ -1,17 +1,11 @@
 package iad1tya.echo.music.ui.newui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
@@ -240,7 +234,7 @@ internal fun LazyListScope.auraDiscoveryHomeItems(
                         )
                         home.chartSongs?.let { songs ->
                             AuraShelf {
-                                itemsIndexed(songs, key = { _, s -> "chs_" + DiscoveryRules.songKey(s.title, s.artist) }) { index, song ->
+                                items(songs, key = { "chs_" + DiscoveryRules.songKey(it.title, it.artist) }) { song ->
                                     AuraCoverCard(
                                         title = song.title,
                                         subtitle = song.artist,
@@ -248,7 +242,6 @@ internal fun LazyListScope.auraDiscoveryHomeItems(
                                         seed = song.title + song.artist,
                                         width = 140.dp * cardScale,
                                         onClick = { ActionLog.tap(ActionId.HOME_DISCOVERY_CHART_SONG); actions.playChartSong(song) },
-                                        badge = { AuraDiscoveryRank(index + 1, Modifier.align(Alignment.TopStart)) },
                                     )
                                 }
                             }
@@ -259,7 +252,7 @@ internal fun LazyListScope.auraDiscoveryHomeItems(
                                 modifier = Modifier.padding(start = AuraSpacing.Gutter, end = AuraSpacing.Gutter, top = 10.dp),
                             )
                             AuraShelf {
-                                itemsIndexed(albums, key = { _, a -> "cha_" + DiscoveryRules.songKey(a.title, a.artist) }) { index, album ->
+                                items(albums, key = { "cha_" + DiscoveryRules.songKey(it.title, it.artist) }) { album ->
                                     AuraCoverCard(
                                         title = album.title,
                                         subtitle = album.artist,
@@ -267,7 +260,6 @@ internal fun LazyListScope.auraDiscoveryHomeItems(
                                         seed = album.title + album.artist,
                                         width = 140.dp * cardScale,
                                         onClick = { ActionLog.tap(ActionId.HOME_DISCOVERY_CHART_ALBUM); actions.openChartAlbum(album) },
-                                        badge = { AuraDiscoveryRank(index + 1, Modifier.align(Alignment.TopStart)) },
                                     )
                                 }
                             }
@@ -276,19 +268,5 @@ internal fun LazyListScope.auraDiscoveryHomeItems(
                 }
             }
         }
-    }
-}
-
-/** The chart position over a cover («#1»), as the Sugerencias tab draws it. */
-@Composable
-private fun AuraDiscoveryRank(rank: Int, modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier
-            .padding(6.dp)
-            .clip(AuraShapes.Pill)
-            .background(AuraPalette.Ground.copy(alpha = 0.72f))
-            .padding(horizontal = 7.dp, vertical = 3.dp),
-    ) {
-        AuraTechnicalText(text = "#$rank", color = AuraPalette.Teal)
     }
 }
