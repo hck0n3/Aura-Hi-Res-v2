@@ -5372,3 +5372,26 @@ listas automáticas (Me gusta, Descargado, Exportado…), Mi Top, En caché, Ál
 Estadísticas, Juntos, Ajustes, cuenta y «Gestionar» de la biblioteca.
 
 **Posición y chip (mismo día):** el cartel abre Inicio, justo debajo del saludo y antes de «Pedir música» y del Acceso rápido (antes iba tras el Acceso rápido). Además, como el chip resaltado de Spotify, la fila de chips de Inicio empieza con el chip **«Tu año en Aura»** (resaltado) mientras dura la ventana del cartel y hay escuchas suficientes, aunque el cartel se haya ocultado; abre el resumen del año (`UI.HOME.WRAPPED_CHIP`). Sin chips de estado de ánimo, la fila sale solo con ese chip. No se quitó ni se ocultó nada.
+
+## Anexo 2026-12-03: descubrimiento con Apple Music, Spotify y YouTube Music — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-03): usar lo que Aura ya puede leer de Spotify, Apple Music y YouTube Music para mejorar Inicio, Buscar y
+Estadísticas (móvil, plegable y tableta; la TV no cambia). Todo es **nuevo y se añade**: ningún estante, pestaña ni control
+existente cambia de sitio ni desaparece. Cada estante nuevo sale solo cuando tiene datos (los de siempre nunca lo esperan) y se
+oculta si la red falla; ninguno sale en el Modo rendimiento ni sin conexión. Código: `utils/discovery/` (lectores, reglas y
+caché), `viewmodels/DiscoveryViewModel.kt`, `ui/newui/AuraDiscoveryShelves.kt` y `AuraDiscoveryExplore.kt`.
+
+| Pantalla | Elemento nuevo | Dónde | Qué hace |
+|---|---|---|---|
+| Inicio | **Lanzamientos de la semana** | Tras «Novedades de tus artistas» (si no está, tras «Seguir escuchando»; si tampoco, antes de «Estado de ánimo y géneros») | Álbumes y canciones de la página «Nuevo» de Apple Music del país de contenido, publicados en los últimos 7 días (sin mezclas de DJ ni preestrenos), primero los de tus géneros. Álbum: abre su álbum de YouTube Music (o, si no hay, la lista de canciones del lanzamiento, sin reproducir). Canción: suena (radio). Subtítulo: artista · género |
+| Inicio | **Listas editoriales de tus géneros** | Tras «Tus mixes» (o el estante más cercano) | Hasta 10 listas editoriales de Spotify de las categorías de tus 2 géneros principales. Tocar abre la lista de canciones (encontradas en YouTube Music) **sin reproducir** |
+| Inicio | **Descubre por artistas parecidos** | Tras «Descubre» (o el más cercano) | Hasta 10 artistas que Spotify relaciona (o Apple Music, si Spotify no responde) con tus 4 artistas más escuchados, **sin** ninguno que ya esté en el móvil (biblioteca, historial, seguidos). Tocar reproduce su canción más popular (radio); pulsación larga, el menú de la canción. Etiqueta «Porque escuchas a …» |
+| Inicio | **Lo más escuchado en tu país** | Tras «Lo más escuchado este mes» (o el más cercano) | Top de hoy del país de contenido: lista de Apple Music unida al «Top 50» de Spotify del país (si Spotify lo da). Canción: suena (radio); «Reproducir todo»: la lista entera; fila «ÁLBUMES»: abre el álbum. Marca de puesto «#1» |
+| Inicio | Regla «sin contenido repetido» (fila 928) | Los cuatro | No repiten nada de lo que ya enseña Inicio ni entre ellos; con menos de 3 elementos el estante no sale |
+| Buscar ▸ Explorar | **Explorar categorías** | Arriba de los estados de ánimo y géneros de siempre | Categorías de música de Spotify (géneros, estados de ánimo, décadas, actividades; sin pódcasts ni audiolibros), en el idioma de la app, como baldosas Aura con su imagen. Tocar abre una hoja con sus listas; una lista se abre como lista de canciones **sin reproducir** |
+| Buscar (campo vacío) | **Tendencias de búsqueda** | Arriba del historial | Las 8 canciones más escuchadas hoy en el país (la misma lista diaria de Inicio). Tocar busca «título artista»; la flecha la copia al campo |
+| Estadísticas | **Popularidad** | Tras el estante de artistas | «Descubridor: N/100» según los oyentes mensuales en Spotify de tus 8 artistas más escuchados del periodo elegido (100 = casi nadie los conoce), y «Tus artistas menos conocidos» con sus oyentes; tocar abre el artista |
+
+Peticiones y caché: listas del país y lanzamientos, una vez al día por país (guardadas en el móvil); categorías de Spotify, una
+vez al día por idioma; las listas de una categoría, las canciones de una lista y los datos de un artista, una vez por sesión.
+Del móvil solo salen el país de contenido y los nombres de tus artistas más escuchados (para buscarlos en Spotify y Apple Music).
