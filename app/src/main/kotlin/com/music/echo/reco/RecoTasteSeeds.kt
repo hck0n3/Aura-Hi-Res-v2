@@ -1,0 +1,91 @@
+package iad1tya.echo.music.reco
+
+import kotlin.random.Random
+
+/**
+ * Taste seeds of the daily "Recomendado para ti (IA)" playlist, weighted to what the user listened to
+ * RECENTLY (owner 2026-12-03: «La lista IA me gustaría que cambie cada día según lo que yo escuché»).
+ * Before, the worker read the all-time top 20 + the 20 latest likes, so a day of listening barely moved it.
+ *
+ * Pure (no Room, no Android) so the ordering and caps are unit-tested in [RecoTasteSeedsTest].
+ */
+object RecoTasteSeeds {
+    /** Where a seed came from, newest window first. [weight] ranks the anchor artists. */
+    enum class Tier(val weight: Int) { LAST_2_DAYS(4), LAST_7_DAYS(3), LAST_30_DAYS(2), ALL_TIME(1), LIKED(1) }
+
+    data class Seed<T>(val item: T, val tier: Tier)
+
+    const val CAP_LAST_2_DAYS = 10
+    const val CAP_LAST_7_DAYS = 8
+    const val CAP_LAST_30_DAYS = 6
+    const val CAP_LIKED = 6
+
+    /** All-time top only tops the history seeds up to this many (new user, or nothing played lately). */
+    const val THIN_HISTORY = 10
+
+    /** Songs sent to the AI (the privacy policy promises "up to 16"); likes keep at most [PROMPT_LIKED]. */
+    const val PROMPT_MAX = 16
+    const val PROMPT_LIKED = 4
+
+    /** The non-AI fallback seeds from the first [FALLBACK_POOL] seeds (the most recent), shuffled. */
+    const val FALLBACK_POOL = 12
+    const val FALLBACK_SEEDS = 8
+
+    /**
+     * Ordered distinct seeds: last 2 days, then last 7 days, then last 30 days (each list is the window's
+     * most played, so a song already taken from a newer window is skipped), then the all-time top ONLY
+     * while the history seeds are fewer than [THIN_HISTORY], then the recent likes.
+     */
+    fun <T> select(
+        last2Days: List<T>,
+        last7Days: List<T>,
+        last30Days: List<T>,
+        allTime: List<T>,
+        liked: List<T>,
+        idOf: (T) -> String,
+    ): List<Seed<T>> {
+        val seen = HashSet<String>()
+        val out = ArrayList<Seed<T>>()
+        fun take(source: List<T>, tier: Tier, cap: Int) {
+            var added = 0
+            for (item in source) {
+                if (added >= cap) return
+                if (seen.add(idOf(item))) {
+                    out += Seed(item, tier)
+                    added++
+                }
+            }
+        }
+        take(last2Days, Tier.LAST_2_DAYS, CAP_LAST_2_DAYS)
+        take(last7Days, Tier.LAST_7_DAYS, CAP_LAST_7_DAYS)
+        take(last30Days, Tier.LAST_30_DAYS, CAP_LAST_30_DAYS)
+        take(allTime, Tier.ALL_TIME, THIN_HISTORY - out.size)
+        take(liked, Tier.LIKED, CAP_LIKED)
+        return out
+    }
+
+    /** At most [PROMPT_MAX] seeds for the prompt: history first (newest window first), likes keep their share. */
+    fun <T> forPrompt(seeds: List<Seed<T>>): List<Seed<T>> {
+        val history = seeds.filter { it.tier != Tier.LIKED }
+        val liked = seeds.filter { it.tier == Tier.LIKED }
+        val historyRoom = PROMPT_MAX - minOf(liked.size, PROMPT_LIKED)
+        val fromHistory = history.take(historyRoom)
+        return fromHistory + liked.take(PROMPT_MAX - fromHistory.size)
+    }
+
+    /** Anchor artists: each appearance counts its seed's [Tier.weight], so this week's artists lead. */
+    fun <T> rankArtists(seeds: List<Seed<T>>, artistsOf: (T) -> List<String>, take: Int): List<String> {
+        val score = LinkedHashMap<String, Int>()
+        for (seed in seeds) {
+            for (name in artistsOf(seed.item)) {
+                if (name.isBlank()) continue
+                score[name] = (score[name] ?: 0) + seed.tier.weight
+            }
+        }
+        return score.entries.sortedByDescending { it.value }.take(take).map { it.key }
+    }
+
+    /** Seeds for the YouTube related/radio fallback: the most recent ones, in a new order every run. */
+    fun <T> fallbackSeeds(seeds: List<Seed<T>>, random: Random = Random): List<T> =
+        seeds.take(FALLBACK_POOL).shuffled(random).take(FALLBACK_SEEDS).map { it.item }
+}

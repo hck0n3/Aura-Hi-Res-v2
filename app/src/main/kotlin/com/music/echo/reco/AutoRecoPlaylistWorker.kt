@@ -40,12 +40,13 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import java.time.LocalDateTime
+import java.time.ZoneOffset
 import java.util.concurrent.TimeUnit
 
 /**
  * Daily background worker that rebuilds the ONE persistent "Recomendado para ti (IA)" playlist from the
- * user's listening history (most-played + liked songs, fully on-device input). It ONLY runs when the
- * opt-in toggle ([AiRecommendedPlaylistKey], default OFF) is ON; otherwise it is a no-op. Mirrors
+ * user's listening history (recent most-played first + liked songs, fully on-device input —
+ * [RecoTasteSeeds]). It ONLY runs when the opt-in toggle ([AiRecommendedPlaylistKey], default OFF) is ON; otherwise it is a no-op. Mirrors
  * [LastFmTasteWorker]'s scheduling shape (daily, network required, schedule-always / gate-in-doWork).
  *
  * The AI ask goes through the exact same keyless chain as "Lista AI" ([AiPlaylistService]: user key →
@@ -111,22 +112,38 @@ class AutoRecoPlaylistWorker(
         prefs: Preferences,
         disliked: DislikeStore.Disliked,
     ) {
-        // 1. TASTE INPUT — fully on-device: the user's most-played songs plus their most recent likes
-        //    (the same DB signals the Home/AffinityEngine recommendations are built from).
+        // 1. TASTE INPUT — fully on-device, weighted to RECENT listening (RecoTasteSeeds): the most played
+        //    of the last 2 days, then of the last 7 and 30 days, the all-time top only when that history
+        //    is thin, and the most recent likes as a smaller signal.
         //
         // Filtered against DislikeStore here too: a disliked song/artist must not feed the "anchor"
         // reasoning below either (topArtists/topGenres are derived from tasteSongs) — otherwise a
         // disliked artist could still dominate the prompt's anchor list even though no disliked
         // SONG survives resolution later.
-        val mostPlayed = runCatching {
-            database.mostPlayedSongs(fromTimeStamp = 0L, limit = TASTE_SONGS_PER_SOURCE).first()
+        //
+        // Event timestamps are stored as the LOCAL wall clock encoded as UTC (Converters + MusicService's
+        // LocalDateTime.now()), the same convention as mostPlayedSongs' default toTimeStamp.
+        val nowLocal = LocalDateTime.now()
+        suspend fun mostPlayedSince(from: LocalDateTime?) = runCatching {
+            database.mostPlayedSongs(
+                fromTimeStamp = from?.toInstant(ZoneOffset.UTC)?.toEpochMilli() ?: 0L,
+                limit = TASTE_SONGS_PER_SOURCE,
+            ).first()
         }.getOrDefault(emptyList()).filterNot { it.isDisliked(disliked) }
         val liked = runCatching {
             database.likedSongs(SongSortType.CREATE_DATE, descending = true).first()
                 .take(TASTE_SONGS_PER_SOURCE)
         }.getOrDefault(emptyList()).filterNot { it.isDisliked(disliked) }
 
-        val tasteSongs = (mostPlayed + liked).distinctBy { it.id }
+        val seeds = RecoTasteSeeds.select(
+            last2Days = mostPlayedSince(nowLocal.minusDays(2)),
+            last7Days = mostPlayedSince(nowLocal.minusDays(7)),
+            last30Days = mostPlayedSince(nowLocal.minusDays(30)),
+            allTime = mostPlayedSince(null),
+            liked = liked,
+            idOf = { it.id },
+        )
+        val tasteSongs = seeds.map { it.item }
         if (tasteSongs.isEmpty()) return // Nothing to learn from yet — keep whatever exists.
         val tasteIds = tasteSongs.map { it.id }.toSet()
         // Exclude the CURRENT playlist so a refresh cannot republish the same 20 songs when AI
@@ -138,19 +155,17 @@ class AutoRecoPlaylistWorker(
         val previousTitles = previousSongs.take(24).joinToString(", ") { it.song.title }
         val excludeIds = tasteIds + previousIds
 
-        val tasteLines = tasteSongs.map { song ->
-            "${song.song.title} — ${song.artists.joinToString(", ") { it.name }}"
-        }
+        val promptSeeds = RecoTasteSeeds.forPrompt(seeds)
+        fun linesOf(vararg tiers: RecoTasteSeeds.Tier) = promptSeeds
+            .filter { it.tier in tiers }
+            .map { seed -> "${seed.item.song.title} — ${seed.item.artists.joinToString(", ") { it.name }}" }
+        val last2DaysLines = linesOf(RecoTasteSeeds.Tier.LAST_2_DAYS)
+        val last7DaysLines = linesOf(RecoTasteSeeds.Tier.LAST_7_DAYS)
+        val backgroundLines = linesOf(RecoTasteSeeds.Tier.LAST_30_DAYS, RecoTasteSeeds.Tier.ALL_TIME)
+        val likedLines = linesOf(RecoTasteSeeds.Tier.LIKED)
         // Anchor artists / genres so the model stays assertive instead of "vaguely similar".
-        val topArtists = tasteSongs
-            .flatMap { it.artists.map { a -> a.name } }
-            .filter { it.isNotBlank() }
-            .groupingBy { it }
-            .eachCount()
-            .entries
-            .sortedByDescending { it.value }
-            .take(8)
-            .map { it.key }
+        // Weighted by recency: an artist heard in the last days outranks one from the all-time top.
+        val topArtists = RecoTasteSeeds.rankArtists(seeds, { song -> song.artists.map { it.name } }, take = 8)
         val genreSnap = GenreCache.snapshot(context)
         val topGenres = topArtists
             .mapNotNull { genreSnap[it.lowercase()] }
@@ -170,9 +185,27 @@ class AutoRecoPlaylistWorker(
                 append(topGenres.joinToString(", "))
                 append(". ")
             }
-            append("Referencias de gusto: ")
-            append(tasteLines.take(16).joinToString("; "))
-            append(". Reglas duras: mismo idioma y energía dominante; prioriza colaboradores y artistas ")
+            if (last2DaysLines.isNotEmpty()) {
+                append("Lo que escuchó en los últimos 2 días (manda sobre todo lo demás): ")
+                append(last2DaysLines.joinToString("; "))
+                append(". ")
+            }
+            if (last7DaysLines.isNotEmpty()) {
+                append("También esta semana: ")
+                append(last7DaysLines.joinToString("; "))
+                append(". ")
+            }
+            if (backgroundLines.isNotEmpty()) {
+                append("Gusto de fondo (menos peso): ")
+                append(backgroundLines.joinToString("; "))
+                append(". ")
+            }
+            if (likedLines.isNotEmpty()) {
+                append("Le gustaron hace poco: ")
+                append(likedLines.joinToString("; "))
+                append(". ")
+            }
+            append("Reglas duras: mismo idioma y energía dominante; prioriza colaboradores y artistas ")
             append("del mismo estilo que los ancla; NO mezcles géneros ajenos; NO incluyas las canciones ")
             append("listadas ni covers/regrabaciones de ellas; variedad de artistas SIN salir del estilo.")
             if (previousTitles.isNotBlank()) {
@@ -230,11 +263,14 @@ class AutoRecoPlaylistWorker(
         }
 
         // 4. NON-AI FALLBACK — AI timeout / empty resolve used to `return` and leave the SAME playlist
-        //    for days. Fill from YouTube related/radio of shuffled taste seeds instead (still assertive
-        //    to the user's circle; no genre-drift placebo).
+        //    for days. Fill from YouTube related/radio of the most recent taste seeds, shuffled (still
+        //    assertive to the user's circle; no genre-drift placebo).
         if (resolved.size < TARGET_SONGS) {
             val fallback = buildTasteFallback(
-                tasteSongs, excludeIds + resolved.map { it.id }.toSet(), TARGET_SONGS - resolved.size, disliked,
+                RecoTasteSeeds.fallbackSeeds(seeds),
+                excludeIds + resolved.map { it.id }.toSet(),
+                TARGET_SONGS - resolved.size,
+                disliked,
             )
             for (meta in fallback) {
                 if (resolved.any { it.id == meta.id }) continue
@@ -296,7 +332,7 @@ class AutoRecoPlaylistWorker(
     ): List<MediaMetadata> {
         if (target <= 0) return emptyList()
         val out = LinkedHashMap<String, MediaMetadata>()
-        for (seed in tasteSongs.shuffled().take(8)) {
+        for (seed in tasteSongs) {
             val related = runCatching {
                 YouTube.next(WatchEndpoint(videoId = seed.id)).getOrNull()?.items
             }.getOrNull().orEmpty()
@@ -334,7 +370,7 @@ class AutoRecoPlaylistWorker(
         /** Size of the rebuilt playlist. */
         private const val TARGET_SONGS = 20
 
-        /** How many songs each taste source (most-played / liked) contributes to the prompt. */
+        /** How many songs each DB query (a window's most played / liked) reads before [RecoTasteSeeds] caps them. */
         private const val TASTE_SONGS_PER_SOURCE = 20
 
         /** Stale threshold for cold-start kick (slightly under 1 day so Doze delay still refreshes). */
