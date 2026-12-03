@@ -224,7 +224,7 @@ object ArtistExtraSources {
         fun onOwnPage(album: AppleMusicArtistPage.Album) = ownAlbums.firstOrNull { sameRelease(album, it) }
         val missingAlbums = apple.studioAlbums.filter { onPage(it) == null }.take(MAX_MISSING_PER_SHELF)
         val missingSingles = apple.singles.filter { onPage(it) == null }.take(MAX_MISSING_PER_SHELF)
-        val compilations = apple.compilations.take(MAX_COMPILATIONS)
+        val compilations = ownCompilations(apple).take(MAX_COMPILATIONS)
         val wanted = (listOfNotNull(apple.latestRelease) + missingSingles + missingAlbums + compilations)
             .filter { onPage(it) == null }
             .distinctBy { it.appleId }
@@ -263,6 +263,25 @@ object ArtistExtraSources {
             ),
             complete.get(),
         )
+    }
+
+    /**
+     * Apple's «Compilations» that are not one of the artist's studio albums or singles: Apple lists some of those on both shelves (Juanes,
+     * mx: «Loco de Amor (Deluxe Edition)» 2014 and «Mi Sangre» 2004 under the same id, and «Mi Sangre» 2005 under another), and taking
+     * them for compilations moved the studio album out of «Álbumes» and its «Ver todos» into «Recopilaciones». Dropped: the same id, or
+     * the same title (edition words aside) and liveness as a studio album, within a year of it.
+     */
+    internal fun ownCompilations(apple: AppleMusicArtistPage.Sections): List<AppleMusicArtistPage.Album> {
+        val ownIds = (apple.studioAlbums + apple.singles).mapTo(HashSet()) { it.appleId }
+        return apple.compilations.filter { compilation ->
+            compilation.appleId !in ownIds && apple.studioAlbums.none { studio ->
+                val key = albumKey(compilation.title)
+                val a = compilation.year
+                val b = studio.year
+                key.isNotEmpty() && key == albumKey(studio.title) && isLive(compilation.title) == isLive(studio.title) &&
+                    (a == null || b == null || abs(a - b) <= 1)
+            }
+        }
     }
 
     private val SINGLE_OR_EP_SUFFIX = Regex("""\s+-\s+(?:Single|EP)\s*$""", RegexOption.IGNORE_CASE)

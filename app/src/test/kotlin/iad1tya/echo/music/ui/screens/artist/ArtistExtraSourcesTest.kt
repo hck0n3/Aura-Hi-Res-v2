@@ -424,6 +424,38 @@ class ArtistExtraSourcesTest {
         assertEquals(listOf("Recopilaciones", "Álbumes", "Sencillos y EP"), bare.map { it.title })
     }
 
+    private fun juanesShelves() = requireNotNull(
+        AppleMusicArtistPage.parse(
+            requireNotNull(javaClass.getResource("/apple_music/artist_juanes_mx_shelves.html")) { "missing fixture" }.readText(),
+        ),
+    )
+
+    @Test
+    fun `a studio album Apple also lists among the compilations stays among the albums`() = runBlocking {
+        // Real Apple page (Juanes, mx, 2026-12-03): «Loco de Amor (Deluxe Edition)» 2014 and «Mi Sangre» 2004 are on both the «Albums»
+        // and the «CompilationAlbums» shelves under the same id; «Mi Sangre» 2005 is a compilation under another id.
+        val apple = juanesShelves()
+        assertTrue(apple.compilations.any { it.appleId == "1443405858" } && apple.studioAlbums.any { it.appleId == "1443405858" })
+        assertEquals(
+            listOf("6825044183", "1821208005", "1624809917", "1492138264"),
+            ArtistExtraSources.ownCompilations(apple).map { it.appleId },
+        )
+        val loco = album("MPREb_loco", "Loco de Amor", 2014, "Juanes")
+        val sangre = album("MPREb_sangre", "Mi Sangre", 2004, "Juanes")
+        val sections = listOf(ArtistSection("Álbumes", listOf(loco, sangre), null))
+        val resolved = ArtistExtraSources.resolve(
+            apple = apple.copy(liveAlbums = emptyList(), appearsOn = emptyList(), similarArtists = emptyList()),
+            artistName = "Juanes",
+            artistChannelId = "UCjuanes",
+            sections = sections,
+            searchAlbums = { emptyList() },
+            searchArtists = { emptyList() },
+        )
+        assertFalse(resolved.extras.compilations.any { it.id == loco.id || it.id == sangre.id })
+        val merged = ArtistExtraSources.merge(sections, resolved.extras, "L", "A", "F", albumsTitle = "Álbumes", compilationsTitle = "Recopilaciones")
+        assertEquals(listOf(loco.id, sangre.id), merged.single { it.title == "Álbumes" }.items.map { it.id }.filter { it == loco.id || it == sangre.id })
+    }
+
     @Test
     fun `the see-all of an own shelf gets the Apple releases it lacks, never twice`() {
         val list = listOf(album("MPREb_25", "Miel San Marcos 25 Años", 2026), album("MPREb_pen", "Pentecostés", 2018))
