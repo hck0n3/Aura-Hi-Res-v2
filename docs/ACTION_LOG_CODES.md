@@ -1126,6 +1126,7 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.HOME.WRAPPED_OPEN` | Inicio: tarjeta «Tu año en Aura» (diciembre y primeros días de enero) |
 | `UI.HOME.WRAPPED_DISMISS` | Inicio: ocultar la tarjeta «Tu año en Aura» de ese año |
 | `UI.HOME.WRAPPED_CHIP` | Inicio: chip «Tu año en Aura» al principio de la fila de chips (diciembre y primeros días de enero, aunque la tarjeta esté oculta) |
+| `UI.HOME.HYBRID_CHIP` | Inicio: chip «Gusto + tendencias» (activa el modo Híbrido; otro toque vuelve al modo anterior) |
 | `UI.HOME.DISCOVERY_RELEASE` | Inicio ▸ «Lanzamientos de la semana»: tocar un lanzamiento (álbum: lo abre; canción: la reproduce) |
 | `UI.HOME.DISCOVERY_EDITORIAL` | Inicio ▸ «Listas editoriales de tus géneros»: abrir una lista (sin reproducir) |
 | `UI.HOME.DISCOVERY_SIMILAR` | Inicio ▸ «Descubre por artistas parecidos»: reproducir la canción más popular del artista |

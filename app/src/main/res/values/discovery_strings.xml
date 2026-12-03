@@ -26,4 +26,6 @@
     <string name="home_mode_hybrid_desc">Your taste plus the top in your country and this week\'s releases. YouTube\'s other generic shelves stay out.</string>
     <string name="home_mode_all">Everything</string>
     <string name="home_mode_all_desc">Your taste, what\'s playing and YouTube\'s generic shelves too (community and the rest).</string>
+    <!-- Inicio's chips row: turns the «Hybrid» mode on and off. Short: it sits among the mood chips. -->
+    <string name="home_hybrid_chip">Taste + trending</string>
 </resources>

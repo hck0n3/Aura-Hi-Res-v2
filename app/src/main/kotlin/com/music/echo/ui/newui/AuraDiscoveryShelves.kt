@@ -74,6 +74,15 @@ internal enum class AuraHomeMode {
 }
 
 /**
+ * The «Gusto + tendencias» chip of Inicio's chips row (owner 2026-12-03: «que salga la opción para cambiar a donde sale todo más mi gusto.
+ * Y si la vuelvo a tocar se desactive»): selected while the mode is [AuraHomeMode.HYBRID]. A tap turns it on from any other mode; a tap
+ * while on goes back to [from], the mode it was turned on from, else to «Solo mi gusto». Pure.
+ */
+internal fun auraHybridChipToggle(current: AuraHomeMode, from: AuraHomeMode?): AuraHomeMode =
+    if (current != AuraHomeMode.HYBRID) AuraHomeMode.HYBRID
+    else from?.takeIf { it != AuraHomeMode.HYBRID } ?: AuraHomeMode.TASTE
+
+/**
  * After which section of Inicio each discovery shelf is drawn: the section of the same kind when Inicio has it, else the nearest one
  * that does; null = after the last section. Pure.
  */

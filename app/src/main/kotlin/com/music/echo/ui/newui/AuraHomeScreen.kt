@@ -221,8 +221,8 @@ fun AuraHomeScreen(
     val offlineMode = offlineState.offline
     val (randomizeHomeOrder) = rememberPreference(RandomizeHomeOrderKey, false)
     val (showSpeedDial) = rememberPreference(ShowSpeedDialKey, true)
-    val (tasteOnlyHome) = rememberPreference(HomeTasteOnlyKey, true)
-    val (homeHybrid) = rememberPreference(HomeHybridKey, true)
+    val (tasteOnlyHome, onTasteOnlyHomeChange) = rememberPreference(HomeTasteOnlyKey, true)
+    val (homeHybrid, onHomeHybridChange) = rememberPreference(HomeHybridKey, true)
     // ── "Inicio enriquecido" (HomeRichLayoutKey) ──────────────────────────────────────────────────
     // The SAME preference, with the SAME meaning, that the classic Home reads to size its editorial
     // cards (HomeScreen.kt:818-820 — rich = GridThumbnailHeight × 1.25, compact = GridThumbnailHeight).
@@ -390,7 +390,10 @@ fun AuraHomeScreen(
         if (discoveryOn && homeReady) discoveryViewModel.loadHome()
     }
     // «Solo mi gusto» / «Híbrido» / «Todo» (AuraHomeMode): the country's top and the week's releases only outside «Solo mi gusto».
-    val discoveryTrendsOn = discoveryOn && AuraHomeMode.of(tasteOnlyHome, homeHybrid).showsTrends
+    val homeMode = AuraHomeMode.of(tasteOnlyHome, homeHybrid)
+    val discoveryTrendsOn = discoveryOn && homeMode.showsTrends
+    // The mode the «Gusto + tendencias» chip was turned on from, so a second tap goes back to it (owner 2026-12-03).
+    var hybridChipFrom by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(discoveryTrendsOn, homeReady) {
         if (discoveryTrendsOn && homeReady) discoveryViewModel.loadHomeTrends()
     }
@@ -695,7 +698,7 @@ fun AuraHomeScreen(
                 // Chips de estado de ánimo de YouTube (dynamic text; only when YouTube returns chips), led by the «Tu año en Aura»
                 // chip while the recap's window is open (owner 2026-12-03, «así como lo muestra Spotify»).
                 val chips = homePage?.chips.orEmpty()
-                if (chips.isNotEmpty() || wrappedChipYear != null) {
+                if (chips.isNotEmpty() || wrappedChipYear != null || discoveryOn) {
                     item(key = "aura_home_chips", contentType = "aura_home_chips") {
                         LazyRow(
                             contentPadding = PaddingValues(horizontal = AuraSpacing.Gutter),
@@ -713,6 +716,24 @@ fun AuraHomeScreen(
                                         onClick = {
                                             ActionLog.tap(ActionId.HOME_WRAPPED_CHIP)
                                             navController.navigateOnce("wrapped/${WrappedBuilder.yearArg(year)}")
+                                        },
+                                    )
+                                }
+                            }
+                            // Owner 2026-12-03: «que salga la opción para cambiar a donde sale todo más mi gusto. Y si la vuelvo a
+                            // tocar se desactive». The «Híbrido» mode of Ajustes (same keys); a mood chip stays as it is.
+                            if (discoveryOn) {
+                                item(key = "aura_home_chip_hybrid", contentType = "aura_home_chip_hybrid") {
+                                    AuraChip(
+                                        text = stringResource(R.string.home_hybrid_chip),
+                                        selected = homeMode == AuraHomeMode.HYBRID,
+                                        onClick = {
+                                            ActionLog.tap(ActionId.HOME_HYBRID_CHIP)
+                                            val from = AuraHomeMode.entries.firstOrNull { it.name == hybridChipFrom }
+                                            val target = auraHybridChipToggle(homeMode, from)
+                                            hybridChipFrom = if (target == AuraHomeMode.HYBRID) homeMode.name else null
+                                            onTasteOnlyHomeChange(target.tasteOnly)
+                                            onHomeHybridChange(target.hybrid(homeHybrid))
                                         },
                                     )
                                 }

@@ -5429,3 +5429,10 @@ nuevo, por «Híbrido» y por el nombre viejo.
 Nota 2026-12-03 (4.ª ronda): los cuatro estantes de descubrimiento de Inicio tampoco salen en un coche ni en una caja sin pantalla
 táctil (la misma regla `rememberIsTvOrCar()` que ya seguían Buscar y Estadísticas); antes solo los quitaban el Modo rendimiento y sin
 conexión.
+
+Chip **«Gusto + tendencias»** (4.ª ronda, dueño 2026-12-03: «que salga la opción para cambiar a donde sale todo más mi gusto. Y si la
+vuelvo a tocar se desactive, así como los demás»): Inicio ▸ fila de chips de estados de ánimo (debajo de «Pedir música» y el Acceso
+rápido), justo tras «Tu año en Aura» cuando sale, si no el primero; móvil, plegable y tableta, nunca en Modo rendimiento ni sin
+conexión. Marcado = modo Híbrido. Tocarlo activa Híbrido; volver a tocarlo vuelve al modo de antes (Todo si venía de Todo; si no,
+Solo mi gusto). Escribe las mismas claves que Ajustes, así que los dos siempre dicen lo mismo. No toca el chip de estado de ánimo
+elegido: los dos pueden estar marcados; mientras hay un estado de ánimo abierto se ve su página, y el modo se nota al cerrarlo.

@@ -871,6 +871,8 @@ enum class ActionId(val code: String) {
     HOME_WRAPPED_DISMISS("UI.HOME.WRAPPED_DISMISS"),
     // Owner 2026-12-03: the «Tu año en Aura» chip that leads the chips row of Inicio.
     HOME_WRAPPED_CHIP("UI.HOME.WRAPPED_CHIP"),
+    // Owner 2026-12-03: the «Gusto + tendencias» chip (the «Híbrido» mode of Inicio).
+    HOME_HYBRID_CHIP("UI.HOME.HYBRID_CHIP"),
     // Owner 2026-12-03: the discovery shelves of Inicio, Buscar and Estadísticas (Apple Music / Spotify / YouTube Music).
     HOME_DISCOVERY_RELEASE("UI.HOME.DISCOVERY_RELEASE"),
     HOME_DISCOVERY_EDITORIAL("UI.HOME.DISCOVERY_EDITORIAL"),

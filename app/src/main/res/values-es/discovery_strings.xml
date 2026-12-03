@@ -19,4 +19,5 @@
     <string name="home_mode_hybrid_desc">Tu gusto más lo más escuchado en tu país y los lanzamientos de la semana. Lo demás genérico de YouTube sigue fuera.</string>
     <string name="home_mode_all">Todo</string>
     <string name="home_mode_all_desc">Tu gusto, lo que suena y además las secciones genéricas de YouTube (comunidad y las demás).</string>
+    <string name="home_hybrid_chip">Gusto + tendencias</string>
 </resources>
