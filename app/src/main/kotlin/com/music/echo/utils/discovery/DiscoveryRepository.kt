@@ -2,6 +2,7 @@ package iad1tya.echo.music.utils.discovery
 
 import android.content.Context
 import iad1tya.echo.music.constants.ContentCountryKey
+import iad1tya.echo.music.constants.SYSTEM_DEFAULT
 import iad1tya.echo.music.spotify.Spotify
 import iad1tya.echo.music.spotify.SpotifyArtistInfo
 import iad1tya.echo.music.utils.dataStore
@@ -85,7 +86,8 @@ object DiscoveryRepository {
     /** Ajustes ▸ Contenido ▸ «País de contenido», else the device's region (not the forced UI language), lowercase. */
     suspend fun contentCountry(context: Context): String = withContext(Dispatchers.IO) {
         val configured = runCatching { context.dataStore.data.first()[ContentCountryKey] }.getOrNull()
-        val code = if (configured.isNullOrBlank() || configured == "system") systemRegionCode() else configured
+        // «Predeterminado del sistema» is stored as SYSTEM_DEFAULT (ContentSettings); "system" is the row's own default.
+        val code = if (configured.isNullOrBlank() || configured == "system" || configured == SYSTEM_DEFAULT) systemRegionCode() else configured
         code.lowercase(Locale.ROOT).takeIf { it.length == 2 } ?: "us"
     }
 
