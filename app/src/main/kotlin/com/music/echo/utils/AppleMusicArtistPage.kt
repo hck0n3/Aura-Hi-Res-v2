@@ -240,17 +240,47 @@ object AppleMusicArtistPage {
      */
     internal fun parseSearchPlaylists(html: String, artistName: String): List<Playlist>? = runCatching {
         val sections = sectionsOf(html) ?: return@runCatching null
-        val artist = iad1tya.echo.music.ui.screens.artist.ArtistDiscography.fold(artistName)
+        val fold = iad1tya.echo.music.ui.screens.artist.ArtistDiscography::fold
+        val artist = fold(artistName)
         if (artist.isEmpty()) return@runCatching emptyList()
-        sections.mapNotNull { it.obj() }
-            .filter { it["id"].str().orEmpty().contains("playlist") }
+        val shelves = sections.mapNotNull { it.obj() }
+        // Review fix: «Prince» is not «Prince Royce» — a longer artist name of the same page holding this one rules its playlists out.
+        val longer = shelves.filter { it["id"].str().orEmpty().contains("artist") }
+            .flatMap { section -> section["items"].arr().orEmpty().mapNotNull { it.obj()?.let(::artistOf)?.name?.let(fold) } }
+            .filter { it != artist && " $it ".contains(" $artist ") }
+            .distinct()
+        shelves.filter { it["id"].str().orEmpty().contains("playlist") }
             .flatMap { section -> section["items"].arr().orEmpty().mapNotNull { it.obj()?.let(::playlistOf) } }
             .filter { playlist ->
-                playlist.curator?.startsWith("Apple Music") == true &&
-                    " ${iad1tya.echo.music.ui.screens.artist.ArtistDiscography.fold(playlist.title)} ".contains(" $artist ")
+                val title = fold(playlist.title)
+                playlist.curator?.startsWith("Apple Music") == true && leadsWithArtist(playlist.title, artistName) &&
+                    longer.none { " $title ".contains(" $it ") }
             }
             .distinctBy { it.appleId }
     }.getOrNull()
+
+    /** What may follow the artist's name at the head of an Apple playlist title («Bad Bunny Essentials», «Juanes Esenciales»…). */
+    private val AFTER_ARTIST_WORDS = setOf(
+        "essentials", "essential", "esenciales", "esencial", "imprescindibles", "video", "videos", "radio", "live", "hits", "exitos",
+        "love", "deep", "set", "setlist", "playlist", "mix", "en",
+    )
+
+    /**
+     * Review fix: [title] starts with the WHOLE artist name — followed by nothing, «:», a possessive («Bad Bunny’s …») or a word of
+     * [AFTER_ARTIST_WORDS] — so «Selena» never takes «Selena Gomez Essentials».
+     */
+    internal fun leadsWithArtist(title: String, artistName: String): Boolean {
+        fun plain(text: String) = java.text.Normalizer.normalize(text.trim().lowercase(), java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"), "")
+        val head = plain(title)
+        val name = plain(artistName)
+        if (name.isEmpty() || !head.startsWith(name)) return false
+        val rest = head.substring(name.length)
+        if (rest.isEmpty() || rest.startsWith(":") || rest.startsWith("’s") || rest.startsWith("'s")) return true
+        if (!rest.startsWith(" ")) return false
+        val next = iad1tya.echo.music.ui.screens.artist.ArtistDiscography.fold(rest).substringBefore(' ')
+        return next in AFTER_ARTIST_WORDS
+    }
 
     /** [preview] (the artist page's first items) completed by its [seeAll] page: that page's order, then any preview item it lacks. */
     internal fun <T> withSeeAll(preview: List<T>, seeAll: List<T>, id: (T) -> String): List<T> {

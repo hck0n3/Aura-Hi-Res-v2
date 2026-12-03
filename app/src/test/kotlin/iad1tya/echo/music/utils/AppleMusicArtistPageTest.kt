@@ -1,6 +1,7 @@
 package iad1tya.echo.music.utils
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -411,6 +412,25 @@ class AppleMusicArtistPageTest {
         var searches = 0
         AppleMusicArtistPage.complete(mj, null, { AppleMusicArtistPage.SeeAllPage(emptyList(), emptyList(), false) }, { _, _ -> searches++; "" }) { _, _, _ -> "{}" }
         assertEquals(0, searches)
+    }
+
+    @Test
+    fun `a search page's playlists are the artist's only with the whole name at their head, never a longer artist's`() {
+        fun playlist(id: String, title: String) =
+            """{"contentDescriptor":{"kind":"playlist","identifiers":{"storeAdamID":"$id"}},"titleLinks":[{"title":"$title"}],"subtitleLinks":[{"title":"Apple Music Pop"}]}"""
+        val page = """<script type="application/json" id="serialized-server-data">{"data":[{"data":{"sections":[
+            {"id":"bubble-section - artist","items":[
+              {"contentDescriptor":{"kind":"artist","identifiers":{"storeAdamID":"1"}},"title":"Prince Royce"},
+              {"contentDescriptor":{"kind":"artist","identifiers":{"storeAdamID":"2"}},"title":"Prince"}]},
+            {"id":"square-section - playlist","items":[
+              ${playlist("pl.a", "Prince Essentials")}, ${playlist("pl.b", "Prince Royce: Esenciales")}, ${playlist("pl.c", "Prince: Deep Cuts")},
+              ${playlist("pl.d", "Prince’s Purple Rain Set List")}, ${playlist("pl.e", "Princesas del Pop")}, ${playlist("pl.f", "Inspired by Prince")}]}
+            ]}}]}</script>"""
+        assertEquals(listOf("pl.a", "pl.c", "pl.d"), AppleMusicArtistPage.parseSearchPlaylists(page, "Prince")!!.map { it.appleId })
+        assertEquals(listOf("pl.b"), AppleMusicArtistPage.parseSearchPlaylists(page, "Prince Royce")!!.map { it.appleId })
+        assertTrue(AppleMusicArtistPage.leadsWithArtist("Selena Essentials", "Selena"))
+        assertFalse(AppleMusicArtistPage.leadsWithArtist("Selena Gomez Essentials", "Selena"))
+        assertTrue(AppleMusicArtistPage.leadsWithArtist("Juanes: vídeos imprescindibles", "Juanes"))
     }
 
     @Test
