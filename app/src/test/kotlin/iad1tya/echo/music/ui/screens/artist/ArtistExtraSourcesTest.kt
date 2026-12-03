@@ -10,7 +10,9 @@ import iad1tya.echo.music.spotify.SpotifyArtistInfo
 import iad1tya.echo.music.utils.AppleMusicArtistPage
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -400,7 +402,8 @@ class ArtistExtraSourcesTest {
         assertEquals(resolved.extras.singles.single(), resolved.extras.latest?.item)
         assertEquals("2026-08-19T07:00:00Z", resolved.extras.latest?.releaseDate)
         assertFalse("never built a release whose search failed", builds.any { it.startsWith("Avivamiento") })
-        assertTrue(builds.size <= ArtistExtraSources.MAX_BUILT)
+        // Round 5 («complétala por medio de Apple Music»): every answered release without an album is built, not only the first.
+        assertEquals("every searched release but the matched one and the failed one", queries.size - 2, builds.size)
         assertFalse("a search failed: asked again once", resolved.complete)
     }
 
@@ -595,13 +598,17 @@ class ArtistExtraSourcesTest {
             apple.liveAlbums.size + apple.appearsOn.size + apple.similarArtists.size + releases.size,
             searches.get(),
         )
-        assertEquals(ArtistExtraSources.MAX_BUILT, builds.get())
+        // Round 5: every release and live album YouTube Music has no album for is built from its songs (none has 4 songs here: no
+        // playlist search), each once.
+        assertEquals(releases.size + apple.liveAlbums.size, builds.get())
         assertEquals("one search at a time: the shared limit's only free permit", 1, peak.get())
         assertTrue(resolved.complete)
-        // Asked again in the session (a resumed run, another visit): what was answered is not searched again.
+        // Asked again in the session (a resumed run, another visit): what was answered is neither searched nor built again.
         val before = searches.get()
+        val builtBefore = builds.get()
         run()
         assertEquals(before, searches.get())
+        assertEquals(builtBefore, builds.get())
     }
 
     @Test
@@ -913,5 +920,124 @@ class ArtistExtraSourcesTest {
         assertEquals("in Spotify's order", listOf("UCtainy", "UCeladio"), resolved.artists.map { it.id })
         assertEquals(listOf(listOf("UCtainy"), listOf("UCtainy", "UCeladio")), progress)
         assertTrue(resolved.complete)
+    }
+
+    // ── Round 5 (owner 2026-12-03): «La discografía… complétala por medio de Apple Music… me meto a Alex Campos y me falta un disco que
+    // solo veo en Apple Music. Y si en YouTube un usuario normal lo subió como álbum o como playlist, agrégalo. Así mismo para los demás
+    // artistas». ──
+
+    private data class PlaylistCase(
+        val appleTitle: String,
+        val appleTracks: List<String>,
+        val playlist: PlaylistItem,
+        val songs: List<SongItem>,
+        val accept: Boolean,
+    )
+
+    private fun playlistCases(): List<PlaylistCase> {
+        val text = requireNotNull(javaClass.getResource("/apple_music/playlists_alex_campos_mx.json")) { "missing fixture" }.readText()
+        return Json.parseToJsonElement(text).jsonObject["cases"]!!.jsonArray.map { element ->
+            val case = element.jsonObject
+            fun str(name: String) = case[name]!!.jsonPrimitive.content
+            PlaylistCase(
+                appleTitle = str("appleTitle"),
+                appleTracks = case["appleTracks"]!!.jsonArray.map { it.jsonPrimitive.content },
+                playlist = PlaylistItem(str("playlistId"), str("playlistTitle"), Artist(str("playlistAuthor"), null), null, null, null, null, null),
+                songs = case["songs"]!!.jsonArray.mapIndexed { i, song ->
+                    SongItem(
+                        id = "v$i",
+                        title = song.jsonObject["title"]!!.jsonPrimitive.content,
+                        artists = song.jsonObject["artists"]!!.jsonArray.map { Artist(it.jsonPrimitive.content, null) },
+                        thumbnail = "",
+                    )
+                },
+                accept = case["accept"]!!.jsonPrimitive.content.toBoolean(),
+            )
+        }
+    }
+
+    @Test
+    fun `a user's playlist is taken for an Apple release only when it is that release, song by song`() {
+        // Real playlists YouTube Music brings for Alex Campos' records, against Apple's own track lists.
+        for (case in playlistCases()) {
+            assertEquals(case.playlist.title, case.accept, ArtistExtraSources.acceptPlaylist(case.appleTitle, case.appleTracks, "Alex Campos", case.playlist, case.songs))
+        }
+        val cases = playlistCases().associateBy { it.appleTitle }
+        val vida = cases.getValue("VIDA")
+        val esencia = cases.getValue("Esencia")
+        assertFalse("another record's playlist", ArtistExtraSources.acceptPlaylist("Esencia", esencia.appleTracks, "Alex Campos", vida.playlist, vida.songs))
+        assertFalse(
+            "another artist's record of the same title",
+            ArtistExtraSources.acceptPlaylist("VIDA", vida.appleTracks, "Marcos Witt", vida.playlist.copy(author = Artist("Otro", null)), vida.songs),
+        )
+        assertFalse("too few of its songs", ArtistExtraSources.acceptPlaylist("VIDA", vida.appleTracks, "Alex Campos", vida.playlist, vida.songs.take(6)))
+        assertFalse("too many: a mix with it inside", ArtistExtraSources.acceptPlaylist("VIDA", vida.appleTracks, "Alex Campos", vida.playlist, vida.songs + vida.songs + vida.songs.map { it.copy(id = "x" + it.id) }))
+        assertFalse(
+            "a live playlist is not the studio album",
+            ArtistExtraSources.acceptPlaylist("VIDA", vida.appleTracks, "Alex Campos", vida.playlist.copy(title = "Alex Campos - VIDA (En Vivo)"), vida.songs),
+        )
+        assertFalse("a single is never looked for as a playlist", ArtistExtraSources.acceptPlaylist("Agua - Single", listOf("Agua"), "Alex Campos", vida.playlist, vida.songs.take(1)))
+        val mix = PlaylistItem("PLmix", "LA MEJOR MUSICA CRISTIANA 2021 - ALEX CAMPOS SUS MEJORES EXITOS", Artist("Música Cristiana Latina", null), null, null, null, null, null)
+        assertFalse("a mix whose title is not the record's", ArtistExtraSources.acceptPlaylist("VIDA", vida.appleTracks, "Alex Campos", mix, vida.songs))
+    }
+
+    @Test
+    fun `an Apple release YouTube Music has no album for comes as a user's playlist, else built, each in its place by Apple's date`() = runBlocking {
+        val cases = playlistCases().associateBy { it.appleTitle }
+        // Alex Campos' Apple albums (mx, real ids and years); the page shows none of them (YouTube Music has no album of his here).
+        val apple = AppleMusicArtistPage.Sections(
+            liveAlbums = listOf(AppleMusicArtistPage.Album("1887979776", "Tiempo de la Cruz (En Vivo)", "1999")),
+            appearsOn = emptyList(),
+            similarArtists = emptyList(),
+            studioAlbums = listOf(
+                AppleMusicArtistPage.Album("1888002401", "Esencia", "2024"),
+                AppleMusicArtistPage.Album("1889335282", "VIDA", "2023"),
+                AppleMusicArtistPage.Album("6769841397", "Soldados", "2020"),
+                AppleMusicArtistPage.Album("1888260127", "Derroche de Amor", "2015"),
+            ),
+            store = "mx",
+        )
+        val playlistSearches = Collections.synchronizedList(ArrayList<String>())
+        val builds = Collections.synchronizedList(ArrayList<String>())
+        val resolved = ArtistExtraSources.resolve(
+            apple = apple,
+            artistName = "Alex Campos",
+            artistChannelId = "UCeG78PCdBK2aOSO-5AEgxpg",
+            sections = listOf(ArtistSection("Álbumes", listOf(album("MPREb_other", "Al Taller del Maestro", 2002, "Alex Campos")), null)),
+            searchAlbums = { emptyList() },
+            searchArtists = { emptyList() },
+            searchPlaylists = { q ->
+                playlistSearches.add(q)
+                // Every case's playlist comes for every search: only the right one may pass.
+                cases.values.map { it.playlist }
+            },
+            playlistSongs = { id -> cases.values.first { it.playlist.id == id }.songs },
+            releaseTracks = { album -> cases.values.first { it.appleTitle == album.title }.appleTracks },
+            buildRelease = { album ->
+                builds.add(album.title)
+                ArtistExtraSources.Built(built(album.appleId, album.title, album.year))
+            },
+        )
+        assertEquals("one playlist search per release YouTube Music has no album for", 5, playlistSearches.size)
+        assertEquals(
+            "Esencia, VIDA and Soldados are users' playlists; Derroche de Amor's is a mix: built from its songs",
+            listOf(cases.getValue("Esencia").playlist.id, cases.getValue("VIDA").playlist.id, cases.getValue("Soldados").playlist.id, built("1888260127", "", null).id),
+            resolved.extras.albums.map { it.id },
+        )
+        assertEquals("shown with Apple's title", listOf("Esencia", "VIDA", "Soldados"), resolved.extras.albums.take(3).map { it.title })
+        assertEquals(listOf("Derroche de Amor"), builds)
+        assertEquals(listOf(cases.getValue("Tiempo de la Cruz (En Vivo)").playlist.id), resolved.extras.liveLists.map { it.id })
+        assertEquals(2023, resolved.extras.years[cases.getValue("VIDA").playlist.id])
+        assertTrue(resolved.complete)
+        // On the page: by Apple's date among the page's own albums, the live one on the live shelf.
+        val merged = ArtistExtraSources.merge(
+            listOf(ArtistSection("Álbumes", listOf(album("MPREb_other", "Al Taller del Maestro", 2002, "Alex Campos")), null)),
+            resolved.extras, "Álbumes en vivo", "A", "F", albumsTitle = "Álbumes",
+        )
+        assertEquals(
+            listOf("Esencia", "VIDA", "Soldados", "Derroche de Amor", "Al Taller del Maestro"),
+            merged.single { it.title == "Álbumes" }.items.map { it.title },
+        )
+        assertEquals(listOf("Tiempo de la Cruz (En Vivo)"), merged.single { it.title == "Álbumes en vivo" }.items.map { it.title })
     }
 }

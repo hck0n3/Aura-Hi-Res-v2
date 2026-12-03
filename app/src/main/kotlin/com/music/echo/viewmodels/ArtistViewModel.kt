@@ -294,7 +294,10 @@ class ArtistViewModel @Inject constructor(
                     },
                     // Round 2: an Apple release with no YouTube Music album is built from its songs (and videos) found on YouTube Music —
                     // shown only when some of its first songs are there; the rest are matched when it is opened.
-                    buildRelease = { album -> buildAppleRelease(album, apple.store, name) },
+                    buildRelease = { album ->
+                        awaitOnScreen()
+                        buildAppleRelease(album, apple.store, name)
+                    },
                     releaseDate = { appleId ->
                         ArtistLists.appleKey(ArtistLists.Kind.APPLE_RELEASE, apple.store, appleId)
                             ?.let { ArtistListResolver.appleRelease(it)?.releaseDate }
@@ -304,6 +307,22 @@ class ArtistViewModel @Inject constructor(
                     memo = appleMatchMemo,
                     // Round 4: each item shows up in its shelf as soon as it is matched.
                     onProgress = { partial -> _artistExtras.value = base?.let { partial + it } ?: partial },
+                    // Round 5 («si en YouTube un usuario normal lo subió como álbum o como playlist, agrégalo»): a release YouTube Music
+                    // has no album for is looked for among the playlists (users' and YouTube Music's own), checked against Apple's songs.
+                    searchPlaylists = { query ->
+                        YouTube.search(query, YouTube.SearchFilter.FILTER_COMMUNITY_PLAYLIST).getOrNull()
+                            ?.items?.filterIsInstance<com.music.innertube.models.PlaylistItem>()
+                            ?.let { community ->
+                                val featured = YouTube.search(query, YouTube.SearchFilter.FILTER_FEATURED_PLAYLIST).getOrNull()
+                                    ?.items?.filterIsInstance<com.music.innertube.models.PlaylistItem>().orEmpty()
+                                (community + featured).distinctBy { it.id }
+                            }
+                    },
+                    playlistSongs = { id -> YouTube.playlist(id).getOrNull()?.songs },
+                    releaseTracks = { album ->
+                        val key = ArtistLists.appleKey(ArtistLists.Kind.APPLE_RELEASE, apple.store, album.appleId)
+                        if (key == null) emptyList() else ArtistListResolver.appleRelease(key)?.tracks?.map { it.title }
+                    },
                 )
                 // A partial run keeps what an earlier one found.
                 val extras = base?.let { resolved.extras + it } ?: resolved.extras

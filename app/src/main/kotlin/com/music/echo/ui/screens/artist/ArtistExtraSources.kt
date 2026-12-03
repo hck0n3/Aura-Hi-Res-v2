@@ -54,10 +54,17 @@ object ArtistExtraSources {
         val latest: Latest? = null,
         /** Round 2 («Populares en orden real»): Apple's «Top Songs» titles, the ranking when Spotify has none ([ArtistPopularOrder]). */
         val topSongs: List<String> = emptyList(),
+        /**
+         * Round 5 («la discografía… complétala por medio de Apple Music»): Apple's live albums YouTube Music has no album for — a user's
+         * playlist of it ([acceptPlaylist]) or the list built from its songs — after [liveAlbums] on the live shelf.
+         */
+        val liveLists: List<PlaylistItem> = emptyList(),
+        /** Round 5: Apple's year of each added YouTube playlist (by id), so it takes its place by date on its shelf ([insertByYear]). */
+        val years: Map<String, Int> = emptyMap(),
     ) {
         val isEmpty: Boolean
             get() = liveAlbums.isEmpty() && appearsOn.isEmpty() && similarArtists.isEmpty() && playlists.isEmpty() &&
-                albums.isEmpty() && singles.isEmpty() && compilations.isEmpty() && latest == null
+                albums.isEmpty() && singles.isEmpty() && compilations.isEmpty() && latest == null && liveLists.isEmpty()
 
         /** These items, then those of [other] that are not here (by id): a retry never loses what an earlier partial run found. */
         operator fun plus(other: Extras) = Extras(
@@ -70,6 +77,8 @@ object ArtistExtraSources {
             (compilations + other.compilations).distinctBy { it.id },
             latest ?: other.latest,
             topSongs.ifEmpty { other.topSongs },
+            (liveLists + other.liveLists).distinctBy { it.id },
+            other.years + years,
         )
 
         companion object {
@@ -99,11 +108,17 @@ object ArtistExtraSources {
     // earlier answers are looked at before any search ([MatchMemo]), each release costs at most one search, and a run stops searching
     // after [MAX_CONSECUTIVE_FAILURES] failed searches in a row (a 429) — the artist page resumes it later.
 
-    /** Releases with no YouTube Music album built from their songs per artist (each one: an iTunes lookup and a few song searches). */
-    const val MAX_BUILT = 1
-
-    /** Songs of such a release matched before its tile is shown (the rest only when it is opened). */
+    /** Songs of a release built from its songs matched before its tile is shown (the rest only when it is opened). */
     const val BUILT_CHECK_TRACKS = 1
+
+    /**
+     * Round 5 («si en YouTube un usuario normal lo subió como álbum o como playlist, agrégalo»): an Apple release of at least this many
+     * songs with no YouTube Music album is looked for as a playlist ([acceptPlaylist]); a shorter one (a single) is built from its songs.
+     */
+    const val PLAYLIST_MIN_TRACKS = 4
+
+    /** Playlists of a search whose title fits that are opened to compare their songs ([acceptPlaylist]), per release. */
+    const val PLAYLIST_CANDIDATES = 2
 
     /** Failed searches in a row after which a run stops searching (YouTube Music is refusing: 429 or no network). */
     const val MAX_CONSECUTIVE_FAILURES = 3
@@ -266,6 +281,9 @@ object ArtistExtraSources {
         ownCatalog: List<AlbumItem> = emptyList(),
         memo: MatchMemo? = null,
         onProgress: (Extras) -> Unit = {},
+        searchPlaylists: suspend (String) -> List<PlaylistItem>? = { emptyList() },
+        playlistSongs: suspend (String) -> List<SongItem>? = { emptyList() },
+        releaseTracks: suspend (AppleMusicArtistPage.Album) -> List<String>? = { emptyList() },
     ): Resolved = coroutineScope {
         val ownAlbums = sections.filterNot { isArtistGuestSectionTitle(it.title) }.flatMap { it.items }.filterIsInstance<AlbumItem>()
         val guestKeys = guestKeysOf(sections)
@@ -277,7 +295,7 @@ object ArtistExtraSources {
         suspend fun <T> matchOnce(key: String, query: suspend () -> List<T>?, pick: (List<T>) -> YTItem?) = run.matchOnce(key, query, pick)
 
         // Round 2: Apple's latest release, its albums and singles the page lacks and its compilations; one with no YouTube Music album
-        // is built from its songs ([buildRelease], at most [MAX_BUILT]). Only the page's OWN shelves count as having a release (row
+        // is a playlist of it or built from its songs ([fallback], round 5: every one). Only the page's OWN shelves count as having a release (row
         // 319): a guest shelf («Aparece en», the iTunes / «feat.» one) holds other artists' records, a search hit must be credited to this
         // artist ([pickReleaseMatch]) and [ownCatalog] only holds the artist's own releases.
         fun onOwnPage(album: AppleMusicArtistPage.Album) = ownAlbums.firstOrNull { sameRelease(album, it) }
@@ -297,7 +315,8 @@ object ArtistExtraSources {
             .distinctBy { ArtistDiscography.fold(it.name) }
 
         val releases = ConcurrentHashMap<String, YTItem>()
-        val unmatched = ConcurrentHashMap.newKeySet<String>()
+        val liveLists = ConcurrentHashMap<String, PlaylistItem>()
+        val years = ConcurrentHashMap<String, Int>()
         val live = ConcurrentHashMap<String, AlbumItem>()
         val appears = ConcurrentHashMap<String, AlbumItem>()
         val similar = ConcurrentHashMap<String, ArtistItem>()
@@ -314,6 +333,8 @@ object ArtistExtraSources {
             compilations = compilations.mapNotNull { onOwnPage(it) ?: releases[it.appleId] }.distinctBy { it.id },
             latest = latest.get(),
             topSongs = apple.topSongs.take(ArtistPopularOrder.MAX_RANKED),
+            liveLists = apple.liveAlbums.mapNotNull { liveLists[it.appleId] }.distinctBy { it.id },
+            years = HashMap(years),
         )
         val publishLock = Any()
         fun publish() = synchronized(publishLock) { onProgress(snapshot()) }
@@ -340,31 +361,79 @@ object ArtistExtraSources {
         apple.latestRelease?.let { album -> (onOwnPage(album) ?: releases[album.appleId])?.let { setLatest(album, it) } }
         publish()
 
+        /**
+         * Round 5 («la discografía complétala por medio de Apple Music… si en YouTube un usuario normal lo subió como álbum o como
+         * playlist, agrégalo»): an Apple release YouTube Music answered it has no album for. (b) A playlist that IS that release — a user's,
+         * or YouTube Music's own album playlist — found with one playlist search and checked song by song ([acceptPlaylist]), shown as a
+         * tile with Apple's title that opens it; (c) else, as before, the list built from its songs ([buildRelease]). A single video of the
+         * whole album is never taken. Null when there is none; remembered in [memo] once every request answered.
+         */
+        suspend fun fallback(album: AppleMusicArtistPage.Album): PlaylistItem? {
+            val memoKey = "${apple.store}|fallback|${album.appleId}"
+            memo?.lookup(memoKey)?.let { return it.match as? PlaylistItem }
+            var answered = true
+            val tracks = runCatching { releaseTracks(album) }.getOrNull()
+            if (tracks == null) answered = false
+            if (tracks != null && tracks.size >= PLAYLIST_MIN_TRACKS) {
+                val title = displayTitle(album.title)
+                val found = run.search { searchPlaylists("$artistName $title") }
+                if (found == null) answered = false
+                for (candidate in found.orEmpty().filter { playlistTitleFits(album.title, artistName, it) }.take(PLAYLIST_CANDIDATES)) {
+                    val songs = run.search { playlistSongs(candidate.id) }
+                    if (songs == null) {
+                        answered = false
+                        continue
+                    }
+                    if (acceptPlaylist(album.title, tracks, artistName, candidate, songs)) {
+                        val tile = candidate.copy(
+                            title = title,
+                            author = com.music.innertube.models.Artist(artistName, null),
+                            thumbnail = AppleMusicArtistPage.artworkUrl(album.artwork) ?: candidate.thumbnail,
+                        )
+                        album.year?.let { years[tile.id] = it }
+                        memo?.put(memoKey, tile)
+                        return tile
+                    }
+                }
+            }
+            val built = runCatching { buildRelease(album) }.getOrNull()
+            if (built == null) {
+                complete.set(false)
+                return null
+            }
+            if (answered) memo?.put(memoKey, built.tile) else complete.set(false)
+            return built.tile
+        }
+
         // Every search is queued on the shared limit in this order (each job starts at once and waits its turn there, first come first
-        // served), so the shelves higher on the page are matched first.
+        // served), so the shelves higher on the page are matched first; a release's fallback ([fallback]) queues after its album search.
         val jobs = ArrayList<Deferred<Unit>>()
-        val releaseJobs = wanted.filterNot { releases.containsKey(it.appleId) }.map { album ->
+        jobs += wanted.filterNot { releases.containsKey(it.appleId) }.map { album ->
             async(start = CoroutineStart.UNDISPATCHED) {
                 val (answered, match) = matchOnce("release|${album.appleId}", { searchAlbums("$artistName ${displayTitle(album.title)}") }) {
                     pickReleaseMatch(album, it, artistName)
                 }
-                if (match != null) {
-                    releases[album.appleId] = match
-                    if (album.appleId == apple.latestRelease?.appleId) setLatest(album, match)
+                val item = match ?: if (answered) fallback(album) else null
+                if (item != null) {
+                    releases[album.appleId] = item
+                    if (album.appleId == apple.latestRelease?.appleId) setLatest(album, item)
                     publish()
-                } else if (answered) {
-                    unmatched.add(album.appleId)
                 }
             }
         }
         jobs += apple.liveAlbums.filterNot { live.containsKey(it.appleId) }.map { album ->
             async(start = CoroutineStart.UNDISPATCHED) {
-                val (_, match) = matchOnce("live|${album.appleId}", { searchAlbums("$artistName ${album.title}") }) {
+                val (answered, match) = matchOnce("live|${album.appleId}", { searchAlbums("$artistName ${album.title}") }) {
                     pickLiveMatch(album, it, artistName, studioKeys)
                 }
                 if (match is AlbumItem) {
                     live[album.appleId] = match
                     publish()
+                } else if (answered) {
+                    fallback(album)?.let { list ->
+                        liveLists[album.appleId] = list
+                        publish()
+                    }
                 }
             }
         }
@@ -390,21 +459,6 @@ object ArtistExtraSources {
             }
         }
 
-        releaseJobs.awaitAll()
-        var built = false
-        for (album in wanted.filter { it.appleId in unmatched }.take(MAX_BUILT)) {
-            val result = runCatching { buildRelease(album) }.getOrNull()
-            if (result == null) {
-                complete.set(false)
-            } else {
-                result.tile?.let { tile ->
-                    releases[album.appleId] = tile
-                    if (album.appleId == apple.latestRelease?.appleId) setLatest(album, tile)
-                    built = true
-                }
-            }
-        }
-        if (built) publish()
         jobs.awaitAll()
         dating.toList().awaitAll()
 
@@ -566,6 +620,50 @@ object ArtistExtraSources {
         return if (appleYear != null && ytYear != null) appleMarkers - "feat" == ytMarkers - "feat" else appleMarkers == ytMarkers
     }
 
+    private fun hasWords(text: String, words: String): Boolean = words.isNotEmpty() && " $text ".contains(" $words ")
+
+    /**
+     * Round 5: a playlist's title may be one of the Apple release [appleTitle] by [artistName]: it holds the release's title (edition
+     * words and brackets aside) and, unless its author is the artist, the artist's name; a live one only for a live release.
+     */
+    internal fun playlistTitleFits(appleTitle: String, artistName: String, candidate: PlaylistItem): Boolean {
+        val title = ArtistDiscography.fold(candidate.title)
+        if (!hasWords(title, albumKey(displayTitle(appleTitle)))) return false
+        if (isLive(candidate.title) && !isLive(appleTitle)) return false
+        val artist = ArtistDiscography.fold(artistName)
+        return hasWords(title, artist) || ArtistDiscography.fold(candidate.author?.name.orEmpty()) == artist
+    }
+
+    /**
+     * Round 5 («si en YouTube un usuario normal lo subió como álbum o como playlist, agrégalo»): the playlist [candidate] with its
+     * [songs] IS the Apple release [appleTitle] whose songs are [appleTracks] — strict, so a mix or another record never passes: its
+     * title fits ([playlistTitleFits]), or its songs are mostly the artist's; it holds between 70 % and 150 % as many songs as the
+     * release has (at least [PLAYLIST_MIN_TRACKS]); and at least 70 % of the release's songs are in it by title.
+     */
+    internal fun acceptPlaylist(
+        appleTitle: String,
+        appleTracks: List<String>,
+        artistName: String,
+        candidate: PlaylistItem,
+        songs: List<SongItem>,
+    ): Boolean {
+        val n = appleTracks.size
+        if (n < PLAYLIST_MIN_TRACKS) return false
+        if (isLive(candidate.title) && !isLive(appleTitle)) return false
+        if (!playlistTitleFits(appleTitle, artistName, candidate)) {
+            val names = creditNames(artistName)
+            val byArtist = songs.count { song -> song.artists.any { artist -> creditNames(artist.name).any { it in names } } }
+            if (byArtist * 2 < songs.size || !hasWords(ArtistDiscography.fold(candidate.title), albumKey(displayTitle(appleTitle)))) return false
+        }
+        if (songs.size * 10 < n * 7 || songs.size * 10 > n * 15) return false
+        val songTitles = songs.map { ArtistDiscography.fold(it.title) }
+        val found = appleTracks.count { track ->
+            val key = albumKey(track)
+            key.isNotEmpty() && songTitles.any { hasWords(it, key) }
+        }
+        return found * 10 >= n * 7
+    }
+
     /** The YouTube Music album of one of the artist's own Apple releases: the same release, credited to this artist. */
     internal fun pickReleaseMatch(apple: AppleMusicArtistPage.Album, candidates: List<AlbumItem>, artistName: String): AlbumItem? {
         val names = creditNames(artistName)
@@ -608,7 +706,7 @@ object ArtistExtraSources {
         if ((extras == null || extras.isEmpty) && includedIn.isEmpty() && spotifySimilar.isEmpty()) return sections
         val extras = extras ?: Extras.EMPTY
         var out = sections
-        if (extras.liveAlbums.isNotEmpty()) {
+        if (extras.liveAlbums.isNotEmpty() || extras.liveLists.isNotEmpty()) {
             val liveIds = extras.liveAlbums.mapTo(HashSet()) { it.id }
             val liveReleases = extras.liveAlbums.mapTo(HashSet()) { ArtistDiscography.keyOf(it) }
             out = out.mapNotNull { section ->
@@ -619,7 +717,7 @@ object ArtistExtraSources {
                     kept.isEmpty() -> null
                     else -> section.copy(items = kept)
                 }
-            } + ArtistSection(title = liveTitle, items = extras.liveAlbums, moreEndpoint = null)
+            } + ArtistSection(title = liveTitle, items = (extras.liveAlbums + extras.liveLists).distinctBy { it.id }, moreEndpoint = null)
         }
         // Round 2 («el apartado de Recopilaciones que se alimente de Apple Music», never repeated): the compilations leave every other own
         // shelf and join the page's compilations shelf (a new [compilationsTitle] one when it has none).
@@ -643,8 +741,8 @@ object ArtistExtraSources {
         // Round 2 («toda su discografía sea la de YouTube más la de Apple Music»): Apple's albums and singles the page lacks join its own
         // albums and singles shelves at their year (new [albumsTitle] / [singlesTitle] shelves when the page has none).
         val shown = out.flatMapTo(HashSet()) { section -> section.items.map { it.id } }
-        out = intoReleaseShelf(out, extras.albums.filter { it.id !in shown }, albumsTitle, ALBUMS_RANK)
-        out = intoReleaseShelf(out, extras.singles.filter { it.id !in shown }, singlesTitle, SINGLES_RANK)
+        out = intoReleaseShelf(out, extras.albums.filter { it.id !in shown }, albumsTitle, ALBUMS_RANK, extras.years)
+        out = intoReleaseShelf(out, extras.singles.filter { it.id !in shown }, singlesTitle, SINGLES_RANK, extras.years)
         // A collaboration the page's guest shelf already shows (under another id: studio vs live edition, album vs song) is not added again.
         val shownGuests = guestKeysOf(out)
         // Nor one of the artist's OWN releases (row 319, the other way round): a guest record is never on his own shelves too.
@@ -706,12 +804,13 @@ object ArtistExtraSources {
     }
 
     /** [items] with [added] (not already there by id) each placed before the first item of an older year; one without a year goes last. */
-    internal fun insertByYear(items: List<YTItem>, added: List<YTItem>): List<YTItem> {
+    internal fun insertByYear(items: List<YTItem>, added: List<YTItem>, years: Map<String, Int> = emptyMap()): List<YTItem> {
+        fun yearOf(item: YTItem) = releaseYear(item) ?: years[item.id]
         val out = items.toMutableList()
         for (item in added) {
             if (out.any { it.id == item.id }) continue
-            val year = releaseYear(item)
-            val at = if (year == null) -1 else out.indexOfFirst { other -> releaseYear(other)?.let { it < year } == true }
+            val year = yearOf(item)
+            val at = if (year == null) -1 else out.indexOfFirst { other -> yearOf(other)?.let { it < year } == true }
             if (at < 0) out.add(item) else out.add(at, item)
         }
         return out
@@ -731,14 +830,20 @@ object ArtistExtraSources {
         else -> emptyList()
     }
 
-    private fun intoReleaseShelf(sections: List<ArtistSection>, added: List<YTItem>, title: String, rank: Int): List<ArtistSection> {
+    private fun intoReleaseShelf(
+        sections: List<ArtistSection>,
+        added: List<YTItem>,
+        title: String,
+        rank: Int,
+        years: Map<String, Int> = emptyMap(),
+    ): List<ArtistSection> {
         if (added.isEmpty()) return sections
         val at = sections.indexOfFirst { section -> releaseShelfRank(section.title) == rank && section.items.none { it is SongItem } }
         if (at < 0) {
-            return if (title.isBlank()) sections else sections + ArtistSection(title = title, items = insertByYear(emptyList(), added), moreEndpoint = null)
+            return if (title.isBlank()) sections else sections + ArtistSection(title = title, items = insertByYear(emptyList(), added, years), moreEndpoint = null)
         }
         val target = sections[at]
-        return sections.toMutableList().apply { this[at] = target.copy(items = insertByYear(target.items, added)) }
+        return sections.toMutableList().apply { this[at] = target.copy(items = insertByYear(target.items, added, years)) }
     }
 
     private fun unionInto(
