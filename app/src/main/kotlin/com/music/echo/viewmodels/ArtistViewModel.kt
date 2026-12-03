@@ -1056,51 +1056,10 @@ class ArtistViewModel @Inject constructor(
                             val nativeSeed = page.sections
                                 .filter { isAppearsOnSectionTitle(it.title) }
                                 .flatMap { it.items }
-                            val norm = iad1tya.echo.music.utils.iTunesDiscography::normalizeTitle
-                            val guest = iad1tya.echo.music.utils.iTunesDiscography
-                                .fetchAppearsOn(artistName, "us")
-                                .take(12)
+                            // Round 6: the records the artist is a guest on come from Apple's «Aparece en», completed past its 20 by the
+                            // iTunes lookup the artist page already reads ([ArtistExtraSources]). The old iTunes «artistTerm» searches here
+                            // (album + song, six stores: up to 12 requests a page, the cause of iTunes' 403s) are gone.
                             val sem = Semaphore(2)
-                            val fromItunes = if (guest.isEmpty()) {
-                                emptyList()
-                            } else {
-                                withTimeoutOrNull(5000L) {
-                                    coroutineScope {
-                                        guest.map { (title, primary) ->
-                                            async {
-                                                sem.withPermit {
-                                                    val target = norm(title)
-                                                    fun matches(t: String) =
-                                                        t == target ||
-                                                            (target.length >= 4 &&
-                                                                (t.contains(target) || target.contains(t)))
-                                                    val album = YouTube.search(
-                                                        "$primary $title",
-                                                        YouTube.SearchFilter.FILTER_ALBUM,
-                                                    ).getOrNull()?.items
-                                                        ?.filterIsInstance<com.music.innertube.models.AlbumItem>()
-                                                        ?.firstOrNull { matches(norm(it.title)) }
-                                                    if (album != null) {
-                                                        return@withPermit album as com.music.innertube.models.YTItem
-                                                    }
-                                                    val song = YouTube.search(
-                                                        "$primary $title",
-                                                        YouTube.SearchFilter.FILTER_SONG,
-                                                    ).getOrNull()?.items
-                                                        ?.filterIsInstance<com.music.innertube.models.SongItem>()
-                                                        ?.firstOrNull { s ->
-                                                            matches(norm(s.title)) &&
-                                                                s.artists.any {
-                                                                    it.name.contains(artistName, ignoreCase = true)
-                                                                }
-                                                        }
-                                                    song as? com.music.innertube.models.YTItem
-                                                }
-                                            }
-                                        }.awaitAll().filterNotNull()
-                                    }
-                                }.orEmpty()
-                            }
                             val fromFeatSearch = withTimeoutOrNull(4000L) {
                                 coroutineScope {
                                     listOf(
@@ -1133,7 +1092,7 @@ class ArtistViewModel @Inject constructor(
                                     }.awaitAll().flatten()
                                 }
                             }.orEmpty()
-                            (nativeSeed + fromItunes + fromFeatSearch)
+                            (nativeSeed + fromFeatSearch)
                                 .distinctBy { it.id }
                                 .filter { !hideExplicit || !it.explicit }
                                 .take(60)
