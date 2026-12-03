@@ -107,6 +107,8 @@ class DeviceFormTvShellTest {
         assertTrue(activity.contains("val tvShell = iad1tya.echo.music.ui.utils.rememberIsTvShell()"))
         assertTrue("no capsule", activity.contains("val auraWideBottom = isWideLayout && !tvShell"))
         assertTrue("no split player on the TV", activity.contains("val splitActive = auraWideBottom && widePlayerSplit"))
+        // One list for both bars: the Aura phone bar and the wide capsule receive `navigationItems` unfiltered.
+        assertEquals(2, Regex("""items = navigationItems,""").findAll(activity).count())
         assertFalse("the classic side panel stays retired", activity.contains("NowPlayingSidePanel("))
         assertFalse("the TV rail is gone", activity.contains("AppNavigationRail("))
         assertFalse(File(root, "app/src/main/kotlin/com/music/echo/ui/component/AppNavigation.kt").exists())

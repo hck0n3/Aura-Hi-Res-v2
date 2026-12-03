@@ -96,6 +96,13 @@ internal val TvTopBarTabs: List<Screens> = listOf(
     Screens.ListenTogether,
 )
 
+/**
+ * The tab order the screen transitions read their direction from (`MainActivity`'s NavHost): the TV top bar's own order in
+ * the TV shell, the phone bar's ([phoneOrder]) everywhere else. Pure, for test.
+ */
+internal fun tvTabTransitionOrder(tvShell: Boolean, phoneOrder: List<Screens>): List<Screens> =
+    if (tvShell) TvTopBarTabs else phoneOrder
+
 /** A tab is lit on its own route and on any route below it (`library/...`). Pure, for test. */
 internal fun tvTabSelected(currentRoute: String?, tabRoute: String): Boolean =
     currentRoute != null && (currentRoute == tabRoute || currentRoute.startsWith("$tabRoute/"))

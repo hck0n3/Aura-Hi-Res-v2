@@ -211,6 +211,7 @@ import iad1tya.echo.music.ui.component.AuraNavMotion
 import iad1tya.echo.music.ui.tv.TvShellChrome
 import iad1tya.echo.music.ui.tv.TvShellFocus
 import iad1tya.echo.music.ui.tv.tvScreensFocusGate
+import iad1tya.echo.music.ui.tv.tvTabTransitionOrder
 import iad1tya.echo.music.ui.component.BottomSheetMenu
 import iad1tya.echo.music.ui.component.BottomSheetPage
 import iad1tya.echo.music.ui.component.BottomSheetVisuals
@@ -2661,6 +2662,8 @@ class MainActivity : ComponentActivity() {
                                 ) {
                                 androidx.compose.animation.SharedTransitionLayout {
                                 val sharedTransitionScope = this
+                                // The slide's direction follows the order of the bar on screen: the TV top bar's own on the TV.
+                                val tabTransitionOrder = tvTabTransitionOrder(tvShell, navigationItems)
                                 NavHost(
                                     navController = navController,
                                     startDestination = when (tabOpenedFromShortcut ?: defaultOpenTab) {
@@ -2684,10 +2687,10 @@ class MainActivity : ComponentActivity() {
                                             androidx.compose.animation.EnterTransition.None
                                         } else AuraNavMotion.enter(
                                             AuraNavMotion.forward(
-                                                fromIndex = navigationItems.indexOfFirst {
+                                                fromIndex = tabTransitionOrder.indexOfFirst {
                                                     it.route == initialState.destination.route
                                                 },
-                                                toIndex = navigationItems.indexOfFirst {
+                                                toIndex = tabTransitionOrder.indexOfFirst {
                                                     it.route == targetState.destination.route
                                                 },
                                             )
@@ -2700,10 +2703,10 @@ class MainActivity : ComponentActivity() {
                                             androidx.compose.animation.ExitTransition.None
                                         } else AuraNavMotion.exit(
                                             AuraNavMotion.forward(
-                                                fromIndex = navigationItems.indexOfFirst {
+                                                fromIndex = tabTransitionOrder.indexOfFirst {
                                                     it.route == initialState.destination.route
                                                 },
-                                                toIndex = navigationItems.indexOfFirst {
+                                                toIndex = tabTransitionOrder.indexOfFirst {
                                                     it.route == targetState.destination.route
                                                 },
                                             )
@@ -2716,10 +2719,10 @@ class MainActivity : ComponentActivity() {
                                             androidx.compose.animation.EnterTransition.None
                                         } else AuraNavMotion.enter(
                                             AuraNavMotion.popForward(
-                                                fromIndex = navigationItems.indexOfFirst {
+                                                fromIndex = tabTransitionOrder.indexOfFirst {
                                                     it.route == initialState.destination.route
                                                 },
-                                                toIndex = navigationItems.indexOfFirst {
+                                                toIndex = tabTransitionOrder.indexOfFirst {
                                                     it.route == targetState.destination.route
                                                 },
                                             )
@@ -2732,10 +2735,10 @@ class MainActivity : ComponentActivity() {
                                             androidx.compose.animation.ExitTransition.None
                                         } else AuraNavMotion.exit(
                                             AuraNavMotion.popForward(
-                                                fromIndex = navigationItems.indexOfFirst {
+                                                fromIndex = tabTransitionOrder.indexOfFirst {
                                                     it.route == initialState.destination.route
                                                 },
-                                                toIndex = navigationItems.indexOfFirst {
+                                                toIndex = tabTransitionOrder.indexOfFirst {
                                                     it.route == targetState.destination.route
                                                 },
                                             )

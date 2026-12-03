@@ -35,7 +35,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -54,9 +53,12 @@ import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import coil3.compose.AsyncImage
@@ -222,45 +224,86 @@ internal fun TvTopBar(
             }
             .focusGroup(),
     ) {
-        Box(Modifier.align(Alignment.CenterStart).widthIn(max = 300.dp)) {
-            TvNowPlayingChip(playerOpen = playerOpen, onClick = onNowPlayingClick)
-        }
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            // The remote comes back to the tab it left from.
-            modifier = Modifier
-                .align(Alignment.Center)
-                .focusRequester(focus.topBar)
-                .focusRestorer(),
-        ) {
-            TvTopBarTabs.forEach { screen ->
-                val selected = tvTabSelected(currentRoute, screen.route)
-                TvTopBarTab(
-                    icon = tvTabIcon(screen),
-                    label = stringResource(if (screen == Screens.Library) R.string.your_library else screen.titleId),
-                    selected = selected,
-                    onClick = {
-                        auraNavTap(screen)
-                        onTabClick(screen, selected)
-                    },
-                )
+        // Three zones that never overlap (a 960 dp TV is the design target): the tabs keep their full width, the right zone
+        // («Suscripción Pro» in demo mode and the avatar) its own, and the chip gets what is left (up to [TvNowPlayingChipMaxWidth];
+        // its title ellipsizes). The tabs sit centred on the screen when that leaves room, else between the chip and the right zone.
+        Layout(
+            modifier = Modifier.fillMaxSize(),
+            content = {
+                Box(contentAlignment = Alignment.CenterStart) {
+                    TvNowPlayingChip(playerOpen = playerOpen, onClick = onNowPlayingClick)
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    // The remote comes back to the tab it left from.
+                    modifier = Modifier
+                        .focusRequester(focus.topBar)
+                        .focusRestorer(),
+                ) {
+                    TvTopBarTabs.forEach { screen ->
+                        val selected = tvTabSelected(currentRoute, screen.route)
+                        TvTopBarTab(
+                            icon = tvTabIcon(screen),
+                            label = stringResource(if (screen == Screens.Library) R.string.your_library else screen.titleId),
+                            selected = selected,
+                            onClick = {
+                                auraNavTap(screen)
+                                onTabClick(screen, selected)
+                            },
+                        )
+                    }
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (showPro) {
+                        TvProPill(onClick = { ActionLog.tap(ActionId.TV_TOPBAR_PRO); onProClick() })
+                    }
+                    TvAvatar(
+                        imageUrl = accountImageUrl,
+                        onClick = { ActionLog.tap(ActionId.TV_TOPBAR_AVATAR); onAvatarClick() },
+                    )
+                }
+            },
+        ) { measurables, constraints ->
+            val width = constraints.maxWidth
+            val height = constraints.maxHeight
+            val gap = TvTopBarZoneGap.roundToPx()
+            val loose = Constraints(maxWidth = width, maxHeight = height)
+            val right = measurables[2].measure(loose)
+            val tabs = measurables[1].measure(loose.copy(maxWidth = (width - right.width - 2 * gap).coerceAtLeast(0)))
+            val chipMax = tvTopBarChipMaxWidth(width, tabs.width, right.width, gap, TvNowPlayingChipMaxWidth.roundToPx())
+            val chip = measurables[0].measure(loose.copy(maxWidth = chipMax))
+            val tabsX = tvTopBarTabsX(width, tabs.width, chip.width, width - right.width, gap)
+            layout(width, height) {
+                chip.placeRelative(0, (height - chip.height) / 2)
+                tabs.placeRelative(tabsX, (height - tabs.height) / 2)
+                right.placeRelative(width - right.width, (height - right.height) / 2)
             }
-        }
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.align(Alignment.CenterEnd),
-        ) {
-            if (showPro) {
-                TvProPill(onClick = { ActionLog.tap(ActionId.TV_TOPBAR_PRO); onProClick() })
-            }
-            TvAvatar(
-                imageUrl = accountImageUrl,
-                onClick = { ActionLog.tap(ActionId.TV_TOPBAR_AVATAR); onAvatarClick() },
-            )
         }
     }
+}
+
+/** Room between two zones of the top bar. */
+internal val TvTopBarZoneGap: Dp = 12.dp
+
+/** The widest the now-playing chip gets when the bar has room to spare. */
+internal val TvNowPlayingChipMaxWidth: Dp = 300.dp
+
+/** Width left to the now-playing chip: what the tabs, the right zone and the two gaps leave, at most [cap]. Pure, for test. */
+internal fun tvTopBarChipMaxWidth(width: Int, tabsWidth: Int, rightWidth: Int, gap: Int, cap: Int): Int =
+    (width - tabsWidth - rightWidth - 2 * gap).coerceIn(0, cap)
+
+/**
+ * Start of the tabs: centred on the bar, unless that would run into the chip ([chipEnd]) or the right zone ([rightStart]);
+ * then as close to the centre as the gaps allow. Pure, for test.
+ */
+internal fun tvTopBarTabsX(width: Int, tabsWidth: Int, chipEnd: Int, rightStart: Int, gap: Int): Int {
+    val lowest = chipEnd + gap
+    val highest = rightStart - gap - tabsWidth
+    return ((width - tabsWidth) / 2).coerceIn(lowest, maxOf(lowest, highest))
 }
 
 private fun tvTabIcon(screen: Screens): ImageVector = when (screen) {
@@ -278,14 +321,14 @@ private fun TvTopBarTab(icon: ImageVector, label: String, selected: Boolean, onC
     val ink = if (selected || focused) TvColors.OnGround else TvColors.OnGroundMuted
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier
             .tvFocusScale(focused, 1.05f)
             .clip(TvShapes.Pill)
             // The reference: the focused tab gets an outlined pill.
             .then(if (focused) Modifier.border(2.dp, TvColors.FocusOutline, TvShapes.Pill) else Modifier)
             .clickable(interactionSource = interaction, indication = null, role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 9.dp),
+            .padding(horizontal = 10.dp, vertical = 9.dp),
     ) {
         Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(22.dp))
         Text(text = label, style = TvType.Label, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -380,7 +423,7 @@ private fun TvProPill(onClick: () -> Unit) {
             .clip(TvShapes.Pill)
             .background(if (focused) TvColors.OnGround else AuraPalette.Teal)
             .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
         Text(
             text = stringResource(R.string.tv_subscription_pro),
@@ -443,7 +486,7 @@ internal fun TvAuraMenu(
         LaunchedEffect(Unit) {
             // Bounded: the dialog window may attach a frame late.
             repeat(10) {
-                if (runCatching { first.requestFocus() }.isSuccess) return@LaunchedEffect
+                if (tvRequestFocus(first)) return@LaunchedEffect
                 delay(50)
             }
         }
