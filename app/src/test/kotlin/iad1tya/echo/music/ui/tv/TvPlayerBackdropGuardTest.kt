@@ -1,6 +1,7 @@
 package iad1tya.echo.music.ui.tv
 
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -36,11 +37,18 @@ class TvPlayerBackdropGuardTest {
         assertTrue(backdrop.contains("animationSpec = tween(TV_BACKDROP_FADE_MS),"))
         assertTrue(backdrop.contains(".data(shown.resize(TV_PLAYER_BACKDROP_WIDTH_PX, TV_PLAYER_BACKDROP_HEIGHT_PX))"))
         assertFalse(backdrop.contains("blur"))
-        // The stored photo first; the network once per artist per run, hit or miss.
+        // The stored photo first (Room's first answer, not the initial null); the network once per artist per run, hit or
+        // miss, ONE request shared with «Información» (review 2026-12-03: the photo asked before Room answered, and the panel
+        // asked the same page again with its own cache).
         val photo = main("ui/tv/TvArtistPhoto.kt")
         assertTrue(photo.contains("return stored ?: fetched"))
-        assertTrue(photo.contains("!TvArtistPhotoCache.tried.add(id)"))
-        assertTrue(photo.contains("withContext(Dispatchers.IO)"))
+        assertTrue(photo.contains("if (database.artist(id).first()?.artist?.thumbnailUrl?.isNotBlank() == true) return@LaunchedEffect"))
+        assertTrue(photo.contains("requests.computeIfAbsent(artistId) { id ->"))
+        assertTrue(photo.contains("private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)"))
+        assertEquals("one place asks YouTube Music for the artist", 1, Regex("""YouTube\.artist\(""").findAll(photo).count())
+        val info = main("ui/tv/TvArtistInfo.kt")
+        assertTrue(info.contains("page = TvArtistPageCache.page(id)"))
+        assertFalse("Información never asks on its own", info.contains("YouTube.artist("))
         assertFalse("nothing logged", photo.contains("Timber") || photo.contains("AppLogger"))
     }
 }

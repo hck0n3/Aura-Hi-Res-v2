@@ -45,7 +45,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
-import com.music.innertube.YouTube
 import com.music.innertube.pages.ArtistPage
 import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.R
@@ -270,18 +269,14 @@ private fun TvInfoBio(text: String, footnote: String?, expanded: Boolean, onClic
 internal const val TV_INFO_BIO_FOLDED_LINES = 3
 internal const val TV_INFO_BIO_EXPANDED_LINES = 12
 
-/** YouTube Music's artist page for the panel: once per artist per run (hit kept, miss retried on the next opening). */
+/** YouTube Music's artist page for the panel: the player's photo's own request ([TvArtistPageCache]), once per artist per run. */
 @Composable
 private fun rememberTvArtistPage(artistId: String?): ArtistPage? {
-    var page by remember(artistId) { mutableStateOf(artistId?.let { TvArtistInfoCache.pages[it] }) }
+    var page by remember(artistId) { mutableStateOf(artistId?.let { TvArtistPageCache.cached(it) }) }
     LaunchedEffect(artistId) {
         val id = artistId ?: return@LaunchedEffect
         if (page != null || !tvFetchesArtistPhoto(id)) return@LaunchedEffect
-        val fetched = withContext(Dispatchers.IO) { runCatching { YouTube.artist(id).getOrNull() }.getOrNull() }
-        if (fetched != null) {
-            TvArtistInfoCache.pages[id] = fetched
-            page = fetched
-        }
+        page = TvArtistPageCache.page(id)
     }
     return page
 }
@@ -307,6 +302,5 @@ private fun rememberTvArtistWebBio(artistId: String?, page: ArtistPage?, enabled
 }
 
 private object TvArtistInfoCache {
-    val pages = ConcurrentHashMap<String, ArtistPage>()
     val bios = ConcurrentHashMap<String, ArtistBioFallback.Outcome>()
 }
