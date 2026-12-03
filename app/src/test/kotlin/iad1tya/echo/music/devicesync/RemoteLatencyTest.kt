@@ -93,14 +93,26 @@ class RemoteLatencyTest {
         val setLocked = set.substringAfter("synchronized(nowLock) {")
         assertTrue("every report is kept per device, before the first hello too", setLocked.indexOf("remoteNows[now.deviceId] = now") in 0 until setLocked.indexOf("if (perDeviceNow) {"))
         val collect = engine.substringAfter("client.state.collect {").substringBefore("when (it) {")
-        assertTrue("a drop forgets what the last connection heard", collect.contains("if (it !is DeviceSyncHub.Connection.Connected) synchronized(nowLock) { remoteNows.clear() }"))
+        assertFalse("a drop keeps what was heard until the next hello drops what is older than itself", collect.contains("remoteNows.clear()"))
         val stop = engine.substringAfter("fun stop() {").substringBefore("// ── configuration")
         assertTrue(stop.substringAfter("synchronized(nowLock) {").contains("remoteNows.clear()"))
         val config = engine.substringAfter("private suspend fun configLoop() {").substringBefore("private suspend fun ensureDeviceId()")
         assertTrue(config.substringAfter("synchronized(nowLock) {").contains("remoteNows.clear()"))
-        // A new writer must take the lock too: these are all of them (drop, stop, configuration, hello / stop, configuration, show).
-        assertEquals(4, Regex.fromLiteral("remoteNows.clear()").findAll(engine).count())
+        // A new writer must take the lock too: these are all of them (stop, configuration, hello / stop, configuration, show).
+        assertEquals(3, Regex.fromLiteral("remoteNows.clear()").findAll(engine).count())
         assertEquals(3, Regex.fromLiteral("DeviceSyncHub.remoteNow.value = ").findAll(engine).count())
+    }
+
+    /**
+     * Rows 603/745: after a drop, the reports of the last connection stay until this connection's hello. A third device that reports
+     * (paused) before that hello is handled is not the only candidate: the device that plays stays shown.
+     */
+    @Test
+    fun `a drop does not let a third device win before the hello`() {
+        val playing = now("tv", 10_000)
+        val pausedTab = NowState(listOf(NowItem("x", "t", "a", "")), 0, 0L, false, "tab", "tab", 12_000)
+        assertEquals("tv", RemotePlayback.pickRemote(listOf(playing, pausedTab), "phone", 13_000)?.deviceId)
+        assertEquals("the hello drops what is older than itself", setOf("tab"), RemotePlayback.nowsAfterHello(emptyList(), listOf(playing, pausedTab), 11_000).keys)
     }
 
     /** Row 603: a song change, the stream ready, the report after an order, the tick and a connection all publish from the IO pool. */

@@ -129,9 +129,6 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
             client.state.collect {
                 DeviceSyncHub.connection.value = it
                 if (it !is DeviceSyncHub.Connection.Connected) library?.onDisconnected()
-                // What the last connection heard is not picked before the next hello: the remote shown stays (holdRemoteThroughDrop),
-                // and that hello drops anything older than itself.
-                if (it !is DeviceSyncHub.Connection.Connected) synchronized(nowLock) { remoteNows.clear() }
                 when (it) {
                     DeviceSyncHub.Connection.Connected -> {
                         dropHold?.cancel()
