@@ -75,6 +75,20 @@ object ArtistLatestRelease {
         return bestDated.index
     }
 
+    /**
+     * Owner 2026-12-03, round 2: «quiero que el último lanzamiento sea el que diga Apple». Apple's latest release takes the card unless
+     * YouTube Music's pick is KNOWN to be newer: a later exact date when both are dated ([ytDate], [appleDate]: ISO-8601), else a later
+     * year ([ytYear] against [appleDate]'s). Unknown dates leave it to Apple.
+     */
+    fun appleWins(ytDate: String?, ytYear: Int?, appleDate: String?): Boolean {
+        val apple = appleDate?.take(10)?.takeIf { it.length == 10 }
+        val yt = ytDate?.take(10)?.takeIf { it.length == 10 }
+        if (apple != null && yt != null) return apple >= yt
+        val appleYear = appleDate?.take(4)?.toIntOrNull()
+        val youTubeYear = yt?.take(4)?.toIntOrNull() ?: ytYear
+        return appleYear == null || youTubeYear == null || appleYear >= youTubeYear
+    }
+
     /** iTunes release dates for one artist, split by release type so "X - Single" never dates album "X". */
     data class DateIndex(
         /** reconKey → earliest known date of the album/full-length release with that title. */

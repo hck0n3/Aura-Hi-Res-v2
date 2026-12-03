@@ -260,6 +260,9 @@ fun AuraArtistScreen(
     val appearsOnTitle = stringResource(R.string.artist_appears_on)
     val fansAlsoLikeTitle = stringResource(R.string.artist_fans_also_like)
     val playlistsTitle = stringResource(R.string.playlists)
+    val albumsTitle = stringResource(R.string.albums)
+    val singlesTitle = stringResource(R.string.artist_singles_eps)
+    val compilationsTitle = stringResource(R.string.compilations)
     val filteredLibrarySongsYt = remember(artistPageLibrarySongs, hideExplicit) {
         if (hideExplicit) artistPageLibrarySongs.filter { !it.song.explicit } else artistPageLibrarySongs
     }
@@ -284,6 +287,9 @@ fun AuraArtistScreen(
         thisIsTile,
         playlistsTitle,
         includedInTiles,
+        albumsTitle,
+        singlesTitle,
+        compilationsTitle,
     ) {
         auraArtistOnlineSections(
             pageSections = artistPage?.sections.orEmpty(),
@@ -300,6 +306,9 @@ fun AuraArtistScreen(
             appearsOnTitle = appearsOnTitle,
             fansAlsoLikeTitle = fansAlsoLikeTitle,
             playlistsTitle = playlistsTitle,
+            albumsTitle = albumsTitle,
+            singlesTitle = singlesTitle,
+            compilationsTitle = compilationsTitle,
         )
     }
     val onlineSectionKeys = remember(onlineArtistSections) { artistSectionKeys(onlineArtistSections.map { it.title }) }
@@ -858,6 +867,7 @@ fun AuraArtistScreen(
                                         artistExtras = artistExtras,
                                         liveAlbumsTitle = liveAlbumsTitle,
                                         onYtItemClick = onYtItemClick,
+                                        compilationsTitle = compilationsTitle,
                                     )
                                 },
                                 modifier = Modifier.animateItem(),
@@ -1494,11 +1504,14 @@ internal fun auraArtistOnlineSections(
     fansAlsoLikeTitle: String,
     playlistsTitle: String,
     spotifyIncludedIn: List<PlaylistItem> = emptyList(),
+    albumsTitle: String = "",
+    singlesTitle: String = "",
+    compilationsTitle: String = "",
 ): List<ArtistSection> {
     val seenTitles = linkedSetOf<String>()
     // Owner 2026-12-03: Apple Music's live albums / appears on / similar artists, matched on YouTube Music, joined in here only.
-    // Round 2: Spotify's «Se incluye en» playlists join «Aparece en» after them, and Apple's editorial playlists («Esenciales»…)
-    // follow «This Is» in the playlists shelf.
+    // Round 2: Spotify's «Se incluye en» playlists join «Aparece en» after them, Apple's editorial playlists («Esenciales»…)
+    // follow «This Is» in the playlists shelf, Apple's compilations get their shelf and its missing albums and singles join theirs.
     val merged = ArtistExtraSources.merge(
         pageSections,
         artistExtras,
@@ -1506,6 +1519,9 @@ internal fun auraArtistOnlineSections(
         appearsOnTitle,
         fansAlsoLikeTitle,
         includedIn = spotifyIncludedIn,
+        albumsTitle = albumsTitle,
+        singlesTitle = singlesTitle,
+        compilationsTitle = compilationsTitle,
     ).let {
         ArtistLists.withPlaylistTiles(it, listOfNotNull(thisIsTile) + artistExtras?.playlists.orEmpty(), artistTitle, playlistsTitle)
     }
@@ -1520,7 +1536,7 @@ internal fun auraArtistOnlineSections(
         val key = title.lowercase()
         seenTitles.add(key)
     }.sortedBy { appleArtistSectionRank(it.title) }
-    return pinLatestArtistRelease(ranked, latestReleaseTitle, latestReleaseDates)
+    return pinLatestArtistRelease(ranked, latestReleaseTitle, latestReleaseDates, artistExtras?.latest)
 }
 
 /**
@@ -1551,14 +1567,17 @@ internal fun auraArtistOpenSectionAll(
     artistExtras: ArtistExtraSources.Extras?,
     liveAlbumsTitle: String,
     onYtItemClick: (YTItem) -> Unit,
+    compilationsTitle: String = "",
 ) {
     // The «Álbumes en vivo» are left out of the «Ver todos» of the artist's own album / single shelves,
     // YouTube Music's list and its iTunes completion alike (owner 2026-12-03: «sin ponerlos repetidos»).
+    // Round 2: so are the «Recopilaciones»; and Apple's albums / singles the page added to that shelf are in it.
+    val ownShelf = section.title != liveAlbumsTitle && section.title != compilationsTitle && !isArtistGuestSectionTitle(section.title)
     ArtistSectionBuffer.liveAlbumsArtistId = artistId
-    ArtistSectionBuffer.liveAlbums = artistExtras?.liveAlbums?.takeIf {
-        sectionItems.any { item -> item is AlbumItem } &&
-            section.title != liveAlbumsTitle && !isArtistGuestSectionTitle(section.title)
-    }.orEmpty()
+    ArtistSectionBuffer.liveAlbums = (artistExtras?.liveAlbums.orEmpty() + artistExtras?.compilations.orEmpty().filterIsInstance<AlbumItem>())
+        .takeIf { sectionItems.any { item -> item is AlbumItem } && ownShelf }
+        .orEmpty()
+    ArtistSectionBuffer.appleAdditions = ArtistExtraSources.additionsFor(section.title, artistExtras).takeIf { ownShelf }.orEmpty()
     val more = section.moreEndpoint
     if (more != null) {
         navController.navigate(
@@ -1566,11 +1585,11 @@ internal fun auraArtistOpenSectionAll(
                 "?browseId=${more.browseId}&params=${more.params}",
         )
     } else if (
-        sectionItems.all { it is AlbumItem } &&
+        // An Apple release built from its songs (round 2) is no album: it reaches the list as an addition, not as a base item.
+        sectionItems.all { it is AlbumItem || ArtistLists.isListTile(it) } && sectionItems.any { it is AlbumItem } &&
         // The live and guest shelves are not this artist's discography: the iTunes completion of that
         // route would add his studio albums to them. They open the plain grid (owner 2026-12-03).
-        section.title != liveAlbumsTitle &&
-        !isArtistGuestSectionTitle(section.title)
+        ownShelf
     ) {
         // Ronda 2, punto 9 del dueño: Álbumes/Singles sin moreEndpoint
         // (frecuente, no solo en artistas grandes) caían al grid crudo de
@@ -1578,7 +1597,7 @@ internal fun auraArtistOpenSectionAll(
         // con iTunes — la discografía se veía incompleta. Misma ruta que SÍ
         // dispara ese motor, con un browseId centinela para que el
         // ViewModel lea del buffer en vez de llamar a YouTube.artistItems.
-        ArtistSectionBuffer.open(section.title, sectionItems)
+        ArtistSectionBuffer.open(section.title, sectionItems.filterIsInstance<AlbumItem>())
         // Suffixed with the section index: the ViewModel's discography
         // cache keys by artistId+browseId, and two buffered sections for
         // the SAME artist (e.g. Albums AND Singles, both without a
@@ -1636,6 +1655,8 @@ internal fun pinLatestArtistRelease(
     sections: List<ArtistSection>,
     latestTitle: String,
     dates: ArtistLatestRelease.DateIndex? = null,
+    // Round 2 («que el último lanzamiento sea el que diga Apple»): Apple's latest, matched on YouTube Music or built from its songs.
+    appleLatest: ArtistExtraSources.Latest? = null,
 ): List<ArtistSection> {
     if (sections.any { isArtistLatestSectionTitle(it.title) }) return sections
     val albums = ArrayList<AlbumItem>()
@@ -1660,7 +1681,11 @@ internal fun pinLatestArtistRelease(
             )
         }
     }
-    val latest = ArtistLatestRelease.pick(candidates, dates?.newest)?.let { albums[it] } ?: return sections
+    val picked = ArtistLatestRelease.pick(candidates, dates?.newest)
+    val fromApple = appleLatest?.takeIf {
+        ArtistLatestRelease.appleWins(picked?.let { candidates[it].releaseDate }, picked?.let { candidates[it].year }, it.releaseDate)
+    }
+    val latest: YTItem = fromApple?.item ?: picked?.let { albums[it] } ?: return sections
     return (listOf(
         ArtistSection(title = latestTitle, items = listOf(latest), moreEndpoint = null),
     ) + sections).sortedBy { appleArtistSectionRank(it.title) }

@@ -1,7 +1,9 @@
 package iad1tya.echo.music.ui.newui
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -98,5 +100,18 @@ class ArtistLatestReleaseTest {
         assertEquals("2026-03-01T08:00:00Z", index.dateOf("x", fromSinglesShelf = true))
         // Newest comes from the EARLIEST date per release, not from the late re-listing.
         assertEquals("2026-10-01T08:00:00Z", index.newest)
+    }
+
+    /** Owner 2026-12-03, round 2: «quiero que el último lanzamiento sea el que diga Apple». */
+    @Test
+    fun appleLatestWinsUnlessYouTubesPickIsKnownToBeNewer() {
+        // Apple's «Nada Es Imposible (Deluxe Edition) - Single» (2026-11-27, iTunes lookup) against older YouTube Music picks.
+        assertTrue(ArtistLatestRelease.appleWins("2026-09-30T07:00:00Z", 2026, "2026-11-27T08:00:00Z"))
+        assertTrue("the same day: Apple's", ArtistLatestRelease.appleWins("2026-11-27T12:00:00Z", 2026, "2026-11-27T08:00:00Z"))
+        assertFalse("a newer YouTube Music release keeps the card", ArtistLatestRelease.appleWins("2026-12-01T08:00:00Z", 2026, "2026-11-27T08:00:00Z"))
+        assertTrue("no date on YouTube's side: the year decides", ArtistLatestRelease.appleWins(null, 2026, "2026-11-27T08:00:00Z"))
+        assertFalse(ArtistLatestRelease.appleWins(null, 2027, "2026-11-27T08:00:00Z"))
+        assertTrue("Apple's date unknown: Apple's", ArtistLatestRelease.appleWins("2026-12-01T08:00:00Z", 2026, null))
+        assertTrue("no YouTube pick at all", ArtistLatestRelease.appleWins(null, null, "2026-11-27T08:00:00Z"))
     }
 }

@@ -79,6 +79,12 @@ object ArtistSectionBuffer {
     var liveAlbumsArtistId: String? = null
     var liveAlbums: List<AlbumItem> = emptyList()
 
+    /**
+     * Owner 2026-12-03, round 2 («toda su discografía sea la de YouTube más la de Apple Music»): Apple's albums or singles the artist
+     * page [liveAlbumsArtistId] added to the own shelf whose «Ver todos» was opened last; that list shows them too.
+     */
+    var appleAdditions: List<YTItem> = emptyList()
+
     fun open(title: String, items: List<YTItem>) {
         this.title = title
         this.items = items

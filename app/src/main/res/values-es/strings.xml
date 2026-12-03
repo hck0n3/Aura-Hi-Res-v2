@@ -850,6 +850,7 @@
     <string name="artist_bio_source_lastfm">Fuente: Last.fm (CC BY-SA)</string>
     <string name="album_description_source_apple">Fuente: Apple Music</string>
     <string name="album_apple_audio_label">En Apple Music: %1$s</string>
+    <string name="artist_singles_eps">Sencillos y EP</string>
     <!-- Fila 895 (plan, fase 6.1): «Tipo de aparato». -->
     <string name="device_form_title">Tipo de aparato</string>
     <string name="device_form_auto">Automático</string>

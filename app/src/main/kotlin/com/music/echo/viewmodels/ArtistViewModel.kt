@@ -23,6 +23,8 @@ import iad1tya.echo.music.constants.HideYoutubeShortsKey
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.extensions.filterExplicit
 import iad1tya.echo.music.extensions.filterExplicitAlbums
+import iad1tya.echo.music.ui.screens.artist.ArtistExtraSources
+import iad1tya.echo.music.ui.screens.artist.ArtistLists
 import iad1tya.echo.music.utils.ArtistPageCache
 import iad1tya.echo.music.utils.ArtistSyncPolicy
 import iad1tya.echo.music.utils.toggleArtistFollow
@@ -135,6 +137,29 @@ class ArtistViewModel @Inject constructor(
     val artistExtras: StateFlow<iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.Extras?> = _artistExtras
     private var artistExtrasRequested = false
 
+    /**
+     * Owner 2026-12-03, round 2: «si alguna canción en YouTube existe pero en video pues la agregas de igual manera». The Apple release
+     * [album] as a list tile built from its songs ([ArtistListResolver]: song search, then the video); null when the lookup or the
+     * searches went unanswered (the run is then retried once), a tile-less result when none of its first songs is on YouTube Music.
+     */
+    private suspend fun buildAppleRelease(
+        album: iad1tya.echo.music.utils.AppleMusicArtistPage.Album,
+        store: String,
+        artistName: String,
+    ): ArtistExtraSources.Built? {
+        val key = ArtistLists.appleKey(ArtistLists.Kind.APPLE_RELEASE, store, album.appleId) ?: return ArtistExtraSources.Built(null)
+        val title = ArtistExtraSources.displayTitle(album.title)
+        ArtistListResolver.register(key, title)
+        ArtistListResolver.load(context, key, ArtistExtraSources.BUILT_CHECK_TRACKS, retry = true)
+        val state = ArtistListResolver.state(key).value
+        if (state.failed) return null
+        if (state.songs.isEmpty()) return ArtistExtraSources.Built(null)
+        val year = album.year ?: ArtistListResolver.appleRelease(key)?.releaseDate?.take(4)?.toIntOrNull()
+        return ArtistExtraSources.Built(
+            ArtistLists.tile(key, title, artistName, iad1tya.echo.music.utils.AppleMusicArtistPage.artworkUrl(album.artwork), year?.toString()),
+        )
+    }
+
     private fun loadArtistExtras(page: ArtistPage, guestShelf: Job) {
         if (artistExtrasRequested) return
         val cached = artistExtrasCache[artistId]
@@ -167,6 +192,14 @@ class ArtistViewModel @Inject constructor(
                 searchArtists = { query ->
                     YouTube.search(query, YouTube.SearchFilter.FILTER_ARTIST).getOrNull()
                         ?.items?.filterIsInstance<com.music.innertube.models.ArtistItem>()
+                },
+                // Round 2: an Apple release with no YouTube Music album is built from its songs (and videos) found on YouTube Music —
+                // shown only when some of its first songs are there; the rest are matched when it is opened.
+                buildRelease = { album -> buildAppleRelease(album, apple.store, name) },
+                releaseDate = { appleId ->
+                    iad1tya.echo.music.ui.screens.artist.ArtistLists
+                        .appleKey(iad1tya.echo.music.ui.screens.artist.ArtistLists.Kind.APPLE_RELEASE, apple.store, appleId)
+                        ?.let { ArtistListResolver.appleRelease(it)?.releaseDate }
                 },
             )
             // Remembered for the session even when a search failed (no ~40 requests again on every visit); such a run owes one retry,

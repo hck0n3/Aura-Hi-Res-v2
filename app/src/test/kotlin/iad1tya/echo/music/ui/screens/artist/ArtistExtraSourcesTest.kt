@@ -326,4 +326,115 @@ class ArtistExtraSourcesTest {
         )
         assertTrue(tiles.none { it.title == "Not route-safe" })
     }
+
+    // ── Round 2: «toda su discografía = YouTube + Apple», «Recopilaciones», «el último lanzamiento que diga Apple» ──
+
+    private fun built(appleId: String, title: String, year: Int?) =
+        ArtistLists.tile(ArtistLists.Key(ArtistLists.Kind.APPLE_RELEASE, "us", appleId), title, "Miel San Marcos", null, year?.toString())
+
+    @Test
+    fun `an Apple release is the same YouTube Music release by title, liveness and year`() {
+        // Real titles: Apple's «Nada Es Imposible (Deluxe Edition) - Single» and «Nada Es Imposible (Live) - Single» (2026).
+        val deluxe = AppleMusicArtistPage.Album("6832872349", "Nada Es Imposible (Deluxe Edition) - Single", "2026")
+        val live = AppleMusicArtistPage.Album("6832602656", "Nada Es Imposible (Live) - Single", "2026")
+        val ytStudio = album("MPREb_n", "Nada Es Imposible", 2026, "Planetshakers", "Miel San Marcos")
+        val ytLive = album("MPREb_nl", "Nada Es Imposible (Live)", 2026, "Planetshakers", "Miel San Marcos")
+        assertTrue(ArtistExtraSources.sameRelease(deluxe, ytStudio))
+        assertFalse("a live edition is another release", ArtistExtraSources.sameRelease(deluxe, ytLive))
+        assertTrue(ArtistExtraSources.sameRelease(live, ytLive))
+        assertFalse("years apart", ArtistExtraSources.sameRelease(deluxe, album("MPREb_old", "Nada Es Imposible", 2019)))
+        assertEquals(ytLive, ArtistExtraSources.pickReleaseMatch(live, listOf(ytStudio, ytLive), "Miel San Marcos"))
+        assertNull("not credited to the artist", ArtistExtraSources.pickReleaseMatch(live, listOf(album("x", "Nada Es Imposible (Live)", 2026, "Otro")), "Miel San Marcos"))
+        assertEquals("Nada Es Imposible (Deluxe Edition)", ArtistExtraSources.displayTitle(deluxe.title))
+        assertEquals("Moster Inc.", ArtistExtraSources.displayTitle("Moster Inc. - Single"))
+        assertEquals("Single Ladies", ArtistExtraSources.displayTitle("Single Ladies"))
+    }
+
+    @Test
+    fun `resolve finds Apple's missing releases, builds the one YouTube Music has no album for, and keeps Apple's latest`() = runBlocking {
+        val apple = AppleMusicArtistPage.Sections(
+            liveAlbums = emptyList(),
+            appearsOn = emptyList(),
+            similarArtists = emptyList(),
+            studioAlbums = listOf(apple("Miel San Marcos 25 Años", "2026"), apple("Pentecostés", "2018")),
+            singles = listOf(apple("Dios De Milagros (En Vivo Desde México) - Single", "2026"), apple("Avivamiento (Versión Guatemala) - Single", "2026")),
+            compilations = listOf(apple("Lo Mejor", "2015"), apple("Grandes Éxitos", "2010")),
+            latestRelease = AppleMusicArtistPage.Album("a_Dios De Milagros (En Vivo Desde México) - Single", "Dios De Milagros (En Vivo Desde México) - Single", null),
+        )
+        val sections = listOf(
+            ArtistSection("Álbumes", listOf(album("MPREb_pen", "Pentecostés", 2018), album("MPREb_lm", "Lo Mejor", 2015)), null),
+        )
+        val queries = Collections.synchronizedList(ArrayList<String>())
+        val builds = Collections.synchronizedList(ArrayList<String>())
+        val resolved = ArtistExtraSources.resolve(
+            apple = apple,
+            artistName = "Miel San Marcos",
+            artistChannelId = "UCmsm",
+            sections = sections,
+            searchAlbums = { q ->
+                queries.add(q)
+                when (q) {
+                    "Miel San Marcos Miel San Marcos 25 Años" -> listOf(album("MPREb_25", "Miel San Marcos 25 Años", 2026, "Miel San Marcos"))
+                    "Miel San Marcos Avivamiento (Versión Guatemala)" -> null // the search failed: nothing built for it
+                    else -> emptyList()
+                }
+            },
+            searchArtists = { emptyList() },
+            buildRelease = { album ->
+                builds.add(album.title)
+                ArtistExtraSources.Built(if (album.title.startsWith("Dios")) built(album.appleId, "Dios De Milagros (En Vivo Desde México)", 2026) else null)
+            },
+            releaseDate = { "2026-08-19T07:00:00Z" },
+        )
+        assertFalse("«Pentecostés» and «Lo Mejor» are on the page: no search", queries.any { it.contains("Pentecostés") || it.contains("Lo Mejor") })
+        assertTrue("searched without the store's « - Single»", "Miel San Marcos Dios De Milagros (En Vivo Desde México)" in queries)
+        assertEquals("one search per release, the latest included once", 4, queries.size)
+        assertEquals(listOf("MPREb_25"), resolved.extras.albums.map { it.id })
+        assertEquals(listOf(built("a_Dios De Milagros (En Vivo Desde México) - Single", "", null).id), resolved.extras.singles.map { it.id })
+        assertEquals("the page's own compilation, then nothing for the one with no match", listOf("MPREb_lm"), resolved.extras.compilations.map { it.id })
+        assertEquals(resolved.extras.singles.single(), resolved.extras.latest?.item)
+        assertEquals("2026-08-19T07:00:00Z", resolved.extras.latest?.releaseDate)
+        assertFalse("never built a release whose search failed", builds.any { it.startsWith("Avivamiento") })
+        assertTrue(builds.size <= ArtistExtraSources.MAX_BUILT)
+        assertFalse("a search failed: asked again once", resolved.complete)
+    }
+
+    @Test
+    fun `merge moves the compilations to their shelf and adds Apple's releases to the album and single shelves at their year`() {
+        val lm = album("MPREb_lm", "Lo Mejor", 2015)
+        val sections = listOf(
+            ArtistSection("Álbumes", listOf(album("MPREb_pen", "Pentecostés", 2018), lm, album("MPREb_old", "Inicio", 2005)), null),
+            ArtistSection("Sencillos", listOf(album("MPREb_s1", "Uno", 2025)), null),
+        )
+        val extras = ArtistExtraSources.Extras(
+            liveAlbums = emptyList(),
+            appearsOn = emptyList(),
+            similarArtists = emptyList(),
+            albums = listOf(album("MPREb_25", "Miel San Marcos 25 Años", 2026), album("MPREb_mid", "Medio", 2010)),
+            singles = listOf(built("6799307691", "Dios De Milagros", 2026), built("1", "Sin año", null)),
+            compilations = listOf(lm, built("2", "Grandes Éxitos", 2010)),
+        )
+        val merged = ArtistExtraSources.merge(sections, extras, "L", "A", "F", albumsTitle = "Álbumes", singlesTitle = "Sencillos y EP", compilationsTitle = "Recopilaciones")
+        val byTitle = merged.associate { it.title to it.items.map { item -> item.id } }
+        assertEquals(listOf("MPREb_25", "MPREb_pen", "MPREb_mid", "MPREb_old"), byTitle["Álbumes"])
+        assertEquals(listOf(extras.singles[0].id, "MPREb_s1", extras.singles[1].id), byTitle["Sencillos"])
+        assertEquals(listOf("MPREb_lm", extras.compilations[1].id), byTitle["Recopilaciones"])
+        assertFalse("no new shelves when the page has them", "Sencillos y EP" in byTitle)
+        val bare = ArtistExtraSources.merge(emptyList(), extras, "L", "A", "F", albumsTitle = "Álbumes", singlesTitle = "Sencillos y EP", compilationsTitle = "Recopilaciones")
+        assertEquals(listOf("Recopilaciones", "Álbumes", "Sencillos y EP"), bare.map { it.title })
+    }
+
+    @Test
+    fun `the see-all of an own shelf gets the Apple releases it lacks, never twice`() {
+        val list = listOf(album("MPREb_25", "Miel San Marcos 25 Años", 2026), album("MPREb_pen", "Pentecostés", 2018))
+        val added = listOf(
+            album("MPREb_25", "Miel San Marcos 25 Años", 2026),
+            built("6799307691", "Pentecostés", 2018), // the same title the list already has
+            built("6790549247", "Avivamiento (En Vivo Desde Perú)", 2026),
+        )
+        assertEquals(list.map { it.id } + added[2].id, ArtistExtraSources.withAdditions(list, added).map { it.id })
+        assertSame(list, ArtistExtraSources.withAdditions(list, emptyList()))
+        assertEquals(2026, ArtistExtraSources.releaseYear(added[2]))
+        assertNull(ArtistExtraSources.releaseYear(PlaylistItem("VL1", "Lista", null, "2026", null, null, null, null)))
+    }
 }

@@ -337,8 +337,17 @@ constructor(
     private val liveAlbumsShown: List<AlbumItem> =
         if (artistId != null && ArtistSectionBuffer.liveAlbumsArtistId == artistId) ArtistSectionBuffer.liveAlbums else emptyList()
 
+    // Round 2 (owner 2026-12-03: «toda su discografía sea la de YouTube más la de Apple Music»): the Apple releases the artist page
+    // added to the shelf this list was opened from. Empty for any other list.
+    private val appleAdditions: List<YTItem> =
+        if (artistId != null && ArtistSectionBuffer.liveAlbumsArtistId == artistId) ArtistSectionBuffer.appleAdditions else emptyList()
+
+    // Every publish of the list goes through here: without the live albums (and round 2: the compilations), with Apple's additions.
     private fun withoutLive(items: List<YTItem>): List<YTItem> =
-        iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.withoutLiveAlbums(items, liveAlbumsShown)
+        iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.withAdditions(
+            iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.withoutLiveAlbums(items, liveAlbumsShown),
+            appleAdditions,
+        )
 
     val title = MutableStateFlow("")
     val itemsPage = MutableStateFlow<ItemsPage?>(null)

@@ -6,6 +6,7 @@ import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.SongItem
 import com.music.innertube.models.YTItem
 import com.music.innertube.pages.ArtistSection
+import iad1tya.echo.music.ui.newui.appleArtistSectionRank
 import iad1tya.echo.music.ui.newui.isArtistGuestSectionTitle
 import iad1tya.echo.music.utils.AppleMusicArtistPage
 import iad1tya.echo.music.utils.iTunesDiscography
@@ -35,8 +36,21 @@ object ArtistExtraSources {
         val similarArtists: List<ArtistItem>,
         /** Round 2: Apple's editorial playlists of the artist («Esenciales», «Set list»…) as list tiles ([ArtistLists]). */
         val playlists: List<PlaylistItem> = emptyList(),
+        /**
+         * Round 2 («toda su discografía sea la de YouTube más la de Apple Music»): Apple's albums the page lacks — the YouTube Music
+         * album when there is one, else a list tile built from its songs ([ArtistLists.Kind.APPLE_RELEASE]).
+         */
+        val albums: List<YTItem> = emptyList(),
+        /** The same for Apple's singles and EPs. */
+        val singles: List<YTItem> = emptyList(),
+        /** Round 2: Apple's «Compilations» («Recopilaciones»): the page's own album when it shows one, else as [albums]. */
+        val compilations: List<YTItem> = emptyList(),
+        /** Round 2: the release Apple pins as the artist's latest, with Apple's date. */
+        val latest: Latest? = null,
     ) {
-        val isEmpty: Boolean get() = liveAlbums.isEmpty() && appearsOn.isEmpty() && similarArtists.isEmpty() && playlists.isEmpty()
+        val isEmpty: Boolean
+            get() = liveAlbums.isEmpty() && appearsOn.isEmpty() && similarArtists.isEmpty() && playlists.isEmpty() &&
+                albums.isEmpty() && singles.isEmpty() && compilations.isEmpty() && latest == null
 
         /** These items, then those of [other] that are not here (by id): a retry never loses what an earlier partial run found. */
         operator fun plus(other: Extras) = Extras(
@@ -44,6 +58,10 @@ object ArtistExtraSources {
             (appearsOn + other.appearsOn).distinctBy { it.id },
             (similarArtists + other.similarArtists).distinctBy { it.id },
             (playlists + other.playlists).distinctBy { it.id },
+            (albums + other.albums).distinctBy { it.id },
+            (singles + other.singles).distinctBy { it.id },
+            (compilations + other.compilations).distinctBy { it.id },
+            latest ?: other.latest,
         )
 
         companion object {
@@ -53,6 +71,24 @@ object ArtistExtraSources {
 
     /** [extras] plus whether every search answered (a partial result is asked again once in the session). */
     data class Resolved(val extras: Extras, val complete: Boolean)
+
+    /** Apple's latest release on the page: [item] is its YouTube Music album or its built list; [releaseDate] is Apple's (ISO-8601). */
+    data class Latest(val item: YTItem, val releaseDate: String?)
+
+    /** What building a release from its songs gave: the list tile, or null when none of its songs is on YouTube Music. */
+    data class Built(val tile: PlaylistItem?)
+
+    /** Apple's newest albums and singles the page lacks, per shelf: at most this many YouTube Music searches each (rule 7). */
+    const val MAX_MISSING_PER_SHELF = 6
+
+    /** Apple's compilations looked at (Apple shows up to 12). */
+    const val MAX_COMPILATIONS = 6
+
+    /** Releases with no YouTube Music album built from their songs per artist (each one: an iTunes lookup and a few song searches). */
+    const val MAX_BUILT = 3
+
+    /** Songs of such a release matched before its tile is shown (the rest only when it is opened). */
+    const val BUILT_CHECK_TRACKS = 4
 
     /** Apple shows 12 items a shelf at most; never more YouTube Music searches than that per shelf (battery, AGENTS rule 7). */
     const val MAX_PER_SECTION = 12
@@ -143,6 +179,8 @@ object ArtistExtraSources {
         sections: List<ArtistSection>,
         searchAlbums: suspend (String) -> List<AlbumItem>?,
         searchArtists: suspend (String) -> List<ArtistItem>?,
+        buildRelease: suspend (AppleMusicArtistPage.Album) -> Built? = { Built(null) },
+        releaseDate: suspend (String) -> String? = { null },
     ): Resolved = coroutineScope {
         val ownAlbums = sections.filterNot { isArtistGuestSectionTitle(it.title) }.flatMap { it.items }.filterIsInstance<AlbumItem>()
         val guestKeys = guestKeysOf(sections)
@@ -176,6 +214,36 @@ object ArtistExtraSources {
             .filter { ArtistDiscography.fold(it.name) !in knownArtists }
             .map { artist -> async { pickArtistMatch(artist.name, search { searchArtists(artist.name) }) } }
 
+        // Round 2: Apple's latest release, its newest albums and singles the page lacks and its compilations — each searched once as an
+        // album; one with no YouTube Music album is built from its songs ([buildRelease], at most [MAX_BUILT]).
+        val pageAlbums = sections.flatMap { it.items }.filterIsInstance<AlbumItem>()
+        fun onPage(album: AppleMusicArtistPage.Album) = pageAlbums.firstOrNull { sameRelease(album, it) }
+        fun onOwnPage(album: AppleMusicArtistPage.Album) = ownAlbums.firstOrNull { sameRelease(album, it) }
+        val missingAlbums = apple.studioAlbums.filter { onPage(it) == null }.take(MAX_MISSING_PER_SHELF)
+        val missingSingles = apple.singles.filter { onPage(it) == null }.take(MAX_MISSING_PER_SHELF)
+        val compilations = apple.compilations.take(MAX_COMPILATIONS)
+        val wanted = (listOfNotNull(apple.latestRelease) + missingSingles + missingAlbums + compilations)
+            .filter { onPage(it) == null }
+            .distinctBy { it.appleId }
+        // (the release, whether its search answered, its match)
+        val answers = wanted.map { album ->
+            async {
+                val found = gate.withPermit { runCatching { searchAlbums("$artistName ${displayTitle(album.title)}") }.getOrNull() }
+                if (found == null) complete.set(false)
+                Triple(album, found != null, found?.let { pickReleaseMatch(album, it, artistName) })
+            }
+        }.awaitAll()
+        val matches = answers.mapNotNull { (album, _, match) -> match?.let { album.appleId to it } }.toMap()
+        val built = HashMap<String, PlaylistItem>()
+        for ((album, _, _) in answers.filter { (_, answered, match) -> answered && match == null }.take(MAX_BUILT)) {
+            val result = runCatching { buildRelease(album) }.getOrNull()
+            if (result == null) complete.set(false) else result.tile?.let { built[album.appleId] = it }
+        }
+        fun itemOf(album: AppleMusicArtistPage.Album): YTItem? = onPage(album) ?: matches[album.appleId] ?: built[album.appleId]
+        val latest = apple.latestRelease?.let { album ->
+            itemOf(album)?.let { item -> Latest(item, runCatching { releaseDate(album.appleId) }.getOrNull()) }
+        }
+
         Resolved(
             Extras(
                 liveAlbums = live.awaitAll().filterNotNull().distinctBy { it.id },
@@ -184,9 +252,33 @@ object ArtistExtraSources {
                     .filter { it.id != artistChannelId }
                     .distinctBy { it.id },
                 playlists = playlistTiles(apple),
+                albums = missingAlbums.mapNotNull(::itemOf).distinctBy { it.id },
+                singles = missingSingles.mapNotNull(::itemOf).distinctBy { it.id },
+                compilations = compilations.mapNotNull { onOwnPage(it) ?: matches[it.appleId] ?: built[it.appleId] }.distinctBy { it.id },
+                latest = latest,
             ),
             complete.get(),
         )
+    }
+
+    private val SINGLE_OR_EP_SUFFIX = Regex("""\s+-\s+(?:Single|EP)\s*$""", RegexOption.IGNORE_CASE)
+
+    /** An Apple title as YouTube Music writes it: without the store's « - Single» / « - EP» tail. */
+    internal fun displayTitle(appleTitle: String): String = appleTitle.replace(SINGLE_OR_EP_SUFFIX, "").trim()
+
+    /** The same release: same title (edition words aside) and liveness, and the same year (±1) when both sides have one. */
+    internal fun sameRelease(apple: AppleMusicArtistPage.Album, yt: AlbumItem): Boolean {
+        val key = albumKey(apple.title)
+        if (key.isEmpty() || key != albumKey(yt.title) || isLive(apple.title) != isLive(yt.title)) return false
+        val appleYear = apple.year
+        val ytYear = yt.year
+        return appleYear == null || ytYear == null || abs(appleYear - ytYear) <= 1
+    }
+
+    /** The YouTube Music album of one of the artist's own Apple releases: the same release, credited to this artist. */
+    internal fun pickReleaseMatch(apple: AppleMusicArtistPage.Album, candidates: List<AlbumItem>, artistName: String): AlbumItem? {
+        val names = creditNames(artistName)
+        return candidates.firstOrNull { yt -> sameRelease(apple, yt) && creditedToAny(yt, names) }
     }
 
     /** Apple shows a handful of editorial playlists per artist; their songs are only read and matched when one is opened. */
@@ -202,6 +294,8 @@ object ArtistExtraSources {
     /**
      * The page's shelves with [extras] merged in, before the screen ranks them:
      * - the live albums leave every own shelf (Álbumes, Sencillos…; a shelf left empty goes) and get their own [liveTitle] shelf;
+     * - round 2: the compilations do the same into the compilations shelf, and Apple's albums and singles the page lacks join the
+     *   albums and singles shelves at their year;
      * - the «Aparece en» matches join the page's guest shelf after its own items (a new [appearsOnTitle] shelf when it has none), and
      *   after them Spotify's «Se incluye en» playlists ([includedIn], round 2);
      * - the similar artists join the page's artists shelf, YouTube Music's first and then Apple's (a new [similarTitle] shelf when none).
@@ -214,6 +308,9 @@ object ArtistExtraSources {
         appearsOnTitle: String,
         similarTitle: String,
         includedIn: List<PlaylistItem> = emptyList(),
+        albumsTitle: String = "",
+        singlesTitle: String = "",
+        compilationsTitle: String = "",
     ): List<ArtistSection> {
         if ((extras == null || extras.isEmpty) && includedIn.isEmpty()) return sections
         val extras = extras ?: Extras.EMPTY
@@ -231,6 +328,30 @@ object ArtistExtraSources {
                 }
             } + ArtistSection(title = liveTitle, items = extras.liveAlbums, moreEndpoint = null)
         }
+        // Round 2 («el apartado de Recopilaciones que se alimente de Apple Music», never repeated): the compilations leave every other own
+        // shelf and join the page's compilations shelf (a new [compilationsTitle] one when it has none).
+        if (extras.compilations.isNotEmpty() && compilationsTitle.isNotBlank()) {
+            val compilationAlbums = extras.compilations.filterIsInstance<AlbumItem>()
+            val ids = compilationAlbums.mapTo(HashSet()) { it.id }
+            val releases = compilationAlbums.mapTo(HashSet()) { ArtistDiscography.keyOf(it) }
+            fun isCompilationsShelf(section: ArtistSection) =
+                !isArtistGuestSectionTitle(section.title) && appleArtistSectionRank(section.title) == COMPILATIONS_RANK
+            out = out.mapNotNull { section ->
+                if (isArtistGuestSectionTitle(section.title) || isCompilationsShelf(section)) return@mapNotNull section
+                val kept = section.items.filterNot { it is AlbumItem && (it.id in ids || ArtistDiscography.keyOf(it) in releases) }
+                when {
+                    kept.size == section.items.size -> section
+                    kept.isEmpty() -> null
+                    else -> section.copy(items = kept)
+                }
+            }
+            out = unionInto(out, extras.compilations, compilationsTitle, ::isCompilationsShelf)
+        }
+        // Round 2 («toda su discografía sea la de YouTube más la de Apple Music»): Apple's albums and singles the page lacks join its own
+        // albums and singles shelves at their year (new [albumsTitle] / [singlesTitle] shelves when the page has none).
+        val shown = out.flatMapTo(HashSet()) { section -> section.items.map { it.id } }
+        out = intoReleaseShelf(out, extras.albums.filter { it.id !in shown }, albumsTitle, ALBUMS_RANK)
+        out = intoReleaseShelf(out, extras.singles.filter { it.id !in shown }, singlesTitle, SINGLES_RANK)
         // A collaboration the page's guest shelf already shows (under another id: studio vs live edition, album vs song) is not added again.
         val shownGuests = guestKeysOf(out)
         val appearsOn = extras.appearsOn.filter { albumKey(it.title) !in shownGuests } + includedIn
@@ -261,6 +382,66 @@ object ArtistExtraSources {
             (item is AlbumItem && (item.id in ids || ArtistDiscography.keyOf(item) in releases)) ||
                 ((item is AlbumItem || item is PlaylistItem) && reconKey(item.title) in liveTitles)
         }
+    }
+
+    /**
+     * Round 2: [items] (an own discography «Ver todos» list) and then the Apple releases the artist page added to that shelf ([added])
+     * that the list does not have — not by id, nor as the same title ([reconKey]: what the iTunes completion files a release under).
+     */
+    fun withAdditions(items: List<YTItem>, added: List<YTItem>): List<YTItem> {
+        if (added.isEmpty()) return items
+        val ids = items.mapTo(HashSet()) { it.id }
+        val titles = items.filter { it is AlbumItem || it is PlaylistItem }.mapTo(HashSet()) { reconKey(it.title) }
+        val missing = added.filter { it.id !in ids && reconKey(it.title) !in titles }
+        return if (missing.isEmpty()) items else items + missing
+    }
+
+    /** [appleArtistSectionRank] of the artist's own albums, singles & EPs and compilations shelves. */
+    private const val ALBUMS_RANK = 4
+    private const val SINGLES_RANK = 7
+    private const val COMPILATIONS_RANK = 9
+
+    /** The year of a release on a shelf: an album's, or the one a built Apple release carries ([ArtistLists.tile] subtitle). */
+    internal fun releaseYear(item: YTItem): Int? = when (item) {
+        is AlbumItem -> item.year
+        is PlaylistItem -> item.songCountText?.trim()?.takeIf { ArtistLists.isListTile(item) && it.length == 4 }?.toIntOrNull()
+        else -> null
+    }
+
+    /** [items] with [added] (not already there by id) each placed before the first item of an older year; one without a year goes last. */
+    internal fun insertByYear(items: List<YTItem>, added: List<YTItem>): List<YTItem> {
+        val out = items.toMutableList()
+        for (item in added) {
+            if (out.any { it.id == item.id }) continue
+            val year = releaseYear(item)
+            val at = if (year == null) -1 else out.indexOfFirst { other -> releaseYear(other)?.let { it < year } == true }
+            if (at < 0) out.add(item) else out.add(at, item)
+        }
+        return out
+    }
+
+    /** The [appleArtistSectionRank] of an own release shelf; «Sencillos» alone, which has none, is read as singles (as its «Ver todos» is). */
+    private fun releaseShelfRank(title: String): Int {
+        if (isArtistGuestSectionTitle(title)) return -1
+        val rank = appleArtistSectionRank(title)
+        return if (rank != ALBUMS_RANK && title.contains("sencillo", ignoreCase = true)) SINGLES_RANK else rank
+    }
+
+    /** The Apple releases [extras] added to the own shelf titled [title] (its «Ver todos» shows them too); empty for any other shelf. */
+    fun additionsFor(title: String, extras: Extras?): List<YTItem> = when (releaseShelfRank(title)) {
+        ALBUMS_RANK -> extras?.albums.orEmpty()
+        SINGLES_RANK -> extras?.singles.orEmpty()
+        else -> emptyList()
+    }
+
+    private fun intoReleaseShelf(sections: List<ArtistSection>, added: List<YTItem>, title: String, rank: Int): List<ArtistSection> {
+        if (added.isEmpty()) return sections
+        val at = sections.indexOfFirst { section -> releaseShelfRank(section.title) == rank && section.items.none { it is SongItem } }
+        if (at < 0) {
+            return if (title.isBlank()) sections else sections + ArtistSection(title = title, items = insertByYear(emptyList(), added), moreEndpoint = null)
+        }
+        val target = sections[at]
+        return sections.toMutableList().apply { this[at] = target.copy(items = insertByYear(target.items, added)) }
     }
 
     private fun unionInto(

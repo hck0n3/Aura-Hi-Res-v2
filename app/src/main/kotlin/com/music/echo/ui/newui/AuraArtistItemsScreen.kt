@@ -63,6 +63,9 @@ import iad1tya.echo.music.ui.menu.YouTubeAlbumMenu
 import iad1tya.echo.music.ui.menu.YouTubeArtistMenu
 import iad1tya.echo.music.ui.menu.YouTubePlaylistMenu
 import iad1tya.echo.music.ui.menu.YouTubeSongMenu
+import iad1tya.echo.music.ui.screens.artist.ArtistExtraSources
+import iad1tya.echo.music.ui.screens.artist.ArtistLists
+import iad1tya.echo.music.ui.screens.artist.ArtistSectionBuffer
 import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
 import iad1tya.echo.music.ui.utils.tvFocusRestorer
 import iad1tya.echo.music.ui.utils.tvFocusable
@@ -340,7 +343,8 @@ fun AuraArtistItemsScreen(
                             )
                         }
                         items(
-                            items = pageItems.sortedByDescending { (it as? AlbumItem)?.year ?: 0 },
+                            // Round 2: an Apple release built from its songs sorts by the year it carries.
+                            items = pageItems.sortedByDescending { ArtistExtraSources.releaseYear(it) ?: 0 },
                             key = { it.id },
                         ) { item ->
                             AuraYtPosterGridItem(
@@ -350,7 +354,8 @@ fun AuraArtistItemsScreen(
                                 mediaAlbumId = mediaMetadata?.album?.id,
                                 onClick = {
                                     ActionLog.tap(ActionId.ARTITEMS_ITEM)
-                                    when (item) {
+                                    // An Apple release built from its songs opens its list, without playing.
+                                    if (!auraArtistOpenThisIs(navController, ArtistSectionBuffer.liveAlbumsArtistId ?: "aura", item)) when (item) {
                                         is SongItem -> playSongFromPage(item)
                                         is AlbumItem -> navController.navigateOnce("album/${item.id}")
                                         is ArtistItem -> navController.navigateOnce("artist/${item.id}")
@@ -360,7 +365,7 @@ fun AuraArtistItemsScreen(
                                 onLongClick = {
                                     ActionLog.tap(ActionId.ARTITEMS_ITEM_MENU)
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    menuState.show {
+                                    if (!ArtistLists.isListTile(item)) menuState.show {
                                         when (item) {
                                             is SongItem -> YouTubeSongMenu(
                                                 song = item,
