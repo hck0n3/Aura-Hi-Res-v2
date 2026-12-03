@@ -9,6 +9,7 @@ import iad1tya.echo.music.ui.newui.isArtistGuestSectionTitle
 import iad1tya.echo.music.utils.AppleMusicArtistPage
 import iad1tya.echo.music.utils.iTunesDiscography
 import iad1tya.echo.music.viewmodels.LIVE_MARKER
+import iad1tya.echo.music.viewmodels.isEpOrSingle
 import iad1tya.echo.music.viewmodels.reconKey
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -73,14 +74,25 @@ object ArtistExtraSources {
         return isLive(apple.title) && isLive(yt.title)
     }
 
-    /** The YouTube Music album of one Apple live album; a search hit must also be credited to this artist. */
+    /**
+     * The YouTube Music album of one Apple live album; a search hit must also be credited to this artist. A candidate whose own title says
+     * it is live wins (the studio album of the same title and year stays where it is). One whose title does not say so is taken only for an
+     * Apple title that does not either («Poderoso», 1993), when it is the only release of that title and year among [candidates], is not a
+     * single or an EP, and Apple does not list that title among the artist's studio albums ([appleStudioKeys], [albumKey]s).
+     */
     internal fun pickLiveMatch(
         apple: AppleMusicArtistPage.Album,
         candidates: List<AlbumItem>,
         artistName: String?,
+        appleStudioKeys: Set<String> = emptySet(),
     ): AlbumItem? {
         val names = artistName?.let(::creditNames)
-        return candidates.firstOrNull { yt -> sameLiveAlbum(apple, yt) && (names == null || creditedToAny(yt, names)) }
+        val same = candidates.filter { yt -> sameLiveAlbum(apple, yt) && (names == null || creditedToAny(yt, names)) }
+        same.firstOrNull { isLive(it.title) }?.let { return it }
+        if (isLive(apple.title) || albumKey(apple.title) in appleStudioKeys) return null
+        val only = same.distinctBy { ArtistDiscography.fold(it.title) }.singleOrNull() ?: return null
+        if (isEpOrSingle(only.title) && !isEpOrSingle(apple.title)) return null
+        return only
     }
 
     /** The YouTube Music release of one Apple «Aparece en» album: same title and liveness, credited to its primary artist or to this one. */
@@ -130,10 +142,11 @@ object ArtistExtraSources {
             return found.orEmpty()
         }
 
+        val studioKeys = apple.studioAlbums.mapTo(HashSet()) { albumKey(it.title) }
         val live = apple.liveAlbums.take(MAX_PER_SECTION).map { album ->
             async {
-                pickLiveMatch(album, ownAlbums, artistName = null)
-                    ?: pickLiveMatch(album, search { searchAlbums("$artistName ${album.title}") }, artistName)
+                pickLiveMatch(album, ownAlbums, artistName = null, studioKeys)
+                    ?: pickLiveMatch(album, search { searchAlbums("$artistName ${album.title}") }, artistName, studioKeys)
             }
         }
         val appears = apple.appearsOn.take(MAX_PER_SECTION)

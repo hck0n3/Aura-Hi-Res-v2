@@ -44,6 +44,7 @@ class AppleMusicArtistPageTest {
         val poderoso = page.liveAlbums.single { it.title == "Poderoso" }
         assertEquals(1993, poderoso.year)
         assertTrue("the studio Albums shelf is not live", page.liveAlbums.none { it.title == "Eterno" })
+        assertEquals("only to tell a studio album apart", listOf("Eterno", "Eterno (Pistas)"), page.studioAlbums.map { it.title })
 
         assertEquals(8, page.appearsOn.size)
         assertEquals("CanZion Films", page.appearsOn[0].subtitle)

@@ -58,7 +58,49 @@ class ArtistExtraSourcesTest {
         assertEquals(his, ArtistExtraSources.pickLiveMatch(live, listOf(other, his), "Marcos Witt"))
         assertNull(ArtistExtraSources.pickLiveMatch(live, listOf(other), "Marcos Witt"))
         // On the artist's own page the album needs no credit (YouTube Music leaves it out there).
-        assertEquals(album("MPREb_z", "Recordando Otra Vez", 2004), ArtistExtraSources.pickLiveMatch(live, listOf(album("MPREb_z", "Recordando Otra Vez", 2004)), null))
+        val own = album("MPREb_z", "Recordando Otra Vez (En Vivo)", 2004)
+        assertEquals(own, ArtistExtraSources.pickLiveMatch(live, listOf(own), null))
+        assertNull(
+            "Apple's title says live, this one does not: it may be the studio album",
+            ArtistExtraSources.pickLiveMatch(live, listOf(album("MPREb_s", "Recordando Otra Vez", 2004)), null),
+        )
+    }
+
+    @Test
+    fun `the live release wins over the studio album of the same title and year`() {
+        val studio = album("MPREb_studio", "Avivamiento", 2005)
+        val live = album("MPREb_live", "Avivamiento (En Vivo)", 2005)
+        assertEquals(live, ArtistExtraSources.pickLiveMatch(apple("Avivamiento (En Vivo)", "2005"), listOf(studio, live), null))
+        // Apple files it under the bare title: still the one that says live, never the studio album listed first.
+        assertEquals(live, ArtistExtraSources.pickLiveMatch(apple("Avivamiento", "2005"), listOf(studio, live), null))
+        assertNull(
+            "Apple lists the bare title among the studio albums: a bare YouTube Music album is that one",
+            ArtistExtraSources.pickLiveMatch(apple("Avivamiento", "2005"), listOf(studio), null, appleStudioKeys = setOf("avivamiento")),
+        )
+    }
+
+    @Test
+    fun `a single of the same title and year is never taken for the live album`() {
+        val enciende = apple("Enciende una Luz", "1999")
+        val single = album("MPREb_single", "Enciende una Luz - Single", 1999)
+        assertNull(ArtistExtraSources.pickLiveMatch(enciende, listOf(single), null))
+        val live = album("MPREb_live", "Enciende una Luz (En Vivo)", 1999)
+        assertEquals(live, ArtistExtraSources.pickLiveMatch(enciende, listOf(single, live), null))
+        assertNull(
+            "two different releases of that title and year, none says live: no guess",
+            ArtistExtraSources.pickLiveMatch(enciende, listOf(album("MPREb_a", "Enciende una Luz", 1999), album("MPREb_b", "Enciende una Luz (Deluxe)", 1999)), null),
+        )
+    }
+
+    @Test
+    fun `Poderoso of 1993 is the live album and the 2025 single stays a single`() {
+        // Real Apple data (Marcos Witt, us, 2026-12-03): «Poderoso» (1993) on the Live Albums shelf, with no live word in its title.
+        val poderoso = apple("Poderoso", "1993")
+        val album1993 = album("MPREb_pod", "Poderoso", 1993)
+        val single2025 = album("MPREb_pods", "Poderoso - Single", 2025)
+        assertEquals(album1993, ArtistExtraSources.pickLiveMatch(poderoso, listOf(single2025, album1993), null))
+        assertNull(ArtistExtraSources.pickLiveMatch(poderoso, listOf(single2025), null))
+        assertNull(ArtistExtraSources.pickLiveMatch(poderoso, listOf(album("MPREb_x", "Poderoso - Single", 1993), album1993), null))
     }
 
     @Test

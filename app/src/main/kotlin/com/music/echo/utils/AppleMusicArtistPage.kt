@@ -37,6 +37,8 @@ object AppleMusicArtistPage {
         val liveAlbums: List<Album>,
         val appearsOn: List<Album>,
         val similarArtists: List<Artist>,
+        /** The page's studio «Albums» shelf (a short preview): never shown, it only tells a studio album from a bare-titled live one. */
+        val studioAlbums: List<Album> = emptyList(),
     ) {
         val isEmpty: Boolean get() = liveAlbums.isEmpty() && appearsOn.isEmpty() && similarArtists.isEmpty()
 
@@ -92,6 +94,7 @@ object AppleMusicArtistPage {
         val live = ArrayList<Album>()
         val appears = ArrayList<Album>()
         val similar = ArrayList<Artist>()
+        val studio = ArrayList<Album>()
         for (section in sections) {
             val obj = section.obj() ?: continue
             val marker = obj["id"].str()?.substringAfter(".marker.", "")?.substringBefore('-').orEmpty()
@@ -100,12 +103,14 @@ object AppleMusicArtistPage {
                 "LiveAlbums" -> items.mapNotNullTo(live, ::albumOf)
                 "AppearsOn" -> items.mapNotNullTo(appears, ::albumOf)
                 "SimilarArtists" -> items.mapNotNullTo(similar, ::artistOf)
+                "Albums" -> items.mapNotNullTo(studio, ::albumOf)
             }
         }
         Sections(
             live.distinctBy { it.appleId },
             appears.distinctBy { it.appleId },
             similar.distinctBy { it.appleId },
+            studio.distinctBy { it.appleId },
         )
     }.getOrNull()
 
