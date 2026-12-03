@@ -445,6 +445,9 @@ object Spotify {
      * as nested (duration.totalMilliseconds) or flat (durationMs / duration_ms).
      */
     private fun parseGqlTrackDurationMs(trackData: JsonObject): Int {
+        // fetchPlaylist sends `trackDuration` now (checked 2026-12-03 on «This Is Michael Jackson»): without it every playlist
+        // track came with no length, and the strict matching then only took songs whose title is exactly the same.
+        trackData.obj("trackDuration")?.int("totalMilliseconds")?.let { if (it > 0) return it }
         trackData.obj("duration")?.int("totalMilliseconds")?.let { if (it > 0) return it }
         trackData.int("durationMs")?.let { if (it > 0) return it }
         trackData.int("duration_ms")?.let { if (it > 0) return it }
@@ -928,29 +931,69 @@ object Spotify {
                     variables = vars,
                 )
 
-            val content =
-                response.obj("data")?.obj("playlistV2")?.obj("content")
-                    ?: throw SpotifyException(500, "No content in fetchPlaylist response")
-
-            val tracks =
-                content.arr("items")?.mapNotNull { elem ->
-                    val itemWrapper = elem.jsonObject.obj("itemV2") ?: return@mapNotNull null
-                    val itemData = itemWrapper.obj("data") ?: return@mapNotNull null
-                    val wrapperUri = itemWrapper.str("_uri") ?: itemWrapper.str("uri")
-                    val uid = elem.jsonObject.str("uid") ?: itemWrapper.str("uid")
-                    SpotifyPlaylistTrack(
-                        track = parseGqlTrack(itemData, uriOverride = wrapperUri),
-                        uid = uid,
-                    )
-                } ?: emptyList()
-
-            SpotifyPaging(
-                items = tracks,
-                total = content.int("totalCount") ?: 0,
-                limit = limit,
-                offset = offset,
-            )
+            parsePlaylistPage(response, limit, offset)
         }
+
+    /**
+     * One `fetchPlaylist` page. Every entry of the page is kept, in order: one Spotify sends only as `itemV3` (its newer shape) is read
+     * from there, and one that is neither (a podcast episode, a removed track) has a null track — so [SpotifyPaging.rawCount] is the
+     * page's real size and a caller paging through the list never stops early.
+     */
+    internal fun parsePlaylistPage(response: JsonObject, limit: Int, offset: Int): SpotifyPaging<SpotifyPlaylistTrack> {
+        val content =
+            response.obj("data")?.obj("playlistV2")?.obj("content")
+                ?: throw SpotifyException(500, "No content in fetchPlaylist response")
+        val entries = content.arr("items").orEmpty()
+        val tracks =
+            entries.map { elem ->
+                val entry = elem as? JsonObject ?: return@map SpotifyPlaylistTrack()
+                val itemWrapper = entry.obj("itemV2")
+                val itemData = itemWrapper?.obj("data")
+                val uid = entry.str("uid") ?: itemWrapper?.str("uid")
+                val track = if (itemWrapper != null && itemData != null) {
+                    parseGqlTrack(itemData, uriOverride = itemWrapper.str("_uri") ?: itemWrapper.str("uri"))
+                } else {
+                    entry.obj("itemV3")?.obj("data")?.let(::parseGqlEntityTrack)
+                }
+                SpotifyPlaylistTrack(track = track, uid = uid)
+            }
+        return SpotifyPaging(
+            items = tracks,
+            total = content.int("totalCount") ?: 0,
+            limit = limit,
+            offset = offset,
+            rawCount = entries.size,
+        )
+    }
+
+    /** A playlist entry in its `itemV3` shape (`Entity` with traits); null for anything that is not a song. */
+    private fun parseGqlEntityTrack(entity: JsonObject): SpotifyTrack? {
+        val identity = entity.obj("identityTrait") ?: return null
+        if (identity.str("type")?.equals("Song", ignoreCase = true) == false) return null
+        val name = identity.str("name")?.takeIf { it.isNotBlank() } ?: return null
+        val uri = entity.str("uri").orEmpty()
+        val duration = entity.obj("consumptionExperienceTrait")?.obj("duration")
+        val durationMs = ((duration?.int("seconds") ?: 0) * 1000L + (duration?.int("nanoSeconds") ?: 0) / 1_000_000L).toInt()
+        val album = identity.obj("contentHierarchyParent")
+        val albumUri = album?.str("uri").orEmpty()
+        return SpotifyTrack(
+            id = uri.substringAfterLast(":"),
+            name = name,
+            artists = identity.obj("contributors")?.arr("items").orEmpty().mapNotNull { element ->
+                val artist = element as? JsonObject ?: return@mapNotNull null
+                val artistName = artist.str("name") ?: return@mapNotNull null
+                val artistUri = artist.str("uri")
+                SpotifySimpleArtist(id = artistUri?.substringAfterLast(":"), name = artistName, uri = artistUri)
+            },
+            album = SpotifySimpleAlbum(
+                id = albumUri.substringAfterLast(":"),
+                name = album?.obj("identityTrait")?.str("name").orEmpty(),
+                uri = albumUri.ifEmpty { null },
+            ),
+            durationMs = durationMs,
+            uri = uri.ifEmpty { null },
+        )
+    }
 
     // ── Playlist Mutations (GQL) ──────────────────────────────────────
 
@@ -1566,14 +1609,15 @@ object Spotify {
 
     // ── Albums (GQL: getAlbum) ──────────────────────────────────────────
 
-    suspend fun album(albumId: String): Result<SpotifyAlbum> =
+    /** [offset]/[limit]: which of the album's songs come in [SpotifyAlbum.tracks] (`tracksV2`); its `total` is the album's size. */
+    suspend fun album(albumId: String, offset: Int = 0, limit: Int = 50): Result<SpotifyAlbum> =
         runCatching {
             val vars =
                 buildJsonObject {
                     put("uri", "spotify:album:$albumId")
                     put("locale", "")
-                    put("offset", 0)
-                    put("limit", 50)
+                    put("offset", offset)
+                    put("limit", limit)
                 }
 
             val response =
