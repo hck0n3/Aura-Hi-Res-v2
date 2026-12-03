@@ -216,6 +216,8 @@ object ArtistListResolver {
         val entry = entry(key)
         synchronized(entry) {
             if (!fresh && entry.userJob?.isActive == true) return
+            // A preload that failed or stalled is not this run's verdict: no «Reintentar» while it is trying.
+            entry.state.value = entry.state.value.copy(failed = false, stalled = false)
             val previous = entry.userJob
             entry.userJob = scope.launch {
                 previous?.cancelAndJoin()
@@ -264,6 +266,7 @@ object ArtistListResolver {
                 }
                 cache.forgetMissing(missingKeys)
             }
+            if (!background) entry.state.value = entry.state.value.copy(failed = false, stalled = false)
             if (entry.state.value.done) return
             val permits = object : Semaphore {
                 private fun line() = if (entry.watched()) gate.foreground else gate.background
