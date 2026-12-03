@@ -3,6 +3,7 @@ package iad1tya.echo.music.ui.tv
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -81,8 +82,9 @@ internal fun LazyListScope.tvGenreSections(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = TvSpacing.Edge, vertical = 8.dp)
-                    // The remote comes back to the tile of this row it left from.
-                    .focusRestorer(),
+                    // The remote comes back to the tile of this row it left from (the group is what it restores into).
+                    .focusRestorer()
+                    .focusGroup(),
             ) {
                 row.forEachIndexed { column, entry ->
                     val tileKey = "${keyPrefix}_${sectionIndex}_${rowIndex}_$column"

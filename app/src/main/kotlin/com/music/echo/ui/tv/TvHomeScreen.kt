@@ -1,6 +1,7 @@
 package iad1tya.echo.music.ui.tv
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -424,7 +425,9 @@ internal fun TvHomeScreen(
                             .fillMaxWidth()
                             .padding(start = TvSpacing.Edge, end = TvSpacing.Edge, top = 8.dp, bottom = TvSpacing.ShelfGap + 8.dp)
                             .focusRestorer()
-                            .tvTop(memory, topKey == "tv_home_quick"),
+                            .tvTop(memory, topKey == "tv_home_quick")
+                            // A plain Column is no focus group of its own: without one the restorer above restores nothing.
+                            .focusGroup(),
                     ) {
                         quick.chunked(TV_QUICK_COLUMNS).forEach { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(TvQuickTileGap), modifier = Modifier.fillMaxWidth()) {
