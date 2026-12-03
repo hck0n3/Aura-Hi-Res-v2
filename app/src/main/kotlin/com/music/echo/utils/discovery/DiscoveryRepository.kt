@@ -136,7 +136,11 @@ object DiscoveryRepository {
     private var internetMemory: CountryDetection.InternetMemory? = null
     private val internetCountryMutex = Mutex()
 
-    /** Bounded as a whole: the blocking call is not stopped by a cancelled coroutine, so it must end on its own. */
+    /**
+     * Bounded at 5 s once connected: the blocking call is not stopped by a cancelled coroutine, so it must end on its own. OkHttp's
+     * callTimeout does not cut a DNS lookup in progress, so with no working internet it can take longer; a failure then keeps the
+     * last known country.
+     */
     private val noRedirectClient by lazy {
         client.newBuilder()
             .connectTimeout(5, TimeUnit.SECONDS)
