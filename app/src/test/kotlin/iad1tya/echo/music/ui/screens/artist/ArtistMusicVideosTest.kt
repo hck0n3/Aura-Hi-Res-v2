@@ -1,0 +1,198 @@
+package iad1tya.echo.music.ui.screens.artist
+
+import com.music.innertube.models.Artist
+import com.music.innertube.models.SongItem
+import com.music.innertube.pages.ArtistSection
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Owner-approved «Videos musicales»: YouTube Music's videos shelf with Apple Music's «Music Videos» joined in, each matched to its
+ * official YouTube video, unmatched ones not shown, no video twice. The fixtures are REAL answers fetched on 2026-12-03: Coldplay's
+ * Apple Music artist page (`music.apple.com/us/artist/coldplay/471744`, trimmed to its «Music Videos» and «More To See» shelves),
+ * Juanes' (`artist_juanes_mx_shelves.html`) and YouTube Music video searches (`WEB_REMIX`, gl=US), copied below as they came.
+ */
+class ArtistMusicVideosTest {
+
+    private fun fixture(name: String): String =
+        requireNotNull(javaClass.getResource("/apple_music/$name")) { "missing fixture $name" }.readText()
+
+    private fun video(id: String, title: String, type: String, vararg artists: String) = SongItem(
+        id = id,
+        title = title,
+        artists = artists.map { Artist(it, null) },
+        musicVideoType = type,
+        thumbnail = "",
+    )
+
+    private fun omv(id: String, title: String, vararg artists: String = arrayOf("Coldplay")) =
+        video(id, title, "MUSIC_VIDEO_TYPE_OMV", *artists)
+
+    private fun ugc(id: String, title: String, vararg artists: String) = video(id, title, "MUSIC_VIDEO_TYPE_UGC", *artists)
+
+    // YouTube Music, «Coldplay ALL MY LOVE» (first 7 results).
+    private val allMyLove = listOf(
+        omv("pSeaHfkd3M8", "ALL MY LOVE"),
+        omv("4NKhYkFAmUw", "ALL MY LOVE"),
+        ugc("UV62pzlUDYM", "Dick Van Dyke - Coldplay - ALL MY LOVE", "Claudio Daniel Abuin"),
+        omv("yKNxeF4KMsY", "Yellow"),
+        ugc("m7jisCPoTlw", "Coldplay - All My Love (Dublin 2/9/2024)", "Michael Roach"),
+        omv("k4V3Mo61fJM", "Fix You"),
+        ugc("J6ANmVzQwUA", "Coldplay - All My Love | Lyric Video | Indo Subtitle", "Pop Paling Panas"),
+    )
+
+    // «Coldplay ALL MY LOVE (Directors' Cut)»: the director's cut is written «ALL MY LOVE» too.
+    private val directorsCut = listOf(
+        omv("o4OlL0OpbW8", "ALL MY LOVE"),
+        omv("pSeaHfkd3M8", "ALL MY LOVE"),
+        ugc("z9VjeKea5Do", "Coldplay - ALL MY LOVE (Official Video) (Directors' Cut) [VOICE VERSION]", "ASMR Converter"),
+    )
+
+    // «Coldplay WE PRAY (TINI Version)».
+    private val wePrayTini = listOf(
+        omv("VlSEIa1zubs", "WE PRAY (TINI Version)"),
+        ugc("jh2XLeksKZw", "Coldplay - WE PRAY (TINI VERSION) (letra/lyrics)", "Latin Sounds"),
+        omv("VZRevp5HlE4", "WE PRAY", "Coldplay", "Elyanna", "TINI", "Little Simz"),
+    )
+
+    // «Coldplay: The Zane Lowe Interview»: no official video of it.
+    private val interview = listOf(
+        ugc("6xt7nTuO85A", "Coldplay: The Moon Music Interview with Zane Lowe | Apple Music", "Coldplay"),
+        omv("KxgqbOuXbs0", "Ed Sheeran - The Zane Lowe Interview 2025", "Ed Sheeran"),
+    )
+
+    @Test
+    fun `the Music Videos shelf of a real Apple page is read in Apple's order, and nothing else`() {
+        val videos = ArtistMusicVideos.parseApple(fixture("artist_coldplay_us_music_videos.html"))
+        assertEquals(12, videos.size)
+        assertEquals(ArtistMusicVideos.AppleVideo("1786345535", "ALL MY LOVE (PNAU x Coldplay)", 2024), videos.first())
+        assertEquals("ALL MY LOVE", videos[1].title)
+        assertEquals("1758704343", videos.last().appleId)
+        assertTrue("«More To See» (a film, an upload) is another shelf", videos.none { it.appleId == "1587289810" || it.appleId == "1498865484" })
+        val juanes = ArtistMusicVideos.parseApple(fixture("artist_juanes_mx_shelves.html"))
+        assertEquals(listOf("6825733535", "6778616725"), juanes.map { it.appleId })
+        assertEquals(listOf(2026, 2026), juanes.map { it.year })
+    }
+
+    @Test
+    fun `a page without the shelf or of another shape gives no videos`() {
+        assertEquals(emptyList<ArtistMusicVideos.AppleVideo>(), ArtistMusicVideos.parseApple(fixture("artist_marcos_witt_us.html")))
+        assertEquals(emptyList<ArtistMusicVideos.AppleVideo>(), ArtistMusicVideos.parseApple("<html>no data</html>"))
+        assertEquals(emptyList<ArtistMusicVideos.AppleVideo>(), ArtistMusicVideos.parseApple("""<script id="serialized-server-data">{oops</script>"""))
+    }
+
+    @Test
+    fun `the official video of the same title is the match, the first one YouTube Music lists`() {
+        val apple = ArtistMusicVideos.AppleVideo("1784723409", "ALL MY LOVE", 2024)
+        assertEquals("pSeaHfkd3M8", ArtistMusicVideos.pickMatch(apple, allMyLove, "Coldplay", null)?.id)
+        val tini = ArtistMusicVideos.AppleVideo("1769497956", "WE PRAY (TINI Version)", 2024)
+        assertEquals("VlSEIa1zubs", ArtistMusicVideos.pickMatch(tini, wePrayTini, "Coldplay", null)?.id)
+    }
+
+    @Test
+    fun `a version only Apple names, a fan upload or another artist's video is no match`() {
+        val cut = ArtistMusicVideos.AppleVideo("1783331052", "ALL MY LOVE (Directors' Cut)", 2024)
+        assertNull("YouTube Music cannot tell it from the video", ArtistMusicVideos.pickMatch(cut, directorsCut, "Coldplay", null))
+        val zane = ArtistMusicVideos.AppleVideo("1770921772", "Coldplay: The Zane Lowe Interview", 2024)
+        assertNull(ArtistMusicVideos.pickMatch(zane, interview, "Coldplay", null))
+        val lyric = ArtistMusicVideos.AppleVideo("1772049496", "ALL MY LOVE (Lyric Video)", 2024)
+        assertNull(ArtistMusicVideos.pickMatch(lyric, allMyLove, "Coldplay", null))
+        val unavailable = allMyLove.map { if (it.id == "pSeaHfkd3M8") it.copy(unavailable = true) else it }
+        assertEquals("4NKhYkFAmUw", ArtistMusicVideos.pickMatch(ArtistMusicVideos.AppleVideo("1", "ALL MY LOVE", null), unavailable, "Coldplay", null)?.id)
+    }
+
+    @Test
+    fun `the artist's channel id credits a video too`() {
+        val byChannel = listOf(video("x", "Fix You", "MUSIC_VIDEO_TYPE_OMV").copy(artists = listOf(Artist("Coldplay (Official)", "UCchannel"))))
+        val apple = ArtistMusicVideos.AppleVideo("2", "Fix You", null)
+        assertEquals("x", ArtistMusicVideos.pickMatch(apple, byChannel, "Coldplay", "UCchannel")?.id)
+        assertNull(ArtistMusicVideos.pickMatch(apple, byChannel, "Coldplay", null))
+    }
+
+    @Test
+    fun `the title key leaves out the artist prefix and the official-video brackets only`() {
+        assertEquals("all my love", ArtistMusicVideos.titleKey("Coldplay - ALL MY LOVE (Official Video)", "Coldplay"))
+        assertEquals("la explosion", ArtistMusicVideos.titleKey("La Explosión [Video Oficial]", "Juanes"))
+        assertEquals("we pray tini version", ArtistMusicVideos.titleKey("WE PRAY (TINI Version)", "Coldplay"))
+        assertEquals("all my love directors cut", ArtistMusicVideos.titleKey("ALL MY LOVE (Directors' Cut)", "Coldplay"))
+        assertEquals("dick van dyke coldplay all my love", ArtistMusicVideos.titleKey("Dick Van Dyke - Coldplay - ALL MY LOVE", "Coldplay"))
+    }
+
+    private val ytShelf = ArtistSection(
+        title = "Vídeos",
+        items = listOf(omv("V3IVdLo-2NM", "feelslikeimfallinginlove"), omv("yKNxeF4KMsY", "Yellow")),
+        moreEndpoint = null,
+    )
+    private val live = ArtistSection(
+        title = "Actuaciones en directo",
+        items = listOf(video("live1", "Yellow (Live)", "MUSIC_VIDEO_TYPE_UGC", "Coldplay")),
+        moreEndpoint = null,
+    )
+
+    @Test
+    fun `the music videos shelf is YouTube Music's videos one, not its live performances`() {
+        assertTrue(ArtistMusicVideos.isMusicVideosShelf(ytShelf))
+        assertTrue(ArtistMusicVideos.isMusicVideosShelf(ytShelf.copy(title = "Videos oficiales")))
+        assertTrue(ArtistMusicVideos.isMusicVideosShelf(ytShelf.copy(title = "Music videos")))
+        assertFalse(ArtistMusicVideos.isMusicVideosShelf(live))
+        assertFalse(ArtistMusicVideos.isMusicVideosShelf(live.copy(title = "Live videos")))
+        assertFalse("no videos in it", ArtistMusicVideos.isMusicVideosShelf(ytShelf.copy(items = listOf(SongItem("s", "Song", emptyList(), thumbnail = "")))))
+    }
+
+    @Test
+    fun `Apple's videos join YouTube Music's shelf after its own, without repeats, keeping its title`() {
+        val apple = listOf(
+            omv("pSeaHfkd3M8", "ALL MY LOVE"),
+            omv("yKNxeF4KMsY", "Yellow"), // the same id as on the shelf
+            omv("0ZYcBQR_fqY", "feelslikeimfallinginlove"), // the same title as on the shelf
+            omv("VlSEIa1zubs", "WE PRAY (TINI Version)"),
+        )
+        val merged = ArtistMusicVideos.withAppleVideos(listOf(live, ytShelf), apple, "Coldplay", "Videos musicales")
+        assertEquals(listOf("Actuaciones en directo", "Vídeos"), merged.map { it.title })
+        assertEquals(listOf("V3IVdLo-2NM", "yKNxeF4KMsY", "pSeaHfkd3M8", "VlSEIa1zubs"), merged[1].items.map { it.id })
+        assertSame(live, merged[0])
+    }
+
+    @Test
+    fun `with no videos shelf on the page Apple's ones make a new one, and nothing to add changes nothing`() {
+        val apple = listOf(omv("pSeaHfkd3M8", "ALL MY LOVE"))
+        val merged = ArtistMusicVideos.withAppleVideos(listOf(live), apple, "Coldplay", "Videos musicales")
+        assertEquals(listOf("Actuaciones en directo", "Videos musicales"), merged.map { it.title })
+        assertEquals(listOf("pSeaHfkd3M8"), merged[1].items.map { it.id })
+        val sections = listOf(live, ytShelf)
+        assertSame(sections, ArtistMusicVideos.withAppleVideos(sections, emptyList(), "Coldplay", "Videos musicales"))
+        assertSame(sections, ArtistMusicVideos.withAppleVideos(sections, listOf(omv("yKNxeF4KMsY", "Yellow")), "Coldplay", "Videos musicales"))
+    }
+
+    @Test
+    fun `matching searches once per new title, skips what the shelf shows and reports an unanswered search`() = runBlocking {
+        val apple = ArtistMusicVideos.parseApple(fixture("artist_coldplay_us_music_videos.html"))
+        val asked = ArrayList<String>()
+        val answers = mapOf(
+            "Coldplay ALL MY LOVE" to allMyLove,
+            "Coldplay ALL MY LOVE (Directors' Cut)" to directorsCut,
+            "Coldplay WE PRAY (TINI Version)" to wePrayTini,
+            "Coldplay Coldplay: The Zane Lowe Interview" to interview,
+        )
+        val progress = ArrayList<List<String>>()
+        val resolved = ArtistMusicVideos.resolve(
+            apple = apple,
+            artistName = "Coldplay",
+            artistChannelId = null,
+            shownTitleKeys = setOf("we pray elyanna version"),
+            search = { query -> asked.add(query); answers[query] ?: if (query.contains("Karate")) null else emptyList() },
+            onFound = { found -> progress.add(found.map { it.id }) },
+        )
+        assertEquals(listOf("pSeaHfkd3M8", "VlSEIa1zubs"), resolved.videos.map { it.id })
+        assertEquals(listOf(listOf("pSeaHfkd3M8"), listOf("pSeaHfkd3M8", "VlSEIa1zubs")), progress)
+        assertFalse("«The Karate Kid» went unanswered", resolved.complete)
+        assertTrue("the shelf already shows it", asked.none { it == "Coldplay WE PRAY (Elyanna Version)" })
+        assertEquals("one search per Apple title", asked.size, asked.toSet().size)
+        assertEquals(apple.map { ArtistMusicVideos.titleKey(it.title, "Coldplay") }.toSet().size - 1, asked.size)
+    }
+}

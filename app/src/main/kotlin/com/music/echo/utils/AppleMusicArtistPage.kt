@@ -72,6 +72,8 @@ object AppleMusicArtistPage {
          * lookup of its id ([complete]), for the records the artist is a guest on — what the retired iTunes «artistTerm» searches gave.
          */
         val lookupOnly: Boolean = false,
+        /** Owner-approved «Videos musicales»: the page's «Music Videos» shelf ([iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos]). */
+        val musicVideos: List<iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.AppleVideo> = emptyList(),
     ) {
         val isEmpty: Boolean
             get() = liveAlbums.isEmpty() && appearsOn.isEmpty() && similarArtists.isEmpty() && singles.isEmpty() &&
@@ -620,7 +622,12 @@ object AppleMusicArtistPage {
             val page = runCatching { client.get(url) }.getOrNull() ?: return null
             if (!page.status.isSuccess()) return if (page.status.value == 404) lookupOnly(url, name) else null
             val html = runCatching { page.bodyAsText() }.getOrNull() ?: return null
-            return parse(html)?.copy(store = storeOf(url), pageUrl = url, artistName = name) ?: lookupOnly(url, name)
+            return parse(html)?.copy(
+                store = storeOf(url),
+                pageUrl = url,
+                artistName = name,
+                musicVideos = iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.parseApple(html),
+            ) ?: lookupOnly(url, name)
         }
         return Sections.EMPTY
     }

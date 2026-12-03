@@ -260,6 +260,18 @@ class ArtistViewModel @Inject constructor(
                 firstPage = iad1tya.echo.music.utils.AppleMusicArtistPage.fetch(name, iad1tya.echo.music.utils.systemRegionCode())
             }
             var apple = firstPage ?: return@launch
+            // Owner-approved «Videos musicales»: Apple's «Music Videos» matched on YouTube, after Apple's shelves, under the page's searches.
+            val appleVideos = apple.musicVideos
+            launch {
+                appleShelvesDone.join()
+                iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.load(
+                    artistId, appleVideos, name, page.artist.id, artistPage?.sections ?: page.sections,
+                ) { query ->
+                    pageSearches.withPermit {
+                        YouTube.search(query, YouTube.SearchFilter.FILTER_VIDEO).getOrNull()?.items?.filterIsInstance<SongItem>()
+                    }
+                }
+            }
             // Round 2 («Esenciales de Apple»): where each editorial playlist's songs are read from once it is opened. Round 4 («quiero
             // todas las playlists de Apple Music»): every one of them is a tile at once — they need no matching to be shown.
             fun showPlaylists() {

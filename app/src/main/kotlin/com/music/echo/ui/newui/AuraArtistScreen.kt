@@ -114,6 +114,7 @@ import iad1tya.echo.music.ui.menu.YouTubeSongMenu
 import iad1tya.echo.music.ui.screens.artist.ArtistExtraSources
 import iad1tya.echo.music.ui.screens.artist.ArtistSectionBuffer
 import iad1tya.echo.music.ui.screens.artist.ArtistLists
+import iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos
 import iad1tya.echo.music.ui.screens.artist.ArtistPopularOrder
 import iad1tya.echo.music.ui.screens.artist.ArtistThisIs
 import iad1tya.echo.music.ui.utils.rememberIsAppInForeground
@@ -279,6 +280,8 @@ fun AuraArtistScreen(
     val albumsTitle = stringResource(R.string.albums)
     val singlesTitle = stringResource(R.string.artist_singles_eps)
     val compilationsTitle = stringResource(R.string.compilations)
+    val musicVideosTitle = stringResource(R.string.artist_music_videos)
+    val appleMusicVideos = rememberArtistAppleMusicVideos(viewModel.artistId)
     val filteredLibrarySongsYt = remember(artistPageLibrarySongs, hideExplicit) {
         if (hideExplicit) artistPageLibrarySongs.filter { !it.song.explicit } else artistPageLibrarySongs
     }
@@ -309,9 +312,13 @@ fun AuraArtistScreen(
         compilationsTitle,
         popularRanking,
         spotifySimilar,
+        appleMusicVideos,
+        musicVideosTitle,
     ) {
         auraArtistOnlineSections(
-            pageSections = artistPage?.sections.orEmpty(),
+            pageSections = ArtistMusicVideos.withAppleVideos(
+                artistPage?.sections.orEmpty(), appleMusicVideos, artistPage?.artist?.title.orEmpty(), musicVideosTitle,
+            ),
             artistExtras = artistExtras,
             thisIsTile = thisIsTile,
             spotifyIncludedIn = includedInTiles,
@@ -1007,6 +1014,10 @@ fun AuraArtistScreen(
                                                                         .coerceAtLeast(0),
                                                                 ),
                                                             )
+                                                        }
+                                                        // Owner-approved «Videos musicales»: a music video plays in video mode.
+                                                        if (ArtistMusicVideos.isMusicVideosShelf(section)) {
+                                                            playerConnection.enterVideoModeIfNeeded(forceFromUserTap = true)
                                                         }
                                                     } else {
                                                         onYtItemClick(item)

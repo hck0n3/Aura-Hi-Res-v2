@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
+import com.music.innertube.models.SongItem
 import com.music.innertube.models.YTItem
 import com.music.innertube.pages.ArtistSection
 import iad1tya.echo.music.LocalPlayerConnection
@@ -60,8 +61,10 @@ import iad1tya.echo.music.ui.newui.artistSectionKeys
 import iad1tya.echo.music.ui.newui.auraArtistOnlineSections
 import iad1tya.echo.music.ui.newui.auraArtistOpenSectionAll
 import iad1tya.echo.music.ui.newui.auraArtistOpenThisIs
+import iad1tya.echo.music.ui.newui.rememberArtistAppleMusicVideos
 import iad1tya.echo.music.ui.screens.artist.ArtistDiscography
 import iad1tya.echo.music.ui.screens.artist.ArtistLists
+import iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.rememberPreference
@@ -129,15 +132,19 @@ internal fun TvArtistScreen(
     val albumsTitle = stringResource(R.string.albums)
     val singlesTitle = stringResource(R.string.artist_singles_eps)
     val compilationsTitle = stringResource(R.string.compilations)
+    val musicVideosTitle = stringResource(R.string.artist_music_videos)
+    val appleMusicVideos = rememberArtistAppleMusicVideos(viewModel.artistId)
     // Exact release dates for «Último lanzamiento», as the Aura artist page asks for them.
     LaunchedEffect(name) { viewModel.loadLatestReleaseDates(name) }
     val onlineSections = remember(
         artistPage?.sections, artistExtras, spotifyLatest, thisIsTile, latestReleaseDates, fromYourLibraryTitle, yourLibraryTitle,
         latestReleaseTitle, liveAlbumsTitle, appearsOnTitle, fansAlsoLikeTitle, playlistsTitle, includedInTiles,
-        albumsTitle, singlesTitle, compilationsTitle, popularRanking, spotifySimilar,
+        albumsTitle, singlesTitle, compilationsTitle, popularRanking, spotifySimilar, appleMusicVideos, musicVideosTitle,
     ) {
         auraArtistOnlineSections(
-            pageSections = artistPage?.sections.orEmpty(),
+            pageSections = ArtistMusicVideos.withAppleVideos(
+                artistPage?.sections.orEmpty(), appleMusicVideos, artistPage?.artist?.title.orEmpty(), musicVideosTitle,
+            ),
             artistExtras = artistExtras,
             thisIsTile = thisIsTile,
             spotifyIncludedIn = includedInTiles,
@@ -386,7 +393,14 @@ internal fun TvArtistScreen(
                                             tile = yt.toTvTile(kinds),
                                             memory = memory,
                                             active = yt.id == mediaMetadata?.id || yt.id == mediaMetadata?.album?.id,
-                                            onClick = { ActionLog.tap(ActionId.TV_ART_ITEM); openItem(yt) },
+                                            onClick = {
+                                                ActionLog.tap(ActionId.TV_ART_ITEM)
+                                                openItem(yt)
+                                                // Owner-approved «Videos musicales»: a music video plays in video mode.
+                                                if (yt is SongItem && ArtistMusicVideos.isMusicVideosShelf(section)) {
+                                                    playerConnection.enterVideoModeIfNeeded(forceFromUserTap = true)
+                                                }
+                                            },
                                             onLongClick = {
                                                 ActionLog.tap(ActionId.TV_ART_ITEM_MENU)
                                                 if (!ArtistLists.isListTile(yt)) actions.menuYt(yt)
