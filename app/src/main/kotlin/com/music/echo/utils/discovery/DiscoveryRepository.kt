@@ -5,10 +5,13 @@ import iad1tya.echo.music.constants.ContentCountryKey
 import iad1tya.echo.music.constants.SYSTEM_DEFAULT
 import iad1tya.echo.music.spotify.Spotify
 import iad1tya.echo.music.spotify.SpotifyArtistInfo
+import iad1tya.echo.music.spotify.SpotifyAuth
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.systemRegionCode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -28,7 +31,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * The network side of the discovery shelves (owner 2026-12-03): public Apple Music and Spotify pages, read with no account and no
- * token except where the app already mints one (Spotify search and the artist overview, the same calls as the artist page). Every
+ * token except Spotify search and the artist overview, which use an anonymous token, never the user's session ([anonymousRead]). Every
  * call runs on IO, never throws (null = «hide the shelf»), and is BOUNDED and CACHED:
  *  · country charts and the week's releases: once a day per country, kept on disk (`filesDir/discovery`), so a cold start the
  *    same day costs no request;
@@ -287,23 +290,49 @@ object DiscoveryRepository {
 
     private val artistCache = ConcurrentHashMap<String, ArtistFacts>()
 
+    /** The anonymous web-player token of [anonymousRead]; minted again only when a read with it fails. */
+    @Volatile
+    private var anonymousToken: String? = null
+    private val anonymousMutex = Mutex()
+
+    /**
+     * [read] with an ANONYMOUS Spotify token only — never the user's Spotify session, even when one is connected (owner 2026-12-03,
+     * privacy: the names of the user's artists must not be tied to their account). The token in memory first; when there is none or
+     * the read fails, a fresh anonymous one and one more try. Null when it still fails. Cancellation is passed on.
+     */
+    private suspend fun <T> anonymousRead(read: suspend () -> Result<T>): T? {
+        val held = anonymousToken
+        if (held != null) {
+            withContext(Spotify.TokenOverride(held)) { read() }.getOrNull()?.let { return it }
+            currentCoroutineContext().ensureActive()
+        }
+        val fresh = anonymousMutex.withLock {
+            anonymousToken?.takeIf { it != held }
+                ?: SpotifyAuth.fetchAnonymousAccessToken().getOrNull()?.accessToken?.takeIf { it.isNotBlank() }
+                    ?.also { anonymousToken = it }
+        }
+        currentCoroutineContext().ensureActive()
+        if (fresh == null) return null
+        return withContext(Spotify.TokenOverride(fresh)) { read() }.getOrNull()
+    }
+
     /**
      * Spotify's overview of the artist named [artistName] (only that name leaves the phone): one search and one `queryArtistOverview`
-     * with the read token the app already uses for the artist page ([SpotifyArtistInfo.withReadToken]). Once per artist and session;
-     * null when Spotify did not answer (tried again next session).
+     * with an anonymous token ([anonymousRead]), never the user's session. Once per artist and session; null when Spotify did not
+     * answer (tried again next session).
      */
-    suspend fun artistFacts(context: Context, artistName: String): ArtistFacts? = withContext(Dispatchers.IO) {
+    suspend fun artistFacts(artistName: String): ArtistFacts? = withContext(Dispatchers.IO) {
         val key = DiscoveryRules.fold(artistName)
         if (key.isEmpty()) return@withContext ArtistFacts(found = false)
         artistCache[key]?.let { return@withContext it }
         try {
-            val found = SpotifyArtistInfo.withReadToken(context) { Spotify.search(artistName, types = listOf("artist"), limit = 5) }
+            val found = anonymousRead { Spotify.search(artistName, types = listOf("artist"), limit = 5) }
                 ?: return@withContext null
             val id = SpotifyArtistInfo.pickArtistId(found.artists?.items.orEmpty(), artistName)
             val facts = if (id == null) {
                 ArtistFacts(found = false)
             } else {
-                val union = SpotifyArtistInfo.withReadToken(context) { Spotify.artistOverview(id) } ?: return@withContext null
+                val union = anonymousRead { Spotify.artistOverview(id) } ?: return@withContext null
                 ArtistFacts(
                     found = true,
                     spotifyId = id,

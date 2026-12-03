@@ -1,6 +1,6 @@
 # Privacy Policy — Aura Hi-Res v2
 
-**Version:** 6 · **Effective date:** December 3, 2026
+**Version:** 7 · **Effective date:** December 3, 2026
 
 This is the English translation of the privacy policy of **Aura Hi-Res v2** (the "App"). The primary version is the Spanish one, [PRIVACIDAD.md](PRIVACIDAD.md); if the two differ, the Spanish version prevails. It expands on clause 11 of the [Terms and Conditions](app/src/main/assets/legal/TERMINOS_Y_CONDICIONES.md) (in Spanish).
 
@@ -60,6 +60,7 @@ These third parties receive the requests and handle them under **their own** pri
 
 - **Lyrics providers:** song title, artist, album and duration, until one has the lyrics. You can choose the order.
 - **iTunes (Apple), Apple Music and other metadata and animated-cover providers:** song, artist and album names.
+- **Discovery in Home, Search and Statistics (Apple Music and Spotify, anonymously):** to show the top in your country, the week's releases, the categories, similar artists and the discoverer score, the App asks Apple Music and Spotify for public data **without your account**. It sends only your content country, the App's language and artist and playlist names or identifiers (among them the names of your most-played artists), **never your Spotify session**, even when you have one connected. When you open one of those playlists, its songs are read as on the artist page (with your Spotify session if you have one connected). To avoid it: in **offline mode** no name of your artists leaves the device (neither Home nor Statistics looks them up), and **Performance mode** also removes these shelves from Home.
 - **Wikipedia:** the artist's name, when you view artist information.
 - **Shazam:** the song-recognition audio signature, only while you use it.
 - **Your own AI provider:** if you configure your own key, the text of your AI requests goes to that provider instead of our server.

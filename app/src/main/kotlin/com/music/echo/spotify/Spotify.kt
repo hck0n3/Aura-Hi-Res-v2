@@ -184,12 +184,21 @@ object Spotify {
     @Volatile
     var onHashExpired: ((operationName: String) -> Unit)? = null
 
+    /**
+     * A token for the GraphQL reads of one coroutine instead of [accessToken] (owner 2026-12-03: the discovery lookups of the user's
+     * artists go out with an anonymous token only, never the user's Spotify session). Absent = [accessToken], as always.
+     */
+    class TokenOverride(val token: String) : kotlin.coroutines.AbstractCoroutineContextElement(TokenOverride) {
+        companion object Key : kotlin.coroutines.CoroutineContext.Key<TokenOverride>
+    }
+
     private suspend fun graphqlPost(
         operationName: String,
         variables: JsonObject = buildJsonObject {},
     ): JsonObject {
         val token =
-            accessToken ?: throw SpotifyException(401, "Not authenticated").also {
+            kotlinx.coroutines.currentCoroutineContext()[TokenOverride]?.token
+                ?: accessToken ?: throw SpotifyException(401, "Not authenticated").also {
                 log("E", "GQL $operationName — no token")
             }
 

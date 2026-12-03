@@ -1,6 +1,6 @@
 # Política de privacidad — Aura Hi-Res v2
 
-**Versión:** 6 · **Fecha de entrada en vigor:** 3 de diciembre de 2026
+**Versión:** 7 · **Fecha de entrada en vigor:** 3 de diciembre de 2026
 
 Esta es la versión principal de la política de privacidad de **Aura Hi-Res v2** (la "aplicación"). La traducción al inglés está en [PRIVACY_POLICY.md](PRIVACY_POLICY.md); si las dos no coinciden, prevalece esta versión en español. Completa la cláusula 11 de los [Términos y Condiciones](app/src/main/assets/legal/TERMINOS_Y_CONDICIONES.md).
 
@@ -60,6 +60,7 @@ Estos terceros reciben las peticiones y las tratan según **sus propias** polít
 
 - **Proveedores de letras:** título, artista, álbum y duración de la canción, hasta que uno tiene la letra. Puedes elegir el orden.
 - **iTunes (Apple), Apple Music y otros proveedores de metadatos y portadas animadas:** nombres de canción, artista y álbum.
+- **Descubrimiento en Inicio, Buscar y Estadísticas (Apple Music y Spotify, de forma anónima):** para mostrar lo más escuchado en tu país, los lanzamientos de la semana, las categorías, los artistas parecidos y la puntuación de descubridor, la aplicación pide a Apple Music y a Spotify datos públicos **sin tu cuenta**. Solo envía tu país de contenido, el idioma de la aplicación y nombres o identificadores de artistas y listas (entre ellos los nombres de tus artistas más escuchados), **nunca tu sesión de Spotify**, aunque la tengas conectada. Al abrir una de esas listas, sus canciones se leen como en la página del artista (con tu sesión de Spotify si la tienes conectada). Para evitarlo: con el **modo sin conexión** no sale ningún nombre de tus artistas (ni Inicio ni Estadísticas los consultan), y el **Modo rendimiento** quita además estos estantes de Inicio.
 - **Wikipedia:** el nombre del artista, cuando ves su información.
 - **Shazam:** la firma de audio del reconocimiento de canciones, solo mientras lo usas.
 - **Tu propio proveedor de IA:** si configuras tu propia clave, el texto de tus peticiones de IA va a ese proveedor en lugar de a nuestro servidor.
