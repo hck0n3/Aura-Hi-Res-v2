@@ -5,4 +5,6 @@
     <string name="discovery_editorial">Listas editoriales de tus géneros</string>
     <string name="discovery_similar">Descubre por artistas parecidos</string>
     <string name="discovery_similar_because">Porque escuchas a %1$s</string>
+    <string name="discovery_categories">Explorar categorías</string>
+    <string name="discovery_category_failed">No se pudieron cargar las listas de esta categoría</string>
 </resources>

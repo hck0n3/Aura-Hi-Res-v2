@@ -1133,6 +1133,8 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.HOME.DISCOVERY_CHART_SONG` | Inicio ▸ «Lo más escuchado en tu país»: reproducir una canción |
 | `UI.HOME.DISCOVERY_CHART_ALBUM` | Inicio ▸ «Lo más escuchado en tu país»: abrir un álbum |
 | `UI.HOME.DISCOVERY_CHART_PLAY_ALL` | Inicio ▸ «Lo más escuchado en tu país»: «Reproducir todo» |
+| `UI.SEARCHTAB.CATEGORY` | Buscar ▸ Explorar: baldosa de categoría (abre sus listas) |
+| `UI.SEARCHTAB.CATEGORY_PLAYLIST` | Buscar ▸ Explorar ▸ hoja de una categoría: abrir una lista (sin reproducir) |
 | `UI.WRAPPED.START` | Resumen (página): «¡Vamos allá!» (abre las historias desde el principio) |
 | `UI.WRAPPED.TILE` | Resumen (página): acceso directo (abre las historias en su tarjeta) |
 | `UI.WRAPPED.STORY_CLOSE` | Historias del resumen: cerrar (vuelve a la página) |

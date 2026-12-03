@@ -68,6 +68,8 @@ import iad1tya.echo.music.ui.utils.rememberIsWideShell
 import iad1tya.echo.music.utils.rememberEnumPreference
 import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.utils.systemRegionCode
+import iad1tya.echo.music.utils.discovery.DiscoveryParsers
+import iad1tya.echo.music.viewmodels.DiscoveryViewModel
 import iad1tya.echo.music.viewmodels.ExploreViewModel
 import iad1tya.echo.music.viewmodels.MoodAndGenresViewModel
 import kotlin.math.max
@@ -198,9 +200,11 @@ internal const val AURA_WIDE_SHELF_SCALE = 1.3f
 fun AuraExploreTab(
     navController: NavController,
     viewModel: MoodAndGenresViewModel = hiltViewModel(),
+    discoveryViewModel: DiscoveryViewModel = hiltViewModel(),
 ) {
     val sections by viewModel.moodAndGenres.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
+    val menuState = LocalMenuState.current
 
     val listState = rememberLazyListState()
     // Registry row 196: freeze the shell chrome's haze sampling while any list is mid-gesture/fling.
@@ -208,14 +212,51 @@ fun AuraExploreTab(
 
     val wideTabs = rememberAuraWideTabs()
 
+    // Owner 2026-12-03 («Explorar con categorías reales»): Spotify's categories, asked for once the moods are there (or failed).
+    // Phone, foldable and tablet only: the TV's Buscar (which reuses this tab) stays as it was.
+    val isTvOrCar = iad1tya.echo.music.ui.utils.rememberIsTvOrCar()
+    val categories = discoveryViewModel.categories.collectAsState().value.takeUnless { isTvOrCar }
+    LaunchedEffect(sections != null || !isLoading, isTvOrCar) {
+        if (!isTvOrCar && (sections != null || !isLoading)) discoveryViewModel.loadExplore()
+    }
+    val openCategory: (DiscoveryParsers.SpotifyCategory) -> Unit = { category ->
+        menuState.show {
+            AuraDiscoveryCategorySheet(
+                category = category,
+                viewModel = discoveryViewModel,
+                onPlaylist = { playlist ->
+                    menuState.dismiss()
+                    auraOpenSpotifyList(navController, playlist)
+                },
+            )
+        }
+    }
+
     BoxWithConstraints(Modifier.fillMaxSize()) {
     val columns = auraExploreColumns(maxWidth, wideTabs)
+    // The categories arrive above the moods: when the list is still at its top, it stays at the top (they come into view) instead
+    // of keeping the moods' header first. Any other position is kept as it is.
+    val categoryItems = categories?.takeIf { it.isNotEmpty() }?.let { 1 + (it.size + columns - 1) / columns } ?: 0
+    LaunchedEffect(categoryItems) {
+        if (categoryItems > 0 && !listState.isScrollInProgress &&
+            listState.firstVisibleItemIndex == categoryItems && listState.firstVisibleItemScrollOffset == 0
+        ) {
+            listState.scrollToItem(0)
+        }
+    }
     LazyColumn(
         state = listState,
         contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
         // Row 897: the remote comes back to the row it left.
         modifier = Modifier.fillMaxSize().tvFocusRestorer(),
     ) {
+        auraDiscoveryCategoryItems(
+            categories = categories,
+            columns = columns,
+            minHeight = if (wideTabs) 84.dp else 64.dp,
+            onCategory = openCategory,
+        )
+
         // KEYS BY POSITION, NOT BY CONTENT. The previous key was
         // "aura_explore_row_<section title>_<first entry's browseId>", and it CRASHED the app the moment
         // the user opened Buscar: every entry under "Estados de ánimo y momentos" carries the SAME
@@ -286,6 +327,8 @@ internal fun AuraGenreTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     minHeight: Dp = 64.dp,
+    /** Owner 2026-12-03 (Spotify's categories in Explorar): the category's own artwork at the tile's end; null = text only. */
+    imageUrl: String? = null,
 ) {
     Box(
         modifier = modifier
@@ -295,16 +338,30 @@ internal fun AuraGenreTile(
             .background(AuraPalette.SurfaceFill)
             .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)
             .auraClickableInternal(onClick = onClick, contentDescription = label)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = if (imageUrl != null) 8.dp else 12.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
-        Text(
-            text = label,
-            style = AuraType.Chip,
-            color = AuraPalette.OnGround,
-            maxLines = 2,
-            overflow = AuraDefaultOverflow,
-        )
+        if (imageUrl == null) {
+            Text(
+                text = label,
+                style = AuraType.Chip,
+                color = AuraPalette.OnGround,
+                maxLines = 2,
+                overflow = AuraDefaultOverflow,
+            )
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = label,
+                    style = AuraType.Chip,
+                    color = AuraPalette.OnGround,
+                    maxLines = 2,
+                    overflow = AuraDefaultOverflow,
+                    modifier = Modifier.weight(1f),
+                )
+                AuraCover(thumbnailUrl = imageUrl, size = 48.dp, seed = label, decodeTo = 128)
+            }
+        }
     }
 }
 
