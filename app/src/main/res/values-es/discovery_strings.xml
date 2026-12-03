@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="discovery_country_top">Lo más escuchado en tu país</string>
+    <string name="discovery_week_releases">Lanzamientos de la semana</string>
+    <string name="discovery_editorial">Listas editoriales de tus géneros</string>
+    <string name="discovery_similar">Descubre por artistas parecidos</string>
+    <string name="discovery_similar_because">Porque escuchas a %1$s</string>
+</resources>

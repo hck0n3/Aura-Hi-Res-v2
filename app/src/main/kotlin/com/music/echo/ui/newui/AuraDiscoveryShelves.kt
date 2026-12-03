@@ -1,0 +1,294 @@
+package iad1tya.echo.music.ui.newui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavController
+import com.music.innertube.models.AlbumItem
+import com.music.innertube.models.SongItem
+import com.music.innertube.models.YTItem
+import iad1tya.echo.music.R
+import iad1tya.echo.music.db.entities.Song
+import iad1tya.echo.music.ui.screens.HomeSection
+import iad1tya.echo.music.ui.screens.artist.ArtistLists
+import iad1tya.echo.music.ui.screens.artist.ArtistSectionBuffer
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.utils.discovery.DiscoveryParsers
+import iad1tya.echo.music.utils.discovery.DiscoveryRepository
+import iad1tya.echo.music.utils.discovery.DiscoveryRules
+import iad1tya.echo.music.viewmodels.ArtistListResolver
+import iad1tya.echo.music.viewmodels.DiscoveryViewModel
+
+/**
+ * # The discovery shelves (owner 2026-12-03)
+ *
+ * «Usa lo que Aura ya puede leer de Spotify, Apple Music y YouTube Music para mejorar la app»: the four discovery shelves of Inicio.
+ * Data and requests: [DiscoveryViewModel]; this file only draws and routes taps.
+ *
+ * Each shelf goes right after the section of the same kind ([auraDiscoveryAnchors]) — the week's releases after «Novedades de
+ * tus artistas», the editorial lists after «Tus mixes», the similar artists after «Descubre», the country's top after «Lo más
+ * escuchado este mes» — and appears only when its data is there, so the shelves already on screen never wait for it, and an item added
+ * below or above the one in view does not move the list (LazyColumn keeps the first visible item by key). They follow Inicio's
+ * «sin contenido repetido» rule (registry row 928): nothing the feed shows comes back, nothing repeats between them, and a shelf left
+ * with fewer than three is hidden ([buildAuraDiscoveryHome]).
+ */
+
+internal enum class AuraDiscoveryShelf { RELEASES, EDITORIAL, SIMILAR, CHARTS }
+
+/**
+ * After which section of Inicio each discovery shelf is drawn: the section of the same kind when Inicio has it, else the nearest one
+ * that does; null = after the last section. Pure.
+ */
+internal fun auraDiscoveryAnchors(sections: List<HomeSection>): Map<AuraDiscoveryShelf, HomeSection?> {
+    fun first(vararg preferred: HomeSection): HomeSection? = preferred.firstOrNull { it in sections }
+    return mapOf(
+        AuraDiscoveryShelf.RELEASES to first(HomeSection.NewFromArtists, HomeSection.KeepListening),
+        AuraDiscoveryShelf.EDITORIAL to first(HomeSection.Mixes, HomeSection.Discover, HomeSection.NewFromArtists, HomeSection.KeepListening),
+        AuraDiscoveryShelf.SIMILAR to first(HomeSection.Discover, HomeSection.Mixes, HomeSection.NewFromArtists, HomeSection.KeepListening),
+        AuraDiscoveryShelf.CHARTS to first(
+            HomeSection.MonthTop, HomeSection.ForgottenFavorites, HomeSection.Discover, HomeSection.Mixes,
+            HomeSection.NewFromArtists, HomeSection.KeepListening,
+        ),
+    )
+}
+
+/** What the discovery shelves of Inicio show after the «already shown» rule; null = not drawn. */
+internal class AuraDiscoveryHome(
+    val chartSongs: List<DiscoveryRepository.ChartSong>?,
+    val chartAlbums: List<DiscoveryRepository.ChartAlbum>?,
+    val releases: List<DiscoveryParsers.ItunesEntry>?,
+    val editorial: List<DiscoveryViewModel.EditorialPick>?,
+    val similar: List<DiscoveryViewModel.SimilarArtist>?,
+)
+
+/** Title-and-artist keys of every song and album the feed of Inicio already shows ([DiscoveryRules.songKey]). */
+internal fun auraHomeFeedKeys(feed: AuraHomeFeed): Set<String> {
+    val keys = HashSet<String>()
+    fun song(s: Song) {
+        keys.add(DiscoveryRules.songKey(s.song.title, s.artists.firstOrNull()?.name.orEmpty()))
+    }
+    fun yt(item: YTItem) {
+        when (item) {
+            is SongItem -> keys.add(DiscoveryRules.songKey(item.title, item.artists.firstOrNull()?.name.orEmpty()))
+            is AlbumItem -> keys.add(DiscoveryRules.songKey(item.title, item.artists?.firstOrNull()?.name.orEmpty()))
+            else -> Unit
+        }
+    }
+    listOfNotNull(feed.hero, feed.forgotten, feed.monthTop, feed.ai).flatten().forEach(::song)
+    (listOfNotNull(feed.keepListeningYt, feed.mixesYt, feed.newFromArtists) + feed.discoverYt + feed.rawSections.values +
+        feed.discoverLocal.map { it.items }).flatten().forEach(::yt)
+    return keys
+}
+
+/**
+ * The discovery shelves of Inicio, top to bottom in the order they are drawn (releases, editorial lists, similar artists, the country's
+ * top), each claiming against [feedKeys] and the shelves before it. Pure.
+ */
+internal fun buildAuraDiscoveryHome(
+    feedKeys: Set<String>,
+    charts: DiscoveryRepository.CountryCharts?,
+    releases: List<DiscoveryParsers.ItunesEntry>?,
+    editorial: List<DiscoveryViewModel.EditorialPick>?,
+    similar: List<DiscoveryViewModel.SimilarArtist>?,
+): AuraDiscoveryHome {
+    val shown = HashSet(feedKeys)
+    val min = DiscoveryViewModel.MIN_SHELF
+    val releasesShown = DiscoveryRules.claimFresh(releases, shown, { DiscoveryRules.songKey(it.title, it.artist) }, min)
+    val editorialShown = DiscoveryRules.claimFresh(editorial, shown, { "playlist:" + it.playlist.id }, min)
+    val similarShown = DiscoveryRules.claimFresh(
+        similar, shown,
+        { DiscoveryRules.songKey(it.song.title, it.song.artists.firstOrNull()?.name.orEmpty()) }, min,
+    )
+    val chartSongs = DiscoveryRules.claimFresh(charts?.songs, shown, { DiscoveryRules.songKey(it.title, it.artist) }, min)
+    val chartAlbums = DiscoveryRules.claimFresh(charts?.albums, shown, { DiscoveryRules.songKey(it.title, it.artist) }, min)
+    return AuraDiscoveryHome(chartSongs, chartAlbums, releasesShown, editorialShown, similarShown)
+}
+
+/** What a tap on a discovery card does; the screen wires these to the player and the navigation. */
+internal class AuraDiscoveryActions(
+    val playChartSong: (DiscoveryRepository.ChartSong) -> Unit,
+    val playChart: (List<DiscoveryRepository.ChartSong>) -> Unit,
+    val openChartAlbum: (DiscoveryRepository.ChartAlbum) -> Unit,
+    val openRelease: (DiscoveryParsers.ItunesEntry) -> Unit,
+    val openPlaylist: (DiscoveryParsers.SpotifyPlaylistCard) -> Unit,
+    val playSimilar: (DiscoveryViewModel.SimilarArtist) -> Unit,
+    val similarMenu: (DiscoveryViewModel.SimilarArtist) -> Unit,
+)
+
+/**
+ * Opens a Spotify playlist as a song list, matched on YouTube Music, WITHOUT starting playback: the artist page's list mechanism
+ * ([ArtistListResolver], the «This Is» lists), which fills the list while it is shown.
+ */
+internal fun auraOpenSpotifyList(navController: NavController, playlist: DiscoveryParsers.SpotifyPlaylistCard) {
+    val key = ArtistLists.spotifyKey(playlist.id) ?: return
+    auraOpenDiscoveryList(navController, key, playlist.title)
+}
+
+/** Opens [key] (a Spotify playlist or an Apple release) as the artist page's song list, without playback. */
+internal fun auraOpenDiscoveryList(navController: NavController, key: ArtistLists.Key, title: String) {
+    ArtistListResolver.register(key, title)
+    navController.navigateOnce(
+        "artist/$AURA_DISCOVERY_ROUTE_OWNER/items?browseId=${ArtistSectionBuffer.PLAYLIST_BUFFER_BROWSE_ID}&params=${key.value}",
+    )
+}
+
+/** The artist id the list route needs; no artist page has it (the list screen only reads it for an artist's own albums). */
+private const val AURA_DISCOVERY_ROUTE_OWNER = "aura_discovery"
+
+/** Emits the discovery shelves anchored after [anchor] (null = after the last section). */
+internal fun LazyListScope.auraDiscoveryHomeItems(
+    anchor: HomeSection?,
+    anchors: Map<AuraDiscoveryShelf, HomeSection?>,
+    home: AuraDiscoveryHome,
+    cardScale: Float,
+    countryName: String,
+    actions: AuraDiscoveryActions,
+) {
+    for (shelf in AuraDiscoveryShelf.entries) {
+        if (anchors[shelf] != anchor) continue
+        when (shelf) {
+            AuraDiscoveryShelf.RELEASES -> home.releases?.let { releases ->
+                item(key = "aura_discovery_releases", contentType = "aura_discovery_releases") {
+                    Column(Modifier.animateItem()) {
+                        AuraSectionHeader(title = stringResource(R.string.discovery_week_releases), label = countryName.ifBlank { null })
+                        AuraShelf {
+                            items(releases, key = { "rel_" + it.appleId }) { entry ->
+                                AuraCoverCard(
+                                    title = entry.title,
+                                    subtitle = listOfNotNull(entry.artist.takeIf { it.isNotBlank() }, entry.genre).joinToString(" · "),
+                                    thumbnailUrl = entry.artworkUrl,
+                                    seed = entry.appleId,
+                                    width = 150.dp * cardScale,
+                                    onClick = { ActionLog.tap(ActionId.HOME_DISCOVERY_RELEASE); actions.openRelease(entry) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            AuraDiscoveryShelf.EDITORIAL -> home.editorial?.let { picks ->
+                item(key = "aura_discovery_editorial", contentType = "aura_discovery_editorial") {
+                    Column(Modifier.animateItem()) {
+                        AuraSectionHeader(
+                            title = stringResource(R.string.discovery_editorial),
+                            label = picks.map { it.category.title }.distinct().joinToString(" · "),
+                        )
+                        AuraShelf {
+                            items(picks, key = { "edl_" + it.playlist.id }) { pick ->
+                                AuraCoverCard(
+                                    title = pick.playlist.title,
+                                    subtitle = pick.category.title,
+                                    thumbnailUrl = pick.playlist.imageUrl,
+                                    seed = pick.playlist.id,
+                                    width = 150.dp * cardScale,
+                                    onClick = { ActionLog.tap(ActionId.HOME_DISCOVERY_EDITORIAL); actions.openPlaylist(pick.playlist) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            AuraDiscoveryShelf.SIMILAR -> home.similar?.let { artists ->
+                item(key = "aura_discovery_similar", contentType = "aura_discovery_similar") {
+                    Column(Modifier.animateItem()) {
+                        AuraSectionHeader(
+                            title = stringResource(R.string.discovery_similar),
+                            label = stringResource(
+                                R.string.discovery_similar_because,
+                                artists.map { it.becauseOf }.distinct().take(3).joinToString(", "),
+                            ),
+                        )
+                        AuraShelf {
+                            items(artists, key = { "sim_" + it.song.id }) { pick ->
+                                AuraCoverCard(
+                                    title = pick.name,
+                                    subtitle = pick.song.title,
+                                    thumbnailUrl = pick.imageUrl ?: pick.song.thumbnail,
+                                    seed = pick.name,
+                                    width = 132.dp * cardScale,
+                                    shape = CircleShape,
+                                    onClick = { ActionLog.tap(ActionId.HOME_DISCOVERY_SIMILAR); actions.playSimilar(pick) },
+                                    onLongClick = { ActionLog.tap(ActionId.HOME_DISCOVERY_SIMILAR_MENU); actions.similarMenu(pick) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            AuraDiscoveryShelf.CHARTS -> if (home.chartSongs != null || home.chartAlbums != null) {
+                item(key = "aura_discovery_charts", contentType = "aura_discovery_charts") {
+                    Column(Modifier.animateItem()) {
+                        AuraSectionHeader(
+                            title = stringResource(R.string.discovery_country_top),
+                            label = countryName.ifBlank { null },
+                            onPlayAll = home.chartSongs?.let { songs -> { ActionLog.tap(ActionId.HOME_DISCOVERY_CHART_PLAY_ALL); actions.playChart(songs) } },
+                        )
+                        home.chartSongs?.let { songs ->
+                            AuraShelf {
+                                itemsIndexed(songs, key = { _, s -> "chs_" + DiscoveryRules.songKey(s.title, s.artist) }) { index, song ->
+                                    AuraCoverCard(
+                                        title = song.title,
+                                        subtitle = song.artist,
+                                        thumbnailUrl = song.artworkUrl,
+                                        seed = song.title + song.artist,
+                                        width = 140.dp * cardScale,
+                                        onClick = { ActionLog.tap(ActionId.HOME_DISCOVERY_CHART_SONG); actions.playChartSong(song) },
+                                        badge = { AuraDiscoveryRank(index + 1, Modifier.align(Alignment.TopStart)) },
+                                    )
+                                }
+                            }
+                        }
+                        home.chartAlbums?.let { albums ->
+                            AuraSectionLabel(
+                                text = stringResource(R.string.albums).uppercase(),
+                                modifier = Modifier.padding(start = AuraSpacing.Gutter, end = AuraSpacing.Gutter, top = 10.dp),
+                            )
+                            AuraShelf {
+                                itemsIndexed(albums, key = { _, a -> "cha_" + DiscoveryRules.songKey(a.title, a.artist) }) { index, album ->
+                                    AuraCoverCard(
+                                        title = album.title,
+                                        subtitle = album.artist,
+                                        thumbnailUrl = album.artworkUrl,
+                                        seed = album.title + album.artist,
+                                        width = 140.dp * cardScale,
+                                        onClick = { ActionLog.tap(ActionId.HOME_DISCOVERY_CHART_ALBUM); actions.openChartAlbum(album) },
+                                        badge = { AuraDiscoveryRank(index + 1, Modifier.align(Alignment.TopStart)) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The chart position over a cover («#1»), as the Sugerencias tab draws it. */
+@Composable
+private fun AuraDiscoveryRank(rank: Int, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .padding(6.dp)
+            .clip(AuraShapes.Pill)
+            .background(AuraPalette.Ground.copy(alpha = 0.72f))
+            .padding(horizontal = 7.dp, vertical = 3.dp),
+    ) {
+        AuraTechnicalText(text = "#$rank", color = AuraPalette.Teal)
+    }
+}

@@ -127,6 +127,7 @@ import iad1tya.echo.music.utils.rememberOfflineState
 import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.stats.ListeningStats
 import iad1tya.echo.music.stats.WrappedBuilder
+import iad1tya.echo.music.viewmodels.DiscoveryViewModel
 import iad1tya.echo.music.viewmodels.HomeViewModel
 import java.time.LocalTime
 import java.time.ZoneId
@@ -374,6 +375,62 @@ fun AuraHomeScreen(
         )
     }
     val heroCarouselSongs = feed.hero
+
+    // ── Owner 2026-12-03: the discovery shelves (Apple Music / Spotify / YouTube Music) ──────────────────────────
+    // Asked for only once Inicio's own shelves are there (they never wait for these), never in Performance mode (lean Inicio,
+    // registry 395) nor offline. Drawn after the section of their kind, under the same «already shown» rule as the feed.
+    val discoveryViewModel: DiscoveryViewModel = hiltViewModel()
+    val discoveryOn = !perfOn && !offlineMode
+    val homeReady = !isLoading && (homePage != null || quickPicks != null)
+    LaunchedEffect(discoveryOn, homeReady) {
+        if (discoveryOn && homeReady) discoveryViewModel.loadHome()
+    }
+    val discoveryCharts by discoveryViewModel.charts.collectAsState()
+    val discoveryReleases by discoveryViewModel.releases.collectAsState()
+    val discoveryEditorial by discoveryViewModel.editorial.collectAsState()
+    val discoverySimilar by discoveryViewModel.similar.collectAsState()
+    val discoveryCountry = discoveryViewModel.countryName.collectAsState().value.orEmpty()
+    val discoveryHome = remember(feed, discoveryCharts, discoveryReleases, discoveryEditorial, discoverySimilar) {
+        buildAuraDiscoveryHome(auraHomeFeedKeys(feed), discoveryCharts, discoveryReleases, discoveryEditorial, discoverySimilar)
+    }
+    val discoveryAnchors = remember(homeSections) { auraDiscoveryAnchors(homeSections) }
+    val chartQueueTitle = stringResource(R.string.discovery_country_top)
+    val discoveryActions = AuraDiscoveryActions(
+        playChartSong = { song ->
+            discoveryViewModel.findSong(song.title, song.artist, song.durationMs) { playerConnection.playQueue(YouTubeQueue.radio(it)) }
+        },
+        playChart = { songs ->
+            discoveryViewModel.findChart(songs) { matched ->
+                playerConnection.playQueue(ListQueue(title = chartQueueTitle, items = matched.map { it.toMediaItem() }))
+            }
+        },
+        openChartAlbum = { album ->
+            discoveryViewModel.findAlbum(
+                album.title, album.artist, appleReleaseId = null,
+                onAlbum = { navController.navigateOnce("album/$it") },
+                onReleaseList = { key -> auraOpenDiscoveryList(navController, key, album.title) },
+            )
+        },
+        openRelease = { entry ->
+            if (entry.isAlbum) {
+                discoveryViewModel.findAlbum(
+                    entry.title, entry.artist, appleReleaseId = entry.appleId,
+                    onAlbum = { navController.navigateOnce("album/$it") },
+                    onReleaseList = { key -> auraOpenDiscoveryList(navController, key, entry.title) },
+                )
+            } else {
+                discoveryViewModel.findSong(entry.title, entry.artist, entry.durationMs) { playerConnection.playQueue(YouTubeQueue.radio(it)) }
+            }
+        },
+        openPlaylist = { playlist -> auraOpenSpotifyList(navController, playlist) },
+        playSimilar = { pick -> playerConnection.playQueue(YouTubeQueue.radio(pick.song.toMediaMetadata())) },
+        similarMenu = { pick ->
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            menuState.show {
+                YouTubeSongMenu(song = pick.song, navController = navController, onDismiss = menuState::dismiss)
+            }
+        },
+    )
 
     // ── Shared item actions (the SAME lambdas the classic Home installs) ──────────────────────────
 
@@ -834,6 +891,10 @@ fun AuraHomeScreen(
                 }
 
                 homeSections.forEach { section ->
+                    // «Estado de ánimo y géneros» closes Inicio: the discovery shelves with no section of their kind go before it.
+                    if (discoveryOn && section == HomeSection.MoodAndGenres) {
+                        auraDiscoveryHomeItems(null, discoveryAnchors, discoveryHome, cardScale, discoveryCountry, discoveryActions)
+                    }
                     when (section) {
                         // «Seguir escuchando»: the feed's listen-again shelf, or the albums / artists played lately.
                         HomeSection.KeepListening -> {
@@ -1497,6 +1558,13 @@ fun AuraHomeScreen(
                             }
                         }
                     }
+                    // Owner 2026-12-03: the discovery shelves that belong right after this section ([auraDiscoveryAnchors]).
+                    if (discoveryOn) {
+                        auraDiscoveryHomeItems(section, discoveryAnchors, discoveryHome, cardScale, discoveryCountry, discoveryActions)
+                    }
+                }
+                if (discoveryOn && HomeSection.MoodAndGenres !in homeSections) {
+                    auraDiscoveryHomeItems(null, discoveryAnchors, discoveryHome, cardScale, discoveryCountry, discoveryActions)
                 }
 
                 // Initial load: shimmer shelves instead of a bare "CARGANDO…" label. Once any

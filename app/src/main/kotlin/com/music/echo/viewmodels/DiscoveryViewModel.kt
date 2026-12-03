@@ -99,6 +99,16 @@ class DiscoveryViewModel @Inject constructor(
     /** The content country of the last load (Apple's store for a release's own song list). */
     private var country = "us"
 
+    /** The content country's name in the app's language, for the shelves' labels; null before the first load. */
+    private val _countryName = MutableStateFlow<String?>(null)
+    val countryName: StateFlow<String?> = _countryName.asStateFlow()
+
+    private fun rememberCountry(code: String) {
+        country = code
+        _countryName.value = runCatching { java.util.Locale("", code.uppercase(java.util.Locale.ROOT)).displayCountry }
+            .getOrNull()?.takeIf { it.isNotBlank() }
+    }
+
     private data class Taste(val topGenres: List<String>, val seeds: List<String>)
 
     private suspend fun taste(): Taste = withContext(Dispatchers.IO) {
@@ -118,7 +128,7 @@ class DiscoveryViewModel @Inject constructor(
         if (homeStarted) return
         homeStarted = true
         viewModelScope.launch(Dispatchers.IO) {
-            val country = DiscoveryRepository.contentCountry(context).also { this@DiscoveryViewModel.country = it }
+            val country = DiscoveryRepository.contentCountry(context).also(::rememberCountry)
             val taste = taste()
             Timber.tag(TAG).i("HOME genres=%d seeds=%d", taste.topGenres.size, taste.seeds.size)
             launch { _charts.value = DiscoveryRepository.countryCharts(context, country) }
