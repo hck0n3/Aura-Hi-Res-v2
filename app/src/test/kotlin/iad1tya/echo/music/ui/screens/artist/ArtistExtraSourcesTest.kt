@@ -1132,17 +1132,18 @@ class ArtistExtraSourcesTest {
         assertTrue("no playlist search for a compilation", searched.isEmpty())
         assertEquals(listOf("Greatest Hits", "Mis Favoritas"), builds.sorted())
         assertEquals(listOf(built("c9", "", null).id, built("c10", "", null).id), resolved.extras.compilations.map { it.id })
-        // An album whose title says compilation, even on the albums shelf, the same.
-        val byTitle = resolveVida(
+        // Review fix: only what Apple files as a compilation — a studio album whose title only looks like one («Fórmula, Vol. 2») may
+        // still be a user's playlist.
+        val formula = AppleMusicArtistPage.Album("s2", "Fórmula, Vol. 2", "2014")
+        resolveVida(
             memo = null,
-            searchPlaylists = { q -> searched += q; listOf(mix) },
+            searchPlaylists = { q -> searched += q; emptyList() },
             apple = AppleMusicArtistPage.Sections(
                 liveAlbums = emptyList(), appearsOn = emptyList(), similarArtists = emptyList(),
-                studioAlbums = listOf(greatest), store = "mx",
+                studioAlbums = listOf(formula), store = "mx",
             ),
         )
-        assertTrue(searched.isEmpty())
-        assertEquals(listOf(built("c9", "", null).id), byTitle.extras.albums.map { it.id })
+        assertEquals(listOf("Alex Campos Fórmula, Vol. 2"), searched)
     }
 
     @Test

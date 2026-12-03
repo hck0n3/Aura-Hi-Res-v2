@@ -438,10 +438,10 @@ object ArtistExtraSources {
         }
 
         // Review fix: a compilation is never a user's playlist — a «Greatest Hits» mix of the same hits is another list, under Apple's
-        // title and artwork; it is built from Apple's exact songs.
+        // title and artwork; it is built from Apple's exact songs. Only what Apple files as a compilation: a studio «Fórmula, Vol. 2» is
+        // an album and may be a user's playlist.
         val compilationIds = compilations.mapTo(HashSet()) { it.appleId }
-        fun playlistsFor(album: AppleMusicArtistPage.Album) =
-            album.appleId !in compilationIds && !AppleMusicArtistPage.looksLikeCompilation(album.title)
+        fun playlistsFor(album: AppleMusicArtistPage.Album) = album.appleId !in compilationIds
 
         // Every search is queued on the shared limit in this order (each job starts at once and waits its turn there, first come first
         // served), so the shelves higher on the page are matched first; a release's fallback ([fallback]) queues after its album search.
