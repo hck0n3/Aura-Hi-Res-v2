@@ -1715,8 +1715,8 @@ internal fun pinLatestArtistRelease(
         }
     }
     val picked = ArtistLatestRelease.pick(candidates, dates?.newest)
-    val fromApple = appleLatest?.takeIf {
-        ArtistLatestRelease.appleWins(picked?.let { candidates[it].releaseDate }, picked?.let { candidates[it].year }, it.releaseDate)
+    val fromApple = appleLatest?.takeIf { apple ->
+        ArtistLatestRelease.appleWins(picked?.let { candidates[it].releaseDate }, picked?.let { candidates[it].year }, apple.releaseDate)
     }
     val latest: YTItem = fromApple?.item ?: picked?.let { albums[it] } ?: return sections
     return (listOf(

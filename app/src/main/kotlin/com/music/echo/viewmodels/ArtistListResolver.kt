@@ -110,13 +110,9 @@ object ArtistListResolver {
     }
 
     private suspend fun fetchTracks(context: Context, key: ArtistLists.Key): List<SpotifyTrack>? = when (key.kind) {
-        ArtistLists.Kind.SPOTIFY_PLAYLIST -> {
-            if (!SpotifyImportRepository.get(context).ensureSpotifyReadToken()) {
-                null
-            } else {
-                Spotify.playlistTracks(key.id, limit = MAX_TRACKS).getOrNull()?.items?.mapNotNull { it.track }
-            }
-        }
+        ArtistLists.Kind.SPOTIFY_PLAYLIST -> iad1tya.echo.music.spotify.SpotifyArtistInfo
+            .withReadToken(context) { Spotify.playlistTracks(key.id, limit = MAX_TRACKS) }
+            ?.items?.mapNotNull { it.track }
         ArtistLists.Kind.APPLE_PLAYLIST -> {
             val url = pageUrls[key.value] ?: "https://music.apple.com/${key.store}/playlist/${key.id}"
             AppleMusicArtistPage.fetchPlaylistTracks(url)?.map { it.toSpotifyTrack() }

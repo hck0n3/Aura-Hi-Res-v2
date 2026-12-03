@@ -119,17 +119,29 @@ object SpotifyArtistInfo {
     suspend fun fetch(context: android.content.Context, artistName: String): Outcome {
         val name = artistName.trim()
         if (name.isEmpty()) return Outcome(null, failed = false)
+        val found = withReadToken(context) { Spotify.search(name, types = listOf("artist"), limit = 5) }
+            ?: return Outcome(null, failed = true)
+        val id = pickArtistId(found.artists?.items.orEmpty(), name) ?: return Outcome(null, failed = false)
+        val overview = withReadToken(context) { Spotify.artistOverview(id) } ?: return Outcome(null, failed = true)
+        return Outcome(parseOverview(overview, id, name), failed = false)
+    }
+
+    /**
+     * [read] with the Spotify token already in memory (the session's, or the anonymous one an earlier read minted); only when there is none
+     * or the read fails, a fresh read token ([iad1tya.echo.music.spotifyimport.SpotifyImportRepository.ensureSpotifyReadToken]) and one
+     * more try — so an artist page does not mint a token per request. Null when it still fails. Cancellation is passed on.
+     */
+    suspend fun <T> withReadToken(context: android.content.Context, read: suspend () -> Result<T>): T? {
+        if (Spotify.accessToken != null) {
+            read().getOrNull()?.let { return it }
+            currentCoroutineContext().ensureActive()
+        }
         val repository = iad1tya.echo.music.spotifyimport.SpotifyImportRepository.get(context)
         val hasToken = runCatching { repository.ensureSpotifyReadToken() }.getOrDefault(false)
         currentCoroutineContext().ensureActive()
-        if (!hasToken) return Outcome(null, failed = true)
-        val found = Spotify.search(name, types = listOf("artist"), limit = 5).getOrNull()
+        if (!hasToken) return null
+        val result = read().getOrNull()
         currentCoroutineContext().ensureActive()
-        if (found == null) return Outcome(null, failed = true)
-        val id = pickArtistId(found.artists?.items.orEmpty(), name) ?: return Outcome(null, failed = false)
-        val overview = Spotify.artistOverview(id).getOrNull()
-        currentCoroutineContext().ensureActive()
-        if (overview == null) return Outcome(null, failed = true)
-        return Outcome(parseOverview(overview, id, name), failed = false)
+        return result
     }
 }
