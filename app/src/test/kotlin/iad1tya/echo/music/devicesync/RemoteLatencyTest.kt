@@ -45,6 +45,13 @@ class RemoteLatencyTest {
     }
 
     @Test
+    fun `of several reports heard from one device, the newest stays`() {
+        assertEquals(3_000L, RemotePlayback.nowsAfterHello(emptyList(), listOf(now("tv", 3_000), now("tv", 2_500)), 2_000)["tv"]?.atMs)
+        assertEquals(3_000L, RemotePlayback.nowsAfterHello(emptyList(), listOf(now("tv", 2_500), now("tv", 3_000)), 2_000)["tv"]?.atMs)
+        assertEquals(3_000L, RemotePlayback.nowsAfterHello(listOf(now("tv", 1_000)), listOf(now("tv", 3_000), now("tv", 2_500)), 2_000)["tv"]?.atMs)
+    }
+
+    @Test
     fun `the length is told once, when it becomes known`() {
         assertTrue(NowSync.durationLearned(0L, 215_000L))
         assertFalse("still unknown", NowSync.durationLearned(0L, 0L))

@@ -434,13 +434,14 @@ object RemotePlayback {
     /**
      * Pure: the reports kept when the room's `hello_ok` lists [listed]. Reports are handled at once ([handledAtOnce]) while `hello_ok`
      * keeps its turn behind the library, so a report [heard] after this hello ([helloAtMs], the room's clock; null = not said) may
-     * already be here, and it is newer than the list: it stays. Anything heard before this hello is dropped, as before.
+     * already be here, and it is newer than the list: it stays. Anything heard before this hello is dropped, as before. Of several
+     * reports of one device, the newest stays, whatever order they come in.
      */
     fun nowsAfterHello(listed: Collection<NowState>, heard: Collection<NowState>, helloAtMs: Long?): Map<String, NowState> {
         val kept = LinkedHashMap<String, NowState>()
         listed.forEach { kept[it.deviceId] = it }
         if (helloAtMs != null) {
-            heard.filter { it.atMs >= helloAtMs && it.atMs > (kept[it.deviceId]?.atMs ?: Long.MIN_VALUE) }.forEach { kept[it.deviceId] = it }
+            heard.forEach { if (it.atMs >= helloAtMs && it.atMs > (kept[it.deviceId]?.atMs ?: Long.MIN_VALUE)) kept[it.deviceId] = it }
         }
         return kept
     }
