@@ -807,6 +807,18 @@ fun AuraQueue(
                                         mediaMetadata = mediaMetadata,
                                         showLyrics = true,
                                         positionProvider = { if (isCasting) castPosition else null },
+                                        // Owner 2026-12-03 («como Spotify»): «Acerca del artista» under the lyrics (not on a TV or car
+                                        // screen); its card opens the artist page as the queue menu's «Ir al artista» does.
+                                        footer = if (isTvOrCarBar) {
+                                            null
+                                        } else {
+                                            {
+                                                AuraLyricsFooter(onOpenArtist = { id ->
+                                                    navController.navigateOnce("artist/$id")
+                                                    playerBottomSheetState.collapseAfterNavigate()
+                                                })
+                                            }
+                                        },
                                     )
                                 }
                             }

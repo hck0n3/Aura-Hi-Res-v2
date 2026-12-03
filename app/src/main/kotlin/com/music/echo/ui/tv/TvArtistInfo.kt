@@ -271,7 +271,7 @@ internal const val TV_INFO_BIO_EXPANDED_LINES = 12
 
 /** YouTube Music's artist page for the panel: the player's photo's own request ([TvArtistPageCache]), once per artist per run. */
 @Composable
-private fun rememberTvArtistPage(artistId: String?): ArtistPage? {
+internal fun rememberTvArtistPage(artistId: String?): ArtistPage? {
     var page by remember(artistId) { mutableStateOf(artistId?.let { TvArtistPageCache.cached(it) }) }
     LaunchedEffect(artistId) {
         val id = artistId ?: return@LaunchedEffect
@@ -286,7 +286,7 @@ private fun rememberTvArtistPage(artistId: String?): ArtistPage? {
  * ([ArtistBioFallback.fetch]); asked only while the owner shows descriptions, once per artist per run when answered.
  */
 @Composable
-private fun rememberTvArtistWebBio(artistId: String?, page: ArtistPage?, enabled: Boolean, languageTag: String): ArtistBioFallback.Bio? {
+internal fun rememberTvArtistWebBio(artistId: String?, page: ArtistPage?, enabled: Boolean, languageTag: String): ArtistBioFallback.Bio? {
     var bio by remember(artistId) { mutableStateOf(artistId?.let { TvArtistInfoCache.bios[it] }?.bio) }
     val needsWeb = page != null && page.description.isNullOrBlank() && page.descriptionRuns.isNullOrEmpty()
     LaunchedEffect(artistId, needsWeb, enabled) {

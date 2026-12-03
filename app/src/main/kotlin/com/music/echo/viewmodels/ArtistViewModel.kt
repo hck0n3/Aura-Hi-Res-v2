@@ -941,7 +941,7 @@ class ArtistViewModel @Inject constructor(
 
         // Session cache of the artist's Spotify page, keyed by the navigated artistId (a null info = Spotify has no such artist). The
         // songs of its lists are kept by [ArtistListResolver].
-        private val spotifyInfoCache =
+        internal val spotifyInfoCache =
             java.util.concurrent.ConcurrentHashMap<String, iad1tya.echo.music.spotify.SpotifyArtistInfo.Outcome>()
 
         // Session cache of the «Populares en orden real» ranking, keyed by the navigated artistId.

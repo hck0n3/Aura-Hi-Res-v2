@@ -1409,6 +1409,17 @@ private fun AuraPlayerShape(
             }
         }
 
+        // Owner 2026-12-03 («como Spotify»): «Acerca del artista» under the lyrics here and in the full-screen lyrics (not on a TV
+        // or car screen); its card opens the artist page like the player's other doors out.
+        val lyricsFooter: (@Composable () -> Unit)? = remember(isTvOrCar, navController, state) {
+            if (isTvOrCar) null else @Composable {
+                AuraLyricsFooter(onOpenArtist = { id ->
+                    navController.navigateOnce("artist/$id")
+                    state.collapseAfterNavigate()
+                })
+            }
+        }
+
         // ── Portada / letra. THE ARTWORK AREA IS THE CLASSIC [Thumbnail] ──────────────────────────
         // Canvas is content, not decoration: [Thumbnail] is the composable that hosts the animated
         // canvas (CanvasArtworkPlayer), the cover carousel, the double-tap seek with its
@@ -1446,6 +1457,7 @@ private fun AuraPlayerShape(
                                     mediaMetadata = mediaMetadata,
                                     showLyrics = true,
                                     positionProvider = { sliderPosition ?: if (isCasting) castPosition else null },
+                                    footer = lyricsFooter,
                                 )
                             }
                         }
@@ -2696,6 +2708,7 @@ private fun AuraPlayerShape(
                 // Consumes taps on empty areas so they never fall through to the player drawn underneath.
                 modifier = Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } },
                 positionProvider = { sliderPosition ?: if (isCasting) castPosition else null },
+                lyricsFooter = lyricsFooter,
             )
         }
 

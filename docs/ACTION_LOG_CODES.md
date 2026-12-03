@@ -2141,6 +2141,7 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.PLR.SUBSCRIBE_CANCEL` | «Cancelar» en «¿Suscribirte a …?» |
 | `UI.PLR.OFFLINE_NOTICE_CLOSE` | «Cerrar» en «Sonando sin conexión» |
 | `UI.PLR.QUALITY_BADGE` | Insignia de calidad (MAX / CD / códec) de la cabecera: abre o cierra el formato y EQ / V.SEGURO |
+| `UI.PLR.INFO_ARTIST` | «Acerca del artista» bajo la letra (reproductor, Cola ▸ Letra, letra a pantalla completa): abre la página del artista |
 
 ### Menú del reproductor (más)
 

@@ -280,7 +280,9 @@ val LocalLyricsInk = compositionLocalOf<Color?> { null }
 fun Lyrics(
     sliderPositionProvider: () -> Long?,
     modifier: Modifier = Modifier,
-    showLyrics: Boolean
+    showLyrics: Boolean,
+    // Owner 2026-12-03 («como Spotify»): drawn after the last line, only by the hosts that pass one (the phone player's).
+    footer: (@Composable () -> Unit)? = null,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val database = LocalDatabase.current
@@ -2292,6 +2294,9 @@ fun Lyrics(
                             }
                         }
                     }
+                }
+                if (footer != null) {
+                    item(key = "lyrics_footer", contentType = "lyrics_footer") { footer() }
                 }
             }
         }

@@ -1,9 +1,11 @@
 package iad1tya.echo.music.ui.player
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -53,7 +55,9 @@ fun InlineLyricsView(
     // (its own 8 ms ticker) so the word-by-word highlight sweeps smoothly. The outer player position state is
     // throttled to 500 ms (to avoid a recomposition storm); feeding that to the lyrics made them jump in
     // 500 ms steps. We only provide a value while scrubbing (preview) or casting (the active stream).
-    positionProvider: () -> Long?
+    positionProvider: () -> Long?,
+    // Owner 2026-12-03 («como Spotify»): the phone player's cards under the lyrics; TV and Modo ambiente pass none.
+    footer: (@Composable () -> Unit)? = null,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val rawCurrentLyrics by playerConnection.currentLyrics.collectAsState(initial = null)
@@ -123,7 +127,7 @@ fun InlineLyricsView(
             lyrics == null -> {
                 ContainedLoadingIndicator()
             }
-            lyrics == LyricsEntity.LYRICS_NOT_FOUND -> {
+            lyrics == LyricsEntity.LYRICS_NOT_FOUND -> LyricsNotFoundHost(footer) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = stringResource(R.string.lyrics_not_found),
@@ -165,7 +169,8 @@ fun InlineLyricsView(
                     Lyrics(
                         sliderPositionProvider = positionProvider,
                         modifier = Modifier.padding(horizontal = 24.dp),
-                        showLyrics = showLyrics
+                        showLyrics = showLyrics,
+                        footer = footer,
                     )
                 }
                 ProvideTextStyle(
@@ -181,3 +186,21 @@ fun InlineLyricsView(
     }
 }
 
+/** Without a [footer], «Letras no encontradas» as it always was; with one, it scrolls with the footer under it. */
+@Composable
+private fun LyricsNotFoundHost(footer: (@Composable () -> Unit)?, content: @Composable () -> Unit) {
+    if (footer == null) {
+        content()
+        return
+    }
+    LazyColumn(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 24.dp),
+    ) {
+        item(key = "lyrics_not_found", contentType = "lyrics_not_found") { content() }
+        item(key = "lyrics_footer", contentType = "lyrics_footer") { footer() }
+    }
+}

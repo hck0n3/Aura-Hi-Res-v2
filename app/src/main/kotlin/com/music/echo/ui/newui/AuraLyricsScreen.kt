@@ -144,6 +144,8 @@ fun AuraLyricsScreen(
     modifier: Modifier = Modifier,
     positionProvider: () -> Long? = { null },
     showTransport: Boolean = true,
+    /** Owner 2026-12-03 («como Spotify»): the player's cards under the lyrics ([AuraLyricsFooter]); none by default. */
+    lyricsFooter: (@Composable () -> Unit)? = null,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val context = LocalContext.current
@@ -272,6 +274,7 @@ fun AuraLyricsScreen(
                                 mediaMetadata = meta,
                                 showLyrics = true,
                                 positionProvider = positionProvider,
+                                footer = lyricsFooter,
                             )
                         }
                     }
