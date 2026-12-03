@@ -394,8 +394,14 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
 
     // ── remote control: this device's own player shows and controls the other one (row 537) ───────────────────────────────────
 
+    /**
+     * Row 603: one evaluation per report runs on the IO pool, and each hops to the main thread before it applies what it read. One at a
+     * time (each reads [DeviceSyncHub.remoteNow] once it holds this lock), so an older report is never applied after a newer one.
+     */
+    private val evaluateLock = Mutex()
+
     /** Decide whether the player is in «remote» mode, and keep the mirror and the timeline moving while it is. */
-    private suspend fun evaluateRemote() {
+    private suspend fun evaluateRemote() { evaluateLock.withLock {
         val remote = DeviceSyncHub.remoteNow.value
         val localPlaying = onMain {
             val p = playerOrNull()
@@ -482,7 +488,7 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
                 }
             }
         }
-    }
+    } }
 
     /**
      * So this device's player has something to show — the other device's song, with its cover, title and lyrics — load its queue

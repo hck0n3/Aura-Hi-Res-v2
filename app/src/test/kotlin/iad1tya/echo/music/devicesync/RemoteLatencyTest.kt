@@ -125,6 +125,18 @@ class RemoteLatencyTest {
         assertTrue(publish.trimEnd().endsWith("} }"))
     }
 
+    /** Row 603: one evaluation per report; an older report must never be applied (shown, mirrored) after a newer one. */
+    @Test
+    fun `the remote is evaluated one report at a time`() {
+        val header = "private suspend fun evaluateRemote() { evaluateLock.withLock {"
+        assertTrue(engine.contains(header))
+        val body = engine.substringAfter(header).substringBefore("     * So this device's player has something to show")
+        assertTrue("the report is read once the lock is held", body.trimStart().startsWith("val remote = DeviceSyncHub.remoteNow.value"))
+        assertTrue(body.trimEnd().removeSuffix("/**").trimEnd().endsWith("} }"))
+        assertEquals("taken only here", 2, Regex.fromLiteral("evaluateLock").findAll(engine).count())
+        listOf("publishLock", "nowLock", "evaluateRemote()").forEach { assertFalse("no nesting: $it", body.contains(it)) }
+    }
+
     /** With crossfade on (the default) an automatic change swaps the player and skips onMediaItemTransition. */
     @Test
     fun `a crossfade swap is told at once`() {
