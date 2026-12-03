@@ -96,6 +96,7 @@ import iad1tya.echo.music.db.entities.Playlist
 import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.models.toMediaMetadata
+import iad1tya.echo.music.playback.PlayerConnection
 import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.playback.queues.YouTubeQueue
 import iad1tya.echo.music.reco.AutoRecoPlaylistWorker
@@ -434,10 +435,7 @@ fun AuraHomeScreen(
             }
         }
     }
-    val playAllSongs: (String, List<Song>) -> Unit = { title, songs ->
-        val items = songs.distinctBy { it.id }.map { it.toMediaItem() }
-        if (items.isNotEmpty()) playerConnection.playQueue(ListQueue(title = title, items = items))
-    }
+    val playAllSongs: (String, List<Song>) -> Unit = { title, songs -> auraPlayAllSongs(playerConnection, title, songs) }
     // «Aleatorio» of the quick-access block (UI_INVENTORY §10, the five-dot button): «Mezcla de tu gusto». Owner 2026-10-20
     // («lo vuelvo a tocar y repite el contenido… no me gusta que salga nada repetido»): each tap builds a FRESH queue from the
     // user's library weighted by their taste and never contains what an earlier tap already served or played
@@ -678,16 +676,7 @@ fun AuraHomeScreen(
                                     title = sectionData.title,
                                     label = sectionData.label,
                                     onPlayAll = if (sectionSongs.isNotEmpty()) {
-                                        {
-                                            playerConnection.playQueue(
-                                                ListQueue(
-                                                    title = sectionData.title,
-                                                    items = sectionSongs.map {
-                                                        it.toMediaMetadata().toMediaItem()
-                                                    },
-                                                ),
-                                            )
-                                        }
+                                        { auraPlayAllYtSongs(playerConnection, sectionData.title, sectionSongs) }
                                     } else null,
                                 )
                                 if (isSongsOnly && !preferVideoShelf) {
@@ -990,14 +979,7 @@ fun AuraHomeScreen(
                                                     title = title,
                                                     label = seedLine,
                                                     onPlayAll = {
-                                                        val queueItems = mix.items
-                                                            .mapNotNull { (it.recommendation as? SongItem)?.toMediaMetadata() }
-                                                            .map { it.toMediaItem() }
-                                                        if (queueItems.isNotEmpty()) {
-                                                            playerConnection.playQueue(
-                                                                ListQueue(title = title, items = queueItems),
-                                                            )
-                                                        }
+                                                        auraPlayAllYtSongs(playerConnection, title, mix.items.map { it.recommendation })
                                                     },
                                                 )
                                                 AuraShelf {
@@ -1095,17 +1077,7 @@ fun AuraHomeScreen(
                                                 label = recommendation.title.title,
                                                 onClick = similarDest?.let { d -> { navController.navigate(d) } },
                                                 onPlayAll = {
-                                                    val items = recommendation.items
-                                                        .filterIsInstance<SongItem>()
-                                                        .map { it.toMediaMetadata().toMediaItem() }
-                                                    if (items.isNotEmpty()) {
-                                                        playerConnection.playQueue(
-                                                            ListQueue(
-                                                                title = recommendation.title.title,
-                                                                items = items,
-                                                            ),
-                                                        )
-                                                    }
+                                                    auraPlayAllYtSongs(playerConnection, recommendation.title.title, recommendation.items)
                                                 },
                                                 leading = {
                                                     AuraCover(
@@ -1419,16 +1391,7 @@ fun AuraHomeScreen(
                                                 }
                                             },
                                             onPlayAll = if (sectionSongs.isNotEmpty()) {
-                                                {
-                                                    playerConnection.playQueue(
-                                                        ListQueue(
-                                                            title = sectionData.title,
-                                                            items = sectionSongs.map {
-                                                                it.toMediaMetadata().toMediaItem()
-                                                            },
-                                                        ),
-                                                    )
-                                                }
+                                                { auraPlayAllYtSongs(playerConnection, sectionData.title, sectionSongs) }
                                             } else null,
                                         )
                                         if (isSongsOnly && !preferVideoShelf) {
@@ -1630,6 +1593,24 @@ private const val AURA_LOCAL_MIXES_MAX = 3
 /** Rows «Lo más escuchado este mes» and the AI list show. */
 private const val AURA_MONTH_TOP_SHOWN = 12
 private const val AURA_AI_ROWS_SHOWN = 6
+
+/**
+ * «Reproducir todo» of an Inicio shelf of library [songs]: the shelf as its own queue, one row per song. Shared by the Aura
+ * Inicio and the TV Inicio.
+ */
+internal fun auraPlayAllSongs(playerConnection: PlayerConnection, title: String, songs: List<Song>) {
+    val items = songs.distinctBy { it.id }.map { it.toMediaItem() }
+    if (items.isNotEmpty()) playerConnection.playQueue(ListQueue(title = title, items = items))
+}
+
+/**
+ * «Reproducir todo» of an Inicio shelf of YouTube [items]: its songs, in order, as their own queue (nothing when it holds
+ * none). Shared by the Aura Inicio and the TV Inicio.
+ */
+internal fun auraPlayAllYtSongs(playerConnection: PlayerConnection, title: String, items: List<YTItem>) {
+    val queue = items.filterIsInstance<SongItem>().map { it.toMediaMetadata().toMediaItem() }
+    if (queue.isNotEmpty()) playerConnection.playQueue(ListQueue(title = title, items = queue))
+}
 
 /**
  * Owner 2026-12-02 («no quiero contenido repetitivo»): Inicio is claimed top to bottom against ONE «already shown» set

@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,6 +49,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,7 +58,9 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import iad1tya.echo.music.R
 import iad1tya.echo.music.ui.newui.AuraCover
+import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.utils.resize
 import kotlinx.coroutines.delay
@@ -161,24 +165,41 @@ internal fun TvCard(
 
 /**
  * A titled shelf: one horizontal row of cards. The row remembers the card the remote left from and comes back to it
- * ([focusRestorer]), so Up/Down across shelves never resets the place in each one.
+ * ([focusRestorer]), so Up/Down across shelves never resets the place in each one. [onPlayAll]: the round «Reproducir todo»
+ * beside the title, as on the Aura shelf header (the caller's own call and tap).
  */
 @Composable
 internal fun TvShelf(
     title: String?,
     modifier: Modifier = Modifier,
+    onPlayAll: (() -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         if (title != null) {
-            Text(
-                text = title,
-                style = TvType.Shelf,
-                color = TvColors.OnGround,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.padding(start = TvSpacing.Edge, end = TvSpacing.Edge, bottom = 12.dp),
-            )
+            ) {
+                Text(
+                    text = title,
+                    style = TvType.Shelf,
+                    color = TvColors.OnGround,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (onPlayAll != null) {
+                    TvCircleButton(
+                        icon = AuraIcons.Play,
+                        contentDescription = stringResource(R.string.play_all),
+                        size = 40.dp,
+                        active = true,
+                        onClick = onPlayAll,
+                    )
+                }
+            }
         }
         LazyRow(
             state = rememberLazyListState(),
@@ -406,6 +427,50 @@ internal fun <T> rememberTvDebounced(value: T, delayMs: Long = TV_BACKDROP_DEBOU
     }
     return settled
 }
+
+/**
+ * «Acerca de» (the artist's bio, «Acerca de este álbum»): a card the remote can reach at the end of a page's list (a TV list
+ * only scrolls to what can take the focus). Folded to a few lines; OK shows it whole or folds it back ([expanded] and
+ * [onClick] are the caller's, which logs its tap). [footnote]: the source line of a bio taken from the web.
+ */
+@Composable
+internal fun TvAboutCard(
+    title: String,
+    text: String,
+    expanded: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    footnote: String? = null,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(10.dp)
+    Column(
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(if (focused) TvColors.OnGround.copy(alpha = 0.12f) else TvColors.GroundRaised.copy(alpha = 0.5f))
+            .then(if (focused) Modifier.border(2.dp, TvColors.FocusOutline, shape) else Modifier)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+    ) {
+        Text(text = title, style = TvType.Shelf, color = TvColors.OnGround, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            text = text,
+            style = TvType.Body,
+            color = TvColors.OnGroundMuted,
+            maxLines = if (expanded) Int.MAX_VALUE else TV_ABOUT_FOLDED_LINES,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (footnote != null) {
+            Text(text = footnote, style = TvType.CardSubtitle, color = TvColors.OnGroundMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** Lines of a folded «Acerca de» card. */
+internal const val TV_ABOUT_FOLDED_LINES = 4
 
 /** A plain section title on its own (Búsquedas recientes, Populares…). */
 @Composable

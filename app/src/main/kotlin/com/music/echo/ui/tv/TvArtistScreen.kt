@@ -3,7 +3,9 @@ package iad1tya.echo.music.ui.tv
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,9 +22,12 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -35,9 +40,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
-import com.music.innertube.models.AlbumItem
+import com.music.innertube.models.YTItem
+import com.music.innertube.pages.ArtistSection
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
+import iad1tya.echo.music.constants.ShowArtistDescriptionKey
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.playback.queues.YouTubeQueue
@@ -45,17 +52,28 @@ import iad1tya.echo.music.ui.component.LocalMenuState
 import iad1tya.echo.music.ui.menu.YouTubeArtistMenu
 import iad1tya.echo.music.ui.newui.AuraCover
 import iad1tya.echo.music.ui.newui.AuraIcons
+import iad1tya.echo.music.ui.newui.artistAbout
+import iad1tya.echo.music.ui.newui.artistBioSourceRes
+import iad1tya.echo.music.ui.newui.artistSectionKeys
+import iad1tya.echo.music.ui.newui.auraArtistOnlineSections
+import iad1tya.echo.music.ui.newui.auraArtistOpenSectionAll
+import iad1tya.echo.music.ui.newui.auraArtistOpenThisIs
 import iad1tya.echo.music.ui.screens.artist.ArtistDiscography
-import iad1tya.echo.music.ui.screens.artist.ArtistSectionBuffer
+import iad1tya.echo.music.ui.screens.artist.ArtistThisIs
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.viewmodels.ArtistViewModel
+
+/** One shelf of the TV artist page: its place in the Aura section list ([index]), the section and its de-duplicated items. */
+private class TvArtistShelf(val index: Int, val section: ArtistSection, val items: List<YTItem>)
 
 /**
  * The artist page on the TV (the reference): on the LEFT the round portrait, the name, the listeners line and the buttons
- * (Siguiendo / Seguir, radio, shuffle, more, the big play); on the RIGHT chips (Todo + each section of the page) over the
- * page's shelves. The same [ArtistViewModel] as the phone: the follow toggle, YouTube's play / shuffle / radio endpoints, the
- * sections and each section's «ver todo» (YouTube's own list, or the discography reconciliation) are the phone's calls.
+ * (the big play, Siguiendo / Seguir, shuffle, radio, more); on the RIGHT chips (Todo + each section of the page) over the
+ * page's shelves and «Acerca de». The same [ArtistViewModel] as the phone: the follow toggle, YouTube's play / shuffle / radio
+ * endpoints, the Aura page's sections and each section's «ver todo» (YouTube's own list, or the discography reconciliation)
+ * are the phone's calls.
  */
 @Composable
 internal fun TvArtistScreen(
@@ -76,13 +94,67 @@ internal fun TvArtistScreen(
     val subscribed by viewModel.isSubscribed.collectAsState()
     val allLibrarySongs by viewModel.allLibrarySongs.collectAsState()
     val hasFailed by viewModel.hasFailed.collectAsState()
+    val latestReleaseDates by viewModel.latestReleaseDates.collectAsState()
+    val fallbackBio by viewModel.fallbackBio.collectAsState()
+    val artistExtras by viewModel.artistExtras.collectAsState()
+    val thisIsTile by viewModel.thisIsTile.collectAsState()
+    val showArtistDescription by rememberPreference(ShowArtistDescriptionKey, defaultValue = true)
     var chip by rememberSaveable { mutableIntStateOf(0) }
+    var aboutExpanded by rememberSaveable { mutableStateOf(false) }
 
     val name = artistPage?.artist?.title ?: libraryArtist?.artist?.name ?: ""
     val portrait = artistPage?.artist?.thumbnail ?: libraryArtist?.artist?.thumbnailUrl
-    val sections = artistPage?.sections.orEmpty()
-        .map { it to ArtistDiscography.dedupe(it.items) }
-        .filter { it.second.isNotEmpty() }
+    // The Aura artist page's shelves, built by the same function ([auraArtistOnlineSections]): Apple Music's live albums,
+    // appears on and similar artists, Spotify's «This Is», one shelf per title, Apple's order and «Último lanzamiento» pinned.
+    // The TV draws no local «Tu biblioteca» shelf (its door is a button), so YouTube Music's own library shelf stays.
+    val fromYourLibraryTitle = stringResource(R.string.from_your_library)
+    val yourLibraryTitle = stringResource(R.string.your_library)
+    val latestReleaseTitle = stringResource(R.string.latest_release)
+    val liveAlbumsTitle = stringResource(R.string.artist_live_albums)
+    val appearsOnTitle = stringResource(R.string.artist_appears_on)
+    val fansAlsoLikeTitle = stringResource(R.string.artist_fans_also_like)
+    val playlistsTitle = stringResource(R.string.playlists)
+    // Exact release dates for «Último lanzamiento», as the Aura artist page asks for them.
+    LaunchedEffect(name) { viewModel.loadLatestReleaseDates(name) }
+    val onlineSections = remember(
+        artistPage?.sections, artistExtras, thisIsTile, latestReleaseDates, fromYourLibraryTitle, yourLibraryTitle,
+        latestReleaseTitle, liveAlbumsTitle, appearsOnTitle, fansAlsoLikeTitle, playlistsTitle,
+    ) {
+        auraArtistOnlineSections(
+            pageSections = artistPage?.sections.orEmpty(),
+            artistExtras = artistExtras,
+            thisIsTile = thisIsTile,
+            artistTitle = artistPage?.artist?.title,
+            showedLocalLibraryPreview = false,
+            fromYourLibraryTitle = fromYourLibraryTitle,
+            yourLibraryTitle = yourLibraryTitle,
+            latestReleaseTitle = latestReleaseTitle,
+            latestReleaseDates = latestReleaseDates,
+            liveAlbumsTitle = liveAlbumsTitle,
+            appearsOnTitle = appearsOnTitle,
+            fansAlsoLikeTitle = fansAlsoLikeTitle,
+            playlistsTitle = playlistsTitle,
+        )
+    }
+    // Keyed by title, as on the Aura page: a shelf that arrives late does not take over the others' keys.
+    val sectionKeys = remember(onlineSections) { artistSectionKeys(onlineSections.map { it.title }) }
+    val sections = remember(onlineSections) {
+        onlineSections.mapIndexedNotNull { index, section ->
+            ArtistDiscography.dedupe(section.items).takeIf { it.isNotEmpty() }?.let { TvArtistShelf(index, section, it) }
+        }
+    }
+    val about = if (artistPage != null && showArtistDescription) artistAbout(artistPage, fallbackBio) else null
+    val aboutTitle = stringResource(R.string.about_artist)
+    val aboutSource = about?.webBio?.let { stringResource(artistBioSourceRes(it.source)) }
+    // The Spotify «This Is» tile opens (and plays) through the Aura page's own call; it has no YouTube menu.
+    val openItem: (YTItem) -> Unit = { yt ->
+        val spotifyId = ArtistThisIs.spotifyIdOf(yt)
+        if (spotifyId != null) {
+            auraArtistOpenThisIs(context, viewModel, navController, playerConnection, yt.title, spotifyId)
+        } else {
+            actions.openYt(yt)
+        }
+    }
     val playing = isPlaying && mediaMetadata?.artists?.any { it.id == viewModel.artistId } == true
     memory.RestoreFocus(ready = artistPage != null || libraryArtist != null || hasFailed)
 
@@ -102,13 +174,16 @@ internal fun TvArtistScreen(
                     .fillMaxHeight()
                     .padding(start = TvSpacing.Edge, end = 24.dp, bottom = 24.dp),
             ) {
-                AuraCover(
-                    thumbnailUrl = portrait,
-                    size = 180.dp,
-                    seed = viewModel.artistId,
-                    shape = CircleShape,
-                    decodeTo = TV_CARD_DECODE_PX,
-                )
+                // The portrait takes the height the text and the buttons leave (a 540 dp TV has little), at most 180 dp.
+                BoxWithConstraints(Modifier.weight(1f, fill = false)) {
+                    AuraCover(
+                        thumbnailUrl = portrait,
+                        size = minOf(maxWidth, maxHeight, 180.dp),
+                        seed = viewModel.artistId,
+                        shape = CircleShape,
+                        decodeTo = TV_CARD_DECODE_PX,
+                    )
+                }
                 Spacer(Modifier.height(18.dp))
                 Text(name, style = TvType.Title, color = TvColors.OnGround, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val meta = artistPage?.monthlyListenerCount ?: artistPage?.subscriberCountText
@@ -116,11 +191,43 @@ internal fun TvArtistScreen(
                     Text(meta, style = TvType.Body, color = TvColors.OnGroundMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Spacer(Modifier.height(20.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                // The big play first, at its full size (and the first focus); the rest follow and wrap to a second row: 0.34 of a
+                // 960 dp TV holds the play and «Suscribirme», then the round buttons.
+                val playEndpoint = artistPage?.artist?.playEndpoint
+                    ?: artistPage?.artist?.shuffleEndpoint
+                    ?: artistPage?.artist?.radioEndpoint
+                val canPlay = playEndpoint != null || allLibrarySongs.isNotEmpty()
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (canPlay) {
+                        TvPlayButton(
+                            playing = playing,
+                            contentDescription = stringResource(if (playing) R.string.pause else R.string.play),
+                            playIcon = AuraIcons.Play,
+                            pauseIcon = AuraIcons.Pause,
+                            modifier = Modifier.focusRequester(memory.fallback),
+                            onClick = {
+                                ActionLog.tap(ActionId.TV_ART_PLAY)
+                                when {
+                                    playing -> playerConnection.togglePlayPause()
+                                    playEndpoint != null -> playerConnection.playQueue(YouTubeQueue(playEndpoint))
+                                    // Offline / a library-only artist: their songs in the library.
+                                    else -> playerConnection.playQueue(
+                                        ListQueue(title = name, items = allLibrarySongs.map { it.toMediaItem() }),
+                                    )
+                                }
+                            },
+                        )
+                    }
                     TvPillButton(
                         text = stringResource(if (subscribed) R.string.subscribed else R.string.subscribe),
                         icon = if (subscribed) AuraIcons.Check else AuraIcons.Plus,
                         active = subscribed,
+                        // Without a play button, the first focus lands here.
+                        modifier = if (canPlay) Modifier else Modifier.focusRequester(memory.fallback),
                         onClick = { ActionLog.tap(ActionId.TV_ART_FOLLOW); viewModel.toggleSubscription() },
                     )
                     artistPage?.artist?.shuffleEndpoint?.let { endpoint ->
@@ -144,29 +251,6 @@ internal fun TvArtistScreen(
                             onClick = {
                                 ActionLog.tap(ActionId.TV_ART_MENU)
                                 menuState.show { YouTubeArtistMenu(artist = item, onDismiss = menuState::dismiss) }
-                            },
-                        )
-                    }
-                    val playEndpoint = artistPage?.artist?.playEndpoint
-                        ?: artistPage?.artist?.shuffleEndpoint
-                        ?: artistPage?.artist?.radioEndpoint
-                    if (playEndpoint != null || allLibrarySongs.isNotEmpty()) {
-                        TvPlayButton(
-                            playing = playing,
-                            contentDescription = stringResource(if (playing) R.string.pause else R.string.play),
-                            playIcon = AuraIcons.Play,
-                            pauseIcon = AuraIcons.Pause,
-                            modifier = Modifier.focusRequester(memory.fallback),
-                            onClick = {
-                                ActionLog.tap(ActionId.TV_ART_PLAY)
-                                when {
-                                    playing -> playerConnection.togglePlayPause()
-                                    playEndpoint != null -> playerConnection.playQueue(YouTubeQueue(playEndpoint))
-                                    // Offline / a library-only artist: their songs in the library.
-                                    else -> playerConnection.playQueue(
-                                        ListQueue(title = name, items = allLibrarySongs.map { it.toMediaItem() }),
-                                    )
-                                }
                             },
                         )
                     }
@@ -207,9 +291,9 @@ internal fun TvArtistScreen(
                                 onClick = { ActionLog.tap(ActionId.TV_ART_CHIP); chip = 0 },
                             )
                         }
-                        itemsIndexed(sections, key = { i, _ -> "chip_$i" }) { i, (section, _) ->
+                        itemsIndexed(sections, key = { _, shelf -> "chip_" + sectionKeys[shelf.index] }) { i, shelf ->
                             TvChip(
-                                text = section.title,
+                                text = shelf.section.title,
                                 selected = chip == i + 1,
                                 onClick = { ActionLog.tap(ActionId.TV_ART_CHIP); chip = i + 1 },
                             )
@@ -221,9 +305,11 @@ internal fun TvArtistScreen(
                     contentPadding = PaddingValues(bottom = 48.dp),
                     modifier = Modifier.fillMaxSize().focusRestorer(),
                 ) {
-                    sections.forEachIndexed { index, (section, sectionItems) ->
-                        if (chip != 0 && chip != index + 1) return@forEachIndexed
-                        item(key = "section_$index") {
+                    sections.forEachIndexed { position, shelf ->
+                        if (chip != 0 && chip != position + 1) return@forEachIndexed
+                        val section = shelf.section
+                        val sectionItems = shelf.items
+                        item(key = "section_" + sectionKeys[shelf.index]) {
                             Column(Modifier.padding(bottom = TvSpacing.ShelfGap)) {
                                 Text(
                                     text = section.title,
@@ -243,36 +329,46 @@ internal fun TvArtistScreen(
                                             tile = yt.toTvTile(kinds),
                                             memory = memory,
                                             active = yt.id == mediaMetadata?.id || yt.id == mediaMetadata?.album?.id,
-                                            onClick = { ActionLog.tap(ActionId.TV_ART_ITEM); actions.openYt(yt) },
-                                            onLongClick = { ActionLog.tap(ActionId.TV_ART_ITEM_MENU); actions.menuYt(yt) },
+                                            onClick = { ActionLog.tap(ActionId.TV_ART_ITEM); openItem(yt) },
+                                            onLongClick = {
+                                                ActionLog.tap(ActionId.TV_ART_ITEM_MENU)
+                                                if (ArtistThisIs.spotifyIdOf(yt) == null) actions.menuYt(yt)
+                                            },
                                         )
                                     }
                                     item(key = "see_all") {
                                         TvSeeAllCard(
                                             onClick = {
                                                 ActionLog.tap(ActionId.TV_ART_SEE_ALL)
-                                                // The Aura artist page's «ver todos», term for term (AuraArtistScreen.kt).
-                                                val more = section.moreEndpoint
-                                                if (more != null) {
-                                                    navController.navigate(
-                                                        "artist/${viewModel.artistId}/items" +
-                                                            "?browseId=${more.browseId}&params=${more.params}",
-                                                    )
-                                                } else if (sectionItems.all { it is AlbumItem }) {
-                                                    ArtistSectionBuffer.open(section.title, sectionItems)
-                                                    navController.navigate(
-                                                        "artist/${viewModel.artistId}/items" +
-                                                            "?browseId=${ArtistSectionBuffer.DISCOGRAPHY_BUFFER_BROWSE_ID}_$index",
-                                                    )
-                                                } else {
-                                                    ArtistSectionBuffer.open(section.title, sectionItems)
-                                                    navController.navigate("artist_section_buffer")
-                                                }
+                                                // The Aura artist page's «ver todos», the same function (AuraArtistScreen.kt).
+                                                auraArtistOpenSectionAll(
+                                                    navController = navController,
+                                                    artistId = viewModel.artistId,
+                                                    section = section,
+                                                    sectionIndex = shelf.index,
+                                                    sectionItems = sectionItems,
+                                                    artistExtras = artistExtras,
+                                                    liveAlbumsTitle = liveAlbumsTitle,
+                                                    onYtItemClick = openItem,
+                                                )
                                             },
                                         )
                                     }
                                 }
                             }
+                        }
+                    }
+                    // «Acerca de» (YouTube Music's bio, or the web one with its source line), under «Todo».
+                    if (chip == 0 && about != null) {
+                        item(key = "about") {
+                            TvAboutCard(
+                                title = aboutTitle,
+                                text = about.runs?.takeIf { it.isNotEmpty() }?.joinToString("") { it.text } ?: about.text,
+                                footnote = aboutSource,
+                                expanded = aboutExpanded,
+                                onClick = { ActionLog.tap(ActionId.TV_ART_ABOUT); aboutExpanded = !aboutExpanded },
+                                modifier = Modifier.padding(start = 8.dp, end = TvSpacing.Edge, bottom = TvSpacing.ShelfGap),
+                            )
                         }
                     }
                     if (artistPage == null && !hasFailed) {

@@ -3,6 +3,7 @@ package iad1tya.echo.music.ui.newui
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.rememberLeanMode
+import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -69,9 +70,11 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.music.innertube.models.AlbumItem
+import com.music.innertube.pages.ArtistPage
 import com.music.innertube.pages.ArtistSection
 import com.music.innertube.models.ArtistItem
 import com.music.innertube.models.PlaylistItem
+import com.music.innertube.models.Run
 import com.music.innertube.models.SongItem
 import com.music.innertube.models.WatchEndpoint
 import com.music.innertube.models.YTItem
@@ -281,27 +284,21 @@ fun AuraArtistScreen(
         thisIsTile,
         playlistsTitle,
     ) {
-        val seenTitles = linkedSetOf<String>()
-        // Owner 2026-12-03: Apple Music's live albums / appears on / similar artists, matched on YouTube Music, joined in here only.
-        val merged = ArtistExtraSources.merge(
-            artistPage?.sections.orEmpty(),
-            artistExtras,
-            liveAlbumsTitle,
-            appearsOnTitle,
-            fansAlsoLikeTitle,
-        ).let { ArtistThisIs.withTile(it, thisIsTile, artistPage?.artist?.title, playlistsTitle) }
-        val ranked = merged.filter { section ->
-            val title = section.title.trim()
-            if (title.isEmpty() || section.items.isEmpty()) return@filter false
-            if (showedLocalLibraryPreview &&
-                isArtistLibrarySectionTitle(title, yourLibraryTitle, fromYourLibraryTitle)
-            ) {
-                return@filter false
-            }
-            val key = title.lowercase()
-            seenTitles.add(key)
-        }.sortedBy { appleArtistSectionRank(it.title) }
-        pinLatestArtistRelease(ranked, latestReleaseTitle, latestReleaseDates)
+        auraArtistOnlineSections(
+            pageSections = artistPage?.sections.orEmpty(),
+            artistExtras = artistExtras,
+            thisIsTile = thisIsTile,
+            artistTitle = artistPage?.artist?.title,
+            showedLocalLibraryPreview = showedLocalLibraryPreview,
+            fromYourLibraryTitle = fromYourLibraryTitle,
+            yourLibraryTitle = yourLibraryTitle,
+            latestReleaseTitle = latestReleaseTitle,
+            latestReleaseDates = latestReleaseDates,
+            liveAlbumsTitle = liveAlbumsTitle,
+            appearsOnTitle = appearsOnTitle,
+            fansAlsoLikeTitle = fansAlsoLikeTitle,
+            playlistsTitle = playlistsTitle,
+        )
     }
     val onlineSectionKeys = remember(onlineArtistSections) { artistSectionKeys(onlineArtistSections.map { it.title }) }
 
@@ -350,21 +347,7 @@ fun AuraArtistScreen(
     // Owner 2026-12-03: the Spotify «This Is» tile opens as a list AND plays, its songs matched on YouTube Music like the Spotify import.
     // Only acted on while this artist page is still the one on screen.
     val openThisIs: (String, String) -> Unit = { title, spotifyId ->
-        Toast.makeText(context, R.string.external_link_searching, Toast.LENGTH_SHORT).show()
-        viewModel.openThisIs(spotifyId) { songs ->
-            val entry = navController.currentBackStackEntry
-            val stillHere = entry != null && entry.destination.route == "artist/{artistId}" &&
-                entry.arguments?.getString("artistId") == viewModel.artistId
-            if (stillHere && songs.isEmpty()) {
-                Toast.makeText(context, R.string.external_link_not_found, Toast.LENGTH_LONG).show()
-            } else if (stillHere) {
-                playerConnection.playQueue(ListQueue(title = title, items = songs.map { it.toMediaItem() }))
-                ArtistSectionBuffer.open(title, songs)
-                navController.navigate(
-                    "artist/${viewModel.artistId}/items?browseId=${ArtistSectionBuffer.PLAYLIST_BUFFER_BROWSE_ID}",
-                )
-            }
-        }
+        auraArtistOpenThisIs(context, viewModel, navController, playerConnection, title, spotifyId)
     }
 
     val onYtItemClick: (YTItem) -> Unit = click@{ item ->
@@ -500,21 +483,17 @@ fun AuraArtistScreen(
                         }
 
                         if (!showLocal && showArtistDescription && artistPage != null) {
-                            val descriptionRuns = artistPage.descriptionRuns
-                            // YouTube Music's own bio first; the web one (Wikipedia / Last.fm) only when it sent none.
-                            val ownDescription = artistPage.description
-                                .takeUnless { it.isNullOrBlank() && descriptionRuns.isNullOrEmpty() }
-                            val webBio = fallbackBio?.takeIf { ownDescription == null && descriptionRuns.isNullOrEmpty() }
-                            val description = ownDescription ?: webBio?.text
-                            if (!description.isNullOrEmpty() || !descriptionRuns.isNullOrEmpty()) {
+                            val about = artistAbout(artistPage, fallbackBio)
+                            if (about != null) {
+                                val webBio = about.webBio
                                 Spacer(Modifier.height(16.dp))
                                 AuraSectionLabel(
                                     text = stringResource(R.string.about_artist).uppercase(Locale.ROOT),
                                 )
                                 Spacer(Modifier.height(6.dp))
                                 AuraDetailDescription(
-                                    text = description.orEmpty(),
-                                    runs = descriptionRuns?.map {
+                                    text = about.text,
+                                    runs = about.runs?.map {
                                         LinkSegment(
                                             text = it.text,
                                             url = it.navigationEndpoint?.urlEndpoint?.url,
@@ -524,14 +503,7 @@ fun AuraArtistScreen(
                                 // Attribution of the web bio: Wikipedia's and Last.fm's texts are CC BY-SA.
                                 if (webBio != null) {
                                     Text(
-                                        text = stringResource(
-                                            when (webBio.source) {
-                                                iad1tya.echo.music.utils.ArtistBioFallback.Source.WIKIPEDIA ->
-                                                    R.string.artist_bio_source_wikipedia
-                                                iad1tya.echo.music.utils.ArtistBioFallback.Source.LAST_FM ->
-                                                    R.string.artist_bio_source_lastfm
-                                            },
-                                        ),
+                                        text = stringResource(artistBioSourceRes(webBio.source)),
                                         style = AuraType.NavLabel,
                                         color = AuraPalette.OnGroundMuted,
                                         modifier = Modifier.padding(top = 2.dp),
@@ -883,52 +855,16 @@ fun AuraArtistScreen(
                                 // grid through ArtistSectionBuffer — the classic rule.
                                 onClick = {
                                     ActionLog.tap(ActionId.ART_SECTION_MORE)
-                                    // The «Álbumes en vivo» are left out of the «Ver todos» of the artist's own album / single shelves,
-                                    // YouTube Music's list and its iTunes completion alike (owner 2026-12-03: «sin ponerlos repetidos»).
-                                    ArtistSectionBuffer.liveAlbumsArtistId = viewModel.artistId
-                                    ArtistSectionBuffer.liveAlbums = artistExtras?.liveAlbums?.takeIf {
-                                        sectionItems.any { item -> item is AlbumItem } &&
-                                            section.title != liveAlbumsTitle && !isArtistGuestSectionTitle(section.title)
-                                    }.orEmpty()
-                                    val more = section.moreEndpoint
-                                    if (more != null) {
-                                        navController.navigate(
-                                            "artist/${viewModel.artistId}/items" +
-                                                "?browseId=${more.browseId}&params=${more.params}",
-                                        )
-                                    } else if (
-                                        sectionItems.all { it is AlbumItem } &&
-                                        // The live and guest shelves are not this artist's discography: the iTunes completion of that
-                                        // route would add his studio albums to them. They open the plain grid (owner 2026-12-03).
-                                        section.title != liveAlbumsTitle &&
-                                        !isArtistGuestSectionTitle(section.title)
-                                    ) {
-                                        // Ronda 2, punto 9 del dueño: Álbumes/Singles sin moreEndpoint
-                                        // (frecuente, no solo en artistas grandes) caían al grid crudo de
-                                        // ArtistSectionBuffer sin pasar nunca por el motor de reconciliación
-                                        // con iTunes — la discografía se veía incompleta. Misma ruta que SÍ
-                                        // dispara ese motor, con un browseId centinela para que el
-                                        // ViewModel lea del buffer en vez de llamar a YouTube.artistItems.
-                                        ArtistSectionBuffer.open(section.title, sectionItems)
-                                        // Suffixed with the section index: the ViewModel's discography
-                                        // cache keys by artistId+browseId, and two buffered sections for
-                                        // the SAME artist (e.g. Albums AND Singles, both without a
-                                        // moreEndpoint) must not collide onto one shared cache entry — see
-                                        // the "Key by artist AND browse" comment in ArtistItemsViewModel.
-                                        navController.navigate(
-                                            "artist/${viewModel.artistId}/items" +
-                                                "?browseId=${ArtistSectionBuffer.DISCOGRAPHY_BUFFER_BROWSE_ID}_$sectionIndex",
-                                        )
-                                    } else {
-                                        // The Spotify «This Is» tile only opens from the page; a shelf holding only it opens it.
-                                        val gridItems = sectionItems.filter { ArtistThisIs.spotifyIdOf(it) == null }
-                                        if (gridItems.isEmpty()) {
-                                            sectionItems.firstOrNull()?.let(onYtItemClick)
-                                        } else {
-                                            ArtistSectionBuffer.open(section.title, gridItems)
-                                            navController.navigate("artist_section_buffer")
-                                        }
-                                    }
+                                    auraArtistOpenSectionAll(
+                                        navController = navController,
+                                        artistId = viewModel.artistId,
+                                        section = section,
+                                        sectionIndex = sectionIndex,
+                                        sectionItems = sectionItems,
+                                        artistExtras = artistExtras,
+                                        liveAlbumsTitle = liveAlbumsTitle,
+                                        onYtItemClick = onYtItemClick,
+                                    )
                                 },
                                 modifier = Modifier.animateItem(),
                             )
@@ -1541,6 +1477,168 @@ internal fun artistLibraryInsertIndex(sectionTitles: List<String>): Int {
         if (appleArtistSectionRank(title) <= ARTIST_LIBRARY_AFTER_MAX_RANK) lastAbove = i
     }
     return lastAbove + 1
+}
+
+/**
+ * The online artist page's shelves, in the order the Aura artist page draws them: YouTube Music's sections with Apple Music's
+ * live albums / appears on / similar artists ([ArtistExtraSources.merge]) and Spotify's «This Is» tile ([ArtistThisIs.withTile])
+ * joined in, one shelf per title, YouTube Music's own library mirror left out when [showedLocalLibraryPreview], ranked like
+ * Apple Music and «Último lanzamiento» pinned ([pinLatestArtistRelease]). Shared by the Aura artist page and the TV one.
+ */
+internal fun auraArtistOnlineSections(
+    pageSections: List<ArtistSection>,
+    artistExtras: ArtistExtraSources.Extras?,
+    thisIsTile: PlaylistItem?,
+    artistTitle: String?,
+    showedLocalLibraryPreview: Boolean,
+    fromYourLibraryTitle: String,
+    yourLibraryTitle: String,
+    latestReleaseTitle: String,
+    latestReleaseDates: ArtistLatestRelease.DateIndex?,
+    liveAlbumsTitle: String,
+    appearsOnTitle: String,
+    fansAlsoLikeTitle: String,
+    playlistsTitle: String,
+): List<ArtistSection> {
+    val seenTitles = linkedSetOf<String>()
+    // Owner 2026-12-03: Apple Music's live albums / appears on / similar artists, matched on YouTube Music, joined in here only.
+    val merged = ArtistExtraSources.merge(
+        pageSections,
+        artistExtras,
+        liveAlbumsTitle,
+        appearsOnTitle,
+        fansAlsoLikeTitle,
+    ).let { ArtistThisIs.withTile(it, thisIsTile, artistTitle, playlistsTitle) }
+    val ranked = merged.filter { section ->
+        val title = section.title.trim()
+        if (title.isEmpty() || section.items.isEmpty()) return@filter false
+        if (showedLocalLibraryPreview &&
+            isArtistLibrarySectionTitle(title, yourLibraryTitle, fromYourLibraryTitle)
+        ) {
+            return@filter false
+        }
+        val key = title.lowercase()
+        seenTitles.add(key)
+    }.sortedBy { appleArtistSectionRank(it.title) }
+    return pinLatestArtistRelease(ranked, latestReleaseTitle, latestReleaseDates)
+}
+
+/**
+ * Owner 2026-12-03: the Spotify «This Is» tile opens as a list AND plays, its songs matched on YouTube Music like the Spotify
+ * import. Only acted on while this artist page is still the one on screen. Shared by the Aura artist page and the TV one.
+ */
+internal fun auraArtistOpenThisIs(
+    context: Context,
+    viewModel: ArtistViewModel,
+    navController: NavController,
+    playerConnection: PlayerConnection,
+    title: String,
+    spotifyId: String,
+) {
+    Toast.makeText(context, R.string.external_link_searching, Toast.LENGTH_SHORT).show()
+    viewModel.openThisIs(spotifyId) { songs ->
+        val entry = navController.currentBackStackEntry
+        val stillHere = entry != null && entry.destination.route == "artist/{artistId}" &&
+            entry.arguments?.getString("artistId") == viewModel.artistId
+        if (stillHere && songs.isEmpty()) {
+            Toast.makeText(context, R.string.external_link_not_found, Toast.LENGTH_LONG).show()
+        } else if (stillHere) {
+            playerConnection.playQueue(ListQueue(title = title, items = songs.map { it.toMediaItem() }))
+            ArtistSectionBuffer.open(title, songs)
+            navController.navigate(
+                "artist/${viewModel.artistId}/items?browseId=${ArtistSectionBuffer.PLAYLIST_BUFFER_BROWSE_ID}",
+            )
+        }
+    }
+}
+
+/**
+ * A section's «Ver todos» on the artist page: YouTube Music's own list when there is one, the discography reconciled with iTunes
+ * for an album shelf, else the loaded items in a grid. Shared by the Aura artist page and the TV one (each logs its own tap).
+ */
+internal fun auraArtistOpenSectionAll(
+    navController: NavController,
+    artistId: String,
+    section: ArtistSection,
+    sectionIndex: Int,
+    sectionItems: List<YTItem>,
+    artistExtras: ArtistExtraSources.Extras?,
+    liveAlbumsTitle: String,
+    onYtItemClick: (YTItem) -> Unit,
+) {
+    // The «Álbumes en vivo» are left out of the «Ver todos» of the artist's own album / single shelves,
+    // YouTube Music's list and its iTunes completion alike (owner 2026-12-03: «sin ponerlos repetidos»).
+    ArtistSectionBuffer.liveAlbumsArtistId = artistId
+    ArtistSectionBuffer.liveAlbums = artistExtras?.liveAlbums?.takeIf {
+        sectionItems.any { item -> item is AlbumItem } &&
+            section.title != liveAlbumsTitle && !isArtistGuestSectionTitle(section.title)
+    }.orEmpty()
+    val more = section.moreEndpoint
+    if (more != null) {
+        navController.navigate(
+            "artist/$artistId/items" +
+                "?browseId=${more.browseId}&params=${more.params}",
+        )
+    } else if (
+        sectionItems.all { it is AlbumItem } &&
+        // The live and guest shelves are not this artist's discography: the iTunes completion of that
+        // route would add his studio albums to them. They open the plain grid (owner 2026-12-03).
+        section.title != liveAlbumsTitle &&
+        !isArtistGuestSectionTitle(section.title)
+    ) {
+        // Ronda 2, punto 9 del dueño: Álbumes/Singles sin moreEndpoint
+        // (frecuente, no solo en artistas grandes) caían al grid crudo de
+        // ArtistSectionBuffer sin pasar nunca por el motor de reconciliación
+        // con iTunes — la discografía se veía incompleta. Misma ruta que SÍ
+        // dispara ese motor, con un browseId centinela para que el
+        // ViewModel lea del buffer en vez de llamar a YouTube.artistItems.
+        ArtistSectionBuffer.open(section.title, sectionItems)
+        // Suffixed with the section index: the ViewModel's discography
+        // cache keys by artistId+browseId, and two buffered sections for
+        // the SAME artist (e.g. Albums AND Singles, both without a
+        // moreEndpoint) must not collide onto one shared cache entry — see
+        // the "Key by artist AND browse" comment in ArtistItemsViewModel.
+        navController.navigate(
+            "artist/$artistId/items" +
+                "?browseId=${ArtistSectionBuffer.DISCOGRAPHY_BUFFER_BROWSE_ID}_$sectionIndex",
+        )
+    } else {
+        // The Spotify «This Is» tile only opens from the page; a shelf holding only it opens it.
+        val gridItems = sectionItems.filter { ArtistThisIs.spotifyIdOf(it) == null }
+        if (gridItems.isEmpty()) {
+            sectionItems.firstOrNull()?.let(onYtItemClick)
+        } else {
+            ArtistSectionBuffer.open(section.title, gridItems)
+            navController.navigate("artist_section_buffer")
+        }
+    }
+}
+
+/** What «Acerca de» shows: [text] (or YouTube Music's [runs], with their links) and the web bio it came from, if any. */
+internal class ArtistAbout(
+    val text: String,
+    val runs: List<Run>?,
+    val webBio: iad1tya.echo.music.utils.ArtistBioFallback.Bio?,
+)
+
+/**
+ * «Acerca de» of an online artist: YouTube Music's own bio first; the web one (Wikipedia / Last.fm, [fallbackBio]) only when it
+ * sent none. Null when there is nothing to show. Shared by the Aura artist page and the TV one.
+ */
+internal fun artistAbout(page: ArtistPage, fallbackBio: iad1tya.echo.music.utils.ArtistBioFallback.Bio?): ArtistAbout? {
+    val descriptionRuns = page.descriptionRuns
+    val ownDescription = page.description
+        .takeUnless { it.isNullOrBlank() && descriptionRuns.isNullOrEmpty() }
+    val webBio = fallbackBio?.takeIf { ownDescription == null && descriptionRuns.isNullOrEmpty() }
+    val description = ownDescription ?: webBio?.text
+    if (description.isNullOrEmpty() && descriptionRuns.isNullOrEmpty()) return null
+    return ArtistAbout(description.orEmpty(), descriptionRuns, webBio)
+}
+
+/** The source line under a web bio: Wikipedia's and Last.fm's texts are CC BY-SA. */
+internal fun artistBioSourceRes(source: iad1tya.echo.music.utils.ArtistBioFallback.Source): Int = when (source) {
+    iad1tya.echo.music.utils.ArtistBioFallback.Source.WIKIPEDIA -> R.string.artist_bio_source_wikipedia
+    iad1tya.echo.music.utils.ArtistBioFallback.Source.LAST_FM -> R.string.artist_bio_source_lastfm
 }
 
 /**

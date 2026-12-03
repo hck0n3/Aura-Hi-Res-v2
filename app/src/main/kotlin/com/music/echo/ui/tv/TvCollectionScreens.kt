@@ -8,10 +8,12 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,8 +35,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,6 +78,8 @@ import iad1tya.echo.music.ui.menu.YouTubeSongMenu
 import iad1tya.echo.music.ui.newui.AuraCover
 import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.AuraPalette
+import iad1tya.echo.music.ui.newui.albumReleaseType
+import iad1tya.echo.music.ui.newui.albumStaticDescription
 import iad1tya.echo.music.ui.newui.auraToggleAlbumSaved
 import iad1tya.echo.music.ui.newui.auraToggleOnlinePlaylistSaved
 import iad1tya.echo.music.ui.newui.navigateOnce
@@ -101,7 +108,7 @@ private fun TvCollectionLayout(
     meta: String?,
     backdropUrl: String?,
     memory: TvFocusMemory,
-    actions: @Composable RowScope.() -> Unit,
+    actions: @Composable FlowRowScope.() -> Unit,
     content: LazyListScope.() -> Unit,
     onNearEnd: (() -> Unit)? = null,
 ) {
@@ -128,7 +135,17 @@ private fun TvCollectionLayout(
                     .fillMaxHeight()
                     .padding(start = TvSpacing.Edge, end = 24.dp, bottom = 24.dp),
             ) {
-                AuraCover(thumbnailUrl = coverUrl, size = 190.dp, seed = seed, shape = TvShapes.Card, decodeTo = TV_BACKDROP_DECODE_PX)
+                // The cover takes the height the text and the actions leave (a 540 dp TV has little), never more than 190 dp:
+                // everything of the column stays on screen and the play button keeps its size.
+                BoxWithConstraints(Modifier.weight(1f, fill = false)) {
+                    AuraCover(
+                        thumbnailUrl = coverUrl,
+                        size = minOf(maxWidth, maxHeight, 190.dp),
+                        seed = seed,
+                        shape = TvShapes.Card,
+                        decodeTo = TV_BACKDROP_DECODE_PX,
+                    )
+                }
                 Spacer(Modifier.height(18.dp))
                 Text(title, style = TvType.Title, color = TvColors.OnGround, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (!artistName.isNullOrBlank()) {
@@ -140,11 +157,15 @@ private fun TvCollectionLayout(
                     Text(meta, style = TvType.Body, color = TvColors.OnGroundMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Spacer(Modifier.height(20.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                // The big play first, at its full size; the round actions follow and wrap to a second row when the column is
+                // narrow (0.38 of a 960 dp TV holds the play and three of them).
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    content = actions,
-                )
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    actions()
+                }
             }
             LazyColumn(
                 state = listState,
@@ -297,6 +318,11 @@ internal fun TvAlbumScreen(
     val appearsOn by viewModel.appearsOn.collectAsState()
     val hasFailed by viewModel.hasFailed.collectAsState()
     val notFound by viewModel.notFound.collectAsState()
+    val description by viewModel.description.collectAsState()
+    val descriptionRuns by viewModel.descriptionRuns.collectAsState()
+    val radarType by viewModel.radarType.collectAsState()
+    val youTubeType by viewModel.youTubeType.collectAsState()
+    var aboutExpanded by rememberSaveable { mutableStateOf(false) }
     val hideExplicit by rememberPreference(HideExplicitKey, false)
     val dataSaver by rememberPreference(DataSaverEnabledKey, false)
     val hideVideoSongsPref by rememberPreference(HideVideoSongsKey, false)
@@ -335,6 +361,11 @@ internal fun TvAlbumScreen(
     val artist = album.artists.firstOrNull()
     val year = album.album.year?.toString()
     val meta = listOfNotNull(kinds.album, year, pluralStringResource(R.plurals.n_song, songs.size, songs.size)).joinToString(" • ")
+    // «Acerca de este álbum», as the Aura album page shows it: YouTube Music's text, else the sentence it writes for the type.
+    val aboutTitle = stringResource(R.string.about_album)
+    val aboutText = descriptionRuns?.takeIf { it.isNotEmpty() }?.joinToString("") { it.text }
+        ?: description
+        ?: albumStaticDescription(album, albumReleaseType(album, radarType, youTubeType))
 
     TvCollectionLayout(
         coverUrl = album.album.thumbnailUrl,
@@ -347,6 +378,26 @@ internal fun TvAlbumScreen(
         backdropUrl = artist?.thumbnailUrl ?: album.album.thumbnailUrl,
         memory = memory,
         actions = {
+            val playingThis = isPlaying && isCurrentAlbum
+            TvPlayButton(
+                playing = playingThis,
+                contentDescription = stringResource(if (playingThis) R.string.pause else R.string.play),
+                playIcon = AuraIcons.Play,
+                pauseIcon = AuraIcons.Pause,
+                modifier = Modifier.focusRequester(memory.fallback),
+                onClick = {
+                    ActionLog.tap(ActionId.TV_COL_PLAY)
+                    // The Aura album's Play: pause / resume this album, or start it in disc order.
+                    if (playingThis) {
+                        playerConnection.player.pause()
+                    } else if (isCurrentAlbum) {
+                        playerConnection.play()
+                    } else {
+                        playerConnection.service.getAutomix(playlistId)
+                        playerConnection.playQueue(LocalAlbumRadio(album, contextId = contextId))
+                    }
+                },
+            )
             TvCircleButton(
                 icon = AuraIcons.Queue,
                 contentDescription = stringResource(R.string.add_to_queue),
@@ -370,26 +421,6 @@ internal fun TvAlbumScreen(
                     ActionLog.tap(ActionId.TV_COL_MENU)
                     menuState.show {
                         AlbumMenu(originalAlbum = Album(album.album, album.artists), navController = navController, onDismiss = menuState::dismiss)
-                    }
-                },
-            )
-            val playingThis = isPlaying && isCurrentAlbum
-            TvPlayButton(
-                playing = playingThis,
-                contentDescription = stringResource(if (playingThis) R.string.pause else R.string.play),
-                playIcon = AuraIcons.Play,
-                pauseIcon = AuraIcons.Pause,
-                modifier = Modifier.focusRequester(memory.fallback),
-                onClick = {
-                    ActionLog.tap(ActionId.TV_COL_PLAY)
-                    // The Aura album's Play: pause / resume this album, or start it in disc order.
-                    if (playingThis) {
-                        playerConnection.player.pause()
-                    } else if (isCurrentAlbum) {
-                        playerConnection.play()
-                    } else {
-                        playerConnection.service.getAutomix(playlistId)
-                        playerConnection.playQueue(LocalAlbumRadio(album, contextId = contextId))
                     }
                 },
             )
@@ -432,6 +463,15 @@ internal fun TvAlbumScreen(
             tvRelatedShelf("more_from_artist", context.getString(R.string.more_from_artist), moreFromArtist, kinds, memory, actions)
             tvRelatedShelf("might_like", context.getString(R.string.album_you_might_also_like), youMightAlsoLike, kinds, memory, actions)
             tvRelatedShelf("appears_on", context.getString(R.string.appears_on), appearsOn, kinds, memory, actions)
+            item(key = "about") {
+                TvAboutCard(
+                    title = aboutTitle,
+                    text = aboutText,
+                    expanded = aboutExpanded,
+                    onClick = { ActionLog.tap(ActionId.TV_COL_ABOUT); aboutExpanded = !aboutExpanded },
+                    modifier = Modifier.padding(top = TvSpacing.ShelfGap),
+                )
+            }
         },
     )
 }
@@ -518,6 +558,17 @@ internal fun TvOnlinePlaylistScreen(
         memory = memory,
         onNearEnd = { viewModel.loadMoreSongs() },
         actions = {
+            TvPlayButton(
+                playing = playingThis,
+                contentDescription = stringResource(if (playingThis) R.string.pause else R.string.play),
+                playIcon = AuraIcons.Play,
+                pauseIcon = AuraIcons.Pause,
+                modifier = Modifier.focusRequester(memory.fallback),
+                onClick = {
+                    ActionLog.tap(ActionId.TV_COL_PLAY)
+                    if (playingThis) playerConnection.togglePlayPause() else if (allSongs.isNotEmpty()) playFrom(0)
+                },
+            )
             TvCircleButton(
                 icon = AuraIcons.Queue,
                 contentDescription = stringResource(R.string.add_to_queue),
@@ -552,17 +603,6 @@ internal fun TvOnlinePlaylistScreen(
                     menuState.show {
                         YouTubePlaylistMenu(playlist = current, songs = allSongs, coroutineScope = scope, onDismiss = menuState::dismiss)
                     }
-                },
-            )
-            TvPlayButton(
-                playing = playingThis,
-                contentDescription = stringResource(if (playingThis) R.string.pause else R.string.play),
-                playIcon = AuraIcons.Play,
-                pauseIcon = AuraIcons.Pause,
-                modifier = Modifier.focusRequester(memory.fallback),
-                onClick = {
-                    ActionLog.tap(ActionId.TV_COL_PLAY)
-                    if (playingThis) playerConnection.togglePlayPause() else if (allSongs.isNotEmpty()) playFrom(0)
                 },
             )
         },

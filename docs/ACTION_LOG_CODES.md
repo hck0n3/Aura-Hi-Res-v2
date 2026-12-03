@@ -2281,6 +2281,7 @@ aparece un botón nuevo sin código o si una exención ya no hace falta.
 
 | Código | Botón |
 |---|---|
+| `UI.TV.ART_ABOUT` | Artista de la TV ▸ «Acerca de» (desplegar o plegar la biografía) |
 | `UI.TV.ART_CHIP` | Artista de la TV: chip Todo / sección |
 | `UI.TV.ART_FOLLOW` | Artista de la TV ▸ «Suscribirme / Suscrito» |
 | `UI.TV.ART_ITEM` | Artista de la TV: abrir o reproducir una tarjeta |
@@ -2292,6 +2293,7 @@ aparece un botón nuevo sin código o si una exención ya no hace falta.
 | `UI.TV.ART_RETRY` | Artista de la TV ▸ «Reintentar» |
 | `UI.TV.ART_SEE_ALL` | Artista de la TV: «Ver todo» de una sección |
 | `UI.TV.ART_SHUFFLE` | Artista de la TV ▸ aleatorio |
+| `UI.TV.COL_ABOUT` | Álbum de la TV ▸ «Acerca de este álbum» (desplegar o plegar) |
 | `UI.TV.COL_ARTIST` | Álbum / lista de la TV: el artista o autor (abre su página) |
 | `UI.TV.COL_MENU` | Álbum / lista de la TV ▸ «Más opciones» |
 | `UI.TV.COL_PLAY` | Álbum / lista de la TV ▸ reproducir / pausar |
@@ -2306,6 +2308,7 @@ aparece un botón nuevo sin código o si una exención ya no hace falta.
 | `UI.TV.HOME_CHIP` | Inicio de la TV: chip de estado de ánimo o de género |
 | `UI.TV.HOME_ITEM` | Inicio de la TV: abrir o reproducir una tarjeta |
 | `UI.TV.HOME_ITEM_MENU` | Inicio de la TV: pulsación larga en una tarjeta (su menú) |
+| `UI.TV.HOME_PLAY_ALL` | Inicio de la TV: «Reproducir todo» junto al título de un estante |
 | `UI.TV.HOME_QUICK` | Inicio de la TV ▸ Acceso rápido (Me gusta, Descargado, Mi Top) |
 | `UI.TV.HOME_SEE_ALL` | Inicio de la TV: «Ver todo» al final de un estante |
 | `UI.TV.HOME_SURPRISE` | Inicio de la TV ▸ «Aleatorio» (mezcla de tu gusto; otra pulsación la cancela) |
@@ -2319,6 +2322,7 @@ aparece un botón nuevo sin código o si una exención ya no hace falta.
 | `UI.TV.MENU_OFFLINE` | Menú de Aura de la TV ▸ «Modo sin conexión» (activar o desactivar) |
 | `UI.TV.MENU_RECOGNITION` | Menú de Aura de la TV ▸ «Reconocimiento» |
 | `UI.TV.MENU_SETTINGS` | Menú de Aura de la TV ▸ «Ajustes» |
+| `UI.TV.NOV_PLAY` | Novedades de la TV ▸ «Reproducir» (el lanzamiento destacado, el primero de «Lanzamientos recientes») |
 | `UI.TV.NOV_REFRESH` | Novedades de la TV ▸ «Actualizar» |
 | `UI.TV.PLR_INFO` | Reproductor de la TV ▸ «Información» de la canción |
 | `UI.TV.PLR_LYRICS` | Reproductor de la TV ▸ «Letra» (mostrar u ocultar) |

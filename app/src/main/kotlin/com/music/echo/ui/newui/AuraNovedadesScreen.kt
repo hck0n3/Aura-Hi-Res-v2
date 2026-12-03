@@ -1,5 +1,6 @@
 package iad1tya.echo.music.ui.newui
 
+import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -83,6 +84,7 @@ import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.db.entities.UpcomingReleaseEntity
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.models.toMediaMetadata
+import iad1tya.echo.music.playback.PlayerConnection
 import iad1tya.echo.music.playback.ShuffleContexts
 import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.playback.queues.YouTubeAlbumRadio
@@ -104,6 +106,7 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -257,25 +260,7 @@ fun AuraNovedadesScreen(
             }
         }
     }
-    // The hero's «Reproducir»: the whole release as its own queue, the same album-radio path the classic
-    // NewReleaseScreen and the radar's ▶ use. Radar rows have no playlist id, so it is resolved on the tap
-    // (one request per tap, never per frame); a failure says so instead of doing nothing.
-    val playAlbum: (AlbumItem) -> Unit = { album ->
-        scope.launch(Dispatchers.IO) {
-            val playlistId = album.playlistId.ifBlank {
-                YouTube.album(album.id).onFailure { reportException(it) }.getOrNull()?.album?.playlistId.orEmpty()
-            }
-            withContext(Dispatchers.Main) {
-                if (playlistId.isBlank()) {
-                    Toast.makeText(context, context.getString(R.string.error_unknown), Toast.LENGTH_SHORT).show()
-                } else {
-                    playerConnection.playQueue(
-                        YouTubeAlbumRadio(playlistId, contextId = ShuffleContexts.album(album.id)),
-                    )
-                }
-            }
-        }
-    }
+    val playAlbum: (AlbumItem) -> Unit = { album -> novedadesPlayRelease(album, scope, context, playerConnection) }
 
     // 🔴 SIN CONEXIÓN (punto 4 del dueño, 2026-09-17). Novedades es 100 % red — estrenos, próximos
     // lanzamientos, lo más escuchado — así que aquí no hay una versión local que enseñar: lo honesto
@@ -895,6 +880,28 @@ private val NOVEDADES_HERO_PADDING = 18.dp
  * the page's ground under the text so it stays legible on any cover. Decorative colours only: the text keeps the
  * app's ink.
  */
+/**
+ * The hero's «Reproducir»: the whole release as its own queue, the same album-radio path the classic NewReleaseScreen and the
+ * radar's ▶ use. Radar rows have no playlist id, so it is resolved on the tap (one request per tap, never per frame); a failure
+ * says so instead of doing nothing. Shared by the Aura Novedades and the TV Novedades.
+ */
+internal fun novedadesPlayRelease(album: AlbumItem, scope: CoroutineScope, context: Context, playerConnection: PlayerConnection) {
+    scope.launch(Dispatchers.IO) {
+        val playlistId = album.playlistId.ifBlank {
+            YouTube.album(album.id).onFailure { reportException(it) }.getOrNull()?.album?.playlistId.orEmpty()
+        }
+        withContext(Dispatchers.Main) {
+            if (playlistId.isBlank()) {
+                Toast.makeText(context, context.getString(R.string.error_unknown), Toast.LENGTH_SHORT).show()
+            } else {
+                playerConnection.playQueue(
+                    YouTubeAlbumRadio(playlistId, contextId = ShuffleContexts.album(album.id)),
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun NovedadesHero(
     album: AlbumItem,

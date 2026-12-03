@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
+import com.music.innertube.models.SongItem
 import com.music.innertube.models.YTItem
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
@@ -50,6 +51,8 @@ import iad1tya.echo.music.reco.AutoRecoPlaylistWorker
 import iad1tya.echo.music.ui.newui.AuraHeroKind
 import iad1tya.echo.music.ui.newui.AuraMusicRequestCard
 import iad1tya.echo.music.ui.newui.AuraWrappedHomeCard
+import iad1tya.echo.music.ui.newui.auraPlayAllSongs
+import iad1tya.echo.music.ui.newui.auraPlayAllYtSongs
 import iad1tya.echo.music.ui.newui.buildAuraHomeFeed
 import iad1tya.echo.music.ui.screens.DownloadedOnlyView
 import iad1tya.echo.music.ui.screens.HomeSection
@@ -225,10 +228,31 @@ internal fun TvHomeScreen(
 
     val shelfReady = !feed.hero.isNullOrEmpty() || homePage != null || !keepListening.isNullOrEmpty()
     memory.RestoreFocus(ready = shelfReady)
+    // The tab pressed again: back to the top, the remote on the first row (the chips, the first mood shelf, «Para ti» or
+    // «Acceso rápido» — whichever the list starts with).
+    memory.ScrollToTopOnReselect(navController) { listState.animateScrollToItem(0) }
+    val topKey = when {
+        !homePage?.chips.isNullOrEmpty() -> "tv_home_chips"
+        selectedChip != null -> "tv_mood_" + homePage?.sections.orEmpty().indexOfFirst { it.items.isNotEmpty() }
+        !feed.hero.isNullOrEmpty() -> "tv_home_hero"
+        else -> "tv_home_quick"
+    }
+    // «Reproducir todo» of a shelf: the Aura Inicio's own calls ([auraPlayAllSongs], [auraPlayAllYtSongs]).
+    val playAllSongs: (String, List<Song>) -> () -> Unit = { title, songs ->
+        { ActionLog.tap(ActionId.TV_HOME_PLAY_ALL); auraPlayAllSongs(playerConnection, title, songs) }
+    }
+    val playAllYt: (String, List<YTItem>) -> (() -> Unit)? = { title, items ->
+        val play: () -> Unit = { ActionLog.tap(ActionId.TV_HOME_PLAY_ALL); auraPlayAllYtSongs(playerConnection, title, items) }
+        play.takeIf { items.any { it is SongItem } }
+    }
 
-    val ytShelf: LazyListScope.(String, String, List<YTItem>, (() -> Unit)?) -> Unit = { key, title, list, seeAll ->
+    val ytShelf: LazyListScope.(String, String, List<YTItem>, (() -> Unit)?, (() -> Unit)?) -> Unit = { key, title, list, seeAll, playAll ->
         item(key = key) {
-            TvShelf(title = title, modifier = Modifier.padding(bottom = TvSpacing.ShelfGap)) {
+            TvShelf(
+                title = title,
+                onPlayAll = playAll,
+                modifier = Modifier.padding(bottom = TvSpacing.ShelfGap).tvTop(memory, key == topKey),
+            ) {
                 items(list, key = { it.id }) { yt ->
                     val tile = yt.toTvTile(kinds)
                     TvCard(
@@ -246,7 +270,11 @@ internal fun TvHomeScreen(
     }
     val songShelf: LazyListScope.(String, String, List<Song>, (() -> Unit)?) -> Unit = { key, title, songs, seeAll ->
         item(key = key) {
-            TvShelf(title = title, modifier = Modifier.padding(bottom = TvSpacing.ShelfGap)) {
+            TvShelf(
+                title = title,
+                onPlayAll = playAllSongs(title, songs),
+                modifier = Modifier.padding(bottom = TvSpacing.ShelfGap).tvTop(memory, key == topKey),
+            ) {
                 items(songs.distinctBy { it.id }, key = { it.id }) { song ->
                     val tile = song.toTvTile(kinds)
                     TvCard(
@@ -309,7 +337,7 @@ internal fun TvHomeScreen(
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             contentPadding = PaddingValues(horizontal = TvSpacing.Edge, vertical = 8.dp),
-                            modifier = Modifier.padding(bottom = 12.dp).focusRestorer(),
+                            modifier = Modifier.padding(bottom = 12.dp).focusRestorer().tvTop(memory, topKey == "tv_home_chips"),
                         ) {
                             items(chips, key = { it.title }) { chip ->
                                 TvChip(
@@ -325,7 +353,9 @@ internal fun TvHomeScreen(
                 if (selectedChip != null) {
                     // A mood chip's own page: the feed sections YouTube returned for it.
                     homePage?.sections.orEmpty().forEachIndexed { index, section ->
-                        if (section.items.isNotEmpty()) ytShelf("tv_mood_$index", section.title, section.items, null)
+                        if (section.items.isNotEmpty()) {
+                            ytShelf("tv_mood_$index", section.title, section.items, null, playAllYt(section.title, section.items))
+                        }
                     }
                     return@LazyColumn
                 }
@@ -336,7 +366,10 @@ internal fun TvHomeScreen(
 
                 // Acceso rápido: the Aura Inicio's four places and the playlists pinned to Inicio.
                 item(key = "tv_home_quick") {
-                    TvShelf(title = quickTitle, modifier = Modifier.padding(bottom = TvSpacing.ShelfGap)) {
+                    TvShelf(
+                        title = quickTitle,
+                        modifier = Modifier.padding(bottom = TvSpacing.ShelfGap).tvTop(memory, topKey == "tv_home_quick"),
+                    ) {
                         item(key = "liked") {
                             TvCard(
                                 tile = TvTile("tv_quick_liked", likedTitle, null, null),
@@ -382,7 +415,7 @@ internal fun TvHomeScreen(
                 for (section in homeSections) {
                     when (section) {
                         HomeSection.KeepListening -> {
-                            feed.keepListeningYt?.let { ytShelf("tv_keep_yt", keepTitle, it, null) }
+                            feed.keepListeningYt?.let { ytShelf("tv_keep_yt", keepTitle, it, null, null) }
                             feed.keepListeningLocal?.let { local ->
                                 item(key = "tv_keep_local") {
                                     TvShelf(title = keepTitle, modifier = Modifier.padding(bottom = TvSpacing.ShelfGap)) {
@@ -400,21 +433,22 @@ internal fun TvHomeScreen(
                                 }
                             }
                         }
-                        HomeSection.NewFromArtists -> feed.newFromArtists?.let { ytShelf("tv_new_from", newFromTitle, it, null) }
+                        HomeSection.NewFromArtists -> feed.newFromArtists?.let { ytShelf("tv_new_from", newFromTitle, it, null, null) }
                         HomeSection.Mixes -> {
-                            feed.mixesYt?.let { ytShelf("tv_mixes_yt", mixesTitle, it, null) }
+                            feed.mixesYt?.let { ytShelf("tv_mixes_yt", mixesTitle, it, null, null) }
                             feed.localMixes.forEachIndexed { i, mix ->
                                 val title = dailyMixTitles.getOrNull(i) ?: mixesTitle
                                 mix.daily?.let { daily ->
-                                    ytShelf("tv_daily_mix_$i", title, daily.items.map { it.recommendation }, null)
+                                    val items = daily.items.map { it.recommendation }
+                                    ytShelf("tv_daily_mix_$i", title, items, null, playAllYt(title, items))
                                 }
                                 mix.genre?.let { genre -> songShelf("tv_genre_mix_$i", title, genre.songs, null) }
                             }
                         }
                         HomeSection.Discover -> {
-                            feed.discoverYt.forEachIndexed { i, shelf -> ytShelf("tv_discover_$i", discoverTitle, shelf, null) }
+                            feed.discoverYt.forEachIndexed { i, shelf -> ytShelf("tv_discover_$i", discoverTitle, shelf, null, null) }
                             feed.discoverLocal.forEachIndexed { i, rec ->
-                                ytShelf("tv_similar_$i", "$similarTitle ${rec.title.title}", rec.items, null)
+                                ytShelf("tv_similar_$i", "$similarTitle ${rec.title.title}", rec.items, null, playAllYt(rec.title.title, rec.items))
                             }
                         }
                         HomeSection.ForgottenFavorites -> feed.forgotten?.let { songShelf("tv_forgotten", forgottenTitle, it, null) }
@@ -446,17 +480,17 @@ internal fun TvHomeScreen(
                             }
                         }
                         HomeSection.AccountPlaylists -> feed.accountPlaylists?.let { lists ->
-                            ytShelf("tv_account", accountTitle, lists) {
+                            ytShelf("tv_account", accountTitle, lists, {
                                 ActionLog.tap(ActionId.TV_HOME_SEE_ALL)
                                 navController.navigate("account")
-                            }
+                            }, null)
                         }
                         HomeSection.FromTheCommunity -> feed.community?.let { community ->
-                            ytShelf("tv_community", communityTitle, community.map { it.playlist }, null)
+                            ytShelf("tv_community", communityTitle, community.map { it.playlist }, null, null)
                         }
                         is HomeSection.HomePageSection -> feed.rawSections[section.index]?.let { sectionItems ->
                             val title = homePage?.sections?.getOrNull(section.index)?.title.orEmpty()
-                            ytShelf("tv_yt_section_${section.index}", title, sectionItems, null)
+                            ytShelf("tv_yt_section_${section.index}", title, sectionItems, null, playAllYt(title, sectionItems))
                         }
                         HomeSection.MoodAndGenres -> explorePage?.moodAndGenres?.takeIf { it.isNotEmpty() }?.let { moods ->
                             item(key = "tv_moods") {

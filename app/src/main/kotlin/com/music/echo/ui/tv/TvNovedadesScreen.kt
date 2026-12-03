@@ -18,11 +18,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -33,8 +36,10 @@ import com.music.innertube.models.AlbumItem
 import com.music.innertube.models.Artist
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
+import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.NovedadesShelves
 import iad1tya.echo.music.ui.newui.SeenWhenVisible
+import iad1tya.echo.music.ui.newui.novedadesPlayRelease
 import iad1tya.echo.music.ui.newui.novedadesVisitEnds
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
@@ -53,7 +58,10 @@ internal fun TvNovedadesScreen(
     viewModel: NovedadesViewModel = hiltViewModel(),
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
+    val isPlaying by playerConnection.isEffectivelyPlaying.collectAsState(initial = false)
     val actions = rememberTvItemActions(navController)
     val kinds = rememberTvKinds()
     val memory = rememberTvFocusMemory()
@@ -93,6 +101,13 @@ internal fun TvNovedadesScreen(
     var focusedTile by remember { mutableStateOf<TvTile?>(null) }
     val heroTile = rememberTvDebounced(focusedTile)
     memory.RestoreFocus(ready = releases.isNotEmpty() || upcomingShown.isNotEmpty() || !isRefreshing)
+    // The tab pressed again: back to the top, the remote on its first row («Reproducir» / «Actualizar»).
+    val listState = rememberLazyListState()
+    memory.ScrollToTopOnReselect(navController) { listState.animateScrollToItem(0) }
+    // The featured release, as on the Aura Novedades (its hero is the first of the radar): «Reproducir» plays it, and the
+    // backdrop shows it while that button has the remote.
+    val featured = releases.firstOrNull()
+    val featuredTile = featured?.toTvTile(kinds)
 
     Box(
         modifier = Modifier
@@ -107,7 +122,7 @@ internal fun TvNovedadesScreen(
                 return@Column
             }
             LazyColumn(
-                state = rememberLazyListState(),
+                state = listState,
                 contentPadding = PaddingValues(bottom = 48.dp),
                 modifier = Modifier
                     .fillMaxSize()
@@ -115,7 +130,27 @@ internal fun TvNovedadesScreen(
                     .focusRestorer(),
             ) {
                 item(key = "tv_nov_refresh") {
-                    Row(Modifier.padding(horizontal = TvSpacing.Edge, vertical = 8.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = TvSpacing.Edge, vertical = 8.dp).tvTop(memory),
+                    ) {
+                        if (featured != null) {
+                            val playingFeatured = isPlaying && mediaMetadata?.album?.id == featured.id
+                            TvPillButton(
+                                text = stringResource(if (playingFeatured) R.string.pause else R.string.play),
+                                icon = if (playingFeatured) AuraIcons.Pause else AuraIcons.Play,
+                                modifier = Modifier.onFocusChanged { if (it.isFocused) focusedTile = featuredTile },
+                                onClick = {
+                                    ActionLog.tap(ActionId.TV_NOV_PLAY)
+                                    if (featured.id == mediaMetadata?.album?.id) {
+                                        playerConnection.togglePlayPause()
+                                    } else {
+                                        novedadesPlayRelease(featured, scope, context, playerConnection)
+                                    }
+                                },
+                            )
+                        }
                         TvChip(
                             text = stringResource(R.string.refresh),
                             selected = isRefreshing,
