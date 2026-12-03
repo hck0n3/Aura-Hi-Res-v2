@@ -221,9 +221,10 @@ class ArtistViewModel @Inject constructor(
         val key = ArtistLists.appleKey(ArtistLists.Kind.APPLE_RELEASE, store, album.appleId) ?: return ArtistExtraSources.Built(null)
         val title = ArtistExtraSources.displayTitle(album.title)
         ArtistListResolver.register(key, title)
-        // Owner's order (round 7): official songs first; users' uploads only as the last resort ([uploads]: its songs looked for again).
+        // Owner's order (round 7): official songs first; users' uploads only as the last resort ([uploads]: its missing songs looked for
+        // again — their «missing» marks, set by the official-only pass, forgotten).
         withContext(iad1tya.echo.music.spotifyimport.UploadedVideoMatch.Allowed(uploads)) {
-            ArtistListResolver.load(context, key, ArtistExtraSources.BUILT_CHECK_TRACKS, background = true, recheck = uploads)
+            ArtistListResolver.load(context, key, ArtistExtraSources.BUILT_CHECK_TRACKS, background = true, force = uploads)
         }
         val state = ArtistListResolver.state(key).value
         if (state.failed) return null
