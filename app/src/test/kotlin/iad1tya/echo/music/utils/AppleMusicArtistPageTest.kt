@@ -229,4 +229,40 @@ class AppleMusicArtistPageTest {
         assertEquals("nothing overflows: nothing read", seen, AppleMusicArtistPage.completeFromLookup(seen, emptySet(), "32940", "{}"))
         assertEquals("not a lookup answer", seen, AppleMusicArtistPage.completeFromLookup(seen, setOf(AppleMusicArtistPage.Shelf.COMPILATIONS), "32940", "<html>"))
     }
+
+    @Test
+    fun `when both the albums and the compilations go past 20, a compilation's title sends it to the compilations`() {
+        // Frank Sinatra (us, Apple id 171366, real answers of 2026-12-03): both shelves have more than their See All page's 20.
+        val onPage = requireNotNull(AppleMusicArtistPage.parse(fixture("artist_frank_sinatra_us.html")))
+        val albums = requireNotNull(AppleMusicArtistPage.parseSeeAll(fixture("see_all_albums_frank_sinatra_us.html")))
+        val compilations = requireNotNull(AppleMusicArtistPage.parseSeeAll(fixture("see_all_compilations_frank_sinatra_us.html")))
+        assertTrue(albums.hasMore && compilations.hasMore)
+        val seen = onPage.copy(
+            studioAlbums = AppleMusicArtistPage.withSeeAll(onPage.studioAlbums, albums.albums) { it.appleId },
+            compilations = AppleMusicArtistPage.withSeeAll(onPage.compilations, compilations.albums) { it.appleId },
+        )
+        val full = AppleMusicArtistPage.completeFromLookup(
+            seen,
+            setOf(AppleMusicArtistPage.Shelf.ALBUMS, AppleMusicArtistPage.Shelf.COMPILATIONS),
+            "171366",
+            fixture("itunes_lookup_albums_frank_sinatra_us.json"),
+        )
+        val addedCompilations = full.compilations.drop(seen.compilations.size).map { it.title }
+        val addedAlbums = full.studioAlbums.drop(seen.studioAlbums.size).map { it.title }
+        for (title in listOf("The Essential Frank Sinatra", "Best of Duets", "Sinatra 80th: All the Best", "The Christmas Collection", "Greatest Hits")) {
+            assertTrue(title, title in addedCompilations)
+        }
+        assertEquals("all twelve volumes", 12, addedCompilations.count { it.contains("The Complete Recordings") && it.contains("Vol", ignoreCase = true) })
+        for (title in listOf("In the Wee Small Hours", "Songs for Swingin' Lovers!", "September of My Years (Expanded Edition)", "Come Dance With Me!")) {
+            assertTrue(title, title in addedAlbums)
+        }
+        assertTrue("never on both shelves", addedAlbums.none { it in addedCompilations })
+        // A compilation-looking title Apple does not show among complete compilations is doubtful: left out, never filed as an album.
+        val albumsOnly = AppleMusicArtistPage.completeFromLookup(
+            seen, setOf(AppleMusicArtistPage.Shelf.ALBUMS), "171366", fixture("itunes_lookup_albums_frank_sinatra_us.json"),
+        )
+        assertEquals(seen.compilations, albumsOnly.compilations)
+        assertTrue(albumsOnly.studioAlbums.none { it.title == "The Essential Frank Sinatra" })
+        assertTrue(albumsOnly.studioAlbums.any { it.title == "In the Wee Small Hours" })
+    }
 }

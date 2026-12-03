@@ -225,12 +225,29 @@ object AppleMusicArtistPage {
             if (iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.isLive(title)) "|live" else ""
 
     /**
+     * The title of a compilation, in any of the artist page's stores' languages: «Greatest Hits», «The Essential…», «…Collection»,
+     * «Vol. 6», «The Columbia Years», «Grandes Éxitos», «Lo Mejor de…». Measured on Frank Sinatra's and Michael Jackson's real us
+     * shelves (2026-12-03): 25 of Sinatra's 71 collections past Apple's 20 (every «The Columbia Years», «The Essential…», «Best of
+     * Duets»; no studio album) and the one of Michael Jackson's two that says so; among their 36 «Albums» only three collections Apple
+     * files there say it too.
+     */
+    private val COMPILATION_TITLE = Regex(
+        """\b(?:best|greatest|hits|essential|essentials|collection|anthology|gold|complete|vol|volume|definitive|ultimate|""" +
+            """number ones|retrospective|classic|exitos|lo mejor|coleccion|antologia|grandes)\b|\bthe \w+ years\b""",
+    )
+
+    internal fun looksLikeCompilation(title: String): Boolean =
+        COMPILATION_TITLE.containsMatchIn(iad1tya.echo.music.ui.screens.artist.ArtistDiscography.fold(title))
+
+    /**
      * Apple's «See All» pages give a shelf's first 20 releases only; the artist's own collections from an iTunes
      * `lookup?id=<artist>&entity=album` answer ([lookupBody]) fill in the rest of the release shelves that have more ([overflowing]). A
      * collection credited to this artist ([artistId]) that no shelf has — not by id, nor as the same title — goes to its shelf: a
-     * « - Single» / « - EP» to the singles, a live title to the live albums, any other to the compilations when that is the only album
-     * shelf with more, else to the albums. One whose shelf is already complete is left out (Apple does not show it there either: a
-     * catalogue duplicate, another edition). [sections] unchanged when nothing overflows or the body is not a lookup answer.
+     * « - Single» / « - EP» to the singles, a live title to the live albums; any other to the compilations when its title says it is one
+     * ([looksLikeCompilation]), else to the albums — or, when the albums shelf is complete, to the compilations (Michael Jackson's
+     * «Farewell My Summer Love»). One that would go to a shelf that is already complete is left out as doubtful: Apple does not show
+     * it there (a catalogue duplicate, another edition, a compilation Apple files elsewhere). [sections] unchanged when nothing
+     * overflows or the body is not a lookup answer.
      */
     internal fun completeFromLookup(sections: Sections, overflowing: Set<Shelf>, artistId: String, lookupBody: String): Sections =
         runCatching {
@@ -250,8 +267,9 @@ object AppleMusicArtistPage {
                 val shelf = when {
                     SINGLE_OR_EP.containsMatchIn(title) -> Shelf.SINGLES
                     iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.isLive(title) -> Shelf.LIVE
-                    Shelf.COMPILATIONS in overflowing && Shelf.ALBUMS !in overflowing -> Shelf.COMPILATIONS
-                    else -> Shelf.ALBUMS
+                    looksLikeCompilation(title) -> Shelf.COMPILATIONS
+                    Shelf.ALBUMS in overflowing -> Shelf.ALBUMS
+                    else -> Shelf.COMPILATIONS
                 }
                 if (shelf !in overflowing) continue
                 val artwork = result["artworkUrl100"].str()?.takeIf { ITUNES_ARTWORK_SIZE.containsMatchIn(it) }
