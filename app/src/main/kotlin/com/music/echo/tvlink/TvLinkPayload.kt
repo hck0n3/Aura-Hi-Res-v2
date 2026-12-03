@@ -34,6 +34,8 @@ data class TvLinkSession(
      */
     val syncCode: String = "",
     val syncServer: String = "",
+    /** How the TV must pair: [PAIR_CODE] (with [syncCode]), [PAIR_LICENSE], or empty (the phone does not sync: the TV is left as it is). */
+    val syncPairing: String = "",
 ) {
     override fun toString(): String = "TvLinkSession(<redacted>)"
 }
@@ -75,9 +77,13 @@ object TvLinkPayload {
                 if (s.licenseEmail.isNotBlank()) put("le", s.licenseEmail)
                 if (s.syncCode.isNotBlank()) put("sc", s.syncCode)
                 if (s.syncServer.isNotBlank()) put("ss", s.syncServer)
+                if (s.syncPairing.isNotBlank()) put("sp", s.syncPairing)
             }
             .toString()
             .toByteArray(Charsets.UTF_8)
+
+    const val PAIR_CODE = "code"
+    const val PAIR_LICENSE = "license"
 
     /** Null unless it is a session of this version with a cookie, a license key or a pairing code in it. */
     fun parseSession(bytes: ByteArray): TvLinkSession? = runCatching {
@@ -96,26 +102,29 @@ object TvLinkPayload {
             licenseEmail = o.optString("le").trim(),
             syncCode = syncCode,
             syncServer = o.optString("ss").trim(),
+            syncPairing = o.optString("sp").trim(),
         )
     }.getOrNull()
 }
 
 /**
  * Owner 2026-12-03: which device-sync room the TV must join so it shows among the phone's connected devices. The phone's typed code
- * wins (as in DeviceSyncEngine); otherwise, when the phone pairs by its license, the license the TV receives puts it in the same room;
- * otherwise (no code and no license room: a master key, the demo, or license pairing switched off) the phone needs a new code, which
- * both devices then share.
+ * wins (as in DeviceSyncEngine). A phone the user left «Sin emparejar» (license pairing switched off, no code) stays unpaired: [Plan.None].
+ * A phone paired by its license sends no code: the license the TV receives puts it in the same room. Otherwise (no code and no license
+ * room: a master key or the demo) a new code is made for both — the phone had no room, so no backup secret changes (row 851).
  */
 object TvLinkPairing {
     sealed interface Plan {
         /** Send this normalized code; [created] = the phone did not have it yet and must store it too. */
         data class Code(val code: String, val created: Boolean) : Plan
         data object License : Plan
+        data object None : Plan
     }
 
     fun plan(phoneCode: String?, autoPairOn: Boolean, hasLicenseRoom: Boolean, newCode: () -> String): Plan {
         iad1tya.echo.music.devicesync.SyncCode.normalize(phoneCode.orEmpty())?.let { return Plan.Code(it, created = false) }
-        if (autoPairOn && hasLicenseRoom) return Plan.License
+        if (!autoPairOn) return Plan.None
+        if (hasLicenseRoom) return Plan.License
         return Plan.Code(newCode(), created = true)
     }
 }

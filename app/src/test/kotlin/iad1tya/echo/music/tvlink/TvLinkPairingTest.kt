@@ -22,18 +22,24 @@ class TvLinkPairingTest {
     }
 
     @Test
-    fun `with no room at all (master key, demo, license pairing off) a new code is made for both`() {
+    fun `with no room at all (master key, demo) a new code is made for both`() {
         assertEquals(TvLinkPairing.Plan.Code(fresh, created = true), TvLinkPairing.plan(null, autoPairOn = true, hasLicenseRoom = false) { fresh })
-        assertEquals(TvLinkPairing.Plan.Code(fresh, created = true), TvLinkPairing.plan("", autoPairOn = false, hasLicenseRoom = true) { fresh })
+    }
+
+    @Test
+    fun `a phone the user left unpaired stays unpaired (no new code, no backup secret change)`() {
+        assertEquals(TvLinkPairing.Plan.None, TvLinkPairing.plan("", autoPairOn = false, hasLicenseRoom = true) { fresh })
+        assertEquals(TvLinkPairing.Plan.None, TvLinkPairing.plan(null, autoPairOn = false, hasLicenseRoom = false) { fresh })
     }
 
     @Test
     fun `the pairing code and server survive the sealed payload and an old payload has none`() {
-        val session = TvLinkSession("SAPISID=abc", "v", "d", "Pixel", syncCode = typedNormalized, syncServer = "https://my.example")
+        val session = TvLinkSession("SAPISID=abc", "v", "d", "Pixel", syncCode = typedNormalized, syncServer = "https://my.example", syncPairing = TvLinkPayload.PAIR_CODE)
         assertEquals(session, TvLinkPayload.parseSession(TvLinkPayload.session(session)))
         val old = TvLinkPayload.parseSession(TvLinkPayload.session(TvLinkSession("SAPISID=abc", "v", "d", "Pixel")))!!
         assertEquals("", old.syncCode)
         assertEquals("", old.syncServer)
+        assertEquals("an old phone says nothing about pairing: the TV is left as it is", "", old.syncPairing)
         assertEquals("a code alone is a session", typedNormalized, TvLinkPayload.parseSession(TvLinkPayload.session(TvLinkSession("", "", "", "Pixel", syncCode = typedNormalized)))!!.syncCode)
         assertNull(TvLinkPayload.parseSession(TvLinkPayload.session(TvLinkSession("", "", "", "Pixel"))))
     }

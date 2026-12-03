@@ -126,11 +126,20 @@ fun androidx.compose.foundation.layout.ColumnScope.TvLinkReceiveContent(onSigned
         if (importing || signInOk != null) return@LaunchedEffect
         importing = true
         receiver.stop()
-        // Owner 2026-12-03: join the phone's connected devices — the same room its typed code names (DeviceSyncEngine watches this key).
-        iad1tya.echo.music.devicesync.SyncCode.normalize(session.syncCode)?.let { syncCode ->
+        // Owner 2026-12-03: join the phone's connected devices — its room and its server (DeviceSyncEngine watches these keys).
+        // By code: that code. By license: no code of the TV's own may win over the license room the activation below opens.
+        val syncCode = iad1tya.echo.music.devicesync.SyncCode.normalize(session.syncCode)
+        val byCode = session.syncPairing == iad1tya.echo.music.tvlink.TvLinkPayload.PAIR_CODE && syncCode != null
+        val byLicense = session.syncPairing == iad1tya.echo.music.tvlink.TvLinkPayload.PAIR_LICENSE
+        if (byCode || byLicense) {
             context.dataStore.edit {
-                it[iad1tya.echo.music.devicesync.DeviceSyncCodeKey] = syncCode
+                if (byCode) it[iad1tya.echo.music.devicesync.DeviceSyncCodeKey] = syncCode!!
+                else {
+                    it.remove(iad1tya.echo.music.devicesync.DeviceSyncCodeKey)
+                    it[iad1tya.echo.music.devicesync.DeviceSyncAutoKey] = true
+                }
                 if (session.syncServer.isNotBlank()) it[iad1tya.echo.music.devicesync.DeviceSyncServerKey] = session.syncServer
+                else it.remove(iad1tya.echo.music.devicesync.DeviceSyncServerKey)
             }
         }
         if (session.licenseKey.isNotBlank()) {
@@ -328,6 +337,11 @@ fun TvLinkSendScreen(
                                     hasLicenseRoom = LicenseManager.syncIdentity(context) != null,
                                 ) { iad1tya.echo.music.devicesync.SyncCode.normalize(iad1tya.echo.music.devicesync.SyncCode.generate()).orEmpty() }
                                 val syncCode = (pairing as? iad1tya.echo.music.tvlink.TvLinkPairing.Plan.Code)?.code.orEmpty()
+                                // A code made for this link is stored BEFORE it is sent: the phone always has the code the TV may get
+                                // (even if this screen is left mid-send, or the TV picks it up later).
+                                if (pairing is iad1tya.echo.music.tvlink.TvLinkPairing.Plan.Code && pairing.created) {
+                                    context.dataStore.edit { it[iad1tya.echo.music.devicesync.DeviceSyncCodeKey] = syncCode }
+                                }
                                 val session = TvLinkSession(
                                     // Only a signed-in Google session travels; without one the TV gets the license alone.
                                     cookie = prefs[InnerTubeCookieKey].orEmpty().takeIf { isLoggedCookie(it) }.orEmpty(),
@@ -338,15 +352,14 @@ fun TvLinkSendScreen(
                                     licenseEmail = LicenseManager.purchaseIdentity(context)?.second.orEmpty(),
                                     syncCode = syncCode,
                                     syncServer = prefs[iad1tya.echo.music.devicesync.DeviceSyncServerKey].orEmpty().trim(),
+                                    syncPairing = when (pairing) {
+                                        is iad1tya.echo.music.tvlink.TvLinkPairing.Plan.Code -> iad1tya.echo.music.tvlink.TvLinkPayload.PAIR_CODE
+                                        iad1tya.echo.music.tvlink.TvLinkPairing.Plan.License -> iad1tya.echo.music.tvlink.TvLinkPayload.PAIR_LICENSE
+                                        iad1tya.echo.music.tvlink.TvLinkPairing.Plan.None -> ""
+                                    },
                                 )
                                 phase = when (val r = TvLinkRelay.send(p.code, p.tvKey, session)) {
-                                    is TvLinkRelay.Outcome.Ok -> {
-                                        // A code made for this link is kept by the phone only once the TV has it (sent or waiting).
-                                        if (pairing is iad1tya.echo.music.tvlink.TvLinkPairing.Plan.Code && pairing.created) {
-                                            context.dataStore.edit { it[iad1tya.echo.music.devicesync.DeviceSyncCodeKey] = syncCode }
-                                        }
-                                        SendPhase.Sent(p.device, r.value)
-                                    }
+                                    is TvLinkRelay.Outcome.Ok -> SendPhase.Sent(p.device, r.value)
                                     is TvLinkRelay.Outcome.Failed -> SendPhase.Failed(r.why)
                                 }
                             }

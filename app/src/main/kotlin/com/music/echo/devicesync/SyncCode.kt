@@ -4,8 +4,9 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 
 /**
- * The secret that pairs a user's devices (row 528). It is typed or pasted from one device into the others, never sent anywhere:
- * what the Worker sees is its SHA-256 ([groupId]), which cannot be turned back into the code and names the room.
+ * The secret that pairs a user's devices (row 528). It is typed or pasted from one device into the others, or travels sealed from the
+ * phone to a TV with «Iniciar sesión en la TV» (row 907, readable only by that TV); what the Worker sees is its SHA-256 ([groupId]),
+ * which cannot be turned back into the code and names the room.
  *
  * 20 characters of a 31-letter alphabet without the look-alikes (no 0/O, 1/I/L) ≈ 99 bits, written in groups of four.
  */
