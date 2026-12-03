@@ -114,6 +114,7 @@ import iad1tya.echo.music.ui.menu.YouTubeSongMenu
 import iad1tya.echo.music.ui.screens.artist.ArtistExtraSources
 import iad1tya.echo.music.ui.screens.artist.ArtistSectionBuffer
 import iad1tya.echo.music.ui.screens.artist.ArtistLists
+import iad1tya.echo.music.ui.screens.artist.ArtistPopularOrder
 import iad1tya.echo.music.ui.screens.artist.ArtistThisIs
 import iad1tya.echo.music.ui.utils.rememberIsAppInForeground
 import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
@@ -207,6 +208,11 @@ fun AuraArtistScreen(
     val thisIsTile by viewModel.thisIsTile.collectAsState()
     val includedInTiles by viewModel.includedInTiles.collectAsState()
     val spotifyInfo by viewModel.spotifyInfo.collectAsState()
+    // Owner-approved «Populares en orden real»: the popular songs (YouTube Music's full list) in Spotify's / Apple's order.
+    val popularRanking by viewModel.popularRanking.collectAsState()
+    val orderedPopularSongs = remember(expandedPopularSongs, popularRanking) {
+        ArtistPopularOrder.reorder(expandedPopularSongs, popularRanking)
+    }
 
     val hideExplicit by rememberPreference(key = HideExplicitKey, defaultValue = false)
     val showArtistDescription by rememberPreference(ShowArtistDescriptionKey, defaultValue = true)
@@ -293,6 +299,7 @@ fun AuraArtistScreen(
         albumsTitle,
         singlesTitle,
         compilationsTitle,
+        popularRanking,
     ) {
         auraArtistOnlineSections(
             pageSections = artistPage?.sections.orEmpty(),
@@ -312,6 +319,7 @@ fun AuraArtistScreen(
             albumsTitle = albumsTitle,
             singlesTitle = singlesTitle,
             compilationsTitle = compilationsTitle,
+            popularRanking = popularRanking,
         )
     }
     val onlineSectionKeys = remember(onlineArtistSections) { artistSectionKeys(onlineArtistSections.map { it.title }) }
@@ -899,7 +907,7 @@ fun AuraArtistScreen(
                                 if (isArtistPopularSectionTitle(section.title) &&
                                     expandedPopularSongs.isNotEmpty()
                                 ) {
-                                    expandedPopularSongs
+                                    orderedPopularSongs
                                 } else {
                                     sectionItems.filterIsInstance<SongItem>()
                                 }
@@ -1520,6 +1528,7 @@ internal fun auraArtistOnlineSections(
     albumsTitle: String = "",
     singlesTitle: String = "",
     compilationsTitle: String = "",
+    popularRanking: ArtistPopularOrder.Ranking? = null,
 ): List<ArtistSection> {
     val seenTitles = linkedSetOf<String>()
     // Owner 2026-12-03: Apple Music's live albums / appears on / similar artists, matched on YouTube Music, joined in here only.
@@ -1548,7 +1557,17 @@ internal fun auraArtistOnlineSections(
         }
         val key = title.lowercase()
         seenTitles.add(key)
-    }.sortedBy { appleArtistSectionRank(it.title) }
+    }.sortedBy { appleArtistSectionRank(it.title) }.map { section ->
+        // Owner-approved «Populares en orden real»: the popular songs in Spotify's (else Apple's) order.
+        val songs = section.items.filterIsInstance<SongItem>()
+        if (popularRanking == null || !isArtistPopularSectionTitle(section.title) || songs.size != section.items.size ||
+            songs.any { it.isVideoSong }
+        ) {
+            section
+        } else {
+            section.copy(items = ArtistPopularOrder.reorder(songs, popularRanking))
+        }
+    }
     return pinLatestArtistRelease(ranked, latestReleaseTitle, latestReleaseDates, artistExtras?.latest)
 }
 

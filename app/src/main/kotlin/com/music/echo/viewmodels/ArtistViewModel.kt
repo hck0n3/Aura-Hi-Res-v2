@@ -25,6 +25,7 @@ import iad1tya.echo.music.extensions.filterExplicit
 import iad1tya.echo.music.extensions.filterExplicitAlbums
 import iad1tya.echo.music.ui.screens.artist.ArtistExtraSources
 import iad1tya.echo.music.ui.screens.artist.ArtistLists
+import iad1tya.echo.music.ui.screens.artist.ArtistPopularOrder
 import iad1tya.echo.music.utils.ArtistPageCache
 import iad1tya.echo.music.utils.ArtistSyncPolicy
 import iad1tya.echo.music.utils.toggleArtistFollow
@@ -259,6 +260,52 @@ class ArtistViewModel @Inject constructor(
             )
         }
 
+    // Owner-approved idea «Populares en orden real»: Spotify's top tracks (Apple's «Top Songs» when Spotify has none) as the order of
+    // the popular songs — see [iad1tya.echo.music.ui.screens.artist.ArtistPopularOrder]. Null while loading or when neither has any:
+    // YouTube Music's order then stays.
+    private val _popularRanking = MutableStateFlow(popularRankingCache[artistId])
+    val popularRanking: StateFlow<ArtistPopularOrder.Ranking?> = _popularRanking
+    private var popularRankingRequested = false
+
+    private fun loadPopularRanking(page: ArtistPage, popularExpansion: Job) {
+        if (popularRankingRequested || popularRankingCache.containsKey(artistId)) return
+        val name = page.artist.title.trim()
+        if (name.isEmpty()) return
+        popularRankingRequested = true
+        viewModelScope.launch(Dispatchers.IO) {
+            spotifyJob?.join()
+            val ranked = spotifyInfoCache[artistId]?.info?.topTracks.orEmpty().take(ArtistPopularOrder.MAX_RANKED).ifEmpty {
+                // Apple's shelf comes with the other Apple shelves (bounded wait: no Apple answer, no Apple order).
+                val apple = withTimeoutOrNull(APPLE_TOP_SONGS_WAIT_MS) { artistExtras.first { it != null } }?.topSongs.orEmpty()
+                apple.take(ArtistPopularOrder.MAX_RANKED).map { title ->
+                    iad1tya.echo.music.spotify.models.SpotifyTrack(
+                        name = title,
+                        artists = listOf(iad1tya.echo.music.spotify.models.SpotifySimpleArtist(name = name)),
+                    )
+                }
+            }
+            if (ranked.isEmpty()) return@launch
+            // The ranked songs YouTube Music's popular list lacks are looked for on YouTube Music (at most 10, strict matching).
+            popularExpansion.join()
+            val youTube = _expandedPopularSongs.value.ifEmpty {
+                (artistPage ?: page).sections.firstOrNull { isPopularSongsSection(it) }?.items.orEmpty().filterIsInstance<SongItem>()
+            }
+            val shownKeys = youTube.mapTo(HashSet()) { ArtistPopularOrder.songKey(it.title) }
+            val missing = ranked.filter { ArtistPopularOrder.songKey(it.name) !in shownKeys }.distinctBy { ArtistPopularOrder.songKey(it.name) }
+            val matched = if (missing.isEmpty()) {
+                emptyList()
+            } else {
+                iad1tya.echo.music.spotifyimport.SpotifyImportRepository.get(context).matchExternalTracks(missing, limit = missing.size)
+            }
+            val extra = missing.zip(matched).mapNotNull { (track, match) ->
+                match?.let(ArtistListResolver::songOf)?.takeIf { !it.isVideoSong }?.let { ArtistPopularOrder.songKey(track.name) to it }
+            }.toMap()
+            val ranking = ArtistPopularOrder.Ranking(ranked.map { ArtistPopularOrder.songKey(it.name) }.distinct(), extra)
+            popularRankingCache[artistId] = ranking
+            _popularRanking.value = ranking
+        }
+    }
+
     private fun loadSpotify(page: ArtistPage) {
         val name = page.artist.title.trim()
         if (name.isEmpty() || spotifyRequested) return
@@ -468,6 +515,12 @@ class ArtistViewModel @Inject constructor(
         // songs of its lists are kept by [ArtistListResolver].
         private val spotifyInfoCache =
             java.util.concurrent.ConcurrentHashMap<String, iad1tya.echo.music.spotify.SpotifyArtistInfo.Outcome>()
+
+        // Session cache of the «Populares en orden real» ranking, keyed by the navigated artistId.
+        private val popularRankingCache = java.util.concurrent.ConcurrentHashMap<String, ArtistPopularOrder.Ranking>()
+
+        // How long the Apple «Top Songs» fallback waits for the Apple shelves (they come with a few dozen searches).
+        private const val APPLE_TOP_SONGS_WAIT_MS = 30_000L
     }
 
     init {
@@ -602,7 +655,7 @@ class ArtistViewModel @Inject constructor(
                     loadFallbackBio(filteredPage)
                     loadSpotify(filteredPage)
                     launch { ArtistPageCache.save(context, artistId, filteredPage) }
-                    launch(Dispatchers.IO) {
+                    val popularExpansion = launch(Dispatchers.IO) {
                         expandPopularSongsSection(
                             page = filteredPage,
                             hideExplicit = hideExplicit,
@@ -610,6 +663,7 @@ class ArtistViewModel @Inject constructor(
                             hideYoutubeShorts = hideYoutubeShorts,
                         )
                     }
+                    loadPopularRanking(filteredPage, popularExpansion)
 
                     val topSongsSection = page.sections.find { it.items.firstOrNull() is com.music.innertube.models.SongItem }
                     launch(Dispatchers.IO) {

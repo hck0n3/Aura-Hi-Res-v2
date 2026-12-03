@@ -47,6 +47,8 @@ object ArtistExtraSources {
         val compilations: List<YTItem> = emptyList(),
         /** Round 2: the release Apple pins as the artist's latest, with Apple's date. */
         val latest: Latest? = null,
+        /** Round 2 («Populares en orden real»): Apple's «Top Songs» titles, the ranking when Spotify has none ([ArtistPopularOrder]). */
+        val topSongs: List<String> = emptyList(),
     ) {
         val isEmpty: Boolean
             get() = liveAlbums.isEmpty() && appearsOn.isEmpty() && similarArtists.isEmpty() && playlists.isEmpty() &&
@@ -62,6 +64,7 @@ object ArtistExtraSources {
             (singles + other.singles).distinctBy { it.id },
             (compilations + other.compilations).distinctBy { it.id },
             latest ?: other.latest,
+            topSongs.ifEmpty { other.topSongs },
         )
 
         companion object {
@@ -256,6 +259,7 @@ object ArtistExtraSources {
                 singles = missingSingles.mapNotNull(::itemOf).distinctBy { it.id },
                 compilations = compilations.mapNotNull { onOwnPage(it) ?: matches[it.appleId] ?: built[it.appleId] }.distinctBy { it.id },
                 latest = latest,
+                topSongs = apple.topSongs.take(ArtistPopularOrder.MAX_RANKED),
             ),
             complete.get(),
         )

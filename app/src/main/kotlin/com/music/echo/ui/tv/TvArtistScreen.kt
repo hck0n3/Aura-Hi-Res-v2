@@ -100,6 +100,7 @@ internal fun TvArtistScreen(
     val thisIsTile by viewModel.thisIsTile.collectAsState()
     val includedInTiles by viewModel.includedInTiles.collectAsState()
     val spotifyInfo by viewModel.spotifyInfo.collectAsState()
+    val popularRanking by viewModel.popularRanking.collectAsState()
     val showArtistDescription by rememberPreference(ShowArtistDescriptionKey, defaultValue = true)
     var chip by rememberSaveable { mutableIntStateOf(0) }
     var aboutExpanded by rememberSaveable { mutableStateOf(false) }
@@ -124,7 +125,7 @@ internal fun TvArtistScreen(
     val onlineSections = remember(
         artistPage?.sections, artistExtras, thisIsTile, latestReleaseDates, fromYourLibraryTitle, yourLibraryTitle,
         latestReleaseTitle, liveAlbumsTitle, appearsOnTitle, fansAlsoLikeTitle, playlistsTitle, includedInTiles,
-        albumsTitle, singlesTitle, compilationsTitle,
+        albumsTitle, singlesTitle, compilationsTitle, popularRanking,
     ) {
         auraArtistOnlineSections(
             pageSections = artistPage?.sections.orEmpty(),
@@ -144,6 +145,7 @@ internal fun TvArtistScreen(
             albumsTitle = albumsTitle,
             singlesTitle = singlesTitle,
             compilationsTitle = compilationsTitle,
+            popularRanking = popularRanking,
         )
     }
     // Keyed by title, as on the Aura page: a shelf that arrives late does not take over the others' keys.

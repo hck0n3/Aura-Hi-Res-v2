@@ -102,7 +102,7 @@ object ArtistListResolver {
             while (entry.matched < target) {
                 val from = entry.matched
                 val to = minOf(from + CHUNK, target)
-                val found = repository.matchExternalTracks(tracks.subList(from, to), limit = to - from).filterNotNull().map { it.toSongItem() }
+                val found = repository.matchExternalTracks(tracks.subList(from, to), limit = to - from).filterNotNull().map { songOf(it) }
                 entry.matched = to
                 entry.state.value = State((entry.state.value.songs + found).distinctBy { it.id }, done = to >= tracks.size)
             }
@@ -134,14 +134,15 @@ object ArtistListResolver {
         durationMs = durationMs?.toInt() ?: 0,
     )
 
-    private fun iad1tya.echo.music.models.MediaMetadata.toSongItem() = SongItem(
-        id = id,
-        title = title,
-        artists = artists.map { com.music.innertube.models.Artist(name = it.name, id = it.id) },
-        album = album?.let { com.music.innertube.models.Album(name = it.title, id = it.id) },
-        duration = duration.takeIf { it > 0 },
-        musicVideoType = musicVideoType,
-        thumbnail = thumbnailUrl.orEmpty(),
-        explicit = explicit,
+    /** A YouTube Music match of the Spotify import's matching as the song item the artist page lists. */
+    fun songOf(metadata: iad1tya.echo.music.models.MediaMetadata) = SongItem(
+        id = metadata.id,
+        title = metadata.title,
+        artists = metadata.artists.map { com.music.innertube.models.Artist(name = it.name, id = it.id) },
+        album = metadata.album?.let { com.music.innertube.models.Album(name = it.title, id = it.id) },
+        duration = metadata.duration.takeIf { it > 0 },
+        musicVideoType = metadata.musicVideoType,
+        thumbnail = metadata.thumbnailUrl.orEmpty(),
+        explicit = metadata.explicit,
     )
 }
