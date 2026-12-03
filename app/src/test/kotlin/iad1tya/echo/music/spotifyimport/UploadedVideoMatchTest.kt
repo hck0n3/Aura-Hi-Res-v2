@@ -1,0 +1,62 @@
+package iad1tya.echo.music.spotifyimport
+
+import com.music.innertube.models.Artist
+import com.music.innertube.models.SongItem
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+/**
+ * Owner 2026-12-03 (beta40): «Alex Campos "Lenguaje de Amor" no aparece… complétala con lo que han publicado otros usuarios». Real
+ * answers of 2026-12-03: its Apple track list and, per track, the YouTube Music videos of known length a search brings — the
+ * artist's own channel uploads most tracks as videos titled «Lenguaje de Amor», users upload the others under the track's name.
+ */
+class UploadedVideoMatchTest {
+
+    private val fixture by lazy {
+        Json.parseToJsonElement(requireNotNull(javaClass.getResource("/apple_music/lenguaje_de_amor_alex_campos_mx.json")).readText()).jsonObject
+    }
+
+    private fun video(title: String, uploader: String, seconds: Int?) =
+        SongItem(id = "v_$title$seconds", title = title, artists = listOf(Artist(uploader, null)), duration = seconds, thumbnail = "")
+
+    private fun pickFor(track: String, extra: List<SongItem> = emptyList()): SongItem? {
+        val ms = fixture["tracks"]!!.jsonArray.map { it.jsonObject }.first { it["title"]!!.jsonPrimitive.content == track }["ms"]!!
+            .jsonPrimitive.content.toLong()
+        val videos = fixture["searches"]!!.jsonArray.map { it.jsonObject }.first { it["track"]!!.jsonPrimitive.content == track }["videos"]!!
+            .jsonArray.map { it.jsonObject }
+            .map { video(it["title"]!!.jsonPrimitive.content, it["uploader"]!!.jsonPrimitive.content, it["seconds"]!!.jsonPrimitive.content.toInt()) }
+        return UploadedVideoMatch.pick(track, listOf("Alex Campos"), "Lenguaje de Amor", ms, videos + extra)
+    }
+
+    @Test
+    fun `the songs of «Lenguaje de Amor» come from its uploads, strictly`() {
+        val found = fixture["tracks"]!!.jsonArray.map { it.jsonObject["title"]!!.jsonPrimitive.content }.filter { pickFor(it) != null }
+        assertEquals(
+            "9 of its 11 songs: the artist's uploads titled as the album, and users' uploads named after the song",
+            listOf("Conocerte Más", "Manos en Alto", "Lenguaje de Amor", "Tuyo Soy", "Deseo", "Es el Amor", "Eli", "Eco", "Mil Palabritas"),
+            found,
+        )
+        assertNull("its official video runs 18 s longer than the song", pickFor("Dije Adiós"))
+        assertNull("Fonseca's «Me Veo y Te Veo» is another song", pickFor("Me Veo y Te Veo"))
+    }
+
+    @Test
+    fun `the artist's own upload goes first, never a tutorial, karaoke, cover or another length`() {
+        // «Conocerte Más» (192 s): the artist's upload titled as the album (193 s) before a user's (198 s).
+        val own = video("Lenguaje de Amor", "Alex Campos", 193)
+        assertEquals(own, pickFor("Conocerte Más", listOf(own)))
+        // Another track of the album uploaded the same way, but of another length: not this one.
+        assertNull(
+            UploadedVideoMatch.pick("Conocerte Más", listOf("Alex Campos"), "Lenguaje de Amor", 192_040, listOf(video("Lenguaje de Amor", "Alex Campos", 212))),
+        )
+        for (title in listOf("Conocerte más - Tutorial / Alex Campos", "Conocerte Más - Alex Campos (Karaoke)", "Conocerte Más (Cover) Alex Campos", "Conocerte Más Alex Campos En Vivo")) {
+            assertNull(title, UploadedVideoMatch.pick("Conocerte Más", listOf("Alex Campos"), "Lenguaje de Amor", 192_040, listOf(video(title, "Someone", 193))))
+        }
+        assertNull("no length, no match", UploadedVideoMatch.pick("Conocerte Más", listOf("Alex Campos"), "Lenguaje de Amor", 192_040, listOf(video("Alex Campos - Conocerte Más", "Someone", null))))
+    }
+}

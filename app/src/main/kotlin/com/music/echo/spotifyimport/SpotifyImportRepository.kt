@@ -846,11 +846,14 @@ class SpotifyImportRepository @Inject constructor(
         // real match as a Video (lyric videos, unusual distribution) — FILTER_SONG never surfaces it
         // as a candidate, but a manual search (no type filter) does find it. Only tried once both
         // song attempts already failed, so this never widens what a confident song match accepts.
-        val video = searchAndScore(track, index, primaryQuery, filter = YouTube.SearchFilter.FILTER_VIDEO, strict = strict)
+        // [thorough] also takes an uploaded video of that very track when nothing official is there ([UploadedVideoMatch]).
+        val video = searchAndScore(track, index, primaryQuery, filter = YouTube.SearchFilter.FILTER_VIDEO, strict = strict, uploads = thorough)
         if (video is MatchResult.Success) return video
         if (thorough && video.isTransient()) return video
         if (cleanedQuery != null) {
-            val cleanedVideo = searchAndScore(track, index, cleanedQuery, filter = YouTube.SearchFilter.FILTER_VIDEO, strict = strict)
+            val cleanedVideo = searchAndScore(
+                track, index, cleanedQuery, filter = YouTube.SearchFilter.FILTER_VIDEO, strict = strict, uploads = thorough,
+            )
             if (cleanedVideo is MatchResult.Success || cleanedVideo.isTransient()) return cleanedVideo
         }
         return alternate
@@ -930,6 +933,7 @@ class SpotifyImportRepository @Inject constructor(
         query: String,
         filter: YouTube.SearchFilter = YouTube.SearchFilter.FILTER_SONG,
         strict: Boolean = false,
+        uploads: Boolean = false,
     ): MatchResult {
         val searchResult = searchWithRateLimitBackoff {
             YouTube.search(
@@ -970,7 +974,21 @@ class SpotifyImportRepository @Inject constructor(
                         isSong = filter == YouTube.SearchFilter.FILTER_SONG,
                     )
                 },
-            ) ?: return MatchResult.Failure(SpotifyImportFailureReason.LOW_SCORE)
+            ) ?: (
+                // An artist-page list (owner 2026-12-03: «complétala con lo que han publicado otros usuarios»): an uploaded video of
+                // that very track — strict, see [UploadedVideoMatch].
+                if (uploads && filter == YouTube.SearchFilter.FILTER_VIDEO) {
+                    UploadedVideoMatch.pick(
+                        title = track.name,
+                        artists = track.artists.map { it.name },
+                        album = track.album?.name,
+                        durationMs = track.durationMs.takeIf { it > 0 }?.toLong(),
+                        candidates = candidates,
+                    )
+                } else {
+                    null
+                }
+                ) ?: return MatchResult.Failure(SpotifyImportFailureReason.LOW_SCORE)
             return MatchResult.Success(MatchedTrack(index = index, metadata = picked.toMediaMetadata()))
         }
 

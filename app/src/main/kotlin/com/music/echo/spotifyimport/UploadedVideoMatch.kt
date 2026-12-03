@@ -1,0 +1,66 @@
+package iad1tya.echo.music.spotifyimport
+
+import com.music.innertube.models.SongItem
+import iad1tya.echo.music.ui.screens.artist.ArtistDiscography
+import iad1tya.echo.music.ui.screens.artist.ArtistExtraSources
+import kotlin.math.abs
+
+/**
+ * Owner 2026-12-03 («tienes que completarla con lo que han publicado otros usuarios u otras playlists que existan del mismo álbum»):
+ * the song of an artist-page list (an Apple / Spotify release built from its songs) that YouTube Music has neither as a song nor as an
+ * official video, taken from an uploaded VIDEO of that very track — strict, so a cover, a live take, a karaoke or another song never
+ * passes:
+ *  - its length close to the track's, both known: within [RELEASE_TOLERANCE_MS] for an upload titled as the release (the length is all
+ *    that tells the track), within [NAMED_TOLERANCE_MS] (or 4 %) for one whose title names the track (uploads add a few seconds of
+ *    intro: measured 4–8 s on Alex Campos' «Lenguaje de Amor»);
+ *  - not another version ([ArtistExtraSources.isAltVersion]: karaoke, pistas, instrumental, cover, 8D, slowed…, tutorial), and live only
+ *    for a live track;
+ *  - either uploaded by the artist under the RELEASE's title (Alex Campos' channel uploads each «Lenguaje de Amor» track as a video
+ *    titled «Lenguaje de Amor»: the length tells which), or by anyone with the track's title AND one of its artists in the video title.
+ * The artist's own upload goes first, then the closest length. Pure, for JVM tests.
+ */
+object UploadedVideoMatch {
+
+    const val RELEASE_TOLERANCE_MS = 3_000L
+    const val NAMED_TOLERANCE_MS = 8_000L
+
+    private fun words(text: String) = " ${ArtistDiscography.fold(text)} "
+
+    private fun has(text: String, part: String): Boolean {
+        val p = ArtistDiscography.fold(part)
+        return p.isNotEmpty() && words(text).contains(" $p ")
+    }
+
+    private val EXTRA_ALT = Regex("""\b(?:tutorial|reaccion|reaction|cover|como tocar|acordes|chords)\b""")
+
+    /**
+     * The upload of the track [title] by [artists] (of the release [album], [durationMs] long) among [candidates]; null when none is
+     * surely it.
+     */
+    fun pick(title: String, artists: List<String>, album: String?, durationMs: Long?, candidates: List<SongItem>): SongItem? {
+        val length = durationMs?.takeIf { it > 0 } ?: return null
+        val namedTolerance = maxOf(NAMED_TOLERANCE_MS, length / 25)
+        val live = ArtistExtraSources.isLive(title)
+        val artistNames = artists.map(ArtistDiscography::fold).filter { it.isNotEmpty() }
+        if (artistNames.isEmpty()) return null
+        val fits = candidates.mapNotNull { video ->
+            val seconds = video.duration ?: return@mapNotNull null
+            val diff = abs(seconds * 1_000L - length)
+            if (diff > namedTolerance) return@mapNotNull null
+            if (ArtistExtraSources.isAltVersion(video.title) || EXTRA_ALT.containsMatchIn(ArtistDiscography.fold(video.title))) {
+                if (!ArtistExtraSources.isAltVersion(title)) return@mapNotNull null
+            }
+            if (ArtistExtraSources.isLive(video.title) && !live) return@mapNotNull null
+            val byArtist = video.artists.any { uploader -> ArtistDiscography.fold(uploader.name) in artistNames }
+            val asRelease = byArtist && album != null && ArtistDiscography.fold(album).let { it.isNotEmpty() && ArtistDiscography.fold(video.title) == it }
+            val named = has(video.title, title) && (byArtist || artistNames.any { name -> words(video.title).contains(" $name ") })
+            when {
+                asRelease && diff <= RELEASE_TOLERANCE_MS -> Triple(video, 0, diff)
+                byArtist && named -> Triple(video, 0, diff)
+                named -> Triple(video, 1, diff)
+                else -> null
+            }
+        }
+        return fits.minWithOrNull(compareBy({ it.second }, { it.third }))?.first
+    }
+}
