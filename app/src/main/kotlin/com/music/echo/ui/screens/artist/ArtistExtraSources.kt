@@ -384,6 +384,7 @@ object ArtistExtraSources {
                 val found = run.search { searchPlaylists("$artistName $title") }
                 if (found == null) answered = false
                 for (candidate in found.orEmpty().filter { playlistTitleFits(album.title, artistName, it) }.take(PLAYLIST_CANDIDATES)) {
+                    // Null: the network failed; empty: a list that cannot be read (deleted, private) — just not this one.
                     val songs = run.search { playlistSongs(candidate.id) }
                     if (songs == null) {
                         answered = false

@@ -1091,6 +1091,19 @@ class ArtistExtraSourcesTest {
     )
 
     @Test
+    fun `a playlist that cannot be read is just not that one, never a failure of the network`() = runBlocking {
+        val vida = playlistCases().first { it.appleTitle == "VIDA" }
+        val gone = vida.playlist.copy(id = "PLdeleted")
+        val resolved = resolveVida(
+            memo = null,
+            searchPlaylists = { listOf(gone, vida.playlist) },
+            playlistSongs = { id -> if (id == "PLdeleted") emptyList() else vida.songs },
+        )
+        assertEquals(listOf(vida.playlist.id), resolved.extras.albums.map { it.id })
+        assertTrue("every request answered", resolved.complete)
+    }
+
+    @Test
     fun `a playlist remembered from an earlier run keeps its place by Apple's year`() = runBlocking {
         val memo = ArtistExtraSources.MatchMemo()
         val first = resolveVida(memo)

@@ -318,7 +318,11 @@ class ArtistViewModel @Inject constructor(
                                 (community + featured).distinctBy { it.id }
                             }
                     },
-                    playlistSongs = { id -> YouTube.playlist(id).getOrNull()?.songs },
+                    // A list that cannot be read (deleted, private, another shape) is no failure of the network: just no songs.
+                    playlistSongs = { id ->
+                        val read = YouTube.playlist(id)
+                        read.getOrNull()?.songs ?: if (read.exceptionOrNull() is java.io.IOException) null else emptyList()
+                    },
                     releaseTracks = { album ->
                         val key = ArtistLists.appleKey(ArtistLists.Kind.APPLE_RELEASE, apple.store, album.appleId)
                         if (key == null) emptyList() else ArtistListResolver.appleRelease(key)?.tracks?.map { it.title }
