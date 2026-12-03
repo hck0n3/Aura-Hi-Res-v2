@@ -40,6 +40,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
@@ -623,9 +624,30 @@ class ArtistViewModel @Inject constructor(
             val full = fullTiles.mapNotNull { iad1tya.echo.music.ui.screens.artist.ArtistLists.keyOf(it) }.distinct()
             val rest = (playlists.drop(ArtistListResolver.PRELOAD_FULL_PLAYLISTS) + _includedInTiles.value)
                 .mapNotNull { iad1tya.echo.music.ui.screens.artist.ArtistLists.keyOf(it) }.distinct() - full.toSet()
-            for (key in full + rest) ArtistListResolver.preload(context, key, ArtistListResolver.PRELOAD_TRACKS)
-            for (key in full) ArtistListResolver.preload(context, key, ArtistListResolver.ALL)
-            for (key in rest) ArtistListResolver.preload(context, key, ArtistListResolver.PRELOAD_REST)
+            // Only while the page is on screen ([setOnScreen]): covered or in the background, the list being matched stops (it keeps
+            // what it found) and goes on from there when the page is shown again.
+            for (key in full + rest) whileOnScreen { ArtistListResolver.preload(context, key, ArtistListResolver.PRELOAD_TRACKS) }
+            for (key in full) whileOnScreen { ArtistListResolver.preload(context, key, ArtistListResolver.ALL) }
+            for (key in rest) whileOnScreen { ArtistListResolver.preload(context, key, ArtistListResolver.PRELOAD_REST) }
+        }
+    }
+
+    /** Runs [block] while the page is on screen: stopped when it is covered, run again when it is shown, until it ends. */
+    private suspend fun whileOnScreen(block: suspend () -> Unit) {
+        while (true) {
+            awaitOnScreen()
+            val ended = coroutineScope {
+                val work = async { block() }
+                val watcher = launch {
+                    onScreen.first { !it }
+                    work.cancel()
+                }
+                val outcome = runCatching { work.await() }
+                watcher.cancel()
+                outcome.exceptionOrNull() !is kotlinx.coroutines.CancellationException
+            }
+            currentCoroutineContext().ensureActive()
+            if (ended) return
         }
     }
 
