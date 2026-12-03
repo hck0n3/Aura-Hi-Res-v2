@@ -178,4 +178,21 @@ class AppleReleasesTest {
         val appleWrite = pass.substring(appleTx)
         assertTrue(appleWrite.contains("insertNewReleasesIgnore(apple.rows)") && appleWrite.contains("deleteUpcomingByIds(apple.dropUpcomingIds)"))
     }
+
+    @Test
+    fun `«No disponible aún» is said only on an Apple card whose day came`() {
+        assertTrue(AppleReleases.showsNotAvailableYet(row("apple:1", "A", "Out today", today), today))
+        assertTrue(AppleReleases.showsNotAvailableYet(row("apple:2", "A", "Out last week", today.minusDays(5)), today))
+        assertFalse("announced, not out", AppleReleases.showsNotAvailableYet(row("apple:3", "A", "Tomorrow", today.plusDays(1)), today))
+        assertFalse("a stale card of another source keeps its date", AppleReleases.showsNotAvailableYet(row("4abc", "A", "Spotify", today.minusDays(2)), today))
+
+        // Wiring: the label of the phone and TV cards asks it, and another source's past card says its date.
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").isFile }
+        val screen = File(root, "app/src/main/kotlin/com/music/echo/ui/newui/AuraNovedadesScreen.kt").readText()
+        val label = screen.substringAfter("internal fun upcomingStatusLabel(").substringBefore("\n}")
+        assertTrue(label.contains("if (AppleReleases.showsNotAvailableYet(item, LocalDate.now())) return stringResource(R.string.novedades_not_available_yet)"))
+        assertTrue(label.contains("if (!day.isAfter(LocalDate.now())) return short"))
+        assertEquals(1, Regex("novedades_not_available_yet").findAll(label).count())
+    }
 }
+

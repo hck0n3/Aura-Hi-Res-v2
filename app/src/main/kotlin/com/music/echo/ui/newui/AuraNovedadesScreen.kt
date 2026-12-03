@@ -89,6 +89,7 @@ import iad1tya.echo.music.playback.ShuffleContexts
 import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.playback.queues.YouTubeAlbumRadio
 import iad1tya.echo.music.playback.queues.YouTubeQueue
+import iad1tya.echo.music.releaseradar.AppleReleases
 import iad1tya.echo.music.ui.component.LocalMenuState
 import iad1tya.echo.music.ui.component.shimmer.ShimmerHost
 import iad1tya.echo.music.ui.menu.SongMenu
@@ -885,14 +886,15 @@ private fun UpcomingCard(
 }
 
 /**
- * Owner 2026-12-03: what a «Próximamente» card says — «Próximamente · 4 dic» while its day is ahead, «No disponible aún» once it is out
- * (an Apple Music release YouTube Music does not have yet). Shared with the TV Novedades.
+ * Owner 2026-12-03: what a «Próximamente» card says — «Próximamente · 4 dic» while its day is ahead; once it is out, «No disponible aún»
+ * on an Apple Music card (YouTube Music does not have it yet) and just the date on another source's. Shared with the TV Novedades.
  */
 @Composable
 internal fun upcomingStatusLabel(item: UpcomingReleaseEntity): String {
     val day = LocalDate.ofInstant(Instant.ofEpochMilli(item.releaseEpochMs), ZoneOffset.UTC)
-    if (!day.isAfter(LocalDate.now())) return stringResource(R.string.novedades_not_available_yet)
+    if (AppleReleases.showsNotAvailableYet(item, LocalDate.now())) return stringResource(R.string.novedades_not_available_yet)
     val short = remember(day) { day.format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())) }
+    if (!day.isAfter(LocalDate.now())) return short
     return stringResource(R.string.novedades_upcoming_on, short)
 }
 
