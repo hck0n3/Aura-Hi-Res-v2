@@ -66,6 +66,11 @@ class ArtistMotionBackgroundCacheTest {
         // The exact-name artist answering «none» is Apple's answer, even when a looser candidate did not answer.
         assertTrue(s.contains("else if (score >= 10) exactAnswered = true"))
         assertTrue(s.contains("if (answered || exactAnswered) Verdict(null) else null"))
+        // The player's fallback lets a skipped song's cancellation through instead of carrying on with a cancelled lookup.
+        val t = java.io.File(root, "app/src/main/kotlin/com/music/echo/ui/player/Thumbnail.kt").readText()
+        val call = t.indexOf("AppleMusicArtistBackgroundProvider.getByArtistName(a, storefront)")
+        assertTrue(call > 0)
+        assertTrue(t.indexOf("}.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()", call) in call until call + 200)
     }
 
     @Test

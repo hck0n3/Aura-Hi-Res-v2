@@ -1301,7 +1301,7 @@ internal suspend fun canvasLookupOverNetwork(
                 withContext(Dispatchers.IO) {
                     AppleMusicArtistBackgroundProvider.getByArtistName(a, storefront)
                 }
-            }.getOrNull()
+            }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
             if (!artistUrl.isNullOrBlank()) {
                 CanvasArtwork(artist = a, animated = artistUrl, videoUrl = artistUrl)
             } else null
