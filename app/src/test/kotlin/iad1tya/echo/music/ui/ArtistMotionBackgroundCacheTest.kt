@@ -48,6 +48,24 @@ class ArtistMotionBackgroundCacheTest {
     }
 
     @Test
+    fun `a short verdict is kept only its own time`() = runBlocking {
+        val key = "test|short"
+        val t0 = 1_000_000L
+        assertNull(AppleMusicArtistBackgroundProvider.remembered(key, t0) { Verdict(null, 3L * 60 * 1000) })
+        assertNull(AppleMusicArtistBackgroundProvider.remembered(key, t0 + 2L * 60 * 1000) { fail("asked again within 3 min"); null })
+        assertEquals(url, AppleMusicArtistBackgroundProvider.remembered(key, t0 + 4L * 60 * 1000) { Verdict(url) })
+    }
+
+    @Test
+    fun `the provider keeps a lookup without answer for a few minutes and a rejected search for an hour`() {
+        val root = generateSequence(java.io.File("").absoluteFile) { it.parentFile }
+            .first { java.io.File(it, "settings.gradle.kts").isFile }
+        val s = java.io.File(root, "canvas/src/main/kotlin/com/music/echo/canvas/AppleMusicArtistBackgroundProvider.kt").readText()
+        assertTrue(s.contains("withTimeoutOrNull(LOOKUP_TIMEOUT_MS) { searchAndFetchArtistMotion(artistName, storefront) } ?: Verdict(null, NO_ANSWER_TTL_MS)"))
+        assertTrue(s.contains("return@runCatching Verdict(null, SEARCH_REJECTED_TTL_MS)"))
+    }
+
+    @Test
     fun `today's Apple artist motion artwork is read`() {
         // Apple Music's artist page of 2026-12-03 (Billie Eilish), its `videoArtwork.dictionary`, preview frame trimmed.
         val fixture = """{"motionArtistSquare1x1":{"previewFrame":{"bgColor":"0c1e2e","hasP3":false,"height":3840,"width":3840},"video":"$url"}}"""

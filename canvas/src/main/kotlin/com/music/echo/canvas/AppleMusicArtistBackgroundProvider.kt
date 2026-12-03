@@ -14,6 +14,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.serialization.kotlinx.KotlinxSerializationConverter
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -76,26 +77,32 @@ object AppleMusicArtistBackgroundProvider {
 
     private val cache = ConcurrentHashMap<String, CacheEntry>()
     private const val CACHE_TTL_MS = 1000L * 60 * 60 * 24 // 24 hours
+    private const val NO_ANSWER_TTL_MS = 3L * 60 * 1000
+    private const val SEARCH_REJECTED_TTL_MS = 60L * 60 * 1000
+    private const val LOOKUP_TIMEOUT_MS = 10_000L
 
     suspend fun getByArtistName(
         artistName: String,
         storefront: String = "us",
     ): String? {
         if (artistName.isBlank()) return null
-        return remembered(cacheKey("artist", artistName, storefront)) { searchAndFetchArtistMotion(artistName, storefront) }
+        return remembered(cacheKey("artist", artistName, storefront)) {
+            withTimeoutOrNull(LOOKUP_TIMEOUT_MS) { searchAndFetchArtistMotion(artistName, storefront) } ?: Verdict(null, NO_ANSWER_TTL_MS)
+        }
     }
 
-    /** Apple's answer for one artist: [videoUrl] null = Apple answered and the artist has no motion background. */
-    class Verdict(val videoUrl: String?)
-
     /**
-     * The 24 h cache around [lookup]. Only Apple's [Verdict] is kept: a null (the answer never arrived — offline, a rejected
-     * token, an error) and a cancelled lookup (the page left, the song changed) are not «this artist has none».
+     * Apple's answer for one artist, kept [ttlMs]: [videoUrl] null = no motion background. A lookup that got no answer (offline,
+     * a rejected token, an error, more than [LOOKUP_TIMEOUT_MS]) is kept only [NO_ANSWER_TTL_MS], so the player does not ask again
+     * on every song meanwhile.
      */
-    suspend fun remembered(key: String, lookup: suspend () -> Verdict?): String? {
-        cache[key]?.takeIf { it.expiresAtMs > System.currentTimeMillis() }?.let { return it.videoUrl }
+    class Verdict(val videoUrl: String?, val ttlMs: Long = CACHE_TTL_MS)
+
+    /** The cache around [lookup]: a [Verdict] is kept its [Verdict.ttlMs]; a null and a cancelled lookup are not kept. */
+    suspend fun remembered(key: String, now: Long = System.currentTimeMillis(), lookup: suspend () -> Verdict?): String? {
+        cache[key]?.takeIf { it.expiresAtMs > now }?.let { return it.videoUrl }
         val verdict = lookup() ?: return null
-        cache[key] = CacheEntry(verdict.videoUrl, System.currentTimeMillis() + CACHE_TTL_MS)
+        cache[key] = CacheEntry(verdict.videoUrl, now + verdict.ttlMs)
         return verdict.videoUrl
     }
 
@@ -119,6 +126,9 @@ object AppleMusicArtistBackgroundProvider {
                 AppleCanvasDiagnostics.log("APPLE_ARTIST search status=${response.status.value}")
                 if (response.status == HttpStatusCode.Unauthorized || response.status == HttpStatusCode.Forbidden) {
                     AppleMusicTokenProvider.invalidate()
+                }
+                if (response.status == HttpStatusCode.BadRequest || response.status == HttpStatusCode.NotFound) {
+                    return@runCatching Verdict(null, SEARCH_REJECTED_TTL_MS)
                 }
                 return@runCatching null
             }
