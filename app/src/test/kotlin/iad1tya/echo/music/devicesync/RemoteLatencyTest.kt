@@ -103,4 +103,14 @@ class RemoteLatencyTest {
         assertEquals(3, Regex.fromLiteral("DeviceSyncHub.remoteNow.value = ").findAll(engine).count())
     }
 
+    /** Row 603: a song change, the stream ready, the report after an order, the tick and a connection all publish from the IO pool. */
+    @Test
+    fun `what this device plays is built and sent one at a time`() {
+        assertTrue(engine.contains("private suspend fun publishNow(force: Boolean) { publishLock.withLock {"))
+        val publish = engine.substringAfter("private suspend fun publishNow(force: Boolean) { publishLock.withLock {").substringBefore("// ── shuffle progress")
+        assertTrue(publish.indexOf("val state = buildNow() ?: return") in 0 until publish.indexOf("val signature"))
+        assertTrue(publish.indexOf("lastSignature = signature") in 0 until publish.indexOf("client.send(buildJsonObject { put(\"t\", \"now\"); put(\"state\", state) })"))
+        assertTrue(publish.trimEnd().endsWith("} }"))
+    }
+
 }

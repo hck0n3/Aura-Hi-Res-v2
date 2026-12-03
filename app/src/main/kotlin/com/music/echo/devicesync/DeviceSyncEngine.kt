@@ -27,6 +27,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -109,6 +111,12 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
     private var lastPublishedPosition = 0L
     private var lastPublishedPlaying = false
     private var lastPublishedDuration = 0L
+    /**
+     * Row 603: several callers publish from the IO pool (a song change or the stream ready, the report after an order, the tick, a
+     * connection). Each builds, compares and sends under this lock, so the state built last is the one sent last: the room stamps
+     * `at` on arrival, and an older song sent after a newer one would make the other device jump back.
+     */
+    private val publishLock = Mutex()
     private var pendingTake: Job? = null
     private var libraryPing: Job? = null
     private val pushedEpoch = HashMap<String, Int>()
@@ -1018,7 +1026,7 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
     }
 
     /** Publish while this device plays, once more when it stops, and never before it has played anything (a restored queue says nothing). */
-    private suspend fun publishNow(force: Boolean) {
+    private suspend fun publishNow(force: Boolean) { publishLock.withLock {
         // While this player is only SHOWING the other device's playback it must not announce it as its own (it would overwrite
         // the real state in the room and the two devices would fight over who is playing).
         if (RemotePlayback.active) return
@@ -1051,7 +1059,7 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
         lastPublishedPlaying = playing
         lastPublishedDuration = duration
         client.send(buildJsonObject { put("t", "now"); put("state", state) })
-    }
+    } }
 
     // ── shuffle progress ───────────────────────────────────────────────────────────────────────────
 
