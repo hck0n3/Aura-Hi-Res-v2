@@ -80,6 +80,7 @@ import iad1tya.echo.music.stats.WrappedHub
 import iad1tya.echo.music.ui.component.LocalMenuState
 import iad1tya.echo.music.ui.menu.SongMenu
 import iad1tya.echo.music.ui.utils.isWideLayoutWindow
+import iad1tya.echo.music.ui.utils.resize
 import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
 import iad1tya.echo.music.ui.utils.tvFocusRestorer
 import iad1tya.echo.music.ui.utils.tvFocusable
@@ -857,11 +858,17 @@ internal fun AuraWrappedShareButton(spec: AuraWrappedShareSpec, pill: Boolean) {
     }
 }
 
+/**
+ * The request [AuraStableCoverImage] makes for the card's 512 px artwork (the hero cover and the backdrop both decode to 512):
+ * the same upgraded ytimg URL and the same size bucket, so the share reads the image the screen already cached, at its quality.
+ */
+internal fun auraWrappedShareArtRequest(url: String): String = upgradeAuraYoutubeCover(url).resize(512, 512)
+
 /** The card's artwork as a bitmap for the shared picture (from the image cache when the screen already drew it), or null. */
 private suspend fun auraWrappedLoadArt(context: Context, url: String): Bitmap? = withContext(Dispatchers.IO) {
     try {
         val request = ImageRequest.Builder(context)
-            .data(url)
+            .data(auraWrappedShareArtRequest(url))
             .size(512, 512)
             .allowHardware(false)
             .build()

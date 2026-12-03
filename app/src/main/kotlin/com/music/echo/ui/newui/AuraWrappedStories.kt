@@ -372,7 +372,10 @@ private fun auraWrappedTint(page: Int): Color = when (page % 3) {
 }
 
 /** A card's main artwork: its URL, a seed for the placeholder, and whether it is an artist (round). */
-internal data class AuraWrappedArt(val url: String?, val seed: String, val circle: Boolean)
+internal data class AuraWrappedArt(val url: String?, val seed: String, val circle: Boolean) {
+    /** The URL [AuraCover] draws for it (with [seed]): [url], or the song's own ytimg cover when it has none. */
+    val coverUrl: String? get() = youtubeCoverOrFallback(seed, url)
+}
 
 /** The artwork a card shows (and shares): the #1 of its list, the discovered artist, or the year's #1 artist / song. */
 internal fun auraWrappedArt(
@@ -532,20 +535,20 @@ internal fun auraWrappedShareSpec(
     val art = auraWrappedArt(card, summary, photos)
     val subtitle = auraWrappedPeriodLabel(period)
     if (card is WrappedBuilder.Card.Final) {
-        return AuraWrappedShareSpec(auraWrappedPeriodTitle(period), subtitle, auraWrappedFinalLines(card), art?.url, art?.circle == true)
+        return AuraWrappedShareSpec(auraWrappedPeriodTitle(period), subtitle, auraWrappedFinalLines(card), art?.coverUrl, art?.circle == true)
     }
     val list = auraWrappedListTitle(card)
     if (list != null) {
         val lines = list.second.mapIndexed { i, e -> "${i + 1}. ${e.name} · ${StatsFormat.hoursMinutes(e.playTimeMs)}" }
         val listArt = art.takeUnless { card is WrappedBuilder.Card.TopGenres }
-        return AuraWrappedShareSpec(list.first, subtitle, lines, listArt?.url, listArt?.circle == true)
+        return AuraWrappedShareSpec(list.first, subtitle, lines, listArt?.coverUrl, listArt?.circle == true)
     }
     val texts = auraWrappedTexts(card, period)
     return AuraWrappedShareSpec(
         title = texts?.label ?: auraWrappedPeriodTitle(period),
         subtitle = subtitle,
         lines = listOfNotNull(texts?.headline) + texts?.details.orEmpty(),
-        artUrl = art?.url,
+        artUrl = art?.coverUrl,
         artCircle = art?.circle == true,
     )
 }
