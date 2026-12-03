@@ -9,67 +9,141 @@ import iad1tya.echo.music.spotify.models.SpotifyTrack
 import iad1tya.echo.music.spotifyimport.SpotifyImportRepository
 import iad1tya.echo.music.ui.screens.artist.ArtistLists
 import iad1tya.echo.music.utils.AppleMusicArtistPage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import timber.log.Timber
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Owner 2026-12-03, round 2: «la playlist "This Is" trata de precargarla en segundo plano para que cuando el usuario la toque pueda entrar
- * más rápido, y que cuando entre no empiece a reproducir». The songs of an artist-page list ([ArtistLists.Key]: a Spotify playlist, an
- * Apple playlist or an Apple release) matched on YouTube Music with the Spotify import's own strict matching
- * ([SpotifyImportRepository.matchExternalTracks]: song search, then the video when YouTube Music only has the song as a video).
+ * más rápido, y que cuando entre no empiece a reproducir». Then: «verifica que todo el contenido lo cargue bien a toda costa», «si
+ * entramos a ellas y todavía no hay nada, tiene que seguirlas cargando gradualmente hasta que muestre todo igual de donde lo está
+ * sacando» and «lo más rápido posible». The songs of an artist-page list ([ArtistLists.Key]: a Spotify playlist or release, an Apple
+ * playlist or release) matched on YouTube Music with the strict matching ([SpotifyImportRepository.matchListTrack]).
  *
- * One entry per list for the session, at most [MAX_LISTS] of them. Songs are matched in chunks of [CHUNK] and published after each one, so a list preloaded up to
- * [PRELOAD_TRACKS] opens at once with those and keeps filling up to [MAX_TRACKS] while it is shown. One run per list at a time; a run that
- * is cancelled keeps what it matched and the next one goes on from there. Nothing is logged here (titles are user data, AGENTS rule 4).
+ * Every track of the source is read (page after page) and looked for, in the source's order: a row per track, the YouTube Music song, or
+ * the track shown as unavailable when it is not there ([State.rows]). A search that went unanswered is asked again after a pause that
+ * grows, never counted as a miss; after [MAX_PAUSES] pauses in a row with no answer the list stops ([State.stalled]) until it is
+ * opened again. Matches are kept ([ListMatchCache]) so a track already found costs nothing. One run per list at a time; a run that is
+ * cancelled keeps what it found and the next one goes on from there. A list the user opens runs in this object's own scope ([open]): it
+ * goes on when the screen is left. Logs carry the list id and counts only (AGENTS rule 4).
  */
 object ArtistListResolver {
 
-    /** Songs read and matched per list: a «This Is» list has ~50, and every one costs up to three YouTube Music searches. */
-    const val MAX_TRACKS = iad1tya.echo.music.ui.screens.artist.ArtistThisIs.MAX_TRACKS
+    /** «This Is» lists and the artist page's other lists have no cap any more; this is the «everything» of [load]. */
+    const val ALL = Int.MAX_VALUE
 
-    /** Songs matched ahead of a tap (the first screenful), after the page's other background matching; the rest when it is opened. */
+    /** Songs matched ahead of a tap for every list of the artist page (the first screenful), before any list is completed. */
     const val PRELOAD_TRACKS = 10
 
-    /** YouTube Music searches the artist page's background matching runs at a time, for every artist page together. */
+    /** YouTube Music searches the artist page's matching runs at a time, for every artist page and list together. */
     const val BACKGROUND_SEARCHES = 3
 
     /**
-     * The ONE limit of every YouTube Music search an artist page starts on its own — Apple's shelves, a release built from its songs, the
-     * popular songs' order and this preload — so they never burst into the YouTube limiter that also slows the resolution of the song
-     * playing (see SpotifyImportRepository's MAX_CONCURRENT_MATCHES). A list the user opens is matched outside it.
+     * The ONE limit of every YouTube Music search an artist page or its lists start — Apple's shelves, a release built from its songs,
+     * the popular songs' order, the preloads and a list the user opens — so they never burst into the YouTube limiter that also slows
+     * the resolution of the song playing (see SpotifyImportRepository's MAX_CONCURRENT_MATCHES). A list on screen goes first.
      */
-    val backgroundSearches = Semaphore(BACKGROUND_SEARCHES)
+    private val gate = ListSearchGate(BACKGROUND_SEARCHES)
+    val backgroundSearches: Semaphore = gate.background
 
-    private const val CHUNK = 10
+    /** Songs looked for at a time within one list (in order, so its first rows come first); the gate decides how many really run. */
+    private const val WINDOW = 6
 
-    /** [songs] found so far; [done] once every track (up to [MAX_TRACKS]) was looked for; [failed] when the list itself could not be read. */
-    data class State(val songs: List<SongItem> = emptyList(), val done: Boolean = false, val failed: Boolean = false)
+    /** Spotify playlist page read at a time. */
+    private const val PAGE = 100
+
+    /** Pauses after an unanswered search, in seconds; past the last one the list waits for the next opening. */
+    private val PAUSES_S = longArrayOf(5, 15, 30, 60, 120, 240)
+    private val MAX_PAUSES = PAUSES_S.size
+
+    /** Pauses a list on screen waits for its source to answer at all before it shows «Reintentar». */
+    private const val SOURCE_RETRIES = 2
+
+    private const val MISSING_PREFIX = "aura_list_missing~"
+
+    /**
+     * [rows]: one per track looked for so far, in the source's order — the YouTube Music song, or the track as an unavailable song
+     * ([SongItem.unavailable], id [isMissingRow]) when it is not there. [songs]: the songs found. [total]: tracks on the source, once
+     * read. [done] once every track was looked for; [failed] when the source could not be read at all; [stalled] when the searches
+     * stopped being answered (the next opening goes on).
+     */
+    data class State(
+        val rows: List<SongItem> = emptyList(),
+        val total: Int? = null,
+        val done: Boolean = false,
+        val failed: Boolean = false,
+        val stalled: Boolean = false,
+    ) {
+        val songs: List<SongItem> get() = rows.filterNot { isMissingRow(it) }
+    }
+
+    fun isMissingRow(item: SongItem): Boolean = item.unavailable && item.id.startsWith(MISSING_PREFIX)
 
     private class Entry {
         val state = MutableStateFlow(State())
         val mutex = Mutex()
-        var tracks: List<SpotifyTrack>? = null
-        var matched = 0
+
+        /** The source's tracks read so far; [sourceRead] once all were. [rawRead]: source entries read (songs or not). */
+        var tracks = ArrayList<SpotifyTrack>()
+        var rawRead = 0
+        var total: Int? = null
+        var sourceRead = false
+
+        /** Per track of [tracks]: its row once looked for (found or missing), null while not. */
+        var results = ArrayList<SongItem?>()
+
+        @Volatile var userJob: Job? = null
+
+        fun watched(): Boolean = state.subscriptionCount.value > 0
 
         /** A list being matched or shown on a screen is never dropped. */
-        fun inUse(): Boolean = mutex.isLocked || state.subscriptionCount.value > 0
+        fun inUse(): Boolean = mutex.isLocked || watched() || userJob?.isActive == true
+
+        fun reset() {
+            tracks = ArrayList()
+            rawRead = 0
+            total = null
+            sourceRead = false
+            results = ArrayList()
+        }
     }
 
     /**
      * Lists kept at most (owner 2026-12-03, after an OutOfMemoryError: one entry per list for the whole process). Past it, the least
-     * recently used lists not in use ([Entry.inUse]) are dropped; one opened again is matched again.
+     * recently used lists not in use ([Entry.inUse]) are dropped; one opened again is read again, its matches from [matches].
      */
-    private const val MAX_LISTS = 16
+    private const val MAX_LISTS = 32
 
     /** In access order; every access under its own lock. */
     private val entries = LinkedHashMap<String, Entry>(16, 0.75f, true)
     private val titles = ConcurrentHashMap<String, String>()
     private val pageUrls = ConcurrentHashMap<String, String>()
     private val releases = ConcurrentHashMap<String, AppleMusicArtistPage.Release>()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    @Volatile private var matchCache: ListMatchCache? = null
+
+    private fun matches(context: Context): ListMatchCache =
+        matchCache ?: synchronized(this) {
+            matchCache ?: ListMatchCache(File(context.applicationContext.noBackupFilesDir, "artist_list_matches.tsv")).also { matchCache = it }
+        }
 
     private fun entry(key: ArtistLists.Key): Entry = synchronized(entries) {
         entries[key.value] ?: Entry().also { created ->
@@ -109,59 +183,235 @@ object ArtistListResolver {
     }
 
     /**
-     * Matches the songs of [key] up to the [upTo]-th track. [retry] (a screen opening the list) starts over a list that could not be read
-     * or that found nothing. [background]: matched under [backgroundSearches] (the artist page's own matching, not a list the user
-     * opened). Cancellation is passed on.
+     * The user opened [key]: the whole list is read and matched in this object's scope, so it goes on while the screen is away and the
+     * same run is found when it comes back. [fresh] («Reintentar»): read again from the source, the misses looked for again (the
+     * matches found stay in [ListMatchCache]). Another call while a run is going on changes nothing.
      */
-    suspend fun load(context: Context, key: ArtistLists.Key, upTo: Int, retry: Boolean = false, background: Boolean = false) {
+    fun open(context: Context, key: ArtistLists.Key, fresh: Boolean = false) {
         val entry = entry(key)
-        entry.mutex.withLock {
-            val current = entry.state.value
-            if (retry && (current.failed || (current.done && current.songs.isEmpty()))) {
-                entry.tracks = null
-                entry.matched = 0
-                entry.state.value = State()
-            } else if (current.failed || current.done) {
-                return
-            }
-            val tracks = entry.tracks ?: fetchTracks(context, key)?.take(MAX_TRACKS)?.also { entry.tracks = it }
-            if (tracks == null) {
-                entry.state.value = entry.state.value.copy(failed = true)
-                return
-            }
-            if (tracks.isEmpty()) {
-                entry.state.value = State(done = true)
-                return
-            }
-            val target = minOf(upTo, tracks.size)
-            val repository = SpotifyImportRepository.get(context)
-            while (entry.matched < target) {
-                val from = entry.matched
-                val to = minOf(from + CHUNK, target)
-                val found = repository.matchExternalTracks(
-                    tracks.subList(from, to),
-                    limit = to - from,
-                    backgroundLimit = backgroundSearches.takeIf { background },
-                ).filterNotNull().map { songOf(it) }
-                entry.matched = to
-                entry.state.value = State((entry.state.value.songs + found).distinctBy { it.id }, done = to >= tracks.size)
+        synchronized(entry) {
+            if (!fresh && entry.userJob?.isActive == true) return
+            val previous = entry.userJob
+            entry.userJob = scope.launch {
+                previous?.cancelAndJoin()
+                load(context.applicationContext, key, ALL, fresh = fresh)
             }
         }
     }
 
-    private suspend fun fetchTracks(context: Context, key: ArtistLists.Key): List<SpotifyTrack>? = when (key.kind) {
-        ArtistLists.Kind.SPOTIFY_PLAYLIST -> iad1tya.echo.music.spotify.SpotifyArtistInfo
-            .withReadToken(context) { Spotify.playlistTracks(key.id, limit = MAX_TRACKS) }
-            ?.items?.mapNotNull { it.track }
-        ArtistLists.Kind.APPLE_PLAYLIST -> {
-            val url = pageUrls[key.value] ?: "https://music.apple.com/${key.store}/playlist/${key.id}"
-            AppleMusicArtistPage.fetchPlaylistTracks(url)?.map { it.toSpotifyTrack() }
-        }
-        ArtistLists.Kind.APPLE_RELEASE -> appleRelease(key)?.tracks?.map { it.toSpotifyTrack() }
-        ArtistLists.Kind.SPOTIFY_RELEASE -> iad1tya.echo.music.spotify.SpotifyArtistInfo
-            .withReadToken(context) { Spotify.album(key.id) }
-            ?.tracks?.items
+    /**
+     * The artist page's preload of [key] up to [upTo] tracks, behind any list on screen; nothing when a run of [key] is already going on
+     * (that run gets there first). Cancellation is passed on.
+     */
+    suspend fun preload(context: Context, key: ArtistLists.Key, upTo: Int) {
+        if (entry(key).mutex.isLocked) return
+        load(context, key, upTo, background = true)
     }
+
+    /**
+     * Reads and matches [key] up to its [upTo]-th track ([ALL]: to the end), going on from what earlier runs found. A source that could
+     * not be read is read again; a list paused after unanswered searches ([State.stalled]) goes on. [background]: the artist page's own
+     * preload, behind a list on screen at the [gate] (it moves to the front while the list is shown). [fresh]: see [open].
+     * Cancellation is passed on.
+     */
+    suspend fun load(context: Context, key: ArtistLists.Key, upTo: Int, background: Boolean = false, fresh: Boolean = false) {
+        val entry = entry(key)
+        val cache = matches(context)
+        entry.mutex.withLock {
+            cache.load()
+            if (fresh) {
+                cache.forgetMissing(entry.tracks.map(ListMatchCache::keyOf))
+                entry.reset()
+                entry.state.value = State()
+            }
+            if (entry.state.value.done) return
+            val permits = object : Semaphore {
+                private fun line() = if (!background || entry.watched()) gate.foreground else gate.background
+                override val availablePermits: Int get() = line().availablePermits
+                override suspend fun acquire() = line().acquire()
+                override fun tryAcquire(): Boolean = line().tryAcquire()
+                override fun release() = gate.foreground.release()
+            }
+            val repository = SpotifyImportRepository.get(context)
+            var pauses = 0
+            try {
+                while (true) {
+                    val target = minOf(upTo, entry.tracks.size)
+                    val pending = (0 until target).filter { entry.results[it] == null }
+                    if (pending.isEmpty()) {
+                        if (entry.tracks.size >= upTo || entry.sourceRead) {
+                            publish(entry)
+                            return
+                        }
+                        if (readMore(context, key, entry)) {
+                            publish(entry)
+                            continue
+                        }
+                        // Nothing read yet: a list on screen asks again twice before showing «Reintentar»; a preload gives up at once.
+                        if (entry.tracks.isEmpty() && (pauses >= SOURCE_RETRIES || (background && !entry.watched()))) {
+                            entry.state.value = State(failed = true)
+                            Timber.tag("ArtistLists").w("LIST_SOURCE_FAILED key=%s", key.value)
+                            return
+                        }
+                        if (!pause(entry, pauses++, background)) return
+                        continue
+                    }
+                    val unanswered = AtomicBoolean(false)
+                    val answered = AtomicBoolean(false)
+                    for (window in pending.chunked(WINDOW)) {
+                        coroutineScope {
+                            window.map { index ->
+                                async {
+                                    val row = matchOne(context, repository, cache, key, entry.tracks[index], index, permits)
+                                    if (row == null) {
+                                        unanswered.set(true)
+                                    } else {
+                                        answered.set(true)
+                                        synchronized(entry) { entry.results[index] = row }
+                                        publish(entry)
+                                    }
+                                }
+                            }.awaitAll()
+                        }
+                        cache.flush()
+                    }
+                    // Searches that still get answers are not a stall: the count of pauses starts again after each pass that found rows.
+                    if (answered.get()) pauses = 0
+                    if (unanswered.get() && !pause(entry, pauses++, background)) return
+                }
+            } finally {
+                cache.flush()
+            }
+        }
+    }
+
+    /**
+     * After an unanswered read or search: waits the [pauses]-th pause and says to go on — for a list the user opened or is looking at.
+     * A preload nobody looks at stops instead (the next run goes on). Past the last pause the list shows [State.stalled].
+     */
+    private suspend fun pause(entry: Entry, pauses: Int, background: Boolean): Boolean {
+        if (background && !entry.watched()) return false
+        if (pauses >= MAX_PAUSES) {
+            entry.state.value = entry.state.value.copy(stalled = true)
+            Timber.tag("ArtistLists").w("LIST_STALLED rows=%d total=%s", entry.state.value.rows.size, entry.total)
+            return false
+        }
+        delay(PAUSES_S[pauses] * 1_000L)
+        return true
+    }
+
+    private fun publish(entry: Entry) {
+        val finished = synchronized(entry) {
+            val rows = entry.results.filterNotNull()
+            val total = entry.total ?: entry.tracks.size.takeIf { entry.sourceRead }
+            val done = entry.sourceRead && entry.results.size == entry.tracks.size && entry.results.all { it != null }
+            val wasDone = entry.state.value.done
+            State(rows = distinctRows(rows), total = total, done = done).also { entry.state.value = it }.takeIf { done && !wasDone }
+        }
+        if (finished != null) {
+            Timber.tag("ArtistLists").i(
+                "LIST_DONE rows=%d found=%d missing=%d",
+                finished.rows.size,
+                finished.songs.size,
+                finished.rows.size - finished.songs.size,
+            )
+        }
+    }
+
+    /** The same YouTube Music song twice in a list (a track listed twice) is one row: the lists key their rows by id. */
+    private fun distinctRows(rows: List<SongItem>): List<SongItem> {
+        val seen = HashSet<String>()
+        return rows.filter { seen.add(it.id) }
+    }
+
+    /** The row of [track]: the match kept or found, or the track as missing; null when a search went unanswered. */
+    private suspend fun matchOne(
+        context: Context,
+        repository: SpotifyImportRepository,
+        cache: ListMatchCache,
+        key: ArtistLists.Key,
+        track: SpotifyTrack,
+        index: Int,
+        permits: Semaphore,
+    ): SongItem? {
+        val cacheKey = ListMatchCache.keyOf(track)
+        cache.get(cacheKey)?.let { return it }
+        if (cache.isMissing(cacheKey)) return missingRow(key, track, index)
+        return when (val match = permits.withPermit { repository.matchListTrack(track) }) {
+            is SpotifyImportRepository.ListMatch.Found -> songOf(match.metadata).also { cache.put(cacheKey, it) }
+            SpotifyImportRepository.ListMatch.Missing -> {
+                cache.markMissing(cacheKey)
+                missingRow(key, track, index)
+            }
+            SpotifyImportRepository.ListMatch.Retry -> null
+        }
+    }
+
+    private fun missingRow(key: ArtistLists.Key, track: SpotifyTrack, index: Int) = SongItem(
+        id = "$MISSING_PREFIX${key.value}~$index",
+        title = track.name,
+        artists = track.artists.map { com.music.innertube.models.Artist(name = it.name, id = null) },
+        duration = (track.durationMs / 1000).takeIf { it > 0 },
+        thumbnail = "",
+        unavailable = true,
+    )
+
+    /**
+     * Reads the next part of [key]'s source into [entry]: a page of a Spotify playlist or album, or the whole Apple list. False when the
+     * source did not answer.
+     */
+    private suspend fun readMore(context: Context, key: ArtistLists.Key, entry: Entry): Boolean {
+        val page: SourcePage = when (key.kind) {
+            ArtistLists.Kind.SPOTIFY_PLAYLIST -> spotifyRead(context, key) { Spotify.playlistTracks(key.id, limit = PAGE, offset = entry.rawRead) }
+                ?.let { paging -> SourcePage(paging.items.map { it.track }, paging.rawCount, paging.total) }
+            ArtistLists.Kind.SPOTIFY_RELEASE -> spotifyRead(context, key) { Spotify.album(key.id, offset = entry.rawRead) }
+                ?.let { album -> SourcePage(album.tracks?.items.orEmpty(), album.tracks?.items?.size ?: 0, album.tracks?.total ?: 0) }
+            ArtistLists.Kind.APPLE_PLAYLIST -> {
+                val url = pageUrls[key.value] ?: "https://music.apple.com/${key.store}/playlist/${key.id}"
+                AppleMusicArtistPage.fetchPlaylistTracks(url)?.map { it.toSpotifyTrack() }?.let { SourcePage(it, it.size, it.size) }
+            }
+            ArtistLists.Kind.APPLE_RELEASE -> appleRelease(key)?.tracks?.map { it.toSpotifyTrack() }?.let { SourcePage(it, it.size, it.size) }
+        } ?: return false
+        synchronized(entry) {
+            for (track in page.tracks) {
+                val usable = track?.takeIf { it.name.isNotBlank() && !it.isLocal } ?: continue
+                entry.tracks.add(compact(usable))
+                entry.results.add(null)
+            }
+            entry.rawRead += page.rawCount
+            if (page.total > 0) entry.total = maxOf(page.total - (entry.rawRead - entry.tracks.size).coerceAtLeast(0), entry.tracks.size)
+            val whole = key.kind == ArtistLists.Kind.APPLE_PLAYLIST || key.kind == ArtistLists.Kind.APPLE_RELEASE
+            entry.sourceRead = whole || page.rawCount == 0 || entry.rawRead >= page.total
+            if (entry.sourceRead) entry.total = entry.tracks.size
+        }
+        return true
+    }
+
+    private class SourcePage(val tracks: List<SpotifyTrack?>, val rawCount: Int, val total: Int)
+
+    /**
+     * A public Spotify read: with the session or anonymous token ([iad1tya.echo.music.spotify.SpotifyArtistInfo.withReadToken]), and
+     * when that fails, with an anonymous token of its own ([iad1tya.echo.music.utils.discovery.DiscoveryRepository.anonymousRead]) — a
+     * session token Spotify refuses or rate-limits no longer leaves the list empty. Null when both fail.
+     */
+    private suspend fun <T> spotifyRead(context: Context, key: ArtistLists.Key, read: suspend () -> Result<T>): T? {
+        var status: Int? = null
+        val tracked: suspend () -> Result<T> = {
+            read().onFailure { status = (it as? Spotify.SpotifyException)?.statusCode ?: -1 }
+        }
+        iad1tya.echo.music.spotify.SpotifyArtistInfo.withReadToken(context, tracked)?.let { return it }
+        Timber.tag("ArtistLists").w("LIST_SPOTIFY_READ_FAILED key=%s status=%s, trying anonymous", key.value, status)
+        return iad1tya.echo.music.utils.discovery.DiscoveryRepository.anonymousRead(tracked)
+    }
+
+    /** Only what the matching and the rows read: no artwork, no album artists (memory: a list can hold thousands). */
+    private fun compact(track: SpotifyTrack) = SpotifyTrack(
+        id = track.id,
+        name = track.name,
+        artists = track.artists.map { SpotifySimpleArtist(name = it.name) },
+        album = track.album?.name?.takeIf { it.isNotBlank() }?.let { SpotifySimpleAlbum(name = it) },
+        durationMs = track.durationMs,
+    )
 
     private val CREDIT_SPLIT = Regex("\\s*(?:,|&)\\s*")
 

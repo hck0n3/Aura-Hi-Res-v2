@@ -172,7 +172,7 @@ class ArtistViewModel @Inject constructor(
         val key = ArtistLists.appleKey(ArtistLists.Kind.APPLE_RELEASE, store, album.appleId) ?: return ArtistExtraSources.Built(null)
         val title = ArtistExtraSources.displayTitle(album.title)
         ArtistListResolver.register(key, title)
-        ArtistListResolver.load(context, key, ArtistExtraSources.BUILT_CHECK_TRACKS, retry = true, background = true)
+        ArtistListResolver.load(context, key, ArtistExtraSources.BUILT_CHECK_TRACKS, background = true)
         val state = ArtistListResolver.state(key).value
         if (state.failed) return null
         if (state.songs.isEmpty()) return ArtistExtraSources.Built(null)
@@ -256,7 +256,7 @@ class ArtistViewModel @Inject constructor(
     ): ArtistExtraSources.Built? {
         val key = ArtistLists.spotifyReleaseKey(release.id) ?: return ArtistExtraSources.Built(null)
         ArtistListResolver.register(key, release.name)
-        ArtistListResolver.load(context, key, ArtistExtraSources.BUILT_CHECK_TRACKS, retry = true, background = true)
+        ArtistListResolver.load(context, key, ArtistExtraSources.BUILT_CHECK_TRACKS, background = true)
         val state = ArtistListResolver.state(key).value
         if (state.failed) return null
         if (state.songs.isEmpty()) return ArtistExtraSources.Built(null)
@@ -406,14 +406,35 @@ class ArtistViewModel @Inject constructor(
             _includedInTiles.value = includedInTilesOf(info)
             val thisIs = info.thisIs ?: return@launch
             _thisIsTile.value = iad1tya.echo.music.ui.screens.artist.ArtistThisIs.tileOf(thisIs)
-            // «Trata de precargarla en segundo plano»: its first songs are matched (bounded, once a session), so a tap opens at once —
-            // the page's last background stage, after the popular songs' order.
+            // «Trata de precargarla en segundo plano»: preloaded first of the page's lists ([preloadLists]).
             val listKey = iad1tya.echo.music.ui.screens.artist.ArtistLists.spotifyKey(thisIs.id) ?: return@launch
             ArtistListResolver.register(listKey, thisIs.name)
-            viewModelScope.launch(Dispatchers.IO) {
-                popularOrderDone.join()
-                ArtistListResolver.load(context, listKey, ArtistListResolver.PRELOAD_TRACKS, background = true)
-            }
+        }
+    }
+
+    private var listsPreloadStarted = false
+
+    /**
+     * Owner 2026-12-03: «esas playlists o discos que pone de retorno en el artista las tiene que cargar en segundo plano». Every list tile
+     * of the page (the «This Is», Apple's playlists, the releases built from their songs, «Se incluye en») is matched while the page is
+     * open, as its last background stage (after Apple's shelves and the popular songs' order), one list at a time and behind any list on
+     * screen ([ArtistListResolver.preload]): first the first screenful of each, then each to its end. Leaving the page pauses it; what
+     * was matched stays.
+     */
+    private fun preloadLists() {
+        if (listsPreloadStarted) return
+        listsPreloadStarted = true
+        viewModelScope.launch(Dispatchers.IO) {
+            spotifyJob?.join()
+            popularOrderDone.join()
+            appleShelvesDone.join()
+            val extras = _artistExtras.value
+            val tiles = listOfNotNull(_thisIsTile.value) + extras?.playlists.orEmpty() + extras?.albums.orEmpty() +
+                extras?.singles.orEmpty() + extras?.compilations.orEmpty() + listOfNotNull(extras?.latest?.item, _spotifyLatest.value?.item) +
+                _includedInTiles.value
+            val keys = tiles.mapNotNull { iad1tya.echo.music.ui.screens.artist.ArtistLists.keyOf(it) }.distinct()
+            for (key in keys) ArtistListResolver.preload(context, key, ArtistListResolver.PRELOAD_TRACKS)
+            for (key in keys) ArtistListResolver.preload(context, key, ArtistListResolver.ALL)
         }
     }
 
@@ -895,6 +916,7 @@ class ArtistViewModel @Inject constructor(
                     }
                     loadArtistExtras(filteredPage, guestShelf)
                     loadSpotifyLatest(filteredPage, guestShelf)
+                    preloadLists()
 
                     // "Videos oficiales": the artist's official music videos from YouTube, playable via the
                     // integrated video mode. (iTunes only exposes ~30s previews + Apple links, not playable

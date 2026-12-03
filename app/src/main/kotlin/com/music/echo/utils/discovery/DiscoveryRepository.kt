@@ -312,7 +312,7 @@ object DiscoveryRepository {
      * privacy: the names of the user's artists must not be tied to their account). The token in memory first; when there is none or
      * the read fails, a fresh anonymous one and one more try. Null when it still fails. Cancellation is passed on.
      */
-    private suspend fun <T> anonymousRead(read: suspend () -> Result<T>): T? {
+    internal suspend fun <T> anonymousRead(read: suspend () -> Result<T>): T? {
         val held = anonymousToken
         if (held != null) {
             val first = withContext(Spotify.TokenOverride(held)) { read() }

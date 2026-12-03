@@ -20,9 +20,6 @@ object ArtistThisIs {
 
     const val ID_PREFIX = "spotify_this_is:"
 
-    /** Songs read and matched per opening: a «This Is» list has ~50, and every one costs a YouTube Music search. */
-    const val MAX_TRACKS = 50
-
     private fun ownedBySpotify(owner: SpotifyPlaylistOwner?): Boolean =
         owner != null &&
             (owner.id.equals("spotify", ignoreCase = true) || owner.uri.equals("spotify:user:spotify", ignoreCase = true) ||

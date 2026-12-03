@@ -306,6 +306,9 @@ private data class DiscographyRun(val items: List<YTItem>, val degraded: Boolean
  * [builtAtElapsedMs] is SystemClock.elapsedRealtime (monotonic), not wall time: the whole cache is
  * process-scoped, and a wall-clock jump (timezone/NTP) must not make an entry look 3 hours old.
  */
+/** The continuation of an artist-page list still filling in: the screen keeps its end marker, whose sight resumes a paused list. */
+private const val LIST_FILLING = "aura_list_filling"
+
 private data class CompletedDiscography(
     val items: List<YTItem>,
     val degraded: Boolean,
@@ -432,8 +435,12 @@ constructor(
     }
 
     fun load() {
+        // «Reintentar» is only shown on a failure: a load from there reads the list again from its source.
+        val retrying = hasFailed.value
         hasFailed.value = false
-        // Owner 2026-12-03, round 2: a list of the artist page. What the page preloaded shows at once; the rest fills in while it is open.
+        // Owner 2026-12-03, round 2: a list of the artist page. What the page preloaded shows at once; the rest fills in while it is open
+        // — every track, in the source's order, a missing one as unavailable — and goes on when the screen is left
+        // ([ArtistListResolver.open]).
         if (browseId == ArtistSectionBuffer.PLAYLIST_BUFFER_BROWSE_ID) {
             val key = listKey
             if (key == null) {
@@ -443,10 +450,12 @@ constructor(
             title.value = ArtistListResolver.titleOf(key).orEmpty()
             listJob?.cancel()
             listJob = viewModelScope.launch {
-                launch(Dispatchers.IO) { ArtistListResolver.load(context, key, ArtistListResolver.MAX_TRACKS, retry = true) }
+                ArtistListResolver.open(context, key, fresh = retrying)
                 ArtistListResolver.state(key).collect { state ->
-                    if (state.songs.isNotEmpty()) itemsPage.value = ItemsPage(items = state.songs, continuation = null)
-                    hasFailed.value = state.songs.isEmpty() && (state.failed || state.done)
+                    if (state.rows.isNotEmpty()) {
+                        itemsPage.value = ItemsPage(items = state.rows, continuation = LIST_FILLING.takeUnless { state.done || state.stalled })
+                    }
+                    hasFailed.value = state.songs.isEmpty() && (state.failed || state.done || state.stalled)
                 }
             }
             return
@@ -1408,6 +1417,11 @@ constructor(
     }
 
     fun loadMore() {
+        // An artist-page list has no next page: it fills in on its own, and reaching its end only asks a paused one to go on.
+        if (browseId == ArtistSectionBuffer.PLAYLIST_BUFFER_BROWSE_ID) {
+            listKey?.let { ArtistListResolver.open(context, it) }
+            return
+        }
         viewModelScope.launch {
             // Capture ONLY the continuation token up front. The item LIST must be re-read AFTER the
             // request completes: buildCompleteDiscography publishes the completed discography while this

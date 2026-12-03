@@ -70,6 +70,7 @@ import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
 import iad1tya.echo.music.ui.utils.tvFocusRestorer
 import iad1tya.echo.music.ui.utils.tvFocusable
 import iad1tya.echo.music.viewmodels.ArtistItemsViewModel
+import iad1tya.echo.music.viewmodels.ArtistListResolver
 import kotlinx.coroutines.launch
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
@@ -117,7 +118,7 @@ fun AuraArtistItemsScreen(
         if (song.id == mediaMetadata?.id) {
             playerConnection.togglePlayPause()
         } else {
-            val pageSongs = pageItems.filterIsInstance<SongItem>()
+            val pageSongs = pageItems.filterIsInstance<SongItem>().filterNot { ArtistListResolver.isMissingRow(it) }
             if (pageSongs.isEmpty()) {
                 playerConnection.playQueue(
                     YouTubeQueue(
@@ -228,6 +229,25 @@ fun AuraArtistItemsScreen(
                         key = { _, it -> it.id },
                     ) { index, item ->
                         val song = item as? SongItem ?: return@itemsIndexed
+                        // Owner 2026-12-03: a track of the list that is not on YouTube Music keeps its place, dimmed and inert.
+                        if (ArtistListResolver.isMissingRow(song)) {
+                            AuraAppleListRowFrame(
+                                showDivider = index < pageItems.lastIndex,
+                                dividerInset = AuraAppleCoverDividerInset,
+                            ) {
+                                AuraSongRow(
+                                    title = song.title,
+                                    subtitle = (song.artists.map { it.name } + stringResource(R.string.external_link_not_found))
+                                        .filter { it.isNotBlank() }
+                                        .joinToString(" · "),
+                                    seed = song.id,
+                                    dimContent = true,
+                                    durationLabel = auraAppleDurationLabel(song.duration),
+                                    showQualityBadge = false,
+                                )
+                            }
+                            return@itemsIndexed
+                        }
                         var showAddToPlaylistDialog by rememberSaveable { mutableStateOf(false) }
                         AddToPlaylistDialog(
                             isVisible = showAddToPlaylistDialog,

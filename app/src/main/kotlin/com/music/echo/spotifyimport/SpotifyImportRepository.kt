@@ -805,6 +805,7 @@ class SpotifyImportRepository @Inject constructor(
         track: SpotifyTrack,
         index: Int,
         strict: Boolean = false,
+        thorough: Boolean = false,
     ): MatchResult {
         // Local Spotify files have no YouTube counterpart; skip without searching.
         if (track.isLocal) {
@@ -828,13 +829,99 @@ class SpotifyImportRepository @Inject constructor(
             primary
         }
         if (alternate is MatchResult.Success) return alternate
+        // [thorough] (an artist-page list, owner 2026-12-03 «a toda costa»): a search that went unanswered is not «not on YouTube Music»;
+        // the list asks again later. Then the cleaned title ([ListTrackQueries]) as a song, and the videos for both texts.
+        if (thorough && alternate.isTransient()) return alternate
+        val cleanedQuery = if (thorough) {
+            ListTrackQueries.cleanedQuery(track.name, track.artists.firstOrNull()?.name)?.takeIf { it != primaryQuery && it != alternateQuery }
+        } else {
+            null
+        }
+        if (cleanedQuery != null) {
+            val cleaned = searchAndScore(track, index, cleanedQuery, strict = strict)
+            if (cleaned is MatchResult.Success || cleaned.isTransient()) return cleaned
+        }
 
         // Both song-filtered passes came up empty/low-score. YouTube Music sometimes classifies the
         // real match as a Video (lyric videos, unusual distribution) — FILTER_SONG never surfaces it
         // as a candidate, but a manual search (no type filter) does find it. Only tried once both
         // song attempts already failed, so this never widens what a confident song match accepts.
         val video = searchAndScore(track, index, primaryQuery, filter = YouTube.SearchFilter.FILTER_VIDEO, strict = strict)
-        return if (video is MatchResult.Success) video else alternate
+        if (video is MatchResult.Success) return video
+        if (thorough && video.isTransient()) return video
+        if (cleanedQuery != null) {
+            val cleanedVideo = searchAndScore(track, index, cleanedQuery, filter = YouTube.SearchFilter.FILTER_VIDEO, strict = strict)
+            if (cleanedVideo is MatchResult.Success || cleanedVideo.isTransient()) return cleanedVideo
+        }
+        return alternate
+    }
+
+    private fun MatchResult.isTransient(): Boolean =
+        this is MatchResult.Failure &&
+            (reason == SpotifyImportFailureReason.SEARCH_ERROR || reason == SpotifyImportFailureReason.RATE_LIMIT)
+
+    /** What [matchListTrack] found for one song of an artist-page list. */
+    sealed interface ListMatch {
+        data class Found(val metadata: MediaMetadata) : ListMatch
+
+        /** Looked for with every search and not on YouTube Music (as far as the strict matching can tell). */
+        data object Missing : ListMatch
+
+        /** A search went unanswered (network, rate limit): not a verdict, ask again later. */
+        data object Retry : ListMatch
+    }
+
+    /**
+     * Owner 2026-12-03: one song of an artist-page list ([iad1tya.echo.music.viewmodels.ArtistListResolver]) on YouTube Music, «a toda
+     * costa»: first the user's own library (no request; same strict matching), then the searches of [matchTrack] with [thorough] on.
+     * The caller holds the search permit. Cancellation is passed on; nothing is logged (titles are user data).
+     */
+    suspend fun matchListTrack(track: SpotifyTrack): ListMatch {
+        if (track.isLocal || track.name.isBlank()) return ListMatch.Missing
+        libraryMatch(track)?.let { return ListMatch.Found(it) }
+        val result = try {
+            matchTrack(track, 0, strict = true, thorough = true)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            reportException(error)
+            MatchResult.Failure(SpotifyImportFailureReason.SEARCH_ERROR)
+        }
+        return when {
+            result is MatchResult.Success -> ListMatch.Found(result.matched.metadata)
+            result.isTransient() -> ListMatch.Retry
+            else -> ListMatch.Missing
+        }
+    }
+
+    /** The song of the user's library (not a local file nor an upload) the strict matching takes for [track]; null when none is. */
+    private suspend fun libraryMatch(track: SpotifyTrack): MediaMetadata? {
+        val title = ListTrackQueries.cleanTitle(track.name).take(MAX_LIBRARY_QUERY_CHARS)
+        if (title.isBlank()) return null
+        val local = runCatching { database.searchSongs(title, MAX_LIBRARY_CANDIDATES).first() }
+            .onFailure { if (it is CancellationException) throw it }
+            .getOrNull()
+            ?.filter { !it.song.isLocal && !it.song.isUploaded }
+            .orEmpty()
+        if (local.isEmpty()) return null
+        return SpotifyTrackMatcher.pick(
+            com.aura.migration.model.SourceTrack(
+                title = track.name,
+                artists = track.artists.map { it.name },
+                album = track.album?.name?.takeIf { it.isNotBlank() },
+                durationMs = track.durationMs.takeIf { it > 0 }?.toLong(),
+            ),
+            local.map { song ->
+                song to com.aura.migration.model.YtmCandidate(
+                    videoId = song.id,
+                    title = song.song.title,
+                    artists = song.artists.map { it.name },
+                    album = song.song.albumName ?: song.album?.title,
+                    durationMs = song.song.duration.takeIf { it > 0 }?.let { it * 1_000L },
+                    isSong = !song.song.isVideo,
+                )
+            },
+        )?.toMediaMetadata()
     }
 
     private suspend fun searchAndScore(
@@ -1575,6 +1662,10 @@ class SpotifyImportRepository @Inject constructor(
         // off exponentially on HTTP 429 (searchWithRateLimitBackoff), so bursts self-throttle instead
         // of hard-failing tracks — 5 balances speed vs. politeness (was a hard cap of 2).
         private const val MAX_CONCURRENT_MATCHES = 5
+
+        // matchListTrack's library lookup: the LIKE text and how many of the user's songs it compares.
+        private const val MAX_LIBRARY_QUERY_CHARS = 60
+        private const val MAX_LIBRARY_CANDIDATES = 20
         private const val MAX_CONCURRENT_SPOTIFY_COUNT_REQUESTS = 4
         private const val TOKEN_EXPIRY_GRACE_MS = 60_000L
 

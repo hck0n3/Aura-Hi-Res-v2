@@ -1,0 +1,135 @@
+package iad1tya.echo.music.viewmodels
+
+import com.music.innertube.models.Album
+import com.music.innertube.models.Artist
+import com.music.innertube.models.SongItem
+import iad1tya.echo.music.spotify.models.SpotifyTrack
+import iad1tya.echo.music.ui.screens.artist.ArtistDiscography
+import java.io.File
+
+/**
+ * Owner 2026-12-03: «Necesito que todas esas cargas estén muy bien optimizadas… lo más rápido posible». The YouTube Music song each
+ * Spotify/Apple track of an artist-page list was matched to, so the same track in another list, or the same list opened again (also
+ * after a restart), costs no search. At most [MAX_ENTRIES], least recently used dropped first; kept in the app's no-backup folder (it is
+ * a cache, not the user's data). Tracks found to be missing are remembered for the process only: a later session looks again.
+ * Thread-safe; [load]/[flush] do file I/O (call them off the main thread). Nothing is logged.
+ */
+internal class ListMatchCache(private val file: File?) {
+
+    private val lock = Any()
+    private val matches = LinkedHashMap<String, SongItem>(256, 0.75f, true)
+    private val missing = LinkedHashSet<String>()
+    private var loaded = false
+    private var dirty = false
+
+    fun get(key: String): SongItem? = synchronized(lock) { matches[key] }
+
+    fun put(key: String, song: SongItem) = synchronized(lock) {
+        matches[key] = song
+        missing.remove(key)
+        trim()
+        dirty = true
+    }
+
+    fun isMissing(key: String): Boolean = synchronized(lock) { key in missing }
+
+    fun markMissing(key: String) = synchronized(lock) {
+        missing.add(key)
+        while (missing.size > MAX_MISSING) missing.remove(missing.first())
+    }
+
+    fun forgetMissing(keys: Collection<String>) = synchronized(lock) { missing.removeAll(keys.toSet()) }
+
+    private fun trim() {
+        val oldestFirst = matches.keys.iterator()
+        while (matches.size > MAX_ENTRIES && oldestFirst.hasNext()) {
+            oldestFirst.next()
+            oldestFirst.remove()
+        }
+    }
+
+    /** Reads the file once; entries matched meanwhile win over the file's. */
+    fun load() {
+        val target = file ?: return
+        synchronized(lock) { if (loaded) return }
+        val read = runCatching { if (target.exists()) target.readLines() else emptyList() }.getOrDefault(emptyList())
+            .mapNotNull(::decode)
+        synchronized(lock) {
+            if (loaded) return
+            loaded = true
+            val fresh = LinkedHashMap(matches)
+            matches.clear()
+            for ((key, song) in read) matches[key] = song
+            matches.putAll(fresh)
+            trim()
+        }
+    }
+
+    /** Writes the matches when something changed since the last write (a temporary file, then renamed). */
+    fun flush() {
+        val target = file ?: return
+        val lines = synchronized(lock) {
+            if (!dirty || !loaded) return
+            dirty = false
+            matches.map { (key, song) -> encode(key, song) }
+        }
+        runCatching {
+            target.parentFile?.mkdirs()
+            val tmp = File(target.parentFile, target.name + ".tmp")
+            tmp.writeText(lines.joinToString("\n"))
+            if (!tmp.renameTo(target)) {
+                target.delete()
+                tmp.renameTo(target)
+            }
+        }.onFailure { synchronized(lock) { dirty = true } }
+    }
+
+    companion object {
+        const val MAX_ENTRIES = 2_000
+        private const val MAX_MISSING = 4_000
+        private const val SEP = '\u001F'
+
+        /** The same track in any list: its Spotify id, else (Apple) its title, first artist and length in seconds. */
+        fun keyOf(track: SpotifyTrack): String =
+            if (track.id.isNotBlank()) {
+                "sp:${track.id}"
+            } else {
+                "t:${ArtistDiscography.fold(track.name)}|${ArtistDiscography.fold(track.artists.firstOrNull()?.name.orEmpty())}|${track.durationMs / 1000}"
+            }
+
+        private fun clean(text: String?): String = text.orEmpty().replace(Regex("[\\t\\r\\n\\u001F]"), " ")
+
+        internal fun encode(key: String, song: SongItem): String = listOf(
+            clean(key),
+            clean(song.id),
+            clean(song.title),
+            song.artists.joinToString(SEP.toString()) { clean(it.name) },
+            song.artists.joinToString(SEP.toString()) { clean(it.id) },
+            clean(song.album?.name),
+            clean(song.album?.id),
+            song.duration?.toString().orEmpty(),
+            clean(song.thumbnail),
+            clean(song.musicVideoType),
+            if (song.explicit) "1" else "0",
+        ).joinToString("\t")
+
+        internal fun decode(line: String): Pair<String, SongItem>? {
+            val f = line.split('\t')
+            if (f.size != 11 || f[0].isBlank() || f[1].isBlank() || f[2].isBlank()) return null
+            val names = f[3].split(SEP)
+            val ids = f[4].split(SEP)
+            return f[0] to SongItem(
+                id = f[1],
+                title = f[2],
+                artists = names.mapIndexedNotNull { i, name ->
+                    name.takeIf { it.isNotBlank() }?.let { Artist(name = it, id = ids.getOrNull(i)?.takeIf { id -> id.isNotBlank() }) }
+                },
+                album = if (f[5].isNotBlank() && f[6].isNotBlank()) Album(name = f[5], id = f[6]) else null,
+                duration = f[7].toIntOrNull(),
+                thumbnail = f[8],
+                musicVideoType = f[9].ifBlank { null },
+                explicit = f[10] == "1",
+            )
+        }
+    }
+}
