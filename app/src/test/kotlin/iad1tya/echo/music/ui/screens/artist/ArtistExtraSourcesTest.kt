@@ -986,6 +986,20 @@ class ArtistExtraSourcesTest {
         val liveSongs = vida.songs.map { it.copy(title = "${it.title} (En Vivo)") }
         assertTrue(ArtistExtraSources.acceptPlaylist("VIDA (En Vivo)", liveTracks, "Alex Campos", vida.playlist.copy(title = "Alex Campos - VIDA (En Vivo)"), liveSongs))
         assertFalse("live songs under a studio title", ArtistExtraSources.acceptPlaylist("VIDA", vida.appleTracks, "Alex Campos", vida.playlist, liveSongs))
+        // Review fix: backing tracks, karaoke, instrumentals, covers… never; and always mostly the artist's songs.
+        val pistas = vida.playlist.copy(title = "Alex Campos - VIDA (Pistas)", author = Artist("Pistas Cristianas", null))
+        val pistaSongs = vida.songs.map { it.copy(title = "${it.title} (Pista)", artists = listOf(Artist("Pistas Cristianas", null))) }
+        assertFalse(ArtistExtraSources.acceptPlaylist("VIDA", vida.appleTracks, "Alex Campos", pistas, pistaSongs))
+        assertFalse("named well, songs say so", ArtistExtraSources.acceptPlaylist("VIDA", vida.appleTracks, "Alex Campos", vida.playlist, vida.songs.map { it.copy(title = "${it.title} (Karaoke Version)") }))
+        assertFalse("its title says so", ArtistExtraSources.acceptPlaylist("VIDA", vida.appleTracks, "Alex Campos", vida.playlist.copy(title = "Alex Campos VIDA instrumental"), vida.songs))
+        assertFalse(
+            "a choir's covers credited to the choir",
+            ArtistExtraSources.acceptPlaylist("VIDA", vida.appleTracks, "Alex Campos", vida.playlist, vida.songs.map { it.copy(artists = listOf(Artist("Coro Unido", null))) }),
+        )
+        for (title in listOf("Pista Alex Campos", "8D Audio", "Slowed + Reverb", "Nightcore mix", "Homenagem", "Tributo a Alex Campos")) {
+            assertTrue(title, ArtistExtraSources.isAltVersion(title))
+        }
+        assertFalse(ArtistExtraSources.isAltVersion("Te Respiro (En Vivo)"))
         val mix = PlaylistItem("PLmix", "LA MEJOR MUSICA CRISTIANA 2021 - ALEX CAMPOS SUS MEJORES EXITOS", Artist("Música Cristiana Latina", null), null, null, null, null, null)
         assertFalse("a mix whose title is not the record's", ArtistExtraSources.acceptPlaylist("VIDA", vida.appleTracks, "Alex Campos", mix, vida.songs))
     }

@@ -622,6 +622,14 @@ object ArtistExtraSources {
 
     private fun hasWords(text: String, words: String): Boolean = words.isNotEmpty() && " $text ".contains(" $words ")
 
+    /** Another version of the songs, not the record (es / en / pt): karaoke, backing tracks, instrumental, cover, tribute, 8D, slowed… */
+    private val ALT_VERSION = Regex(
+        """\b(?:karaoke|pistas?|playback|instrumental(?:es)?|covers?|tributo|tribute|homenaje|homenagem|8d|slowed|sped up|speed up|""" +
+            """reverb|nightcore|acapella|a cappella|minus one|sin voz|sem voz)\b""",
+    )
+
+    internal fun isAltVersion(title: String): Boolean = ALT_VERSION.containsMatchIn(ArtistDiscography.fold(title))
+
     /**
      * Round 5: a playlist's title may be one of the Apple release [appleTitle] by [artistName]: it holds the release's title (edition
      * words and brackets aside) and, unless its author is the artist, the artist's name; a live one only for a live release.
@@ -637,8 +645,9 @@ object ArtistExtraSources {
     /**
      * Round 5 («si en YouTube un usuario normal lo subió como álbum o como playlist, agrégalo»): the playlist [candidate] with its
      * [songs] IS the Apple release [appleTitle] whose songs are [appleTracks] — strict, so a mix or another record never passes: its
-     * title fits ([playlistTitleFits]), or its songs are mostly the artist's; it holds between 70 % and 150 % as many songs as the
-     * release has (at least [PLAYLIST_MIN_TRACKS]); and at least 70 % of the release's songs are in it by title.
+     * title holds the release's title; most of its songs are credited to the artist; it is neither another version of them
+     * ([isAltVersion]) nor live when the release is not (or the reverse); it holds between 70 % and 150 % as many songs as the release
+     * has (at least [PLAYLIST_MIN_TRACKS]); and at least 70 % of the release's songs are in it by title.
      */
     internal fun acceptPlaylist(
         appleTitle: String,
@@ -654,10 +663,16 @@ object ArtistExtraSources {
         if (isLive(candidate.title) != isLive(appleTitle)) return false
         fun mostlyLive(titles: List<String>) = titles.count { isLive(it) } * 2 > titles.size
         if (mostlyLive(songs.map { it.title }) != mostlyLive(appleTracks)) return false
-        if (!playlistTitleFits(appleTitle, artistName, candidate)) {
-            val names = creditNames(artistName)
-            val byArtist = songs.count { song -> song.artists.any { artist -> creditNames(artist.name).any { it in names } } }
-            if (byArtist * 2 < songs.size || !hasWords(ArtistDiscography.fold(candidate.title), albumKey(displayTitle(appleTitle)))) return false
+        // Review fix: never a karaoke, backing-track («pistas»), instrumental, cover, tribute or 8D / slowed / nightcore list — by its
+        // title or most of its songs (unless Apple's own release says so) — and always mostly the artist's own songs.
+        if (!isAltVersion(appleTitle) && (isAltVersion(candidate.title) || songs.count { isAltVersion(it.title) } * 2 > songs.size)) return false
+        val names = creditNames(artistName)
+        val byArtist = songs.count { song -> song.artists.any { artist -> creditNames(artist.name).any { it in names } } }
+        if (byArtist * 2 <= songs.size) return false
+        if (!playlistTitleFits(appleTitle, artistName, candidate) &&
+            !hasWords(ArtistDiscography.fold(candidate.title), albumKey(displayTitle(appleTitle)))
+        ) {
+            return false
         }
         if (songs.size * 10 < n * 7 || songs.size * 10 > n * 15) return false
         val songTitles = songs.map { ArtistDiscography.fold(it.title) }
