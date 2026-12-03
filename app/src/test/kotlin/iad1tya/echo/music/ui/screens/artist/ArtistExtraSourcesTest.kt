@@ -1030,19 +1030,26 @@ class ArtistExtraSourcesTest {
             sections = listOf(ArtistSection("Álbumes", listOf(album("MPREb_other", "Al Taller del Maestro", 2002, "Alex Campos")), null)),
             searchAlbums = { emptyList() },
             searchArtists = { emptyList() },
-            searchPlaylists = { q ->
+            searchPlaylists = { q, _ ->
                 playlistSearches.add(q)
                 // Every case's playlist comes for every search: only the right one may pass.
                 cases.values.map { it.playlist }
             },
             playlistSongs = { id -> cases.values.first { it.playlist.id == id }.songs },
-            releaseTracks = { album -> cases.values.first { it.appleTitle == album.title }.appleTracks },
-            buildRelease = { album ->
+            releaseTracks = { album -> cases.values.first { it.appleTitle == album.title }.appleTracks.map(::track) },
+            // No official song of any of them here (round 7: a release built from official songs would come first).
+            buildRelease = { ArtistExtraSources.Built(null) },
+            buildFromUploads = { album ->
                 builds.add(album.title)
                 ArtistExtraSources.Built(built(album.appleId, album.title, album.year))
             },
         )
-        assertEquals("one playlist search per release YouTube Music has no album for", 5, playlistSearches.size)
+        assertEquals(
+            "the album's title alone first: one search for each found at once, three for «Derroche de Amor» (title, with the artist, featured)",
+            7, playlistSearches.size,
+        )
+        assertTrue("the title alone", "Esencia" in playlistSearches)
+        assertTrue("then with the artist", "Derroche de Amor Alex Campos" in playlistSearches)
         assertEquals(
             "Esencia, VIDA and Soldados are users' playlists; Derroche de Amor's is a mix: built from its songs",
             listOf(cases.getValue("Esencia").playlist.id, cases.getValue("VIDA").playlist.id, cases.getValue("Soldados").playlist.id, built("1888260127", "", null).id),
@@ -1069,7 +1076,7 @@ class ArtistExtraSourcesTest {
     /** Alex Campos' «VIDA» (2023), YouTube Music answering it has no album for it but a user's playlist. */
     private suspend fun resolveVida(
         memo: ArtistExtraSources.MatchMemo?,
-        searchPlaylists: suspend (String) -> List<PlaylistItem>? = { listOf(playlistCases().first { it.appleTitle == "VIDA" }.playlist) },
+        searchPlaylists: suspend (String, Boolean) -> List<PlaylistItem>? = { _, _ -> listOf(playlistCases().first { it.appleTitle == "VIDA" }.playlist) },
         playlistSongs: suspend (String) -> List<SongItem>? = { playlistCases().first { it.appleTitle == "VIDA" }.songs },
         builds: MutableList<String> = ArrayList(),
         apple: AppleMusicArtistPage.Sections = AppleMusicArtistPage.Sections(
@@ -1087,16 +1094,48 @@ class ArtistExtraSourcesTest {
         memo = memo,
         searchPlaylists = searchPlaylists,
         playlistSongs = playlistSongs,
-        releaseTracks = { tracks },
-        buildRelease = { album -> builds.add(album.title); ArtistExtraSources.Built(built(album.appleId, album.title, album.year)) },
+        releaseTracks = { tracks?.map(::track) },
+        // No official song (round 7: that would come first); the release built with uploads is the last resort.
+        buildRelease = { ArtistExtraSources.Built(null) },
+        buildFromUploads = { album -> builds.add(album.title); ArtistExtraSources.Built(built(album.appleId, album.title, album.year)) },
     )
+
+    private fun track(title: String) = AppleMusicArtistPage.Track(title, listOf("Alex Campos"), null, null)
+
+    @Test
+    fun `a release built from official songs comes before any user's playlist, the playlist before users' uploads`() = runBlocking {
+        val vida = playlistCases().first { it.appleTitle == "VIDA" }
+        val searched = ArrayList<String>()
+        val official = ArtistExtraSources.resolve(
+            apple = AppleMusicArtistPage.Sections(
+                liveAlbums = emptyList(), appearsOn = emptyList(), similarArtists = emptyList(),
+                studioAlbums = listOf(AppleMusicArtistPage.Album("1889335282", "VIDA", "2023")), store = "mx",
+            ),
+            artistName = "Alex Campos",
+            artistChannelId = "UCeG78PCdBK2aOSO-5AEgxpg",
+            sections = emptyList(),
+            searchAlbums = { emptyList() },
+            searchArtists = { emptyList() },
+            searchPlaylists = { q, _ -> searched += q; listOf(vida.playlist) },
+            playlistSongs = { vida.songs },
+            releaseTracks = { vida.appleTracks.map(::track) },
+            buildRelease = { album -> ArtistExtraSources.Built(built(album.appleId, album.title, album.year)) },
+            buildFromUploads = { error("not reached") },
+        )
+        assertEquals(listOf(built("1889335282", "", null).id), official.extras.albums.map { it.id })
+        assertTrue("no playlist search when official songs build it", searched.isEmpty())
+        val uploadsBuilt = ArrayList<String>()
+        val fromPlaylist = resolveVida(memo = null, builds = uploadsBuilt)
+        assertEquals("no official song: the playlist", listOf(vida.playlist.id), fromPlaylist.extras.albums.map { it.id })
+        assertTrue("never built with uploads when the playlist is there", uploadsBuilt.isEmpty())
+    }
 
     @Test
     fun `an unanswered playlist search builds nothing, and one release is never shown twice across runs`() = runBlocking {
         val vida = playlistCases().first { it.appleTitle == "VIDA" }
         val memo = ArtistExtraSources.MatchMemo()
         val builds = ArrayList<String>()
-        val first = resolveVida(memo, searchPlaylists = { null }, builds = builds) // a 429
+        val first = resolveVida(memo, searchPlaylists = { _, _ -> null }, builds = builds) // a 429
         assertFalse(first.complete)
         assertTrue("nothing built while the playlist search is owed", builds.isEmpty() && first.extras.albums.isEmpty())
         val second = resolveVida(memo, builds = builds)
@@ -1122,7 +1161,7 @@ class ArtistExtraSourcesTest {
         val mix = vida.playlist.copy(title = "Alex Campos Greatest Hits")
         val resolved = resolveVida(
             memo = null,
-            searchPlaylists = { q -> searched += q; listOf(mix) },
+            searchPlaylists = { q, _ -> searched += q; listOf(mix) },
             playlistSongs = { vida.songs },
             builds = builds,
             apple = AppleMusicArtistPage.Sections(
@@ -1138,13 +1177,13 @@ class ArtistExtraSourcesTest {
         val formula = AppleMusicArtistPage.Album("s2", "Fórmula, Vol. 2", "2014")
         resolveVida(
             memo = null,
-            searchPlaylists = { q -> searched += q; emptyList() },
+            searchPlaylists = { q, _ -> searched += q; emptyList() },
             apple = AppleMusicArtistPage.Sections(
                 liveAlbums = emptyList(), appearsOn = emptyList(), similarArtists = emptyList(),
                 studioAlbums = listOf(formula), store = "mx",
             ),
         )
-        assertEquals(listOf("Alex Campos Fórmula, Vol. 2"), searched)
+        assertEquals("the title alone, with the artist, then featured", listOf("Fórmula, Vol. 2", "Fórmula, Vol. 2 Alex Campos", "Fórmula, Vol. 2 Alex Campos"), searched)
     }
 
     @Test
@@ -1245,7 +1284,7 @@ class ArtistExtraSourcesTest {
         val gone = vida.playlist.copy(id = "PLdeleted")
         val resolved = resolveVida(
             memo = null,
-            searchPlaylists = { listOf(gone, vida.playlist) },
+            searchPlaylists = { _, _ -> listOf(gone, vida.playlist) },
             playlistSongs = { id -> if (id == "PLdeleted") emptyList() else vida.songs },
         )
         assertEquals(listOf(vida.playlist.id), resolved.extras.albums.map { it.id })
@@ -1258,7 +1297,7 @@ class ArtistExtraSourcesTest {
         val builds = ArrayList<String>()
         val searched = ArrayList<String>()
         repeat(2) {
-            val resolved = resolveVida(memo, searchPlaylists = { q -> searched += q; emptyList() }, builds = builds, tracks = emptyList())
+            val resolved = resolveVida(memo, searchPlaylists = { q, _ -> searched += q; emptyList() }, builds = builds, tracks = emptyList())
             assertTrue(resolved.complete)
             assertTrue(resolved.extras.albums.isEmpty())
         }
@@ -1271,8 +1310,84 @@ class ArtistExtraSourcesTest {
         val first = resolveVida(memo)
         val id = first.extras.albums.single().id
         assertEquals(2023, first.extras.years[id])
-        val again = resolveVida(memo, searchPlaylists = { error("answered from the memo") })
+        val again = resolveVida(memo, searchPlaylists = { _, _ -> error("answered from the memo") })
         assertEquals(id, again.extras.albums.single().id)
         assertEquals(2023, again.extras.years[id])
+    }
+
+    // ── Round 7 (owner, beta40): «Alex Campos "Lenguaje de Amor" no aparece… sí aparece en YouTube Music en las listas de la
+    // comunidad». Real answers of 2026-12-03 (fixture). ──
+
+    private data class LdaList(val playlist: PlaylistItem, val songs: List<SongItem>)
+
+    private fun lenguajeDeAmor(): Triple<List<String>, List<Long?>, List<LdaList>> {
+        val root = Json.parseToJsonElement(
+            requireNotNull(javaClass.getResource("/apple_music/playlists_lenguaje_de_amor_alex_campos_mx.json")).readText(),
+        ).jsonObject
+        val tracks = root["appleTracks"]!!.jsonArray.map { it.jsonObject }
+        val lists = root["playlists"]!!.jsonArray.map { it.jsonObject }.map { list ->
+            LdaList(
+                PlaylistItem(list["id"]!!.jsonPrimitive.content, list["title"]!!.jsonPrimitive.content, Artist(list["author"]!!.jsonPrimitive.content, null), null, null, null, null, null),
+                list["songs"]!!.jsonArray.mapIndexed { i, song ->
+                    val o = song.jsonObject
+                    SongItem(
+                        id = "v$i",
+                        title = o["title"]!!.jsonPrimitive.content,
+                        artists = o["artists"]!!.jsonArray.map { Artist(it.jsonPrimitive.content, null) },
+                        duration = o["seconds"]!!.jsonPrimitive.content.toIntOrNull(),
+                        thumbnail = "",
+                    )
+                },
+            )
+        }
+        return Triple(tracks.map { it["title"]!!.jsonPrimitive.content }, tracks.map { it["ms"]!!.jsonPrimitive.content.toLongOrNull() }, lists)
+    }
+
+    @Test
+    fun `«Lenguaje de Amor» comes from a community list, matched by its songs and their lengths`() {
+        val (titles, lengths, lists) = lenguajeDeAmor()
+        val (official, user) = lists
+        // The artist's own «Álbum Completo» list: every upload titled «Lenguaje de Amor» — only the lengths tell the songs (8 of 11).
+        assertEquals(8 to 8, ArtistExtraSources.matchedTracks("Lenguaje de Amor", titles, lengths, official.songs))
+        assertTrue(ArtistExtraSources.acceptPlaylist("Lenguaje de Amor", titles, "Alex Campos", official.playlist, official.songs, lengths))
+        assertFalse(
+            "without Apple's lengths the titles alone don't tell",
+            ArtistExtraSources.acceptPlaylist("Lenguaje de Amor", titles, "Alex Campos", official.playlist, official.songs),
+        )
+        // A user's list without the artist in its title, of another user's uploads: the songs and their lengths decide.
+        assertTrue(ArtistExtraSources.playlistMayBe("Lenguaje de Amor", user.playlist))
+        assertTrue(ArtistExtraSources.acceptPlaylist("Lenguaje de Amor", titles, "Alex Campos", user.playlist, user.songs, lengths))
+        assertFalse(
+            "a cover album has other lengths: no credit to the artist, no lengths, no match",
+            ArtistExtraSources.acceptPlaylist("Lenguaje de Amor", titles, "Alex Campos", user.playlist, user.songs.map { it.copy(duration = it.duration?.plus(40)) }, lengths),
+        )
+    }
+
+    @Test
+    fun `Lenguaje de Amor with no album and no official song is the community list found by the album's title`() = runBlocking {
+        val (titles, lengths, lists) = lenguajeDeAmor()
+        val searched = ArrayList<String>()
+        val resolved = ArtistExtraSources.resolve(
+            apple = AppleMusicArtistPage.Sections(
+                liveAlbums = emptyList(), appearsOn = emptyList(), similarArtists = emptyList(),
+                studioAlbums = listOf(AppleMusicArtistPage.Album("1889604431", "Lenguaje de Amor", "2010")), store = "mx",
+            ),
+            artistName = "Alex Campos",
+            artistChannelId = "UCeG78PCdBK2aOSO-5AEgxpg",
+            sections = emptyList(),
+            searchAlbums = { emptyList() },
+            searchArtists = { emptyList() },
+            searchPlaylists = { q, featured ->
+                searched += "$q|$featured"
+                if (q == "Lenguaje de Amor" && !featured) lists.map { it.playlist } else emptyList()
+            },
+            playlistSongs = { id -> lists.first { it.playlist.id == id }.songs },
+            releaseTracks = { titles.zip(lengths) { t, ms -> AppleMusicArtistPage.Track(t, listOf("Alex Campos"), "Lenguaje de Amor", ms) } },
+            buildRelease = { ArtistExtraSources.Built(null) },
+            buildFromUploads = { error("the list comes first") },
+        )
+        assertEquals(listOf("Lenguaje de Amor|false"), searched)
+        assertEquals(listOf("Lenguaje de Amor"), resolved.extras.albums.map { it.title })
+        assertEquals(2010, resolved.extras.years[resolved.extras.albums.single().id])
     }
 }

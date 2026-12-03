@@ -292,10 +292,13 @@ object ArtistExtraSources {
         ownCatalog: List<AlbumItem> = emptyList(),
         memo: MatchMemo? = null,
         onProgress: (Extras) -> Unit = {},
-        searchPlaylists: suspend (String) -> List<PlaylistItem>? = { emptyList() },
+        /** A playlist search ([featured]: YouTube Music's featured playlists, else the community ones); null when unanswered. */
+        searchPlaylists: suspend (query: String, featured: Boolean) -> List<PlaylistItem>? = { _, _ -> emptyList() },
+        /** The release built from its songs, users' uploads of the songs still missing allowed (the last resort, after the playlists). */
+        buildFromUploads: suspend (AppleMusicArtistPage.Album) -> Built? = { Built(null) },
         playlistSongs: suspend (String) -> List<SongItem>? = { emptyList() },
         /** The song titles of an Apple release (null: unanswered; empty: none known). Without it, no playlist is looked for: just built. */
-        releaseTracks: (suspend (AppleMusicArtistPage.Album) -> List<String>?)? = null,
+        releaseTracks: (suspend (AppleMusicArtistPage.Album) -> List<AppleMusicArtistPage.Track>?)? = null,
         onShelvesMatched: () -> Unit = {},
         onLatestReady: () -> Unit = {},
     ): Resolved = coroutineScope {
@@ -425,31 +428,50 @@ object ArtistExtraSources {
                 memo?.put(memoKey, null)
                 return null
             }
-            if (playlists && tracks != null && tracks.size >= PLAYLIST_MIN_TRACKS) {
-                val title = displayTitle(album.title)
-                val found = run.search { searchPlaylists("$artistName $title") } ?: return null
-                for (candidate in found.filter { playlistTitleFits(album.title, artistName, it) }.take(PLAYLIST_CANDIDATES)) {
-                    // Null: the network failed (the next pass asks again); empty: a list that cannot be read (deleted, private).
-                    val songs = run.search { playlistSongs(candidate.id) } ?: return null
-                    if (acceptPlaylist(album.title, tracks, artistName, candidate, songs)) {
-                        val tile = candidate.copy(
-                            title = title,
-                            author = com.music.innertube.models.Artist(artistName, null),
-                            thumbnail = AppleMusicArtistPage.artworkUrl(album.artwork) ?: candidate.thumbnail,
-                        )
-                        album.year?.let { years[tile.id] = it }
-                        memo?.put(memoKey, tile)
-                        return tile
-                    }
-                }
-            }
+            // Owner's order (round 7): the official album was searched before this; 2) the release built from OFFICIAL songs; 3) only
+            // then a community / featured playlist that is the release by its track list; 4) last, the release built with users'
+            // uploads for the songs still missing ([buildFromUploads]).
             val built = runCatching { buildRelease(album) }.getOrNull()
             if (built == null) {
                 complete.set(false)
                 return null
             }
-            memo?.put(memoKey, built.tile)
-            return built.tile
+            built.tile?.let { tile ->
+                memo?.put(memoKey, tile)
+                return tile
+            }
+            if (playlists && tracks != null && tracks.size >= PLAYLIST_MIN_TRACKS) {
+                val title = displayTitle(album.title)
+                val titles = tracks.map { it.title }
+                val lengths = tracks.map { it.durationMs }
+                val tried = HashSet<String>()
+                // The album's title alone first (a user's list often lacks the artist's name), then with the artist, then featured lists.
+                for ((query, featured) in listOf(title to false, "$title $artistName" to false, "$title $artistName" to true)) {
+                    val found = run.search { searchPlaylists(query, featured) } ?: return null
+                    val worth = found.filter { tried.add(it.id) && playlistMayBe(album.title, it) }.take(PLAYLIST_CANDIDATES)
+                    for (candidate in worth) {
+                        // Null: the network failed (the next pass asks again); empty: a list that cannot be read (deleted, private).
+                        val songs = run.search { playlistSongs(candidate.id) } ?: return null
+                        if (acceptPlaylist(album.title, titles, artistName, candidate, songs, lengths)) {
+                            val tile = candidate.copy(
+                                title = title,
+                                author = com.music.innertube.models.Artist(artistName, null),
+                                thumbnail = AppleMusicArtistPage.artworkUrl(album.artwork) ?: candidate.thumbnail,
+                            )
+                            album.year?.let { years[tile.id] = it }
+                            memo?.put(memoKey, tile)
+                            return tile
+                        }
+                    }
+                }
+            }
+            val fromUploads = runCatching { buildFromUploads(album) }.getOrNull()
+            if (fromUploads == null) {
+                complete.set(false)
+                return null
+            }
+            memo?.put(memoKey, fromUploads.tile)
+            return fromUploads.tile
         }
 
         // Review fix: a compilation is never a user's playlist — a «Greatest Hits» mix of the same hits is another list, under Apple's
@@ -718,11 +740,72 @@ object ArtistExtraSources {
     }
 
     /**
+     * Round 7 (owner: «búscalo como yo, por el título del álbum, en las listas de la comunidad»): a playlist worth opening for the
+     * release [appleTitle] — its title holds the release's title (the artist need not be in it: «lenguaje de amor» by a user), never
+     * another version ([isAltVersion]), live only for a live release. Whether it IS the release is [acceptPlaylist]'s call.
+     */
+    internal fun playlistMayBe(appleTitle: String, candidate: PlaylistItem): Boolean =
+        hasWords(ArtistDiscography.fold(candidate.title), albumKey(displayTitle(appleTitle))) &&
+            isLive(candidate.title) == isLive(appleTitle) &&
+            (isAltVersion(appleTitle) || !isAltVersion(candidate.title))
+
+    /**
+     * Round 7: how many of the release's songs ([appleTracks], their lengths [appleDurationsMs] by index when known) the playlist's
+     * [songs] hold, one song for one track at most, the closest length first: a song whose title names the track (within
+     * [UploadLengths.NAMED_MS] when both lengths are known), or one titled as the release itself whose length is within
+     * [UploadLengths.RELEASE_MS] of the track's (an artist who uploads each track under the album's name: Alex Campos' «Lenguaje de
+     * Amor»). Returns (matched, matched with both lengths known).
+     */
+    internal fun matchedTracks(
+        appleTitle: String,
+        appleTracks: List<String>,
+        appleDurationsMs: List<Long?>,
+        songs: List<SongItem>,
+    ): Pair<Int, Int> {
+        val release = ArtistDiscography.fold(displayTitle(appleTitle))
+        data class Pair3(val track: Int, val song: Int, val diff: Long, val timed: Boolean)
+        val pairs = ArrayList<Pair3>()
+        appleTracks.forEachIndexed { t, track ->
+            val key = albumKey(track)
+            val length = appleDurationsMs.getOrNull(t)?.takeIf { it > 0 }
+            songs.forEachIndexed { s, song ->
+                val songTitle = ArtistDiscography.fold(song.title)
+                val seconds = song.duration?.toLong()
+                val diff = if (length != null && seconds != null) kotlin.math.abs(seconds * 1_000 - length) else null
+                when {
+                    key.isNotEmpty() && hasWords(songTitle, key) && (diff == null || diff <= maxOf(UploadLengths.NAMED_MS, length!! / 25)) ->
+                        pairs += Pair3(t, s, diff ?: Long.MAX_VALUE / 2, diff != null)
+                    release.isNotEmpty() && songTitle == release && diff != null && diff <= UploadLengths.RELEASE_MS ->
+                        pairs += Pair3(t, s, diff, true)
+                }
+            }
+        }
+        val usedTracks = HashSet<Int>()
+        val usedSongs = HashSet<Int>()
+        var timed = 0
+        for (pair in pairs.sortedBy { it.diff }) {
+            if (pair.track in usedTracks || pair.song in usedSongs) continue
+            usedTracks += pair.track
+            usedSongs += pair.song
+            if (pair.timed) timed++
+        }
+        return usedTracks.size to timed
+    }
+
+    /** How close an upload's length must be to the track's: [NAMED_MS] (or 4 %) when its title names it, [RELEASE_MS] when titled as the release. */
+    internal object UploadLengths {
+        const val NAMED_MS = 8_000L
+        const val RELEASE_MS = 3_000L
+    }
+
+    /**
      * Round 5 («si en YouTube un usuario normal lo subió como álbum o como playlist, agrégalo»): the playlist [candidate] with its
      * [songs] IS the Apple release [appleTitle] whose songs are [appleTracks] — strict, so a mix or another record never passes: its
-     * title holds the release's title; most of its songs are credited to the artist; it is neither another version of them
-     * ([isAltVersion]) nor live when the release is not (or the reverse); it holds between 70 % and 150 % as many songs as the release
-     * has (at least [PLAYLIST_MIN_TRACKS]); and at least 70 % of the release's songs are in it by title.
+     * title holds the release's title; it is neither another version of them ([isAltVersion]) nor live when the release is not (or the
+     * reverse); it holds between 70 % and 150 % as many songs as the release has (at least [PLAYLIST_MIN_TRACKS]); at least 70 % of the
+     * release's songs are in it ([matchedTracks]); and — round 7, a user's list of uploads is credited to the uploaders, not the
+     * artist — either most of its songs are credited to the artist, or 70 % of the release's songs are in it with their lengths
+     * ([appleDurationsMs]) confirmed (a cover album has other lengths).
      */
     internal fun acceptPlaylist(
         appleTitle: String,
@@ -730,6 +813,7 @@ object ArtistExtraSources {
         artistName: String,
         candidate: PlaylistItem,
         songs: List<SongItem>,
+        appleDurationsMs: List<Long?> = emptyList(),
     ): Boolean {
         val n = appleTracks.size
         if (n < PLAYLIST_MIN_TRACKS) return false
@@ -746,21 +830,13 @@ object ArtistExtraSources {
         // Review fix: never a karaoke, backing-track («pistas»), instrumental, cover, tribute or 8D / slowed / nightcore list — by its
         // title or most of its songs (unless Apple's own release says so) — and always mostly the artist's own songs.
         if (!isAltVersion(appleTitle) && (isAltVersion(candidate.title) || songs.count { isAltVersion(it.title) } * 2 > songs.size)) return false
+        if (!hasWords(ArtistDiscography.fold(candidate.title), albumKey(displayTitle(appleTitle)))) return false
+        if (songs.size * 10 < n * 7 || songs.size * 10 > n * 15) return false
+        val (found, timed) = matchedTracks(appleTitle, appleTracks, appleDurationsMs, songs)
+        if (found * 10 < n * 7) return false
         val names = creditNames(artistName)
         val byArtist = songs.count { song -> song.artists.any { artist -> creditNames(artist.name).any { it in names } } }
-        if (byArtist * 2 <= songs.size) return false
-        if (!playlistTitleFits(appleTitle, artistName, candidate) &&
-            !hasWords(ArtistDiscography.fold(candidate.title), albumKey(displayTitle(appleTitle)))
-        ) {
-            return false
-        }
-        if (songs.size * 10 < n * 7 || songs.size * 10 > n * 15) return false
-        val songTitles = songs.map { ArtistDiscography.fold(it.title) }
-        val found = appleTracks.count { track ->
-            val key = albumKey(track)
-            key.isNotEmpty() && songTitles.any { hasWords(it, key) }
-        }
-        return found * 10 >= n * 7
+        return byArtist * 2 > songs.size || timed * 10 >= n * 7
     }
 
     /** The YouTube Music album of one of the artist's own Apple releases: the same release, credited to this artist. */

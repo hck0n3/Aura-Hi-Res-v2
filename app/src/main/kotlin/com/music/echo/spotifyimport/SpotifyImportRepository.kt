@@ -846,13 +846,15 @@ class SpotifyImportRepository @Inject constructor(
         // real match as a Video (lyric videos, unusual distribution) — FILTER_SONG never surfaces it
         // as a candidate, but a manual search (no type filter) does find it. Only tried once both
         // song attempts already failed, so this never widens what a confident song match accepts.
-        // [thorough] also takes an uploaded video of that very track when nothing official is there ([UploadedVideoMatch]).
-        val video = searchAndScore(track, index, primaryQuery, filter = YouTube.SearchFilter.FILTER_VIDEO, strict = strict, uploads = thorough)
+        // [thorough] also takes an uploaded video of that very track when nothing official is there ([UploadedVideoMatch]) — unless the
+        // caller asks for official songs only ([UploadedVideoMatch.Allowed]).
+        val uploads = thorough && kotlin.coroutines.coroutineContext[UploadedVideoMatch.Allowed]?.allowed != false
+        val video = searchAndScore(track, index, primaryQuery, filter = YouTube.SearchFilter.FILTER_VIDEO, strict = strict, uploads = uploads)
         if (video is MatchResult.Success) return video
         if (thorough && video.isTransient()) return video
         if (cleanedQuery != null) {
             val cleanedVideo = searchAndScore(
-                track, index, cleanedQuery, filter = YouTube.SearchFilter.FILTER_VIDEO, strict = strict, uploads = thorough,
+                track, index, cleanedQuery, filter = YouTube.SearchFilter.FILTER_VIDEO, strict = strict, uploads = uploads,
             )
             if (cleanedVideo is MatchResult.Success || cleanedVideo.isTransient()) return cleanedVideo
         }

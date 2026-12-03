@@ -21,6 +21,15 @@ import kotlin.math.abs
  */
 object UploadedVideoMatch {
 
+    /**
+     * Owner's order (round 7): users' uploads are the LAST resort — a release is first built from official songs, then looked for as
+     * a community playlist, and only then built with uploads. A matching run under `Allowed(false)` takes no upload; without the
+     * element, an artist-page list takes them (a list opened by the user).
+     */
+    class Allowed(val allowed: Boolean) : kotlin.coroutines.AbstractCoroutineContextElement(Allowed) {
+        companion object Key : kotlin.coroutines.CoroutineContext.Key<Allowed>
+    }
+
     const val RELEASE_TOLERANCE_MS = 3_000L
     const val NAMED_TOLERANCE_MS = 8_000L
 

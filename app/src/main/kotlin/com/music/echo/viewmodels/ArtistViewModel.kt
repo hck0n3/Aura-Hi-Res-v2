@@ -216,11 +216,15 @@ class ArtistViewModel @Inject constructor(
         album: iad1tya.echo.music.utils.AppleMusicArtistPage.Album,
         store: String,
         artistName: String,
+        uploads: Boolean = false,
     ): ArtistExtraSources.Built? {
         val key = ArtistLists.appleKey(ArtistLists.Kind.APPLE_RELEASE, store, album.appleId) ?: return ArtistExtraSources.Built(null)
         val title = ArtistExtraSources.displayTitle(album.title)
         ArtistListResolver.register(key, title)
-        ArtistListResolver.load(context, key, ArtistExtraSources.BUILT_CHECK_TRACKS, background = true)
+        // Owner's order (round 7): official songs first; users' uploads only as the last resort ([uploads]: its songs looked for again).
+        withContext(iad1tya.echo.music.spotifyimport.UploadedVideoMatch.Allowed(uploads)) {
+            ArtistListResolver.load(context, key, ArtistExtraSources.BUILT_CHECK_TRACKS, background = true, recheck = uploads)
+        }
         val state = ArtistListResolver.state(key).value
         if (state.failed) return null
         if (state.songs.isEmpty()) return ArtistExtraSources.Built(null)
@@ -354,9 +358,15 @@ class ArtistViewModel @Inject constructor(
                     // Round 5 («si en YouTube un usuario normal lo subió como álbum o como playlist, agrégalo»): a release YouTube Music
                     // has no album for is looked for among the playlists (users' and YouTube Music's own), checked against Apple's songs.
                     // One search a release (review fix, rule 7: the featured-playlists search is not asked as well).
-                    searchPlaylists = { query ->
-                        YouTube.search(query, YouTube.SearchFilter.FILTER_COMMUNITY_PLAYLIST).getOrNull()
-                            ?.items?.filterIsInstance<com.music.innertube.models.PlaylistItem>()
+                    // Round 7: the community lists (as the owner searches them), then YouTube Music's featured ones.
+                    searchPlaylists = { query, featured ->
+                        val filter = if (featured) YouTube.SearchFilter.FILTER_FEATURED_PLAYLIST else YouTube.SearchFilter.FILTER_COMMUNITY_PLAYLIST
+                        YouTube.search(query, filter).getOrNull()?.items?.filterIsInstance<com.music.innertube.models.PlaylistItem>()
+                    },
+                    // The last resort: built with users' uploads of the songs still missing.
+                    buildFromUploads = { album ->
+                        awaitOnScreen()
+                        buildAppleRelease(album, apple.store, name, uploads = true)
                     },
                     // A list that cannot be read (deleted, private, another shape) is no failure of the network: just no songs.
                     // Review fix: an HTTP answer that is no playlist (429, 4xx, 5xx: innertube throws them) or the network is no answer —
@@ -380,7 +390,7 @@ class ArtistViewModel @Inject constructor(
                         if (key == null) {
                             emptyList()
                         } else {
-                            appleTrackTitles[key.value] ?: ArtistListResolver.appleRelease(key)?.tracks?.map { it.title }?.also {
+                            appleTrackTitles[key.value] ?: ArtistListResolver.appleRelease(key)?.tracks?.also {
                                 if (appleTrackTitles.size >= 500) appleTrackTitles.clear()
                                 appleTrackTitles[key.value] = it
                             }
@@ -942,7 +952,7 @@ class ArtistViewModel @Inject constructor(
 
         // Review fix (rule 7): the song titles of each Apple release looked up this session (an empty list = iTunes knows none), so it is
         // asked once. Bounded: cleared past 500 releases.
-        private val appleTrackTitles = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+        private val appleTrackTitles = java.util.concurrent.ConcurrentHashMap<String, List<iad1tya.echo.music.utils.AppleMusicArtistPage.Track>>()
 
         // Round 4: the pauses before an unanswered Apple page or search is asked again while the artist page is open.
         private val APPLE_RESUME_DELAYS_MS = listOf(10_000L, 30_000L, 90_000L, 240_000L)
