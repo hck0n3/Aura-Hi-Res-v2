@@ -108,6 +108,7 @@ import iad1tya.echo.music.ui.menu.YouTubeAlbumMenu
 import iad1tya.echo.music.ui.menu.YouTubeArtistMenu
 import iad1tya.echo.music.ui.menu.YouTubePlaylistMenu
 import iad1tya.echo.music.ui.menu.YouTubeSongMenu
+import iad1tya.echo.music.ui.screens.artist.ArtistExtraSources
 import iad1tya.echo.music.ui.screens.artist.ArtistSectionBuffer
 import iad1tya.echo.music.ui.utils.rememberIsAppInForeground
 import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
@@ -197,6 +198,7 @@ fun AuraArtistScreen(
     val latestReleaseDates by viewModel.latestReleaseDates.collectAsState()
     val expandedPopularSongs by viewModel.expandedPopularSongs.collectAsState()
     val fallbackBio by viewModel.fallbackBio.collectAsState()
+    val artistExtras by viewModel.artistExtras.collectAsState()
 
     val hideExplicit by rememberPreference(key = HideExplicitKey, defaultValue = false)
     val showArtistDescription by rememberPreference(ShowArtistDescriptionKey, defaultValue = true)
@@ -249,6 +251,9 @@ fun AuraArtistScreen(
     val fromYourLibraryTitle = stringResource(R.string.from_your_library)
     val yourLibraryTitle = stringResource(R.string.your_library)
     val latestReleaseTitle = stringResource(R.string.latest_release)
+    val liveAlbumsTitle = stringResource(R.string.artist_live_albums)
+    val appearsOnTitle = stringResource(R.string.artist_appears_on)
+    val fansAlsoLikeTitle = stringResource(R.string.artist_fans_also_like)
     val filteredLibrarySongsYt = remember(artistPageLibrarySongs, hideExplicit) {
         if (hideExplicit) artistPageLibrarySongs.filter { !it.song.explicit } else artistPageLibrarySongs
     }
@@ -266,9 +271,21 @@ fun AuraArtistScreen(
         yourLibraryTitle,
         latestReleaseTitle,
         latestReleaseDates,
+        artistExtras,
+        liveAlbumsTitle,
+        appearsOnTitle,
+        fansAlsoLikeTitle,
     ) {
         val seenTitles = linkedSetOf<String>()
-        val ranked = artistPage?.sections.orEmpty().filter { section ->
+        // Owner 2026-12-03: Apple Music's live albums / appears on / similar artists, matched on YouTube Music, joined in here only.
+        val merged = ArtistExtraSources.merge(
+            artistPage?.sections.orEmpty(),
+            artistExtras,
+            liveAlbumsTitle,
+            appearsOnTitle,
+            fansAlsoLikeTitle,
+        )
+        val ranked = merged.filter { section ->
             val title = section.title.trim()
             if (title.isEmpty() || section.items.isEmpty()) return@filter false
             if (showedLocalLibraryPreview &&
@@ -823,7 +840,13 @@ fun AuraArtistScreen(
                                             "artist/${viewModel.artistId}/items" +
                                                 "?browseId=${more.browseId}&params=${more.params}",
                                         )
-                                    } else if (sectionItems.all { it is AlbumItem }) {
+                                    } else if (
+                                        sectionItems.all { it is AlbumItem } &&
+                                        // The live and guest shelves are not this artist's discography: the iTunes completion of that
+                                        // route would add his studio albums to them. They open the plain grid (owner 2026-12-03).
+                                        section.title != liveAlbumsTitle &&
+                                        !isArtistGuestSectionTitle(section.title)
+                                    ) {
                                         // Ronda 2, punto 9 del dueño: Álbumes/Singles sin moreEndpoint
                                         // (frecuente, no solo en artistas grandes) caían al grid crudo de
                                         // ArtistSectionBuffer sin pasar nunca por el motor de reconciliación
@@ -1416,7 +1439,7 @@ internal fun appleArtistSectionRank(title: String): Int {
         t.contains("compilation") || t.contains("recopil") -> 9
         t.contains("appear") || t.contains("aparece") || t.contains("featuring") -> 10
         t.contains("similar") || t.contains("also like") || t.contains("fans might") ||
-            t.contains("artistas similares") -> 13
+            t.contains("artistas similares") || t.contains("podría gustar") || t.contains("podria gustar") -> 13
         else -> 50
     }
 }

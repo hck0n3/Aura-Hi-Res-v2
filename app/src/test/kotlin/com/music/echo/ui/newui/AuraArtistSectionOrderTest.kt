@@ -52,4 +52,15 @@ class AuraArtistSectionOrderTest {
         assertEquals(0, appleArtistSectionRank("Songs"))
         assertEquals(0, appleArtistSectionRank("Canciones"))
     }
+
+    @Test
+    fun appleMusicShelvesTakeApplesPlaces() {
+        // Owner 2026-12-03: the shelves Apple Music adds (strings artist_live_albums / artist_appears_on / artist_fans_also_like).
+        assertEquals(8, appleArtistSectionRank("Álbumes en vivo"))
+        assertEquals(8, appleArtistSectionRank("Live albums"))
+        assertEquals(10, appleArtistSectionRank("Aparece en"))
+        assertEquals(10, appleArtistSectionRank("Appears on"))
+        assertEquals(13, appleArtistSectionRank("A los fans podría gustarles"))
+        assertEquals(13, appleArtistSectionRank("Fans might also like"))
+    }
 }

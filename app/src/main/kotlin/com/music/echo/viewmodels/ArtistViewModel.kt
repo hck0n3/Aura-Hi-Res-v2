@@ -124,6 +124,43 @@ class ArtistViewModel @Inject constructor(
         }
     }
 
+    // Owner 2026-12-03: «"Aparece en" y "A los fans podría gustarle" = YouTube Music + Apple Music; separa los álbumes en vivo como Apple
+    // Music, sin repetirlos». The Apple Music shelves matched on YouTube Music — see
+    // [iad1tya.echo.music.ui.screens.artist.ArtistExtraSources]; the screen merges them at draw time, never into [artistPage] or its
+    // caches. Null while loading or when the network failed: the page is then exactly YouTube Music's. Starts from the session cache so
+    // coming back to an artist draws the same shelves at once (no layout jump).
+    private val _artistExtras = MutableStateFlow(artistExtrasCache[artistId])
+    val artistExtras: StateFlow<iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.Extras?> = _artistExtras
+    private var artistExtrasRequested = false
+
+    private fun loadArtistExtras(page: ArtistPage) {
+        if (_artistExtras.value != null || artistExtrasRequested) return
+        val name = page.artist.title.trim()
+        if (name.isEmpty()) return
+        artistExtrasRequested = true
+        viewModelScope.launch(Dispatchers.IO) {
+            val apple = iad1tya.echo.music.utils.AppleMusicArtistPage
+                .fetch(name, iad1tya.echo.music.utils.systemRegionCode()) ?: return@launch
+            val resolved = iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.resolve(
+                apple = apple,
+                artistName = name,
+                artistChannelId = page.artist.id,
+                sections = page.sections,
+                searchAlbums = { query ->
+                    YouTube.search(query, YouTube.SearchFilter.FILTER_ALBUM).getOrNull()
+                        ?.items?.filterIsInstance<com.music.innertube.models.AlbumItem>()
+                },
+                searchArtists = { query ->
+                    YouTube.search(query, YouTube.SearchFilter.FILTER_ARTIST).getOrNull()
+                        ?.items?.filterIsInstance<com.music.innertube.models.ArtistItem>()
+                },
+            )
+            // Remembered for the session only when every search answered: a half-failed run is tried again on the next visit.
+            if (resolved.complete) artistExtrasCache[artistId] = resolved.extras
+            _artistExtras.value = resolved.extras
+        }
+    }
+
     /**
      * Load (once per artist name per session) the iTunes release dates that break same-year ties on the
      * «Último lanzamiento» card. Two stores at most (US + the device's own region), the same public
@@ -300,6 +337,10 @@ class ArtistViewModel @Inject constructor(
 
         // Session cache of the web bio fallback, keyed by the navigated artistId ("" = no source had one).
         private val fallbackBioCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+        // Session cache of the Apple Music shelves matched on YouTube Music, keyed by the navigated artistId.
+        private val artistExtrasCache =
+            java.util.concurrent.ConcurrentHashMap<String, iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.Extras>()
     }
 
     init {
@@ -432,6 +473,7 @@ class ArtistViewModel @Inject constructor(
                     pageCache[artistId] = filteredPage
                     loaded = true
                     loadFallbackBio(filteredPage)
+                    loadArtistExtras(filteredPage)
                     launch { ArtistPageCache.save(context, artistId, filteredPage) }
                     launch(Dispatchers.IO) {
                         expandPopularSongsSection(

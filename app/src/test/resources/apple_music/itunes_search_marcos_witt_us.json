@@ -1,0 +1,14 @@
+
+
+
+{
+ "resultCount":5,
+ "results": [
+{"wrapperType":"artist", "artistType":"Artist", "artistName":"Marcos Witt", "artistLinkUrl":"https://music.apple.com/us/artist/marcos-witt/6557918?uo=4", "artistId":6557918, "amgArtistId":141591, "primaryGenreName":"Latin", "primaryGenreId":12}, 
+{"wrapperType":"artist", "artistType":"Artist", "artistName":"Blest y Marcos Witt", "artistLinkUrl":"https://music.apple.com/us/artist/blest-y-marcos-witt/258842343?uo=4", "artistId":258842343}, 
+{"wrapperType":"artist", "artistType":"Artist", "artistName":"Marcos Witt", "artistLinkUrl":"https://music.apple.com/us/artist/marcos-witt/1823732922?uo=4", "artistId":1823732922}, 
+{"wrapperType":"artist", "artistType":"Artist", "artistName":"Marcos Witt", "artistLinkUrl":"https://music.apple.com/us/artist/marcos-witt/1889503841?uo=4", "artistId":1889503841}, 
+{"wrapperType":"artist", "artistType":"Artist", "artistName":"Marcos Guerra Witt", "artistLinkUrl":"https://music.apple.com/us/artist/marcos-guerra-witt/1571170681?uo=4", "artistId":1571170681, "primaryGenreName":"Children's Music", "primaryGenreId":4}]
+}
+
+

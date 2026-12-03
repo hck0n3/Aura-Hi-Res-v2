@@ -1,0 +1,218 @@
+package iad1tya.echo.music.ui.screens.artist
+
+import com.music.innertube.models.AlbumItem
+import com.music.innertube.models.ArtistItem
+import com.music.innertube.models.PlaylistItem
+import com.music.innertube.models.YTItem
+import com.music.innertube.pages.ArtistSection
+import iad1tya.echo.music.ui.newui.isArtistGuestSectionTitle
+import iad1tya.echo.music.utils.AppleMusicArtistPage
+import iad1tya.echo.music.utils.iTunesDiscography
+import iad1tya.echo.music.viewmodels.LIVE_MARKER
+import iad1tya.echo.music.viewmodels.reconKey
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.abs
+
+/**
+ * Owner 2026-12-03: «"Aparece en" = YouTube Music + Apple Music; "A los fans podría gustarle" = YouTube Music + Apple Music, unidos; y
+ * separa los álbumes en vivo como lo hace Apple Music, sin ponerlos repetidos». The Apple shelves ([AppleMusicArtistPage]) turned into
+ * PLAYABLE YouTube Music items — an Apple album or artist with no YouTube Music match is never shown — and merged into the page's own
+ * shelves at draw time (never written into the cached [com.music.innertube.pages.ArtistPage]).
+ */
+object ArtistExtraSources {
+
+    /** The YouTube Music items the Apple shelves matched, in Apple's order. */
+    data class Extras(
+        val liveAlbums: List<AlbumItem>,
+        val appearsOn: List<AlbumItem>,
+        val similarArtists: List<ArtistItem>,
+    ) {
+        val isEmpty: Boolean get() = liveAlbums.isEmpty() && appearsOn.isEmpty() && similarArtists.isEmpty()
+
+        companion object {
+            val EMPTY = Extras(emptyList(), emptyList(), emptyList())
+        }
+    }
+
+    /** [extras] plus whether every search answered (only then is it worth remembering for the session). */
+    data class Resolved(val extras: Extras, val complete: Boolean)
+
+    /** Apple shows 12 items a shelf at most; never more YouTube Music searches than that per shelf (battery, AGENTS rule 7). */
+    const val MAX_PER_SECTION = 12
+
+    private const val PARALLEL_SEARCHES = 3
+
+    private val CREDIT_SPLIT = Regex("""\s*(?:,|&|\by\b|\band\b|\bx\b|\bwith\b|\bcon\b)\s*""", RegexOption.IGNORE_CASE)
+
+    internal fun albumKey(raw: String): String = ArtistDiscography.fold(iTunesDiscography.normalizeTitle(raw))
+
+    internal fun isLive(raw: String): Boolean = reconKey(raw).endsWith(LIVE_MARKER)
+
+    /** Every artist named in one credit line ("Miel San Marcos & Daniel Calveti" → both), folded, plus the whole line. */
+    internal fun creditNames(credit: String): Set<String> =
+        (credit.split(CREDIT_SPLIT) + credit).map(ArtistDiscography::fold).filterTo(HashSet()) { it.isNotEmpty() }
+
+    private fun creditedToAny(album: AlbumItem, names: Set<String>): Boolean =
+        album.artists.orEmpty().any { artist -> creditNames(artist.name).any { it in names } }
+
+    /**
+     * The same live release: same title once edition words are dropped, and the same year (±1: Apple and YouTube Music date some
+     * re-issues a year apart). Without a year on either side only two titles that BOTH say they are live count — Apple files some live
+     * albums under a bare title («Poderoso», 1993) while a studio «Poderoso - Single» of 2025 also exists.
+     */
+    internal fun sameLiveAlbum(apple: AppleMusicArtistPage.Album, yt: AlbumItem): Boolean {
+        if (albumKey(apple.title) != albumKey(yt.title)) return false
+        val appleYear = apple.year
+        val ytYear = yt.year
+        if (appleYear != null && ytYear != null) return abs(appleYear - ytYear) <= 1
+        return isLive(apple.title) && isLive(yt.title)
+    }
+
+    /** The YouTube Music album of one Apple live album; a search hit must also be credited to this artist. */
+    internal fun pickLiveMatch(
+        apple: AppleMusicArtistPage.Album,
+        candidates: List<AlbumItem>,
+        artistName: String?,
+    ): AlbumItem? {
+        val names = artistName?.let(::creditNames)
+        return candidates.firstOrNull { yt -> sameLiveAlbum(apple, yt) && (names == null || creditedToAny(yt, names)) }
+    }
+
+    /** The YouTube Music release of one Apple «Aparece en» album: same title and liveness, credited to its primary artist or to this one. */
+    internal fun pickAppearsOnMatch(
+        apple: AppleMusicArtistPage.Album,
+        candidates: List<AlbumItem>,
+        artistName: String,
+    ): AlbumItem? {
+        val key = albumKey(apple.title)
+        if (key.isEmpty()) return null
+        val live = isLive(apple.title)
+        val names = creditNames(apple.subtitle.orEmpty()) + creditNames(artistName)
+        return candidates.firstOrNull { yt -> albumKey(yt.title) == key && isLive(yt.title) == live && creditedToAny(yt, names) }
+    }
+
+    /** The YouTube Music channel of one Apple similar artist: exactly the same name, a real channel (UC…). */
+    internal fun pickArtistMatch(name: String, candidates: List<ArtistItem>): ArtistItem? {
+        val wanted = ArtistDiscography.fold(name)
+        if (wanted.isEmpty()) return null
+        return candidates.firstOrNull { it.id.startsWith("UC") && ArtistDiscography.fold(it.title) == wanted }
+    }
+
+    /**
+     * Matches the Apple shelves on YouTube Music. Live albums are looked for first among the page's own albums (no search at all), then
+     * searched; every shelf is capped at [MAX_PER_SECTION] and at most [PARALLEL_SEARCHES] searches run at a time. A search answers
+     * null when it failed — the result then is not [Resolved.complete].
+     */
+    suspend fun resolve(
+        apple: AppleMusicArtistPage.Sections,
+        artistName: String,
+        artistChannelId: String,
+        sections: List<ArtistSection>,
+        searchAlbums: suspend (String) -> List<AlbumItem>?,
+        searchArtists: suspend (String) -> List<ArtistItem>?,
+    ): Resolved = coroutineScope {
+        val ownAlbums = sections.filterNot { isArtistGuestSectionTitle(it.title) }.flatMap { it.items }.filterIsInstance<AlbumItem>()
+        val guestKeys = sections.filter { isArtistGuestSectionTitle(it.title) }.flatMap { it.items }
+            .filterIsInstance<AlbumItem>().mapTo(HashSet()) { albumKey(it.title) }
+        val knownArtists = sections.flatMap { it.items }.filterIsInstance<ArtistItem>()
+            .mapTo(HashSet()) { ArtistDiscography.fold(it.title) }
+            .apply { add(ArtistDiscography.fold(artistName)) }
+        val gate = Semaphore(PARALLEL_SEARCHES)
+        val complete = AtomicBoolean(true)
+        suspend fun <T> search(block: suspend () -> List<T>?): List<T> {
+            val found = gate.withPermit { runCatching { block() }.getOrNull() }
+            if (found == null) complete.set(false)
+            return found.orEmpty()
+        }
+
+        val live = apple.liveAlbums.take(MAX_PER_SECTION).map { album ->
+            async {
+                pickLiveMatch(album, ownAlbums, artistName = null)
+                    ?: pickLiveMatch(album, search { searchAlbums("$artistName ${album.title}") }, artistName)
+            }
+        }
+        val appears = apple.appearsOn.take(MAX_PER_SECTION)
+            .filter { albumKey(it.title) !in guestKeys }
+            .map { album ->
+                async {
+                    val primary = album.subtitle?.split(CREDIT_SPLIT)?.firstOrNull()?.trim().orEmpty().ifEmpty { artistName }
+                    pickAppearsOnMatch(album, search { searchAlbums("$primary ${album.title}") }, artistName)
+                }
+            }
+        val similar = apple.similarArtists.take(MAX_PER_SECTION)
+            .filter { ArtistDiscography.fold(it.name) !in knownArtists }
+            .map { artist -> async { pickArtistMatch(artist.name, search { searchArtists(artist.name) }) } }
+
+        Resolved(
+            Extras(
+                liveAlbums = live.awaitAll().filterNotNull().distinctBy { it.id },
+                appearsOn = appears.awaitAll().filterNotNull().distinctBy { it.id },
+                similarArtists = similar.awaitAll().filterNotNull()
+                    .filter { it.id != artistChannelId }
+                    .distinctBy { it.id },
+            ),
+            complete.get(),
+        )
+    }
+
+    /**
+     * The page's shelves with [extras] merged in, before the screen ranks them:
+     * - the live albums leave every own shelf (Álbumes, Sencillos…; a shelf left empty goes) and get their own [liveTitle] shelf;
+     * - the «Aparece en» matches join the page's guest shelf after its own items (a new [appearsOnTitle] shelf when it has none);
+     * - the similar artists join the page's artists shelf, YouTube Music's first and then Apple's (a new [similarTitle] shelf when none).
+     * A repeated id is never added twice.
+     */
+    fun merge(
+        sections: List<ArtistSection>,
+        extras: Extras?,
+        liveTitle: String,
+        appearsOnTitle: String,
+        similarTitle: String,
+    ): List<ArtistSection> {
+        if (extras == null || extras.isEmpty) return sections
+        var out = sections
+        if (extras.liveAlbums.isNotEmpty()) {
+            val liveIds = extras.liveAlbums.mapTo(HashSet()) { it.id }
+            val liveReleases = extras.liveAlbums.mapTo(HashSet()) { ArtistDiscography.keyOf(it) }
+            out = out.mapNotNull { section ->
+                if (isArtistGuestSectionTitle(section.title)) return@mapNotNull section
+                val kept = section.items.filterNot { it is AlbumItem && (it.id in liveIds || ArtistDiscography.keyOf(it) in liveReleases) }
+                when {
+                    kept.size == section.items.size -> section
+                    kept.isEmpty() -> null
+                    else -> section.copy(items = kept)
+                }
+            } + ArtistSection(title = liveTitle, items = extras.liveAlbums, moreEndpoint = null)
+        }
+        if (extras.appearsOn.isNotEmpty()) {
+            out = unionInto(out, extras.appearsOn, appearsOnTitle) { section ->
+                isArtistGuestSectionTitle(section.title) && section.items.none { it is PlaylistItem }
+            }
+        }
+        if (extras.similarArtists.isNotEmpty()) {
+            out = unionInto(out, extras.similarArtists, similarTitle) { section ->
+                section.items.isNotEmpty() && section.items.all { it is ArtistItem }
+            }
+        }
+        return out
+    }
+
+    private fun unionInto(
+        sections: List<ArtistSection>,
+        added: List<YTItem>,
+        newTitle: String,
+        isTarget: (ArtistSection) -> Boolean,
+    ): List<ArtistSection> {
+        val at = sections.indexOfFirst(isTarget)
+        if (at < 0) return sections + ArtistSection(title = newTitle, items = added, moreEndpoint = null)
+        val target = sections[at]
+        val union = (target.items + added).distinctBy { it.id }
+        if (union.size == target.items.size) return sections
+        return sections.toMutableList().apply { this[at] = target.copy(items = union) }
+    }
+}

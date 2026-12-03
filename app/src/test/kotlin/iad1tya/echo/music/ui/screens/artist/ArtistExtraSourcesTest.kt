@@ -1,0 +1,174 @@
+package iad1tya.echo.music.ui.screens.artist
+
+import com.music.innertube.models.AlbumItem
+import com.music.innertube.models.Artist
+import com.music.innertube.models.ArtistItem
+import com.music.innertube.models.PlaylistItem
+import com.music.innertube.models.SongItem
+import com.music.innertube.pages.ArtistSection
+import iad1tya.echo.music.utils.AppleMusicArtistPage
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.Collections
+
+/**
+ * Owner 2026-12-03: «"Aparece en" y "A los fans podría gustarle" con YouTube Music + Apple Music; separa los álbumes en vivo como Apple
+ * Music, sin repetirlos». Only items with a YouTube Music match are ever shown; the merge never repeats an item.
+ */
+class ArtistExtraSourcesTest {
+
+    private fun album(id: String, title: String, year: Int? = null, vararg artists: String) = AlbumItem(
+        browseId = id,
+        playlistId = "OLAK_$id",
+        title = title,
+        artists = artists.map { Artist(it, null) }.ifEmpty { null },
+        year = year,
+        thumbnail = "",
+    )
+
+    private fun artist(id: String, name: String) =
+        ArtistItem(id = id, title = name, thumbnail = null, shuffleEndpoint = null, radioEndpoint = null)
+
+    private fun song(id: String) = SongItem(id = id, title = id, artists = emptyList(), thumbnail = "")
+
+    private fun apple(title: String, subtitle: String?) = AppleMusicArtistPage.Album("a_$title", title, subtitle)
+
+    @Test
+    fun `a live album is the same release only with the same year, or with no year when both titles say live`() {
+        val poderoso = apple("Poderoso", "1993")
+        assertTrue(ArtistExtraSources.sameLiveAlbum(poderoso, album("MPREb_1", "Poderoso", 1993)))
+        assertTrue("±1 year", ArtistExtraSources.sameLiveAlbum(poderoso, album("MPREb_1", "Poderoso", 1994)))
+        assertFalse("the 2025 studio single of the same name", ArtistExtraSources.sameLiveAlbum(poderoso, album("MPREb_2", "Poderoso - Single", 2025)))
+        assertFalse("no year and nothing says live", ArtistExtraSources.sameLiveAlbum(poderoso, album("MPREb_1", "Poderoso")))
+        val exaltamos = apple("Te Exaltamos (En Vivo)", "1992")
+        assertTrue(ArtistExtraSources.sameLiveAlbum(exaltamos, album("MPREb_3", "Te Exaltamos (En Vivo)")))
+        assertFalse(ArtistExtraSources.sameLiveAlbum(exaltamos, album("MPREb_4", "Te Exaltaré", 1992)))
+    }
+
+    @Test
+    fun `a searched live album must be credited to this artist`() {
+        val live = apple("Recordando Otra Vez - En Vivo desde Los Ángeles", "2004")
+        val other = album("MPREb_x", "Recordando Otra Vez (En Vivo)", 2004, "Otro Artista")
+        val his = album("MPREb_y", "Recordando Otra Vez (En Vivo)", 2004, "Marcos Witt")
+        assertEquals(his, ArtistExtraSources.pickLiveMatch(live, listOf(other, his), "Marcos Witt"))
+        assertNull(ArtistExtraSources.pickLiveMatch(live, listOf(other), "Marcos Witt"))
+        // On the artist's own page the album needs no credit (YouTube Music leaves it out there).
+        assertEquals(album("MPREb_z", "Recordando Otra Vez", 2004), ArtistExtraSources.pickLiveMatch(live, listOf(album("MPREb_z", "Recordando Otra Vez", 2004)), null))
+    }
+
+    @Test
+    fun `an appears-on release matches on title, liveness and one of its credited artists`() {
+        // Real Apple items (Marcos Witt and Juanes pages, 2026-12-03).
+        val coritos = apple("Coritos (En Vivo) [feat. Marcos Witt & Ingrid Rosario] - EP", "Miel San Marcos & Daniel Calveti")
+        val match = album("MPREb_c", "Coritos (En Vivo)", 2025, "Miel San Marcos", "Daniel Calveti")
+        assertEquals(match, ArtistExtraSources.pickAppearsOnMatch(coritos, listOf(album("MPREb_s", "Coritos", 2025, "Miel San Marcos"), match), "Marcos Witt"))
+        assertNull(ArtistExtraSources.pickAppearsOnMatch(coritos, listOf(album("MPREb_o", "Coritos (En Vivo)", 2025, "Otro")), "Marcos Witt"))
+        val cien = apple("Cien (feat. Juanes) - Single", "Cultura Tres")
+        val cienYt = album("MPREb_cien", "Cien", 2025, "Cultura Tres & Juanes")
+        assertEquals(cienYt, ArtistExtraSources.pickAppearsOnMatch(cien, listOf(cienYt), "Juanes"))
+        assertTrue("antonio orozco" in ArtistExtraSources.creditNames("Aitana, Alejandro Sanz, Antonio José & Antonio Orozco"))
+    }
+
+    @Test
+    fun `a similar artist is a real channel with exactly that name`() {
+        val candidates = listOf(artist("MPLAxyz", "Maná"), artist("UCrock", "Maná Rock"), artist("UCmana", "MANA"))
+        assertEquals("UCmana", ArtistExtraSources.pickArtistMatch("Maná", candidates)?.id)
+        assertNull(ArtistExtraSources.pickArtistMatch("Shakira", candidates))
+    }
+
+    @Test
+    fun `resolve matches live albums on the page first, searches the rest, and reports a failed search`() = runBlocking {
+        val appleSections = AppleMusicArtistPage.Sections(
+            liveAlbums = listOf(apple("Poderoso", "1993"), apple("Te Exaltamos (En Vivo)", "1992"), apple("Enciende una Luz", "1999")),
+            appearsOn = listOf(apple("Bendito Eres (feat. Marcos Witt) - Single", "Alan Villatoro")),
+            similarArtists = listOf(
+                AppleMusicArtistPage.Artist("1", "Danilo Montero"),
+                AppleMusicArtistPage.Artist("2", "Miel San Marcos"),
+                AppleMusicArtistPage.Artist("3", "Marco Barrientos"),
+            ),
+        )
+        val sections = listOf(
+            ArtistSection("Álbumes", listOf(album("MPREb_pod", "Poderoso", 1993), album("MPREb_et", "Eterno", 2026)), null),
+            ArtistSection("A los fans también les podría gustar", listOf(artist("UCmarco", "Marco Barrientos")), null),
+        )
+        val queries = Collections.synchronizedList(ArrayList<String>())
+        val resolved = ArtistExtraSources.resolve(
+            apple = appleSections,
+            artistName = "Marcos Witt",
+            artistChannelId = "UCwitt",
+            sections = sections,
+            searchAlbums = { q ->
+                queries.add(q)
+                when (q) {
+                    "Marcos Witt Te Exaltamos (En Vivo)" -> listOf(album("MPREb_te", "Te Exaltamos (En Vivo)", 1992, "Marcos Witt"))
+                    "Marcos Witt Enciende una Luz" -> null // the search failed
+                    "Alan Villatoro Bendito Eres (feat. Marcos Witt) - Single" ->
+                        listOf(album("MPREb_be", "Bendito Eres", 2018, "Alan Villatoro", "Marcos Witt"))
+                    else -> emptyList()
+                }
+            },
+            searchArtists = { q ->
+                queries.add(q)
+                when (q) {
+                    "Danilo Montero" -> listOf(artist("UCdanilo", "Danilo Montero"))
+                    "Miel San Marcos" -> listOf(artist("UCotro", "Miel San Marcos Kids"))
+                    else -> emptyList()
+                }
+            },
+        )
+        assertEquals(listOf("MPREb_pod", "MPREb_te"), resolved.extras.liveAlbums.map { it.id })
+        assertEquals(listOf("MPREb_be"), resolved.extras.appearsOn.map { it.id })
+        assertEquals("only an exact name, and never one the page already has", listOf("UCdanilo"), resolved.extras.similarArtists.map { it.id })
+        assertFalse("«Poderoso» was on the page: no search", queries.any { it.contains("Poderoso") })
+        assertFalse("«Marco Barrientos» was on the page: no search", "Marco Barrientos" in queries)
+        assertFalse("one search failed: not worth remembering", resolved.complete)
+    }
+
+    @Test
+    fun `merge moves live albums to their own shelf and unions appears-on and similar without repeats`() {
+        val poderoso = album("MPREb_pod", "Poderoso", 1993)
+        val sections = listOf(
+            ArtistSection("Álbumes", listOf(poderoso, album("MPREb_et", "Eterno", 2026)), null),
+            ArtistSection("Sencillos", listOf(album("MPREb_pods", "Poderoso", 2025)), null),
+            ArtistSection("En vivo solo", listOf(album("MPREb_dup", "Poderoso", 1993)), null),
+            ArtistSection("Featured on", listOf(PlaylistItem("VL1", "Lista", null, null, null, null, null, null)), null),
+            ArtistSection("Aparece en", listOf(song("s1")), null),
+            ArtistSection("A los fans también les podría gustar", listOf(artist("UCa", "A")), null),
+        )
+        val extras = ArtistExtraSources.Extras(
+            liveAlbums = listOf(poderoso),
+            appearsOn = listOf(album("MPREb_be", "Bendito Eres", 2018, "Alan Villatoro")),
+            similarArtists = listOf(artist("UCa", "A"), artist("UCb", "B")),
+        )
+        val merged = ArtistExtraSources.merge(sections, extras, "Álbumes en vivo", "Aparece en", "A los fans podría gustarles")
+        val byTitle = merged.associate { it.title to it.items.map { item -> item.id } }
+        assertEquals(listOf("MPREb_et"), byTitle["Álbumes"])
+        assertEquals("the 2025 single is another release", listOf("MPREb_pods"), byTitle["Sencillos"])
+        assertFalse("the same release under another id leaves too; an emptied shelf goes", "En vivo solo" in byTitle)
+        assertEquals(listOf("MPREb_pod"), byTitle["Álbumes en vivo"])
+        assertEquals("a playlists «featured on» shelf is not the guest shelf", listOf("VL1"), byTitle["Featured on"])
+        assertEquals(listOf("s1", "MPREb_be"), byTitle["Aparece en"])
+        assertEquals("YouTube Music's first, then Apple's, no repeats", listOf("UCa", "UCb"), byTitle["A los fans también les podría gustar"])
+        assertFalse("A los fans podría gustarles" in byTitle)
+    }
+
+    @Test
+    fun `merge creates the shelves the page lacks and leaves the page alone without Apple data`() {
+        val sections = listOf(ArtistSection("Álbumes", listOf(album("MPREb_et", "Eterno", 2026)), null))
+        assertSame(sections, ArtistExtraSources.merge(sections, null, "L", "A", "F"))
+        assertSame(sections, ArtistExtraSources.merge(sections, ArtistExtraSources.Extras.EMPTY, "L", "A", "F"))
+        val merged = ArtistExtraSources.merge(
+            sections,
+            ArtistExtraSources.Extras(emptyList(), listOf(album("MPREb_be", "Bendito Eres", 2018)), listOf(artist("UCb", "B"))),
+            "L",
+            "A",
+            "F",
+        )
+        assertEquals(listOf("Álbumes", "A", "F"), merged.map { it.title })
+    }
+}

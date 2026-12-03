@@ -5141,3 +5141,16 @@ Dueño (2026-12-03): «los botones flotantes no son de cristal líquido como lo 
 ## Anexo 2026-12-03: el QR de la TV también la añade a tus dispositivos conectados
 
 Dueño (2026-12-03): «en QR del TV debe conectar el dispositivo a los servicios de Aura para poder agregarlo a los dispositivos conectados entre sí, aparte de lo que ya hace». Al pulsar «Enviar sesión», además de la sesión de Google y la licencia, el teléfono manda (cifrado, igual que lo demás) su **código de emparejamiento** de Ajustes ▸ Dispositivos y su servidor si puso uno propio. La TV lo guarda y entra en la misma sala: aparece en la lista de dispositivos del teléfono. Si el teléfono se empareja por la licencia, no manda código: la licencia que recibe la TV ya la mete en esa sala. Si el teléfono no estaba emparejado de ninguna forma (clave maestra, demo o emparejar por licencia apagado), se crea un código nuevo para los dos; el teléfono lo guarda solo cuando la TV ya lo tiene. Nada cambia en pantalla.
+
+## Anexo 2026-12-03: página del artista con fuentes de la web, Apple Music y Spotify — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-03): «La biografía no siempre aparece; que la jale de la web cuando no la encuentre. En "Aparece en" quiero los resultados de YouTube Music más los de Apple Music. En "A los fans podría gustarle", que se unan los de YouTube Music más Apple Music. Separa los álbumes en vivo como lo hace Apple Music, sin ponerlos repetidos. Y donde el artista "hizo estas playlists", agrega la "This Is" de Spotify».
+
+| Pantalla | Qué cambia |
+|---|---|
+| Artista ▸ «Acerca de» | Si YouTube Music no manda biografía, se muestra la de Wikipedia (idioma de la app, luego inglés) o, si no hay, la de Last.fm, en el mismo bloque y con el mismo interruptor de Ajustes. Si YouTube Music manda la suya, se ve la suya como antes. |
+| Artista ▸ **Álbumes en vivo** (sección nueva) | Los álbumes que Apple Music marca como en vivo y que existen en YouTube Music. Salen de Álbumes / Sencillos para no verse dos veces (si una sección se queda vacía, desaparece). «Ver todos» abre la cuadrícula simple, sin completar con la discografía de iTunes. Va después de Sencillos, como en Apple Music. |
+| Artista ▸ «Aparece en» | A lo de YouTube Music (y lo que ya se buscaba en iTunes y «feat.») se suman, al final y sin repetir, los lanzamientos de la sección «Aparece en» de Apple Music que existen en YouTube Music. Si YouTube Music no tenía esa sección, se crea. «Ver todos» de esta sección, cuando solo tiene álbumes, abre la cuadrícula simple (antes completaba con la discografía propia del artista). |
+| Artista ▸ «A los fans podría gustarles» | Primero los artistas de YouTube Music, luego los «Artistas similares» de Apple Music que tienen canal en YouTube Music con el mismo nombre, sin repetir. Si YouTube Music no tenía esa sección, se crea. |
+
+Solo se muestra lo que se puede reproducir: un álbum o artista de Apple Music sin su igual en YouTube Music no aparece. Todo se carga una vez por artista y sesión, en segundo plano y sin retrasar la página; si Apple Music no responde, la página queda exactamente como antes.
