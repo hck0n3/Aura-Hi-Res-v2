@@ -134,11 +134,10 @@ class DiscoveryViewModel @Inject constructor(
         if (homeStarted) return
         homeStarted = true
         viewModelScope.launch(Dispatchers.IO) {
-            val country = DiscoveryRepository.contentCountry(context).also(::rememberCountry)
             val taste = taste()
             Timber.tag(TAG).i("HOME genres=%d seeds=%d", taste.topGenres.size, taste.seeds.size)
             launch { _editorial.value = loadEditorial(taste.topGenres) }
-            launch { _similar.value = loadSimilar(taste.seeds, country) }
+            launch { _similar.value = loadSimilar(taste.seeds) }
         }
     }
 
@@ -173,7 +172,7 @@ class DiscoveryViewModel @Inject constructor(
 
     private class Candidate(val name: String, val imageUrl: String?, val seed: String)
 
-    private suspend fun loadSimilar(seeds: List<String>, country: String): List<SimilarArtist>? {
+    private suspend fun loadSimilar(seeds: List<String>): List<SimilarArtist>? {
         if (seeds.isEmpty()) return null
         val known = withContext(Dispatchers.IO) {
             val names = runCatching { database.allArtistsByPlayTime().first().map { it.artist.name } }.getOrDefault(emptyList()) +
@@ -181,12 +180,15 @@ class DiscoveryViewModel @Inject constructor(
                 seeds
             names.map(DiscoveryRules::fold).filterTo(HashSet()) { it.isNotEmpty() }
         }
+        // Only Apple's fallback needs the country, so the Spotify shelves never wait for it (it can need a request on Wi-Fi).
+        var appleStore: String? = null
         val perSeed = seeds.map { seed ->
             val spotify = DiscoveryRepository.artistFacts(context, seed)?.related.orEmpty()
                 .map { Candidate(it.name, it.imageUrl, seed) }
             // Apple's «Artistas similares» when Spotify gave nothing for this artist (two requests, no token).
             spotify.ifEmpty {
-                runCatching { AppleMusicArtistPage.fetch(seed, country)?.similarArtists }.getOrNull().orEmpty()
+                val store = appleStore ?: DiscoveryRepository.contentCountry(context).also { appleStore = it }
+                runCatching { AppleMusicArtistPage.fetch(seed, store)?.similarArtists }.getOrNull().orEmpty()
                     .map { Candidate(it.name, null, seed) }
             }
         }
