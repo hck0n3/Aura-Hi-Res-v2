@@ -5335,3 +5335,34 @@ plano; si algo no responde, la página queda como antes.
 Dueño (2026-12-03): «el apartado de wrapped no lo veo; que lo muestre así como lo muestra Spotify y todo el tiempo que Spotify lo muestra». La tarjeta pequeña de Inicio pasa a ser el mismo cartel grande de la página del resumen («Tu año en Aura <año>», «Descubre la banda sonora de tu año.», botón «¡Vamos allá!»), con el botón de ocultar en su esquina. Sale del 1 de diciembre al **16 de enero** (antes hasta el 7), como Spotify, que mantuvo su resumen 2025 hasta el 16 de enero de 2026. Mismas condiciones (escuchas suficientes del año; oculta hasta el año siguiente si se cierra), misma acción, mismo código de registro. Estadísticas sigue con sus dos accesos.
 
 - **2026-12-03 (revisión del QR):** con el mando, el foco inicial ya no cae en «Código nuevo» mientras se espera (un OK reflejo cambiaba el código que se estaba escaneando): cae en la tarjeta del QR, que no hace nada; «Código nuevo» es el foco solo si el código caducó. En la tablet los textos son neutros («este dispositivo») y el paso 3 dice «confirma con «Configurar la TV» (sirve también para este dispositivo)». Nunca en plegables (sensor de bisagra). El punto de espera late unos 15 s y luego queda fijo.
+
+## Anexo 2026-12-03 (2.ª ronda): modo TV — portadas, fondos sin cortes, géneros que bajan, reproductor e «Información» como Spotify (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-03, fotos de su TV y de Spotify en Android TV): «las portadas tienen que aparecer», «los cortes en el fondo del
+diseño no pueden ser posibles», «cuando elijo un género y quiero bajar, no puedo», «quiero la portada del artista» de fondo al
+reproducir, «la información del artista tal cual la muestra Spotify», «en la barra de arriba quiero todo menos Escuchar
+juntos», «que los fondos oscuros sean igual que los de Spotify», «los mismos tamaños que ofrece Spotify en Android TV», «sus
+animaciones también», «el mini reproductor de arriba se anima mientras reproduce». Solo en el modo TV
+(`rememberIsTvShell()`); móvil, plegable, tableta y coche no cambian.
+
+| Antes (modo TV) | Ahora (modo TV) |
+|---|---|
+| Barra ▸ pestaña «Juntos» | Avatar ▸ menú de Aura ▸ «Juntos» (abre la misma pantalla con el mismo manejo de pestaña; registro `UI.TV.MENU_TOGETHER`). La barra queda Inicio · Buscar · Novedades · Tu biblioteca |
+| Chip de «lo que suena» con tres barras quietas | Cuatro barras que suben y bajan mientras suena y la app está en pantalla (quietas en pausa); el chip toma el color de la portada |
+| Tu biblioteca / Inicio ▸ listas propias y accesos con degradado pastel | Cada lista muestra su portada (la suya o la de su primera canción, como la biblioteca Aura); los accesos sin portada (Me gusta, Exportado, Vídeos exportados, Mi Top, Descargado, En caché, Álbumes favoritos, Podcasts, Local, Historial, Estadísticas, Aleatorio, «Ver todo», búsquedas recientes) muestran el MISMO icono que el móvil sobre gris oscuro |
+| Inicio ▸ «Acceso rápido» como estante de tarjetas, debajo de «Para ti» | Inicio ▸ cuadrícula de accesos rápidos al estilo Spotify (cuatro por fila, imagen a la izquierda y título), justo bajo los chips y antes de «Para ti»: Me gusta, Descargado, Mi Top, Aleatorio y las listas fijadas en Inicio (mismas rutas, menús y registros). El título «Acceso rápido» ya no se dibuja, como en Spotify |
+| Franja oscura bajo la barra con un corte vertical (fondo de la ventana) | El fondo gris de cada pantalla de la TV sube por debajo de la barra; la barra es un velo de arriba abajo de todo el ancho |
+| Fondo gris #262626 / gris claro #3A3A3A | Los de Spotify, muestreados de sus fotos: #121212 y #333333 (`TvColors`, con la foto de cada uno) |
+| Buscar ▸ «Explorar» (la pestaña Aura metida en una caja de 720 dp) | Buscar ▸ «Explorar»: los estados de ánimo y géneros como filas de la propia lista de Buscar (cuatro por fila, el color de YouTube Music como franja); mismo `MoodAndGenresViewModel`, misma ruta por tarjeta. «Sugerencias» y «Álbum» siguen siendo las pestañas Aura |
+| Un género / estado de ánimo (rejilla clásica `YouTubeBrowseScreen`) | Página de la TV: su título y un estante por sección de YouTube (tarjetas de la TV; OK y pulsación larga como en el resto de la TV); mismo `YouTubeBrowseViewModel` (y los mismos filtros de explícito, vídeos y Shorts). Registro `UI.YTBROWSE.ITEM` / `ITEM_MENU` como antes |
+| Inicio ▸ «Estado de ánimo y géneros» ▸ «Ver todo» (pantalla Aura) | Pantalla de la TV con las mismas filas de géneros de Buscar |
+| Reproductor ▸ fondo de un color sacado de la portada | La foto del artista a pantalla completa (la de la biblioteca o la cabecera de su página de YouTube Music, pedida una vez por artista), o la portada si no hay; sin desenfoque, con dos degradados para leer el texto; cambia con un fundido |
+| Reproductor ▸ «Información» (abría la hoja de formato de la canción) | «Información» abre el panel del artista como Spotify: la pantalla toma el color de la portada; portada grande con la canción y el artista; tarjeta «Acerca del artista» con su foto, nombre, suscriptores / oyentes mensuales de YouTube Music, la biografía (la de YouTube Music o la de la web con su fuente; OK la despliega), «Suscribirme/Suscrito», «Ir al artista» y **«Detalles de la canción» = la hoja de formato de antes** (nada se pierde). Atrás lo cierra |
+| Página del artista: retrato redondo a la izquierda, «Acerca de» al final de los estantes, un chip mostraba solo su sección | La foto del artista llena la parte de arriba a la izquierda y se funde con el fondo; debajo nombre, oyentes, el extracto de la biografía (enfocable; OK la despliega) y los botones; los chips SALTAN a su estante (Todo vuelve arriba) sin ocultar los demás. Mismos estantes, «Ver todo», botones y registros |
+| Álbum / EP / lista online | Mismas partes con las proporciones de Spotify: columna izquierda 0,36 del ancho, portada hasta 146 dp, filas de 82 dp con portada de 62 dp, barra de desplazamiento fina a la derecha de la lista |
+| Tamaños y márgenes | Los de Spotify medidos en sus fotos y pasados a una pantalla de 960×540 dp (`TvDesign.kt`); `TvScaled` dibuja cada pantalla de la TV y la barra sobre esa pantalla de diseño, así que mantienen la proporción de Spotify en cualquier TV |
+| Animaciones | Páginas: fundido de 220 ms con un ligero crecimiento (salida 150 ms) en vez del deslizamiento del móvil; contorno de la tarjeta enfocada que aparece en 150 ms con el aumento; el reproductor sube 48 dp mientras aparece; fondos con fundido de 400 ms. Con «Modo ligero», sin transiciones de página |
+
+Solo adaptadas (pantallas Aura de siempre bajo la barra de la TV, con el anillo del mando): listas propias (`local_playlist`),
+listas automáticas (Me gusta, Descargado, Exportado…), Mi Top, En caché, Álbumes favoritos, Podcasts, Local, Historial,
+Estadísticas, Juntos, Ajustes, cuenta y «Gestionar» de la biblioteca.
