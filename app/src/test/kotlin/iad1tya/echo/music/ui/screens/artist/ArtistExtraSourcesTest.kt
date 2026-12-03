@@ -8,6 +8,7 @@ import com.music.innertube.models.SongItem
 import com.music.innertube.pages.ArtistSection
 import iad1tya.echo.music.spotify.SpotifyArtistInfo
 import iad1tya.echo.music.utils.AppleMusicArtistPage
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -1144,6 +1145,32 @@ class ArtistExtraSourcesTest {
             ),
         )
         assertEquals(listOf("Alex Campos Fórmula, Vol. 2"), searched)
+    }
+
+    @Test
+    fun `the shelves are matched before the releases' fallbacks end`() = runBlocking {
+        val buildMayEnd = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val shelvesMatched = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val resolving = async {
+            ArtistExtraSources.resolve(
+                apple = AppleMusicArtistPage.Sections(
+                    liveAlbums = emptyList(), appearsOn = emptyList(),
+                    similarArtists = listOf(AppleMusicArtistPage.Artist("1", "Danilo Montero")),
+                    studioAlbums = listOf(AppleMusicArtistPage.Album("a1", "Eterno", "2026")),
+                ),
+                artistName = "Marcos Witt",
+                artistChannelId = "UCwitt",
+                sections = emptyList(),
+                searchAlbums = { emptyList() },
+                searchArtists = { listOf(artist("UCdanilo", "Danilo Montero")) },
+                buildRelease = { buildMayEnd.await(); ArtistExtraSources.Built(null) }, // a slow iTunes lookup
+                onShelvesMatched = { shelvesMatched.complete(Unit) },
+            )
+        }
+        kotlinx.coroutines.withTimeout(5_000) { shelvesMatched.await() }
+        assertFalse("the build is still going on", resolving.isCompleted)
+        buildMayEnd.complete(Unit)
+        assertEquals(listOf("UCdanilo"), resolving.await().extras.similarArtists.map { it.id })
     }
 
     @Test

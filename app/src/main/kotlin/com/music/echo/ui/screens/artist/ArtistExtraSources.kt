@@ -296,6 +296,7 @@ object ArtistExtraSources {
         playlistSongs: suspend (String) -> List<SongItem>? = { emptyList() },
         /** The song titles of an Apple release (null: unanswered; empty: none known). Without it, no playlist is looked for: just built. */
         releaseTracks: (suspend (AppleMusicArtistPage.Album) -> List<String>?)? = null,
+        onShelvesMatched: () -> Unit = {},
     ): Resolved = coroutineScope {
         val ownAlbums = sections.filterNot { isArtistGuestSectionTitle(it.title) }.flatMap { it.items }.filterIsInstance<AlbumItem>()
         val guestKeys = guestKeysOf(sections)
@@ -445,21 +446,33 @@ object ArtistExtraSources {
 
         // Every search is queued on the shared limit in this order (each job starts at once and waits its turn there, first come first
         // served), so the shelves higher on the page are matched first; a release's fallback ([fallback]) queues after its album search.
+        val releaseWanted = wanted.filterNot { releases.containsKey(it.appleId) }
+        val liveWanted = apple.liveAlbums.filterNot { live.containsKey(it.appleId) }
+        val appearsLeft = appearsWanted.filterNot { appears.containsKey(it.appleId) }
+        // Review fix: [onShelvesMatched] once every item's own search answered (or failed) — the slow part (each release's iTunes
+        // lookup, playlists, built lists) goes on after it, so the page's next stages never wait for it.
+        val mainLeft = AtomicInteger(releaseWanted.size + liveWanted.size + appearsLeft.size + similarWanted.size)
+        fun mainDone() {
+            if (mainLeft.decrementAndGet() == 0) onShelvesMatched()
+        }
+        if (mainLeft.get() == 0) onShelvesMatched()
         val jobs = ArrayList<Deferred<Unit>>()
-        jobs += wanted.filterNot { releases.containsKey(it.appleId) }.map { album ->
+        jobs += releaseWanted.map { album ->
             async(start = CoroutineStart.UNDISPATCHED) {
                 val (answered, match) = matchOnce("release|${album.appleId}", { searchAlbums("$artistName ${displayTitle(album.title)}") }) {
                     pickReleaseMatch(album, it, artistName)
                 }
-                val item = match ?: if (answered) fallback(album, playlistsFor(album)) else null
-                if (item != null) {
+                fun show(item: YTItem) {
                     releases[album.appleId] = item
                     if (album.appleId == apple.latestRelease?.appleId) setLatest(album, item)
                     publish()
                 }
+                match?.let(::show)
+                mainDone()
+                if (match == null && answered) fallback(album, playlistsFor(album))?.let(::show)
             }
         }
-        jobs += apple.liveAlbums.filterNot { live.containsKey(it.appleId) }.map { album ->
+        jobs += liveWanted.map { album ->
             async(start = CoroutineStart.UNDISPATCHED) {
                 val (answered, match) = matchOnce("live|${album.appleId}", { searchAlbums("$artistName ${album.title}") }) {
                     pickLiveMatch(album, it, artistName, studioKeys)
@@ -467,7 +480,9 @@ object ArtistExtraSources {
                 if (match is AlbumItem) {
                     live[album.appleId] = match
                     publish()
-                } else if (answered) {
+                }
+                mainDone()
+                if (match !is AlbumItem && answered) {
                     fallback(album, playlistsFor(album))?.let { list ->
                         liveLists[album.appleId] = list
                         publish()
@@ -475,7 +490,7 @@ object ArtistExtraSources {
                 }
             }
         }
-        jobs += appearsWanted.filterNot { appears.containsKey(it.appleId) }.map { album ->
+        jobs += appearsLeft.map { album ->
             async(start = CoroutineStart.UNDISPATCHED) {
                 val primary = album.subtitle?.split(CREDIT_SPLIT)?.firstOrNull()?.trim().orEmpty().ifEmpty { artistName }
                 val (_, match) = matchOnce("appears|${album.appleId}", { searchAlbums("$primary ${album.title}") }) {
@@ -485,6 +500,7 @@ object ArtistExtraSources {
                     appears[album.appleId] = match
                     publish()
                 }
+                mainDone()
             }
         }
         jobs += similarWanted.map { artist ->
@@ -494,6 +510,7 @@ object ArtistExtraSources {
                     similar[artist.appleId] = match
                     publish()
                 }
+                mainDone()
             }
         }
 

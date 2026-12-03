@@ -7,6 +7,7 @@ import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.isSuccess
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -118,20 +119,71 @@ object AppleMusicArtistPage {
      * Review fix (rule 7): iTunes answers 403 to a burst (~20 calls a minute; /search after 2 in ~10 s, measured 2026-12-03), and then
      * to everyone in the app that asks it. Every iTunes call made here — the artist search, the discography lookup, each release's
      * lookup — takes its turn: one at a time, at least [ITUNES_SPACING_MS] apart.
+     *
+     * Review fix: the turn has two lines. An urgent call (the artist search, the page's discography lookup, what [ItunesCaller]
+     * marks urgent: the latest release's date) always goes before a waiting release lookup; and a caller whose page is covered
+     * ([ItunesCaller.visible] false) waits for it to be shown before queueing, and gives back a turn reached meanwhile.
      */
     internal const val ITUNES_SPACING_MS = 3_000L
-    private val itunesLock = kotlinx.coroutines.sync.Mutex()
+
+    /** Who asks iTunes ([itunesTurn]): whether it is urgent, and whether its page is on screen (null: always). */
+    class ItunesCaller(
+        val urgent: Boolean,
+        val visible: kotlinx.coroutines.flow.StateFlow<Boolean>? = null,
+    ) : kotlin.coroutines.AbstractCoroutineContextElement(ItunesCaller) {
+        companion object Key : kotlin.coroutines.CoroutineContext.Key<ItunesCaller>
+    }
+
+    private val turnLock = Any()
+    private var turnBusy = false
+    private val urgentLine = ArrayDeque<kotlinx.coroutines.CompletableDeferred<Unit>>()
+    private val laterLine = ArrayDeque<kotlinx.coroutines.CompletableDeferred<Unit>>()
     private var lastItunesCallMs: Long? = null
 
-    private suspend fun <T> itunesTurn(block: suspend () -> T): T {
-        itunesLock.lock()
+    private suspend fun takeTurn(urgent: Boolean) {
+        val waiter = synchronized(turnLock) {
+            if (!turnBusy) {
+                turnBusy = true
+                return
+            }
+            kotlinx.coroutines.CompletableDeferred<Unit>().also { (if (urgent) urgentLine else laterLine).addLast(it) }
+        }
         try {
-            val now = System.nanoTime() / 1_000_000
-            lastItunesCallMs?.let { last -> (last + ITUNES_SPACING_MS - now).takeIf { it > 0 }?.let { kotlinx.coroutines.delay(it) } }
-            return block()
-        } finally {
-            lastItunesCallMs = System.nanoTime() / 1_000_000
-            itunesLock.unlock()
+            waiter.await()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            // Still queued: just leave. Already handed the turn (the release won the race): pass it on.
+            val granted = synchronized(turnLock) { !urgentLine.remove(waiter) && !laterLine.remove(waiter) }
+            if (granted) giveTurn()
+            throw cancelled
+        }
+    }
+
+    private fun giveTurn() {
+        val next = synchronized(turnLock) {
+            (urgentLine.removeFirstOrNull() ?: laterLine.removeFirstOrNull()).also { if (it == null) turnBusy = false }
+        }
+        next?.complete(Unit)
+    }
+
+    /** [block] in its iTunes turn; [urgent] by default from the caller's [ItunesCaller] (a release lookup is not). */
+    private suspend fun <T> itunesTurn(urgent: Boolean? = null, block: suspend () -> T): T {
+        val caller = kotlin.coroutines.coroutineContext[ItunesCaller]
+        val first = urgent ?: caller?.urgent ?: false
+        while (true) {
+            caller?.visible?.first { it }
+            takeTurn(first)
+            if (caller?.visible?.value == false) {
+                giveTurn()
+                continue
+            }
+            try {
+                val now = System.nanoTime() / 1_000_000
+                lastItunesCallMs?.let { last -> (last + ITUNES_SPACING_MS - now).takeIf { it > 0 }?.let { kotlinx.coroutines.delay(it) } }
+                return block()
+            } finally {
+                lastItunesCallMs = System.nanoTime() / 1_000_000
+                giveTurn()
+            }
         }
     }
 
@@ -542,7 +594,7 @@ object AppleMusicArtistPage {
         val stores = listOf(country.lowercase().ifBlank { "us" }, "us").distinct()
         for (store in stores) {
             val search = runCatching {
-                itunesTurn { client.get("https://itunes.apple.com/search") {
+                itunesTurn(urgent = true) { client.get("https://itunes.apple.com/search") {
                     parameter("term", name)
                     parameter("entity", "musicArtist")
                     parameter("country", store)
@@ -600,7 +652,7 @@ object AppleMusicArtistPage {
     suspend fun complete(sections: Sections, previous: Completed? = null): Completed =
         complete(sections, previous, { fetchSeeAll(it) }, { store, term -> fetchSearchPage(store, term) }) { artistId, store, recent ->
             runCatching {
-                itunesTurn { client.get("https://itunes.apple.com/lookup") {
+                itunesTurn(urgent = true) { client.get("https://itunes.apple.com/lookup") {
                     parameter("id", artistId)
                     parameter("entity", "album")
                     parameter("limit", LOOKUP_CAP.toString())

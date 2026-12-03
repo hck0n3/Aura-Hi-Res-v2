@@ -240,7 +240,9 @@ class ArtistViewModel @Inject constructor(
             return
         }
         artistExtrasRequested = true
-        viewModelScope.launch(Dispatchers.IO) {
+        // Review fix: its iTunes calls wait while the page is covered and give a turn reached meanwhile back (release lookups after
+        // the urgent ones: [iad1tya.echo.music.utils.AppleMusicArtistPage.ItunesCaller]).
+        viewModelScope.launch(Dispatchers.IO + iad1tya.echo.music.utils.AppleMusicArtistPage.ItunesCaller(urgent = false, visible = onScreen)) {
             // Round 4 («a toda costa»): an unanswered Apple page is asked again after growing pauses while the page is open.
             var firstPage = iad1tya.echo.music.utils.AppleMusicArtistPage.fetch(name, iad1tya.echo.music.utils.systemRegionCode())
             for (pause in APPLE_RESUME_DELAYS_MS) {
@@ -298,10 +300,17 @@ class ArtistViewModel @Inject constructor(
                         awaitOnScreen()
                         buildAppleRelease(album, apple.store, name)
                     },
+                    // The latest release's date: an urgent iTunes turn, only while the page is on screen.
                     releaseDate = { appleId ->
-                        ArtistLists.appleKey(ArtistLists.Kind.APPLE_RELEASE, apple.store, appleId)
-                            ?.let { ArtistListResolver.appleRelease(it)?.releaseDate }
+                        awaitOnScreen()
+                        withContext(iad1tya.echo.music.utils.AppleMusicArtistPage.ItunesCaller(urgent = true, visible = onScreen)) {
+                            ArtistLists.appleKey(ArtistLists.Kind.APPLE_RELEASE, apple.store, appleId)
+                                ?.let { ArtistListResolver.appleRelease(it)?.releaseDate }
+                        }
                     },
+                    // Review fix: the page's next stages (Spotify's latest and similar artists, the lists' preload) wait for the
+                    // shelves' own searches, not for the releases' lookups, playlists and built lists that come after them.
+                    onShelvesMatched = { appleShelvesDone.complete() },
                     searchLimit = pageSearches,
                     ownCatalog = ownCatalog,
                     memo = appleMatchMemo,
@@ -329,6 +338,7 @@ class ArtistViewModel @Inject constructor(
                     },
                     // Review fix (rule 7): one answer per release for the session, an empty one too (iTunes knows no songs of it).
                     releaseTracks = { album ->
+                        awaitOnScreen()
                         val key = ArtistLists.appleKey(ArtistLists.Kind.APPLE_RELEASE, apple.store, album.appleId)
                         if (key == null) {
                             emptyList()
