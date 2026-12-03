@@ -46,6 +46,7 @@ import com.music.innertube.pages.ArtistSection
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.ShowArtistDescriptionKey
+import iad1tya.echo.music.constants.ShowMonthlyListenersKey
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.playback.queues.YouTubeQueue
@@ -102,6 +103,7 @@ internal fun TvArtistScreen(
     val spotifyInfo by viewModel.spotifyInfo.collectAsState()
     val popularRanking by viewModel.popularRanking.collectAsState()
     val showArtistDescription by rememberPreference(ShowArtistDescriptionKey, defaultValue = true)
+    val showMonthlyListeners by rememberPreference(ShowMonthlyListenersKey, defaultValue = true)
     var chip by rememberSaveable { mutableIntStateOf(0) }
     var aboutExpanded by rememberSaveable { mutableStateOf(false) }
 
@@ -200,8 +202,8 @@ internal fun TvArtistScreen(
                     Spacer(Modifier.height(6.dp))
                     Text(meta, style = TvType.Body, color = TvColors.OnGround, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                // Owner-approved «Oyentes mensuales»: Spotify's, as on the phone; nothing when unknown.
-                spotifyInfo?.monthlyListeners?.let { count ->
+                // Owner-approved «Oyentes mensuales»: Spotify's, as on the phone (behind the same setting); nothing when unknown.
+                spotifyInfo?.monthlyListeners?.takeIf { showMonthlyListeners }?.let { count ->
                     Text(
                         stringResource(
                             R.string.artist_spotify_monthly_listeners,
