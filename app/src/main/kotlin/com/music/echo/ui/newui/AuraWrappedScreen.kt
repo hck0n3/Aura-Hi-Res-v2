@@ -907,30 +907,22 @@ internal fun AuraWrappedHomeCard(navController: NavController, modifier: Modifie
     if (!enough) return
     val isTvOrCar = rememberIsTvOrCar()
     val yearText = WrappedBuilder.yearArg(year)
-    val title = stringResource(R.string.wrapped_home_title, yearText)
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        AuraHomeInviteCard(
-            title = title,
-            subtitle = stringResource(R.string.wrapped_home_body),
-            loading = false,
-            contentDescription = title,
-            onClick = {
+    // Owner 2026-12-03 («el apartado de wrapped no lo veo… que lo muestre así como lo muestra Spotify»): the hub's own big hero
+    // («Tu año en Aura <año>», «Descubre la banda sonora de tu año.», «¡Vamos allá!») instead of a small shortcut card, with the
+    // hide button over its corner.
+    Box(modifier = modifier.fillMaxWidth()) {
+        AuraWrappedHero(
+            title = stringResource(R.string.wrapped_year_title),
+            label = yearText,
+            body = stringResource(R.string.wrapped_hub_hero_body_year),
+            artists = emptyList(),
+            photos = emptyMap(),
+            onStart = {
                 ActionLog.tap(ActionId.HOME_WRAPPED_OPEN)
                 navController.navigateOnce("wrapped/$yearText")
             },
-            modifier = Modifier.weight(1f),
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.auto_awesome),
-                contentDescription = null,
-                tint = AuraPalette.OnAccent,
-                modifier = Modifier.size(AURA_QUICK_TILE_GLYPH),
-            )
-        }
+            modifier = Modifier.fillMaxWidth(),
+        )
         AuraIconButton(
             icon = Icons.Rounded.Close,
             contentDescription = stringResource(R.string.wrapped_home_dismiss),
@@ -938,7 +930,10 @@ internal fun AuraWrappedHomeCard(navController: NavController, modifier: Modifie
                 ActionLog.tap(ActionId.HOME_WRAPPED_DISMISS)
                 dismissedYear = year
             },
-            modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(6.dp)
+                .tvFocusable(isTvOrCar, CircleShape),
         )
     }
 }

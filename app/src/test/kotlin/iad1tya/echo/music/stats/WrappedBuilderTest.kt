@@ -76,8 +76,9 @@ class WrappedBuilderTest {
     @Test
     fun `Inicio offers the card in December and early January, never a hidden year`() {
         assertEquals(2026, WrappedBuilder.homeCardYear(LocalDate.of(2026, 12, 1), null))
-        assertEquals(2026, WrappedBuilder.homeCardYear(LocalDate.of(2027, 1, 7), null))
-        assertNull(WrappedBuilder.homeCardYear(LocalDate.of(2027, 1, 8), null))
+        // Owner 2026-12-03: as long as Spotify keeps its recap (until January 16).
+        assertEquals(2026, WrappedBuilder.homeCardYear(LocalDate.of(2027, 1, 16), null))
+        assertNull(WrappedBuilder.homeCardYear(LocalDate.of(2027, 1, 17), null))
         assertNull(WrappedBuilder.homeCardYear(LocalDate.of(2026, 11, 30), null))
         assertNull("hidden this year", WrappedBuilder.homeCardYear(LocalDate.of(2026, 12, 20), 2026))
         assertEquals("comes back next December", 2027, WrappedBuilder.homeCardYear(LocalDate.of(2027, 12, 2), 2026))

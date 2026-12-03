@@ -20,6 +20,12 @@ object WrappedBuilder {
     /** How many days into January the Home card still offers the year that just ended (and «Tu mes» the past month). */
     const val EARLY_DAYS = 7
 
+    /**
+     * Owner 2026-12-03 («que lo muestre así como Spotify, y todo el tiempo que Spotify lo muestra y tarda en quitarlo»): Spotify kept
+     * its 2025 recap in the app until January 16, 2026. The Home card (and its banner on TV) offers the year until that day.
+     */
+    const val HOME_CARD_JANUARY_LAST_DAY = 16
+
     /** Rows of each «top» story card. The summary may carry longer lists (the hub's playable top songs, [WrappedHub]). */
     const val CARD_TOP = 5
 
@@ -129,7 +135,7 @@ object WrappedBuilder {
     fun homeCardYear(today: LocalDate, dismissedYear: Int?): Int? {
         val year = when {
             today.monthValue == 12 -> today.year
-            today.monthValue == 1 && today.dayOfMonth <= EARLY_DAYS -> today.year - 1
+            today.monthValue == 1 && today.dayOfMonth <= HOME_CARD_JANUARY_LAST_DAY -> today.year - 1
             else -> return null
         }
         return year.takeIf { it != dismissedYear }

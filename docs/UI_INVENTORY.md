@@ -5329,3 +5329,7 @@ Lo que se busca: una lectura de la página de Spotify del artista (con token an�
 leía; luego, como mucho, una búsqueda por cada lanzamiento de Apple que falte, 3 lanzamientos armados (4 canciones cada uno antes de
 mostrarlos), las 20 primeras canciones de «This Is» y 10 canciones populares que falten. Todo una vez por artista y sesión, en segundo
 plano; si algo no responde, la página queda como antes.
+
+## Anexo 2026-12-03: «Tu año en Aura» en Inicio como Spotify
+
+Dueño (2026-12-03): «el apartado de wrapped no lo veo; que lo muestre así como lo muestra Spotify y todo el tiempo que Spotify lo muestra». La tarjeta pequeña de Inicio pasa a ser el mismo cartel grande de la página del resumen («Tu año en Aura <año>», «Descubre la banda sonora de tu año.», botón «¡Vamos allá!»), con el botón de ocultar en su esquina. Sale del 1 de diciembre al **16 de enero** (antes hasta el 7), como Spotify, que mantuvo su resumen 2025 hasta el 16 de enero de 2026. Mismas condiciones (escuchas suficientes del año; oculta hasta el año siguiente si se cierra), misma acción, mismo código de registro. Estadísticas sigue con sus dos accesos.
