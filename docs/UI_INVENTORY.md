@@ -5253,3 +5253,7 @@ Mismos estados, textos, botones, toques, registros y comprobaciones de instalaci
 | Ancha (plegable abierto, tableta; la misma regla que la barra ancha) | La columna de 700 dp va **centrada**, sobre el fondo de la pantalla |
 | Muy ancha (≥ 840 dp) con una actualización disponible | **Dos paneles**: a la izquierda fecha, tamaño, imagen, descripción y barra de descarga, con «Más tarde» / «Actualización» (o «Instalar» / «NN %») debajo, del mismo ancho; a la derecha el registro de cambios por grupos. Cada panel se desplaza por su cuenta; los botones siguen siempre visibles abajo |
 | Muy ancha sin actualización («Estás en la última versión», error, comprobando) | Centrada, como la ancha |
+
+## Anexo 2026-12-03: «Compartir Aura Hi-Res» comparte la descarga directa
+
+Dueño (2026-12-03): «el enlace de compartir Aura me gustaría que siempre comparta la última versión de descarga directa, pero la versión universal». Los dos botones (hoja de cuenta ▸ «Compartir Aura Hi-Res» y Acerca de ▸ «Compartir Aura Hi-Res») comparten el enlace de descarga directa del **APK universal de la última versión estable** (nunca una beta), leído de la release al pulsar. Sin conexión o si falla, se comparte la página de la release como antes. Mismo texto, mismo menú de compartir.

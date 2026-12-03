@@ -506,12 +506,9 @@ private fun AboutAppCard(skin: AuraPanelSkin) {
             FilledTonalButton(
                 onClick = {
                     ActionLog.tap(ActionId.ABOUT_SHARE_APP)
-                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                        putExtra(Intent.EXTRA_TEXT, "Aura Hi-Res Player: https://github.com/hck0n3/Aura-Hi-Res-v2/releases/latest")
-                        type = "text/plain"
+                    iad1tya.echo.music.echomusic.updater.AuraShareLink.share(context, "Compartir Aura Hi-Res") { link ->
+                        "Aura Hi-Res Player: $link"
                     }
-                    val shareIntent = Intent.createChooser(sendIntent, "Compartir Aura Hi-Res")
-                    context.startActivity(shareIntent)
                 },
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.filledTonalButtonColors(

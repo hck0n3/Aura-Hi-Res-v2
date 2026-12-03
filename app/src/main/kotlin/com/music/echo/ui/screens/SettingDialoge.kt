@@ -469,15 +469,9 @@ private fun SettingDialogeBody(
                     icon = painterResource(R.drawable.share),
                     onClick = {
                         ActionLog.tap(ActionId.SETDLG_SHARE_APP)
-                        val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(android.content.Intent.EXTRA_SUBJECT, "Aura Hi-Res Player")
-                            putExtra(
-                                android.content.Intent.EXTRA_TEXT,
-                                "Prueba Aura Hi-Res Player, el reproductor de música con la mejor calidad de audio:\n\nhttps://github.com/hck0n3/Aura-Hi-Res-v2/releases/latest"
-                            )
+                        iad1tya.echo.music.echomusic.updater.AuraShareLink.share(context, "Compartir Aura Hi-Res", subject = "Aura Hi-Res Player") { link ->
+                            "Prueba Aura Hi-Res Player, el reproductor de música con la mejor calidad de audio:\n\n$link"
                         }
-                        context.startActivity(android.content.Intent.createChooser(shareIntent, "Compartir Aura Hi-Res"))
                     },
                 ),
                 Material3SettingsItem(
