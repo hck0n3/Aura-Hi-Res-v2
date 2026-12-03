@@ -90,6 +90,7 @@ import iad1tya.echo.music.ui.player.KeepScreenOnWhilePlayerExpandedEffect
 import iad1tya.echo.music.ui.player.PlayerVideoSurface
 import iad1tya.echo.music.ui.theme.AppFontFamily
 import iad1tya.echo.music.ui.utils.ShowMediaInfo
+import iad1tya.echo.music.ui.utils.tvModalFocusGroup
 import iad1tya.echo.music.ui.utils.rememberIsAppInForeground
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
@@ -543,6 +544,8 @@ private fun TvNowPlaying(
             }
             QueueHost(
                 state = queueState,
+                // Modal for the remote: the focus goes into the queue and the D-pad stays there until Back closes it.
+                modifier = Modifier.tvModalFocusGroup(),
                 playerBottomSheetState = state,
                 navController = navController,
                 background = TvColors.Ground,

@@ -16,6 +16,7 @@ import iad1tya.echo.music.BuildConfig
 import iad1tya.echo.music.license.LicenseManager
 import iad1tya.echo.music.license.SubscriptionEntryScreen
 import iad1tya.echo.music.ui.component.BottomSheetState
+import iad1tya.echo.music.ui.utils.tvModalFocusGroup
 import timber.log.Timber
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -153,7 +154,9 @@ internal fun TvShellChrome(
         Box(
             Modifier
                 .fillMaxSize()
-                .background(TvColors.Ground),
+                .background(TvColors.Ground)
+                // The remote stays on this screen (never on the bar under it) until Back or an activation closes it.
+                .tvModalFocusGroup(),
         ) {
             BackHandler { showSubscribe = false }
             SubscriptionEntryScreen(
