@@ -2,6 +2,7 @@ package iad1tya.echo.music.ui.tv
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -34,8 +35,10 @@ class TvMotionGuardTest {
     @Test
     fun `the TV shell uses its own page motion, the phone keeps its slide`() {
         val activity = main("MainActivity.kt")
-        assertEquals(2, Regex("""if \(tvShell\) TvNavMotion\.enter\(\) else if \(""").findAll(activity).count())
-        assertEquals(2, Regex("""if \(tvShell\) TvNavMotion\.exit\(\) else if \(""").findAll(activity).count())
+        // Row 873 first: picking a page of the two-pane Ajustes swaps only the right pane, on the TV too; then the TV's fade.
+        assertEquals(2, Regex("""\.EnterTransition\.None\n {40}\} else if \(tvShell\) \{\n {44}TvNavMotion\.enter\(\)\n {40}\} else AuraNavMotion\.enter\(""").findAll(activity).count())
+        assertEquals(2, Regex("""\.ExitTransition\.None\n {40}\} else if \(tvShell\) \{\n {44}TvNavMotion\.exit\(\)\n {40}\} else AuraNavMotion\.exit\(""").findAll(activity).count())
+        assertFalse("the TV motion never wins over the two-pane swap", activity.contains("if (tvShell) TvNavMotion."))
         val motion = main("ui/tv/TvMotion.kt")
         assertTrue(motion.contains("if (LeanMode.isOn()) {\n            EnterTransition.None"))
         assertTrue(motion.contains("if (LeanMode.isOn()) ExitTransition.None"))

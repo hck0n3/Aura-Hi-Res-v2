@@ -2685,8 +2685,10 @@ class MainActivity : ComponentActivity() {
                                     enterTransition = {
                                         // Row 873: two-pane Ajustes — picking a page only changes the right pane, so no screen transition.
                                         // TV shell: Spotify's quick fade, never the phone's slide (ui/tv/TvMotion.kt).
-                                        if (tvShell) TvNavMotion.enter() else if (iad1tya.echo.music.ui.newui.auraSettingsInstantSwap(navController, initialState, targetState)) {
+                                        if (iad1tya.echo.music.ui.newui.auraSettingsInstantSwap(navController, initialState, targetState)) {
                                             androidx.compose.animation.EnterTransition.None
+                                        } else if (tvShell) {
+                                            TvNavMotion.enter()
                                         } else AuraNavMotion.enter(
                                             AuraNavMotion.forward(
                                                 fromIndex = tabTransitionOrder.indexOfFirst {
@@ -2701,8 +2703,10 @@ class MainActivity : ComponentActivity() {
 
                                     exitTransition = {
                                         // Row 873: two-pane Ajustes — picking a page only changes the right pane, so no screen transition.
-                                        if (tvShell) TvNavMotion.exit() else if (iad1tya.echo.music.ui.newui.auraSettingsInstantSwap(navController, initialState, targetState)) {
+                                        if (iad1tya.echo.music.ui.newui.auraSettingsInstantSwap(navController, initialState, targetState)) {
                                             androidx.compose.animation.ExitTransition.None
+                                        } else if (tvShell) {
+                                            TvNavMotion.exit()
                                         } else AuraNavMotion.exit(
                                             AuraNavMotion.forward(
                                                 fromIndex = tabTransitionOrder.indexOfFirst {
@@ -2717,8 +2721,10 @@ class MainActivity : ComponentActivity() {
 
                                     popEnterTransition = {
                                         // Row 873: two-pane Ajustes — picking a page only changes the right pane, so no screen transition.
-                                        if (tvShell) TvNavMotion.enter() else if (iad1tya.echo.music.ui.newui.auraSettingsInstantSwap(navController, initialState, targetState)) {
+                                        if (iad1tya.echo.music.ui.newui.auraSettingsInstantSwap(navController, initialState, targetState)) {
                                             androidx.compose.animation.EnterTransition.None
+                                        } else if (tvShell) {
+                                            TvNavMotion.enter()
                                         } else AuraNavMotion.enter(
                                             AuraNavMotion.popForward(
                                                 fromIndex = tabTransitionOrder.indexOfFirst {
@@ -2733,8 +2739,10 @@ class MainActivity : ComponentActivity() {
 
                                     popExitTransition = {
                                         // Row 873: two-pane Ajustes — picking a page only changes the right pane, so no screen transition.
-                                        if (tvShell) TvNavMotion.exit() else if (iad1tya.echo.music.ui.newui.auraSettingsInstantSwap(navController, initialState, targetState)) {
+                                        if (iad1tya.echo.music.ui.newui.auraSettingsInstantSwap(navController, initialState, targetState)) {
                                             androidx.compose.animation.ExitTransition.None
+                                        } else if (tvShell) {
+                                            TvNavMotion.exit()
                                         } else AuraNavMotion.exit(
                                             AuraNavMotion.popForward(
                                                 fromIndex = tabTransitionOrder.indexOfFirst {
