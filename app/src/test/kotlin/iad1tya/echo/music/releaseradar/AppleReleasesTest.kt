@@ -2,6 +2,7 @@ package iad1tya.echo.music.releaseradar
 
 import iad1tya.echo.music.db.entities.UpcomingReleaseEntity
 import kotlinx.coroutines.runBlocking
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -140,5 +141,26 @@ class AppleReleasesTest {
         val ids = AppleReleases.resolveArtistIds(listOf("2 Chainz"), known, AppleReleases.ItunesSession("mx", fake::get))
         assertEquals(known, ids)
         assertTrue("a known id is not searched", fake.countries.isEmpty())
+    }
+
+    @Test
+    fun `the cards of an artist no longer subscribed go, also when he follows nobody`() {
+        val day = today.plusDays(3)
+        val kept = row("apple:1", "Followed", "A", day).copy(artistId = "UCa")
+        val gone = row("apple:2", "Unfollowed", "B", day).copy(artistId = "UCb")
+        val spotify = row("4abc", "Spotify artist", "C", day).copy(artistId = "sp1")
+        val rows = listOf(kept, gone, spotify)
+        assertEquals(listOf("apple:2"), AppleReleases.unfollowedCards(rows, setOf("UCa")))
+        assertEquals("another source's cards are not this source's to prune", listOf("apple:1", "apple:2"), AppleReleases.unfollowedCards(rows, emptySet()))
+
+        // Wiring: computed before the «nobody followed» / «Apple did not answer» returns, and dropped on the full pass too.
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").isFile }
+        val worker = File(root, "app/src/main/kotlin/com/music/echo/releaseradar/ReleaseRadarWorker.kt").readText()
+        val gather = worker.substringAfter("private suspend fun gatherApple(").substringBefore("/** Pages the user's followed Spotify artists")
+        val unfollowed = gather.indexOf("AppleReleases.unfollowedCards(database.upcomingReleases().first(), followed.mapTo(HashSet()) { it.id })")
+        assertTrue(unfollowed in 0 until gather.indexOf("if (artists.isEmpty()) return onlyUnfollowed"))
+        assertTrue(gather.contains("if (byAppleId.isEmpty()) return onlyUnfollowed") && gather.contains("if (answered.isEmpty()) return onlyUnfollowed"))
+        assertFalse(gather.contains("return AppleGather.NONE"))
+        assertTrue(gather.contains("dropUpcomingIds = (drop + unfollowed).distinct()"))
     }
 }

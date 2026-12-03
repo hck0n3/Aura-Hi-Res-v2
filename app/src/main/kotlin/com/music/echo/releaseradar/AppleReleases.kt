@@ -118,6 +118,10 @@ object AppleReleases {
 
     fun isAppleUpcoming(row: UpcomingReleaseEntity): Boolean = row.id.startsWith(UPCOMING_ID_PREFIX)
 
+    /** Row 366 (only followed artists): the ids of the Apple cards whose artist is no longer subscribed in Aura, also when none is. */
+    fun unfollowedCards(rows: List<UpcomingReleaseEntity>, followedArtistIds: Set<String>): List<String> =
+        rows.filter { isAppleUpcoming(it) && it.artistId !in followedArtistIds }.map { it.id }
+
     /** The day of an upcoming row (its epoch is that day's start in UTC, as every writer of the table stores it). */
     fun dayOf(row: UpcomingReleaseEntity): LocalDate = java.time.Instant.ofEpochMilli(row.releaseEpochMs).atZone(ZoneOffset.UTC).toLocalDate()
 

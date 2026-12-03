@@ -517,11 +517,15 @@ class ReleaseRadarWorker(
         lookupsAtStart: Map<String, Long>,
         itunesAppleIds: Map<String, String>,
     ): AppleGather {
-        val artists = database.artistsBookmarkedByNameAsc().first().map { it.artist }
+        val followed = database.artistsBookmarkedByNameAsc().first().map { it.artist }
+        // Row 366: the cards of an artist no longer subscribed go, also when none is left or Apple does not answer (nothing else prunes them).
+        val unfollowed = AppleReleases.unfollowedCards(database.upcomingReleases().first(), followed.mapTo(HashSet()) { it.id })
+        val onlyUnfollowed = AppleGather(emptyList(), emptyList(), unfollowed)
+        val artists = followed
             .filter { it.name.isNotBlank() }
             .distinctBy { AppleReleases.nameKey(it.name) }
             .take(MAX_ARTISTS_SCAN)
-        if (artists.isEmpty()) return AppleGather.NONE
+        if (artists.isEmpty()) return onlyUnfollowed
         val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
         val store = iad1tya.echo.music.utils.systemRegionCode()
         val storedIds = prefs.getStringSet(APPLE_IDS_KEY, null).orEmpty().mapNotNull { entry ->
@@ -535,9 +539,9 @@ class ReleaseRadarWorker(
         val byAppleId = artists.mapNotNull { artist ->
             appleIds[AppleReleases.nameKey(artist.name)]?.takeIf { it.isNotBlank() }?.let { it to artist }
         }.toMap()
-        if (byAppleId.isEmpty()) return AppleGather.NONE
+        if (byAppleId.isEmpty()) return onlyUnfollowed
         val (releases, answered) = AppleReleases.fetchRecent(byAppleId.keys.toList(), session)
-        if (answered.isEmpty()) return AppleGather.NONE
+        if (answered.isEmpty()) return onlyUnfollowed
         val split = AppleReleases.split(releases, answered, today, windowStart)
 
         val held = known.filterValues { it.playId.isNotBlank() }.keys + items.map { it.id }
@@ -609,7 +613,7 @@ class ReleaseRadarWorker(
         return AppleGather(
             rows = found.map { it.toEntity(artistIdFor(it, artists)) },
             upcoming = cards,
-            dropUpcomingIds = drop,
+            dropUpcomingIds = (drop + unfollowed).distinct(),
         )
     }
 
