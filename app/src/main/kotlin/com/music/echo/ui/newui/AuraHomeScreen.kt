@@ -1703,6 +1703,8 @@ internal class AuraHomeFeed(
     val accountPlaylists: List<PlaylistItem>?,
     val community: List<iad1tya.echo.music.viewmodels.CommunityPlaylistItem>?,
     val rawSections: Map<Int, List<YTItem>>,
+    /** The quick access's pins, claimed first: kept so the discovery shelves do not repeat them either ([auraHomeFeedKeys]). */
+    val pins: List<YTItem> = emptyList(),
 )
 
 /** Local mixes «Tus mixes» shows at most (one in perf mode, as the old daily-mix cap). */
@@ -1845,6 +1847,7 @@ internal fun buildAuraHomeFeed(
         accountPlaylists = accountShown,
         community = communityShown,
         rawSections = raw,
+        pins = pins,
     )
 }
 

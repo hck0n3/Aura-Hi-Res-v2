@@ -13,6 +13,8 @@ import com.music.innertube.models.AlbumItem
 import com.music.innertube.models.SongItem
 import com.music.innertube.models.YTItem
 import iad1tya.echo.music.R
+import iad1tya.echo.music.db.entities.Album
+import iad1tya.echo.music.db.entities.LocalItem
 import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.ui.screens.HomeSection
 import iad1tya.echo.music.ui.screens.artist.ArtistLists
@@ -108,11 +110,21 @@ internal class AuraDiscoveryHome(
     val similar: List<DiscoveryViewModel.SimilarArtist>?,
 )
 
-/** Title-and-artist keys of every song and album the feed of Inicio already shows ([DiscoveryRules.songKey]). */
+/**
+ * Title-and-artist keys of every song and album Inicio already shows ([DiscoveryRules.songKey]): the feed's shelves, its local «Seguir
+ * escuchando» and the pins of the quick access.
+ */
 internal fun auraHomeFeedKeys(feed: AuraHomeFeed): Set<String> {
     val keys = HashSet<String>()
     fun song(s: Song) {
         keys.add(DiscoveryRules.songKey(s.song.title, s.artists.firstOrNull()?.name.orEmpty()))
+    }
+    fun local(item: LocalItem) {
+        when (item) {
+            is Song -> song(item)
+            is Album -> keys.add(DiscoveryRules.songKey(item.album.title, item.artists.firstOrNull()?.name.orEmpty()))
+            else -> Unit
+        }
     }
     fun yt(item: YTItem) {
         when (item) {
@@ -123,7 +135,8 @@ internal fun auraHomeFeedKeys(feed: AuraHomeFeed): Set<String> {
     }
     listOfNotNull(feed.hero, feed.forgotten, feed.monthTop, feed.ai).flatten().forEach(::song)
     (listOfNotNull(feed.keepListeningYt, feed.mixesYt, feed.newFromArtists) + feed.discoverYt + feed.rawSections.values +
-        feed.discoverLocal.map { it.items }).flatten().forEach(::yt)
+        feed.discoverLocal.map { it.items } + listOf(feed.pins)).flatten().forEach(::yt)
+    feed.keepListeningLocal.orEmpty().forEach(::local)
     return keys
 }
 
