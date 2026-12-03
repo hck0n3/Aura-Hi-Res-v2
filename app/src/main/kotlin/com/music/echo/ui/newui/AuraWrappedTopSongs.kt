@@ -2,6 +2,8 @@ package iad1tya.echo.music.ui.newui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +35,7 @@ import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
 import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.stats.ListeningStats
+import iad1tya.echo.music.ui.utils.isWideLayoutWindow
 import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
 import iad1tya.echo.music.ui.utils.tvFocusRestorer
 import iad1tya.echo.music.ui.utils.tvFocusable
@@ -56,7 +59,9 @@ internal fun AuraWrappedTopSongs(
     onOpenSaved: () -> Unit,
     onBack: () -> Unit,
 ) {
-    val wide = auraPaneWidthDp() >= AURA_MEDIUM_MIN_WIDTH_DP
+    // The wide shell's own rule: never a phone on its side, where the side column could not hold the buttons.
+    val window = auraWindowInfo()
+    val wide = isWideLayoutWindow(window.widthDp, window.heightDp) && auraPaneWidthDp() >= AURA_MEDIUM_MIN_WIDTH_DP
     val play = rememberAuraWrappedPlay(title = title, entries = entries, songs = songs)
     val openMenu = rememberAuraWrappedSongMenu(navController)
     val playerConnection = LocalPlayerConnection.current ?: return
@@ -125,6 +130,7 @@ internal fun AuraWrappedTopSongs(
                 Modifier
                     .width(340.dp)
                     .fillMaxHeight()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = AuraSpacing.Gutter, vertical = 16.dp),
             )
             LazyColumn(

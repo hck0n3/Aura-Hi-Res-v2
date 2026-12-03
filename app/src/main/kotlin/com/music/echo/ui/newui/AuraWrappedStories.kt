@@ -7,6 +7,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -73,6 +76,7 @@ import iad1tya.echo.music.stats.ListeningStats
 import iad1tya.echo.music.stats.StatsFormat
 import iad1tya.echo.music.stats.WrappedBuilder
 import iad1tya.echo.music.ui.screens.playlist.rememberSongPreviewController
+import iad1tya.echo.music.ui.utils.isWideLayoutWindow
 import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
 import iad1tya.echo.music.ui.utils.tvFocusable
 import iad1tya.echo.music.utils.ActionId
@@ -201,8 +205,11 @@ internal fun AuraWrappedStories(
             .focusRequester(focus)
             .focusable(),
     ) {
-        val wide = maxWidth >= AURA_MEDIUM_MIN_WIDTH_DP.dp
+        // The wide shell's own rule: never a phone on its side, which keeps the whole width and a smaller artwork instead.
+        val window = auraWindowInfo()
+        val wide = isWideLayoutWindow(window.widthDp, window.heightDp) && maxWidth >= AURA_MEDIUM_MIN_WIDTH_DP.dp
         val storyWidth = if (wide) min(maxWidth, AURA_WRAPPED_STORY_MAX_WIDTH) else maxWidth
+        val artMax = if (isAuraCompactHeight(window.heightDp)) min(220.dp, maxHeight * 0.3f) else 220.dp
         if (wide) {
             // The sides of a wide window: the settled card's artwork, dimmer than the card itself. Static.
             AuraWrappedBackdrop(url = auraWrappedArt(cards[settledPage], summary, photos)?.url, alpha = 0.22f)
@@ -292,25 +299,34 @@ internal fun AuraWrappedStories(
                         .semantics { contentDescription = nextLabel },
                 ) {
                     AuraWrappedBackdrop(url = auraWrappedArt(card, summary, photos)?.url, alpha = 0.34f, tint = auraWrappedTint(page))
-                    Box(
-                        contentAlignment = Alignment.CenterStart,
+                    BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
                                 alpha = 0.35f + 0.65f * appear
                                 translationY = (1f - appear) * 40.dp.toPx()
-                            }
-                            .padding(horizontal = 28.dp, vertical = 24.dp),
+                            },
                     ) {
-                        AuraWrappedStoryCard(
-                            card = card,
-                            period = period,
-                            summary = summary,
-                            photos = photos,
-                            settled = settled,
-                            reducedMotion = reducedMotion,
-                            artSize = min(storyWidth * 0.5f, 220.dp),
-                        )
+                        // Centred while it fits; a card taller than the window (a short one) scrolls instead of being cut.
+                        val viewport = maxHeight
+                        Box(
+                            contentAlignment = Alignment.CenterStart,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                                .heightIn(min = viewport)
+                                .padding(horizontal = 28.dp, vertical = 24.dp),
+                        ) {
+                            AuraWrappedStoryCard(
+                                card = card,
+                                period = period,
+                                summary = summary,
+                                photos = photos,
+                                settled = settled,
+                                reducedMotion = reducedMotion,
+                                artSize = min(storyWidth * 0.5f, artMax),
+                            )
+                        }
                     }
                 }
             }

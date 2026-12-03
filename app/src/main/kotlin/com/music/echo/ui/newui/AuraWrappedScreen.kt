@@ -79,6 +79,7 @@ import iad1tya.echo.music.stats.WrappedBuilder
 import iad1tya.echo.music.stats.WrappedHub
 import iad1tya.echo.music.ui.component.LocalMenuState
 import iad1tya.echo.music.ui.menu.SongMenu
+import iad1tya.echo.music.ui.utils.isWideLayoutWindow
 import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
 import iad1tya.echo.music.ui.utils.tvFocusRestorer
 import iad1tya.echo.music.ui.utils.tvFocusable
@@ -301,7 +302,9 @@ private fun AuraWrappedHub(
     onStories: (Int) -> Unit,
     onOpenList: () -> Unit,
 ) {
-    val wide = auraPaneWidthDp() >= AURA_MEDIUM_MIN_WIDTH_DP
+    // Side by side only on a wide window by the wide shell's own rule: never a phone on its side.
+    val window = auraWindowInfo()
+    val wide = isWideLayoutWindow(window.widthDp, window.heightDp) && auraPaneWidthDp() >= AURA_MEDIUM_MIN_WIDTH_DP
     val periodLabel = auraWrappedPeriodLabel(period)
     val listTitle = stringResource(R.string.wrapped_hub_top_songs_list, periodLabel)
     val tiles = remember(cards, summary) { WrappedHub.tiles(cards, summary.topSongs) }
