@@ -79,6 +79,7 @@ import iad1tya.echo.music.ui.newui.AuraCover
 import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.albumReleaseType
+import iad1tya.echo.music.ui.newui.appleAudioLabel
 import iad1tya.echo.music.ui.newui.appleReleaseDateText
 import iad1tya.echo.music.ui.newui.albumStaticDescription
 import iad1tya.echo.music.ui.newui.auraToggleAlbumSaved
@@ -112,7 +113,7 @@ private fun TvCollectionLayout(
     actions: @Composable FlowRowScope.() -> Unit,
     content: LazyListScope.() -> Unit,
     onNearEnd: (() -> Unit)? = null,
-    /** A second line under [meta] (the album's Apple Music ℗ line). */
+    /** Lines under [meta] (the album's Apple Music ℗ line and audio label), at most two. */
     metaNote: String? = null,
 ) {
     val listState = rememberLazyListState()
@@ -161,7 +162,7 @@ private fun TvCollectionLayout(
                 }
                 if (!metaNote.isNullOrBlank()) {
                     Spacer(Modifier.height(2.dp))
-                    Text(metaNote, style = TvType.CardSubtitle, color = TvColors.OnGroundMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(metaNote, style = TvType.CardSubtitle, color = TvColors.OnGroundMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 Spacer(Modifier.height(20.dp))
                 // The big play first, at its full size; the round actions follow and wrap to a second row when the column is
@@ -385,7 +386,7 @@ internal fun TvAlbumScreen(
         artistAvatar = artist?.thumbnailUrl,
         onArtistClick = artist?.let { a -> { ActionLog.tap(ActionId.TV_COL_ARTIST); navController.navigateOnce("artist/${a.id}") } },
         meta = meta,
-        metaNote = appleInfo?.copyright,
+        metaNote = listOfNotNull(appleInfo?.copyright, appleAudioLabel(appleInfo)).joinToString("\n"),
         backdropUrl = artist?.thumbnailUrl ?: album.album.thumbnailUrl,
         memory = memory,
         actions = {

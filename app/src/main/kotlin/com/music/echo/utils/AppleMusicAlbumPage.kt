@@ -35,6 +35,13 @@ object AppleMusicAlbumPage {
     data class AudioBadges(val lossless: Boolean, val hiResLossless: Boolean, val dolbyAtmos: Boolean) {
         val any: Boolean get() = lossless || hiResLossless || dolbyAtmos
 
+        /**
+         * The owner's label (2026-12-03): only Hi-Res Lossless and Dolby Atmos — plain Lossless is nearly the whole Apple catalogue and
+         * would say nothing. Apple's own names, which its Spanish store keeps too. Empty when neither.
+         */
+        val highlights: List<String>
+            get() = listOfNotNull("Hi-Res Lossless".takeIf { hiResLossless }, "Dolby Atmos".takeIf { dolbyAtmos })
+
         companion object {
             val NONE = AudioBadges(lossless = false, hiResLossless = false, dolbyAtmos = false)
         }

@@ -1096,6 +1096,10 @@ private fun AuraAlbumHeader(
         appleInfo?.copyright?.let { copyright ->
             AuraTechnicalText(text = copyright, modifier = Modifier.padding(top = 2.dp))
         }
+        // Owner 2026-12-03: informative only — what APPLE's catalogue offers this album in, never what Aura plays.
+        appleAudioLabel(appleInfo)?.let { label ->
+            AuraTechnicalText(text = label, color = AuraPalette.Teal, modifier = Modifier.padding(top = 2.dp))
+        }
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -1277,6 +1281,13 @@ internal fun appleReleaseDateText(info: iad1tya.echo.music.utils.AppleMusicAlbum
     val date = info?.releaseDate ?: return null
     val locale = LocalConfiguration.current.locales[0]
     return remember(date, locale) { date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale)) }
+}
+
+/** «En Apple Music: Hi-Res Lossless · Dolby Atmos» when Apple offers the album so; null otherwise. */
+@Composable
+internal fun appleAudioLabel(info: iad1tya.echo.music.utils.AppleMusicAlbumPage.Info?): String? {
+    val highlights = info?.badges?.highlights?.takeIf { it.isNotEmpty() } ?: return null
+    return stringResource(R.string.album_apple_audio_label, highlights.joinToString(" · "))
 }
 
 /** Row 710: the album page's type (Sencillo/EP/Álbum), shared with the classic AlbumScreen. */

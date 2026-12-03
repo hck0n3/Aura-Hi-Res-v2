@@ -88,6 +88,15 @@ class AppleMusicAlbumPageTest {
     }
 
     @Test
+    fun `the label names only Hi-Res Lossless and Dolby Atmos, never plain Lossless`() {
+        val midnights = AppleMusicAlbumPage.parseAlbumPage(fixture("album_midnights_us.html"))!!.badges
+        assertEquals(listOf("Dolby Atmos"), midnights.highlights)
+        val kindOfBlue = AppleMusicAlbumPage.parseAlbumPage(fixture("album_kind_of_blue_us.html"))!!.badges
+        assertEquals(listOf("Hi-Res Lossless", "Dolby Atmos"), kindOfBlue.highlights)
+        assertEquals(emptyList<String>(), AppleMusicAlbumPage.AudioBadges(lossless = true, hiResLossless = false, dolbyAtmos = false).highlights)
+    }
+
+    @Test
     fun `the source line recognises the stored notes whatever the whitespace`() {
         val notes = AppleMusicAlbumPage.parseAlbumPage(fixture("album_midnights_us.html"))!!.notes!!
         assertTrue(AppleMusicAlbumPage.isSameText(notes.replace("\n\n", "\n"), notes))
