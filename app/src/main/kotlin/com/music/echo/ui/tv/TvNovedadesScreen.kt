@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -98,8 +99,8 @@ internal fun TvNovedadesScreen(
     }
 
     val offline = rememberOfflineState()
-    var focusedTile by remember { mutableStateOf<TvTile?>(null) }
-    val heroTile = rememberTvDebounced(focusedTile)
+    // The focused card, WRITTEN by the cards and READ only by the backdrop and the hero: a D-pad move recomposes those two.
+    val focus = remember { mutableStateOf<TvTile?>(null) }
     memory.RestoreFocus(ready = releases.isNotEmpty() || upcomingShown.isNotEmpty() || !isRefreshing)
     // The tab pressed again: back to the top, the remote on its first row («Reproducir» / «Actualizar»).
     val listState = rememberLazyListState()
@@ -114,9 +115,9 @@ internal fun TvNovedadesScreen(
             .fillMaxSize()
             .tvGround(),
     ) {
-        TvBackdrop(url = heroTile?.artworkUrl, modifier = Modifier.tvBleedUnderTopBar())
+        TvNovedadesBackdrop(focus)
         Column(Modifier.fillMaxSize()) {
-            TvHero(tile = heroTile, modifier = Modifier.height(180.dp))
+            TvNovedadesHero(focus, Modifier.height(180.dp))
             if (offline.offline) {
                 TvMessage(stringResource(R.string.offline_auto_novedades))
                 return@Column
@@ -140,7 +141,7 @@ internal fun TvNovedadesScreen(
                             TvPillButton(
                                 text = stringResource(if (playingFeatured) R.string.pause else R.string.play),
                                 icon = if (playingFeatured) AuraIcons.Pause else AuraIcons.Play,
-                                modifier = Modifier.onFocusChanged { if (it.isFocused) focusedTile = featuredTile },
+                                modifier = Modifier.onFocusChanged { if (it.isFocused) focus.value = featuredTile },
                                 onClick = {
                                     ActionLog.tap(ActionId.TV_NOV_PLAY)
                                     if (featured.id == mediaMetadata?.album?.id) {
@@ -171,7 +172,7 @@ internal fun TvNovedadesScreen(
                                         tile = tile,
                                         memory = memory,
                                         active = mediaMetadata?.album?.id == album.id,
-                                        onFocused = { focusedTile = tile },
+                                        onFocused = { focus.value = tile },
                                         onClick = { ActionLog.tap(ActionId.NOV_OPEN); actions.openYt(album) },
                                         onLongClick = { ActionLog.tap(ActionId.NOV_MENU); actions.menuYt(album) },
                                     )
@@ -203,7 +204,7 @@ internal fun TvNovedadesScreen(
                                     tile = tile,
                                     memory = memory,
                                     active = item.presaved,
-                                    onFocused = { focusedTile = tile },
+                                    onFocused = { focus.value = tile },
                                     onClick = {
                                         ActionLog.tap(ActionId.NOV_UPCOMING_OPEN)
                                         item.youtubeBrowseId?.let { navController.navigate("album/$it") }
@@ -224,4 +225,18 @@ internal fun TvNovedadesScreen(
             }
         }
     }
+}
+
+/** Novedades' backdrop: the focused card's artwork once the focus rests; reads the focus HERE, not in the screen. */
+@Composable
+private fun TvNovedadesBackdrop(focus: State<TvTile?>) {
+    val focusedTile = focus.value
+    val heroTile = rememberTvDebounced(focusedTile)
+    TvBackdrop(url = heroTile?.artworkUrl, modifier = Modifier.tvBleedUnderTopBar())
+}
+
+/** Novedades' hero text, following the same rested focus. */
+@Composable
+private fun TvNovedadesHero(focus: State<TvTile?>, modifier: Modifier) {
+    TvHero(tile = rememberTvDebounced(focus.value), modifier = modifier)
 }

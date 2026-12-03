@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -187,7 +189,7 @@ internal fun TvLibraryScreen(
             }
         }
         // One grid state per chip: each chip keeps its own place.
-        val gridState = rememberLazyGridState()
+        val gridState = remember(filterIndex) { LazyGridState() }
         // The tab pressed again: the grid back to the top, the remote on the chips.
         memory.ScrollToTopOnReselect(navController) { gridState.animateScrollToItem(0) }
         LazyVerticalGrid(

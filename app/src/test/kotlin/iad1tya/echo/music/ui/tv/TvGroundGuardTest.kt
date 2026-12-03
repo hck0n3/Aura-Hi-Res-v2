@@ -1,6 +1,7 @@
 package iad1tya.echo.music.ui.tv
 
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -46,19 +47,30 @@ class TvGroundGuardTest {
     }
 
     @Test
-    fun `the top bar is a full-width scrim, never a partial plate`() {
+    fun `the top bar has no plate of its own, never a band`() {
+        // The TV guide (2026-12-03): the bar's 2-stop gradient was a band of its own; the top fade lives in the backdrop.
         val shell = main("ui/tv/TvShell.kt")
         val bar = shell.substringAfter("internal fun TvTopBar(").substringBefore("Layout(")
         assertTrue(bar.contains(".fillMaxWidth()"))
-        assertTrue(bar.contains(".background(Brush.verticalGradient(listOf(TvColors.Ground.copy(alpha = 0.9f), Color.Transparent)))"))
+        assertFalse(bar.contains(".background("))
+        assertTrue(bar.contains(".padding(start = TvSpacing.Edge, end = TvSpacing.Edge, top = TvTopBarTopInset)"))
     }
 
     @Test
-    fun `the faded artwork reaches the ground on both axes`() {
+    fun `the faded artwork reaches the ground on every side, with eased stops`() {
         val components = main("ui/tv/TvComponents.kt")
         val backdrop = components.substringAfter("internal fun TvBackdrop(").substringBefore("internal fun <T> rememberTvDebounced(")
-        assertTrue(backdrop.contains("0f to TvColors.Ground,"))
-        assertTrue(backdrop.contains("1f to TvColors.Ground,"))
-        assertTrue(backdrop.contains("1f to Color.Transparent,"))
+        assertTrue(backdrop.contains("tvEasedStops(0.2f, 0.7f, TvColors.Ground, TvGroundClear)"))
+        assertTrue(backdrop.contains("tvEasedStops(0.45f, 1f, TvGroundClear, TvColors.Ground)"))
+        assertTrue(backdrop.contains("tvEasedStops(0f, 0.35f, TvColors.Ground.copy(alpha = 0.85f), TvGroundClear)"))
+        assertFalse("never Color.Transparent in a TV scrim", backdrop.contains("Color.Transparent"))
+        // Smoothstep: no kink at either end, monotone in between.
+        val stops = tvEasedStops(0.2f, 0.7f, TvColors.Ground, TvGroundClear)
+        assertEquals(TV_SCRIM_STEPS + 1, stops.size)
+        assertEquals(0.2f, stops.first().first, 0.0001f)
+        assertEquals(0.7f, stops.last().first, 0.0001f)
+        assertEquals(1f, stops.first().second.alpha, 0.001f)
+        assertEquals(0f, stops.last().second.alpha, 0.001f)
+        assertTrue(stops.zipWithNext().all { (a, b) -> b.second.alpha <= a.second.alpha + 1e-4f && b.first > a.first })
     }
 }

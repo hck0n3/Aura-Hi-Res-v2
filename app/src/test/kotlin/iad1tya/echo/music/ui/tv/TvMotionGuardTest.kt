@@ -22,9 +22,13 @@ class TvMotionGuardTest {
     fun `Spotify's durations`() {
         assertEquals(220, TV_PAGE_ENTER_MS)
         assertEquals(150, TV_PAGE_EXIT_MS)
-        assertEquals(150, TV_FOCUS_ANIM_MS)
+        // Android TV's focus tokens (the TV guide): grow over 300 ms, shrink over 500 ms, a scale from {1.025, 1.05, 1.1}.
+        assertEquals(300, TV_FOCUS_ENTER_MS)
+        assertEquals(500, TV_FOCUS_EXIT_MS)
+        assertEquals(TV_FOCUS_ENTER_MS, TV_FOCUS_ANIM_MS)
         assertEquals(400, TV_BACKDROP_FADE_MS)
-        assertTrue(TV_FOCUS_SCALE in 1.05f..1.08f)
+        assertTrue(TV_FOCUS_SCALE in listOf(1.025f, 1.05f, 1.1f))
+        assertTrue(main("ui/tv/TvDesign.kt").contains("animationSpec = tween(if (focused) TV_FOCUS_ENTER_MS else TV_FOCUS_EXIT_MS, easing = TvEase),"))
     }
 
     @Test

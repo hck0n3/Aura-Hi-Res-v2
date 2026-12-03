@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -106,7 +107,7 @@ internal fun TvArtistInfoPanel(
     // The cover's colour (the shared bloom cache, once per track), never a blur.
     rememberAuraBloom(meta.id)
     val seed = AuraBloomCache.accentSeed(meta.id)
-    val ground by animateColorAsState(
+    val ground = animateColorAsState(
         targetValue = seed?.let { lerp(TvColors.Ground, it.copy(alpha = 1f), 0.6f) } ?: TvColors.Ground,
         animationSpec = tween(TV_BACKDROP_FADE_MS),
         label = "tvInfoGround",
@@ -116,7 +117,8 @@ internal fun TvArtistInfoPanel(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(ground)
+            // The animated colour is read in the draw phase only.
+            .drawBehind { drawRect(ground.value) }
             // The remote stays in the panel until Back.
             .tvModalFocusGroup(initialFocus = firstFocus),
     ) {

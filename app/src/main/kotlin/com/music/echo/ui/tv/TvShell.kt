@@ -1,7 +1,8 @@
 package iad1tya.echo.music.ui.tv
 
 import androidx.activity.compose.BackHandler
-import kotlinx.coroutines.launch
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.runtime.mutableIntStateOf
 import kotlinx.coroutines.isActive
 import iad1tya.echo.music.ui.utils.rememberIsAppInForeground
 import iad1tya.echo.music.ui.newui.rememberAuraBloom
@@ -12,8 +13,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Stable
@@ -63,8 +62,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.focusRestorer
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
@@ -148,6 +145,13 @@ private fun TvShellChromeContent(
         tvShowsProPill(BuildConfig.REQUIRE_SUBSCRIPTION, LicenseManager.lastResolvedState(context))
     }
     val playerOpen by remember(playerState) { derivedStateOf { !playerState.isCollapsed && !playerState.isDismissed } }
+    var barFocused by remember { mutableStateOf(false) }
+    // Android TV's Back on a tab (the JetStream sample): from the tab's content, Back first lifts the remote to the selected tab;
+    // with the remote on the bar, Back does what it always did (a screen's own Back, then Inicio, then out of the app). Declared
+    // before the player's and «Suscripción Pro»'s own Back, which come later and so win while they are up.
+    BackHandler(enabled = showTopBar && !barFocused && !playerOpen && TvTopBarTabs.any { it.route == currentRoute }) {
+        runCatching { focus.topBar.requestFocus() }
+    }
 
     TvPlayerHost(
         state = playerState,
@@ -173,6 +177,7 @@ private fun TvShellChromeContent(
             accountImageUrl = accountImageUrl,
             onAvatarClick = { showMenu = true },
             focus = focus,
+            onBarFocusChanged = { barFocused = it },
         )
     }
     if (showMenu) {
@@ -246,14 +251,18 @@ internal fun TvTopBar(
     onAvatarClick: () -> Unit,
     focus: TvShellFocus,
     modifier: Modifier = Modifier,
+    onBarFocusChanged: (Boolean) -> Unit = {},
 ) {
+    // The tab of the screen on show: entering the tabs from anywhere lands on it (Android TV's tab row).
+    val selectedTab = remember { FocusRequester() }
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(TvTopBarHeight)
-            // Legibility over a backdrop that runs under the bar; a flat gradient, no blur.
-            .background(Brush.verticalGradient(listOf(TvColors.Ground.copy(alpha = 0.9f), Color.Transparent)))
-            .padding(horizontal = TvSpacing.Edge)
+            // No plate of its own: the bar floats over the page's ground, whose artwork fades out under it (TvBackdrop's top
+            // scrim). Its content sits [TvTopBarTopInset] lower, so the chip and the tabs keep a TV's safe margin from the edge.
+            .padding(start = TvSpacing.Edge, end = TvSpacing.Edge, top = TvTopBarTopInset)
+            .onFocusChanged { onBarFocusChanged(it.hasFocus) }
             // With the player open, Down from the bar goes into the player (never onto the screen hidden under it).
             .focusProperties {
                 onExit = {
@@ -277,10 +286,17 @@ internal fun TvTopBar(
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    // The remote comes back to the tab it left from.
+                    // Entering the tabs lands on the selected one (else on the one the remote left from).
                     modifier = Modifier
                         .focusRequester(focus.topBar)
-                        .focusRestorer(),
+                        .focusProperties {
+                            onEnter = {
+                                if (TvTopBarTabs.any { tvTabSelected(currentRoute, it.route) }) {
+                                    runCatching { selectedTab.requestFocus() }
+                                }
+                            }
+                        }
+                        .focusGroup(),
                 ) {
                     TvTopBarTabs.forEach { screen ->
                         val selected = tvTabSelected(currentRoute, screen.route)
@@ -288,6 +304,7 @@ internal fun TvTopBar(
                             icon = tvTabIcon(screen),
                             label = stringResource(if (screen == Screens.Library) R.string.your_library else screen.titleId),
                             selected = selected,
+                            modifier = if (selected) Modifier.focusRequester(selectedTab) else Modifier,
                             onClick = {
                                 auraNavTap(screen)
                                 onTabClick(screen, selected)
@@ -327,6 +344,9 @@ internal fun TvTopBar(
     }
 }
 
+/** The bar's content starts this far below the screen's edge (Android TV's safe area: the chip ≥ 24 dp from the top). */
+internal val TvTopBarTopInset: Dp = 10.dp
+
 /** Room between two zones of the top bar. */
 internal val TvTopBarZoneGap: Dp = 12.dp
 
@@ -356,14 +376,14 @@ private fun tvTabIcon(screen: Screens): ImageVector = when (screen) {
 }
 
 @Composable
-private fun TvTopBarTab(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
+private fun TvTopBarTab(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val ink = if (selected || focused) TvColors.OnGround else TvColors.OnGroundMuted
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier
+        modifier = modifier
             .tvFocusScale(focused, 1.05f)
             .clip(TvShapes.Pill)
             // The reference: the focused tab gets an outlined pill.
@@ -394,7 +414,7 @@ private fun TvNowPlayingChip(playerOpen: Boolean, onClick: () -> Unit) {
     // Spotify's chip takes the cover's colour (the shared bloom cache: one extraction per track, never per frame).
     rememberAuraBloom(meta.id)
     val tint = AuraBloomCache.accentSeed(meta.id)
-    val plate by animateColorAsState(
+    val plate = animateColorAsState(
         targetValue = tint?.let { lerp(TvColors.GroundRaised, it.copy(alpha = 1f), 0.45f) } ?: TvColors.GroundRaised,
         animationSpec = tween(TV_BACKDROP_FADE_MS),
         label = "tvChipPlate",
@@ -405,7 +425,8 @@ private fun TvNowPlayingChip(playerOpen: Boolean, onClick: () -> Unit) {
         modifier = Modifier
             .tvFocusScale(focused, 1.04f)
             .clip(shape)
-            .background(if (focused) TvColors.OnGround else plate)
+            // The plate's colour animates: read in the draw phase only, never a recomposition per frame.
+            .drawBehind { drawRect(if (focused) TvColors.OnGround else plate.value) }
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -464,31 +485,25 @@ private fun TvNowPlayingChip(playerOpen: Boolean, onClick: () -> Unit) {
  */
 @Composable
 private fun TvLevelGlyph(color: Color, animate: Boolean) {
-    val bars = remember { TV_LEVEL_BAR_REST.map { Animatable(it) } }
+    // One step every TV_LEVEL_BAR_TICK_MS while playing (about six redraws a second of this small box, nothing else).
+    val phase = remember { mutableIntStateOf(0) }
     LaunchedEffect(animate) {
-        if (!animate) {
-            bars.forEachIndexed { i, bar -> bar.animateTo(TV_LEVEL_BAR_REST[i], tween(TV_FOCUS_ANIM_MS)) }
-            return@LaunchedEffect
-        }
-        bars.forEachIndexed { i, bar ->
-            launch {
-                val half = TV_LEVEL_BAR_PERIODS_MS[i] / 2
-                while (isActive) {
-                    bar.animateTo(1f, tween(half, easing = FastOutSlowInEasing))
-                    bar.animateTo(TV_LEVEL_BAR_LOW, tween(half, easing = FastOutSlowInEasing))
-                }
-            }
+        if (!animate) return@LaunchedEffect
+        while (isActive) {
+            delay(TV_LEVEL_BAR_TICK_MS)
+            phase.intValue++
         }
     }
     Box(
         Modifier
-            .width(TV_LEVEL_BAR_WIDTH * bars.size + TV_LEVEL_BAR_GAP * (bars.size - 1))
+            .width(TV_LEVEL_BAR_WIDTH * TV_LEVEL_BAR_COUNT + TV_LEVEL_BAR_GAP * (TV_LEVEL_BAR_COUNT - 1))
             .height(14.dp)
             .drawBehind {
                 val w = TV_LEVEL_BAR_WIDTH.toPx()
                 val gap = TV_LEVEL_BAR_GAP.toPx()
-                bars.forEachIndexed { i, bar ->
-                    val h = size.height * bar.value.coerceIn(0.1f, 1f)
+                val step = phase.intValue
+                repeat(TV_LEVEL_BAR_COUNT) { i ->
+                    val h = size.height * tvLevelBarHeight(i, step, animate)
                     drawRoundRect(
                         color = color,
                         topLeft = Offset(i * (w + gap), size.height - h),
@@ -500,10 +515,20 @@ private fun TvLevelGlyph(color: Color, animate: Boolean) {
     )
 }
 
-/** The bars' resting heights (paused), their low point and their periods while playing (~0.4–0.8 s, never in step). */
-internal val TV_LEVEL_BAR_REST = listOf(0.55f, 1f, 0.75f, 0.4f)
-internal const val TV_LEVEL_BAR_LOW = 0.25f
-internal val TV_LEVEL_BAR_PERIODS_MS = listOf(460, 720, 560, 640)
+/**
+ * Height (0..1) of bar [bar] at [step]: paused, the resting heights; playing, each bar walks [TV_LEVEL_BAR_STEPS] from its own
+ * offset, so the three never move in step (a cycle of ~0.5–0.8 s). Pure, for test.
+ */
+internal fun tvLevelBarHeight(bar: Int, step: Int, playing: Boolean): Float {
+    if (!playing) return TV_LEVEL_BAR_REST[bar % TV_LEVEL_BAR_REST.size]
+    val walk = TV_LEVEL_BAR_STEPS
+    return walk[(step + bar * 2).mod(walk.size)]
+}
+
+internal const val TV_LEVEL_BAR_COUNT = 3
+internal const val TV_LEVEL_BAR_TICK_MS = 160L
+internal val TV_LEVEL_BAR_REST = listOf(0.55f, 1f, 0.75f)
+internal val TV_LEVEL_BAR_STEPS = listOf(0.35f, 0.7f, 1f, 0.6f, 0.3f)
 private val TV_LEVEL_BAR_WIDTH = 3.dp
 private val TV_LEVEL_BAR_GAP = 2.dp
 

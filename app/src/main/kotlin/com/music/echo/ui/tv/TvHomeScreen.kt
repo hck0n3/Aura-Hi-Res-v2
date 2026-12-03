@@ -19,6 +19,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -213,8 +217,9 @@ internal fun TvHomeScreen(
     }
 
     // The hero follows the focused card, once it has rested there (no image per card while running along a shelf).
-    var focusedTile by remember { mutableStateOf<TvTile?>(null) }
-    val heroTile = rememberTvDebounced(focusedTile)
+    // The focused card, WRITTEN by the cards and READ only by the backdrop and the hero below: a D-pad move recomposes those
+    // two, never the whole screen.
+    val focus = remember { mutableStateOf<TvTile?>(null) }
     val listState = rememberLazyListState()
     LaunchedEffect(Unit) {
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index to listState.layoutInfo.totalItemsCount }
@@ -259,7 +264,7 @@ internal fun TvHomeScreen(
                         tile = tile,
                         memory = memory,
                         active = yt.id == mediaMetadata?.id || yt.id == mediaMetadata?.album?.id,
-                        onFocused = { focusedTile = tile },
+                        onFocused = { focus.value = tile },
                         onClick = { ActionLog.tap(ActionId.TV_HOME_ITEM); actions.openYt(yt) },
                         onLongClick = { ActionLog.tap(ActionId.TV_HOME_ITEM_MENU); actions.menuYt(yt) },
                     )
@@ -281,7 +286,7 @@ internal fun TvHomeScreen(
                         tile = tile,
                         memory = memory,
                         active = song.id == mediaMetadata?.id,
-                        onFocused = { focusedTile = tile },
+                        onFocused = { focus.value = tile },
                         onClick = { ActionLog.tap(ActionId.TV_HOME_ITEM); actions.openLocal(song) },
                         onLongClick = { ActionLog.tap(ActionId.TV_HOME_ITEM_MENU); actions.menuLocal(song) },
                     )
@@ -319,9 +324,12 @@ internal fun TvHomeScreen(
             .fillMaxSize()
             .tvGround(),
     ) {
-        TvBackdrop(url = heroTile?.artworkUrl, modifier = Modifier.tvBleedUnderTopBar())
+        TvHomeBackdrop(focus)
+        // Away from the top of the list the hero folds away (Android TV's immersive list): a 540 dp screen shows more shelves.
+        val atTop by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
+        val heroHeight = animateDpAsState(if (atTop) TvHomeHeroHeight else 0.dp, tween(TV_FOCUS_ENTER_MS, easing = TvEase), label = "tvHeroHeight")
         Column(Modifier.fillMaxSize()) {
-            TvHero(tile = heroTile, modifier = Modifier.height(200.dp))
+            TvHomeHero(focus, Modifier.tvFoldedHeight(TvHomeHeroHeight) { heroHeight.value })
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(bottom = 48.dp),
@@ -404,7 +412,7 @@ internal fun TvHomeScreen(
                                         memory = memory,
                                         active = entry.active,
                                         modifier = Modifier.weight(1f),
-                                        onFocused = if (entry.followsFocus) ({ focusedTile = entry.tile }) else null,
+                                        onFocused = if (entry.followsFocus) ({ focus.value = entry.tile }) else null,
                                         onClick = entry.onClick,
                                         onLongClick = entry.onLongClick,
                                     )
@@ -431,7 +439,7 @@ internal fun TvHomeScreen(
                                             TvCard(
                                                 tile = tile,
                                                 memory = memory,
-                                                onFocused = { focusedTile = tile },
+                                                onFocused = { focus.value = tile },
                                                 onClick = { ActionLog.tap(ActionId.TV_HOME_ITEM); actions.openLocal(li) },
                                                 onLongClick = { ActionLog.tap(ActionId.TV_HOME_ITEM_MENU); actions.menuLocal(li) },
                                             )
@@ -474,7 +482,7 @@ internal fun TvHomeScreen(
                                         TvCard(
                                             tile = tile,
                                             memory = memory,
-                                            onFocused = { focusedTile = tile },
+                                            onFocused = { focus.value = tile },
                                             onClick = {
                                                 ActionLog.tap(ActionId.TV_HOME_ITEM)
                                                 navController.navigate(
@@ -551,6 +559,24 @@ internal fun TvHomeScreen(
             }
         }
     }
+}
+
+/** Inicio's hero, at its full height (folded to 0 when the list leaves the top). */
+internal val TvHomeHeroHeight = 200.dp
+
+/** The backdrop of Inicio: the focused card's artwork once the focus rests ([rememberTvDebounced]); reads the focus HERE. */
+@Composable
+private fun TvHomeBackdrop(focus: State<TvTile?>) {
+    val focusedTile = focus.value
+    val heroTile = rememberTvDebounced(focusedTile)
+    TvBackdrop(url = heroTile?.artworkUrl, modifier = Modifier.tvBleedUnderTopBar())
+}
+
+/** The hero text of Inicio, following the same rested focus; reads the focus HERE. */
+@Composable
+private fun TvHomeHero(focus: State<TvTile?>, modifier: Modifier) {
+    val heroTile = rememberTvDebounced(focus.value)
+    TvHero(tile = heroTile, modifier = modifier)
 }
 
 /** Title, kind and description of the focused card, at the top left (the reference's «Smooth Jazz 2000»). */

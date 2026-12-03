@@ -501,28 +501,25 @@ internal fun TvBackdrop(
                     modifier = Modifier
                         .fillMaxSize()
                         .drawWithCache {
-                            val toLeft = if (fromStart) {
-                                Brush.horizontalGradient(
-                                    0f to Color.Transparent,
-                                    0.55f to TvColors.Ground.copy(alpha = 0.55f),
-                                    1f to TvColors.Ground,
-                                )
-                            } else {
-                                Brush.horizontalGradient(
-                                    0f to TvColors.Ground,
-                                    0.45f to TvColors.Ground.copy(alpha = 0.55f),
-                                    1f to Color.Transparent,
-                                )
-                            }
-                            val toBottom = Brush.verticalGradient(
-                                0f to Color.Transparent,
-                                0.55f to Color.Transparent,
-                                1f to TvColors.Ground,
+                            // Seamless scrims (eased stops, the ground at zero alpha for «transparent»): opaque ground on the
+                            // content side up to 20 %, gone at 70 %; the bottom from 45 %; the top over 35 % (the bar has no
+                            // plate of its own any more, this is what keeps it legible).
+                            val toContent = Brush.horizontalGradient(
+                                *(
+                                    if (fromStart) {
+                                        tvEasedStops(0.3f, 0.8f, TvGroundClear, TvColors.Ground) + (1f to TvColors.Ground)
+                                    } else {
+                                        listOf(0f to TvColors.Ground) + tvEasedStops(0.2f, 0.7f, TvColors.Ground, TvGroundClear)
+                                    }
+                                    ).toTypedArray(),
                             )
+                            val toBottom = Brush.verticalGradient(*tvEasedStops(0.45f, 1f, TvGroundClear, TvColors.Ground).toTypedArray())
+                            val fromTop = Brush.verticalGradient(*tvEasedStops(0f, 0.35f, TvColors.Ground.copy(alpha = 0.85f), TvGroundClear).toTypedArray())
                             onDrawWithContent {
                                 drawContent()
-                                drawRect(toLeft)
+                                drawRect(toContent)
                                 drawRect(toBottom)
+                                drawRect(fromTop)
                             }
                         },
                 )

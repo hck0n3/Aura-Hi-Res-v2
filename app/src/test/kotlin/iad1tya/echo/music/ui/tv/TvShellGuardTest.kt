@@ -188,7 +188,11 @@ class TvShellGuardTest {
         val shell = main("ui/tv/TvShell.kt")
         assertTrue(shell.contains("animate = isPlaying && appInForeground,"))
         assertTrue(shell.contains("LaunchedEffect(animate) {"))
-        assertTrue(shell.contains(".drawBehind {") && shell.contains("val h = size.height * bar.value.coerceIn(0.1f, 1f)"))
+        // The TV guide's pattern: a phase ticked every 160 ms, drawn in drawBehind; paused, the resting heights.
+        assertTrue(shell.contains(".drawBehind {") && shell.contains("val h = size.height * tvLevelBarHeight(i, step, animate)"))
+        assertTrue(shell.contains("delay(TV_LEVEL_BAR_TICK_MS)"))
+        assertEquals(TV_LEVEL_BAR_REST[1], tvLevelBarHeight(1, 7, playing = false))
+        assertTrue((0..20).map { tvLevelBarHeight(0, it, playing = true) }.toSet().size > 1)
     }
 
     @Test

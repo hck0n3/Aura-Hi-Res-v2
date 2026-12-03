@@ -2,10 +2,15 @@ package iad1tya.echo.music.ui.tv
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -200,7 +205,14 @@ internal fun TvScaled(content: @Composable () -> Unit) {
     val density = LocalDensity.current
     val scale = tvScreenScale()
     val scaled = remember(density, scale) { Density(density.density * scale, density.fontScale) }
-    CompositionLocalProvider(LocalDensity provides scaled, LocalTvScaled provides true, content = content)
+    // The keyline focus scrolling of every TV list, set explicitly (a TV's default pivots at 30 % of the list).
+    val keyline = remember(scaled) { TvKeylineSpec(with(scaled) { TvKeyline.toPx() }) }
+    CompositionLocalProvider(
+        LocalDensity provides scaled,
+        LocalTvScaled provides true,
+        LocalBringIntoViewSpec provides keyline,
+        content = content,
+    )
 }
 
 /** Pixels asked for a card's artwork: the card is ~106 dp of a 960 dp design, ~300 px on a 4K TV. */
@@ -215,9 +227,49 @@ internal const val TV_BACKDROP_DEBOUNCE_MS = 150L
 /** Crossfade of the backdrop when it does change. */
 internal const val TV_BACKDROP_FADE_MS = 400
 
-/** Focused cards, chips and buttons grow a little, like the reference (drawn as a layer scale, never a re-layout). */
-internal const val TV_FOCUS_SCALE = 1.08f
-internal const val TV_FOCUS_ANIM_MS = 150
+/**
+ * Focused cards, chips and buttons grow a little (drawn as a layer scale, never a re-layout). Android TV's focus tokens: a scale
+ * from {1.025, 1.05, 1.1}, growing over [TV_FOCUS_ENTER_MS] and shrinking back over [TV_FOCUS_EXIT_MS] on [TvEase].
+ */
+internal const val TV_FOCUS_SCALE = 1.05f
+internal const val TV_FOCUS_ENTER_MS = 300
+internal const val TV_FOCUS_EXIT_MS = 500
+/** The white outline's fade-in, with the pop. */
+internal const val TV_FOCUS_ANIM_MS = TV_FOCUS_ENTER_MS
+
+/** Android TV's standard easing for focus (CubicBezier 0, 0, 0.2, 1). */
+internal val TvEase = CubicBezierEasing(0f, 0f, 0.2f, 1f)
+
+/**
+ * A seamless fade from [from] to [to] between [start] and [end] (fractions of the gradient): smoothstep alpha stops, so there is
+ * no visible kink where it starts or ends (a 2-stop linear gradient shows bands on a TV). Use `Ground.copy(alpha = 0f)` for
+ * «transparent», never `Color.Transparent` (black at zero alpha greys the blend). Pure, for test.
+ */
+internal fun tvEasedStops(start: Float, end: Float, from: Color, to: Color, steps: Int = TV_SCRIM_STEPS): List<Pair<Float, Color>> =
+    (0..steps).map { i ->
+        val t = i / steps.toFloat()
+        val s = t * t * (3f - 2f * t)
+        (start + (end - start) * t) to lerp(from, to, s)
+    }
+
+internal const val TV_SCRIM_STEPS = 10
+
+/** The ground at zero alpha: the «transparent» end of every TV scrim. */
+internal val TvGroundClear: Color = TvColors.Ground.copy(alpha = 0f)
+
+/**
+ * Focus scrolling of the TV lists (Android TV's keyline): a focused item that fits is brought to [keylinePx] from the start of
+ * its list — the shelf title stays above it, a row's first card stays at the margin — or as far as the list's end allows.
+ */
+internal class TvKeylineSpec(private val keylinePx: Float) : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        val target = if (size <= containerSize && containerSize - keylinePx < size) containerSize - size else keylinePx
+        return offset - target
+    }
+}
+
+/** Where the focused item of a TV list lands: under the shelf title (vertical), at the side margin (rows). */
+internal val TvKeyline: Dp = 48.dp
 
 /**
  * The destinations of the top bar, in the owner's order (decision 1, 2026-12-03): Inicio · Buscar · Novedades · Tu biblioteca.
@@ -262,7 +314,7 @@ internal fun tvProgressFraction(positionMs: Long, durationMs: Long): Float =
 internal fun Modifier.tvFocusScale(focused: Boolean, scale: Float = TV_FOCUS_SCALE): Modifier {
     val s by animateFloatAsState(
         targetValue = if (focused) scale else 1f,
-        animationSpec = tween(TV_FOCUS_ANIM_MS),
+        animationSpec = tween(if (focused) TV_FOCUS_ENTER_MS else TV_FOCUS_EXIT_MS, easing = TvEase),
         label = "tvFocusScale",
     )
     return this.graphicsLayer {
@@ -294,3 +346,16 @@ internal fun Modifier.tvGround(): Modifier = this.drawBehind {
     val bar = TvTopBarHeight.toPx()
     drawRect(color = TvColors.Ground, topLeft = Offset(0f, -bar), size = Size(size.width, size.height + bar))
 }
+
+/**
+ * Lays the content out at [full] height but takes only [height] of it (clipped): a hero that folds away re-lays out its list
+ * as the height animates, and never squeezes its own text. [height] is read in the layout phase only.
+ */
+internal fun Modifier.tvFoldedHeight(full: Dp, height: () -> Dp): Modifier = this
+    .clipToBounds()
+    .layout { measurable, constraints ->
+        val fullPx = full.roundToPx()
+        val placeable = measurable.measure(constraints.copy(minHeight = fullPx, maxHeight = fullPx))
+        val shown = height().roundToPx().coerceIn(0, fullPx)
+        layout(placeable.width, shown) { placeable.place(0, 0) }
+    }

@@ -630,22 +630,25 @@ private fun TvPlayerBackdrop(url: String?) {
             )
         }
     }
+    // Seamless scrims (eased stops, the ground at zero alpha for «transparent»): the top keeps the bar legible, the bottom the
+    // controls, the left the title.
+    val shade = TvColors.Ground
     Box(
         Modifier
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    0f to Color.Black.copy(alpha = 0.45f),
-                    0.3f to Color.Black.copy(alpha = 0.1f),
-                    0.55f to Color.Black.copy(alpha = 0.3f),
-                    1f to Color.Black.copy(alpha = 0.88f),
+                    *(
+                        tvEasedStops(0f, 0.3f, shade.copy(alpha = 0.6f), shade.copy(alpha = 0.1f)) +
+                            tvEasedStops(0.45f, 1f, shade.copy(alpha = 0.1f), shade.copy(alpha = 0.9f))
+                        ).toTypedArray(),
                 ),
             ),
     )
     Box(
         Modifier
             .fillMaxSize()
-            .background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.4f), 0.6f to Color.Transparent)),
+            .background(Brush.horizontalGradient(*tvEasedStops(0f, 0.6f, shade.copy(alpha = 0.5f), TvGroundClear).toTypedArray())),
     )
 }
 
