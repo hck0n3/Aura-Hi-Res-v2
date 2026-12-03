@@ -472,7 +472,7 @@ interface DatabaseDao {
                 WHERE songId = song.id
                   AND timestamp > :fromTimeStamp AND timestamp <= :toTimeStamp) AS timeListened
         FROM song
-        JOIN (SELECT songId
+        JOIN (SELECT songId, SUM(playTime) AS rangePlayTime
                      FROM event
                      WHERE timestamp > :fromTimeStamp
                      AND timestamp <= :toTimeStamp
@@ -480,6 +480,7 @@ interface DatabaseDao {
                      ORDER BY SUM(playTime) DESC
                      LIMIT :limit)
         ON song.id = songId
+        ORDER BY rangePlayTime DESC
         LIMIT :limit
         OFFSET :offset
     """,
