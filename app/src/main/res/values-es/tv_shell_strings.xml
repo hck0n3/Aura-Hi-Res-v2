@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Modo TV al estilo de Spotify en Google TV (dueño, 2026-12-03). ui/tv. -->
+    <string name="tv_playing_from">Reproduciendo desde</string>
+    <string name="tv_subscription_pro">Suscripción Pro</string>
+    <string name="tv_state_on">Activado</string>
+    <string name="tv_state_off">Desactivado</string>
+    <string name="tv_kind_song">Canción</string>
+    <string name="tv_kind_playlist">Playlist</string>
+    <string name="tv_kind_artist">Artista</string>
+    <string name="tv_quick_access">Acceso rápido</string>
+    <string name="tv_source_online">En línea</string>
+    <string name="tv_recent_searches">Búsquedas recientes</string>
+    <string name="tv_library_manage">Gestionar</string>
+    <string name="tv_library_empty">Aún no hay nada en tu biblioteca.</string>
+    <string name="tv_loading">Cargando…</string>
+    <string name="tv_related">Relacionado</string>
+</resources>

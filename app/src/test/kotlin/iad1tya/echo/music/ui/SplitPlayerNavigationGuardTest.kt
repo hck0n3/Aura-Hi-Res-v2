@@ -57,7 +57,7 @@ class SplitPlayerNavigationGuardTest {
         assertTrue(main.contains("playerBottomSheetState.keepOpenWhenNavigating = splitActive"))
         assertTrue(main.contains("playerBottomSheetState.splitBackHandler = if (splitActive)"))
         val click = main.substring(main.indexOf("val onNavItemClick: (Screens, Boolean) -> Unit"))
-        val body = click.substring(0, click.indexOf("if (!showRail"))
+        val body = click.substring(0, click.indexOf("if (!tvShell"))
         assertTrue("la barra no debe cerrar el panel dividido", body.contains("playerBottomSheetState.collapseAfterNavigate()"))
         assertTrue(!body.contains("playerBottomSheetState.collapseSoft()"))
         // Inicio takes the ladder the mini player's shortcut already had (navigateAsTab alone restores the stack).

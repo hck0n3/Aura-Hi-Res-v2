@@ -98,42 +98,54 @@ class DeviceFormTvShellTest {
         assertTrue(main("constants/PreferenceKeys.kt").contains("val DeviceFormChoiceKey = stringPreferencesKey(\"device_form_choice\")"))
     }
 
+    // Owner 2026-12-03 («la que está ahorita en modo TV elimínala y reconstrúyela al estilo de Spotify de Google TV»): the
+    // side rail (row 895) is gone; the TV shell is Spotify TV's top bar over the ui/tv screens. These two tests pinned the
+    // rail and now pin its replacement.
     @Test
-    fun `the TV shell is the side rail, never the bottom bar or the split player`() {
+    fun `the TV shell is the top bar, never the bottom bar, the mini player or the split player`() {
         val activity = main("MainActivity.kt")
         assertTrue(activity.contains("val tvShell = iad1tya.echo.music.ui.utils.rememberIsTvShell()"))
-        assertTrue(activity.contains("val showRail = tvRail\n"))
-        assertTrue("no capsule, so no split player", activity.contains("val auraWideBottom = isWideLayout && !tvShell"))
+        assertTrue("no capsule", activity.contains("val auraWideBottom = isWideLayout && !tvShell"))
+        assertTrue("no split player on the TV", activity.contains("val splitActive = auraWideBottom && widePlayerSplit"))
         assertFalse("the classic side panel stays retired", activity.contains("NowPlayingSidePanel("))
-        // The bottom bar slot is skipped whenever the rail shows (the existing gate).
-        assertTrue(activity.contains("if (!showRail && currentRoute != \"update\" && currentRoute != \"ambient_mode\") {"))
+        assertFalse("the TV rail is gone", activity.contains("AppNavigationRail("))
+        assertFalse(File(root, "app/src/main/kotlin/com/music/echo/ui/component/AppNavigation.kt").exists())
+        // The bottom bar slot (bar, capsule, mini player and the phone sheet) is skipped in the TV shell.
+        assertTrue(activity.contains("if (!tvShell && currentRoute != \"update\" && currentRoute != \"ambient_mode\") {"))
+        // The top bar hides on the screens that own the whole window, the list the rail used.
+        assertTrue(activity.contains("val tvTopBar = tvShell && !inOnboarding && currentRoute != \"update\" && currentRoute != \"ambient_mode\" &&"))
+        assertTrue(activity.contains("val topBarVisible = shouldShowTopBar && !auraOwnsHeader && !tvShell"))
+        val chrome = activity.substringAfter("if (tvShell) {\n                                    TvShellChrome(").substringBefore("\n                                }")
+        assertTrue(chrome.contains("showTopBar = tvTopBar,"))
+        assertTrue(chrome.contains("onTabClick = onTvTabClick,"))
+        assertTrue(chrome.contains("onSettings = onTvSettingsClick,"))
+        assertTrue(chrome.contains("onAccount = { showSettingDialoge = true },"))
+        assertTrue(chrome.contains("onRecognition = onMusicRecognitionClick,"))
+        assertTrue(activity.contains(".then(if (tvTopBar) Modifier.tvScreensFocusGate(playerBottomSheetState) else Modifier)"))
     }
 
     @Test
-    fun `the TV rail lists every destination of the normal bar, plus Ajustes`() {
+    fun `the TV top bar has the five destinations and Ajustes stays a tab root`() {
         val activity = main("MainActivity.kt")
-        // One list for every bar: the Aura phone bar, the wide capsule and the rail all receive
-        // `navigationItems` unfiltered.
-        assertEquals(2, Regex("""items = navigationItems,""").findAll(activity).count())
-        val rail = activity.substringAfter("if (showRail && currentRoute != \"update\") {\n                                AppNavigationRail(")
-            .substringBefore(")\n                            }")
-        assertTrue(rail.contains("navigationItems = navigationItems,"))
-        assertTrue(rail.contains("onSearchLongClick = onRailSearchLongClick,"))
-        assertTrue(rail.contains("tvStyle = tvShell,"))
-        assertTrue(rail.contains("onSettingsClick = if (tvShell) onRailSettingsClick else null,"))
+        val design = main("ui/tv/TvDesign.kt")
+        val tabs = design.substringAfter("internal val TvTopBarTabs: List<Screens> = listOf(").substringBefore(")")
+        assertEquals(
+            listOf("Screens.Home", "Screens.Search", "Screens.Novedades", "Screens.Library", "Screens.ListenTogether"),
+            tabs.split(",").map { it.trim() }.filter { it.isNotEmpty() },
+        )
+        val shell = main("ui/tv/TvShell.kt")
+        assertTrue("same tab codes as the bar", shell.contains("auraNavTap(screen)"))
+        assertTrue(shell.contains("ActionLog.tap(ActionId.TV_MENU_SETTINGS)"))
         // Ajustes is a tab root: from settings/appearance it pops back to the `settings` below, never stacks a second one.
-        val settingsClick = activity.substringAfter("val onRailSettingsClick: () -> Unit =").substringBefore("val onRailSearchLongClick")
+        val settingsClick = activity.substringAfter("val onTvSettingsClick: () -> Unit =").substringBefore("val cutoutAtStart")
         assertTrue(settingsClick.contains("navController.currentDestination?.route != \"settings\" &&"))
         assertTrue(settingsClick.contains("!navController.popBackStack(\"settings\", inclusive = false)"))
         assertTrue(settingsClick.contains("navController.navigate(\"settings\") { launchSingleTop = true }"))
-
-        val nav = main("ui/component/AppNavigation.kt")
-        assertTrue("every item, no filter", nav.contains("navigationItems.forEach { screen ->"))
-        assertFalse(nav.contains("navigationItems.filter"))
-        assertTrue("labels on TV", nav.contains("alwaysShowLabel = tvStyle,"))
-        assertTrue("same tab codes as the bar", Regex("""auraNavTap\(screen\)""").findAll(nav).count() == 2)
-        assertTrue(nav.contains("ActionLog.tap(ActionId.NAV_RAIL_SETTINGS)"))
-        assertTrue("the TV rail item wears the D-pad ring", nav.contains("modifier = Modifier.tvFocusable(isTvOrCar, scaleFocused = 1f),"))
+        // A tab: Inicio always reaches Inicio, the others land on their root, a tab pressed again scrolls to the top.
+        val tabClick = activity.substringAfter("val onTvTabClick: (Screens, Boolean) -> Unit =").substringBefore("val onTvSettingsClick")
+        assertTrue(tabClick.contains("navController.goHomeAlways()"))
+        assertTrue(tabClick.contains("navController.navigateToTab(screen.route)"))
+        assertTrue(tabClick.contains("savedStateHandle?.set(\"scrollToTop\", true)"))
     }
 
     @Test

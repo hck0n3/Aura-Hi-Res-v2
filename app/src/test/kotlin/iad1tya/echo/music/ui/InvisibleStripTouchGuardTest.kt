@@ -80,7 +80,7 @@ class InvisibleStripTouchGuardTest {
     fun `a wide window with the new UI never gets the side rail, it gets the floating bar and the split player`() {
         // Registry row 377: the rail was the wrong answer to "no se parece a la normal".
         val main = File(repoRoot, "app/src/main/kotlin/com/music/echo/MainActivity.kt").readText()
-        assertTrue(main.contains("val showRail = tvRail"))
+        assertFalse("no side rail anywhere (the TV one went with the 2026-12-03 TV shell)", main.contains("AppNavigationRail("))
         assertTrue(main.contains("val auraWideBottom = isWideLayout"))
         assertTrue(main.contains("AuraWideNavCapsule("))
         assertTrue(main.contains("Modifier.align(Alignment.BottomEnd).width(widePaneWidth)"))

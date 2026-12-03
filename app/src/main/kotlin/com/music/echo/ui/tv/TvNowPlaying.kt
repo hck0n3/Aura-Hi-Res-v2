@@ -1,0 +1,640 @@
+package iad1tya.echo.music.ui.tv
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.media3.common.C
+import androidx.media3.common.Player
+import androidx.navigation.NavController
+import iad1tya.echo.music.LocalListenTogetherManager
+import iad1tya.echo.music.LocalPlayerConnection
+import iad1tya.echo.music.R
+import iad1tya.echo.music.devicesync.RemotePlayback
+import iad1tya.echo.music.extensions.toggleRepeatMode
+import iad1tya.echo.music.listentogether.RoomRole
+import iad1tya.echo.music.playback.SongModeAvailability
+import iad1tya.echo.music.playback.SongModePlanning
+import iad1tya.echo.music.ui.component.BottomSheetState
+import iad1tya.echo.music.ui.component.LocalBottomSheetPageState
+import iad1tya.echo.music.ui.component.LocalMenuState
+import iad1tya.echo.music.ui.component.rememberBottomSheetState
+import iad1tya.echo.music.ui.component.rememberPlayedShuffleSet
+import iad1tya.echo.music.ui.component.rememberShuffleMemoryPrompt
+import iad1tya.echo.music.ui.newui.AuraBloomCache
+import iad1tya.echo.music.ui.newui.AuraCover
+import iad1tya.echo.music.ui.newui.AuraCoverFocus
+import iad1tya.echo.music.ui.newui.AuraIcons
+import iad1tya.echo.music.ui.newui.AuraLyricsInk
+import iad1tya.echo.music.ui.newui.AuraPalette
+import iad1tya.echo.music.ui.newui.PlayerMenuHost
+import iad1tya.echo.music.ui.newui.QueueHost
+import iad1tya.echo.music.ui.newui.rememberAuraBloom
+import iad1tya.echo.music.ui.player.InlineLyricsView
+import iad1tya.echo.music.ui.player.KeepScreenOnWhilePlayerExpandedEffect
+import iad1tya.echo.music.ui.player.PlayerVideoSurface
+import iad1tya.echo.music.ui.theme.AppFontFamily
+import iad1tya.echo.music.ui.utils.ShowMediaInfo
+import iad1tya.echo.music.ui.utils.rememberIsAppInForeground
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.utils.makeTimeString
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
+
+/** D-pad seek step on the focused progress bar. */
+internal const val TV_SEEK_STEP_MS = 10_000L
+
+/**
+ * The player of the TV shell (the reference's «now playing»), hosted by `MainActivity` in place of the phone's sheet. It reads
+ * the SAME [BottomSheetState] (so «play», video mode, PiP and every automatic expand keep working) but draws nothing while
+ * the sheet rests collapsed — the top bar's now-playing chip is the way in — and the full-screen player when it opens.
+ *
+ * The effects the phone player ran for as long as it was composed run here, always (the phone player is not composed on the
+ * TV): the automix top-up, the sheet's expanded state mirrored into the service, «keep the screen on» while the player is up
+ * and while a video plays.
+ */
+@Composable
+internal fun TvPlayerHost(
+    state: BottomSheetState,
+    navController: NavController,
+    playerFocus: FocusRequester,
+    topBarFocus: FocusRequester,
+    modifier: Modifier = Modifier,
+) {
+    val playerConnection = LocalPlayerConnection.current ?: return
+    val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
+    val isPlaying by playerConnection.isPlaying.collectAsState()
+    val canSkipNext by playerConnection.canSkipNext.collectAsState()
+    val automix by playerConnection.service.automixItems.collectAsState()
+    val videoMode by playerConnection.videoMode.collectAsState()
+
+    // Same automix top-up the phone player runs (an effect, never in the composition body).
+    LaunchedEffect(canSkipNext, automix) {
+        if (!canSkipNext && automix.isNotEmpty() && !playerConnection.service.automixDefersToContinuation()) {
+            playerConnection.service.addNextUnheardAutomix()
+        }
+    }
+    // Mirror the sheet's expanded state into the service, exactly as the phone player does.
+    DisposableEffect(state.isExpanded) {
+        playerConnection.setPlayerSheetExpanded(state.isExpanded)
+        AuraCoverFocus.playerExpanded = state.isExpanded
+        onDispose {
+            playerConnection.setPlayerSheetExpanded(false)
+            AuraCoverFocus.playerExpanded = false
+        }
+    }
+    KeepScreenOnWhilePlayerExpandedEffect(
+        isExpanded = state.isExpanded,
+        isPlaying = isPlaying,
+        currentMediaId = mediaMetadata?.id,
+    )
+    val view = LocalView.current
+    DisposableEffect(videoMode, isPlaying) {
+        view.keepScreenOn = videoMode && isPlaying
+        onDispose { view.keepScreenOn = false }
+    }
+
+    val open by remember(state) { derivedStateOf { !state.isCollapsed && !state.isDismissed } }
+    if (open) {
+        BackHandler { state.collapseSoft() }
+        TvNowPlaying(
+            state = state,
+            navController = navController,
+            playerFocus = playerFocus,
+            topBarFocus = topBarFocus,
+            modifier = modifier.graphicsLayer {
+                // Draw-phase read: the open/close fade never recomposes the player per frame.
+                alpha = state.progress.coerceIn(0f, 1f)
+            },
+        )
+    }
+}
+
+@Composable
+private fun TvNowPlaying(
+    state: BottomSheetState,
+    navController: NavController,
+    playerFocus: FocusRequester,
+    topBarFocus: FocusRequester,
+    modifier: Modifier,
+) {
+    val playerConnection = LocalPlayerConnection.current ?: return
+    val context = LocalContext.current
+    val menuState = LocalMenuState.current
+    val bottomSheetPageState = LocalBottomSheetPageState.current
+
+    val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
+    val currentSong by playerConnection.currentSong.collectAsState(initial = null)
+    val isPlaying by playerConnection.isPlaying.collectAsState()
+    val playbackState by playerConnection.playbackState.collectAsState()
+    val repeatMode by playerConnection.repeatMode.collectAsState()
+    val shuffleModeEnabled by playerConnection.shuffleModeEnabled.collectAsState()
+    val canSkipPrevious by playerConnection.canSkipPrevious.collectAsState()
+    val canSkipNext by playerConnection.canSkipNext.collectAsState()
+    val isMuted by playerConnection.isMuted.collectAsState()
+    val videoMode by playerConnection.videoMode.collectAsState()
+    val videoUrl by playerConnection.videoUrl.collectAsState()
+    val songBlockedIds by SongModeAvailability.blocked.collectAsState()
+    val disliked by playerConnection.currentSongDisliked.collectAsState()
+
+    val listenTogetherManager = LocalListenTogetherManager.current
+    val roleState = listenTogetherManager?.role?.collectAsState(initial = RoomRole.NONE)
+    val isGuest = (roleState?.value ?: RoomRole.NONE) == RoomRole.GUEST
+
+    // Cast and «another of my devices is playing» (row 537): the same flows and the same orders as the phone player.
+    val castHandler = remember(playerConnection) { runCatching { playerConnection.service.castConnectionHandler }.getOrNull() }
+    val castingReal by castHandler?.isCasting?.collectAsState() ?: remember { mutableStateOf(false) }
+    val castPositionReal by castHandler?.castPosition?.collectAsState() ?: remember { mutableLongStateOf(0L) }
+    val castDurationReal by castHandler?.castDuration?.collectAsState() ?: remember { mutableLongStateOf(0L) }
+    val castIsPlayingReal by castHandler?.castIsPlaying?.collectAsState() ?: remember { mutableStateOf(false) }
+    val remoteTarget by RemotePlayback.target.collectAsState()
+    val remoteActive = remoteTarget != null
+    val remotePosition by RemotePlayback.position.collectAsState()
+    val remoteDuration by RemotePlayback.duration.collectAsState()
+    val remotePlaying by RemotePlayback.playing.collectAsState()
+    val isCasting = castingReal || remoteActive
+    val castPosition = if (remoteActive) remotePosition else castPositionReal
+    val castDuration = if (remoteActive) remoteDuration else castDurationReal
+    val castIsPlaying = if (remoteActive) remotePlaying else castIsPlayingReal
+    val effectiveIsPlaying = if (isCasting) castIsPlaying else isPlaying
+
+    // Shuffle with the no-repeat memory question, the same prompt the phone player asks.
+    val queueWindows by playerConnection.queueWindows.collectAsState()
+    val shuffleContextId = remember(queueWindows) { playerConnection.shuffleContextId }
+    val shuffleQueueIds = remember(queueWindows) { queueWindows.mapNotNull { it.mediaItem.metadata?.id } }
+    val shufflePlayedIds = rememberPlayedShuffleSet(shuffleContextId)
+    val onShuffleWithMemory = rememberShuffleMemoryPrompt(
+        contextId = shuffleContextId,
+        playedCount = shuffleQueueIds.count { it in shufflePlayedIds },
+        totalCount = shuffleQueueIds.size,
+    ) { resetMemory -> playerConnection.shuffleLiveQueue(resetMemory) }
+
+    // Position: ticked by time only while this screen is up, playing and the app is on screen (rule 7).
+    var position by remember { mutableLongStateOf(playerConnection.player.currentPosition) }
+    var duration by remember { mutableLongStateOf(playerConnection.player.duration) }
+    val appInForeground = rememberIsAppInForeground()
+    LaunchedEffect(isPlaying, isCasting, appInForeground) {
+        if (!isCasting && isPlaying && appInForeground) {
+            while (isActive) {
+                position = playerConnection.player.currentPosition
+                duration = playerConnection.player.duration
+                delay(500L)
+            }
+        }
+    }
+    LaunchedEffect(playbackState, mediaMetadata?.id) {
+        if (!isCasting) {
+            position = playerConnection.player.currentPosition
+            duration = playerConnection.player.duration
+        }
+    }
+    LaunchedEffect(isCasting, castPosition, castDuration) {
+        if (isCasting) {
+            position = castPosition
+            if (castDuration > 0) duration = castDuration
+        }
+    }
+    val safeDuration = if (duration == C.TIME_UNSET) 0L else duration
+    fun seekTo(ms: Long) {
+        ActionLog.tap(ActionId.PLR_SEEK)
+        val target = ms.coerceIn(0L, safeDuration.coerceAtLeast(0L))
+        when {
+            remoteActive -> RemotePlayback.seekTo(target)
+            castingReal -> castHandler?.seekTo(target)
+            else -> playerConnection.player.seekTo(target)
+        }
+        position = target
+    }
+
+    var showLyrics by rememberSaveable { mutableStateOf(false) }
+    var queueOpen by remember { mutableStateOf(false) }
+    val showVideo = videoMode && !videoUrl.isNullOrEmpty()
+    // One surface at a time: a video closes the lyrics (as the phone player does).
+    LaunchedEffect(showVideo) { if (showVideo) showLyrics = false }
+    if (showLyrics) BackHandler { showLyrics = false }
+
+    // The ground: one flat colour from the cover (extracted once per track by the shared bloom cache), never a blur.
+    rememberAuraBloom(mediaMetadata?.id)
+    val seed = AuraBloomCache.accentSeed(mediaMetadata?.id)
+    val ground by animateColorAsState(
+        targetValue = seed?.let { lerp(TvColors.Ground, it.copy(alpha = 1f), 0.42f) } ?: TvColors.Ground,
+        animationSpec = tween(600),
+        label = "tvPlayerGround",
+    )
+
+    // The play button gets the remote when the player opens (bounded, only at entry).
+    LaunchedEffect(Unit) {
+        snapshotFlow { state.isExpanded }.first { it }
+        repeat(20) {
+            if (runCatching { playerFocus.requestFocus() }.isSuccess) return@LaunchedEffect
+            delay(50)
+        }
+    }
+
+    val meta = mediaMetadata
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .background(ground),
+    ) {
+        val maxH = maxHeight
+        if (showVideo) {
+            PlayerVideoSurface(
+                playerConnection = playerConnection,
+                modifier = Modifier.fillMaxSize(),
+                fillCrop = true,
+                videoUrl = videoUrl,
+            )
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f))),
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = TvTopBarHeight, start = TvSpacing.Edge, end = TvSpacing.Edge, bottom = 36.dp)
+                // The player is the only thing the remote can walk inside while it is up; Up from its top leaves for the
+                // top bar (the screen under the player never takes the focus, see `tvBlockFocusWhile`).
+                .focusProperties {
+                    onExit = {
+                        if (requestedFocusDirection == FocusDirection.Up) {
+                            cancelFocusChange()
+                            runCatching { topBarFocus.requestFocus() }
+                        }
+                    }
+                }
+                .focusGroup(),
+        ) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                if (showLyrics && meta != null) {
+                    AuraLyricsInk {
+                        InlineLyricsView(
+                            mediaMetadata = meta,
+                            showLyrics = true,
+                            positionProvider = { if (isCasting) castPosition else null },
+                        )
+                    }
+                }
+            }
+            if (meta == null) return@Column
+
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                AuraCover(
+                    thumbnailUrl = meta.thumbnailUrl,
+                    size = 150.dp,
+                    seed = meta.id,
+                    shape = RoundedCornerShape(6.dp),
+                    decodeTo = TV_CARD_DECODE_PX,
+                )
+                Spacer(Modifier.width(24.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = meta.title,
+                        style = TvType.Hero,
+                        color = TvColors.OnGround,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = meta.artists.joinToString { it.name },
+                        style = TvType.Body.copy(fontSize = 20.sp, fontWeight = FontWeight.SemiBold),
+                        color = TvColors.OnGroundMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.width(24.dp))
+                // «No me gusta» lives on the phone player's surface only (its menu does not repeat it), so the TV keeps it here.
+                TvCircleButton(
+                    icon = AuraIcons.ThumbDown,
+                    contentDescription = stringResource(R.string.action_dislike),
+                    active = disliked,
+                    onClick = { ActionLog.tap(ActionId.PLR_DISLIKE); playerConnection.toggleDislikeCurrentSong() },
+                )
+                Spacer(Modifier.width(12.dp))
+                val liked = currentSong?.song?.liked == true
+                TvPillButton(
+                    text = stringResource(if (liked) R.string.saved else R.string.save),
+                    icon = if (liked) AuraIcons.Check else AuraIcons.Plus,
+                    active = liked,
+                    onClick = { ActionLog.tap(ActionId.PLR_LIKE); playerConnection.toggleLike() },
+                )
+            }
+
+            Spacer(Modifier.height(22.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                TvPlayButton(
+                    playing = if (isGuest) !isMuted else effectiveIsPlaying,
+                    contentDescription = when {
+                        isGuest -> stringResource(if (isMuted) R.string.unmute else R.string.mute)
+                        effectiveIsPlaying -> stringResource(R.string.pause)
+                        else -> stringResource(R.string.play)
+                    },
+                    size = 64.dp,
+                    playIcon = AuraIcons.Play,
+                    pauseIcon = AuraIcons.Pause,
+                    modifier = Modifier.focusRequester(playerFocus),
+                    onClick = {
+                        ActionLog.tap(ActionId.PLR_PLAY)
+                        // The phone player's four branches: guest = mute, casting = the other device, ENDED = restart.
+                        when {
+                            isGuest -> playerConnection.toggleMute()
+                            isCasting -> if (castIsPlaying) {
+                                if (remoteActive) RemotePlayback.pause() else castHandler?.pause()
+                            } else {
+                                if (remoteActive) RemotePlayback.play() else castHandler?.play()
+                            }
+                            playbackState == Player.STATE_ENDED -> {
+                                playerConnection.player.seekTo(0, 0)
+                                playerConnection.player.playWhenReady = true
+                            }
+                            else -> playerConnection.togglePlayPause()
+                        }
+                    },
+                )
+                Spacer(Modifier.width(18.dp))
+                TvProgressBar(
+                    positionMs = position,
+                    durationMs = safeDuration,
+                    enabled = !isGuest,
+                    onSeek = ::seekTo,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            Spacer(Modifier.height(18.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                TvCircleButton(
+                    icon = AuraIcons.SkipPrevious,
+                    contentDescription = stringResource(R.string.previous),
+                    enabled = canSkipPrevious && !isGuest,
+                    onClick = { ActionLog.tap(ActionId.PLR_PREV); playerConnection.seekToPrevious() },
+                )
+                TvCircleButton(
+                    icon = AuraIcons.SkipNext,
+                    contentDescription = stringResource(R.string.next),
+                    enabled = canSkipNext && !isGuest,
+                    onClick = { ActionLog.tap(ActionId.PLR_NEXT); playerConnection.seekToNext() },
+                )
+                TvCircleButton(
+                    icon = AuraIcons.Shuffle,
+                    contentDescription = stringResource(R.string.shuffle),
+                    active = shuffleModeEnabled && !isGuest,
+                    onClick = {
+                        ActionLog.tap(ActionId.PLR_SHUFFLE)
+                        when {
+                            isGuest -> iad1tya.echo.music.listentogether.explainGuestShuffleLocked(context)
+                            shuffleModeEnabled -> playerConnection.player.shuffleModeEnabled = false
+                            else -> onShuffleWithMemory()
+                        }
+                    },
+                )
+                TvCircleButton(
+                    icon = AuraIcons.Repeat,
+                    contentDescription = stringResource(R.string.repeat),
+                    active = repeatMode != Player.REPEAT_MODE_OFF,
+                    onClick = { ActionLog.tap(ActionId.PLR_REPEAT); playerConnection.player.toggleRepeatMode() },
+                    badge = if (repeatMode == Player.REPEAT_MODE_ONE) {
+                        {
+                            Text(
+                                text = "1",
+                                style = TvType.Time.copy(fontFamily = AppFontFamily, fontWeight = FontWeight.Bold),
+                                color = AuraPalette.Teal,
+                                modifier = Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 9.dp),
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                )
+                Spacer(Modifier.weight(1f))
+                TvPillButton(
+                    text = stringResource(R.string.lyrics),
+                    icon = AuraIcons.Lyrics,
+                    active = showLyrics,
+                    onClick = { ActionLog.tap(ActionId.TV_PLR_LYRICS); showLyrics = !showLyrics },
+                )
+                TvPillButton(
+                    text = stringResource(R.string.queue),
+                    icon = AuraIcons.Queue,
+                    onClick = { ActionLog.tap(ActionId.TV_PLR_QUEUE); queueOpen = true },
+                )
+                // «Vídeo» on the same terms as the phone player's chip; in video it switches back to the song.
+                val hasVideo = (meta.hasCompatibleVideo &&
+                    SongModePlanning.offerSongOption(videoMode, meta.isVideoSong, meta.id in songBlockedIds)) ||
+                    !meta.podcastVideoUrl.isNullOrEmpty()
+                if (hasVideo) {
+                    TvPillButton(
+                        text = stringResource(if (videoMode) R.string.music else R.string.video),
+                        icon = if (videoMode) AuraIcons.Music else AuraIcons.Video,
+                        active = videoMode,
+                        onClick = { ActionLog.tap(ActionId.PLR_VIDEO); playerConnection.toggleVideoMode() },
+                    )
+                }
+                TvPillButton(
+                    text = stringResource(R.string.information),
+                    onClick = {
+                        ActionLog.tap(ActionId.TV_PLR_INFO)
+                        bottomSheetPageState.show { ShowMediaInfo(meta.id) }
+                    },
+                )
+                // Everything else the phone player and its menu offer (sleep timer, equalizer, speed, add to a list,
+                // download, share, «Ir a» artist / album, ambient mode, audio output…): the SAME merged menu.
+                TvCircleButton(
+                    icon = AuraIcons.More,
+                    contentDescription = stringResource(R.string.more_options),
+                    size = 46.dp,
+                    onClick = {
+                        ActionLog.tap(ActionId.TV_PLR_MORE)
+                        menuState.show {
+                            PlayerMenuHost(
+                                mediaMetadata = meta,
+                                navController = navController,
+                                playerBottomSheetState = state,
+                                onShowDetailsDialog = {
+                                    menuState.dismiss()
+                                    bottomSheetPageState.show { ShowMediaInfo(meta.id) }
+                                },
+                                onDismiss = menuState::dismiss,
+                            )
+                        }
+                    },
+                )
+            }
+        }
+
+        // «Fila de reproducción»: the phone's queue sheet (reorder, remove, radio, lyrics, its own menu), opened over the
+        // player and gone again once it closes, so its hidden bar never takes the remote.
+        if (queueOpen) {
+            val queueState = rememberBottomSheetState(
+                dismissedBound = 0.dp,
+                expandedBound = maxH,
+                collapsedBound = 0.dp,
+            )
+            LaunchedEffect(queueState) {
+                queueState.expandSoft()
+                snapshotFlow { queueState.isExpanded }.first { it }
+                snapshotFlow { queueState.isCollapsed }.first { it }
+                queueOpen = false
+            }
+            QueueHost(
+                state = queueState,
+                playerBottomSheetState = state,
+                navController = navController,
+                background = TvColors.Ground,
+                onBackgroundColor = TvColors.OnGround,
+                textBackgroundColor = TvColors.OnGround,
+                textButtonColor = TvColors.OnGround,
+                iconButtonColor = AuraPalette.OnAccent,
+                pureBlack = false,
+                showInlineLyrics = showLyrics,
+                onToggleLyrics = { showLyrics = !showLyrics },
+                onMore = {
+                    menuState.show {
+                        PlayerMenuHost(
+                            mediaMetadata = meta,
+                            navController = navController,
+                            playerBottomSheetState = state,
+                            onShowDetailsDialog = {
+                                meta?.id?.let { id ->
+                                    menuState.dismiss()
+                                    bottomSheetPageState.show { ShowMediaInfo(id) }
+                                }
+                            },
+                            onDismiss = menuState::dismiss,
+                        )
+                    }
+                },
+            )
+        }
+    }
+}
+
+/**
+ * The full-width progress bar with the elapsed time under its start and «-remaining» under its end. It takes the remote:
+ * focused, ← / → seek [TV_SEEK_STEP_MS] back or forward.
+ */
+@Composable
+private fun TvProgressBar(
+    positionMs: Long,
+    durationMs: Long,
+    enabled: Boolean,
+    onSeek: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val fraction = tvProgressFraction(positionMs, durationMs)
+    Column(modifier = modifier) {
+        Box(
+            contentAlignment = Alignment.CenterStart,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(22.dp)
+                .onPreviewKeyEvent { event ->
+                    if (!enabled || durationMs <= 0L || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    when (event.key) {
+                        Key.DirectionLeft -> { onSeek(positionMs - TV_SEEK_STEP_MS); true }
+                        Key.DirectionRight -> { onSeek(positionMs + TV_SEEK_STEP_MS); true }
+                        else -> false
+                    }
+                }
+                .focusable(enabled = enabled, interactionSource = interaction),
+        ) {
+            val track = if (focused) 6.dp else 4.dp
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(track)
+                    .clip(RoundedCornerShape(50))
+                    .background(TvColors.OnGround.copy(alpha = 0.25f)),
+            )
+            Box(
+                Modifier
+                    .fillMaxWidth(fraction)
+                    .height(track)
+                    .clip(RoundedCornerShape(50))
+                    .background(if (focused) TvColors.OnGround else AuraPalette.Teal),
+            )
+            if (focused) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(fraction)
+                        .fillMaxHeight(),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    Box(Modifier.size(16.dp).clip(CircleShape).background(TvColors.OnGround))
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth()) {
+            Text(makeTimeString(positionMs), style = TvType.Time, color = TvColors.OnGroundMuted)
+            Spacer(Modifier.weight(1f))
+            Text("-" + makeTimeString(tvRemainingMs(positionMs, durationMs)), style = TvType.Time, color = TvColors.OnGroundMuted)
+        }
+    }
+}

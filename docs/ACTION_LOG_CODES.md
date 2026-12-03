@@ -24,7 +24,7 @@ los nuevos se añaden. Fuente: `app/src/main/kotlin/com/music/echo/utils/ActionI
 |---|---|
 | `UI.PLR.CONTINUE_HERE` | «Sonando en … · Continuar aquí» (traer la música a este aparato) |
 | `UI.PLR.LYRICS_FULL` | Letra a pantalla completa (cabecera, con la letra abierta) |
-| `UI.PLR.SCREEN_CYCLE` | Botón «Pantalla» del reproductor en modo TV: portada → letra → vídeo (fila 896) |
+| `UI.PLR.SCREEN_CYCLE` | *(retirado 2026-12-03: el modo TV se rehízo al estilo de Spotify; su reproductor tiene «Letra» y «Vídeo» propios, ver `UI.TV.PLR_LYRICS`)* Botón «Pantalla» del reproductor en modo TV: portada → letra → vídeo (fila 896) |
 | `UI.PLR.LYRICS_MENU` | Menú de la letra (cabecera) |
 | `UI.PLR.TITLE` | Toque en el título (va al álbum) |
 | `UI.PLR.TITLE_COPY` | Pulsación larga en el título (copiar) |
@@ -2163,7 +2163,7 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.NAV.LIBRARY` | Pestaña «Biblioteca» de la barra de navegación |
 | `UI.NAV.SEARCH` | Pestaña «Buscar» de la barra de navegación |
 | `UI.NAV.TOGETHER` | Pestaña «Juntos» de la barra de navegación (si está en la barra) |
-| `UI.NAV.RAIL_SETTINGS` | «Ajustes» del riel lateral del modo TV (fila 895; las demás pestañas del riel usan los códigos de arriba) |
+| `UI.NAV.RAIL_SETTINGS` | *(retirado 2026-12-03: el riel del modo TV ya no existe; ver `UI.TV.MENU_SETTINGS`)* «Ajustes» del riel lateral del modo TV (fila 895; las demás pestañas del riel usan los códigos de arriba) |
 
 ### Escuchar juntos (más)
 
@@ -2262,3 +2262,20 @@ aparece un botón nuevo sin código o si una exención ya no hace falta.
   el del que los usa (ese ya lleva su código).
 - **Pantallas de licencia y suscripción** (`license/`): fuera de este paquete de trabajo (otro paquete edita esos textos a
   la vez); pendiente de decisión.
+
+## Modo TV al estilo de Spotify en Google TV (dueño, 2026-12-03)
+
+| Código | Botón |
+|---|---|
+| `UI.TV.MENU_ACCOUNT` | Menú de Aura de la TV ▸ «Cuenta» (hoja de cuenta) |
+| `UI.TV.MENU_HISTORY` | Menú de Aura de la TV ▸ «Historial» |
+| `UI.TV.MENU_OFFLINE` | Menú de Aura de la TV ▸ «Modo sin conexión» (activar o desactivar) |
+| `UI.TV.MENU_RECOGNITION` | Menú de Aura de la TV ▸ «Reconocimiento» |
+| `UI.TV.MENU_SETTINGS` | Menú de Aura de la TV ▸ «Ajustes» |
+| `UI.TV.PLR_INFO` | Reproductor de la TV ▸ «Información» de la canción |
+| `UI.TV.PLR_LYRICS` | Reproductor de la TV ▸ «Letra» (mostrar u ocultar) |
+| `UI.TV.PLR_MORE` | Reproductor de la TV ▸ «Más opciones» (menú del reproductor) |
+| `UI.TV.PLR_QUEUE` | Reproductor de la TV ▸ «Cola» (abre la hoja de la cola) |
+| `UI.TV.TOPBAR_AVATAR` | Avatar de la barra de arriba de la TV: abre el menú de Aura |
+| `UI.TV.TOPBAR_NOW_PLAYING` | Chip «lo que suena» de la barra de arriba de la TV: abre el reproductor (o lo cierra si está abierto) |
+| `UI.TV.TOPBAR_PRO` | Píldora «Suscripción Pro» de la barra de arriba de la TV (solo en modo demo) |

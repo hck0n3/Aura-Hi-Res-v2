@@ -172,7 +172,6 @@ import iad1tya.echo.music.constants.ListenTogetherUsernameKey
 import iad1tya.echo.music.constants.MiniPlayerBottomSpacing
 import iad1tya.echo.music.constants.MiniPlayerHeight
 import iad1tya.echo.music.constants.NavigationBarAnimationSpec
-import iad1tya.echo.music.constants.NavigationBarHeight
 import iad1tya.echo.music.echomusic.updater.checkForUpdate
 import iad1tya.echo.music.echomusic.updater.getAutoUpdateCheckSetting
 import iad1tya.echo.music.echomusic.updater.isNewerVersion
@@ -208,7 +207,9 @@ import iad1tya.echo.music.playback.queues.YouTubeQueue
 import iad1tya.echo.music.recognition.RecognitionForegroundService
 import iad1tya.echo.music.utils.coil.LocalAudioArtFetcher
 import iad1tya.echo.music.ui.component.AuraNavMotion
-import iad1tya.echo.music.ui.component.AppNavigationRail
+import iad1tya.echo.music.ui.tv.TvShellChrome
+import iad1tya.echo.music.ui.tv.TvShellFocus
+import iad1tya.echo.music.ui.tv.tvScreensFocusGate
 import iad1tya.echo.music.ui.component.BottomSheetMenu
 import iad1tya.echo.music.ui.component.BottomSheetPage
 import iad1tya.echo.music.ui.component.BottomSheetVisuals
@@ -1179,19 +1180,17 @@ class MainActivity : ComponentActivity() {
                 // phone turned on its side (~800 x 360 dp) is not an unfolded foldable. See [rememberIsWideShell].
                 val isWideLayout = iad1tya.echo.music.ui.utils.rememberIsWideShell()
 
-                // Ambient Mode is a full-screen lean-back view: never overlay the rail on it.
-                //
                 // Owner 2026-10-15 (with Spotify screenshots): with the NEW UI a wide window gets NO side rail — it gets
                 // the floating bottom bar (nav capsule + mini player on one row) and a split player. See AuraWideChrome.kt.
                 //
-                // Registry row 895 (plan, phase 6.2): the TV form («Tipo de aparato», detected or chosen) is the one exception
-                // — Spotify TV's side rail with labels and Ajustes, no bottom bar, and a full-screen player (no split). The
-                // rail hides only on the screens that own the whole window, the same list the capsule uses.
+                // The TV form («Tipo de aparato», detected or chosen; row 895) is the one exception. Owner 2026-12-03: «la que
+                // está ahorita en modo TV elimínala y reconstrúyela al estilo de Spotify de Google TV» — the side rail is gone;
+                // the TV shell (ui/tv) draws Spotify TV's top bar over its own screens, no bottom bar, no mini player and a
+                // full-screen player. The bar hides only on the screens that own the whole window, the list the rail used.
                 // Composable read FIRST: never behind a short-circuit, so the call count is stable (see the NOTE below).
                 val tvShell = iad1tya.echo.music.ui.utils.rememberIsTvShell()
-                val tvRail = tvShell && !inOnboarding && currentRoute != "update" && currentRoute != "ambient_mode" &&
+                val tvTopBar = tvShell && !inOnboarding && currentRoute != "update" && currentRoute != "ambient_mode" &&
                     currentRoute != "login" && currentRoute != "spotify_login"
-                val showRail = tvRail
                 val auraWideBottom = isWideLayout && !tvShell
                 // In a wide window the capsule is on every route (Spotify's is), except the screens that own the
                 // whole window. Phones keep `shouldShowNavigationBar`.
@@ -1207,14 +1206,14 @@ class MainActivity : ComponentActivity() {
                 // inset are derived from this, so they can never mis-pad a list.
                 val shellNavBarHeight = AuraNavBarHeight
 
-                val navPadding = if (navBarShown && !showRail) {
+                val navPadding = if (navBarShown && !tvShell) {
                     AuraNavBarHeight
                 } else {
                     0.dp
                 }
 
                 val navigationBarHeight by animateDpAsState(
-                    targetValue = if (navBarShown && !showRail) shellNavBarHeight else 0.dp,
+                    targetValue = if (navBarShown && !tvShell) shellNavBarHeight else 0.dp,
                     animationSpec = NavigationBarAnimationSpec,
                     label = "navBarHeight",
                 )
@@ -1225,7 +1224,7 @@ class MainActivity : ComponentActivity() {
                         // Capsule and mini player share ONE row: the strip is the bar's height plus a little air.
                         bottomInset + AuraNavBarHeight + AuraWideBarMargin
                     } else bottomInset +
-                        (if (!showRail && navBarShown) navPadding else 0.dp) +
+                        (if (!tvShell && navBarShown) navPadding else 0.dp) +
                         // The mini player is a detached pill (the render's `.mi`), so it needs breathing room.
                         MiniPlayerBottomSpacing +
                         MiniPlayerHeight,
@@ -1239,10 +1238,9 @@ class MainActivity : ComponentActivity() {
                     iad1tya.echo.music.constants.AuraWidePlayerSplitKey,
                     defaultValue = true,
                 )
-                // Owner 2026-12-01 (TV): «el reproductor debería estar situado al lado derecho del TV para poderlo manipular
-                // desde ahí». The TV shell takes the same split as a wide window: the expanded player is the right pane and the
-                // screen being browsed stays on the left (the rail keeps «Reproduciendo» to open it).
-                val splitActive = (auraWideBottom || tvShell) && widePlayerSplit
+                // The TV shell has no split: owner 2026-12-03 (Spotify TV's player, full screen under the top bar) replaces the
+                // 2026-12-01 right pane. Wide windows keep their split.
+                val splitActive = auraWideBottom && widePlayerSplit
                 // Split player: navigating never minimizes it (the user does, with the chevron), and Back pops the LEFT
                 // pane before it minimizes anything. Fields on the state so every click handler reads the live value.
                 androidx.compose.runtime.SideEffect {
@@ -1272,8 +1270,8 @@ class MainActivity : ComponentActivity() {
                         AuraWideNavGap - iad1tya.echo.music.ui.newui.AuraFloatingInset * 2
                 }
                 val miniCompact = miniPillWidth < 460.dp
-                val widePlayerMode = remember(auraWideBottom, tvShell, widePlayerSplit, miniCompact, splitTopInset, bottomInset) {
-                    if (auraWideBottom || tvShell) {
+                val widePlayerMode = remember(auraWideBottom, widePlayerSplit, miniCompact, splitTopInset, bottomInset) {
+                    if (auraWideBottom) {
                         AuraWidePlayerMode(
                             split = widePlayerSplit,
                             onToggle = { setWidePlayerSplit(!widePlayerSplit) },
@@ -1308,7 +1306,7 @@ class MainActivity : ComponentActivity() {
                     navBarShown,
                     auraWideBottom,
                     playerBottomSheetState.isDismissed,
-                    showRail,
+                    tvShell,
                     shellNavBarHeight,
                     auraOwnsHeader,
                     currentRoute,
@@ -1318,8 +1316,9 @@ class MainActivity : ComponentActivity() {
                     if (auraWideBottom && navBarShown) {
                         // One shared row (capsule + mini): bar + air + a little clearance for the list's last row.
                         bottom += shellNavBarHeight + AuraWideBarMargin + 8.dp
-                    } else {
-                        if (navBarShown && !showRail) {
+                    } else if (!tvShell) {
+                        // The TV shell has neither a bottom bar nor a mini player (its top bar holds the now-playing chip).
+                        if (navBarShown) {
                             bottom += shellNavBarHeight
                         }
                         if (!playerBottomSheetState.isDismissed) bottom += MiniPlayerHeight
@@ -1349,6 +1348,8 @@ class MainActivity : ComponentActivity() {
                                     auraOwnsHeader -> 0.dp
                                     currentRoute?.startsWith("settings/") == true -> AppBarHeight
                                     currentRoute !in topLevelScreens -> 0.dp
+                                    // TV shell: no global bar is drawn (its own top bar sits above the screens).
+                                    tvShell -> 0.dp
                                     else -> AppBarHeight
                                 },
                                 bottom = bottom,
@@ -1995,6 +1996,18 @@ class MainActivity : ComponentActivity() {
                 // offline toggle behaves identically whichever shell renders it.
                 val offlineModeOnMessage = stringResource(R.string.offline_mode_on)
                 val offlineModeOffMessage = stringResource(R.string.offline_mode_off)
+                // One toggle for the header's cloud and the TV's Aura menu.
+                val toggleOfflineMode: () -> Unit = {
+                    val enabled = !offlineMode
+                    onOfflineModeChange(enabled)
+                    coroutineScope.launch {
+                        snackbarHostState.showSnackbar(
+                            if (enabled) offlineModeOnMessage else offlineModeOffMessage
+                        )
+                    }
+                }
+                // TV shell: where the remote is sent between its top bar and its open player.
+                val tvShellFocus = remember { TvShellFocus() }
                 val auraTopActions: (@Composable () -> Unit)? = {
                         AuraGlobalActions(
                             // Listen Together only appears here when
@@ -2014,15 +2027,7 @@ class MainActivity : ComponentActivity() {
                             showHistory = showHistoryButton,
                             onHistoryClick = { navController.navigate("history") },
                             offlineMode = offlineMode,
-                            onOfflineToggle = {
-                                val enabled = !offlineMode
-                                onOfflineModeChange(enabled)
-                                coroutineScope.launch {
-                                    snackbarHostState.showSnackbar(
-                                        if (enabled) offlineModeOnMessage else offlineModeOffMessage
-                                    )
-                                }
-                            },
+                            onOfflineToggle = toggleOfflineMode,
                             accountImageUrl = accountImageUrl,
                             onAccountClick = { showSettingDialoge = true },
                             // Reconocimiento used to be the fourth bottom-bar cell; the render gives
@@ -2092,12 +2097,12 @@ class MainActivity : ComponentActivity() {
                 // la normalidad"*. La condición es **el mismo** `shouldShowNavigationBar` que esconde la
                 // barra, así que no hay ni un fotograma con dos botones de Inicio.
                 //
-                // `showRail` también lo apaga: en disposición ancha la navegación vive en el raíl
-                // lateral, que siempre está a la vista, y ahí el atajo no resuelve nada.
+                // `tvShell` también lo apaga: en la TV la navegación vive en la barra de arriba, que
+                // siempre está a la vista, y ahí no hay minirreproductor.
                 val auraHomeShortcut: (() -> Unit)? = remember(
-                    navBarShown, showRail, navController,
+                    navBarShown, tvShell, navController,
                 ) {
-                    if (!navBarShown && !showRail) {
+                    if (!navBarShown && !tvShell) {
                         { navController.goHomeAlways() }
                     } else {
                         null
@@ -2191,7 +2196,8 @@ class MainActivity : ComponentActivity() {
                             // exit fade starts AND the hazeChild dismantles in the same frame: during
                             // that window the NavHost is mid-transition with BOTH destinations
                             // composed, and the bar must not sample that sliding sandwich.
-                            val topBarVisible = shouldShowTopBar && !auraOwnsHeader
+                            // The TV shell draws its own top bar (ui/tv/TvShell.kt) over the screens: never this one too.
+                            val topBarVisible = shouldShowTopBar && !auraOwnsHeader && !tvShell
                             AnimatedVisibility(
                                 // "la parte donde está el título de la app está fea, solo es una barra
                                 // negra y ya" — routes that draw their own
@@ -2354,13 +2360,8 @@ class MainActivity : ComponentActivity() {
                                                 }
                                             )
                                             .windowInsetsPadding(
-                                            if (showRail) {
-                                                WindowInsets(left = NavigationBarHeight)
-                                                    .add(cutoutInsets.only(WindowInsetsSides.Start))
-                                            } else {
                                                 cutoutInsets.only(WindowInsetsSides.Start + WindowInsetsSides.End)
-                                            }
-                                        )
+                                            )
                                     )
                                 }
                             }
@@ -2392,7 +2393,8 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
 
-                            if (!showRail && currentRoute != "update" && currentRoute != "ambient_mode") {
+                            // The TV shell hosts its player in the screens' container instead (TvPlayerHost, under its top bar).
+                            if (!tvShell && currentRoute != "update" && currentRoute != "ambient_mode") {
                                 // This Box lives in the Scaffold's bottomBar slot, which measures it LOOSE: it is only as big
                                 // as its children. On a phone the player host is `fillMaxSize` so it was always the window; in
                                 // the wide split the host is `width(widePaneWidth)`, the Box collapsed to ~one pane + capsule
@@ -2543,23 +2545,6 @@ class MainActivity : ComponentActivity() {
                                     // lo que sabe esta capa: ver [LocalAuraHomeShortcut], provisto
                                     // más abajo junto al resto del cromo del shell.
                                 }
-                            } else {
-                                if (currentRoute != "update" && currentRoute != "ambient_mode") {
-                                    Box {
-                                        // Row 895: in the TV shell the mini pill starts right of the rail (Material's
-                                        // 80 dp rail), so it never covers the rail's last destination. 0 = as before.
-                                        androidx.compose.runtime.CompositionLocalProvider(
-                                            LocalAuraMiniStartInset provides if (tvShell) 80.dp else 0.dp,
-                                        ) {
-                                            BottomSheetPlayerHost(
-                                                state = playerBottomSheetState,
-                                                navController = navController,
-                                                pureBlack = pureBlack
-                                            )
-                                        }
-                                    }
-                                }
-
                             }
                         },
                         modifier = Modifier
@@ -2567,9 +2552,12 @@ class MainActivity : ComponentActivity() {
                             .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection)
                     ) {
                         Row(Modifier.fillMaxSize()) {
-                            val onRailItemClick: (Screens, Boolean) -> Unit = remember(navController, coroutineScope, topAppBarScrollBehavior, playerBottomSheetState) {
+                            // TV shell (owner 2026-12-03): the top bar's tabs. The old rail's contract: the open player closes,
+                            // a tab tapped again scrolls its screen to the top, Inicio always reaches Inicio, any other tab
+                            // lands on its root.
+                            val onTvTabClick: (Screens, Boolean) -> Unit = remember(navController, coroutineScope, topAppBarScrollBehavior, playerBottomSheetState) {
                                 { screen: Screens, isSelected: Boolean ->
-                                    if (playerBottomSheetState.isExpanded) {
+                                    if (!playerBottomSheetState.isCollapsed && !playerBottomSheetState.isDismissed) {
                                         playerBottomSheetState.collapseSoft()
                                     }
 
@@ -2579,19 +2567,18 @@ class MainActivity : ComponentActivity() {
                                             topAppBarScrollBehavior.state.resetHeightOffset()
                                         }
                                     } else if (screen.route == Screens.Home.route) {
-                                        // Row 895, TV rail: the Aura bar's own contract (Inicio always reaches Inicio).
                                         navController.goHomeAlways()
                                     } else {
                                         navController.navigateToTab(screen.route)
                                     }
                                 }
                             }
-                            // Row 895: Ajustes as a rail destination of the TV shell (Spotify TV keeps it in the rail).
-                            // A tab root: back to the `settings` already on the stack (from a page such as settings/appearance)
-                            // instead of pushing a second one; pushed only when it is not there.
-                            val onRailSettingsClick: () -> Unit = remember(navController, playerBottomSheetState) {
+                            // «Ajustes» of the TV's Aura menu (it was the rail's last destination, row 895). A tab root: back to
+                            // the `settings` already on the stack (from a page such as settings/appearance) instead of pushing
+                            // a second one; pushed only when it is not there.
+                            val onTvSettingsClick: () -> Unit = remember(navController, playerBottomSheetState) {
                                 {
-                                    if (playerBottomSheetState.isExpanded) {
+                                    if (!playerBottomSheetState.isCollapsed && !playerBottomSheetState.isDismissed) {
                                         playerBottomSheetState.collapseSoft()
                                     }
                                     if (navController.currentDestination?.route != "settings" &&
@@ -2601,37 +2588,9 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }
-
-                            val onRailSearchLongClick: () -> Unit = remember {
-                                {
-                                    // In-app entry (nav-rail search long-press): auto-start recognizing (floating window).
-                                    iad1tya.echo.music.ui.screens.recognition.RecognitionWindowState.open(autoStart = true)
-                                }
-                            }
-
-                            if (showRail && currentRoute != "update") {
-                                AppNavigationRail(
-                                    navigationItems = navigationItems,
-                                    currentRoute = currentRoute,
-                                    onItemClick = onRailItemClick,
-                                    pureBlack = pureBlack,
-                                    onSearchLongClick = onRailSearchLongClick,
-                                    tvStyle = tvShell,
-                                    onSettingsClick = if (tvShell) onRailSettingsClick else null,
-                                    // Owner 2026-12-01: on the TV the player is one press away from the rail, not at the end of every list.
-                                    onNowPlayingClick = if (tvShell && !playerBottomSheetState.isDismissed) {
-                                        {
-                                            Timber.tag("MainActivity").i("PLAYER_EXPAND tvRail route=%s", currentRoute)
-                                            playerBottomSheetState.expandSoft()
-                                        }
-                                    } else {
-                                        null
-                                    },
-                                )
-                            }
-                            // Row 877: which sides of the screens' container touch the window edge (the gate of
-                            // the rail above, and the split player's pane).
-                            val cutoutAtStart = !(showRail && currentRoute != "update")
+                            // Row 877: which sides of the screens' container touch the window edge. Nothing sits beside the
+                            // screens at the start any more (the TV rail is gone); the split player's pane can at the end.
+                            val cutoutAtStart = true
                             val cutoutAtEnd = splitContentEnd == 0.dp
                             // HAZE SOURCE — NEVER UNMOUNTS while children live (unification
                             // 2026-08-31, owner: "problemas de transparencia y lógica"): the
@@ -2809,6 +2768,8 @@ class MainActivity : ComponentActivity() {
                                             }
                                         )
                                         .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection)
+                                        // TV shell: the screens sit below its top bar and never take the remote under the player.
+                                        .then(if (tvTopBar) Modifier.tvScreensFocusGate(playerBottomSheetState) else Modifier)
                                 ) {
                                     navigationBuilder(
                                         navController = navController,
@@ -2820,6 +2781,25 @@ class MainActivity : ComponentActivity() {
                                 }
                                 }
                                 }
+                                }
+                                // TV shell (owner 2026-12-03, Spotify on Google TV): the full-screen player, the top bar, the Aura
+                                // menu behind the avatar and «Suscripción Pro», over the screens. Nothing of it exists off the TV.
+                                if (tvShell) {
+                                    TvShellChrome(
+                                        playerState = playerBottomSheetState,
+                                        navController = navController,
+                                        currentRoute = currentRoute,
+                                        showTopBar = tvTopBar,
+                                        onTabClick = onTvTabClick,
+                                        accountImageUrl = accountImageUrl,
+                                        showHistory = showHistoryButton,
+                                        offlineMode = offlineMode,
+                                        onOfflineToggle = toggleOfflineMode,
+                                        onSettings = onTvSettingsClick,
+                                        onAccount = { showSettingDialoge = true },
+                                        onRecognition = onMusicRecognitionClick,
+                                        focus = tvShellFocus,
+                                    )
                                 }
                             }
                         }

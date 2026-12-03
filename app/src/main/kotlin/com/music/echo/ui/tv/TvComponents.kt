@@ -1,0 +1,429 @@
+package iad1tya.echo.music.ui.tv
+
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import iad1tya.echo.music.ui.newui.AuraCover
+import iad1tya.echo.music.ui.newui.AuraPalette
+import iad1tya.echo.music.ui.utils.resize
+import kotlinx.coroutines.delay
+
+// The building blocks of every TV screen. Each control draws its own D-pad focus state (white outline or white fill, and a
+// small pop), so the remote always shows where it is. Clicks are the caller's own lambdas: the caller logs its tap.
+
+/** What a card shows. [round] = an artist (circle, centred text), like the reference. */
+@Immutable
+internal data class TvTile(
+    val key: String,
+    val title: String,
+    val subtitle: String?,
+    val artworkUrl: String?,
+    val round: Boolean = false,
+    /** Longer text the Inicio hero shows under the title when this card is focused. */
+    val description: String? = null,
+)
+
+/**
+ * A square (or round) card: artwork, title and one line under it. Focused, the artwork gets the white outline and the card
+ * grows a little. [onFocused] lets a screen move its backdrop to this card.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun TvCard(
+    tile: TvTile,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    width: Dp = TvCardWidth,
+    onLongClick: (() -> Unit)? = null,
+    onFocused: (() -> Unit)? = null,
+    active: Boolean = false,
+    memory: TvFocusMemory? = null,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val shape: Shape = if (tile.round) CircleShape else TvShapes.Card
+    Column(
+        horizontalAlignment = if (tile.round) Alignment.CenterHorizontally else Alignment.Start,
+        modifier = modifier
+            .width(width)
+            .tvFocusScale(focused)
+            .tvRemembered(memory, tile.key)
+            .onFocusChanged { state ->
+                if (state.isFocused != focused) {
+                    focused = state.isFocused
+                    if (state.isFocused) {
+                        memory?.key = tile.key
+                        onFocused?.invoke()
+                    }
+                }
+            }
+            .combinedClickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Button,
+                onLongClick = onLongClick,
+                onClick = onClick,
+            ),
+    ) {
+        Box {
+            AuraCover(
+                thumbnailUrl = tile.artworkUrl,
+                size = width,
+                seed = tile.key,
+                shape = shape,
+                decodeTo = TV_CARD_DECODE_PX,
+            )
+            if (focused || active) {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .border(
+                            width = 3.dp,
+                            color = if (focused) TvColors.FocusOutline else AuraPalette.Teal,
+                            shape = shape,
+                        ),
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = tile.title,
+            style = TvType.CardTitle,
+            color = TvColors.OnGround,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = if (tile.round) TextAlign.Center else TextAlign.Start,
+        )
+        if (!tile.subtitle.isNullOrBlank()) {
+            Text(
+                text = tile.subtitle,
+                style = TvType.CardSubtitle,
+                color = TvColors.OnGroundMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = if (tile.round) TextAlign.Center else TextAlign.Start,
+            )
+        }
+    }
+}
+
+/**
+ * A titled shelf: one horizontal row of cards. The row remembers the card the remote left from and comes back to it
+ * ([focusRestorer]), so Up/Down across shelves never resets the place in each one.
+ */
+@Composable
+internal fun TvShelf(
+    title: String?,
+    modifier: Modifier = Modifier,
+    content: LazyListScope.() -> Unit,
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        if (title != null) {
+            Text(
+                text = title,
+                style = TvType.Shelf,
+                color = TvColors.OnGround,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = TvSpacing.Edge, end = TvSpacing.Edge, bottom = 12.dp),
+            )
+        }
+        LazyRow(
+            state = rememberLazyListState(),
+            horizontalArrangement = Arrangement.spacedBy(TvSpacing.CardGap),
+            // Room for the focused card's pop and outline, so neither is clipped by the row.
+            contentPadding = PaddingValues(horizontal = TvSpacing.Edge, vertical = 8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusRestorer(),
+            content = content,
+        )
+    }
+}
+
+/**
+ * A pill chip (Todo · Playlists · Álbumes…): white when selected, grey otherwise; the focused one gets the white outline.
+ */
+@Composable
+internal fun TvChip(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .tvFocusScale(focused, 1.05f)
+            .clip(TvShapes.Pill)
+            .background(if (selected) TvColors.OnGround else TvColors.GroundRaised)
+            .then(if (focused) Modifier.border(2.dp, TvColors.FocusOutline, TvShapes.Pill) else Modifier)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+    ) {
+        Text(
+            text = text,
+            style = TvType.Label,
+            color = if (selected) TvColors.OnFocus else TvColors.OnGround,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** A labelled pill button (Letras, Fila de reproducción, Siguiendo…). Focused = white fill, dark content. */
+@Composable
+internal fun TvPillButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    active: Boolean = false,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val content = when {
+        focused -> TvColors.OnFocus
+        active -> AuraPalette.Teal
+        else -> TvColors.OnGround
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier
+            .tvFocusScale(focused, 1.05f)
+            .clip(TvShapes.Pill)
+            .background(if (focused) TvColors.OnGround else TvColors.GroundRaised)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+    ) {
+        if (icon != null) Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(20.dp))
+        Text(text = text, style = TvType.Label, color = content, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** A round icon button (shuffle, add to queue…). Focused = white fill, dark glyph. */
+@Composable
+internal fun TvCircleButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = 52.dp,
+    active: Boolean = false,
+    enabled: Boolean = true,
+    badge: (@Composable BoxScope.() -> Unit)? = null,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val tint = when {
+        focused -> TvColors.OnFocus
+        !enabled -> TvColors.OnGroundMuted.copy(alpha = 0.4f)
+        active -> AuraPalette.Teal
+        else -> TvColors.OnGround
+    }
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .tvFocusScale(focused)
+            .size(size)
+            .clip(CircleShape)
+            .background(if (focused) TvColors.OnGround else TvColors.GroundRaised)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                role = Role.Button,
+                onClickLabel = contentDescription,
+                onClick = onClick,
+            ),
+    ) {
+        Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(size * 0.46f))
+        badge?.invoke(this)
+    }
+}
+
+/** The big round play button, in Aura's accent (never Spotify's green). Focused = white ring and a pop. */
+@Composable
+internal fun TvPlayButton(
+    playing: Boolean,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = 76.dp,
+    playIcon: ImageVector,
+    pauseIcon: ImageVector,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .tvFocusScale(focused)
+            .size(size)
+            .then(if (focused) Modifier.border(3.dp, TvColors.FocusOutline, CircleShape) else Modifier)
+            .padding(if (focused) 5.dp else 0.dp)
+            .clip(CircleShape)
+            .background(AuraPalette.Teal)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClickLabel = contentDescription,
+                onClick = onClick,
+            ),
+    ) {
+        Icon(
+            imageVector = if (playing) pauseIcon else playIcon,
+            contentDescription = contentDescription,
+            tint = AuraPalette.OnAccent,
+            modifier = Modifier.size(size * 0.42f),
+        )
+    }
+}
+
+/**
+ * The faded artwork behind a screen (the reference's Inicio, album and artist): a plain image in the upper right, faded into
+ * the ground to the left and to the bottom by two gradients. No blur. [url] changes are debounced by the caller
+ * ([rememberTvDebounced]) and crossfaded here, once per change.
+ */
+@Composable
+internal fun TvBackdrop(
+    url: String?,
+    modifier: Modifier = Modifier,
+    widthFraction: Float = 0.62f,
+    heightFraction: Float = 0.78f,
+) {
+    val context = LocalContext.current
+    Box(modifier = modifier.fillMaxSize()) {
+        Crossfade(
+            targetState = url,
+            animationSpec = tween(TV_BACKDROP_FADE_MS),
+            label = "tvBackdrop",
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .fillMaxWidth(widthFraction)
+                .fillMaxHeight(heightFraction),
+        ) { shown ->
+            if (shown != null) {
+                AsyncImage(
+                    model = ImageRequest.Builder(context)
+                        .data(shown.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX))
+                        .crossfade(false)
+                        .build(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    alpha = 0.85f,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .drawWithCache {
+                            val toLeft = Brush.horizontalGradient(
+                                0f to TvColors.Ground,
+                                0.45f to TvColors.Ground.copy(alpha = 0.55f),
+                                1f to Color.Transparent,
+                            )
+                            val toBottom = Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                0.55f to Color.Transparent,
+                                1f to TvColors.Ground,
+                            )
+                            onDrawWithContent {
+                                drawContent()
+                                drawRect(toLeft)
+                                drawRect(toBottom)
+                            }
+                        },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * [value] after it has stayed the same for [delayMs]: a focused card must rest before the backdrop follows it, so running
+ * along a shelf never decodes an image per card.
+ */
+@Composable
+internal fun <T> rememberTvDebounced(value: T, delayMs: Long = TV_BACKDROP_DEBOUNCE_MS): T {
+    var settled by remember { mutableStateOf(value) }
+    LaunchedEffect(value) {
+        delay(delayMs)
+        settled = value
+    }
+    return settled
+}
+
+/** A plain section title on its own (Búsquedas recientes, Populares…). */
+@Composable
+internal fun TvSectionTitle(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        style = TvType.Shelf,
+        color = TvColors.OnGround,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier.padding(horizontal = TvSpacing.Edge),
+    )
+}
+
+/** Centred message for an empty or failed screen. */
+@Composable
+internal fun TvMessage(text: String, modifier: Modifier = Modifier) {
+    Box(modifier = modifier.fillMaxWidth().padding(TvSpacing.Edge), contentAlignment = Alignment.Center) {
+        Text(text = text, style = TvType.Body, color = TvColors.OnGroundMuted, textAlign = TextAlign.Center)
+    }
+}

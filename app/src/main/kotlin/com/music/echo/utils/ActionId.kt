@@ -16,7 +16,6 @@ enum class ActionId(val code: String) {
     PLR_CONTINUE_HERE("UI.PLR.CONTINUE_HERE"),
     PLR_LYRICS_FULL("UI.PLR.LYRICS_FULL"),
     // Registry row 896: «Pantalla» of the TV player (cover → lyrics → video).
-    PLR_SCREEN_CYCLE("UI.PLR.SCREEN_CYCLE"),
     PLR_LYRICS_MENU("UI.PLR.LYRICS_MENU"),
     PLR_TITLE("UI.PLR.TITLE"),
     PLR_TITLE_COPY("UI.PLR.TITLE_COPY"),
@@ -1681,8 +1680,6 @@ enum class ActionId(val code: String) {
     NAV_LIBRARY("UI.NAV.LIBRARY"),
     NAV_SEARCH("UI.NAV.SEARCH"),
     NAV_TOGETHER("UI.NAV.TOGETHER"),
-    // Registry row 895: Ajustes in the TV shell's side rail.
-    NAV_RAIL_SETTINGS("UI.NAV.RAIL_SETTINGS"),
 
     // ── Listen Together (more) ──
     LT_BACK("UI.LT.BACK"),
@@ -1746,4 +1743,18 @@ enum class ActionId(val code: String) {
     TVLINK_CONTINUE("UI.TVLINK.CONTINUE"),
     TVLINK_SEND("UI.TVLINK.SEND"),
     TVLINK_CANCEL("UI.TVLINK.CANCEL"),
+
+    // ── TV shell in the style of Spotify on Google TV (owner 2026-12-03), ui/tv ──
+    TV_MENU_ACCOUNT("UI.TV.MENU_ACCOUNT"),
+    TV_MENU_HISTORY("UI.TV.MENU_HISTORY"),
+    TV_MENU_OFFLINE("UI.TV.MENU_OFFLINE"),
+    TV_MENU_RECOGNITION("UI.TV.MENU_RECOGNITION"),
+    TV_MENU_SETTINGS("UI.TV.MENU_SETTINGS"),
+    TV_PLR_INFO("UI.TV.PLR_INFO"),
+    TV_PLR_LYRICS("UI.TV.PLR_LYRICS"),
+    TV_PLR_MORE("UI.TV.PLR_MORE"),
+    TV_PLR_QUEUE("UI.TV.PLR_QUEUE"),
+    TV_TOPBAR_AVATAR("UI.TV.TOPBAR_AVATAR"),
+    TV_TOPBAR_NOW_PLAYING("UI.TV.TOPBAR_NOW_PLAYING"),
+    TV_TOPBAR_PRO("UI.TV.TOPBAR_PRO"),
 }

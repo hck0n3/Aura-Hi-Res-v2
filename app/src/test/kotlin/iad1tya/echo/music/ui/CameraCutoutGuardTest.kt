@@ -51,10 +51,11 @@ class CameraCutoutGuardTest {
         assertTrue(rest.contains("cutoutAtStart -> Modifier.windowInsetsPadding(cutoutInsets.only(WindowInsetsSides.Start))"))
         assertTrue(rest.contains("cutoutAtEnd -> Modifier.windowInsetsPadding(cutoutInsets.only(WindowInsetsSides.End))"))
         assertTrue(main("ui/screens/ambient/AmbientModeScreen.kt").contains(".safeDrawingPadding()"))
-        // Not beside the rail; not at the split player's seam: the same gates as the panes themselves.
-        assertTrue(src.contains("val cutoutAtStart = !(showRail && currentRoute != \"update\")\n"))
+        // Not at the split player's seam (the gate of the pane itself). The start always meets the window edge: the TV rail
+        // that sat there is gone (owner 2026-12-03, Spotify-style TV shell).
+        assertTrue(src.contains("val cutoutAtStart = true\n"))
         assertTrue(src.contains("val cutoutAtEnd = splitContentEnd == 0.dp\n"))
-        assertTrue(src.contains("if (showRail && currentRoute != \"update\") {\n                                AppNavigationRail("))
+        assertFalse(src.contains("AppNavigationRail("))
     }
 
     @Test
@@ -68,7 +69,7 @@ class CameraCutoutGuardTest {
     @Test
     fun `the shell top bar keeps its own cut-out padding, so it stays aligned with the screens`() {
         val src = main("MainActivity.kt")
-        assertTrue(src.contains(".add(cutoutInsets.only(WindowInsetsSides.Start))"))
+        // The `.add(cutoutInsets.only(Start))` branch was the TV rail's (gone 2026-12-03); both sides otherwise.
         assertTrue(src.contains("cutoutInsets.only(WindowInsetsSides.Start + WindowInsetsSides.End)"))
     }
 }

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- TV shell in the style of Spotify on Google TV (owner 2026-12-03). ui/tv. -->
+    <string name="tv_playing_from">Playing from</string>
+    <string name="tv_subscription_pro">Pro subscription</string>
+    <string name="tv_state_on">On</string>
+    <string name="tv_state_off">Off</string>
+    <string name="tv_kind_song">Song</string>
+    <string name="tv_kind_playlist">Playlist</string>
+    <string name="tv_kind_artist">Artist</string>
+    <string name="tv_quick_access">Quick access</string>
+    <string name="tv_source_online">Online</string>
+    <string name="tv_recent_searches">Recent searches</string>
+    <string name="tv_library_manage">Manage</string>
+    <string name="tv_library_empty">Nothing in your library yet.</string>
+    <string name="tv_loading">Loading…</string>
+    <string name="tv_related">Related</string>
+</resources>
