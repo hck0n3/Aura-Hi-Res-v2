@@ -1125,6 +1125,7 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.WRAPPED.CLOSE` | Resumen: cerrar |
 | `UI.HOME.WRAPPED_OPEN` | Inicio: tarjeta «Tu año en Aura» (diciembre y primeros días de enero) |
 | `UI.HOME.WRAPPED_DISMISS` | Inicio: ocultar la tarjeta «Tu año en Aura» de ese año |
+| `UI.HOME.WRAPPED_CHIP` | Inicio: chip «Tu año en Aura» al principio de la fila de chips (diciembre y primeros días de enero, aunque la tarjeta esté oculta) |
 | `UI.WRAPPED.START` | Resumen (página): «¡Vamos allá!» (abre las historias desde el principio) |
 | `UI.WRAPPED.TILE` | Resumen (página): acceso directo (abre las historias en su tarjeta) |
 | `UI.WRAPPED.STORY_CLOSE` | Historias del resumen: cerrar (vuelve a la página) |

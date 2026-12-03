@@ -212,10 +212,18 @@ class WrappedBuilderTest {
         assertTrue(stats.contains("AuraStatsWrappedEntries(navController = navController, modifier = Modifier.animateItem())"))
         val home = main("ui/newui/AuraHomeScreen.kt")
         assertTrue(home.contains("item(key = \"aura_home_wrapped\", contentType = \"aura_home_wrapped\") {"))
+        val header = home.indexOf("key = \"aura_home_header\"")
         val quick = home.indexOf("key = \"aura_home_quick_access\"")
         val wrapped = home.indexOf("key = \"aura_home_wrapped\"")
         val chips = home.indexOf("key = \"aura_home_chips\"")
-        assertTrue("after the four tiles, before the mood chips", quick in 1 until wrapped && wrapped < chips)
+        // Owner 2026-12-03 («que lo muestre así como lo muestra Spotify»): the banner opens Inicio, right under the greeting.
+        assertTrue("right after the header, before the four tiles", header in 1 until wrapped && wrapped < quick && quick < chips)
+        assertTrue(
+            "the «Tu año en Aura» chip leads the chips row, with the banner's window and threshold, hidden banner or not",
+            home.contains("WrappedBuilder.homeCardYear(java.time.LocalDate.now(), dismissedYear = null)") &&
+                home.contains("item(key = \"aura_home_chip_wrapped\", contentType = \"aura_home_chip_wrapped\") {") &&
+                home.indexOf("key = \"aura_home_chip_wrapped\"") < home.indexOf("items(chips, key = { it.title }) { chip ->"),
+        )
 
         val screen = main("ui/newui/AuraWrappedScreen.kt")
         // Since 2026-12-03 the cards are the stories, in their own file.

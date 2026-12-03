@@ -5370,3 +5370,5 @@ animaciones también», «el mini reproductor de arriba se anima mientras reprod
 Solo adaptadas (pantallas Aura de siempre bajo la barra de la TV, con el anillo del mando): listas propias (`local_playlist`),
 listas automáticas (Me gusta, Descargado, Exportado…), Mi Top, En caché, Álbumes favoritos, Podcasts, Local, Historial,
 Estadísticas, Juntos, Ajustes, cuenta y «Gestionar» de la biblioteca.
+
+**Posición y chip (mismo día):** el cartel abre Inicio, justo debajo del saludo y antes de «Pedir música» y del Acceso rápido (antes iba tras el Acceso rápido). Además, como el chip resaltado de Spotify, la fila de chips de Inicio empieza con el chip **«Tu año en Aura»** (resaltado) mientras dura la ventana del cartel y hay escuchas suficientes, aunque el cartel se haya ocultado; abre el resumen del año (`UI.HOME.WRAPPED_CHIP`). Sin chips de estado de ánimo, la fila sale solo con ese chip. No se quitó ni se ocultó nada.

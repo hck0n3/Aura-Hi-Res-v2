@@ -125,6 +125,8 @@ import iad1tya.echo.music.constants.AiRecommendedPlaylistKey
 import iad1tya.echo.music.utils.rememberEnumPreference
 import iad1tya.echo.music.utils.rememberOfflineState
 import iad1tya.echo.music.utils.rememberPreference
+import iad1tya.echo.music.stats.ListeningStats
+import iad1tya.echo.music.stats.WrappedBuilder
 import iad1tya.echo.music.viewmodels.HomeViewModel
 import java.time.LocalTime
 import java.time.ZoneId
@@ -310,6 +312,8 @@ fun AuraHomeScreen(
         onPauseOrDispose { }
     }
 
+    // Owner 2026-12-03: the «Tu año en Aura» chip of the chips row, while the recap banner's window is open (hidden banner or not).
+    val wrappedChipYear = rememberAuraWrappedChipYear()
     val (aiRecsEnabled) = rememberPreference(AiRecommendedPlaylistKey, false)
     val pins = if (showSpeedDial) speedDialItems else emptyList()
     val aiSongs = if (aiRecsEnabled) aiRecommendedSongs else null
@@ -539,6 +543,19 @@ fun AuraHomeScreen(
                     )
                 }
 
+                // Row 910: «Tu año en Aura» in December and the first days of January, until the user hides it. Owner 2026-12-03
+                // («que lo muestre así como lo muestra Spotify»): the recap banner opens Inicio, right under the greeting.
+                if (selectedChip == null) {
+                    item(key = "aura_home_wrapped", contentType = "aura_home_wrapped") {
+                        AuraWrappedHomeCard(
+                            navController = navController,
+                            modifier = Modifier
+                                .animateItem()
+                                .padding(horizontal = AuraSpacing.Gutter, vertical = 4.dp),
+                        )
+                    }
+                }
+
                 // HALLAZGO-028: post-login library sync used to run with zero UI feedback.
                 item(key = "aura_home_sync_status", contentType = "aura_home_sync_status") {
                     AnimatedVisibility(
@@ -608,20 +625,10 @@ fun AuraHomeScreen(
                     }
                 }
 
-                // Row 910: «Tu año en Aura» in December and the first days of January, until the user hides it.
-                if (selectedChip == null) {
-                    item(key = "aura_home_wrapped", contentType = "aura_home_wrapped") {
-                        AuraWrappedHomeCard(
-                            navController = navController,
-                            modifier = Modifier
-                                .animateItem()
-                                .padding(horizontal = AuraSpacing.Gutter, vertical = 4.dp),
-                        )
-                    }
-                }
-
-                // Chips de estado de ánimo de YouTube (dynamic text; only when YouTube returns chips).
-                homePage?.chips?.takeIf { it.isNotEmpty() }?.let { chips ->
+                // Chips de estado de ánimo de YouTube (dynamic text; only when YouTube returns chips), led by the «Tu año en Aura»
+                // chip while the recap's window is open (owner 2026-12-03, «así como lo muestra Spotify»).
+                val chips = homePage?.chips.orEmpty()
+                if (chips.isNotEmpty() || wrappedChipYear != null) {
                     item(key = "aura_home_chips", contentType = "aura_home_chips") {
                         LazyRow(
                             contentPadding = PaddingValues(horizontal = AuraSpacing.Gutter),
@@ -631,6 +638,18 @@ fun AuraHomeScreen(
                                 .padding(top = 10.dp)
                                 .tvFocusRestorer(),
                         ) {
+                            wrappedChipYear?.let { year ->
+                                item(key = "aura_home_chip_wrapped", contentType = "aura_home_chip_wrapped") {
+                                    AuraChip(
+                                        text = stringResource(R.string.wrapped_year_title),
+                                        selected = true,
+                                        onClick = {
+                                            ActionLog.tap(ActionId.HOME_WRAPPED_CHIP)
+                                            navController.navigateOnce("wrapped/${WrappedBuilder.yearArg(year)}")
+                                        },
+                                    )
+                                }
+                            }
                             items(chips, key = { it.title }) { chip ->
                                 AuraChip(
                                     text = chip.title,
@@ -2413,4 +2432,26 @@ internal fun AuraHomeShelfSkeleton(cardScale: Float) {
             }
         }
     }
+}
+
+/**
+ * The year of the «Tu año en Aura» chip of Inicio's chips row: the recap banner's own window ([WrappedBuilder.homeCardYear]) and
+ * data threshold ([WrappedBuilder.hasEnough], as [AuraWrappedHomeCard]), but kept while the user has hidden the banner. One COUNT
+ * and one SUM on the local database when Inicio opens in those weeks; nothing the rest of the year. Null = no chip.
+ */
+@Composable
+private fun rememberAuraWrappedChipYear(): Int? {
+    val database = LocalDatabase.current
+    val year = remember { WrappedBuilder.homeCardYear(java.time.LocalDate.now(), dismissedYear = null) }
+    val enough by androidx.compose.runtime.produceState(initialValue = false, year) {
+        if (year == null) return@produceState
+        val range = ListeningStats.year(year)
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val plays = database.statsPlayCountInRange(range.startStored, range.endStored)
+                WrappedBuilder.hasEnough(plays, database.statsPlayTimeInRange(range.startStored, range.endStored) / 60_000L)
+            }.getOrDefault(false)
+        }
+    }
+    return year?.takeIf { enough }
 }

@@ -869,6 +869,8 @@ enum class ActionId(val code: String) {
     WRAPPED_CLOSE("UI.WRAPPED.CLOSE"),
     HOME_WRAPPED_OPEN("UI.HOME.WRAPPED_OPEN"),
     HOME_WRAPPED_DISMISS("UI.HOME.WRAPPED_DISMISS"),
+    // Owner 2026-12-03: the «Tu año en Aura» chip that leads the chips row of Inicio.
+    HOME_WRAPPED_CHIP("UI.HOME.WRAPPED_CHIP"),
     // Owner 2026-12-03: the hub page and the stories.
     WRAPPED_START("UI.WRAPPED.START"),
     WRAPPED_TILE("UI.WRAPPED.TILE"),
