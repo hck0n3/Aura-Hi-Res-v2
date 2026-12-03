@@ -1010,6 +1010,10 @@
     <string name="tvlink_pro_expires">Expires at %1$s</string>
     <string name="tvlink_pro_qr_description">QR code to sign in with your phone</string>
     <string name="tvlink_setup_on_device">Sign in on this device</string>
+    <string name="tvlink_receive_privacy_device">The code works once and expires in 2 minutes. Only this device can open what your phone sends: the Aura server passes it on without being able to read it.</string>
+    <string name="tvlink_license_on_device">Aura license activated on this device</string>
+    <string name="tvlink_license_failed_device">The license could not be activated on this device; you can enter it by hand</string>
+    <string name="tvlink_pro_step_confirm_device">On your phone, confirm with “%1$s” (it also works for this device)</string>
     <!-- Registry row 908: automatic periodic backup -->
     <string name="auto_backup_title">Automatic backup</string>
     <string name="auto_backup_desc">Saves the same copy as “Copia de seguridad local” to a folder you choose, every day or every week, and keeps the last 5. Without your Google session, cookies or licence.</string>

@@ -1,5 +1,10 @@
 package iad1tya.echo.music.ui.screens.settings
 
+import android.content.Context
+import android.content.pm.PackageManager
+import android.hardware.Sensor
+import android.hardware.SensorManager
+import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -33,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -117,6 +123,8 @@ fun androidx.compose.foundation.layout.ColumnScope.TvLinkReceiveContent(
     // null = not tried yet; set once completeLogin answers for the session that arrived with [code].
     var signInOk by remember(code) { mutableStateOf<Boolean?>(null) }
     var importing by remember(code) { mutableStateOf(false) }
+    // The TV wording stays on a TV; anywhere else (a tablet, a phone) the texts name «this device».
+    val onTv = iad1tya.echo.music.ui.utils.rememberIsTvShell() || remember(context) { DeviceForm.isTelevision(context) }
 
     DisposableEffect(code) {
         receiver.start(code, device, keys)
@@ -154,7 +162,14 @@ fun androidx.compose.foundation.layout.ColumnScope.TvLinkReceiveContent(
             if (status == LicenseStatus.ACTIVE) iad1tya.echo.music.devicesync.DeviceSyncHub.pairingRefresh.value++
             Toast.makeText(
                 context,
-                context.getString(if (status == LicenseStatus.ACTIVE) R.string.tvlink_license_on else R.string.tvlink_license_failed),
+                context.getString(
+                    when {
+                        status == LicenseStatus.ACTIVE && onTv -> R.string.tvlink_license_on
+                        status == LicenseStatus.ACTIVE -> R.string.tvlink_license_on_device
+                        onTv -> R.string.tvlink_license_failed
+                        else -> R.string.tvlink_license_failed_device
+                    },
+                ),
                 Toast.LENGTH_LONG,
             ).show()
         }
@@ -212,6 +227,7 @@ fun androidx.compose.foundation.layout.ColumnScope.TvLinkReceiveContent(
     TvLinkSignInLayout(
         link = TvLinkCode.link(code),
         prettyCode = TvLinkCode.pretty(code),
+        onTv = onTv,
         eyebrow = eyebrow,
         status = status,
         statusIsProblem = ended || state is TvLinkRelay.Receiver.State.Disconnected,
@@ -236,6 +252,12 @@ fun androidx.compose.foundation.layout.ColumnScope.TvLinkReceiveContent(
  * a phone or a foldable — and there only on the first start: while the welcome is still owed ([WelcomeFlow.showWelcome], the
  * same first-run test the welcome uses) and nothing can play yet. A tablet can sign in by itself, so its way out reads
  * «Iniciar sesión en este dispositivo»: the same fall-through to the license screens, then «Conecta tu música» (Google).
+ *
+ * Tablet yes, foldable never (owner). The window's form alone cannot tell them apart on a cold start: an open foldable reads
+ * TABLET until the window manager reports its hinge (the posture starts empty), and one that never reports a hinge stays
+ * TABLET. So the hardware decides once ([hasHingeSensor]: a foldable whatever its window says), any FOLDABLE form seen
+ * meanwhile rules the tablet screen out for the rest of the gate, and neither the screen nor its relay socket starts until
+ * the form has held TABLET into the frame after it appeared; until then a tablet candidate on its first start draws nothing.
  */
 @Composable
 fun TvFirstRunSetupGate(content: @Composable () -> Unit) {
@@ -243,7 +265,20 @@ fun TvFirstRunSetupGate(content: @Composable () -> Unit) {
     var done by rememberSaveable {
         mutableStateOf(!DeviceForm.isTelevision(context) || !LicenseManager.playbackBlocked(context))
     }
-    val tablet = iad1tya.echo.music.ui.utils.LocalDeviceForm.current?.form == iad1tya.echo.music.utils.DeviceFormFactor.TABLET
+    val form = iad1tya.echo.music.ui.utils.LocalDeviceForm.current?.form
+    val foldableHardware = remember(context) { hasHingeSensor(context) }
+    var sawFoldable by rememberSaveable { mutableStateOf(false) }
+    var tabletSettled by remember { mutableStateOf(false) }
+    LaunchedEffect(form) {
+        tabletSettled = false
+        if (form == iad1tya.echo.music.utils.DeviceFormFactor.FOLDABLE) sawFoldable = true
+        if (form == iad1tya.echo.music.utils.DeviceFormFactor.TABLET) {
+            withFrameNanos { }
+            tabletSettled = true
+        }
+    }
+    val tabletCandidate = form == iad1tya.echo.music.utils.DeviceFormFactor.TABLET && !foldableHardware && !sawFoldable
+    val tablet = tabletCandidate && tabletSettled
     var tabletDone by rememberSaveable { mutableStateOf(false) }
     val welcomeDone by rememberPreference(iad1tya.echo.music.constants.WelcomeDoneKey, false)
     val lastOpenedVersionCode by rememberPreference(
@@ -252,7 +287,7 @@ fun TvFirstRunSetupGate(content: @Composable () -> Unit) {
     )
     val onboardingArtistsDone by rememberPreference(iad1tya.echo.music.constants.OnboardingArtistsDoneKey, false)
     val termsAcceptedAppVersionCode by rememberPreference(iad1tya.echo.music.constants.TermsAcceptedAppVersionKey, 0)
-    val tabletFirstRun = tablet && !tabletDone &&
+    val firstRunSetupOwed = !tabletDone &&
         iad1tya.echo.music.ui.screens.welcome.WelcomeFlow.showWelcome(
             welcomeDone = welcomeDone,
             lastOpenedVersionCode = lastOpenedVersionCode,
@@ -260,7 +295,10 @@ fun TvFirstRunSetupGate(content: @Composable () -> Unit) {
             termsAcceptedAppVersionCode = termsAcceptedAppVersionCode,
         ) &&
         LicenseManager.playbackBlocked(context)
+    val tabletFirstRun = tablet && firstRunSetupOwed
     if (done && !tabletFirstRun) {
+        // The form is still settling: neither the app behind (it would start and be torn down) nor the QR and its socket.
+        if (tabletCandidate && firstRunSetupOwed) return
         content()
         return
     }
@@ -310,6 +348,17 @@ fun TvFirstRunSetupGate(content: @Composable () -> Unit) {
         }
     }
     }
+}
+
+/**
+ * A hinge-angle sensor (Android 11+), declared as a feature or listed by the sensor service: the hardware of a foldable,
+ * known from the first frame whether it is open or closed. Only a lookup; no listener is registered.
+ */
+private fun hasHingeSensor(context: Context): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
+    if (context.packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE)) return true
+    val sensors = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+    return sensors?.getDefaultSensor(Sensor.TYPE_HINGE_ANGLE) != null
 }
 
 private sealed interface SendPhase {

@@ -1,9 +1,8 @@
 package iad1tya.echo.music.ui.screens.settings
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.repeatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -24,6 +23,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -106,6 +106,7 @@ private val SmallText = TextStyle(fontFamily = AppFontFamily, fontWeight = FontW
 internal fun TvLinkSignInLayout(
     link: String,
     prettyCode: String,
+    onTv: Boolean,
     eyebrow: String?,
     status: String,
     statusIsProblem: Boolean,
@@ -120,12 +121,22 @@ internal fun TvLinkSignInLayout(
     val window = auraWindowInfo()
     val shortSide = minOf(window.widthDp, window.heightDp)
     val mark = painterResource(R.drawable.ic_launcher_art)
+    // The remote's first focus (and again when it changes). Never «Código nuevo» while the code can still be scanned: a
+    // reflex OK would replace it. While waiting it rests on the QR card, which has no action; «Reconectar» when the link
+    // dropped; «Código nuevo» only once the code is spent.
+    val initialFocus = when {
+        showReconnect -> "reconnect"
+        waiting -> "qr"
+        showNewCode -> "new_code"
+        else -> null
+    }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val twoColumns = maxWidth >= 600.dp && window.widthDp > window.heightDp
         val details: @Composable () -> Unit = {
             TvLinkDetails(
                 large = twoColumns,
                 mark = mark,
+                onTv = onTv,
                 eyebrow = eyebrow,
                 status = status,
                 statusIsProblem = statusIsProblem,
@@ -135,6 +146,7 @@ internal fun TvLinkSignInLayout(
                 onReconnect = onReconnect,
                 showNewCode = showNewCode,
                 onNewCode = onNewCode,
+                initialFocus = initialFocus,
                 extraActions = extraActions,
             )
         }
@@ -149,7 +161,7 @@ internal fun TvLinkSignInLayout(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
-                    TvLinkQrCard(link, qrSize, mark)
+                    TvLinkQrCard(link, qrSize, mark, focusFirst = initialFocus == "qr")
                     TvLinkTypedCode(prettyCode, fontSize = 26)
                 }
                 Column(Modifier.weight(1f)) { details() }
@@ -161,7 +173,7 @@ internal fun TvLinkSignInLayout(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
-                TvLinkQrCard(link, qrSize, mark)
+                TvLinkQrCard(link, qrSize, mark, focusFirst = initialFocus == "qr")
                 TvLinkTypedCode(prettyCode, fontSize = 22)
                 Column(Modifier.fillMaxWidth()) { details() }
             }
@@ -174,6 +186,7 @@ internal fun TvLinkSignInLayout(
 private fun TvLinkDetails(
     large: Boolean,
     mark: Painter,
+    onTv: Boolean,
     eyebrow: String?,
     status: String,
     statusIsProblem: Boolean,
@@ -183,6 +196,7 @@ private fun TvLinkDetails(
     onReconnect: () -> Unit,
     showNewCode: Boolean,
     onNewCode: () -> Unit,
+    initialFocus: String?,
     extraActions: (@Composable () -> Unit)?,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -194,7 +208,14 @@ private fun TvLinkDetails(
         Column(Modifier.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             TvLinkStep(1, stringResource(R.string.tvlink_pro_step_open))
             TvLinkStep(2, stringResource(R.string.tvlink_pro_step_scan))
-            TvLinkStep(3, stringResource(R.string.tvlink_pro_step_confirm, stringResource(R.string.tvlink_send)))
+            // The phone's button keeps its name («Configurar la TV»): a phone on an older Aura shows that label too.
+            TvLinkStep(
+                3,
+                stringResource(
+                    if (onTv) R.string.tvlink_pro_step_confirm else R.string.tvlink_pro_step_confirm_device,
+                    stringResource(R.string.tvlink_send),
+                ),
+            )
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TvLinkStatusDot(if (statusIsProblem) colors.error else colors.primary, pulsing = waiting)
@@ -206,31 +227,28 @@ private fun TvLinkDetails(
             )
             if (expiry != null) Text(expiry, style = SmallText, color = colors.onSurfaceVariant)
         }
-        // The primary visible action takes the remote's first focus (and again when it changes); every other one is reachable
-        // with the D-pad, left to right.
-        val primary = when {
-            showReconnect -> "reconnect"
-            showNewCode -> "new_code"
-            else -> null
-        }
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (showReconnect) {
-                Button(onClick = onReconnect, modifier = Modifier.tvInitialFocus(primary).tvFocusable(remote)) {
+                Button(onClick = onReconnect, modifier = Modifier.tvInitialFocus(initialFocus).tvFocusable(remote)) {
                     Text(stringResource(R.string.tvlink_reconnect))
                 }
             }
             if (showNewCode) {
-                val newCodeModifier = if (primary == "new_code") Modifier.tvInitialFocus(primary) else Modifier
+                val newCodeModifier = if (initialFocus == "new_code") Modifier.tvInitialFocus(initialFocus) else Modifier
                 AuraOutlinedButton(onClick = onNewCode, modifier = newCodeModifier.tvFocusable(remote)) {
                     Text(stringResource(R.string.tvlink_new_code))
                 }
             }
             extraActions?.invoke()
         }
-        Text(stringResource(R.string.tvlink_receive_privacy), style = SmallText, color = colors.onSurfaceVariant)
+        Text(
+            stringResource(if (onTv) R.string.tvlink_receive_privacy else R.string.tvlink_receive_privacy_device),
+            style = SmallText,
+            color = colors.onSurfaceVariant,
+        )
     }
 }
 
@@ -275,14 +293,21 @@ private fun TvLinkMark(mark: Painter, modifier: Modifier, shape: RoundedCornerSh
 /**
  * The QR on a white rounded card with a [TVLINK_QR_QUIET_MODULES]-module quiet zone, drawn as vector rectangles snapped to
  * whole pixels (crisp at any size, no scaled bitmap), with the Aura mark on a white plate in the centre.
+ *
+ * With a remote the card is a focus stop with no action, so the first focus can rest on it while the code is scanned
+ * ([focusFirst]); its ring is drawn in a margin outside the white card, never over the quiet zone.
  */
 @Composable
-private fun TvLinkQrCard(link: String, qrSize: Dp, mark: Painter) {
+private fun TvLinkQrCard(link: String, qrSize: Dp, mark: Painter, focusFirst: Boolean) {
     val modules = remember(link) { tvLinkQrModules(link) } ?: return
     val count = modules.size
     val description = stringResource(R.string.tvlink_pro_qr_description)
+    val remote = rememberIsTvOrCar()
+    val focus = if (focusFirst) Modifier.tvInitialFocus("qr") else Modifier
     Box(
-        modifier = Modifier
+        modifier = focus
+            .tvFocusable(remote, shape = RoundedCornerShape(30.dp), addFocusable = true, scaleFocused = 1f)
+            .padding(if (remote) 6.dp else 0.dp)
             .clip(RoundedCornerShape(24.dp))
             .background(Color.White)
             .padding(qrSize / count * TVLINK_QR_QUIET_MODULES)
@@ -356,25 +381,29 @@ private fun TvLinkStep(number: Int, text: String) {
     }
 }
 
+/** Half-cycles (one second each) the waiting dot pulses before it stays lit; odd, so it ends fully lit. */
+private const val TVLINK_PULSE_HALF_CYCLES = 15
+
 /**
- * The status dot: a soft pulse while waiting (at most the code's two minutes) and while the screen is resumed; still
- * otherwise, and always still in «Modo alto rendimiento» (on by itself on TVs and low-end devices).
+ * The status dot: while waiting and while the screen is resumed it pulses softly for [TVLINK_PULSE_HALF_CYCLES] seconds
+ * (again after each return to the screen), then stays lit; still otherwise. Never in «Modo alto rendimiento», which the
+ * app turns on by itself only on low-end devices (weak TV boxes included); a capable TV has it off (App.kt
+ * `applyPerfModeReseedV2` / `applyPerfModeCapabilityV3`), so the bound above is what keeps a TV from animating for minutes.
+ * The alpha is read in the layer only: no recomposition, no relayout.
  */
 @Composable
 private fun TvLinkStatusDot(color: Color, pulsing: Boolean) {
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val highPerformance by rememberPreference(HighPerformanceModeKey, false)
-    val dot = Modifier.size(12.dp)
-    if (pulsing && !highPerformance && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)) {
-        val transition = rememberInfiniteTransition(label = "tvlinkWaiting")
-        val pulse = transition.animateFloat(
-            initialValue = 0.3f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(1_000), RepeatMode.Reverse),
-            label = "tvlinkWaitingPulse",
-        )
-        Box(dot.graphicsLayer { alpha = pulse.value }.background(color, CircleShape))
-    } else {
-        Box(dot.background(color, CircleShape))
+    val running = pulsing && !highPerformance && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+    val dotAlpha = remember { Animatable(1f) }
+    LaunchedEffect(running) {
+        if (!running) {
+            dotAlpha.snapTo(1f)
+            return@LaunchedEffect
+        }
+        dotAlpha.snapTo(0.3f)
+        dotAlpha.animateTo(1f, repeatable(TVLINK_PULSE_HALF_CYCLES, tween(1_000), RepeatMode.Reverse))
     }
+    Box(Modifier.size(12.dp).graphicsLayer { alpha = dotAlpha.value }.background(color, CircleShape))
 }

@@ -944,6 +944,10 @@
     <string name="tvlink_pro_expires">Caduca a las %1$s</string>
     <string name="tvlink_pro_qr_description">Código QR para iniciar sesión con el teléfono</string>
     <string name="tvlink_setup_on_device">Iniciar sesión en este dispositivo</string>
+    <string name="tvlink_receive_privacy_device">El código sirve una sola vez y caduca en 2 minutos. Solo este dispositivo puede abrir lo que envía tu móvil: el servidor de Aura lo pasa sin poder leerlo.</string>
+    <string name="tvlink_license_on_device">Licencia de Aura activada en este dispositivo</string>
+    <string name="tvlink_license_failed_device">No se pudo activar la licencia en este dispositivo; puedes introducirla a mano</string>
+    <string name="tvlink_pro_step_confirm_device">En el teléfono, confirma con «%1$s» (sirve también para este dispositivo)</string>
     <!-- Fila 908 del registro: copia de seguridad automática periódica -->
     <string name="auto_backup_title">Copia automática</string>
     <string name="auto_backup_desc">Guarda la misma copia que «Copia de seguridad local» en una carpeta que elijas, cada día o cada semana, y conserva las 5 últimas. Sin tu sesión de Google, cookies ni licencia.</string>
