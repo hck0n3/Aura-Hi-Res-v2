@@ -4,7 +4,6 @@ import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
-import io.ktor.client.plugins.cache.HttpCache
 import io.ktor.client.plugins.compression.ContentEncoding
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.get
@@ -49,7 +48,8 @@ object TidalCanvasProvider {
                 gzip()
                 deflate()
             }
-            install(HttpCache)
+            // Owner 2026-12-03 (OOM on beta38): no ktor HttpCache — its default storage is unbounded and in memory, and this
+            // provider already keeps its own 24 h cache of what it needs.
             expectSuccess = false
         }
     }
