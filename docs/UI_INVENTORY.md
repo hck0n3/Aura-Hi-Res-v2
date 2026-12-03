@@ -5240,3 +5240,16 @@ tarjeta de Inicio (también la de la TV) y desde los chips de Estadísticas. Có
 
 Tableta y plegable: la página pone la tarjeta grande y los accesos lado a lado (géneros en 4 columnas); la lista pone la
 portada y los botones a la izquierda; las historias se quedan en una columna central de 520 dp con la portada a los lados.
+
+## Anexo 2026-12-03: pantalla de Actualización en tableta y plegable — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-03): «Esto es en la tablet: cuando voy a actualizar se ve muy vacía la interfaz». La pantalla de
+Actualización (§1.16, `echomusic/updater/echomusicupdater.kt`) ocupaba una columna de 700 dp pegada a la izquierda.
+Mismos estados, textos, botones, toques, registros y comprobaciones de instalación; solo cambia dónde se colocan.
+
+| Ventana | Ahora |
+|---|---|
+| Móvil (y móvil girado) | Igual que antes |
+| Ancha (plegable abierto, tableta; la misma regla que la barra ancha) | La columna de 700 dp va **centrada**, sobre el fondo de la pantalla |
+| Muy ancha (≥ 840 dp) con una actualización disponible | **Dos paneles**: a la izquierda fecha, tamaño, imagen, descripción y barra de descarga, con «Más tarde» / «Actualización» (o «Instalar» / «NN %») debajo, del mismo ancho; a la derecha el registro de cambios por grupos. Cada panel se desplaza por su cuenta; los botones siguen siempre visibles abajo |
+| Muy ancha sin actualización («Estás en la última versión», error, comprobando) | Centrada, como la ancha |

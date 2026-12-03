@@ -97,6 +97,10 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.SnackbarHostState
@@ -310,6 +314,15 @@ fun UpdateScreen(navController: NavHostController) {
     // Owner 2026-12-02 («Pantalla de Actualización»): on the Aura ground every piece below wears Aura colours and type
     // (bar, back plate, actions, spinner, states, changelog, progress). Same states, texts, taps and logs; light ground: Material.
     val premium = iad1tya.echo.music.ui.newui.rememberAuraPanelSkin().darkGround
+    // Owner 2026-12-03 («en la tablet… cuando voy a actualizar se ve muy vacía la interfaz»): a wide window (the wide
+    // shell's own rule, so never a phone on its side) centres the screen instead of leaving it against the left edge, and
+    // an expanded one with an update on offer splits it: the release and its download on the left, above «Más tarde» /
+    // «Actualización», the changelog on the right. A phone keeps the layout it had.
+    val window = iad1tya.echo.music.ui.newui.auraWindowInfo()
+    val wideWindow = iad1tya.echo.music.ui.utils.isWideLayoutWindow(window.widthDp, window.heightDp)
+    val twoPane = wideWindow && status is EchoUpdateStatus.Available &&
+        iad1tya.echo.music.ui.newui.auraPaneWidthDp() >= iad1tya.echo.music.ui.newui.AURA_EXPANDED_MIN_WIDTH_DP
+    val ground = if (premium) AuraPalette.Ground else MaterialTheme.colorScheme.background
 
     Scaffold(
         topBar = {
@@ -371,7 +384,7 @@ fun UpdateScreen(navController: NavHostController) {
                         .fillMaxWidth()
                         .padding(WindowInsets.navigationBars.asPaddingValues())
                         .padding(horizontal = 24.dp, vertical = 16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                    horizontalAlignment = if (twoPane) Alignment.Start else Alignment.CenterHorizontally
                 ) {
                     when (val currentStatus = status) {
                         is EchoUpdateStatus.Idle, is EchoUpdateStatus.Checking, is EchoUpdateStatus.NoUpdate, is EchoUpdateStatus.Error -> {
@@ -385,7 +398,8 @@ fun UpdateScreen(navController: NavHostController) {
 
                         is EchoUpdateStatus.Available -> {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                // Two panes: under the left one, the same width as its content.
+                                modifier = Modifier.fillMaxWidth(if (twoPane) UPDATE_TWO_PANE_LEFT_FRACTION else 1f),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 AnimatedActionButton(
@@ -517,7 +531,18 @@ fun UpdateScreen(navController: NavHostController) {
         snackbarHost = { ErrorSnackbar(hostState = snackbarHostState) },
         containerColor = if (premium) AuraPalette.Ground else MaterialTheme.colorScheme.background,
         modifier = Modifier
-            .widthIn(max = 700.dp)
+            .then(
+                when {
+                    twoPane -> Modifier
+                    // Centred, on the screen's own ground (the sides used to show whatever was behind, on the right only).
+                    wideWindow -> Modifier
+                        .fillMaxSize()
+                        .background(ground)
+                        .wrapContentWidth(Alignment.CenterHorizontally)
+                        .widthIn(max = 700.dp)
+                    else -> Modifier.widthIn(max = 700.dp)
+                },
+            )
             .fillMaxSize()
             .nestedScroll(scrollBehavior.nestedScrollConnection)
     ) { padding ->
@@ -532,7 +557,7 @@ fun UpdateScreen(navController: NavHostController) {
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 item {
-                    val contentModifier = if (status is EchoUpdateStatus.Available) {
+                    val contentModifier = if (status is EchoUpdateStatus.Available && !twoPane) {
                         Modifier.fillMaxWidth()
                     } else {
                         Modifier.fillParentMaxSize()
@@ -629,104 +654,37 @@ fun UpdateScreen(navController: NavHostController) {
                                 }
                             }
 
-                            is EchoUpdateStatus.Available -> {
+                            is EchoUpdateStatus.Available -> if (twoPane) {
+                                Row(modifier = Modifier.fillMaxSize()) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth(UPDATE_TWO_PANE_LEFT_FRACTION)
+                                            .fillMaxHeight()
+                                            .verticalScroll(rememberScrollState())
+                                    ) {
+                                        Spacer(modifier = Modifier.height(12.dp))
+                                        UpdateReleaseDetails(currentStatus, premium)
+                                        UpdateDownloadBar(isDownloading, downloadProgress, premium)
+                                    }
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                            .padding(start = 32.dp)
+                                            .verticalScroll(rememberScrollState())
+                                    ) {
+                                        UpdateChangelogSections(currentStatus.changelog, premium)
+                                    }
+                                }
+                            } else {
                                 Column(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalAlignment = Alignment.Start
                                 ) {
                                     Spacer(modifier = Modifier.height(12.dp))
-                                    Text(
-                                        text = stringResource(R.string.release_date_v, currentStatus.releaseDate),
-                                        style = if (premium) AuraType.RowSubtitle else MaterialTheme.typography.bodyMedium,
-                                        color = if (premium) AuraPalette.OnGroundMuted else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.update_size_v, currentStatus.size),
-                                        style = if (premium) AuraType.RowSubtitle else MaterialTheme.typography.bodyMedium,
-                                        color = if (premium) AuraPalette.OnGroundMuted else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Spacer(modifier = Modifier.height(24.dp))
-                                    if (!currentStatus.imageUrl.isNullOrBlank()) {
-                                        AsyncImage(
-                                            model = currentStatus.imageUrl,
-                                            contentDescription = null,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(200.dp)
-                                                .clip(if (premium) AuraShapes.Card else RoundedCornerShape(24.dp)),
-                                            contentScale = ContentScale.Crop
-                                        )
-                                        Spacer(modifier = Modifier.height(24.dp))
-                                    }
-                                    if (!currentStatus.description.isNullOrBlank()) {
-                                        val annotatedText = currentStatus.description.parseMarkdown()
-
-                                        ClickableText(
-                                            text = annotatedText,
-                                            onClick = { offset ->
-                                                ActionLog.tap(ActionId.UPDATE_LINK)
-                                                annotatedText.getStringAnnotations("URL", offset, offset).firstOrNull()?.let {
-                                                    ContextCompat.startActivity(context, Intent(Intent.ACTION_VIEW, Uri.parse(it.item)), null)
-                                                }
-                                            },
-                                            style = MaterialTheme.typography.bodyMedium.copy(
-                                                color = if (premium) AuraPalette.OnGroundMuted else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                lineHeight = 20.sp
-                                            ),
-                                            modifier = Modifier.padding(bottom = 24.dp)
-                                        )
-                                    }
-                                    
-                                    currentStatus.changelog.forEach { section ->
-                                        Text(
-                                            text = section.title,
-                                            style = if (premium) AuraType.RowTitle else MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (premium) AuraPalette.OnGround else MaterialTheme.colorScheme.onBackground,
-                                            modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)
-                                        )
-                                        section.items.forEachIndexed { index, item ->
-                                            val shape = when {
-                                                section.items.size == 1 -> detachedItemShape()
-                                                index == 0 -> leadingItemShape()
-                                                index == section.items.size - 1 -> endItemShape()
-                                                else -> middleItemShape()
-                                            }
-                                            ChangelogItem(text = item, shape = shape)
-                                            if (index != section.items.size - 1) {
-                                                Spacer(modifier = Modifier.height(2.dp))
-                                            }
-                                        }
-                                    }
-                                    
-                                    if (currentStatus.changelog.isNotEmpty()) {
-                                        Spacer(modifier = Modifier.height(24.dp))
-                                    }
-
-                                    if (isDownloading) {
-                                        if (downloadProgress > 0f) {
-                                            androidx.compose.material3.LinearProgressIndicator(
-                                                progress = downloadProgress,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(8.dp)
-                                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp)),
-                                                color = if (premium) AuraPalette.Teal else MaterialTheme.colorScheme.primary,
-                                                trackColor = if (premium) AuraPalette.TrackEmpty else MaterialTheme.colorScheme.surfaceContainerHigh
-                                            )
-                                        } else {
-                                            androidx.compose.material3.LinearProgressIndicator(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(8.dp)
-                                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp)),
-                                                color = if (premium) AuraPalette.Teal else MaterialTheme.colorScheme.primary,
-                                                trackColor = if (premium) AuraPalette.TrackEmpty else MaterialTheme.colorScheme.surfaceContainerHigh
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.height(24.dp))
-                                    }
-
+                                    UpdateReleaseDetails(currentStatus, premium)
+                                    UpdateChangelogSections(currentStatus.changelog, premium)
+                                    UpdateDownloadBar(isDownloading, downloadProgress, premium)
                                 }
                             }
                             else -> {}
@@ -739,6 +697,114 @@ fun UpdateScreen(navController: NavHostController) {
 }
 
 
+
+/** Share of the width the release and the buttons take when the update screen is split in two (wide windows). */
+private const val UPDATE_TWO_PANE_LEFT_FRACTION = 0.42f
+
+/** Date, size, picture and description of the release on offer. */
+@Composable
+private fun UpdateReleaseDetails(status: EchoUpdateStatus.Available, premium: Boolean) {
+    val context = LocalContext.current
+    Text(
+        text = stringResource(R.string.release_date_v, status.releaseDate),
+        style = if (premium) AuraType.RowSubtitle else MaterialTheme.typography.bodyMedium,
+        color = if (premium) AuraPalette.OnGroundMuted else MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    Text(
+        text = stringResource(R.string.update_size_v, status.size),
+        style = if (premium) AuraType.RowSubtitle else MaterialTheme.typography.bodyMedium,
+        color = if (premium) AuraPalette.OnGroundMuted else MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    Spacer(modifier = Modifier.height(24.dp))
+    if (!status.imageUrl.isNullOrBlank()) {
+        AsyncImage(
+            model = status.imageUrl,
+            contentDescription = null,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(200.dp)
+                .clip(if (premium) AuraShapes.Card else RoundedCornerShape(24.dp)),
+            contentScale = ContentScale.Crop
+        )
+        Spacer(modifier = Modifier.height(24.dp))
+    }
+    if (!status.description.isNullOrBlank()) {
+        val annotatedText = status.description.parseMarkdown()
+
+        ClickableText(
+            text = annotatedText,
+            onClick = { offset ->
+                ActionLog.tap(ActionId.UPDATE_LINK)
+                annotatedText.getStringAnnotations("URL", offset, offset).firstOrNull()?.let {
+                    ContextCompat.startActivity(context, Intent(Intent.ACTION_VIEW, Uri.parse(it.item)), null)
+                }
+            },
+            style = MaterialTheme.typography.bodyMedium.copy(
+                color = if (premium) AuraPalette.OnGroundMuted else MaterialTheme.colorScheme.onSurfaceVariant,
+                lineHeight = 20.sp
+            ),
+            modifier = Modifier.padding(bottom = 24.dp)
+        )
+    }
+}
+
+/** The changelog of the release, a title per group and its bullet cards. */
+@Composable
+private fun UpdateChangelogSections(changelog: List<ChangelogSection>, premium: Boolean) {
+    changelog.forEach { section ->
+        Text(
+            text = section.title,
+            style = if (premium) AuraType.RowTitle else MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = if (premium) AuraPalette.OnGround else MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)
+        )
+        section.items.forEachIndexed { index, item ->
+            val shape = when {
+                section.items.size == 1 -> detachedItemShape()
+                index == 0 -> leadingItemShape()
+                index == section.items.size - 1 -> endItemShape()
+                else -> middleItemShape()
+            }
+            ChangelogItem(text = item, shape = shape)
+            if (index != section.items.size - 1) {
+                Spacer(modifier = Modifier.height(2.dp))
+            }
+        }
+    }
+
+    if (changelog.isNotEmpty()) {
+        Spacer(modifier = Modifier.height(24.dp))
+    }
+}
+
+/** The download bar while the update is downloading. */
+@Composable
+private fun UpdateDownloadBar(isDownloading: Boolean, progress: Float, premium: Boolean) {
+    if (isDownloading) {
+        if (progress > 0f) {
+            androidx.compose.material3.LinearProgressIndicator(
+                progress = progress,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp)),
+                color = if (premium) AuraPalette.Teal else MaterialTheme.colorScheme.primary,
+                trackColor = if (premium) AuraPalette.TrackEmpty else MaterialTheme.colorScheme.surfaceContainerHigh
+            )
+        } else {
+            androidx.compose.material3.LinearProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp)),
+                color = if (premium) AuraPalette.Teal else MaterialTheme.colorScheme.primary,
+                trackColor = if (premium) AuraPalette.TrackEmpty else MaterialTheme.colorScheme.surfaceContainerHigh
+            )
+        }
+        Spacer(modifier = Modifier.height(24.dp))
+    }
+}
 
 const val PREFS_NAME = "settings"
 const val KEY_AUTO_UPDATE_CHECK = "auto_update_check"
