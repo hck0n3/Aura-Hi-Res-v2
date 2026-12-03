@@ -27,6 +27,13 @@ data class TvLinkSession(
      */
     val licenseKey: String = "",
     val licenseEmail: String = "",
+    /**
+     * Owner 2026-12-03 («el QR de la TV debe conectar el dispositivo a los servicios de Aura para agregarlo a los dispositivos
+     * conectados»): the phone's device-sync pairing code (normalized, [iad1tya.echo.music.devicesync.SyncCode]) when the phone pairs
+     * by a code, and its own sync server when it set one. Empty when the phone pairs by the license, which the TV gets above.
+     */
+    val syncCode: String = "",
+    val syncServer: String = "",
 ) {
     override fun toString(): String = "TvLinkSession(<redacted>)"
 }
@@ -66,17 +73,20 @@ object TvLinkPayload {
             .apply {
                 if (s.licenseKey.isNotBlank()) put("lk", s.licenseKey)
                 if (s.licenseEmail.isNotBlank()) put("le", s.licenseEmail)
+                if (s.syncCode.isNotBlank()) put("sc", s.syncCode)
+                if (s.syncServer.isNotBlank()) put("ss", s.syncServer)
             }
             .toString()
             .toByteArray(Charsets.UTF_8)
 
-    /** Null unless it is a session of this version with a cookie or a license key in it. */
+    /** Null unless it is a session of this version with a cookie, a license key or a pairing code in it. */
     fun parseSession(bytes: ByteArray): TvLinkSession? = runCatching {
         val o = JSONObject(String(bytes, Charsets.UTF_8))
         if (o.optInt("v") != VERSION) return null
         val cookie = o.optString("cookie")
         val licenseKey = o.optString("lk").trim()
-        if (cookie.isBlank() && licenseKey.isBlank()) return null
+        val syncCode = o.optString("sc").trim()
+        if (cookie.isBlank() && licenseKey.isBlank() && syncCode.isBlank()) return null
         TvLinkSession(
             cookie,
             o.optString("visitorData"),
@@ -84,6 +94,28 @@ object TvLinkPayload {
             deviceLabel(o.optString("from")),
             licenseKey = licenseKey,
             licenseEmail = o.optString("le").trim(),
+            syncCode = syncCode,
+            syncServer = o.optString("ss").trim(),
         )
     }.getOrNull()
+}
+
+/**
+ * Owner 2026-12-03: which device-sync room the TV must join so it shows among the phone's connected devices. The phone's typed code
+ * wins (as in DeviceSyncEngine); otherwise, when the phone pairs by its license, the license the TV receives puts it in the same room;
+ * otherwise (no code and no license room: a master key, the demo, or license pairing switched off) the phone needs a new code, which
+ * both devices then share.
+ */
+object TvLinkPairing {
+    sealed interface Plan {
+        /** Send this normalized code; [created] = the phone did not have it yet and must store it too. */
+        data class Code(val code: String, val created: Boolean) : Plan
+        data object License : Plan
+    }
+
+    fun plan(phoneCode: String?, autoPairOn: Boolean, hasLicenseRoom: Boolean, newCode: () -> String): Plan {
+        iad1tya.echo.music.devicesync.SyncCode.normalize(phoneCode.orEmpty())?.let { return Plan.Code(it, created = false) }
+        if (autoPairOn && hasLicenseRoom) return Plan.License
+        return Plan.Code(newCode(), created = true)
+    }
 }

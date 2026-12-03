@@ -61,6 +61,7 @@ import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.DeviceForm
 import iad1tya.echo.music.utils.dataStore
+import androidx.datastore.preferences.core.edit
 import iad1tya.echo.music.utils.isLoggedCookie
 import iad1tya.echo.music.utils.rememberPreference
 import kotlinx.coroutines.delay
@@ -125,6 +126,13 @@ fun androidx.compose.foundation.layout.ColumnScope.TvLinkReceiveContent(onSigned
         if (importing || signInOk != null) return@LaunchedEffect
         importing = true
         receiver.stop()
+        // Owner 2026-12-03: join the phone's connected devices — the same room its typed code names (DeviceSyncEngine watches this key).
+        iad1tya.echo.music.devicesync.SyncCode.normalize(session.syncCode)?.let { syncCode ->
+            context.dataStore.edit {
+                it[iad1tya.echo.music.devicesync.DeviceSyncCodeKey] = syncCode
+                if (session.syncServer.isNotBlank()) it[iad1tya.echo.music.devicesync.DeviceSyncServerKey] = session.syncServer
+            }
+        }
         if (session.licenseKey.isNotBlank()) {
             val status = LicenseManager.activateSubscription(context, session.licenseKey, session.licenseEmail.ifBlank { null })
             // The buyer's devices pair by the license (row 531), as LicenseGate tells device sync after an activation.
@@ -313,6 +321,13 @@ fun TvLinkSendScreen(
                             phase = SendPhase.Sending(p.code, p.device)
                             scope.launch {
                                 val prefs = context.dataStore.data.first()
+                                // Owner 2026-12-03: the TV also joins this phone's connected devices (its sync room).
+                                val pairing = iad1tya.echo.music.tvlink.TvLinkPairing.plan(
+                                    phoneCode = prefs[iad1tya.echo.music.devicesync.DeviceSyncCodeKey],
+                                    autoPairOn = prefs[iad1tya.echo.music.devicesync.DeviceSyncAutoKey] ?: true,
+                                    hasLicenseRoom = LicenseManager.syncIdentity(context) != null,
+                                ) { iad1tya.echo.music.devicesync.SyncCode.normalize(iad1tya.echo.music.devicesync.SyncCode.generate()).orEmpty() }
+                                val syncCode = (pairing as? iad1tya.echo.music.tvlink.TvLinkPairing.Plan.Code)?.code.orEmpty()
                                 val session = TvLinkSession(
                                     // Only a signed-in Google session travels; without one the TV gets the license alone.
                                     cookie = prefs[InnerTubeCookieKey].orEmpty().takeIf { isLoggedCookie(it) }.orEmpty(),
@@ -321,9 +336,17 @@ fun TvLinkSendScreen(
                                     fromDevice = TvLinkRelay.thisDevice(),
                                     licenseKey = LicenseManager.storedKey(context).orEmpty(),
                                     licenseEmail = LicenseManager.purchaseIdentity(context)?.second.orEmpty(),
+                                    syncCode = syncCode,
+                                    syncServer = prefs[iad1tya.echo.music.devicesync.DeviceSyncServerKey].orEmpty().trim(),
                                 )
                                 phase = when (val r = TvLinkRelay.send(p.code, p.tvKey, session)) {
-                                    is TvLinkRelay.Outcome.Ok -> SendPhase.Sent(p.device, r.value)
+                                    is TvLinkRelay.Outcome.Ok -> {
+                                        // A code made for this link is kept by the phone only once the TV has it (sent or waiting).
+                                        if (pairing is iad1tya.echo.music.tvlink.TvLinkPairing.Plan.Code && pairing.created) {
+                                            context.dataStore.edit { it[iad1tya.echo.music.devicesync.DeviceSyncCodeKey] = syncCode }
+                                        }
+                                        SendPhase.Sent(p.device, r.value)
+                                    }
                                     is TvLinkRelay.Outcome.Failed -> SendPhase.Failed(r.why)
                                 }
                             }
