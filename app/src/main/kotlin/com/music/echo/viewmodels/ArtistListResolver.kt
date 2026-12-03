@@ -52,11 +52,15 @@ object ArtistListResolver {
     /** Songs matched ahead of a tap for every list of the artist page (the first screenful), before any list is completed. */
     const val PRELOAD_TRACKS = 10
 
+    /** The artist's Apple playlists the page preloads to the end, the first in the shelf's order (the shelf's old cap); the rest: [PRELOAD_REST]. */
+    const val PRELOAD_FULL_PLAYLISTS = 6
+
     /**
-     * How far the artist page preloads the lists of other curators that include the artist («Se incluye en»): their first screenful;
-     * the rest loads when one is opened (battery and heat, AGENTS rule 7). [ALL] preloads them to the end, like the artist's own lists.
+     * How far the artist page preloads its other lists — the Apple playlists past [PRELOAD_FULL_PLAYLISTS] and the lists of other
+     * curators that include the artist («Se incluye en»): their first screenful; the rest loads when one is opened (battery and heat,
+     * AGENTS rule 7). [ALL] preloads them to the end, like the artist's own lists.
      */
-    const val PRELOAD_INCLUDED_IN = PRELOAD_TRACKS
+    const val PRELOAD_REST = PRELOAD_TRACKS
 
     /** YouTube Music searches the artist page's matching runs at a time, for every artist page and list together. */
     const val BACKGROUND_SEARCHES = 3
