@@ -463,6 +463,17 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         ) {
             iad1tya.echo.music.utils.AppLogger.flush()
         }
+        // Owner 2026-12-03 (an OutOfMemoryError): the discovery and artist-list session caches are network answers read again on
+        // demand; under real pressure (matched by value, as MusicService.onTrimMemory does) they go.
+        if (level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+            level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
+            level == android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND ||
+            level == android.content.ComponentCallbacks2.TRIM_MEMORY_MODERATE ||
+            level == android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE
+        ) {
+            iad1tya.echo.music.utils.discovery.DiscoveryRepository.trimMemory()
+            iad1tya.echo.music.viewmodels.ArtistListResolver.trimMemory()
+        }
         if (level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
             level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
             level == android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND

@@ -26,7 +26,6 @@ import timber.log.Timber
 import java.io.File
 import java.time.LocalDate
 import java.util.Locale
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /**
@@ -36,7 +35,8 @@ import java.util.concurrent.TimeUnit
  *  · country charts and the week's releases: once a day per country, kept on disk (`filesDir/discovery`), so a cold start the
  *    same day costs no request;
  *  · Spotify's category grid: once a day per language, on disk;
- *  · a category's playlists, a playlist's songs, an artist's overview: once per session, in memory.
+ *  · a category's playlists, a playlist's songs, an artist's overview: once per session, in memory (bounded LRU, cleared under
+ *    memory pressure: [trimMemory]).
  * Logs carry counts and HTTP codes only — never a title, an artist, a playlist name or a URL with its query (AGENTS rule 4).
  */
 object DiscoveryRepository {
@@ -52,6 +52,11 @@ object DiscoveryRepository {
 
     /** Apple ids looked up for the week's releases: one iTunes request (its documented limit is 200 ids). */
     private const val NEW_PAGE_IDS = 150
+
+    /** Session caches, least recently used dropped first: category shelves, playlist pages and artist overviews kept at most. */
+    private const val SHELVES_CACHED = 32
+    private const val PLAYLISTS_CACHED = 16
+    private const val ARTISTS_CACHED = 64
 
     private const val DESKTOP_UA =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -255,7 +260,7 @@ object DiscoveryRepository {
             }
         }
 
-    private val shelvesCache = ConcurrentHashMap<String, List<DiscoveryParsers.SpotifyShelf>>()
+    private val shelvesCache = SessionLruCache<String, List<DiscoveryParsers.SpotifyShelf>>(SHELVES_CACHED)
 
     /** The playlist shelves of one category, in the app's language. One request per category and session. */
     suspend fun categoryShelves(categoryId: String): List<DiscoveryParsers.SpotifyShelf>? = withContext(Dispatchers.IO) {
@@ -266,7 +271,7 @@ object DiscoveryRepository {
         shelves.takeIf { it.isNotEmpty() }?.also { shelvesCache[categoryId] = it }
     }
 
-    private val embedCache = ConcurrentHashMap<String, DiscoveryParsers.SpotifyEmbedPlaylist>()
+    private val embedCache = SessionLruCache<String, DiscoveryParsers.SpotifyEmbedPlaylist>(PLAYLISTS_CACHED)
 
     private fun embedPlaylistBlocking(playlistId: String): DiscoveryParsers.SpotifyEmbedPlaylist? {
         embedCache[playlistId]?.let { return it }
@@ -288,7 +293,14 @@ object DiscoveryRepository {
         val related: List<DiscoveryParsers.RelatedArtist> = emptyList(),
     )
 
-    private val artistCache = ConcurrentHashMap<String, ArtistFacts>()
+    private val artistCache = SessionLruCache<String, ArtistFacts>(ARTISTS_CACHED)
+
+    /** Memory pressure (`App.onTrimMemory`): the session caches go; the daily disk caches stay. */
+    fun trimMemory() {
+        shelvesCache.clear()
+        embedCache.clear()
+        artistCache.clear()
+    }
 
     /** The anonymous web-player token of [anonymousRead]; minted again only when a read with it fails. */
     @Volatile

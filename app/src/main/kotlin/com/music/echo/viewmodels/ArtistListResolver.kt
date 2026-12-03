@@ -22,7 +22,7 @@ import java.util.concurrent.ConcurrentHashMap
  * Apple playlist or an Apple release) matched on YouTube Music with the Spotify import's own strict matching
  * ([SpotifyImportRepository.matchExternalTracks]: song search, then the video when YouTube Music only has the song as a video).
  *
- * One entry per list for the whole session. Songs are matched in chunks of [CHUNK] and published after each one, so a list preloaded up to
+ * One entry per list for the session, at most [MAX_LISTS] of them. Songs are matched in chunks of [CHUNK] and published after each one, so a list preloaded up to
  * [PRELOAD_TRACKS] opens at once with those and keeps filling up to [MAX_TRACKS] while it is shown. One run per list at a time; a run that
  * is cancelled keeps what it matched and the next one goes on from there. Nothing is logged here (titles are user data, AGENTS rule 4).
  */
@@ -54,14 +54,38 @@ object ArtistListResolver {
         val mutex = Mutex()
         var tracks: List<SpotifyTrack>? = null
         var matched = 0
+
+        /** A list being matched or shown on a screen is never dropped. */
+        fun inUse(): Boolean = mutex.isLocked || state.subscriptionCount.value > 0
     }
 
-    private val entries = ConcurrentHashMap<String, Entry>()
+    /**
+     * Lists kept at most (owner 2026-12-03, after an OutOfMemoryError: one entry per list for the whole process). Past it, the least
+     * recently used lists not in use ([Entry.inUse]) are dropped; one opened again is matched again.
+     */
+    private const val MAX_LISTS = 16
+
+    /** In access order; every access under its own lock. */
+    private val entries = LinkedHashMap<String, Entry>(16, 0.75f, true)
     private val titles = ConcurrentHashMap<String, String>()
     private val pageUrls = ConcurrentHashMap<String, String>()
     private val releases = ConcurrentHashMap<String, AppleMusicArtistPage.Release>()
 
-    private fun entry(key: ArtistLists.Key): Entry = entries.getOrPut(key.value) { Entry() }
+    private fun entry(key: ArtistLists.Key): Entry = synchronized(entries) {
+        entries[key.value] ?: Entry().also { created ->
+            entries[key.value] = created
+            val oldestFirst = entries.entries.iterator()
+            while (entries.size > MAX_LISTS && oldestFirst.hasNext()) {
+                val next = oldestFirst.next()
+                if (next.value !== created && !next.value.inUse()) oldestFirst.remove()
+            }
+        }
+    }
+
+    /** Memory pressure (`App.onTrimMemory`): the lists not in use go. */
+    fun trimMemory() {
+        synchronized(entries) { entries.values.removeAll { !it.inUse() } }
+    }
 
     /** Remembers the [title] its screen shows and, for an Apple playlist, the page [url] its songs are read from. */
     fun register(key: ArtistLists.Key, title: String, url: String? = null) {
