@@ -26,10 +26,19 @@ import kotlinx.serialization.json.contentOrNull
  */
 object AppleMusicArtistPage {
 
-    data class Album(val appleId: String, val title: String, val subtitle: String?) {
+    data class Album(val appleId: String, val title: String, val subtitle: String?, val artwork: String? = null) {
         /** For a live album Apple's subtitle is its year; for an «Aparece en» one it is the primary artist(s). */
         val year: Int? get() = subtitle?.trim()?.takeIf { it.length == 4 }?.toIntOrNull()
     }
+
+    /** One of Apple's editorial playlists of the artist («<Artista>: Esenciales», «Set list»…); [url] is its page in the store. */
+    data class Playlist(val appleId: String, val title: String, val curator: String?, val artwork: String?, val url: String?)
+
+    /** One song of an Apple list or release: what the YouTube Music matching needs, nothing else. */
+    data class Track(val title: String, val artists: List<String>, val album: String?, val durationMs: Long?)
+
+    /** An Apple release looked up by id: its exact release date (ISO-8601) and its songs, in order. */
+    data class Release(val appleId: String, val title: String, val releaseDate: String?, val tracks: List<Track>)
 
     data class Artist(val appleId: String, val name: String)
 
@@ -37,10 +46,24 @@ object AppleMusicArtistPage {
         val liveAlbums: List<Album>,
         val appearsOn: List<Album>,
         val similarArtists: List<Artist>,
-        /** The page's studio «Albums» shelf (a short preview): never shown, it only tells a studio album from a bare-titled live one. */
+        /** The page's studio «Albums» shelf (a short preview, newest first): what YouTube Music's «Álbumes» may lack. */
         val studioAlbums: List<Album> = emptyList(),
+        /** «Singles & EPs» (a short preview, newest first). */
+        val singles: List<Album> = emptyList(),
+        /** «Compilations». */
+        val compilations: List<Album> = emptyList(),
+        /** «Artist Playlists»: Apple's editorial playlists of the artist. */
+        val playlists: List<Playlist> = emptyList(),
+        /** The release Apple pins as the artist's latest («Latest Release» / «Último lanzamiento»). */
+        val latestRelease: Album? = null,
+        /** «Top Songs», titles in Apple's order. */
+        val topSongs: List<String> = emptyList(),
+        /** The store the page was read from (`us`, `mx`…): Apple's ids are looked up there. */
+        val store: String = "us",
     ) {
-        val isEmpty: Boolean get() = liveAlbums.isEmpty() && appearsOn.isEmpty() && similarArtists.isEmpty()
+        val isEmpty: Boolean
+            get() = liveAlbums.isEmpty() && appearsOn.isEmpty() && similarArtists.isEmpty() && singles.isEmpty() &&
+                compilations.isEmpty() && playlists.isEmpty() && latestRelease == null && topSongs.isEmpty()
 
         companion object {
             val EMPTY = Sections(emptyList(), emptyList(), emptyList())
@@ -86,15 +109,23 @@ object AppleMusicArtistPage {
             ?.takeIf { it.startsWith("https://music.apple.com/") }
     }.getOrNull()
 
-    /** The three shelves from the page's HTML; null when the page does not have the expected shape. */
+    private fun sectionsOf(html: String): JsonArray? {
+        val raw = SERVER_DATA.find(html)?.groupValues?.get(1) ?: return null
+        return json.parseToJsonElement(raw).obj()?.get("data").arr()?.firstOrNull().obj()?.get("data").obj()?.get("sections").arr()
+    }
+
+    /** The artist page's shelves from its HTML; null when the page does not have the expected shape. */
     internal fun parse(html: String): Sections? = runCatching {
-        val raw = SERVER_DATA.find(html)?.groupValues?.get(1) ?: return@runCatching null
-        val sections = json.parseToJsonElement(raw).obj()?.get("data").arr()?.firstOrNull().obj()
-            ?.get("data").obj()?.get("sections").arr() ?: return@runCatching null
+        val sections = sectionsOf(html) ?: return@runCatching null
         val live = ArrayList<Album>()
         val appears = ArrayList<Album>()
         val similar = ArrayList<Artist>()
         val studio = ArrayList<Album>()
+        val singles = ArrayList<Album>()
+        val compilations = ArrayList<Album>()
+        val playlists = ArrayList<Playlist>()
+        var latest: Album? = null
+        val topSongs = ArrayList<String>()
         for (section in sections) {
             val obj = section.obj() ?: continue
             val marker = obj["id"].str()?.substringAfter(".marker.", "")?.substringBefore('-').orEmpty()
@@ -104,6 +135,18 @@ object AppleMusicArtistPage {
                 "AppearsOn" -> items.mapNotNullTo(appears, ::albumOf)
                 "SimilarArtists" -> items.mapNotNullTo(similar, ::artistOf)
                 "Albums" -> items.mapNotNullTo(studio, ::albumOf)
+                "ArtistSingles" -> items.mapNotNullTo(singles, ::albumOf)
+                "CompilationAlbums" -> items.mapNotNullTo(compilations, ::albumOf)
+                "ArtistPlaylists" -> items.mapNotNullTo(playlists, ::playlistOf)
+            }
+            // «Latest Release» and «Top Songs» share one shelf group (`shelfgroup.FeaturedContent.TopSongs`).
+            if (marker.startsWith("shelfgroup.")) {
+                for (item in items) {
+                    if (latest == null && item["id"].str().orEmpty().contains("LatestRelease")) {
+                        latest = item["featuredContent"].obj()?.let(::featuredAlbumOf)
+                    }
+                    item["tracks"].arr().orEmpty().mapNotNullTo(topSongs) { it.obj()?.get("title").str()?.trim() }
+                }
             }
         }
         Sections(
@@ -111,8 +154,67 @@ object AppleMusicArtistPage {
             appears.distinctBy { it.appleId },
             similar.distinctBy { it.appleId },
             studio.distinctBy { it.appleId },
+            singles = singles.distinctBy { it.appleId },
+            compilations = compilations.distinctBy { it.appleId },
+            playlists = playlists.distinctBy { it.appleId },
+            latestRelease = latest,
+            topSongs = topSongs.distinct(),
         )
     }.getOrNull()
+
+    /** The songs of an Apple playlist page (its `trackLockup` shelf), in order; null when the page does not have that shape. */
+    internal fun parsePlaylistTracks(html: String): List<Track>? = runCatching {
+        val sections = sectionsOf(html) ?: return@runCatching null
+        val list = sections.mapNotNull { it.obj() }.firstOrNull { it["itemKind"].str() == "trackLockup" } ?: return@runCatching null
+        list["items"].arr().orEmpty().mapNotNull { element ->
+            val item = element.obj() ?: return@mapNotNull null
+            val title = item["title"].str()?.trim() ?: return@mapNotNull null
+            Track(
+                title = title,
+                artists = item["subtitleLinks"].arr().orEmpty().mapNotNull { it.obj()?.get("title").str()?.trim() },
+                album = item["tertiaryLinks"].arr()?.firstOrNull().obj()?.get("title").str()?.trim(),
+                durationMs = item["duration"].str()?.toLongOrNull()?.takeIf { it > 0 },
+            )
+        }
+    }.getOrNull()
+
+    /**
+     * An iTunes `lookup?id=<collection>&entity=song` answer: the release (its exact date) and its songs AND music videos in track order —
+     * a song YouTube Music only has as a video is still looked for. One entry per title. Null when it has no such collection.
+     */
+    internal fun parseReleaseLookup(body: String): Release? = runCatching {
+        val results = json.parseToJsonElement(body.trim()).obj()?.get("results").arr().orEmpty().mapNotNull { it.obj() }
+        val collection = results.firstOrNull { it["wrapperType"].str() == "collection" } ?: return@runCatching null
+        val albumTitle = collection["collectionName"].str()?.trim()
+        val tracks = results.filter { it["wrapperType"].str() == "track" }
+            .sortedWith(compareBy({ it["discNumber"].str()?.toIntOrNull() ?: 1 }, { it["trackNumber"].str()?.toIntOrNull() ?: 0 }))
+            .mapNotNull { track ->
+                val title = track["trackName"].str()?.trim() ?: return@mapNotNull null
+                Track(
+                    title = title,
+                    artists = listOfNotNull(track["artistName"].str()?.trim()),
+                    album = albumTitle,
+                    durationMs = track["trackTimeMillis"].str()?.toLongOrNull()?.takeIf { it > 0 },
+                )
+            }
+            .distinctBy { iad1tya.echo.music.ui.screens.artist.ArtistDiscography.fold(it.title) }
+        Release(
+            appleId = collection["collectionId"].str() ?: return@runCatching null,
+            title = albumTitle.orEmpty(),
+            releaseDate = collection["releaseDate"].str(),
+            tracks = tracks,
+        )
+    }.getOrNull()
+
+    /** A store artwork URL template (`…/{w}x{h}{c}.{f}`) at [size] px; null for anything that is not one. */
+    fun artworkUrl(template: String?, size: Int = 600): String? {
+        if (template.isNullOrBlank() || !template.startsWith("https://") || "{w}" !in template) return null
+        return template.replace("{w}", size.toString()).replace("{h}", size.toString()).replace("{c}", "bb").replace("{f}", "jpg")
+    }
+
+    /** `us` in `https://music.apple.com/us/artist/…`; `us` when the URL names no store. */
+    internal fun storeOf(url: String): String =
+        url.removePrefix("https://music.apple.com/").substringBefore('/').takeIf { it.matches(Regex("[a-z]{2}")) } ?: "us"
 
     private fun descriptor(item: JsonObject): Pair<String, String>? {
         val d = item["contentDescriptor"].obj() ?: return null
@@ -129,7 +231,30 @@ object AppleMusicArtistPage {
             .mapNotNull { it.obj()?.get("title").str() }
             .joinToString(", ")
             .ifBlank { null }
-        return Album(id, title.trim(), subtitle)
+        return Album(id, title.trim(), subtitle, artworkOf(item))
+    }
+
+    private fun artworkOf(item: JsonObject): String? = item["artwork"].obj()?.get("dictionary").obj()?.get("url").str()
+
+    private fun playlistOf(item: JsonObject): Playlist? {
+        val (kind, id) = descriptor(item) ?: return null
+        if (kind != "playlist") return null
+        val title = item["titleLinks"].arr()?.firstOrNull().obj()?.get("title").str() ?: item["title"].str() ?: return null
+        return Playlist(
+            appleId = id,
+            title = title.trim(),
+            curator = item["subtitleLinks"].arr()?.firstOrNull().obj()?.get("title").str()?.trim(),
+            artwork = artworkOf(item),
+            url = item["contentDescriptor"].obj()?.get("url").str()?.takeIf { it.startsWith("https://music.apple.com/") },
+        )
+    }
+
+    /** The album of the «Latest Release» card: its id, the title the card shows (`detailText.title`) and its artwork. */
+    private fun featuredAlbumOf(featured: JsonObject): Album? {
+        val (kind, id) = descriptor(featured) ?: return null
+        if (kind != "album") return null
+        val title = featured["detailText"].obj()?.get("title").str() ?: return null
+        return Album(id, title.trim(), null, artworkOf(featured))
     }
 
     private fun artistOf(item: JsonObject): Artist? {
@@ -167,8 +292,33 @@ object AppleMusicArtistPage {
             val page = runCatching { client.get(url) }.getOrNull() ?: return null
             if (!page.status.isSuccess()) return if (page.status.value == 404) Sections.EMPTY else null
             val html = runCatching { page.bodyAsText() }.getOrNull() ?: return null
-            return parse(html) ?: Sections.EMPTY
+            return parse(html)?.copy(store = storeOf(url)) ?: Sections.EMPTY
         }
         return Sections.EMPTY
+    }
+
+    /** The songs of the Apple playlist at [url] (one request, the public page). Null when the network failed; empty when it has none. */
+    suspend fun fetchPlaylistTracks(url: String): List<Track>? {
+        val page = runCatching { client.get(url) }.getOrNull() ?: return null
+        if (!page.status.isSuccess()) return if (page.status.value == 404) emptyList() else null
+        val html = runCatching { page.bodyAsText() }.getOrNull() ?: return null
+        return parsePlaylistTracks(html).orEmpty()
+    }
+
+    /**
+     * The Apple release [appleId] in the [store] store, with its date and songs (one iTunes `lookup` request). Null when the network
+     * failed; a release with no songs when iTunes does not know it.
+     */
+    suspend fun lookupRelease(appleId: String, store: String): Release? {
+        val response = runCatching {
+            client.get("https://itunes.apple.com/lookup") {
+                parameter("id", appleId)
+                parameter("entity", "song")
+                parameter("country", store)
+            }
+        }.getOrNull() ?: return null
+        if (!response.status.isSuccess()) return null
+        val body = runCatching { response.bodyAsText() }.getOrNull() ?: return null
+        return parseReleaseLookup(body) ?: Release(appleId, "", null, emptyList())
     }
 }

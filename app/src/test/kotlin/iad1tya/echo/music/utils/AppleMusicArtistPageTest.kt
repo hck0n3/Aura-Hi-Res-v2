@@ -80,4 +80,78 @@ class AppleMusicArtistPageTest {
         )
         assertTrue(noShelves!!.isEmpty)
     }
+
+    /**
+     * Owner 2026-12-03, round 2 («Recopilaciones», «discografía = YouTube + Apple», «el último lanzamiento que diga Apple», «Esenciales»,
+     * «Populares en orden real»). REAL answers fetched on 2026-12-03, trimmed to the fields read: Juanes' artist page (mx store), the
+     * «Miel San Marcos Essentials» playlist page (us) and the iTunes lookup of «Nada Es Imposible (Deluxe Edition) - Single» (us).
+     */
+    @Test
+    fun `the singles, compilations, playlists, latest release and top songs shelves are read`() {
+        val page = requireNotNull(AppleMusicArtistPage.parse(fixture("artist_juanes_mx_shelves.html")))
+        assertEquals(listOf("JuanesTeban", "Vida Cotidiana (Deluxe Version)"), page.studioAlbums.take(2).map { it.title })
+        assertEquals(12, page.singles.size)
+        assertEquals("Moster Inc. - Single", page.singles.first().title)
+        assertEquals(2026, page.singles.first().year)
+        assertEquals(7, page.compilations.size)
+        assertEquals("25 Aniversario", page.compilations.first().title)
+        assertEquals("6825044183", page.compilations.first().appleId)
+        assertEquals(2026, page.compilations.first().year)
+        assertEquals(
+            listOf(
+                "Juanes Essentials", "Juanes: vídeos imprescindibles", "Juanes: Hardwired", "Juanes: canciones de amor",
+                "Setlist: tour 2026 World de Juanes",
+            ),
+            page.playlists.map { it.title },
+        )
+        val essentials = page.playlists.first()
+        assertEquals("pl.392196559bf949beb47406ea4feb85c3", essentials.appleId)
+        assertEquals("Apple Music Pop latino", essentials.curator)
+        assertEquals("https://music.apple.com/mx/playlist/juanes-essentials/pl.392196559bf949beb47406ea4feb85c3", essentials.url)
+        val latest = requireNotNull(page.latestRelease)
+        assertEquals("6840845194", latest.appleId)
+        assertEquals("Moster Inc. - Single", latest.title)
+        assertEquals(listOf("Amárrame (feat. Juanes)", "Es por Ti", "Besos En Guerra"), page.topSongs.take(3))
+    }
+
+    @Test
+    fun `an artwork template becomes a sized URL, and the store comes from the page URL`() {
+        assertEquals(
+            "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/a/b.jpg/600x600bb.jpg",
+            AppleMusicArtistPage.artworkUrl("https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/a/b.jpg/{w}x{h}{c}.{f}"),
+        )
+        assertEquals(
+            "https://is1-ssl.mzstatic.com/x.png/600x600SC.FPESS05.jpg?l=es-MX",
+            AppleMusicArtistPage.artworkUrl("https://is1-ssl.mzstatic.com/x.png/{w}x{h}SC.FPESS05.{f}?l=es-MX"),
+        )
+        assertNull(AppleMusicArtistPage.artworkUrl(null))
+        assertNull(AppleMusicArtistPage.artworkUrl("https://example.com/fixed.jpg"))
+        assertEquals("mx", AppleMusicArtistPage.storeOf("https://music.apple.com/mx/artist/juanes/103856"))
+        assertEquals("us", AppleMusicArtistPage.storeOf("https://example.com/"))
+    }
+
+    @Test
+    fun `an Apple playlist page gives its songs with their artists, album and length`() {
+        val tracks = requireNotNull(AppleMusicArtistPage.parsePlaylistTracks(fixture("playlist_miel_san_marcos_essentials_us.html")))
+        assertEquals(6, tracks.size)
+        assertEquals(
+            AppleMusicArtistPage.Track("Sobre Él", listOf("Miel San Marcos", "Matt Redman", "Josh Morales"), "Sobre Él - Single", 274019L),
+            tracks.first(),
+        )
+        assertEquals("Nadie Como Tú (feat. Barak) [En Vivo]", tracks[1].title)
+        assertNull(AppleMusicArtistPage.parsePlaylistTracks("<html></html>"))
+    }
+
+    @Test
+    fun `an iTunes release lookup gives the release date and its songs, a song only on video included once`() {
+        val release = requireNotNull(AppleMusicArtistPage.parseReleaseLookup(fixture("itunes_lookup_nada_es_imposible_us.json")))
+        assertEquals("6832872349", release.appleId)
+        assertEquals("Nada Es Imposible (Deluxe Edition) - Single", release.title)
+        assertEquals("2026-11-27T08:00:00Z", release.releaseDate)
+        // The song and its music video have the same title: one entry.
+        assertEquals(listOf("Nada Es Imposible (Live)"), release.tracks.map { it.title })
+        assertEquals(274191L, release.tracks.single().durationMs)
+        assertEquals(listOf("Planetshakers, Miel San Marcos & Planetshakers Español"), release.tracks.single().artists)
+        assertNull(AppleMusicArtistPage.parseReleaseLookup("""{"resultCount":0,"results":[]}"""))
+    }
 }

@@ -1,0 +1,132 @@
+package iad1tya.echo.music.spotify
+
+import iad1tya.echo.music.spotify.models.SpotifyArtist
+import iad1tya.echo.music.spotify.models.SpotifyImage
+import iad1tya.echo.music.spotify.models.SpotifyPlaylist
+import iad1tya.echo.music.spotify.models.SpotifyPlaylistOwner
+import iad1tya.echo.music.spotify.models.SpotifySimpleArtist
+import iad1tya.echo.music.spotify.models.SpotifyTrack
+import iad1tya.echo.music.ui.screens.artist.ArtistDiscography
+import iad1tya.echo.music.ui.screens.artist.ArtistThisIs
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+
+/**
+ * Owner 2026-12-03, round 2: what the artist page reads from the artist's PUBLIC Spotify page (`queryArtistOverview`): the monthly
+ * listeners, the biography, the top tracks in Spotify's order, the «This Is» playlist and the playlists Spotify lists the artist in
+ * («Featuring» and «Discovered on»). An anonymous web-player token is enough, so it works without a Spotify login; the user's session
+ * is used when connected ([iad1tya.echo.music.spotifyimport.SpotifyImportRepository.ensureSpotifyReadToken]). Nothing here is logged
+ * (artist names and bios are user data, AGENTS rule 4). The parsing is pure (JVM-tested against a real answer).
+ */
+object SpotifyArtistInfo {
+
+    /** At most this many «Se incluye en» playlists reach the artist page. */
+    const val MAX_INCLUDED_IN = 10
+
+    data class Info(
+        val spotifyId: String,
+        val monthlyListeners: Long?,
+        /** Spotify's biography as sent (it carries `<a>` links). */
+        val biography: String?,
+        val topTracks: List<SpotifyTrack>,
+        val thisIs: SpotifyPlaylist?,
+        /** The other playlists that include the artist, «Featuring» first and then «Discovered on», without repeats. */
+        val includedIn: List<SpotifyPlaylist>,
+    )
+
+    /** [info] when Spotify has the artist; without it, [failed] tells a request that went unanswered from «Spotify has no such artist». */
+    data class Outcome(val info: Info?, val failed: Boolean)
+
+    private fun JsonElement?.obj(): JsonObject? = this as? JsonObject
+    private fun JsonElement?.arr(): JsonArray? = this as? JsonArray
+    private fun JsonElement?.str(): String? = (this as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+
+    /** The Spotify id of the FIRST search hit named exactly [artistName] (accents and case aside); null when none is. */
+    fun pickArtistId(artists: List<SpotifyArtist>, artistName: String): String? {
+        val wanted = ArtistDiscography.fold(artistName)
+        if (wanted.isEmpty()) return null
+        return artists.firstOrNull { it.id.isNotBlank() && ArtistDiscography.fold(it.name) == wanted }?.id
+    }
+
+    private fun playlistOf(element: JsonElement): SpotifyPlaylist? {
+        val data = element.obj()?.get("data").obj() ?: return null
+        if (data["__typename"].str() != "Playlist") return null
+        val id = data["uri"].str()?.substringAfterLast(':')?.takeIf { it.isNotBlank() } ?: return null
+        val images = data["images"].obj()?.get("items").arr()?.firstOrNull().obj()?.get("sources").arr().orEmpty().mapNotNull { source ->
+            val o = source.obj() ?: return@mapNotNull null
+            SpotifyImage(
+                url = o["url"].str() ?: return@mapNotNull null,
+                height = o["height"].str()?.toIntOrNull(),
+                width = o["width"].str()?.toIntOrNull(),
+            )
+        }
+        return SpotifyPlaylist(
+            id = id,
+            name = data["name"].str()?.trim().orEmpty(),
+            images = images,
+            owner = data["ownerV2"].obj()?.get("data").obj()?.get("name").str()?.let { SpotifyPlaylistOwner(displayName = it) },
+            uri = "spotify:playlist:$id",
+        )
+    }
+
+    private fun trackOf(element: JsonElement): SpotifyTrack? {
+        val track = element.obj()?.get("track").obj() ?: return null
+        val name = track["name"].str()?.trim() ?: return null
+        return SpotifyTrack(
+            id = track["id"].str().orEmpty(),
+            name = name,
+            artists = track["artists"].obj()?.get("items").arr().orEmpty().mapNotNull { artist ->
+                val o = artist.obj() ?: return@mapNotNull null
+                val artistName = o["profile"].obj()?.get("name").str() ?: return@mapNotNull null
+                SpotifySimpleArtist(id = o["uri"].str()?.substringAfterLast(':'), name = artistName, uri = o["uri"].str())
+            },
+            durationMs = track["duration"].obj()?.get("totalMilliseconds").str()?.toIntOrNull() ?: 0,
+            uri = track["uri"].str(),
+        )
+    }
+
+    /** The parts of one `artistUnion` (see [Spotify.artistOverview]) the artist page uses; null when it is not an artist. */
+    fun parseOverview(artistUnion: JsonObject, spotifyId: String, artistName: String): Info? = runCatching {
+        if (artistUnion["profile"].obj() == null) return@runCatching null
+        val related = artistUnion["relatedContent"].obj()
+        val playlists = (related?.get("featuringV2").obj()?.get("items").arr().orEmpty() +
+            related?.get("discoveredOnV2").obj()?.get("items").arr().orEmpty())
+            .mapNotNull(::playlistOf)
+            .distinctBy { it.id }
+        val thisIs = ArtistThisIs.pick(playlists, artistName)
+        Info(
+            spotifyId = spotifyId,
+            monthlyListeners = artistUnion["stats"].obj()?.get("monthlyListeners").str()?.toLongOrNull()?.takeIf { it > 0 },
+            biography = artistUnion["profile"].obj()?.get("biography").obj()?.get("text").str(),
+            topTracks = artistUnion["discography"].obj()?.get("topTracks").obj()?.get("items").arr().orEmpty().mapNotNull(::trackOf),
+            thisIs = thisIs,
+            includedIn = playlists.filter { it.id != thisIs?.id && it.name.isNotBlank() }.take(MAX_INCLUDED_IN),
+        )
+    }.getOrNull()
+
+    /**
+     * The Spotify page of [artistName]: a read token (the session's, else an anonymous one), one search and one `queryArtistOverview`.
+     * Cancellation is passed on; nothing else is thrown.
+     */
+    suspend fun fetch(context: android.content.Context, artistName: String): Outcome {
+        val name = artistName.trim()
+        if (name.isEmpty()) return Outcome(null, failed = false)
+        val repository = iad1tya.echo.music.spotifyimport.SpotifyImportRepository.get(context)
+        val hasToken = runCatching { repository.ensureSpotifyReadToken() }.getOrDefault(false)
+        currentCoroutineContext().ensureActive()
+        if (!hasToken) return Outcome(null, failed = true)
+        val found = Spotify.search(name, types = listOf("artist"), limit = 5).getOrNull()
+        currentCoroutineContext().ensureActive()
+        if (found == null) return Outcome(null, failed = true)
+        val id = pickArtistId(found.artists?.items.orEmpty(), name) ?: return Outcome(null, failed = false)
+        val overview = Spotify.artistOverview(id).getOrNull()
+        currentCoroutineContext().ensureActive()
+        if (overview == null) return Outcome(null, failed = true)
+        return Outcome(parseOverview(overview, id, name), failed = false)
+    }
+}

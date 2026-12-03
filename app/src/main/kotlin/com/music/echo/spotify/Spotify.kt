@@ -1617,6 +1617,22 @@ object Spotify {
 
     // ── Artists (GQL: queryArtistOverview) ───────────────────────────────
 
+    /**
+     * The raw `artistUnion` of `queryArtistOverview` (monthly listeners, biography, top tracks, the playlists that include the artist),
+     * read by [iad1tya.echo.music.spotify.SpotifyArtistInfo]. Works with an anonymous web-player token too.
+     */
+    suspend fun artistOverview(artistId: String): Result<JsonObject> =
+        runCatching {
+            val vars =
+                buildJsonObject {
+                    put("uri", "spotify:artist:$artistId")
+                    put("locale", "")
+                }
+            graphqlPost(operationName = "queryArtistOverview", variables = vars)
+                .obj("data")?.obj("artistUnion")
+                ?: throw SpotifyException(500, "Invalid queryArtistOverview response")
+        }
+
     suspend fun artist(artistId: String): Result<SpotifyArtist> =
         runCatching {
             val vars =
