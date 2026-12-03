@@ -481,6 +481,55 @@ class ArtistViewModel @Inject constructor(
         }.invokeOnCompletion { popularOrderDone.complete() }
     }
 
+    // Owner 2026-12-03, round 4: «En "A los fans también les podría interesar" quiero que esos artistas se complementen con los de Apple
+    // Music más los de YouTube Music más los de Spotify, sin repetir a ninguno». Spotify's related artists (the same Spotify page
+    // [loadSpotify] reads, no request of its own) matched on YouTube Music; the screen adds them after YouTube Music's and Apple's
+    // ([ArtistExtraSources.merge]). Fills in as they are matched; starts from the session cache.
+    private val _spotifySimilar = MutableStateFlow(spotifySimilarCache[artistId].orEmpty())
+    val spotifySimilar: StateFlow<List<com.music.innertube.models.ArtistItem>> = _spotifySimilar
+    private var spotifySimilarRequested = false
+
+    private fun loadSpotifySimilar(page: ArtistPage) {
+        if (spotifySimilarRequested || spotifySimilarCache.containsKey(artistId)) return
+        val name = page.artist.title.trim()
+        if (name.isEmpty()) return
+        spotifySimilarRequested = true
+        viewModelScope.launch(Dispatchers.IO) {
+            spotifyJob?.join()
+            val related = spotifyInfoCache[artistId]?.info?.relatedArtists.orEmpty()
+            if (related.isEmpty()) return@launch
+            // Apple's similar artists first: a name they already brought is not searched again.
+            appleShelvesDone.join()
+            suspend fun pass(): Boolean {
+                val known = (artistPage ?: page).sections.flatMap { it.items }.filterIsInstance<com.music.innertube.models.ArtistItem>() +
+                    _artistExtras.value?.similarArtists.orEmpty()
+                val resolved = ArtistExtraSources.resolveSimilar(
+                    candidates = related.map { it.spotifyId to it.name },
+                    memoPrefix = "spotify",
+                    artistName = name,
+                    artistChannelId = page.artist.id,
+                    known = known,
+                    searchArtists = { query ->
+                        YouTube.search(query, YouTube.SearchFilter.FILTER_ARTIST).getOrNull()
+                            ?.items?.filterIsInstance<com.music.innertube.models.ArtistItem>()
+                    },
+                    searchLimit = ArtistListResolver.backgroundSearches,
+                    memo = appleMatchMemo,
+                    onProgress = { _spotifySimilar.value = it },
+                )
+                _spotifySimilar.value = resolved.artists
+                if (resolved.complete) spotifySimilarCache[artistId] = resolved.artists
+                return resolved.complete
+            }
+            // What went unanswered is asked again after the same growing pauses as Apple's shelves (the memo keeps every answer).
+            if (pass()) return@launch
+            for (pause in APPLE_RESUME_DELAYS_MS) {
+                kotlinx.coroutines.delay(pause)
+                if (pass()) break
+            }
+        }
+    }
+
     private fun loadSpotify(page: ArtistPage) {
         val name = page.artist.title.trim()
         if (name.isEmpty() || spotifyRequested) return
@@ -710,6 +759,11 @@ class ArtistViewModel @Inject constructor(
 
         // Artists whose cached Apple shelves came from a run with a failed search and have not been retried yet (at most once a session).
         private val artistExtrasRetryOwed = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+        // Round 4: Spotify's related artists matched on YouTube Music, keyed by the navigated artistId (only a run where every search
+        // answered).
+        private val spotifySimilarCache =
+            java.util.concurrent.ConcurrentHashMap<String, List<com.music.innertube.models.ArtistItem>>()
 
         // Round 4: every Apple item's YouTube Music match answered this session (bounded LRU), so a resumed run or another visit
         // searches only what was never answered.
@@ -1014,6 +1068,7 @@ class ArtistViewModel @Inject constructor(
                     }
                     loadArtistExtras(filteredPage, guestShelf)
                     loadSpotifyLatest(filteredPage, guestShelf)
+                    loadSpotifySimilar(filteredPage)
                     preloadLists()
 
                     // "Videos oficiales": the artist's official music videos from YouTube, playable via the

@@ -112,4 +112,15 @@ class SpotifyArtistInfoTest {
     fun `an answer that is not an artist reads as nothing`() {
         assertNull(SpotifyArtistInfo.parseOverview(JsonObject(emptyMap()), "x", "Miel San Marcos"))
     }
+
+    @Test
+    fun `the artist page's Spotify read carries the related artists, in Spotify's order`() {
+        // Round 4 («A los fans también les podría interesar» = YouTube Music + Apple Music + Spotify): the same overview, no request more.
+        val text = requireNotNull(javaClass.getResource("/discovery/spotify/artist_union_related_bad_bunny.json")).readText()
+        val union = Json.parseToJsonElement(text).jsonObject
+        val info = requireNotNull(SpotifyArtistInfo.parseOverview(union, "4q3ewBCX7sLwd24euuV69X", "Bad Bunny"))
+        assertEquals(listOf("Rauw Alejandro", "J Balvin", "Tainy", "JHAYCO"), info.relatedArtists.map { it.name })
+        assertEquals("1mcTU81TzQhprhouKaTkpq", info.relatedArtists.first().spotifyId)
+        assertTrue("an answer without them has none", SpotifyArtistInfo.parseOverview(overview(), "x", "Miel San Marcos")!!.relatedArtists.isEmpty())
+    }
 }

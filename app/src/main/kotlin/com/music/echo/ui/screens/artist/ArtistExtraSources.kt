@@ -105,16 +105,44 @@ object ArtistExtraSources {
     /** Songs of such a release matched before its tile is shown (the rest only when it is opened). */
     const val BUILT_CHECK_TRACKS = 1
 
-    /** Apple shows 12 items a shelf at most: the similar artists looked at. */
-    const val MAX_PER_SECTION = 12
-
-    /** Of those, the similar artists searched on YouTube Music. */
-    const val MAX_SEARCHES_PER_SECTION = 5
-
     /** Failed searches in a row after which a run stops searching (YouTube Music is refusing: 429 or no network). */
     const val MAX_CONSECUTIVE_FAILURES = 3
 
     private const val PARALLEL_SEARCHES = 3
+
+    /**
+     * The searches of one run under [gate]: [search] answers null when the search failed, and after [MAX_CONSECUTIVE_FAILURES] failures
+     * in a row it searches no more (each later one answers null at once); [matchOnce] answers from [memo] first. [complete] is false once
+     * any search went unanswered.
+     */
+    private class SearchRun(private val gate: Semaphore, private val memo: MatchMemo?, private val memoPrefix: String) {
+        val complete = AtomicBoolean(true)
+        private val failuresInARow = AtomicInteger(0)
+
+        suspend fun <T> search(block: suspend () -> List<T>?): List<T>? {
+            val found = if (failuresInARow.get() >= MAX_CONSECUTIVE_FAILURES) {
+                null
+            } else {
+                gate.withPermit {
+                    // Checked again: the failures may have come while this one waited for its turn.
+                    if (failuresInARow.get() >= MAX_CONSECUTIVE_FAILURES) return@withPermit null
+                    runCatching { block() }.getOrNull()
+                        .also { if (it == null) failuresInARow.incrementAndGet() else failuresInARow.set(0) }
+                }
+            }
+            if (found == null) complete.set(false)
+            return found
+        }
+
+        /** [key]'s answer from [memo], else [pick] of one search's hits (remembered): (whether it was answered, its match). */
+        suspend fun <T> matchOnce(key: String, query: suspend () -> List<T>?, pick: (List<T>) -> YTItem?): Pair<Boolean, YTItem?> {
+            memo?.lookup("$memoPrefix|$key")?.let { return true to it.match }
+            val found = search(query) ?: return false to null
+            val match = pick(found)
+            memo?.put("$memoPrefix|$key", match)
+            return true to match
+        }
+    }
 
     /**
      * The YouTube Music match of each Apple item answered this session ([resolve]'s `memo`), so a run resumed after a failure, or another
@@ -212,7 +240,7 @@ object ArtistExtraSources {
     }
 
     /**
-     * Matches the Apple shelves on YouTube Music — every item of them (round 4: no cap but the similar artists'), in the order the page
+     * Matches the Apple shelves on YouTube Music — every item of them (round 4: no cap), in the order the page
      * draws its shelves (the latest release, the albums and singles the page lacks, the live albums, the compilations, «Aparece en», the
      * similar artists) so the shelves on screen fill first. Each Apple item is looked for, before any search, among the page's own albums,
      * the artist's other YouTube Music releases ([ownCatalog]: its own «Ver todos» lists, the library's albums of this artist) and [memo];
@@ -240,32 +268,9 @@ object ArtistExtraSources {
         val knownArtists = sections.flatMap { it.items }.filterIsInstance<ArtistItem>()
             .mapTo(HashSet()) { ArtistDiscography.fold(it.title) }
             .apply { add(ArtistDiscography.fold(artistName)) }
-        val gate = searchLimit
-        val complete = AtomicBoolean(true)
-        val failuresInARow = AtomicInteger(0)
-        suspend fun <T> search(block: suspend () -> List<T>?): List<T>? {
-            val found = if (failuresInARow.get() >= MAX_CONSECUTIVE_FAILURES) {
-                null
-            } else {
-                gate.withPermit {
-                    // Checked again: the failures may have come while this one waited for its turn.
-                    if (failuresInARow.get() >= MAX_CONSECUTIVE_FAILURES) return@withPermit null
-                    runCatching { block() }.getOrNull()
-                        .also { if (it == null) failuresInARow.incrementAndGet() else failuresInARow.set(0) }
-                }
-            }
-            if (found == null) complete.set(false)
-            return found
-        }
-
-        /** [key]'s answer from [memo], else [pick] of one search's hits (remembered); null when not matched or the search failed. */
-        suspend fun <T> matchOnce(key: String, query: suspend () -> List<T>?, pick: (List<T>) -> YTItem?): Pair<Boolean, YTItem?> {
-            memo?.lookup("${apple.store}|$key")?.let { return true to it.match }
-            val found = search(query) ?: return false to null
-            val match = pick(found)
-            memo?.put("${apple.store}|$key", match)
-            return true to match
-        }
+        val run = SearchRun(searchLimit, memo, apple.store)
+        val complete = run.complete
+        suspend fun <T> matchOnce(key: String, query: suspend () -> List<T>?, pick: (List<T>) -> YTItem?) = run.matchOnce(key, query, pick)
 
         // Round 2: Apple's latest release, its albums and singles the page lacks and its compilations; one with no YouTube Music album
         // is built from its songs ([buildRelease], at most [MAX_BUILT]). Only the page's OWN shelves count as having a release (row
@@ -281,9 +286,11 @@ object ArtistExtraSources {
             .distinctBy { it.appleId }
         val studioKeys = apple.studioAlbums.mapTo(HashSet()) { albumKey(it.title) }
         val appearsWanted = apple.appearsOn.filter { albumKey(it.title) !in guestKeys }
-        val similarWanted = apple.similarArtists.take(MAX_PER_SECTION)
-            .filter { ArtistDiscography.fold(it.name) !in knownArtists }
-            .take(MAX_SEARCHES_PER_SECTION)
+        // Round 4 («A los fans también les podría interesar» = YouTube Music + Apple Music + Spotify, sin repetir): every one of Apple's
+        // similar artists, a name the page already shows never searched.
+        val similarWanted = apple.similarArtists
+            .filter { ArtistDiscography.fold(it.name).let { name -> name.isNotEmpty() && name !in knownArtists } }
+            .distinctBy { ArtistDiscography.fold(it.name) }
 
         val releases = ConcurrentHashMap<String, YTItem>()
         val unmatched = ConcurrentHashMap.newKeySet<String>()
@@ -295,7 +302,8 @@ object ArtistExtraSources {
         fun snapshot() = Extras(
             liveAlbums = apple.liveAlbums.mapNotNull { live[it.appleId] }.distinctBy { it.id },
             appearsOn = appearsWanted.mapNotNull { appears[it.appleId] }.distinctBy { it.id },
-            similarArtists = similarWanted.mapNotNull { similar[it.appleId] }.filter { it.id != artistChannelId }.distinctBy { it.id },
+            similarArtists = similarWanted.mapNotNull { similar[it.appleId] }.filter { it.id != artistChannelId }
+                .distinctBy { it.id }.distinctBy { ArtistDiscography.fold(it.title) },
             playlists = playlistTiles(apple),
             albums = missingAlbums.mapNotNull { releases[it.appleId] }.distinctBy { it.id },
             singles = missingSingles.mapNotNull { releases[it.appleId] }.distinctBy { it.id },
@@ -387,6 +395,59 @@ object ArtistExtraSources {
         jobs.awaitAll()
 
         Resolved(snapshot(), complete.get())
+    }
+
+    /** [artists] matched so far, in the source's order, and whether every search answered. */
+    data class SimilarResolved(val artists: List<ArtistItem>, val complete: Boolean)
+
+    /**
+     * Owner 2026-12-03, round 4: «"A los fans también les podría interesar": que esos artistas se complementen con los de Apple Music más
+     * los de YouTube Music más los de Spotify, sin repetir a ninguno». Another store's similar artists ([candidates]: its id and the
+     * name, in its order — Spotify's related artists) matched on YouTube Music as Apple's are ([pickArtistMatch]: exactly that name, a
+     * real channel). A name already [known] (the page's own artists, Apple's matched ones) or the artist's own is never searched, and a
+     * match that is one of them — by channel id or by name — is left out, as is an artist with no YouTube Music channel. Under
+     * [searchLimit] (the page's shared limit), [memo] first, [onProgress] at every match, the same stop after failed searches in a row.
+     */
+    suspend fun resolveSimilar(
+        candidates: List<Pair<String, String>>,
+        memoPrefix: String,
+        artistName: String,
+        artistChannelId: String,
+        known: List<ArtistItem>,
+        searchArtists: suspend (String) -> List<ArtistItem>?,
+        searchLimit: Semaphore = Semaphore(PARALLEL_SEARCHES),
+        memo: MatchMemo? = null,
+        onProgress: (List<ArtistItem>) -> Unit = {},
+    ): SimilarResolved = coroutineScope {
+        val knownNames = known.mapTo(HashSet()) { ArtistDiscography.fold(it.title) }.apply { add(ArtistDiscography.fold(artistName)) }
+        val knownIds = known.mapTo(HashSet()) { it.id }.apply { add(artistChannelId) }
+        val wanted = candidates
+            .filter { (_, name) -> ArtistDiscography.fold(name).let { it.isNotEmpty() && it !in knownNames } }
+            .distinctBy { (_, name) -> ArtistDiscography.fold(name) }
+        val run = SearchRun(searchLimit, memo, memoPrefix)
+        val found = ConcurrentHashMap<String, ArtistItem>()
+        fun snapshot() = wanted.mapNotNull { (id, _) -> found[id] }.distinctBy { it.id }.distinctBy { ArtistDiscography.fold(it.title) }
+        val publishLock = Any()
+        wanted.map { (id, name) ->
+            async(start = CoroutineStart.UNDISPATCHED) {
+                val (_, match) = run.matchOnce("artist|$id", { searchArtists(name) }) { pickArtistMatch(name, it) }
+                if (match is ArtistItem && match.id !in knownIds && ArtistDiscography.fold(match.title) !in knownNames) {
+                    found[id] = match
+                    synchronized(publishLock) { onProgress(snapshot()) }
+                }
+            }
+        }.awaitAll()
+        SimilarResolved(snapshot(), run.complete.get())
+    }
+
+    /**
+     * The similar artists to add to the page's artists shelf: Apple's ([apple]) and then another store's ([others]), each in its order,
+     * without one the shelf ([shown]) or an earlier one of them already has — by channel id or by name (accents and case aside).
+     */
+    internal fun similarToAdd(shown: List<YTItem>, apple: List<ArtistItem>, others: List<ArtistItem>): List<ArtistItem> {
+        val ids = shown.mapTo(HashSet()) { it.id }
+        val names = shown.filterIsInstance<ArtistItem>().mapTo(HashSet()) { ArtistDiscography.fold(it.title) }
+        return (apple + others).filter { ids.add(it.id) && names.add(ArtistDiscography.fold(it.title)) }
     }
 
     /**
@@ -503,7 +564,8 @@ object ArtistExtraSources {
      *   albums and singles shelves at their year;
      * - the «Aparece en» matches join the page's guest shelf after its own items (a new [appearsOnTitle] shelf when it has none), and
      *   after them Spotify's «Se incluye en» playlists ([includedIn], round 2);
-     * - the similar artists join the page's artists shelf, YouTube Music's first and then Apple's (a new [similarTitle] shelf when none).
+     * - the similar artists join the page's artists shelf, YouTube Music's first, then Apple's and then Spotify's ([spotifySimilar]),
+     *   none twice by channel id or by name (a new [similarTitle] shelf when none).
      * A repeated id is never added twice.
      */
     fun merge(
@@ -516,8 +578,9 @@ object ArtistExtraSources {
         albumsTitle: String = "",
         singlesTitle: String = "",
         compilationsTitle: String = "",
+        spotifySimilar: List<ArtistItem> = emptyList(),
     ): List<ArtistSection> {
-        if ((extras == null || extras.isEmpty) && includedIn.isEmpty()) return sections
+        if ((extras == null || extras.isEmpty) && includedIn.isEmpty() && spotifySimilar.isEmpty()) return sections
         val extras = extras ?: Extras.EMPTY
         var out = sections
         if (extras.liveAlbums.isNotEmpty()) {
@@ -565,10 +628,12 @@ object ArtistExtraSources {
                 isArtistGuestSectionTitle(section.title) && section.items.none { it is PlaylistItem && !ArtistLists.isListTile(it) }
             }
         }
-        if (extras.similarArtists.isNotEmpty()) {
-            out = unionInto(out, extras.similarArtists, similarTitle) { section ->
-                section.items.isNotEmpty() && section.items.all { it is ArtistItem }
-            }
+        // Round 4: YouTube Music's own similar artists, then Apple's, then Spotify's ([spotifySimilar]), none twice (id or name).
+        if (extras.similarArtists.isNotEmpty() || spotifySimilar.isNotEmpty()) {
+            fun isArtistsShelf(section: ArtistSection) = section.items.isNotEmpty() && section.items.all { it is ArtistItem }
+            val shown = out.firstOrNull(::isArtistsShelf)?.items.orEmpty()
+            val added = similarToAdd(shown, extras.similarArtists, spotifySimilar)
+            if (added.isNotEmpty()) out = unionInto(out, added, similarTitle, ::isArtistsShelf)
         }
         return out
     }

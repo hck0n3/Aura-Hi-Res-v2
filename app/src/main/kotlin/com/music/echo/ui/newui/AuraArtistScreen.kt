@@ -208,6 +208,7 @@ fun AuraArtistScreen(
     val spotifyLatest by viewModel.spotifyLatest.collectAsState()
     val thisIsTile by viewModel.thisIsTile.collectAsState()
     val includedInTiles by viewModel.includedInTiles.collectAsState()
+    val spotifySimilar by viewModel.spotifySimilar.collectAsState()
     val spotifyInfo by viewModel.spotifyInfo.collectAsState()
     // Owner-approved «Populares en orden real»: the popular songs (YouTube Music's full list) in Spotify's / Apple's order.
     val popularRanking by viewModel.popularRanking.collectAsState()
@@ -302,6 +303,7 @@ fun AuraArtistScreen(
         singlesTitle,
         compilationsTitle,
         popularRanking,
+        spotifySimilar,
     ) {
         auraArtistOnlineSections(
             pageSections = artistPage?.sections.orEmpty(),
@@ -323,6 +325,7 @@ fun AuraArtistScreen(
             compilationsTitle = compilationsTitle,
             popularRanking = popularRanking,
             spotifyLatest = spotifyLatest,
+            spotifySimilar = spotifySimilar,
         )
     }
     val onlineSectionKeys = remember(onlineArtistSections) { artistSectionKeys(onlineArtistSections.map { it.title }) }
@@ -1533,6 +1536,7 @@ internal fun auraArtistOnlineSections(
     compilationsTitle: String = "",
     popularRanking: ArtistPopularOrder.Ranking? = null,
     spotifyLatest: ArtistExtraSources.Latest? = null,
+    spotifySimilar: List<com.music.innertube.models.ArtistItem> = emptyList(),
 ): List<ArtistSection> {
     val seenTitles = linkedSetOf<String>()
     // Owner 2026-12-03: Apple Music's live albums / appears on / similar artists, matched on YouTube Music, joined in here only.
@@ -1548,6 +1552,7 @@ internal fun auraArtistOnlineSections(
         albumsTitle = albumsTitle,
         singlesTitle = singlesTitle,
         compilationsTitle = compilationsTitle,
+        spotifySimilar = spotifySimilar,
     ).let {
         ArtistLists.withPlaylistTiles(it, listOfNotNull(thisIsTile) + artistExtras?.playlists.orEmpty(), artistTitle, playlistsTitle)
     }

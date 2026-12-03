@@ -39,6 +39,8 @@ object SpotifyArtistInfo {
         val includedIn: List<SpotifyPlaylist>,
         /** Owner 2026-12-03 (round 3): the artist's newest release on Spotify ([latestReleaseOf]), one of the «Último lanzamiento» candidates. */
         val latestRelease: Release? = null,
+        /** Owner 2026-12-03 (round 4): Spotify's «Fans also like», in its order — joined into «A los fans también les podría interesar». */
+        val relatedArtists: List<iad1tya.echo.music.utils.discovery.DiscoveryParsers.RelatedArtist> = emptyList(),
     )
 
     /** One release of the artist's Spotify discography: [releaseDate] is `yyyy-MM-dd` when Spotify knows the day, else null. */
@@ -151,6 +153,7 @@ object SpotifyArtistInfo {
             thisIs = thisIs,
             includedIn = playlists.filter { it.id != thisIs?.id && it.name.isNotBlank() }.take(MAX_INCLUDED_IN),
             latestRelease = latestReleaseOf(artistUnion["discography"].obj()),
+            relatedArtists = iad1tya.echo.music.utils.discovery.DiscoveryParsers.spotifyRelatedArtists(artistUnion),
         )
     }.getOrNull()
 

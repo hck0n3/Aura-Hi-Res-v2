@@ -588,12 +588,11 @@ class ArtistExtraSourcesTest {
             )
         }
         val resolved = run()
-        // Round 4 («quiero que lo complete»): every Apple release, live album and appears-on album, at most ONE search each; the similar
-        // artists keep their cap.
+        // Round 4 («quiero que lo complete»): every Apple release, live album, appears-on album and similar artist, at most ONE search each.
         val releases = (listOfNotNull(apple.latestRelease) + apple.singles + apple.studioAlbums + ArtistExtraSources.ownCompilations(apple))
             .distinctBy { it.appleId }
         assertEquals(
-            apple.liveAlbums.size + apple.appearsOn.size + ArtistExtraSources.MAX_SEARCHES_PER_SECTION + releases.size,
+            apple.liveAlbums.size + apple.appearsOn.size + apple.similarArtists.size + releases.size,
             searches.get(),
         )
         assertEquals(ArtistExtraSources.MAX_BUILT, builds.get())
@@ -780,5 +779,66 @@ class ArtistExtraSourcesTest {
         assertNull(resolved.latest)
         assertFalse(resolved.complete)
         assertEquals(0, builds.get())
+    }
+
+    // ── Round 4 (owner 2026-12-03): «En "A los fans también les podría interesar" quiero que esos artistas se complementen con los de
+    // Apple Music más los de YouTube Music más los de Spotify, sin repetir a ninguno». ──
+
+    @Test
+    fun `the similar artists are YouTube Music's, then Apple's, then Spotify's, none twice by id or by name`() {
+        val sections = listOf(
+            ArtistSection("A los fans también les podría gustar", listOf(artist("UCrauw", "Rauw Alejandro"), artist("UCozuna", "Ozuna")), null),
+        )
+        val apple = ArtistExtraSources.Extras.EMPTY.copy(
+            similarArtists = listOf(artist("UCbalvin", "J Balvin"), artist("UCrauw2", "RAUW ALEJANDRO"), artist("UCfeid", "Feid")),
+        )
+        val spotify = listOf(artist("UCozuna", "Ozuna"), artist("UCbalvin2", "J Balvín"), artist("UCtainy", "Tainy"), artist("UCfeid", "Feid"))
+        val merged = ArtistExtraSources.merge(sections, apple, "L", "A", "F", spotifySimilar = spotify)
+        assertEquals(
+            listOf("UCrauw", "UCozuna", "UCbalvin", "UCfeid", "UCtainy"),
+            merged.single { it.title.startsWith("A los fans") }.items.map { it.id },
+        )
+        // Spotify's alone (Apple not there yet, or without any): its shelf; with the page's own shelf, joined to it.
+        val alone = ArtistExtraSources.merge(emptyList(), null, "L", "A", "F", spotifySimilar = spotify)
+        assertEquals(listOf("F"), alone.map { it.title })
+        assertEquals(listOf("UCozuna", "UCbalvin2", "UCtainy", "UCfeid"), alone.single().items.map { it.id })
+        assertSame("nothing new: the page as it is", sections, ArtistExtraSources.merge(sections, null, "L", "A", "F", spotifySimilar = listOf(artist("UCozuna", "Ozuna"))))
+    }
+
+    @Test
+    fun `Spotify's related artists are matched on YouTube Music, never one already known nor the artist himself`() = runBlocking {
+        val asked = Collections.synchronizedList(ArrayList<String>())
+        val progress = Collections.synchronizedList(ArrayList<List<String>>())
+        val resolved = ArtistExtraSources.resolveSimilar(
+            candidates = listOf(
+                "s1" to "Rauw Alejandro", // on the page: no search
+                "s2" to "Bad Bunny", // the artist himself: no search
+                "s3" to "Tainy",
+                "s4" to "J Balvin", // Apple brought him: no search
+                "s5" to "Jhayco", // no channel of exactly that name
+                "s6" to "Mora", // its channel is one already shown under another name
+                "s7" to "Eladio Carrión",
+            ),
+            memoPrefix = "spotify",
+            artistName = "Bad Bunny",
+            artistChannelId = "UCbb",
+            known = listOf(artist("UCrauw", "Rauw Alejandro"), artist("UCbalvin", "J Balvin")),
+            searchArtists = { q ->
+                asked.add(q)
+                when (q) {
+                    "Tainy" -> listOf(artist("UCtainy", "Tainy"))
+                    "Jhayco" -> listOf(artist("UCjhay", "JHAYCO Kids"))
+                    "Mora" -> listOf(artist("UCrauw", "Mora"))
+                    "Eladio Carrión" -> listOf(artist("UCeladio", "Eladio Carrion"))
+                    else -> emptyList()
+                }
+            },
+            searchLimit = kotlinx.coroutines.sync.Semaphore(1),
+            onProgress = { list -> progress.add(list.map { it.id }) },
+        )
+        assertEquals(listOf("Tainy", "Jhayco", "Mora", "Eladio Carrión"), asked)
+        assertEquals("in Spotify's order", listOf("UCtainy", "UCeladio"), resolved.artists.map { it.id })
+        assertEquals(listOf(listOf("UCtainy"), listOf("UCtainy", "UCeladio")), progress)
+        assertTrue(resolved.complete)
     }
 }
