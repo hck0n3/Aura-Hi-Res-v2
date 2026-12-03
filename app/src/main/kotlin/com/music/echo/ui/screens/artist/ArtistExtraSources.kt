@@ -370,7 +370,12 @@ object ArtistExtraSources {
          */
         suspend fun fallback(album: AppleMusicArtistPage.Album): PlaylistItem? {
             val memoKey = "${apple.store}|fallback|${album.appleId}"
-            memo?.lookup(memoKey)?.let { return it.match as? PlaylistItem }
+            memo?.lookup(memoKey)?.let { hit ->
+                // A remembered user's playlist takes its place by Apple's year, as when it was found.
+                val tile = hit.match as? PlaylistItem
+                if (tile != null && !ArtistLists.isListTile(tile)) album.year?.let { years[tile.id] = it }
+                return tile
+            }
             var answered = true
             val tracks = runCatching { releaseTracks(album) }.getOrNull()
             if (tracks == null) answered = false

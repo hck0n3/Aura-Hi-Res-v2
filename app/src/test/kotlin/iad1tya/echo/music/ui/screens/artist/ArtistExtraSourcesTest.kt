@@ -1064,4 +1064,40 @@ class ArtistExtraSourcesTest {
         )
         assertEquals(listOf("Tiempo de la Cruz (En Vivo)"), merged.single { it.title == "Álbumes en vivo" }.items.map { it.title })
     }
+
+    /** Alex Campos' «VIDA» (2023), YouTube Music answering it has no album for it but a user's playlist. */
+    private suspend fun resolveVida(
+        memo: ArtistExtraSources.MatchMemo?,
+        searchPlaylists: suspend (String) -> List<PlaylistItem>? = { listOf(playlistCases().first { it.appleTitle == "VIDA" }.playlist) },
+        playlistSongs: suspend (String) -> List<SongItem>? = { playlistCases().first { it.appleTitle == "VIDA" }.songs },
+        builds: MutableList<String> = ArrayList(),
+        apple: AppleMusicArtistPage.Sections = AppleMusicArtistPage.Sections(
+            liveAlbums = emptyList(), appearsOn = emptyList(), similarArtists = emptyList(),
+            studioAlbums = listOf(AppleMusicArtistPage.Album("1889335282", "VIDA", "2023")), store = "mx",
+        ),
+        tracks: List<String>? = playlistCases().first { it.appleTitle == "VIDA" }.appleTracks,
+    ) = ArtistExtraSources.resolve(
+        apple = apple,
+        artistName = "Alex Campos",
+        artistChannelId = "UCeG78PCdBK2aOSO-5AEgxpg",
+        sections = emptyList(),
+        searchAlbums = { emptyList() },
+        searchArtists = { emptyList() },
+        memo = memo,
+        searchPlaylists = searchPlaylists,
+        playlistSongs = playlistSongs,
+        releaseTracks = { tracks },
+        buildRelease = { album -> builds.add(album.title); ArtistExtraSources.Built(built(album.appleId, album.title, album.year)) },
+    )
+
+    @Test
+    fun `a playlist remembered from an earlier run keeps its place by Apple's year`() = runBlocking {
+        val memo = ArtistExtraSources.MatchMemo()
+        val first = resolveVida(memo)
+        val id = first.extras.albums.single().id
+        assertEquals(2023, first.extras.years[id])
+        val again = resolveVida(memo, searchPlaylists = { error("answered from the memo") })
+        assertEquals(id, again.extras.albums.single().id)
+        assertEquals(2023, again.extras.years[id])
+    }
 }
