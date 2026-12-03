@@ -12,6 +12,7 @@ import iad1tya.echo.music.utils.AppleMusicArtistPage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.ConcurrentHashMap
 
@@ -30,8 +31,18 @@ object ArtistListResolver {
     /** Songs read and matched per list: a «This Is» list has ~50, and every one costs up to three YouTube Music searches. */
     const val MAX_TRACKS = iad1tya.echo.music.ui.screens.artist.ArtistThisIs.MAX_TRACKS
 
-    /** Songs matched ahead of a tap (the first screenful and a half). */
-    const val PRELOAD_TRACKS = 20
+    /** Songs matched ahead of a tap (the first screenful), after the page's other background matching; the rest when it is opened. */
+    const val PRELOAD_TRACKS = 10
+
+    /** YouTube Music searches the artist page's background matching runs at a time, for every artist page together. */
+    const val BACKGROUND_SEARCHES = 3
+
+    /**
+     * The ONE limit of every YouTube Music search an artist page starts on its own — Apple's shelves, a release built from its songs, the
+     * popular songs' order and this preload — so they never burst into the YouTube limiter that also slows the resolution of the song
+     * playing (see SpotifyImportRepository's MAX_CONCURRENT_MATCHES). A list the user opens is matched outside it.
+     */
+    val backgroundSearches = Semaphore(BACKGROUND_SEARCHES)
 
     private const val CHUNK = 10
 
@@ -75,9 +86,10 @@ object ArtistListResolver {
 
     /**
      * Matches the songs of [key] up to the [upTo]-th track. [retry] (a screen opening the list) starts over a list that could not be read
-     * or that found nothing. Cancellation is passed on.
+     * or that found nothing. [background]: matched under [backgroundSearches] (the artist page's own matching, not a list the user
+     * opened). Cancellation is passed on.
      */
-    suspend fun load(context: Context, key: ArtistLists.Key, upTo: Int, retry: Boolean = false) {
+    suspend fun load(context: Context, key: ArtistLists.Key, upTo: Int, retry: Boolean = false, background: Boolean = false) {
         val entry = entry(key)
         entry.mutex.withLock {
             val current = entry.state.value
@@ -102,7 +114,11 @@ object ArtistListResolver {
             while (entry.matched < target) {
                 val from = entry.matched
                 val to = minOf(from + CHUNK, target)
-                val found = repository.matchExternalTracks(tracks.subList(from, to), limit = to - from).filterNotNull().map { songOf(it) }
+                val found = repository.matchExternalTracks(
+                    tracks.subList(from, to),
+                    limit = to - from,
+                    backgroundLimit = backgroundSearches.takeIf { background },
+                ).filterNotNull().map { songOf(it) }
                 entry.matched = to
                 entry.state.value = State((entry.state.value.songs + found).distinctBy { it.id }, done = to >= tracks.size)
             }

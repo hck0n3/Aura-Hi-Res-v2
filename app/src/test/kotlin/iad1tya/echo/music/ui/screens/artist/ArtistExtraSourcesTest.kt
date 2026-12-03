@@ -546,6 +546,48 @@ class ArtistExtraSourcesTest {
     }
 
     @Test
+    fun `a new artist costs a bounded number of searches, never more than the shared limit at a time`() = runBlocking {
+        // Juanes' real page (mx), its live, appears-on and similar shelves filled up to Apple's 12 each, nothing of it on the page.
+        val real = juanesShelves()
+        fun <T> twelve(items: List<T>, copy: (T, Int) -> T) = (0 until 12).map { i -> copy(items[i % items.size], i) }
+        val apple = real.copy(
+            liveAlbums = twelve(real.liveAlbums) { a, i -> a.copy(appleId = "live$i", title = "${a.title} $i") },
+            appearsOn = twelve(real.appearsOn) { a, i -> a.copy(appleId = "app$i", title = "${a.title} $i") },
+            similarArtists = twelve(real.similarArtists) { a, i -> a.copy(appleId = "sim$i", name = "${a.name} $i") },
+        )
+        val searches = java.util.concurrent.atomic.AtomicInteger()
+        val running = java.util.concurrent.atomic.AtomicInteger()
+        val peak = java.util.concurrent.atomic.AtomicInteger()
+        suspend fun <T> counted(): List<T> {
+            searches.incrementAndGet()
+            peak.accumulateAndGet(running.incrementAndGet(), ::maxOf)
+            kotlinx.coroutines.delay(5)
+            running.decrementAndGet()
+            return emptyList()
+        }
+        val builds = java.util.concurrent.atomic.AtomicInteger()
+        // The limit the artist page's background matching shares, two of its three permits held by other matching meanwhile.
+        val shared = kotlinx.coroutines.sync.Semaphore(3, acquiredPermits = 2)
+        val resolved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            ArtistExtraSources.resolve(
+                apple = apple,
+                artistName = "Juanes",
+                artistChannelId = "UCjuanes",
+                sections = emptyList(),
+                searchAlbums = { counted() },
+                searchArtists = { counted() },
+                buildRelease = { builds.incrementAndGet(); ArtistExtraSources.Built(null) },
+                searchLimit = shared,
+            )
+        }
+        // 5 live + 5 appears-on + 5 similar; the latest, 3 singles, 3 albums and 3 compilations (the latest is the first single).
+        assertEquals(3 * ArtistExtraSources.MAX_SEARCHES_PER_SECTION + 9, searches.get())
+        assertEquals(ArtistExtraSources.MAX_BUILT, builds.get())
+        assertEquals("one search at a time: the shared limit's only free permit", 1, peak.get())
+        assertTrue(resolved.complete)
+    }
+
+    @Test
     fun `the see-all of an own shelf gets the Apple releases it lacks, never twice`() {
         val list = listOf(album("MPREb_25", "Miel San Marcos 25 Años", 2026), album("MPREb_pen", "Pentecostés", 2018))
         val added = listOf(

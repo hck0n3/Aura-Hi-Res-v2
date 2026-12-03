@@ -921,11 +921,13 @@ class SpotifyImportRepository @Inject constructor(
      * Finds the YouTube Music song for each track described by an external link (Spotify, Deezer, Apple
      * Music, Tidal…), with the same strict matching the Spotify import uses (registry row 846: SpotifyTrackMatcher, so
      * RecordingMatcher's same-recording rules). Order is kept; a track with no trustworthy match is null. At most [limit]
-     * tracks are matched.
+     * tracks are matched. [backgroundLimit]: the artist page's background matching
+     * ([iad1tya.echo.music.viewmodels.ArtistListResolver.backgroundSearches]) — its tracks share that limit instead of
+     * [MAX_CONCURRENT_MATCHES], and its tally of misses stays out of app.log (it runs unasked on every artist opened).
      */
-    suspend fun matchExternalTracks(tracks: List<SpotifyTrack>, limit: Int = 100): List<MediaMetadata?> =
+    suspend fun matchExternalTracks(tracks: List<SpotifyTrack>, limit: Int = 100, backgroundLimit: Semaphore? = null): List<MediaMetadata?> =
         coroutineScope {
-            val semaphore = Semaphore(MAX_CONCURRENT_MATCHES)
+            val semaphore = backgroundLimit ?: Semaphore(MAX_CONCURRENT_MATCHES)
             val results = tracks.take(limit).mapIndexed { index, track ->
                 async {
                     semaphore.withPermit {
@@ -945,9 +947,16 @@ class SpotifyImportRepository @Inject constructor(
             // AGENTS.md), just a tally by reason, so a real network/rate-limit run of misses reads
             // differently in app.log from a run of genuine no-candidates/low-score misses.
             val misses = results.filterIsInstance<MatchResult.Failure>()
-            if (misses.isNotEmpty()) {
+            if (misses.isNotEmpty() && backgroundLimit == null) {
                 timber.log.Timber.i(
                     "EXTERNAL_LINK_MATCH misses=%d/%d reasons=%s",
+                    misses.size,
+                    results.size,
+                    misses.groupingBy { it.reason }.eachCount(),
+                )
+            } else if (misses.isNotEmpty()) {
+                timber.log.Timber.d(
+                    "EXTERNAL_LINK_MATCH background misses=%d/%d reasons=%s",
                     misses.size,
                     results.size,
                     misses.groupingBy { it.reason }.eachCount(),
