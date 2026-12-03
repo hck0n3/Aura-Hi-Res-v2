@@ -137,6 +137,21 @@ class ListMatchCacheTest {
     }
 
     @Test
+    fun `a track found missing is looked for again once the mark expires`() {
+        var now = 1_000L
+        val cache = ListMatchCache(null) { now }
+        cache.markMissing("gone")
+        now += ListMatchCache.MISSING_FOR_MS - 1
+        assertTrue(cache.isMissing("gone"))
+        now += 1
+        assertFalse(cache.isMissing("gone"))
+        // Found missing again: a fresh mark, counted from then.
+        cache.markMissing("gone")
+        now += ListMatchCache.MISSING_FOR_MS / 2
+        assertTrue(cache.isMissing("gone"))
+    }
+
+    @Test
     fun `a full cache stays under 2 MB on disk`() {
         // A YouTube Music thumbnail URL is ~130 characters (lh3.googleusercontent.com, measured on real search answers).
         val typical = SongItem(

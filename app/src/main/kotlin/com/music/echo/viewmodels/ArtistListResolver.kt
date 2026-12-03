@@ -115,6 +115,9 @@ object ArtistListResolver {
         /** Per track of [tracks]: its row once looked for (found or missing), null while not. */
         var results = ArrayList<SongItem?>()
 
+        /** Indexes of [results] shown as missing that are looked for once more (the user opened the list again); the row stays meanwhile. */
+        var recheck = HashSet<Int>()
+
         @Volatile var userJob: Job? = null
 
         fun watched(): Boolean = state.subscriptionCount.value > 0
@@ -128,6 +131,7 @@ object ArtistListResolver {
             total = null
             sourceRead = false
             results = ArrayList()
+            recheck = HashSet()
         }
     }
 
@@ -205,16 +209,17 @@ object ArtistListResolver {
     /**
      * The user opened [key]: the whole list is read and matched in this object's scope, so it goes on while the screen is away and the
      * same run is found when it comes back. [fresh] («Reintentar»): read again from the source, the misses looked for again (the
-     * matches found stay in [ListMatchCache]). Another call while a run is going on changes nothing.
+     * matches found stay in [ListMatchCache]). [recheck] (the screen opened): the tracks the list shows as missing are looked for once
+     * more, their rows kept meanwhile. Another call while a run is going on changes nothing.
      */
-    fun open(context: Context, key: ArtistLists.Key, fresh: Boolean = false) {
+    fun open(context: Context, key: ArtistLists.Key, fresh: Boolean = false, recheck: Boolean = false) {
         val entry = entry(key)
         synchronized(entry) {
             if (!fresh && entry.userJob?.isActive == true) return
             val previous = entry.userJob
             entry.userJob = scope.launch {
                 previous?.cancelAndJoin()
-                load(context.applicationContext, key, ALL, fresh = fresh)
+                load(context.applicationContext, key, ALL, fresh = fresh, recheck = recheck)
             }
         }
     }
@@ -231,10 +236,17 @@ object ArtistListResolver {
     /**
      * Reads and matches [key] up to its [upTo]-th track ([ALL]: to the end), going on from what earlier runs found. A source that could
      * not be read is read again; a list paused after unanswered searches ([State.stalled]) goes on. [background]: the artist page's own
-     * preload, behind a list on screen at the [gate] (it moves to the front while the list is shown). [fresh]: see [open].
+     * preload, behind a list on screen at the [gate] (it moves to the front while the list is shown). [fresh], [recheck]: see [open].
      * Cancellation is passed on.
      */
-    suspend fun load(context: Context, key: ArtistLists.Key, upTo: Int, background: Boolean = false, fresh: Boolean = false) {
+    suspend fun load(
+        context: Context,
+        key: ArtistLists.Key,
+        upTo: Int,
+        background: Boolean = false,
+        fresh: Boolean = false,
+        recheck: Boolean = false,
+    ) {
         val entry = entry(key)
         val cache = matches(context)
         entry.mutex.withLock {
@@ -243,6 +255,14 @@ object ArtistListResolver {
                 cache.forgetMissing(entry.tracks.map(ListMatchCache::keyOf))
                 entry.reset()
                 entry.state.value = State()
+            }
+            if (recheck) {
+                val missingKeys = synchronized(entry) {
+                    entry.results.forEachIndexed { index, row -> if (row != null && isMissingRow(row)) entry.recheck.add(index) }
+                    if (entry.recheck.isNotEmpty()) entry.state.value = entry.state.value.copy(done = false)
+                    entry.recheck.map { ListMatchCache.keyOf(entry.tracks[it]) }
+                }
+                cache.forgetMissing(missingKeys)
             }
             if (entry.state.value.done) return
             val permits = object : Semaphore {
@@ -257,7 +277,7 @@ object ArtistListResolver {
             try {
                 while (true) {
                     val target = minOf(upTo, entry.tracks.size)
-                    val pending = (0 until target).filter { entry.results[it] == null }
+                    val pending = synchronized(entry) { (0 until target).filter { entry.results[it] == null || it in entry.recheck } }
                     if (pending.isEmpty()) {
                         if (entry.tracks.size >= upTo || entry.sourceRead) {
                             publish(entry)
@@ -287,7 +307,10 @@ object ArtistListResolver {
                                         unanswered.set(true)
                                     } else {
                                         answered.set(true)
-                                        synchronized(entry) { entry.results[index] = row }
+                                        synchronized(entry) {
+                                            entry.results[index] = row
+                                            entry.recheck.remove(index)
+                                        }
                                         publish(entry)
                                     }
                                 }
@@ -324,7 +347,7 @@ object ArtistListResolver {
         val finished = synchronized(entry) {
             val rows = entry.results.filterNotNull()
             val total = entry.total ?: entry.tracks.size.takeIf { entry.sourceRead }
-            val done = entry.sourceRead && entry.results.size == entry.tracks.size && entry.results.all { it != null }
+            val done = entry.sourceRead && entry.results.size == entry.tracks.size && entry.results.all { it != null } && entry.recheck.isEmpty()
             val wasDone = entry.state.value.done
             State(rows = distinctRows(rows), total = total, done = done).also { entry.state.value = it }.takeIf { done && !wasDone }
         }

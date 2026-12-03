@@ -357,6 +357,9 @@ constructor(
     // Terminal-failure flag: when YouTube.artistItems fails (e.g. the Videos "more" browse), flip this so
     // the screen STOPS the shimmer and offers Retry instead of spinning forever (itemsPage stays null).
     val hasFailed = MutableStateFlow(false)
+    // An artist-page list that stopped with rows on screen and some tracks still missing or unanswered: «Reintentar» at its end looks
+    // for them again ([load]).
+    val listCanRetry = MutableStateFlow(false)
 
     companion object {
         private const val TAG = "DISCOGRAPHY"
@@ -450,12 +453,13 @@ constructor(
             title.value = ArtistListResolver.titleOf(key).orEmpty()
             listJob?.cancel()
             listJob = viewModelScope.launch {
-                ArtistListResolver.open(context, key, fresh = retrying)
+                ArtistListResolver.open(context, key, fresh = retrying, recheck = true)
                 ArtistListResolver.state(key).collect { state ->
                     if (state.rows.isNotEmpty()) {
                         itemsPage.value = ItemsPage(items = state.rows, continuation = LIST_FILLING.takeUnless { state.done || state.stalled })
                     }
                     hasFailed.value = state.songs.isEmpty() && (state.failed || state.done || state.stalled)
+                    listCanRetry.value = state.rows.isNotEmpty() && (state.stalled || (state.done && state.songs.size < state.rows.size))
                 }
             }
             return

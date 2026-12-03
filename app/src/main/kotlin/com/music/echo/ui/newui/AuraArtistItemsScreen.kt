@@ -105,6 +105,7 @@ fun AuraArtistItemsScreen(
     val title by viewModel.title.collectAsState()
     val itemsPage by viewModel.itemsPage.collectAsState()
     val hasFailed by viewModel.hasFailed.collectAsState()
+    val listCanRetry by viewModel.listCanRetry.collectAsState()
     val bloom = rememberAuraBloom(mediaMetadata?.id)
     val pageItems = itemsPage?.items.orEmpty().distinctBy { it.id }
     val asSongList = viewModel.isSongPlaylist || (pageItems.firstOrNull() is SongItem &&
@@ -330,6 +331,19 @@ fun AuraArtistItemsScreen(
                     if (itemsPage?.continuation != null) {
                         item(key = "loading", contentType = "loading") {
                             Box(Modifier.height(72.dp))
+                        }
+                    }
+                    if (listCanRetry && itemsPage?.continuation == null) {
+                        item(key = "aura_list_retry", contentType = "aura_list_retry") {
+                            Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
+                                AuraHeaderButton(
+                                    icon = AuraIcons.Radio,
+                                    label = stringResource(R.string.retry),
+                                    onClick = { ActionLog.tap(ActionId.ARTITEMS_RETRY); viewModel.load() },
+                                    accent = true,
+                                    modifier = Modifier.padding(horizontal = AuraSpacing.Gutter),
+                                )
+                            }
                         }
                     }
                 }

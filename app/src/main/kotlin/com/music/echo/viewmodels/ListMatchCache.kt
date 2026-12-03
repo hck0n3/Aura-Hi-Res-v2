@@ -12,15 +12,18 @@ import java.io.FileOutputStream
  * Owner 2026-12-03: «Necesito que todas esas cargas estén muy bien optimizadas… lo más rápido posible». The YouTube Music song each
  * Spotify/Apple track of an artist-page list was matched to, so the same track in another list, or the same list opened again (also
  * after a restart), costs no search. At most [MAX_ENTRIES], least recently used dropped first; kept in the app's no-backup folder (it is
- * a cache, not the user's data). Tracks found to be missing are remembered for the process only: a later session looks again.
- * Thread-safe; [load]/[flush] do file I/O (call them off the main thread). Nothing is logged.
+ * a cache, not the user's data). Tracks found to be missing are remembered for [MISSING_FOR_MS] and for the process only: then they
+ * are looked for again. Thread-safe; [load]/[flush] do file I/O (call them off the main thread). Nothing is logged. [nowMs]: a
+ * monotonic clock in milliseconds.
  */
-internal class ListMatchCache(private val file: File?) {
+internal class ListMatchCache(private val file: File?, private val nowMs: () -> Long = { System.nanoTime() / 1_000_000 }) {
 
     private val lock = Any()
     private val fileLock = Any()
     private val matches = LinkedHashMap<String, SongItem>(256, 0.75f, true)
-    private val missing = LinkedHashSet<String>()
+
+    /** Key → when it was found missing, oldest first. */
+    private val missing = LinkedHashMap<String, Long>()
     private var loaded = false
     private var dirty = false
 
@@ -33,14 +36,20 @@ internal class ListMatchCache(private val file: File?) {
         dirty = true
     }
 
-    fun isMissing(key: String): Boolean = synchronized(lock) { key in missing }
-
-    fun markMissing(key: String) = synchronized(lock) {
-        missing.add(key)
-        while (missing.size > MAX_MISSING) missing.remove(missing.first())
+    fun isMissing(key: String): Boolean = synchronized(lock) {
+        val since = missing[key] ?: return false
+        if (nowMs() - since < MISSING_FOR_MS) return true
+        missing.remove(key)
+        false
     }
 
-    fun forgetMissing(keys: Collection<String>) = synchronized(lock) { missing.removeAll(keys.toSet()) }
+    fun markMissing(key: String) = synchronized(lock) {
+        missing.remove(key)
+        missing[key] = nowMs()
+        while (missing.size > MAX_MISSING) missing.remove(missing.keys.first())
+    }
+
+    fun forgetMissing(keys: Collection<String>) = synchronized(lock) { missing.keys.removeAll(keys.toSet()) }
 
     private fun trim() {
         val oldestFirst = matches.keys.iterator()
@@ -99,6 +108,7 @@ internal class ListMatchCache(private val file: File?) {
         /** One artist page's own lists can hold well over 1,000 tracks; a typical line takes ~380 bytes: the file stays under 2 MB. */
         const val MAX_ENTRIES = 5_000
         private const val MAX_MISSING = 4_000
+        const val MISSING_FOR_MS = 20 * 60_000L
         private const val SEP = '\u001F'
 
         /** The same track in any list: its Spotify id, else (Apple) its title, first artist and length in seconds. */
