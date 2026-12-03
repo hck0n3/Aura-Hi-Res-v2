@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -146,6 +147,8 @@ internal fun TvArtistInfoPanel(
                 .align(Alignment.BottomEnd)
                 .padding(end = TvSpacing.Edge, bottom = TvSpacing.Edge)
                 .width(TvInfoCardWidth)
+                // Never up under the top bar: the bio gives way so the buttons always show whole.
+                .heightIn(max = (maxHeight - TvTopBarHeight - TvSpacing.Edge).coerceAtLeast(0.dp))
                 .clip(RoundedCornerShape(14.dp))
                 .background(Color.Black.copy(alpha = 0.55f))
                 .padding(18.dp),
@@ -178,6 +181,7 @@ internal fun TvArtistInfoPanel(
                     footnote = about.webBio?.let { stringResource(artistBioSourceRes(it.source)) },
                     expanded = bioExpanded,
                     onClick = { ActionLog.tap(ActionId.TV_INFO_BIO); bioExpanded = !bioExpanded },
+                    modifier = Modifier.weight(1f, fill = false),
                 )
             }
             FlowRow(
@@ -236,12 +240,12 @@ internal fun tvArtistCounts(subscribers: String?, monthlyListeners: String?): St
 
 /** The bio, folded to a few lines; the remote can reach it, and OK unfolds it (as the artist page's «Acerca de»). */
 @Composable
-private fun TvInfoBio(text: String, footnote: String?, expanded: Boolean, onClick: () -> Unit) {
+private fun TvInfoBio(text: String, footnote: String?, expanded: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val shape = RoundedCornerShape(8.dp)
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(shape)
             .then(if (focused) Modifier.border(2.dp, TvColors.FocusOutline, shape) else Modifier)
@@ -254,6 +258,8 @@ private fun TvInfoBio(text: String, footnote: String?, expanded: Boolean, onClic
             color = TvColors.OnGround,
             maxLines = if (expanded) TV_INFO_BIO_EXPANDED_LINES else TV_INFO_BIO_FOLDED_LINES,
             overflow = TextOverflow.Ellipsis,
+            // Short of room, the lines that fit, with «…» (the footnote is measured first).
+            modifier = Modifier.weight(1f, fill = false),
         )
         if (footnote != null) {
             Text(footnote, style = TvType.CardSubtitle, color = TvColors.OnGround.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
