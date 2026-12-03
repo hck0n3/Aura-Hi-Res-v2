@@ -298,6 +298,22 @@ class AppleMusicArtistPageTest {
     }
 
     @Test
+    fun `a co-primary credit is a whole primary name, never a guest after feat`() {
+        // Real artist lines of iTunes collections (Bad Bunny's lookup, us), seen from 21 Savage.
+        val lookup = """{"resultCount":3,"results":[
+            {"wrapperType":"artist","artistId":21,"artistName":"21 Savage"},
+            {"wrapperType":"collection","artistId":5,"collectionId":1,"artistName":"Farruko, Nicki Minaj & Bad Bunny feat. 21 Savage & Rvssian","collectionName":"Krippy Kush (Remix) [feat. 21 Savage & Rvssian] - Single","releaseDate":"2017-11-17T08:00:00Z"},
+            {"wrapperType":"collection","artistId":6,"collectionId":2,"artistName":"21 Savage & Metro Boomin","collectionName":"Savage Mode II","releaseDate":"2020-10-02T07:00:00Z"},
+            {"wrapperType":"collection","artistId":7,"collectionId":3,"artistName":"Drake & 21 Savage","collectionName":"Her Loss","releaseDate":"2022-11-04T07:00:00Z"}]}"""
+        val none = AppleMusicArtistPage.Sections(emptyList(), emptyList(), emptyList())
+        val all = setOf(AppleMusicArtistPage.Shelf.ALBUMS, AppleMusicArtistPage.Shelf.SINGLES, AppleMusicArtistPage.Shelf.APPEARS_ON)
+        val full = AppleMusicArtistPage.completeFromLookup(none, all, "21", lookup)
+        assertEquals("a guest record (row 319)", listOf("1"), full.appearsOn.map { it.appleId })
+        assertEquals(listOf("3", "2"), full.studioAlbums.map { it.appleId })
+        assertTrue(full.singles.isEmpty())
+    }
+
+    @Test
     fun `a studio album whose title looks like a compilation stays an album when only the albums have more`() {
         // Cristian Castro's studio «Lo Mejor de Mí» (1997) and a «Vol. 2» studio record.
         val lookup = """{"resultCount":3,"results":[

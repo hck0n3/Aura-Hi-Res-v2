@@ -322,8 +322,10 @@ object AppleMusicArtistPage {
                 if (id in knownIds) continue
                 val credit = result["artistName"].str()?.trim().orEmpty()
                 val own = result["artistId"].str() == artistId
+                // Review fix: one of the primary names, whole — never a guest after «feat.» in the same line («Farruko, Nicki Minaj &
+                // Bad Bunny feat. 21 Savage & Rvssian» is no record of 21 Savage's own).
                 val coPrimary = !own && artistWords.isNotEmpty() &&
-                    " ${iad1tya.echo.music.ui.screens.artist.ArtistDiscography.fold(credit)} ".contains(" $artistWords ")
+                    artistWords in iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.creditNames(credit.split(GUEST_CREDIT, limit = 2).first())
                 val key = titleKey(title)
                 if (key.isEmpty() || key.startsWith("|")) continue
                 val shelf = when {
@@ -356,6 +358,9 @@ object AppleMusicArtistPage {
                 appearsOn = sections.appearsOn + newestFirst(Shelf.APPEARS_ON),
             )
         }.getOrDefault(sections)
+
+    /** Where an artist line's guests start: «feat.», «ft.», «featuring», «with», «con». */
+    private val GUEST_CREDIT = Regex("""\s+(?:feat\.?|ft\.?|featuring|with|con)\s+""", RegexOption.IGNORE_CASE)
 
     /** How many collections an iTunes lookup answer lists (200 = iTunes' cap: there may be more). */
     internal fun lookupCollections(body: String): Int = runCatching {
