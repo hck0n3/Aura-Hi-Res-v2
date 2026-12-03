@@ -68,6 +68,7 @@ import iad1tya.echo.music.ui.utils.tvFocusRestorer
 import iad1tya.echo.music.ui.utils.tvFocusable
 import iad1tya.echo.music.utils.joinByBullet
 import iad1tya.echo.music.utils.makeTimeString
+import iad1tya.echo.music.viewmodels.DiscoveryViewModel
 import iad1tya.echo.music.viewmodels.StatsViewModel
 import java.time.LocalDateTime
 import iad1tya.echo.music.utils.ActionId
@@ -130,6 +131,17 @@ fun AuraStatsScreen(
     val uniqueAlbumsCount by viewModel.uniqueAlbumsCount.collectAsState()
     // Row 909: «Tus hábitos» and the Resumen counts with one song / artist / album per act across the three sources.
     val insights by viewModel.insights.collectAsState()
+
+    // Owner 2026-12-03 («Popularidad»): how much of a «descubridor» the user is, from Spotify's monthly listeners of the top artists
+    // of the selected period. Only their names leave the phone (one Spotify search and overview each, once per session). Not on the
+    // TV, not offline; hidden until it has an answer.
+    val discoveryViewModel: DiscoveryViewModel = hiltViewModel()
+    val popularityOn = !iad1tya.echo.music.ui.utils.rememberIsTvOrCar() && !iad1tya.echo.music.utils.rememberOfflineState().offline
+    androidx.compose.runtime.LaunchedEffect(mostPlayedArtists, popularityOn) {
+        if (popularityOn) discoveryViewModel.loadPopularity(mostPlayedArtists)
+    }
+    val popularity = discoveryViewModel.popularity.collectAsState().value.takeIf { popularityOn }
+    val listenersLocale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
 
     var showHistorySheet by rememberSaveable { mutableStateOf(false) }
 
@@ -319,6 +331,51 @@ fun AuraStatsScreen(
                                         }
                                     },
                                     modifier = Modifier.animateItem(),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            popularity?.let { pop ->
+                item(key = "aura_stats_popularity", contentType = "aura_stats_popularity") {
+                    Column(Modifier.animateItem()) {
+                        AuraSectionHeader(
+                            title = stringResource(R.string.discovery_popularity),
+                            label = stringResource(R.string.discovery_popularity_score, pop.score),
+                        )
+                        Text(
+                            text = stringResource(R.string.discovery_popularity_hint),
+                            style = AuraType.RowSubtitle,
+                            color = AuraPalette.OnGroundMuted,
+                            modifier = Modifier
+                                .padding(horizontal = AuraSpacing.Gutter)
+                                .auraReadableWidth(),
+                        )
+                        AuraSectionLabel(
+                            text = stringResource(R.string.discovery_popularity_least_known).uppercase(),
+                            modifier = Modifier.padding(start = AuraSpacing.Gutter, end = AuraSpacing.Gutter, top = 10.dp),
+                        )
+                        AuraStatsShelf {
+                            itemsIndexed(
+                                items = pop.artists,
+                                key = { _, row -> "pop_" + row.artistId },
+                            ) { _, row ->
+                                AuraCoverCard(
+                                    title = row.name,
+                                    subtitle = stringResource(
+                                        R.string.artist_spotify_monthly_listeners,
+                                        iad1tya.echo.music.spotify.SpotifyArtistInfo.formatListeners(row.monthlyListeners, listenersLocale),
+                                    ),
+                                    thumbnailUrl = row.thumbnailUrl,
+                                    seed = row.artistId,
+                                    width = 128.dp,
+                                    shape = CircleShape,
+                                    onClick = {
+                                        ActionLog.tap(ActionId.STATS_POPULARITY_ARTIST)
+                                        navController.navigateOnce("artist/${row.artistId}")
+                                    },
                                 )
                             }
                         }

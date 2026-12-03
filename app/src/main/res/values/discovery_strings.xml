@@ -12,4 +12,10 @@
     <string name="discovery_category_failed">Could not load this category\'s playlists</string>
     <!-- Buscar, empty field: what the content country listens to today. -->
     <string name="discovery_trending">Trending searches</string>
+    <!-- Estadísticas: how much of a «discoverer» the user is, from Spotify's monthly listeners of their top artists. -->
+    <string name="discovery_popularity">Popularity</string>
+    <!-- %1$d: 0-100. -->
+    <string name="discovery_popularity_score">Discoverer: %1$d/100</string>
+    <string name="discovery_popularity_hint">From the monthly listeners on Spotify of your top artists: 100 means artists almost nobody knows yet, 0 the biggest stars. Only their names are looked up.</string>
+    <string name="discovery_popularity_least_known">Your least-known artists</string>
 </resources>
