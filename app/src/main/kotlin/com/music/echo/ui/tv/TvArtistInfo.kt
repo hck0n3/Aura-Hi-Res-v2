@@ -150,7 +150,7 @@ internal fun TvArtistInfoPanel(
                 .background(Color.Black.copy(alpha = 0.55f))
                 .padding(18.dp),
         ) {
-            Text(stringResource(R.string.tv_about_the_artist), style = TvType.Shelf, color = TvColors.OnGround, maxLines = 1)
+            Text(stringResource(R.string.tv_about_the_artist), style = TvType.Shelf, color = TvColors.OnGround, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AuraCover(
                     thumbnailUrl = photo,

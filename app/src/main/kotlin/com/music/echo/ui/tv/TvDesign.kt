@@ -184,12 +184,11 @@ internal fun tvDesignScale(screenWidthDp: Int, screenHeightDp: Int): Float {
     return minOf(screenWidthDp / TV_DESIGN_WIDTH_DP.toFloat(), screenHeightDp / TV_DESIGN_HEIGHT_DP.toFloat()).coerceIn(0.75f, 3f)
 }
 
-/** [tvDesignScale] of this screen. */
+/** [tvDesignScale] of this screen, from the app's one window layer ([iad1tya.echo.music.ui.newui.auraWindowInfo]). */
 @Composable
-@ReadOnlyComposable
 internal fun tvScreenScale(): Float {
-    val configuration = LocalConfiguration.current
-    return tvDesignScale(configuration.screenWidthDp, configuration.screenHeightDp)
+    val window = iad1tya.echo.music.ui.newui.auraWindowInfo()
+    return tvDesignScale(window.widthDp.toInt(), window.heightDp.toInt())
 }
 
 /** True inside [TvScaled]: a nested one never scales twice. */
