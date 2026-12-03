@@ -73,6 +73,16 @@ import iad1tya.echo.music.ui.newui.SearchScreenHost
 import iad1tya.echo.music.ui.newui.StatsScreenHost
 import iad1tya.echo.music.ui.newui.SettingsScreenHost
 import iad1tya.echo.music.ui.newui.TopPlaylistScreenHost
+import iad1tya.echo.music.ui.tv.TV_LIBRARY_MANAGE_ROUTE
+import iad1tya.echo.music.ui.tv.TvAlbumScreen
+import iad1tya.echo.music.ui.tv.TvArtistScreen
+import iad1tya.echo.music.ui.tv.TvHomeScreen
+import iad1tya.echo.music.ui.tv.TvLibraryScreen
+import iad1tya.echo.music.ui.tv.TvNovedadesScreen
+import iad1tya.echo.music.ui.tv.TvOnlinePlaylistScreen
+import iad1tya.echo.music.ui.tv.TvSearchResultScreen
+import iad1tya.echo.music.ui.tv.TvSearchScreen
+import iad1tya.echo.music.ui.utils.rememberIsTvShell
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 fun NavGraphBuilder.navigationBuilder(
@@ -83,14 +93,19 @@ fun NavGraphBuilder.navigationBuilder(
     sharedTransitionScope: SharedTransitionScope,
 ) {
     composable(Screens.Home.route) {
-        // Ronda 5: origen de la transición hero de portada de álbum — ver AuraSharedTransition.kt.
-        ProvideNavSharedTransition(sharedTransitionScope, this) {
-            HomeScreenHost(navController = navController, snackbarHostState = snackbarHostState)
+        // TV shell (owner 2026-12-03, Spotify on Google TV): the TV screens of ui/tv; every other form keeps its screen.
+        if (rememberIsTvShell()) {
+            TvHomeScreen(navController)
+        } else {
+            // Ronda 5: origen de la transición hero de portada de álbum — ver AuraSharedTransition.kt.
+            ProvideNavSharedTransition(sharedTransitionScope, this) {
+                HomeScreenHost(navController = navController, snackbarHostState = snackbarHostState)
+            }
         }
     }
 
     composable(Screens.Novedades.route) {
-        NovedadesScreenHost(navController)
+        if (rememberIsTvShell()) TvNovedadesScreen(navController) else NovedadesScreenHost(navController)
     }
 
     composable(Screens.Search.route) {
@@ -101,13 +116,22 @@ fun NavGraphBuilder.navigationBuilder(
         val pureBlack = remember(pureBlackEnabled, useDarkTheme) {
             pureBlackEnabled && useDarkTheme
         }
-        SearchScreenHost(
-            navController = navController,
-            pureBlack = pureBlack
-        )
+        if (rememberIsTvShell()) {
+            TvSearchScreen(navController)
+        } else {
+            SearchScreenHost(
+                navController = navController,
+                pureBlack = pureBlack
+            )
+        }
     }
 
     composable(Screens.Library.route) {
+        if (rememberIsTvShell()) TvLibraryScreen(navController) else LibraryScreenHost(navController)
+    }
+
+    // TV shell: «Más» of «Tu biblioteca» opens the full library (sorting, pins, editing, import, the local scan).
+    composable(TV_LIBRARY_MANAGE_ROUTE) {
         LibraryScreenHost(navController)
     }
 
@@ -231,7 +255,11 @@ fun NavGraphBuilder.navigationBuilder(
         val pureBlackEnabled by rememberPreference(PureBlackKey, defaultValue = false)
         val useDarkTheme = rememberEffectiveDarkTheme()
         val pureBlack = remember(pureBlackEnabled, useDarkTheme) { pureBlackEnabled && useDarkTheme }
-        SearchResultHost(navController = navController, pureBlack = pureBlack)
+        if (rememberIsTvShell()) {
+            TvSearchResultScreen(navController)
+        } else {
+            SearchResultHost(navController = navController, pureBlack = pureBlack)
+        }
     }
 
     composable(
@@ -244,9 +272,13 @@ fun NavGraphBuilder.navigationBuilder(
     ) {
         // Reached from the NEW player's title, from Inicio, Biblioteca, Buscar and from every artist
         // and playlist screen.
-        // Ronda 5: destino de la transición hero de portada de álbum — ver AuraSharedTransition.kt.
-        ProvideNavSharedTransition(sharedTransitionScope, this) {
-            AlbumScreenHost(navController, scrollBehavior)
+        if (rememberIsTvShell()) {
+            TvAlbumScreen(navController)
+        } else {
+            // Ronda 5: destino de la transición hero de portada de álbum — ver AuraSharedTransition.kt.
+            ProvideNavSharedTransition(sharedTransitionScope, this) {
+                AlbumScreenHost(navController, scrollBehavior)
+            }
         }
     }
 
@@ -259,7 +291,7 @@ fun NavGraphBuilder.navigationBuilder(
         ),
     ) {
         // Reached from the NEW player's artist line, and from the player menu's "Ir a > Artista".
-        ArtistScreenHost(navController, scrollBehavior)
+        if (rememberIsTvShell()) TvArtistScreen(navController) else ArtistScreenHost(navController, scrollBehavior)
     }
 
     composable(
@@ -328,7 +360,7 @@ fun NavGraphBuilder.navigationBuilder(
             }
         ),
     ) {
-        OnlinePlaylistScreenHost(navController, scrollBehavior)
+        if (rememberIsTvShell()) TvOnlinePlaylistScreen(navController) else OnlinePlaylistScreenHost(navController, scrollBehavior)
     }
 
     composable(

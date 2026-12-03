@@ -1,0 +1,419 @@
+package iad1tya.echo.music.ui.tv
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.navigation.NavController
+import iad1tya.echo.music.LocalDatabase
+import iad1tya.echo.music.LocalPlayerConnection
+import iad1tya.echo.music.R
+import iad1tya.echo.music.constants.PauseSearchHistoryKey
+import iad1tya.echo.music.constants.SearchSource
+import iad1tya.echo.music.constants.SearchSourceKey
+import iad1tya.echo.music.ui.newui.AuraExploreTab
+import iad1tya.echo.music.ui.newui.AuraIcons
+import iad1tya.echo.music.ui.newui.AuraLocalSearchResults
+import iad1tya.echo.music.ui.newui.AuraNewAlbumsTab
+import iad1tya.echo.music.ui.newui.AuraOfflineSearchResults
+import iad1tya.echo.music.ui.newui.AuraOnlineSearchSuggestions
+import iad1tya.echo.music.ui.newui.AuraTrendingTab
+import iad1tya.echo.music.ui.newui.auraResultFilters
+import iad1tya.echo.music.ui.newui.auraRunSearch
+import iad1tya.echo.music.ui.newui.rememberAuraVoiceSearch
+import iad1tya.echo.music.ui.utils.AuraTvFocusScope
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.utils.rememberEnumPreference
+import iad1tya.echo.music.utils.rememberOfflineState
+import iad1tya.echo.music.utils.rememberPreference
+import iad1tya.echo.music.viewmodels.OnlineSearchViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+/**
+ * Buscar on the TV (the reference): a wide rounded field under the top bar and «Búsquedas recientes» below it. While the
+ * user types, the Aura search's own panels answer (suggestions online, the library or the offline index), and with an
+ * empty field the three Aura tabs (Explorar · Tendencias · Álbumes nuevos) sit under the recent searches. The search itself
+ * is [auraRunSearch] — the same history write, link handling and results route as the phone.
+ */
+@Composable
+internal fun TvSearchScreen(navController: NavController) {
+    val database = LocalDatabase.current
+    val playerConnection = LocalPlayerConnection.current
+    val scope = rememberCoroutineScope()
+    val offlineMode = rememberOfflineState().offline
+    var searchSource by rememberEnumPreference(SearchSourceKey, SearchSource.ONLINE)
+    val effectiveSource = if (offlineMode) SearchSource.LOCAL else searchSource
+    val pauseSearchHistory by rememberPreference(PauseSearchHistoryKey, defaultValue = false)
+    var query by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val history by remember(database) { database.searchHistory() }.collectAsState(initial = emptyList())
+    val memory = rememberTvFocusMemory()
+
+    val onSearch: (String) -> Unit = { raw ->
+        auraRunSearch(
+            rawQuery = raw,
+            playerConnection = playerConnection,
+            navController = navController,
+            database = database,
+            scope = scope,
+            offlineMode = offlineMode,
+            pauseSearchHistory = pauseSearchHistory,
+            navigateToResults = { encoded -> navController.navigate("search/$encoded") },
+        )
+    }
+    val voice = rememberAuraVoiceSearch(
+        onPartial = { spoken -> query = TextFieldValue(spoken, TextRange(spoken.length)) },
+        onResult = { spoken ->
+            query = TextFieldValue(spoken, TextRange(spoken.length))
+            onSearch(spoken)
+        },
+    )
+    memory.RestoreFocus(ready = true)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(TvColors.Ground),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = TvSpacing.Edge, vertical = 12.dp),
+        ) {
+            TvSearchField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = stringResource(
+                    if (effectiveSource == SearchSource.LOCAL) R.string.search_library else R.string.search_yt_music,
+                ),
+                onSubmit = { ActionLog.tap(ActionId.TV_SEARCH_SUBMIT); onSearch(query.text) },
+                modifier = Modifier
+                    .weight(1f)
+                    .focusRequester(memory.fallback),
+            )
+            TvCircleButton(
+                icon = AuraIcons.Mic,
+                contentDescription = stringResource(R.string.voice_search),
+                active = voice.active,
+                onClick = { ActionLog.tap(ActionId.SEARCH_VOICE); voice.launch() },
+            )
+            if (!offlineMode) {
+                TvChip(
+                    text = stringResource(if (searchSource == SearchSource.LOCAL) R.string.filter_library else R.string.tv_source_online),
+                    selected = searchSource == SearchSource.LOCAL,
+                    onClick = {
+                        ActionLog.tap(ActionId.SEARCH_SOURCE_TOGGLE)
+                        searchSource = if (searchSource == SearchSource.LOCAL) SearchSource.ONLINE else SearchSource.LOCAL
+                    },
+                )
+            }
+        }
+
+        if (query.text.isNotEmpty()) {
+            // Typing: the Aura panels, with the remote's ring (they draw nothing extra on touch).
+            Box(Modifier.fillMaxSize().padding(horizontal = TvSpacing.Edge - 16.dp)) {
+                AuraTvFocusScope {
+                    when {
+                        effectiveSource == SearchSource.LOCAL && offlineMode -> AuraOfflineSearchResults(
+                            query = query.text,
+                            navController = navController,
+                            onDismiss = { query = TextFieldValue() },
+                        )
+                        effectiveSource == SearchSource.LOCAL -> AuraLocalSearchResults(
+                            query = query.text,
+                            navController = navController,
+                            onDismiss = { query = TextFieldValue() },
+                        )
+                        else -> AuraOnlineSearchSuggestions(
+                            query = query.text,
+                            onQueryChange = { query = it },
+                            navController = navController,
+                            onSearch = { picked -> onSearch(picked) },
+                            onDismiss = { query = TextFieldValue() },
+                        )
+                    }
+                }
+            }
+            return@Column
+        }
+
+        LazyColumn(
+            state = rememberLazyListState(),
+            contentPadding = PaddingValues(bottom = 48.dp),
+            modifier = Modifier.fillMaxSize().focusRestorer(),
+        ) {
+            if (history.isNotEmpty()) {
+                item(key = "tv_recent") {
+                    TvShelf(title = stringResource(R.string.tv_recent_searches), modifier = Modifier.padding(bottom = TvSpacing.ShelfGap)) {
+                        items(history.take(20), key = { it.id }) { entry ->
+                            TvCard(
+                                tile = TvTile(key = "q_" + entry.id, title = entry.query, subtitle = null, artworkUrl = null),
+                                memory = memory,
+                                onClick = {
+                                    ActionLog.tap(ActionId.TV_SEARCH_RECENT)
+                                    query = TextFieldValue(entry.query, TextRange(entry.query.length))
+                                    onSearch(entry.query)
+                                },
+                                // «Borrar entrada del historial» (UI_INVENTORY §11.1): a long press on the remote's OK.
+                                onLongClick = {
+                                    ActionLog.tap(ActionId.TV_SEARCH_RECENT_DELETE)
+                                    scope.launch(Dispatchers.IO) { database.query { delete(entry) } }
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            item(key = "tv_search_tabs") {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .padding(horizontal = TvSpacing.Edge, vertical = 8.dp)
+                        .focusRestorer(),
+                ) {
+                    listOf(R.string.tab_explore, R.string.tab_Suggestions, R.string.tab_album).forEachIndexed { index, label ->
+                        TvChip(
+                            text = stringResource(label),
+                            selected = tab == index,
+                            onClick = { ActionLog.tap(ActionId.TV_SEARCH_TAB); tab = index },
+                        )
+                    }
+                }
+            }
+            item(key = "tv_search_tab_body") {
+                // The Aura tabs, as they are: genres and moods, the charts, the new albums.
+                Box(Modifier.fillMaxWidth().height(720.dp).padding(horizontal = TvSpacing.Edge - 16.dp)) {
+                    AuraTvFocusScope {
+                        when (tab) {
+                            0 -> AuraExploreTab(navController)
+                            1 -> AuraTrendingTab(navController)
+                            else -> AuraNewAlbumsTab(navController)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The wide rounded field of the reference; focused, the white outline. OK opens the TV keyboard. */
+@Composable
+private fun TvSearchField(
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
+    placeholder: String,
+    onSubmit: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = true,
+        textStyle = TvType.Body.copy(color = TvColors.OnGround),
+        cursorBrush = SolidColor(TvColors.OnGround),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
+        interactionSource = interaction,
+        modifier = modifier,
+        decorationBox = { inner ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(TvShapes.Pill)
+                    .background(TvColors.GroundRaised)
+                    .border(if (focused) 3.dp else 1.dp, if (focused) TvColors.FocusOutline else TvColors.OnGroundMuted, TvShapes.Pill)
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+            ) {
+                Icon(AuraIcons.Search, contentDescription = null, tint = TvColors.OnGroundMuted, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(12.dp))
+                Box(Modifier.weight(1f)) {
+                    if (value.text.isEmpty()) Text(placeholder, style = TvType.Body, color = TvColors.OnGroundMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    inner()
+                }
+            }
+        },
+    )
+}
+
+/**
+ * The results of a search on the TV: the chips of the Aura results (Todo, Canciones, Artistas, Álbumes, listas, Vídeos,
+ * Podcasts) over shelves of cards — «Todo» is YouTube's summary, one shelf per section plus the podcasts; a filter is a grid
+ * that loads more near its end. Same [OnlineSearchViewModel] as the phone.
+ */
+@Composable
+internal fun TvSearchResultScreen(
+    navController: NavController,
+    viewModel: OnlineSearchViewModel = hiltViewModel(),
+) {
+    val playerConnection = LocalPlayerConnection.current ?: return
+    val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
+    val actions = rememberTvItemActions(navController)
+    val kinds = rememberTvKinds()
+    val memory = rememberTvFocusMemory()
+    val searchFilter by viewModel.filter.collectAsState()
+    val summary = viewModel.summaryPage
+    val itemsPage = searchFilter?.let { viewModel.viewStateMap[it.value] }
+    memory.RestoreFocus(ready = summary != null || itemsPage != null || viewModel.hasFailed)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(TvColors.Ground),
+    ) {
+        Text(
+            text = viewModel.query,
+            style = TvType.Title,
+            color = TvColors.OnGround,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = TvSpacing.Edge, end = TvSpacing.Edge, top = 12.dp, bottom = 8.dp),
+        )
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(horizontal = TvSpacing.Edge, vertical = 8.dp),
+            modifier = Modifier.focusRestorer(),
+        ) {
+            items(auraResultFilters(), key = { it.first?.value ?: "all" }) { (filter, label) ->
+                TvChip(
+                    text = stringResource(label),
+                    selected = searchFilter == filter,
+                    onClick = {
+                        ActionLog.tap(ActionId.TV_SEARCH_FILTER)
+                        if (viewModel.filter.value != filter) viewModel.filter.value = filter
+                    },
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        when {
+            viewModel.hasFailed -> Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                TvMessage(stringResource(R.string.error_unknown))
+                TvPillButton(
+                    text = stringResource(R.string.retry),
+                    onClick = { ActionLog.tap(ActionId.TV_SEARCH_RETRY); viewModel.retry() },
+                    modifier = Modifier.focusRequester(memory.fallback),
+                )
+            }
+            searchFilter == null -> LazyColumn(
+                contentPadding = PaddingValues(bottom = 48.dp),
+                modifier = Modifier.fillMaxSize().focusRequester(memory.fallback).focusRestorer(),
+            ) {
+                summary?.summaries.orEmpty().forEachIndexed { index, section ->
+                    if (section.items.isEmpty()) return@forEachIndexed
+                    item(key = "tv_result_$index") {
+                        TvShelf(title = section.title, modifier = Modifier.padding(bottom = TvSpacing.ShelfGap)) {
+                            items(section.items, key = { it.id }) { yt ->
+                                TvCard(
+                                    tile = yt.toTvTile(kinds),
+                                    memory = memory,
+                                    active = yt.id == mediaMetadata?.id,
+                                    onClick = { ActionLog.tap(ActionId.TV_SEARCH_RESULT); actions.openYt(yt) },
+                                    onLongClick = { ActionLog.tap(ActionId.TV_SEARCH_RESULT_MENU); actions.menuYt(yt) },
+                                )
+                            }
+                        }
+                    }
+                }
+                val podcasts = viewModel.podcastResults
+                if (podcasts.isNotEmpty()) {
+                    item(key = "tv_result_podcasts") {
+                        TvShelf(title = stringResource(R.string.podcasts), modifier = Modifier.padding(bottom = TvSpacing.ShelfGap)) {
+                            items(podcasts, key = { it.id }) { show ->
+                                TvCard(
+                                    tile = TvTile(show.id, show.title, show.author, show.artworkUrl),
+                                    memory = memory,
+                                    onClick = {
+                                        ActionLog.tap(ActionId.TV_SEARCH_RESULT)
+                                        navController.navigate("podcasts?feedUrl=" + java.net.URLEncoder.encode(show.feedUrl, "UTF-8"))
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            else -> {
+                val gridState = rememberLazyGridState()
+                LaunchedEffect(gridState, searchFilter) {
+                    snapshotFlow {
+                        val info = gridState.layoutInfo
+                        (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - 6
+                    }.collect { nearEnd -> if (nearEnd) viewModel.loadMore() }
+                }
+                LazyVerticalGrid(
+                    state = gridState,
+                    columns = GridCells.Adaptive(TvCardWidth + TvSpacing.CardGap),
+                    contentPadding = PaddingValues(start = TvSpacing.Edge, end = TvSpacing.Edge, top = 8.dp, bottom = 48.dp),
+                    verticalArrangement = Arrangement.spacedBy(TvSpacing.ShelfGap),
+                    modifier = Modifier.fillMaxSize().focusRequester(memory.fallback).focusRestorer(),
+                ) {
+                    items(itemsPage?.items.orEmpty(), key = { it.id }) { yt ->
+                        TvCard(
+                            tile = yt.toTvTile(kinds),
+                            memory = memory,
+                            active = yt.id == mediaMetadata?.id,
+                            onClick = { ActionLog.tap(ActionId.TV_SEARCH_RESULT); actions.openYt(yt) },
+                            onLongClick = { ActionLog.tap(ActionId.TV_SEARCH_RESULT_MENU); actions.menuYt(yt) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

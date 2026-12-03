@@ -2267,15 +2267,57 @@ aparece un botón nuevo sin código o si una exención ya no hace falta.
 
 | Código | Botón |
 |---|---|
+| `UI.TV.ART_CHIP` | Artista de la TV: chip Todo / sección |
+| `UI.TV.ART_FOLLOW` | Artista de la TV ▸ «Suscribirme / Suscrito» |
+| `UI.TV.ART_ITEM` | Artista de la TV: abrir o reproducir una tarjeta |
+| `UI.TV.ART_ITEM_MENU` | Artista de la TV: pulsación larga en una tarjeta (su menú) |
+| `UI.TV.ART_LIBRARY` | Artista de la TV ▸ «Tu biblioteca» (fila 673) |
+| `UI.TV.ART_MENU` | Artista de la TV ▸ «Más opciones» |
+| `UI.TV.ART_PLAY` | Artista de la TV ▸ reproducir / pausar |
+| `UI.TV.ART_RADIO` | Artista de la TV ▸ radio |
+| `UI.TV.ART_RETRY` | Artista de la TV ▸ «Reintentar» |
+| `UI.TV.ART_SEE_ALL` | Artista de la TV: «Ver todo» de una sección |
+| `UI.TV.ART_SHUFFLE` | Artista de la TV ▸ aleatorio |
+| `UI.TV.COL_ARTIST` | Álbum / lista de la TV: el artista o autor (abre su página) |
+| `UI.TV.COL_MENU` | Álbum / lista de la TV ▸ «Más opciones» |
+| `UI.TV.COL_PLAY` | Álbum / lista de la TV ▸ reproducir / pausar |
+| `UI.TV.COL_QUEUE` | Álbum / lista de la TV ▸ «Añadir a la cola» |
+| `UI.TV.COL_RELATED` | Álbum / lista de la TV: abrir una tarjeta de un estante relacionado |
+| `UI.TV.COL_RELATED_MENU` | Álbum / lista de la TV: pulsación larga en una tarjeta relacionada (su menú) |
+| `UI.TV.COL_RETRY` | Álbum / lista de la TV ▸ «Reintentar» |
+| `UI.TV.COL_SAVE` | Álbum / lista de la TV ▸ «Guardar / Guardado» |
+| `UI.TV.COL_SHUFFLE` | Álbum / lista de la TV ▸ aleatorio |
+| `UI.TV.COL_SONG` | Álbum / lista de la TV: reproducir una canción |
+| `UI.TV.COL_SONG_MENU` | Álbum / lista de la TV: pulsación larga en una canción (su menú) |
+| `UI.TV.HOME_CHIP` | Inicio de la TV: chip de estado de ánimo o de género |
+| `UI.TV.HOME_ITEM` | Inicio de la TV: abrir o reproducir una tarjeta |
+| `UI.TV.HOME_ITEM_MENU` | Inicio de la TV: pulsación larga en una tarjeta (su menú) |
+| `UI.TV.HOME_QUICK` | Inicio de la TV ▸ Acceso rápido (Me gusta, Descargado, Mi Top) |
+| `UI.TV.HOME_SEE_ALL` | Inicio de la TV: «Ver todo» al final de un estante |
+| `UI.TV.HOME_SURPRISE` | Inicio de la TV ▸ «Aleatorio» (mezcla de tu gusto; otra pulsación la cancela) |
+| `UI.TV.LIB_CHIP` | Tu biblioteca de la TV: chip Todo / Listas / Podcasts / Álbumes / Artistas |
+| `UI.TV.LIB_ITEM` | Tu biblioteca de la TV: abrir una lista, álbum o artista |
+| `UI.TV.LIB_ITEM_MENU` | Tu biblioteca de la TV: pulsación larga en un elemento (su menú) |
+| `UI.TV.LIB_MANAGE` | Tu biblioteca de la TV ▸ «Gestionar» (biblioteca completa) |
+| `UI.TV.LIB_SHORTCUT` | Tu biblioteca de la TV: acceso (Me gusta, Descargado, Mi Top, Historial…) |
 | `UI.TV.MENU_ACCOUNT` | Menú de Aura de la TV ▸ «Cuenta» (hoja de cuenta) |
 | `UI.TV.MENU_HISTORY` | Menú de Aura de la TV ▸ «Historial» |
 | `UI.TV.MENU_OFFLINE` | Menú de Aura de la TV ▸ «Modo sin conexión» (activar o desactivar) |
 | `UI.TV.MENU_RECOGNITION` | Menú de Aura de la TV ▸ «Reconocimiento» |
 | `UI.TV.MENU_SETTINGS` | Menú de Aura de la TV ▸ «Ajustes» |
+| `UI.TV.NOV_REFRESH` | Novedades de la TV ▸ «Actualizar» |
 | `UI.TV.PLR_INFO` | Reproductor de la TV ▸ «Información» de la canción |
 | `UI.TV.PLR_LYRICS` | Reproductor de la TV ▸ «Letra» (mostrar u ocultar) |
 | `UI.TV.PLR_MORE` | Reproductor de la TV ▸ «Más opciones» (menú del reproductor) |
 | `UI.TV.PLR_QUEUE` | Reproductor de la TV ▸ «Cola» (abre la hoja de la cola) |
+| `UI.TV.SEARCH_FILTER` | Resultados de la TV: chip de filtro |
+| `UI.TV.SEARCH_RECENT` | Buscar de la TV: repetir una búsqueda reciente |
+| `UI.TV.SEARCH_RECENT_DELETE` | Buscar de la TV: pulsación larga en una búsqueda reciente (la borra) |
+| `UI.TV.SEARCH_RESULT` | Resultados de la TV: abrir o reproducir un resultado |
+| `UI.TV.SEARCH_RESULT_MENU` | Resultados de la TV: pulsación larga en un resultado (su menú) |
+| `UI.TV.SEARCH_RETRY` | Resultados de la TV ▸ «Reintentar» |
+| `UI.TV.SEARCH_SUBMIT` | Buscar de la TV: buscar lo escrito (acción del teclado) |
+| `UI.TV.SEARCH_TAB` | Buscar de la TV: pestañas Explorar / Sugerencias / Álbum |
 | `UI.TV.TOPBAR_AVATAR` | Avatar de la barra de arriba de la TV: abre el menú de Aura |
 | `UI.TV.TOPBAR_NOW_PLAYING` | Chip «lo que suena» de la barra de arriba de la TV: abre el reproductor (o lo cierra si está abierto) |
 | `UI.TV.TOPBAR_PRO` | Píldora «Suscripción Pro» de la barra de arriba de la TV (solo en modo demo) |

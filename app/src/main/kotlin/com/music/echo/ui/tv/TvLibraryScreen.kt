@@ -1,0 +1,205 @@
+package iad1tya.echo.music.ui.tv
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.navigation.NavController
+import iad1tya.echo.music.R
+import iad1tya.echo.music.constants.ShowCachedPlaylistKey
+import iad1tya.echo.music.constants.ShowDownloadedPlaylistKey
+import iad1tya.echo.music.constants.ShowExportedPlaylistKey
+import iad1tya.echo.music.constants.ShowExportedVideosPlaylistKey
+import iad1tya.echo.music.constants.ShowLikedPlaylistKey
+import iad1tya.echo.music.constants.ShowTopPlaylistKey
+import iad1tya.echo.music.constants.TopSize
+import iad1tya.echo.music.db.entities.LocalItem
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.utils.rememberPreference
+import iad1tya.echo.music.viewmodels.LibraryAlbumsViewModel
+import iad1tya.echo.music.viewmodels.LibraryArtistsViewModel
+import iad1tya.echo.music.viewmodels.LibraryPlaylistsViewModel
+
+/** The chips of «Tu biblioteca» on the TV, in the reference's order. */
+internal enum class TvLibraryFilter { ALL, PLAYLISTS, PODCASTS, ALBUMS, ARTISTS }
+
+/** The route of the full Aura library (sorting, editing, pins, import, local scan…), opened from the «Más» chip. */
+internal const val TV_LIBRARY_MANAGE_ROUTE = "tv_library_manage"
+
+/** One door of the library hub (Me gusta, Descargado…): a fixed route, the Aura library's own list. */
+@Immutable
+internal data class TvLibraryShortcut(val key: String, val title: String, val route: String)
+
+/**
+ * The library hub's doors for the TV, with the SAME toggles and routes as the Aura library (UI_INVENTORY §17.1.2): liked,
+ * exported (songs and videos), my top, downloaded, cached, favourite albums, podcasts, local, plus history and statistics
+ * (the TV has no header actions for them). Pure, for test.
+ */
+internal fun tvLibraryShortcuts(
+    showLiked: Boolean,
+    showExported: Boolean,
+    showExportedVideos: Boolean,
+    showTop: Boolean,
+    showDownloaded: Boolean,
+    showCached: Boolean,
+    topSize: String,
+    labels: Map<String, String>,
+): List<TvLibraryShortcut> = buildList {
+    fun add(key: String, route: String) = add(TvLibraryShortcut(key, labels[key].orEmpty(), route))
+    if (showLiked) add("liked", "auto_playlist/liked")
+    if (showExported) add("exported", "auto_playlist/exported")
+    if (showExportedVideos) add("exported_videos", "auto_playlist/exported_videos")
+    if (showTop) add("top", "top_playlist/$topSize")
+    if (showDownloaded) add("downloaded", "auto_playlist/downloaded")
+    if (showCached) add("cached", "cache_playlist/cached")
+    add("favorite_albums", "favorite_albums")
+    add("podcasts", "podcasts")
+    add("local", "local_songs")
+    add("history", "history")
+    add("stats", "stats")
+}
+
+/**
+ * «Tu biblioteca» on the TV (the reference): chips (Todo · Listas · Podcasts · Álbumes · Artistas) over a dense grid of
+ * covers, round for artists, with «Playlist • autor» under each. The data is the Aura library's (the same view models and
+ * hub toggles); a long press opens each item's own menu; «Más» opens the full Aura library for what a grid does not show
+ * (sorting, pins, editing, import, the local scan).
+ */
+@Composable
+internal fun TvLibraryScreen(
+    navController: NavController,
+    playlistsViewModel: LibraryPlaylistsViewModel = hiltViewModel(),
+    albumsViewModel: LibraryAlbumsViewModel = hiltViewModel(),
+    artistsViewModel: LibraryArtistsViewModel = hiltViewModel(),
+) {
+    val actions = rememberTvItemActions(navController)
+    val kinds = rememberTvKinds()
+    val memory = rememberTvFocusMemory()
+    var filterIndex by rememberSaveable { mutableIntStateOf(TvLibraryFilter.ALL.ordinal) }
+    val filter = TvLibraryFilter.entries[filterIndex]
+
+    val playlists by playlistsViewModel.allPlaylists.collectAsState()
+    val albums by albumsViewModel.allAlbums.collectAsState()
+    val artists by artistsViewModel.allArtists.collectAsState()
+    val topSize by rememberPreference(TopSize, "50")
+    val (showLiked) = rememberPreference(ShowLikedPlaylistKey, true)
+    val (showExported) = rememberPreference(ShowExportedPlaylistKey, true)
+    val (showExportedVideos) = rememberPreference(ShowExportedVideosPlaylistKey, true)
+    val (showTop) = rememberPreference(ShowTopPlaylistKey, true)
+    val (showDownloaded) = rememberPreference(ShowDownloadedPlaylistKey, true)
+    val (showCached) = rememberPreference(ShowCachedPlaylistKey, true)
+    val labels = mapOf(
+        "liked" to stringResource(R.string.liked),
+        "exported" to stringResource(R.string.action_exported),
+        "exported_videos" to stringResource(R.string.exported_videos_playlist),
+        "top" to stringResource(R.string.my_top) + " $topSize",
+        "downloaded" to stringResource(R.string.offline),
+        "cached" to stringResource(R.string.cached_playlist),
+        "favorite_albums" to stringResource(R.string.favorite_albums),
+        "podcasts" to stringResource(R.string.podcasts),
+        "local" to stringResource(R.string.filter_local),
+        "history" to stringResource(R.string.history),
+        "stats" to stringResource(R.string.stats),
+    )
+    val shortcuts = tvLibraryShortcuts(showLiked, showExported, showExportedVideos, showTop, showDownloaded, showCached, topSize, labels)
+
+    val libraryItems: List<LocalItem> = when (filter) {
+        TvLibraryFilter.ALL -> playlists + albums + artists
+        TvLibraryFilter.PLAYLISTS -> playlists
+        TvLibraryFilter.PODCASTS -> emptyList()
+        TvLibraryFilter.ALBUMS -> albums
+        TvLibraryFilter.ARTISTS -> artists
+    }
+    val doors = when (filter) {
+        TvLibraryFilter.ALL -> shortcuts
+        TvLibraryFilter.PODCASTS -> shortcuts.filter { it.key == "podcasts" }
+        else -> emptyList()
+    }
+    memory.RestoreFocus(ready = true)
+
+    val chipLabels = listOf(
+        stringResource(R.string.filter_all),
+        stringResource(R.string.filter_playlists),
+        stringResource(R.string.podcasts),
+        stringResource(R.string.filter_albums),
+        stringResource(R.string.filter_artists),
+    )
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(TvColors.Ground),
+    ) {
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(horizontal = TvSpacing.Edge, vertical = 12.dp),
+            modifier = Modifier.focusRestorer(),
+        ) {
+            itemsIndexed(chipLabels) { index, label ->
+                TvChip(
+                    text = label,
+                    selected = filterIndex == index,
+                    onClick = { ActionLog.tap(ActionId.TV_LIB_CHIP); filterIndex = index },
+                )
+            }
+            item(key = "manage") {
+                TvChip(
+                    text = stringResource(R.string.tv_library_manage),
+                    selected = false,
+                    onClick = { ActionLog.tap(ActionId.TV_LIB_MANAGE); navController.navigate(TV_LIBRARY_MANAGE_ROUTE) },
+                )
+            }
+        }
+        // One grid state per chip: each chip keeps its own place.
+        val gridState = rememberLazyGridState()
+        LazyVerticalGrid(
+            state = gridState,
+            columns = GridCells.Adaptive(TvCardWidth + TvSpacing.CardGap),
+            contentPadding = PaddingValues(start = TvSpacing.Edge, end = TvSpacing.Edge, top = 8.dp, bottom = 48.dp),
+            verticalArrangement = Arrangement.spacedBy(TvSpacing.ShelfGap),
+            modifier = Modifier
+                .fillMaxSize()
+                .focusRequester(memory.fallback)
+                .focusRestorer(),
+        ) {
+            items(doors, key = { "door_" + it.key }) { door ->
+                TvCard(
+                    tile = TvTile(key = "door_" + door.key, title = door.title, subtitle = null, artworkUrl = null),
+                    memory = memory,
+                    onClick = { ActionLog.tap(ActionId.TV_LIB_SHORTCUT); navController.navigate(door.route) },
+                )
+            }
+            items(libraryItems, key = { it.javaClass.simpleName + it.id }) { item ->
+                TvCard(
+                    tile = item.toTvTile(kinds),
+                    memory = memory,
+                    onClick = { ActionLog.tap(ActionId.TV_LIB_ITEM); actions.openLocal(item) },
+                    onLongClick = { ActionLog.tap(ActionId.TV_LIB_ITEM_MENU); actions.menuLocal(item) },
+                )
+            }
+            if (doors.isEmpty() && libraryItems.isEmpty()) {
+                item(key = "empty") { TvMessage(stringResource(R.string.tv_library_empty)) }
+            }
+        }
+    }
+}

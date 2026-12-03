@@ -1,0 +1,597 @@
+package iad1tya.echo.music.ui.tv
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.navigation.NavController
+import com.music.innertube.models.YTItem
+import iad1tya.echo.music.LocalDatabase
+import iad1tya.echo.music.LocalPlayerConnection
+import iad1tya.echo.music.R
+import iad1tya.echo.music.constants.DataSaverEnabledKey
+import iad1tya.echo.music.constants.HideExplicitKey
+import iad1tya.echo.music.constants.HideVideoSongsKey
+import iad1tya.echo.music.db.entities.Album
+import iad1tya.echo.music.extensions.toMediaItem
+import iad1tya.echo.music.models.toMediaMetadata
+import iad1tya.echo.music.playback.ShuffleContexts
+import iad1tya.echo.music.playback.queues.LocalAlbumRadio
+import iad1tya.echo.music.playback.queues.YouTubePlaylistQueue
+import iad1tya.echo.music.ui.component.LocalMenuState
+import iad1tya.echo.music.ui.component.rememberHeardSongIds
+import iad1tya.echo.music.ui.component.rememberPlayedShuffleSet
+import iad1tya.echo.music.ui.menu.AlbumMenu
+import iad1tya.echo.music.ui.menu.SongMenu
+import iad1tya.echo.music.ui.menu.YouTubePlaylistMenu
+import iad1tya.echo.music.ui.menu.YouTubeSongMenu
+import iad1tya.echo.music.ui.newui.AuraCover
+import iad1tya.echo.music.ui.newui.AuraIcons
+import iad1tya.echo.music.ui.newui.AuraPalette
+import iad1tya.echo.music.ui.newui.auraToggleAlbumSaved
+import iad1tya.echo.music.ui.newui.auraToggleOnlinePlaylistSaved
+import iad1tya.echo.music.ui.newui.navigateOnce
+import iad1tya.echo.music.ui.newui.rememberAuraAlbumShuffle
+import iad1tya.echo.music.ui.newui.rememberAuraOnlinePlaylistShuffle
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.utils.rememberPreference
+import iad1tya.echo.music.viewmodels.AlbumViewModel
+import iad1tya.echo.music.viewmodels.OnlinePlaylistViewModel
+
+/**
+ * The album / playlist page of the TV (the reference's album): on the LEFT the cover, the big title, the artist with a small
+ * avatar, «Álbum • año • N canciones», the round actions and the big play; on the RIGHT the vertical track list (cover,
+ * title, artist, a check when it is saved) and, under it, the page's related shelves; the artist's photo (or the cover)
+ * faded behind on the right. Every action is the Aura page's own call (shared functions in the Aura screens, never copies).
+ */
+@Composable
+private fun TvCollectionLayout(
+    coverUrl: String?,
+    seed: String,
+    title: String,
+    artistName: String?,
+    artistAvatar: String?,
+    onArtistClick: (() -> Unit)?,
+    meta: String?,
+    backdropUrl: String?,
+    memory: TvFocusMemory,
+    actions: @Composable RowScope.() -> Unit,
+    content: LazyListScope.() -> Unit,
+    onNearEnd: (() -> Unit)? = null,
+) {
+    val listState = rememberLazyListState()
+    if (onNearEnd != null) {
+        LaunchedEffect(listState) {
+            snapshotFlow {
+                val info = listState.layoutInfo
+                (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - 4
+            }.collect { if (it) onNearEnd() }
+        }
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(TvColors.Ground),
+    ) {
+        TvBackdrop(url = backdropUrl, widthFraction = 0.6f, heightFraction = 0.85f, modifier = Modifier.tvBleedUnderTopBar())
+        Row(Modifier.fillMaxSize()) {
+            Column(
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier
+                    .fillMaxWidth(0.38f)
+                    .fillMaxHeight()
+                    .padding(start = TvSpacing.Edge, end = 24.dp, bottom = 24.dp),
+            ) {
+                AuraCover(thumbnailUrl = coverUrl, size = 190.dp, seed = seed, shape = TvShapes.Card, decodeTo = TV_BACKDROP_DECODE_PX)
+                Spacer(Modifier.height(18.dp))
+                Text(title, style = TvType.Title, color = TvColors.OnGround, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (!artistName.isNullOrBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    TvArtistChip(name = artistName, avatar = artistAvatar, onClick = onArtistClick)
+                }
+                if (!meta.isNullOrBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(meta, style = TvType.Body, color = TvColors.OnGroundMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Spacer(Modifier.height(20.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    content = actions,
+                )
+            }
+            LazyColumn(
+                state = listState,
+                contentPadding = PaddingValues(top = 12.dp, bottom = 48.dp, end = TvSpacing.Edge),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .focusRestorer(),
+                content = content,
+            )
+        }
+    }
+}
+
+/** The artist line of the left column: a small round avatar and the name; focusable when it opens the artist. */
+@Composable
+private fun TvArtistChip(name: String, avatar: String?, onClick: (() -> Unit)?) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .clip(TvShapes.Pill)
+            .then(if (focused) Modifier.background(TvColors.OnGround) else Modifier)
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
+                } else {
+                    Modifier
+                },
+            )
+            .padding(end = 12.dp, top = 2.dp, bottom = 2.dp, start = 2.dp),
+    ) {
+        AuraCover(thumbnailUrl = avatar, size = 28.dp, seed = name, shape = CircleShape, decodeTo = 64)
+        Spacer(Modifier.width(8.dp))
+        Text(name, style = TvType.Label, color = if (focused) TvColors.OnFocus else TvColors.OnGround, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** One track of the right list: cover, title, artist, and the check of a saved song. Focused = a light plate and an outline. */
+@Composable
+private fun TvTrackRow(
+    title: String,
+    subtitle: String?,
+    thumbnailUrl: String?,
+    seed: String,
+    saved: Boolean,
+    active: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(10.dp)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(if (focused) TvColors.OnGround.copy(alpha = 0.12f) else Color.Transparent)
+            .then(if (focused) Modifier.border(2.dp, TvColors.FocusOutline, shape) else Modifier)
+            .combinedClickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onLongClick = onLongClick,
+                onClick = onClick,
+            )
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+    ) {
+        AuraCover(thumbnailUrl = thumbnailUrl, size = 56.dp, seed = seed, shape = RoundedCornerShape(4.dp), decodeTo = 120)
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                style = TvType.CardTitle,
+                color = if (active) AuraPalette.Teal else TvColors.OnGround,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(subtitle, style = TvType.CardSubtitle, color = TvColors.OnGroundMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (saved) {
+            Spacer(Modifier.width(12.dp))
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(22.dp).clip(CircleShape).background(AuraPalette.Teal),
+            ) {
+                Icon(AuraIcons.Check, contentDescription = stringResource(R.string.saved), tint = AuraPalette.OnAccent, modifier = Modifier.size(14.dp))
+            }
+        }
+    }
+}
+
+/** The related shelves under a track list (other versions, more from the artist…), cards with the usual open / menu. */
+private fun LazyListScope.tvRelatedShelf(
+    key: String,
+    title: String,
+    list: List<YTItem>,
+    kinds: TvKinds,
+    memory: TvFocusMemory,
+    actions: TvItemActions,
+) {
+    if (list.isEmpty()) return
+    item(key = key) {
+        Column(Modifier.padding(top = TvSpacing.ShelfGap)) {
+            Text(title, style = TvType.Shelf, color = TvColors.OnGround, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 10.dp, bottom = 8.dp))
+            androidx.compose.foundation.lazy.LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(TvSpacing.CardGap),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                modifier = Modifier.focusRestorer(),
+            ) {
+                items(list.distinctBy { it.id }, key = { it.id }) { yt ->
+                    TvCard(
+                        tile = yt.toTvTile(kinds),
+                        memory = memory,
+                        onClick = { ActionLog.tap(ActionId.TV_COL_RELATED); actions.openYt(yt) },
+                        onLongClick = { ActionLog.tap(ActionId.TV_COL_RELATED_MENU); actions.menuYt(yt) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun TvAlbumScreen(
+    navController: NavController,
+    viewModel: AlbumViewModel = hiltViewModel(),
+) {
+    val playerConnection = LocalPlayerConnection.current ?: return
+    val context = LocalContext.current
+    val database = LocalDatabase.current
+    val menuState = LocalMenuState.current
+    val scope = rememberCoroutineScope()
+    val actions = rememberTvItemActions(navController)
+    val kinds = rememberTvKinds()
+    val memory = rememberTvFocusMemory()
+
+    val isPlaying by playerConnection.isEffectivelyPlaying.collectAsState(initial = false)
+    val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
+    val playlistId by viewModel.playlistId.collectAsState()
+    val albumWithSongs by viewModel.albumWithSongs.collectAsState()
+    val otherVersions by viewModel.otherVersions.collectAsState()
+    val releasesForYou by viewModel.releasesForYou.collectAsState()
+    val moreFromArtist by viewModel.moreFromArtist.collectAsState()
+    val youMightAlsoLike by viewModel.youMightAlsoLike.collectAsState()
+    val appearsOn by viewModel.appearsOn.collectAsState()
+    val hasFailed by viewModel.hasFailed.collectAsState()
+    val notFound by viewModel.notFound.collectAsState()
+    val hideExplicit by rememberPreference(HideExplicitKey, false)
+    val dataSaver by rememberPreference(DataSaverEnabledKey, false)
+    val hideVideoSongsPref by rememberPreference(HideVideoSongsKey, false)
+    val hideVideoSongs = dataSaver || hideVideoSongsPref
+
+    val album = albumWithSongs
+    memory.RestoreFocus(ready = album != null || hasFailed || notFound)
+    if (album == null || album.songs.isEmpty()) {
+        Box(Modifier.fillMaxSize().background(TvColors.Ground), contentAlignment = Alignment.Center) {
+            when {
+                notFound -> TvMessage(stringResource(R.string.album_no_longer_available))
+                hasFailed -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    TvMessage(stringResource(R.string.couldnt_load_album))
+                    TvPillButton(
+                        text = stringResource(R.string.retry),
+                        onClick = { ActionLog.tap(ActionId.TV_COL_RETRY); viewModel.load() },
+                        modifier = Modifier.focusRequester(memory.fallback),
+                    )
+                }
+                else -> TvMessage(stringResource(R.string.tv_loading))
+            }
+        }
+        return
+    }
+
+    // The Aura album's display list: the classic filters, disc order, one row per song id.
+    val songs = remember(album, hideExplicit, hideVideoSongs) {
+        album.songs
+            .filter { !(hideExplicit && it.song.explicit) && !(hideVideoSongs && it.song.isVideo) }
+            .distinctBy { it.id }
+    }
+    val contextId = ShuffleContexts.album(album.album.id)
+    val isCurrentAlbum = mediaMetadata?.album?.id == album.album.id
+    val onShuffle = rememberAuraAlbumShuffle(album, playlistId)
+    val saved = album.album.bookmarkedAt != null
+    val artist = album.artists.firstOrNull()
+    val year = album.album.year?.toString()
+    val meta = listOfNotNull(kinds.album, year, pluralStringResource(R.plurals.n_song, songs.size, songs.size)).joinToString(" • ")
+
+    TvCollectionLayout(
+        coverUrl = album.album.thumbnailUrl,
+        seed = album.album.id,
+        title = album.album.title,
+        artistName = album.artists.joinToString { it.name },
+        artistAvatar = artist?.thumbnailUrl,
+        onArtistClick = artist?.let { a -> { ActionLog.tap(ActionId.TV_COL_ARTIST); navController.navigateOnce("artist/${a.id}") } },
+        meta = meta,
+        backdropUrl = artist?.thumbnailUrl ?: album.album.thumbnailUrl,
+        memory = memory,
+        actions = {
+            TvCircleButton(
+                icon = AuraIcons.Queue,
+                contentDescription = stringResource(R.string.add_to_queue),
+                onClick = { ActionLog.tap(ActionId.TV_COL_QUEUE); playerConnection.addToQueue(songs.map { it.toMediaItem() }) },
+            )
+            TvCircleButton(
+                icon = AuraIcons.Shuffle,
+                contentDescription = stringResource(R.string.shuffle),
+                onClick = { ActionLog.tap(ActionId.TV_COL_SHUFFLE); onShuffle() },
+            )
+            TvCircleButton(
+                icon = if (saved) AuraIcons.Check else AuraIcons.Plus,
+                contentDescription = stringResource(if (saved) R.string.saved else R.string.save),
+                active = saved,
+                onClick = { ActionLog.tap(ActionId.TV_COL_SAVE); auraToggleAlbumSaved(album, database, scope, context) },
+            )
+            TvCircleButton(
+                icon = AuraIcons.More,
+                contentDescription = stringResource(R.string.more_options),
+                onClick = {
+                    ActionLog.tap(ActionId.TV_COL_MENU)
+                    menuState.show {
+                        AlbumMenu(originalAlbum = Album(album.album, album.artists), navController = navController, onDismiss = menuState::dismiss)
+                    }
+                },
+            )
+            val playingThis = isPlaying && isCurrentAlbum
+            TvPlayButton(
+                playing = playingThis,
+                contentDescription = stringResource(if (playingThis) R.string.pause else R.string.play),
+                playIcon = AuraIcons.Play,
+                pauseIcon = AuraIcons.Pause,
+                modifier = Modifier.focusRequester(memory.fallback),
+                onClick = {
+                    ActionLog.tap(ActionId.TV_COL_PLAY)
+                    // The Aura album's Play: pause / resume this album, or start it in disc order.
+                    if (playingThis) {
+                        playerConnection.player.pause()
+                    } else if (isCurrentAlbum) {
+                        playerConnection.play()
+                    } else {
+                        playerConnection.service.getAutomix(playlistId)
+                        playerConnection.playQueue(LocalAlbumRadio(album, contextId = contextId))
+                    }
+                },
+            )
+        },
+        content = {
+            itemsIndexed(songs, key = { _, s -> s.id }) { _, song ->
+                TvTrackRow(
+                    title = song.song.title,
+                    subtitle = song.artists.joinToString { it.name },
+                    thumbnailUrl = song.song.thumbnailUrl ?: album.album.thumbnailUrl,
+                    seed = song.id,
+                    saved = song.song.liked,
+                    active = song.id == mediaMetadata?.id,
+                    modifier = Modifier.tvRemembered(memory, song.id),
+                    onClick = {
+                        ActionLog.tap(ActionId.TV_COL_SONG)
+                        memory.key = song.id
+                        if (song.id == mediaMetadata?.id) {
+                            playerConnection.togglePlayPause()
+                        } else {
+                            playerConnection.service.getAutomix(playlistId)
+                            playerConnection.playQueue(
+                                LocalAlbumRadio(
+                                    album,
+                                    startIndex = album.songs.indexOfFirst { it.id == song.id }.coerceAtLeast(0),
+                                    contextId = contextId,
+                                ),
+                            )
+                        }
+                    },
+                    onLongClick = {
+                        ActionLog.tap(ActionId.TV_COL_SONG_MENU)
+                        memory.key = song.id
+                        menuState.show { SongMenu(originalSong = song, navController = navController, onDismiss = menuState::dismiss) }
+                    },
+                )
+            }
+            tvRelatedShelf("other_versions", context.getString(R.string.other_versions), otherVersions, kinds, memory, actions)
+            tvRelatedShelf("releases", context.getString(R.string.more_to_listen), releasesForYou, kinds, memory, actions)
+            tvRelatedShelf("more_from_artist", context.getString(R.string.more_from_artist), moreFromArtist, kinds, memory, actions)
+            tvRelatedShelf("might_like", context.getString(R.string.album_you_might_also_like), youMightAlsoLike, kinds, memory, actions)
+            tvRelatedShelf("appears_on", context.getString(R.string.appears_on), appearsOn, kinds, memory, actions)
+        },
+    )
+}
+
+@Composable
+internal fun TvOnlinePlaylistScreen(
+    navController: NavController,
+    viewModel: OnlinePlaylistViewModel = hiltViewModel(),
+) {
+    val playerConnection = LocalPlayerConnection.current ?: return
+    val context = LocalContext.current
+    val database = LocalDatabase.current
+    val menuState = LocalMenuState.current
+    val scope = rememberCoroutineScope()
+    val actions = rememberTvItemActions(navController)
+    val kinds = rememberTvKinds()
+    val memory = rememberTvFocusMemory()
+
+    val isPlaying by playerConnection.isEffectivelyPlaying.collectAsState(initial = false)
+    val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
+    val playlist by viewModel.playlist.collectAsState()
+    val allSongs by viewModel.playlistSongs.collectAsState()
+    val dbPlaylist by viewModel.dbPlaylist.collectAsState()
+    val relatedItems by viewModel.relatedItems.collectAsState()
+    val error by viewModel.error.collectAsState()
+    val hideExplicit by rememberPreference(HideExplicitKey, false)
+    val shuffleContextId = playlist?.let { ShuffleContexts.onlinePlaylist(it.id) }
+    val shufflePlayedSet = rememberPlayedShuffleSet(shuffleContextId)
+    val heardIds = rememberHeardSongIds(allSongs.map { it.id })
+
+    val current = playlist
+    memory.RestoreFocus(ready = current != null || error != null)
+    if (current == null) {
+        Box(Modifier.fillMaxSize().background(TvColors.Ground), contentAlignment = Alignment.Center) {
+            if (error != null) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    TvMessage(error.orEmpty())
+                    TvPillButton(
+                        text = stringResource(R.string.retry),
+                        onClick = { ActionLog.tap(ActionId.TV_COL_RETRY); viewModel.retry() },
+                        modifier = Modifier.focusRequester(memory.fallback),
+                    )
+                }
+            } else {
+                TvMessage(stringResource(R.string.tv_loading))
+            }
+        }
+        return
+    }
+
+    val onShuffle = rememberAuraOnlinePlaylistShuffle(
+        playlist = current,
+        songs = allSongs,
+        continuation = viewModel.continuation,
+        shuffleContextId = shuffleContextId,
+        shufflePlayedSet = shufflePlayedSet,
+        heardIds = heardIds,
+    )
+    val saved = dbPlaylist?.playlist?.bookmarkedAt != null
+    val playingThis = isPlaying && mediaMetadata?.album?.id == current.id
+    val meta = listOfNotNull(kinds.playlist, pluralStringResource(R.plurals.n_song, allSongs.size, allSongs.size)).joinToString(" • ")
+    val playFrom: (Int) -> Unit = { index ->
+        playerConnection.playQueue(
+            YouTubePlaylistQueue(
+                playlistId = current.id,
+                playlistTitle = current.title,
+                initialSongs = allSongs,
+                initialContinuation = viewModel.continuation,
+                startIndex = index,
+                contextId = shuffleContextId,
+            ),
+        )
+    }
+
+    TvCollectionLayout(
+        coverUrl = current.thumbnail,
+        seed = current.id,
+        title = current.title,
+        artistName = current.author?.name,
+        artistAvatar = null,
+        onArtistClick = current.author?.id?.let { id -> { ActionLog.tap(ActionId.TV_COL_ARTIST); navController.navigateOnce("artist/$id") } },
+        meta = meta,
+        backdropUrl = current.thumbnail,
+        memory = memory,
+        onNearEnd = { viewModel.loadMoreSongs() },
+        actions = {
+            TvCircleButton(
+                icon = AuraIcons.Queue,
+                contentDescription = stringResource(R.string.add_to_queue),
+                enabled = allSongs.isNotEmpty(),
+                onClick = {
+                    ActionLog.tap(ActionId.TV_COL_QUEUE)
+                    playerConnection.addToQueue(allSongs.map { it.toMediaMetadata().toMediaItem() })
+                },
+            )
+            TvCircleButton(
+                icon = AuraIcons.Shuffle,
+                contentDescription = stringResource(R.string.shuffle),
+                enabled = allSongs.isNotEmpty(),
+                onClick = { ActionLog.tap(ActionId.TV_COL_SHUFFLE); onShuffle() },
+            )
+            TvCircleButton(
+                icon = if (saved) AuraIcons.Check else AuraIcons.Plus,
+                contentDescription = stringResource(if (saved) R.string.saved else R.string.save),
+                active = saved,
+                // Saving a list whose songs have not loaded would store an empty one (the Aura header's rule).
+                enabled = allSongs.isNotEmpty() || dbPlaylist != null,
+                onClick = {
+                    ActionLog.tap(ActionId.TV_COL_SAVE)
+                    auraToggleOnlinePlaylistSaved(context, database, scope, current, allSongs, dbPlaylist)
+                },
+            )
+            TvCircleButton(
+                icon = AuraIcons.More,
+                contentDescription = stringResource(R.string.more_options),
+                onClick = {
+                    ActionLog.tap(ActionId.TV_COL_MENU)
+                    menuState.show {
+                        YouTubePlaylistMenu(playlist = current, songs = allSongs, coroutineScope = scope, onDismiss = menuState::dismiss)
+                    }
+                },
+            )
+            TvPlayButton(
+                playing = playingThis,
+                contentDescription = stringResource(if (playingThis) R.string.pause else R.string.play),
+                playIcon = AuraIcons.Play,
+                pauseIcon = AuraIcons.Pause,
+                modifier = Modifier.focusRequester(memory.fallback),
+                onClick = {
+                    ActionLog.tap(ActionId.TV_COL_PLAY)
+                    if (playingThis) playerConnection.togglePlayPause() else if (allSongs.isNotEmpty()) playFrom(0)
+                },
+            )
+        },
+        content = {
+            itemsIndexed(allSongs, key = { index, s -> "${s.id}_$index" }) { index, song ->
+                // Hide explicit: the Aura list shows the row but will not play it; on the TV it is simply not offered.
+                if (hideExplicit && song.explicit) return@itemsIndexed
+                val rowKey = "${song.id}_$index"
+                TvTrackRow(
+                    title = song.title,
+                    subtitle = song.artists.joinToString { it.name },
+                    thumbnailUrl = song.thumbnail,
+                    seed = song.id,
+                    saved = false,
+                    active = song.id == mediaMetadata?.id,
+                    modifier = Modifier.tvRemembered(memory, rowKey),
+                    onClick = {
+                        ActionLog.tap(ActionId.TV_COL_SONG)
+                        memory.key = rowKey
+                        if (song.id == mediaMetadata?.id) playerConnection.togglePlayPause() else playFrom(index)
+                    },
+                    onLongClick = {
+                        ActionLog.tap(ActionId.TV_COL_SONG_MENU)
+                        memory.key = rowKey
+                        menuState.show { YouTubeSongMenu(song = song, navController = navController, onDismiss = menuState::dismiss) }
+                    },
+                )
+            }
+            tvRelatedShelf("related", context.getString(R.string.tv_related), relatedItems, kinds, memory, actions)
+        },
+    )
+}
