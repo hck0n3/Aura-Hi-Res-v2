@@ -135,17 +135,23 @@ class AutoRecoPlaylistWorker(
                 .take(TASTE_SONGS_PER_SOURCE)
         }.getOrDefault(emptyList()).filterNot { it.isDisliked(disliked) }
 
+        val last2Days = mostPlayedSince(nowLocal.minusDays(2))
+        val last7Days = mostPlayedSince(nowLocal.minusDays(7))
+        val last30Days = mostPlayedSince(nowLocal.minusDays(30))
+        val allTime = mostPlayedSince(null)
         val seeds = RecoTasteSeeds.select(
-            last2Days = mostPlayedSince(nowLocal.minusDays(2)),
-            last7Days = mostPlayedSince(nowLocal.minusDays(7)),
-            last30Days = mostPlayedSince(nowLocal.minusDays(30)),
-            allTime = mostPlayedSince(null),
+            last2Days = last2Days,
+            last7Days = last7Days,
+            last30Days = last30Days,
+            allTime = allTime,
             liked = liked,
             idOf = { it.id },
         )
         val tasteSongs = seeds.map { it.item }
         if (tasteSongs.isEmpty()) return // Nothing to learn from yet — keep whatever exists.
-        val tasteIds = tasteSongs.map { it.id }.toSet()
+        // Every song READ above is known to the user, even past a seed cap (all-time top, older likes):
+        // none of them may come back as "new".
+        val knownIds = RecoTasteSeeds.knownIds(listOf(last2Days, last7Days, last30Days, allTime, liked)) { it.id }
         // Exclude the CURRENT playlist so a refresh cannot republish the same 20 songs when AI
         // sticks to the same assertive artist circle (the "3 days same recommendations" bug).
         val previousSongs = runCatching {
@@ -153,7 +159,7 @@ class AutoRecoPlaylistWorker(
         }.getOrDefault(emptyList())
         val previousIds = previousSongs.map { it.song.id }.toSet()
         val previousTitles = previousSongs.take(24).joinToString(", ") { it.song.title }
-        val excludeIds = tasteIds + previousIds
+        val excludeIds = knownIds + previousIds
 
         val promptSeeds = RecoTasteSeeds.forPrompt(seeds)
         fun linesOf(vararg tiers: RecoTasteSeeds.Tier) = promptSeeds

@@ -64,6 +64,10 @@ object RecoTasteSeeds {
         return out
     }
 
+    /** Ids of EVERY song read as taste input (not only the capped seeds): all of them are excluded as "new". */
+    fun <T> knownIds(lists: List<List<T>>, idOf: (T) -> String): Set<String> =
+        lists.flatten().mapTo(HashSet(), idOf)
+
     /** At most [PROMPT_MAX] seeds for the prompt: history first (newest window first), likes keep their share. */
     fun <T> forPrompt(seeds: List<Seed<T>>): List<Seed<T>> {
         val history = seeds.filter { it.tier != Tier.LIKED }

@@ -4,6 +4,7 @@ import iad1tya.echo.music.reco.RecoTasteSeeds.Tier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import kotlin.random.Random
 
 /**
@@ -93,5 +94,28 @@ class RecoTasteSeedsTest {
         assertEquals(RecoTasteSeeds.FALLBACK_SEEDS, first.size)
         assertTrue(pool.containsAll(first) && pool.containsAll(second))
         assertTrue(first != second)
+    }
+
+    @Test
+    fun `every song read is excluded, not only the capped seeds`() {
+        val d2 = ids("a", 20)
+        val all = ids("z", 20)
+        val liked = ids("l", 20)
+        val seeds = select(d2 = d2, all = all, liked = liked)
+        val known = RecoTasteSeeds.knownIds(listOf(d2, emptyList(), emptyList(), all, liked)) { it }
+        // The all-time #1 is not a seed (recent history is enough) and like #20 is past the cap…
+        assertTrue(seeds.none { it.item == "z1" || it.item == "l20" })
+        // …yet both stay known, so neither can come back as "new".
+        assertTrue(known.containsAll(d2 + all + liked))
+        assertTrue(known.containsAll(seeds.map { it.item }))
+    }
+
+    @Test
+    fun `the worker excludes every list it reads`() {
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }
+            .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
+        val worker = File(root, "app/src/main/kotlin/com/music/echo/reco/AutoRecoPlaylistWorker.kt").readText()
+        assertTrue(worker.contains("RecoTasteSeeds.knownIds(listOf(last2Days, last7Days, last30Days, allTime, liked))"))
+        assertTrue(worker.contains("val excludeIds = knownIds + previousIds"))
     }
 }
