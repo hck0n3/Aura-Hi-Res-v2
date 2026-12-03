@@ -1136,8 +1136,8 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.HOME.DISCOVERY_CHART_PLAY_ALL` | Inicio ▸ «Lo más escuchado en tu país»: «Reproducir todo» |
 | `UI.SEARCHTAB.CATEGORY` | Buscar ▸ Explorar: baldosa de categoría (abre sus listas) |
 | `UI.SEARCHTAB.CATEGORY_PLAYLIST` | Buscar ▸ Explorar ▸ hoja de una categoría: abrir una lista (sin reproducir) |
-| `UI.SEARCH.TRENDING` | Buscar (campo vacío) ▸ «Tendencias de búsqueda»: buscar esa tendencia |
-| `UI.SEARCH.TRENDING_FILL` | Buscar ▸ «Tendencias de búsqueda»: copiar la tendencia al campo (flecha) |
+| `UI.SEARCH.TRENDING` | *(retirado 2026-12-03: el dueño no quiere las tendencias en Buscar)* Buscar (campo vacío) ▸ «Tendencias de búsqueda»: buscar esa tendencia |
+| `UI.SEARCH.TRENDING_FILL` | *(retirado 2026-12-03: ver `UI.SEARCH.TRENDING`)* Buscar ▸ «Tendencias de búsqueda»: copiar la tendencia al campo (flecha) |
 | `UI.STATS.POPULARITY_ARTIST` | Estadísticas ▸ «Popularidad»: abrir uno de tus artistas menos conocidos |
 | `UI.WRAPPED.START` | Resumen (página): «¡Vamos allá!» (abre las historias desde el principio) |
 | `UI.WRAPPED.TILE` | Resumen (página): acceso directo (abre las historias en su tarjeta) |

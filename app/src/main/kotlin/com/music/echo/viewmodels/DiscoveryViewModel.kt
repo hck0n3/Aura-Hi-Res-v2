@@ -43,9 +43,9 @@ import javax.inject.Inject
 /**
  * Owner 2026-12-03 («usa lo que Aura ya puede leer de Spotify, Apple Music y YouTube Music para mejorar la app»): the discovery shelves
  * of Inicio («Lo más escuchado en tu país», «Lanzamientos de la semana», «Listas editoriales de tus géneros», «Descubre por artistas
- * parecidos»), Buscar (Spotify's categories, «Tendencias») and Estadísticas («Popularidad»).
+ * parecidos»), Buscar (Spotify's categories) and Estadísticas («Popularidad»).
  *
- * Each screen asks only for its own part ([loadHome], [loadExplore], [loadTrending], [loadPopularity]); every load runs once per
+ * Each screen asks only for its own part ([loadHome], [loadExplore], [loadPopularity]); every load runs once per
  * instance, on IO, AFTER the screen's own content (the screen decides when), and its shelf stays null — hidden — until it has
  * something or for good when it fails. Network work and caches live in [DiscoveryRepository]; the choices in [DiscoveryRules].
  * Nothing about the user's listening leaves the phone except the names of their top artists (Spotify search) and the country.
@@ -95,7 +95,6 @@ class DiscoveryViewModel @Inject constructor(
     private var homeStarted = false
     private var homeTrendsStarted = false
     private var exploreStarted = false
-    private var trendingStarted = false
     private var popularityJob: Job? = null
     private var popularityFor: List<String> = emptyList()
     private var tapJob: Job? = null
@@ -220,15 +219,6 @@ class DiscoveryViewModel @Inject constructor(
         if (exploreStarted) return
         exploreStarted = true
         viewModelScope.launch(Dispatchers.IO) { _categories.value = DiscoveryRepository.spotifyCategories(context) }
-    }
-
-    /** The country's top for «Tendencias» (the same daily cache as Inicio's charts). Idempotent. */
-    fun loadTrending() {
-        if (trendingStarted) return
-        trendingStarted = true
-        viewModelScope.launch(Dispatchers.IO) {
-            _charts.value = DiscoveryRepository.countryCharts(context, DiscoveryRepository.contentCountry(context))
-        }
     }
 
     /** The playlists of a category, for its sheet; null when Spotify did not answer. */
