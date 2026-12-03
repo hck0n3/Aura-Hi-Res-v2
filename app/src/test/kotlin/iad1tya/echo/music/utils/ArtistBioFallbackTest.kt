@@ -109,4 +109,15 @@ class ArtistBioFallbackTest {
         )
         assertNull(ArtistBioFallback.cleanLastFmBio("   "))
     }
+
+    @Test
+    fun `only a Last fm API error stops the English retry, an answer without a bio does not`() {
+        assertTrue(ArtistBioFallback.isLastFmError("""{"message":"Pro Required","error":33}"""))
+        assertTrue(ArtistBioFallback.isLastFmError("""{"message":"The artist you supplied could not be found","error":6}"""))
+        assertFalse(
+            "a localized answer with an empty bio is asked again in English",
+            ArtistBioFallback.isLastFmError("""{"artist":{"bio":{"summary":" <a href=\"https://www.last.fm/music/X\">Read more on Last.fm</a>","content":""}}}"""),
+        )
+        assertFalse(ArtistBioFallback.isLastFmError("<html>502</html>"))
+    }
 }

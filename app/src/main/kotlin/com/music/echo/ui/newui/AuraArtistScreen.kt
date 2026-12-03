@@ -503,7 +503,7 @@ fun AuraArtistScreen(
                             // YouTube Music's own bio first; the web one (Wikipedia / Last.fm) only when it sent none.
                             val description = artistPage.description
                                 .takeUnless { it.isNullOrBlank() && descriptionRuns.isNullOrEmpty() }
-                                ?: fallbackBio
+                                ?: fallbackBio?.text
                             if (!description.isNullOrEmpty() || !descriptionRuns.isNullOrEmpty()) {
                                 Spacer(Modifier.height(16.dp))
                                 AuraSectionLabel(

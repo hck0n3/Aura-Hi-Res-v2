@@ -99,28 +99,30 @@ class ArtistViewModel @Inject constructor(
     // Owner 2026-12-03: «la biografía no siempre aparece; que la jale de la web cuando no la encuentre». The «Acerca de» text
     // when YouTube Music sends no description: Wikipedia (the user's language, then English), then Last.fm — see
     // [iad1tya.echo.music.utils.ArtistBioFallback]. Null while loading, when YouTube Music has its own, or when no source has one.
-    private val _fallbackBio = MutableStateFlow<String?>(null)
-    val fallbackBio: StateFlow<String?> = _fallbackBio
+    private val _fallbackBio = MutableStateFlow<iad1tya.echo.music.utils.ArtistBioFallback.Bio?>(null)
+    val fallbackBio: StateFlow<iad1tya.echo.music.utils.ArtistBioFallback.Bio?> = _fallbackBio
     private var fallbackBioRequested = false
 
     private fun loadFallbackBio(page: ArtistPage) {
         if (!page.description.isNullOrBlank() || !page.descriptionRuns.isNullOrEmpty()) return
         fallbackBioCache[artistId]?.let { cached ->
-            _fallbackBio.value = cached.ifEmpty { null }
+            _fallbackBio.value = cached.bio
             return
         }
         val name = page.artist.title.trim()
         if (name.isEmpty() || fallbackBioRequested) return
         fallbackBioRequested = true
         viewModelScope.launch(Dispatchers.IO) {
-            val bio = iad1tya.echo.music.utils.ArtistBioFallback.fetch(
+            // Nothing is asked for while the owner keeps the description hidden; it starts if he shows it again.
+            context.dataStore.data.first { it[iad1tya.echo.music.constants.ShowArtistDescriptionKey] ?: true }
+            val outcome = iad1tya.echo.music.utils.ArtistBioFallback.fetch(
                 name,
                 iad1tya.echo.music.utils.resolveAppLanguageTag(context),
             )
-            // A miss is remembered for the session too (empty string): an artist no source knows is not asked for again on
-            // every visit (battery, AGENTS rule 7). The next app start tries again.
-            fallbackBioCache[artistId] = bio.orEmpty()
-            _fallbackBio.value = bio
+            // A miss is remembered for the session too: an artist no source knows is not asked for again on every visit (battery,
+            // AGENTS rule 7). A request that went unanswered is not a miss: the next visit asks again.
+            if (!outcome.failed) fallbackBioCache[artistId] = outcome
+            _fallbackBio.value = outcome.bio
         }
     }
 
@@ -398,8 +400,9 @@ class ArtistViewModel @Inject constructor(
             iad1tya.echo.music.ui.newui.ArtistLatestRelease.DateIndex,
         >()
 
-        // Session cache of the web bio fallback, keyed by the navigated artistId ("" = no source had one).
-        private val fallbackBioCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+        // Session cache of the web bio fallback, keyed by the navigated artistId (a null bio = every source answered it has none).
+        private val fallbackBioCache =
+            java.util.concurrent.ConcurrentHashMap<String, iad1tya.echo.music.utils.ArtistBioFallback.Outcome>()
 
         // Session cache of the Apple Music shelves matched on YouTube Music, keyed by the navigated artistId.
         private val artistExtrasCache =

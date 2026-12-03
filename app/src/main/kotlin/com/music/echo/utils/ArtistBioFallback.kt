@@ -11,6 +11,9 @@ import io.ktor.client.request.parameter
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.encodeURLQueryComponent
 import io.ktor.http.isSuccess
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -23,7 +26,7 @@ import java.util.Locale
  * Owner 2026-12-03: «La información del artista, su biografía, no siempre aparece; me gustaría que eso lo jalara de la web cuando no
  * la encuentre». The artist page's «Acerca de» text when YouTube Music sends none: Wikipedia in the user's language, then English
  * Wikipedia, then the Last.fm `artist.getInfo` bio. The parsing and the page choice are pure (JVM-tested); [fetch] makes at most three
- * Wikipedia requests per language and one Last.fm request, and the artist's name only travels in those requests, never to a log.
+ * Wikipedia requests per language and two Last.fm requests, and the artist's name only travels in those requests, never to a log.
  */
 object ArtistBioFallback {
     private const val USER_AGENT = "AuraHiRes (https://github.com/hck0n3)"
@@ -149,18 +152,47 @@ object ArtistBioFallback {
             .replace("&nbsp;", " ")
             .replace("&amp;", "&")
 
+    /** Where a fallback bio comes from: the «Acerca de» block names it under the text (attribution, CC BY-SA). */
+    enum class Source { WIKIPEDIA, LAST_FM }
+
+    data class Bio(val text: String, val source: Source)
+
     /**
-     * The bio for [artistName]: Wikipedia in [languageTag]'s language, then English Wikipedia, then Last.fm (in the same language).
-     * Null when no source has one or the network failed. Never throws.
+     * What [fetch] found: [bio] when a source had one. Without one, [failed] tells a request that went unanswered (no network, a 429, a
+     * 5xx: ask again on a later visit) from every source answering that it has none (worth remembering for the session).
      */
-    suspend fun fetch(artistName: String, languageTag: String?): String? {
+    data class Outcome(val bio: Bio?, val failed: Boolean)
+
+    /** A request that got no answer; [fetch] stops at the first one. */
+    private class Unanswered : Exception()
+
+    /** True when a Last.fm answer is an API error (error 33 for the embedded key): the other language would get the same answer. */
+    fun isLastFmError(body: String): Boolean = runCatching {
+        (json.parseToJsonElement(body) as? JsonObject)?.get("error") != null
+    }.getOrDefault(false)
+
+    /**
+     * The bio for [artistName]: Wikipedia in [languageTag]'s language, then English Wikipedia, then Last.fm in the same language and then
+     * in English. Stops at the first request that is not answered ([Outcome.failed]). Cancellation is passed on; nothing else is thrown.
+     */
+    suspend fun fetch(artistName: String, languageTag: String?): Outcome {
         val name = artistName.trim()
-        if (name.isEmpty()) return null
+        if (name.isEmpty()) return Outcome(null, failed = false)
         val language = wikiLanguage(languageTag)
-        for (edition in listOf(language, "en").distinct()) {
-            fromWikipedia(name, edition)?.let { return it }
+        try {
+            for (edition in listOf(language, "en").distinct()) {
+                fromWikipedia(name, edition)?.let { return Outcome(Bio(it, Source.WIKIPEDIA), failed = false) }
+            }
+        } catch (e: Unanswered) {
+            return Outcome(null, failed = true)
         }
-        return LastFM.getArtistInfoBody(name, language)?.let(::parseLastFmBio)
+        if (!LastFM.isInitialized()) return Outcome(null, failed = false)
+        for (lang in listOf(language, "en").distinct()) {
+            val body = LastFM.getArtistInfoBody(name, lang) ?: return Outcome(null, failed = true)
+            parseLastFmBio(body)?.let { return Outcome(Bio(it, Source.LAST_FM), failed = false) }
+            if (isLastFmError(body)) break
+        }
+        return Outcome(null, failed = false)
     }
 
     private suspend fun fromWikipedia(name: String, edition: String): String? {
@@ -175,13 +207,25 @@ object ArtistBioFallback {
     private suspend fun summary(base: String, title: String): WikiSummary? =
         get("$base/api/rest_v1/page/summary/${title.replace(' ', '_').encodeURLQueryComponent()}")?.let(::parseSummary)
 
-    private suspend fun get(url: String, query: Map<String, String> = emptyMap()): String? = runCatching {
+    /** The body of a 2xx answer; null for any other answer (404: no such page). Throws [Unanswered] on no answer, a 429 or a 5xx. */
+    private suspend fun get(url: String, query: Map<String, String> = emptyMap()): String? = try {
         val response = client.get(url) {
             header("User-Agent", USER_AGENT)
             query.forEach { (key, value) -> parameter(key, value) }
         }
-        if (response.status.isSuccess()) response.bodyAsText() else null
-    }.getOrNull()
+        when {
+            response.status.value == 429 || response.status.value >= 500 -> throw Unanswered()
+            response.status.isSuccess() -> response.bodyAsText()
+            else -> null
+        }
+    } catch (e: Unanswered) {
+        throw e
+    } catch (e: CancellationException) {
+        currentCoroutineContext().ensureActive()
+        throw Unanswered()
+    } catch (e: Exception) {
+        throw Unanswered()
+    }
 
     private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
 }
