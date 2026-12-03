@@ -343,6 +343,15 @@ class AppleMusicArtistPageTest {
         assertEquals("a guest record (row 319)", listOf("1"), full.appearsOn.map { it.appleId })
         assertEquals(listOf("3", "2"), full.studioAlbums.map { it.appleId })
         assertTrue(full.singles.isEmpty())
+        // Review fix: a name that holds a separator is still one name.
+        val wy = """{"resultCount":3,"results":[
+            {"wrapperType":"artist","artistId":40,"artistName":"Wisin & Yandel"},
+            {"wrapperType":"collection","artistId":41,"collectionId":10,"artistName":"Daddy Yankee, Wisin & Yandel","collectionName":"Si Supieras - Single","releaseDate":"2019-01-01T08:00:00Z"},
+            {"wrapperType":"collection","artistId":42,"collectionId":11,"artistName":"Romeo Santos","collectionName":"Noche de Sexo (feat. Wisin & Yandel) - Single","releaseDate":"2011-01-01T08:00:00Z"},
+            {"wrapperType":"collection","artistId":43,"collectionId":12,"artistName":"Don Omar feat. Wisin & Yandel","collectionName":"Ella y Yo (Remix) - Single","releaseDate":"2006-01-01T08:00:00Z"}]}"""
+        val forWy = AppleMusicArtistPage.completeFromLookup(none, all, "40", wy)
+        assertEquals("co-primary with Daddy Yankee", listOf("10"), forWy.singles.map { it.appleId })
+        assertEquals("guests (one only after «feat.»)", listOf("11", "12"), forWy.appearsOn.map { it.appleId })
     }
 
     @Test

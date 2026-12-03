@@ -424,8 +424,12 @@ object AppleMusicArtistPage {
                 val own = result["artistId"].str() == artistId
                 // Review fix: one of the primary names, whole — never a guest after «feat.» in the same line («Farruko, Nicki Minaj &
                 // Bad Bunny feat. 21 Savage & Rvssian» is no record of 21 Savage's own).
-                val coPrimary = !own && artistWords.isNotEmpty() &&
-                    artistWords in iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.creditNames(credit.split(GUEST_CREDIT, limit = 2).first())
+                // Review fix: an artist whose name holds a separator («Wisin & Yandel», «Mau y Ricky») is found whole in the head too.
+                val head = credit.split(GUEST_CREDIT, limit = 2).first()
+                val coPrimary = !own && artistWords.isNotEmpty() && (
+                    artistWords in iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.creditNames(head) ||
+                        " ${iad1tya.echo.music.ui.screens.artist.ArtistDiscography.fold(head)} ".contains(" $artistWords ")
+                    )
                 val key = titleKey(title)
                 if (key.isEmpty() || key.startsWith("|")) continue
                 val shelf = when {
