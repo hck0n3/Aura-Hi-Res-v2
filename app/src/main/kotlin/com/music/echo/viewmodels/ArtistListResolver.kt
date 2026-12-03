@@ -29,6 +29,7 @@ import timber.log.Timber
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Owner 2026-12-03, round 2: «la playlist "This Is" trata de precargarla en segundo plano para que cuando el usuario la toque pueda entrar
@@ -124,10 +125,13 @@ object ArtistListResolver {
 
         @Volatile var userJob: Job? = null
 
-        fun watched(): Boolean = state.subscriptionCount.value > 0
+        /** List screens showing this list now ([setShown]); one kept in the back stack still collects [state] but is not counted. */
+        val shown = AtomicInteger(0)
 
-        /** A list being matched or shown on a screen is never dropped. */
-        fun inUse(): Boolean = mutex.isLocked || watched() || userJob?.isActive == true
+        fun watched(): Boolean = shown.get() > 0
+
+        /** A list being matched, or held by a screen (also in the back stack), is never dropped. */
+        fun inUse(): Boolean = mutex.isLocked || watched() || state.subscriptionCount.value > 0 || userJob?.isActive == true
 
         fun reset() {
             tracks = ArrayList()
@@ -198,6 +202,15 @@ object ArtistListResolver {
     fun titleOf(key: ArtistLists.Key): String? = titles[key.value]
 
     fun state(key: ArtistLists.Key): StateFlow<State> = entry(key).state
+
+    /**
+     * A list screen showing [key] became visible ([shown], its ON_START) or stopped being so (ON_STOP, or it went away): only a list
+     * some screen shows searches at the front of the [gate]. Every call with true is matched by one with false.
+     */
+    fun setShown(key: ArtistLists.Key, shown: Boolean) {
+        val counter = entry(key).shown
+        if (shown) counter.incrementAndGet() else counter.updateAndGet { maxOf(0, it - 1) }
+    }
 
     /**
      * The Apple release [key] (an [ArtistLists.Kind.APPLE_RELEASE]): its date and songs from one iTunes lookup, kept for the session once

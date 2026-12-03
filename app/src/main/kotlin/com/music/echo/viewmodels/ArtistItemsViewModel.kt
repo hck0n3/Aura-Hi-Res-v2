@@ -1426,6 +1426,21 @@ constructor(
         listKey?.let { ArtistListResolver.open(context, it, force = true) }
     }
 
+    private var listShown = false
+
+    /** The screen of an artist-page list is visible (ON_START) or not (ON_STOP, gone): its searches go first only while it is. */
+    fun setListShown(shown: Boolean) {
+        val key = listKey ?: return
+        if (shown == listShown) return
+        listShown = shown
+        ArtistListResolver.setShown(key, shown)
+    }
+
+    override fun onCleared() {
+        setListShown(false)
+        super.onCleared()
+    }
+
     fun loadMore() {
         // An artist-page list has no next page: it fills in on its own, and reaching its end only asks a paused one to go on.
         if (browseId == ArtistSectionBuffer.PLAYLIST_BUFFER_BROWSE_ID) {

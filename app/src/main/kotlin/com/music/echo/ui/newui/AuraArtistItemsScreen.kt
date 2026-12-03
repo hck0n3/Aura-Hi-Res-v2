@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -106,6 +107,13 @@ fun AuraArtistItemsScreen(
     val itemsPage by viewModel.itemsPage.collectAsState()
     val hasFailed by viewModel.hasFailed.collectAsState()
     val listCanRetry by viewModel.listCanRetry.collectAsState()
+    // Between this destination's ON_START and ON_STOP (not while another screen covers it in the back stack): an artist-page list
+    // searches at the front only while it is seen.
+    val listVisible = iad1tya.echo.music.ui.utils.rememberIsAppInForeground()
+    DisposableEffect(listVisible) {
+        viewModel.setListShown(listVisible)
+        onDispose { viewModel.setListShown(false) }
+    }
     val bloom = rememberAuraBloom(mediaMetadata?.id)
     val pageItems = itemsPage?.items.orEmpty().distinctBy { it.id }
     val asSongList = viewModel.isSongPlaylist || (pageItems.firstOrNull() is SongItem &&
