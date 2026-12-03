@@ -1091,6 +1091,27 @@ class ArtistExtraSourcesTest {
     )
 
     @Test
+    fun `an unanswered playlist search builds nothing, and one release is never shown twice across runs`() = runBlocking {
+        val vida = playlistCases().first { it.appleTitle == "VIDA" }
+        val memo = ArtistExtraSources.MatchMemo()
+        val builds = ArrayList<String>()
+        val first = resolveVida(memo, searchPlaylists = { null }, builds = builds) // a 429
+        assertFalse(first.complete)
+        assertTrue("nothing built while the playlist search is owed", builds.isEmpty() && first.extras.albums.isEmpty())
+        val second = resolveVida(memo, builds = builds)
+        assertTrue(second.complete)
+        assertEquals(listOf(vida.playlist.id), second.extras.albums.map { it.id })
+        assertTrue(builds.isEmpty())
+        // A run that kept an earlier built list of the same Apple release: the newer playlist stands for it, once.
+        val builtEarlier = ArtistExtraSources.Extras.EMPTY.copy(
+            albums = listOf(built("1889335282", "VIDA", 2023)),
+            appleIds = mapOf(built("1889335282", "VIDA", 2023).id to "1889335282"),
+        )
+        assertEquals(listOf(vida.playlist.id), (second.extras + builtEarlier).albums.map { it.id })
+        assertEquals("another release is kept", 2, (second.extras + builtEarlier.copy(appleIds = mapOf(built("1889335282", "VIDA", 2023).id to "other"))).albums.size)
+    }
+
+    @Test
     fun `a compilation is never a user's playlist, it is built from Apple's own songs`() = runBlocking {
         val vida = playlistCases().first { it.appleTitle == "VIDA" }
         val searched = ArrayList<String>()

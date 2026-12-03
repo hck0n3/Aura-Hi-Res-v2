@@ -61,25 +61,36 @@ object ArtistExtraSources {
         val liveLists: List<PlaylistItem> = emptyList(),
         /** Round 5: Apple's year of each added YouTube playlist (by id), so it takes its place by date on its shelf ([insertByYear]). */
         val years: Map<String, Int> = emptyMap(),
+        /** Review fix: the Apple release (its id) each added item stands for, by item id — what [plus] never shows twice. */
+        val appleIds: Map<String, String> = emptyMap(),
     ) {
         val isEmpty: Boolean
             get() = liveAlbums.isEmpty() && appearsOn.isEmpty() && similarArtists.isEmpty() && playlists.isEmpty() &&
                 albums.isEmpty() && singles.isEmpty() && compilations.isEmpty() && latest == null && liveLists.isEmpty()
 
-        /** These items, then those of [other] that are not here (by id): a retry never loses what an earlier partial run found. */
-        operator fun plus(other: Extras) = Extras(
-            (liveAlbums + other.liveAlbums).distinctBy { it.id },
-            (appearsOn + other.appearsOn).distinctBy { it.id },
-            (similarArtists + other.similarArtists).distinctBy { it.id },
-            (playlists + other.playlists).distinctBy { it.id },
-            (albums + other.albums).distinctBy { it.id },
-            (singles + other.singles).distinctBy { it.id },
-            (compilations + other.compilations).distinctBy { it.id },
-            latest ?: other.latest,
-            topSongs.ifEmpty { other.topSongs },
-            (liveLists + other.liveLists).distinctBy { it.id },
-            other.years + years,
-        )
+        /**
+         * These items, then those of [other] that are not here — by id, nor as the same Apple release ([appleIds]: a later run's
+         * playlist and an earlier run's built list of one release are one): a retry never loses what an earlier partial run found.
+         */
+        operator fun plus(other: Extras): Extras {
+            val taken = appleIds.values.toHashSet()
+            fun <T : YTItem> join(mine: List<T>, theirs: List<T>): List<T> =
+                (mine + theirs.filter { item -> other.appleIds[item.id]?.let { it !in taken } ?: true }).distinctBy { it.id }
+            return Extras(
+                join(liveAlbums, other.liveAlbums),
+                (appearsOn + other.appearsOn).distinctBy { it.id },
+                (similarArtists + other.similarArtists).distinctBy { it.id },
+                (playlists + other.playlists).distinctBy { it.id },
+                join(albums, other.albums),
+                join(singles, other.singles),
+                join(compilations, other.compilations),
+                latest ?: other.latest,
+                topSongs.ifEmpty { other.topSongs },
+                join(liveLists, other.liveLists),
+                other.years + years,
+                other.appleIds + appleIds,
+            )
+        }
 
         companion object {
             val EMPTY = Extras(emptyList(), emptyList(), emptyList())
@@ -335,6 +346,11 @@ object ArtistExtraSources {
             topSongs = apple.topSongs.take(ArtistPopularOrder.MAX_RANKED),
             liveLists = apple.liveAlbums.mapNotNull { liveLists[it.appleId] }.distinctBy { it.id },
             years = HashMap(years),
+            appleIds = HashMap<String, String>().apply {
+                for ((appleId, item) in releases) put(item.id, appleId)
+                for ((appleId, item) in liveLists) put(item.id, appleId)
+                for ((appleId, item) in live) put(item.id, appleId)
+            },
         )
         val publishLock = Any()
         fun publish() = synchronized(publishLock) { onProgress(snapshot()) }
@@ -377,20 +393,19 @@ object ArtistExtraSources {
                 if (tile != null && !ArtistLists.isListTile(tile)) album.year?.let { years[tile.id] = it }
                 return tile
             }
-            var answered = true
+            // Review fix: a request that went unanswered builds nothing — the next pass decides, so one release is never shown twice
+            // (built now, its playlist accepted later).
             val tracks = runCatching { releaseTracks(album) }.getOrNull()
-            if (tracks == null) answered = false
-            if (playlists && tracks != null && tracks.size >= PLAYLIST_MIN_TRACKS) {
+            if (tracks == null) {
+                complete.set(false)
+                return null
+            }
+            if (playlists && tracks.size >= PLAYLIST_MIN_TRACKS) {
                 val title = displayTitle(album.title)
-                val found = run.search { searchPlaylists("$artistName $title") }
-                if (found == null) answered = false
-                for (candidate in found.orEmpty().filter { playlistTitleFits(album.title, artistName, it) }.take(PLAYLIST_CANDIDATES)) {
-                    // Null: the network failed; empty: a list that cannot be read (deleted, private) — just not this one.
-                    val songs = run.search { playlistSongs(candidate.id) }
-                    if (songs == null) {
-                        answered = false
-                        continue
-                    }
+                val found = run.search { searchPlaylists("$artistName $title") } ?: return null
+                for (candidate in found.filter { playlistTitleFits(album.title, artistName, it) }.take(PLAYLIST_CANDIDATES)) {
+                    // Null: the network failed (the next pass asks again); empty: a list that cannot be read (deleted, private).
+                    val songs = run.search { playlistSongs(candidate.id) } ?: return null
                     if (acceptPlaylist(album.title, tracks, artistName, candidate, songs)) {
                         val tile = candidate.copy(
                             title = title,
@@ -408,7 +423,7 @@ object ArtistExtraSources {
                 complete.set(false)
                 return null
             }
-            if (answered) memo?.put(memoKey, built.tile) else complete.set(false)
+            memo?.put(memoKey, built.tile)
             return built.tile
         }
 
