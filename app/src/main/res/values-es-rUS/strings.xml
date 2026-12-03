@@ -305,4 +305,7 @@
     <string name="queue_closed_undo">Cola cerrada</string>
     <string name="soft_dislike_undo_artist">Se recomendará menos a %1$s</string>
     <string name="soft_dislike_undo_generic">Se mostrará menos de esto</string>
+    <string name="playlist_enhance">Mejorar</string>
+    <string name="playlist_enhance_suggested">Sugerida</string>
+    <string name="playlist_enhance_hide">Ocultar sugerencia</string>
 </resources>

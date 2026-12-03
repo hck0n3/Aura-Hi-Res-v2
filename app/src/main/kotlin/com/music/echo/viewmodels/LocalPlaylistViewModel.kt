@@ -406,11 +406,8 @@ constructor(
         if (toAdd.isEmpty()) return 0
         database.addSongToPlaylist(pl, toAdd)
         sessionAddedIds += toAdd
-        // Pure-local playlists have browseId == null (the only case this feature is shown), but keep the
-        // YouTube mirror for safety/parity with AddToPlaylistDialog if ever used on a synced playlist.
-        pl.playlist.browseId?.let { browseId ->
-            toAdd.forEach { YouTube.addToPlaylist(browseId, it) }
-        }
+        // A synced playlist gets the songs on YouTube too (row 343's remote-edit path: ordered, survives leaving the screen).
+        iad1tya.echo.music.utils.RemotePlaylistEdits.addInBackground(database, pl.id, toAdd)
         return toAdd.size
     }
 

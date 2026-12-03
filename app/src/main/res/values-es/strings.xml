@@ -1085,4 +1085,7 @@
     <string name="wrapped_story_mute">Silenciar la vista previa</string>
     <string name="wrapped_story_unmute">Activar el sonido de la vista previa</string>
     <string name="wrapped_story_share">Compartir esta tarjeta</string>
+    <string name="playlist_enhance">Mejorar</string>
+    <string name="playlist_enhance_suggested">Sugerida</string>
+    <string name="playlist_enhance_hide">Ocultar sugerencia</string>
 </resources>

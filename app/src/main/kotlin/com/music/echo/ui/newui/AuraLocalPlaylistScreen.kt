@@ -111,6 +111,7 @@ import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.playback.ExoDownloadService
 import iad1tya.echo.music.playback.ShuffleContexts
 import iad1tya.echo.music.playback.queues.ListQueue
+import iad1tya.echo.music.models.toMediaMetadata
 import iad1tya.echo.music.ui.component.DefaultDialog
 import iad1tya.echo.music.ui.component.DraggableScrollbar
 import iad1tya.echo.music.ui.component.EnhancedShuffleChip
@@ -271,6 +272,14 @@ fun AuraLocalPlaylistScreen(
     }
 
     val editable: Boolean = playlist?.playlist?.isEditable == true
+
+    // «Mejorar» (owner 2026-12-03): a VIEW of an own playlist with one suggestion every 5 songs, like Spotify's Enhance. Nothing
+    // is saved until «+» (the footer's own add path); «✕» only hides it here. The suggestions are the footer's batch
+    // (sheetSuggestedSongs), read only while the view is on, so a playlist that is never enhanced computes nothing new.
+    var enhanced by rememberSaveable { mutableStateOf(false) }
+    val enhanceGone = remember { mutableStateListOf<String>() }
+    val enhancedNow = enhanced && editable && !isSearching && !inSelectMode
+    val enhanceSuggestions = if (enhancedNow) viewModel.sheetSuggestedSongs.collectAsState().value else emptyList()
 
     // Row 427: a playlist the user follows gets YouTube's related shelf as its footer (an owned one gets suggested songs).
     val relatedItems by viewModel.relatedItems.collectAsState()
@@ -593,7 +602,7 @@ fun AuraLocalPlaylistScreen(
     }
 
     val canDrag = sortType == PlaylistSongSortType.CUSTOM && !locked && !inSelectMode &&
-        !isSearching && editable
+        !isSearching && editable && !enhancedNow
     // Deliberately NOT gated on `locked` (that toggle guards accidental drag-reordering only): swiping
     // to delete is a separate, deliberate gesture, and coupling it to the reorder lock meant it never
     // appeared for a locked (the default) playlist even with the setting on. Gated on `editable` so it
@@ -612,6 +621,15 @@ fun AuraLocalPlaylistScreen(
         if (isSearching) filteredSongs else mutableSongs,
         hiddenSongIds,
     ) { it.song }
+    val enhanceVisible = if (enhancedNow) {
+        iad1tya.echo.music.reco.EnhancePlaylist.visible(
+            enhanceSuggestions,
+            { it.id },
+            enhanceGone.toSet(),
+            songs.mapTo(HashSet()) { it.song.id },
+        )
+    } else emptyList()
+    val enhanceSegments = iad1tya.echo.music.reco.EnhancePlaylist.segments(rows.size, enhanceVisible.size)
 
     // Wide pane only: genre column. The genre is the ARTIST's (on-device GenreCache), never guessed.
     val trackGenres = rememberAuraTrackGenres(
@@ -687,6 +705,8 @@ fun AuraLocalPlaylistScreen(
                                 onSearch = { isSearching = true },
                                 listState = heroListState,
                                 downloadState = downloadState,
+                                enhanced = enhanced,
+                                onEnhance = { enhanced = !enhanced },
                                 onMenu = {
                                     menuState.show {
                                         AuraLocalPlaylistMenuHost(
@@ -750,12 +770,14 @@ fun AuraLocalPlaylistScreen(
                 }
             }
 
+            for (segment in enhanceSegments) {
             itemsIndexed(
-                items = rows,
+                items = if (enhanceSegments.size == 1) rows else rows.subList(segment.start, segment.end).toList(),
                 // `map.id` is the PlaylistSongMap primary key — unique by construction, one row per
                 // entry even when the same song appears twice in the playlist.
                 key = { _, song -> song.map.id },
-            ) { index, song ->
+            ) { segmentIndex, song ->
+                val index = segment.start + segmentIndex
                 ReorderableItem(state = reorderableState, key = song.map.id) {
                     val currentItem by rememberUpdatedState(song)
 
@@ -1026,6 +1048,34 @@ fun AuraLocalPlaylistScreen(
                     }
                 }
             }
+            segment.suggestion?.let { enhanceVisible.getOrNull(it) }?.let { suggestion ->
+                item(key = "aura_lp_enhance_${suggestion.id}", contentType = "aura_lp_enhance") {
+                    AuraEnhanceSuggestionRow(
+                        song = suggestion,
+                        onPlay = {
+                            ActionLog.tap(ActionId.LPL_ENHANCE_PLAY)
+                            previewController.stop()
+                            playerConnection.playQueue(
+                                iad1tya.echo.music.playback.queues.YouTubeQueue(
+                                    com.music.innertube.models.WatchEndpoint(videoId = suggestion.id),
+                                    suggestion.toMediaMetadata(),
+                                ),
+                            )
+                        },
+                        onAdd = {
+                            ActionLog.tap(ActionId.LPL_ENHANCE_ADD)
+                            enhanceGone += suggestion.id
+                            viewModel.addLocalSongs(listOf(suggestion.id))
+                        },
+                        onHide = {
+                            ActionLog.tap(ActionId.LPL_ENHANCE_HIDE)
+                            enhanceGone += suggestion.id
+                        },
+                        modifier = Modifier.animateItem(),
+                    )
+                }
+            }
+            }
 
             if (editable && !isSearching && !inSelectMode) {
                 item(key = "aura_lp_add_music", contentType = "aura_lp_add_music") {
@@ -1039,7 +1089,7 @@ fun AuraLocalPlaylistScreen(
                         modifier = Modifier.animateItem(),
                     )
                 }
-                item(key = "aura_lp_suggested", contentType = "aura_lp_suggested") {
+                if (!enhancedNow) item(key = "aura_lp_suggested", contentType = "aura_lp_suggested") {
                     SuggestedSongsSection(
                         viewModel = viewModel,
                         previewController = previewController,
@@ -1182,6 +1232,8 @@ private fun AuraLocalPlaylistHeader(
     listState: LazyListState,
     modifier: Modifier = Modifier,
     downloadState: Int = Download.STATE_STOPPED,
+    enhanced: Boolean = false,
+    onEnhance: (() -> Unit)? = null,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val isTvOrCar = rememberIsTvOrCar()
@@ -1381,6 +1433,15 @@ private fun AuraLocalPlaylistHeader(
                 onClick = { ActionLog.tap(ActionId.LPL_MENU); onMenu() },
                 modifier = Modifier.tvFocusable(isTvOrCar, scaleFocused = 1f),
             )
+            if (editable && onEnhance != null) {
+                AuraChip(
+                    text = stringResource(R.string.playlist_enhance),
+                    selected = enhanced,
+                    onClick = { ActionLog.tap(ActionId.LPL_ENHANCE); onEnhance() },
+                    glass = true,
+                    modifier = Modifier.tvFocusable(isTvOrCar, scaleFocused = 1f),
+                )
+            }
         }
 
         Spacer(modifier.height(18.dp))
@@ -1571,6 +1632,53 @@ private fun AuraAddMusicButton(
             .fillMaxWidth()
             .padding(horizontal = AuraSpacing.Gutter, vertical = 10.dp),
     )
+}
+
+/** «Mejorar»: one suggestion inside the enhanced view — marked as such; «+» adds it to the playlist, «✕» hides it here. */
+@Composable
+private fun AuraEnhanceSuggestionRow(
+    song: iad1tya.echo.music.db.entities.Song,
+    onPlay: () -> Unit,
+    onAdd: () -> Unit,
+    onHide: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    AuraAppleListRowFrame(
+        showDivider = true,
+        dividerInset = AuraAppleCoverDividerInset,
+        modifier = modifier.background(AuraPalette.Teal.copy(alpha = 0.08f)),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AuraSongRow(
+                title = song.song.title,
+                subtitle = song.artists.joinToString { it.name },
+                thumbnailUrl = song.song.thumbnailUrl,
+                seed = song.id,
+                explicit = song.song.explicit,
+                artworkSize = 50.dp,
+                artworkRatio = 1f,
+                artworkShape = AuraShapes.Artwork,
+                typeChip = stringResource(R.string.playlist_enhance_suggested),
+                showQualityBadge = false,
+                appleLayout = true,
+                onClick = onPlay,
+                modifier = Modifier.weight(1f),
+            )
+            AuraIconButton(
+                icon = AuraIcons.Plus,
+                contentDescription = stringResource(R.string.add_to_playlist),
+                onClick = onAdd,
+                tint = AuraPalette.Teal,
+            )
+            AuraDrawableIconButton(
+                painterId = R.drawable.close,
+                contentDescription = stringResource(R.string.playlist_enhance_hide),
+                onClick = onHide,
+                size = 18.dp,
+                tint = AuraPalette.OnGroundMuted,
+            )
+        }
+    }
 }
 
 /** [AuraIconButton] for a glyph that only exists as a drawable (the padlock). */

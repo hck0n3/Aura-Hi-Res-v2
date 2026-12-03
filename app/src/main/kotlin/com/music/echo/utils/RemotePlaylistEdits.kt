@@ -116,6 +116,38 @@ object RemotePlaylistEdits {
         }
     }
 
+    /**
+     * Songs just added to the local playlist [localPlaylistId] («+» on a suggestion, «Mejorar»): the YouTube copy gets them
+     * too when that playlist is synced, in order with the other remote edits and in this own scope, so leaving the screen
+     * does not cut the call. Counts only in the log.
+     */
+    fun addInBackground(database: MusicDatabase, localPlaylistId: String, songIds: List<String>) {
+        if (songIds.isEmpty()) return
+        scope.launch {
+            try {
+                val playlist = database.playlist(localPlaylistId).first()?.playlist ?: return@launch
+                database.update(playlist.copy(lastUpdateTime = LocalDateTime.now()))
+                val browseId = playlist.browseId ?: return@launch
+                order.withLock {
+                    var failed = 0
+                    songIds.forEach { songId ->
+                        YouTube.addToPlaylist(browseId, songId).onFailure { e ->
+                            if (e is CancellationException) throw e
+                            failed++
+                            Timber.w("PLAYLIST_REMOTE_add failed: %s", privacySafeSummary(e))
+                        }
+                    }
+                    Timber.i("PLAYLIST_REMOTE_add ok=%d failed=%d", songIds.size - failed, failed)
+                    if (failed < songIds.size) iad1tya.echo.music.devicesync.DeviceSyncHub.controller?.libraryChanged("playlists")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w("PLAYLIST_REMOTE_add failed: %s", privacySafeSummary(e))
+            }
+        }
+    }
+
     private suspend fun remove(browseId: String, maps: List<PlaylistSongMap>) {
         val remote = if (maps.any { it.setVideoId == null }) {
             YouTube.playlist(browseId).completed().getOrNull()?.songs

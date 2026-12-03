@@ -1145,4 +1145,7 @@
     <string name="wrapped_story_mute">Mute the preview</string>
     <string name="wrapped_story_unmute">Turn the preview on</string>
     <string name="wrapped_story_share">Share this card</string>
+    <string name="playlist_enhance">Enhance</string>
+    <string name="playlist_enhance_suggested">Suggested</string>
+    <string name="playlist_enhance_hide">Hide suggestion</string>
 </resources>

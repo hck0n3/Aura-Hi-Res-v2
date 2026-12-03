@@ -2124,6 +2124,10 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.LPL.SELECTION_MENU` | «Acciones de la selección» (lista propia) |
 | `UI.LPL.SEARCH` | «Buscar» en la lista |
 | `UI.LPL.MENU` | «Más opciones de la lista» |
+| `UI.LPL.ENHANCE` | «Mejorar» la lista (activa o quita la vista con sugerencias intercaladas) |
+| `UI.LPL.ENHANCE_PLAY` | «Mejorar»: reproducir una canción sugerida |
+| `UI.LPL.ENHANCE_ADD` | «Mejorar»: «+» añade la sugerencia a la lista |
+| `UI.LPL.ENHANCE_HIDE` | «Mejorar»: «✕» oculta la sugerencia |
 
 ### Página de una lista de YouTube (más)
 
