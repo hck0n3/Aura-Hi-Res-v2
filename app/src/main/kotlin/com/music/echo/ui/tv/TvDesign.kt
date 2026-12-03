@@ -92,6 +92,8 @@ internal object TvType {
     val Title = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 34.sp)
     /** The player's song title (8bb8c7a7: cap 33 px → 34 sp). */
     val PlayerTitle = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Bold, fontSize = 34.sp, lineHeight = 40.sp)
+    /** The player's artist line (8bb8c7a7 «Michele Pillar»: 15 sp, bold). */
+    val PlayerArtist = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 20.sp)
     /** A shelf's title (03095f75 «Vistazo al pasado», 246e0c50 «Populares»: 19 sp). */
     val Shelf = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Bold, fontSize = 19.sp, lineHeight = 24.sp)
     /** Card title / subtitle (03095f75: 14 sp / 11 sp). */

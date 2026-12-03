@@ -1,7 +1,12 @@
 package iad1tya.echo.music.ui.tv
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.animateColorAsState
+import iad1tya.echo.music.ui.utils.resize
+import coil3.request.crossfade
+import coil3.request.ImageRequest
+import coil3.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -46,7 +51,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -58,7 +62,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.navigation.NavController
@@ -78,7 +81,6 @@ import iad1tya.echo.music.ui.component.LocalMenuState
 import iad1tya.echo.music.ui.component.rememberBottomSheetState
 import iad1tya.echo.music.ui.component.rememberPlayedShuffleSet
 import iad1tya.echo.music.ui.component.rememberShuffleMemoryPrompt
-import iad1tya.echo.music.ui.newui.AuraBloomCache
 import iad1tya.echo.music.ui.newui.AuraCover
 import iad1tya.echo.music.ui.newui.AuraCoverFocus
 import iad1tya.echo.music.ui.newui.AuraIcons
@@ -86,7 +88,6 @@ import iad1tya.echo.music.ui.newui.AuraLyricsInk
 import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.PlayerMenuHost
 import iad1tya.echo.music.ui.newui.QueueHost
-import iad1tya.echo.music.ui.newui.rememberAuraBloom
 import iad1tya.echo.music.ui.player.InlineLyricsView
 import iad1tya.echo.music.ui.player.KeepScreenOnWhilePlayerExpandedEffect
 import iad1tya.echo.music.ui.player.PlayerVideoSurface
@@ -278,14 +279,10 @@ private fun TvNowPlaying(
     LaunchedEffect(showVideo) { if (showVideo) showLyrics = false }
     if (showLyrics) BackHandler { showLyrics = false }
 
-    // The ground: one flat colour from the cover (extracted once per track by the shared bloom cache), never a blur.
-    rememberAuraBloom(mediaMetadata?.id)
-    val seed = AuraBloomCache.accentSeed(mediaMetadata?.id)
-    val ground by animateColorAsState(
-        targetValue = seed?.let { lerp(TvColors.Ground, it.copy(alpha = 1f), 0.42f) } ?: TvColors.Ground,
-        animationSpec = tween(600),
-        label = "tvPlayerGround",
-    )
+    // The ground (Spotify on TV, owner 2026-12-03: «no quiero el color, quiero la portada del artista»): the ARTIST's photo
+    // full-bleed behind the player, the song's cover when the artist has none.
+    val artistPhoto = rememberTvArtistPhoto(mediaMetadata?.artists?.firstOrNull()?.id)
+    val backdropUrl = artistPhoto ?: mediaMetadata?.thumbnailUrl
 
     // The play button gets the remote when the player opens (bounded, only at entry).
     LaunchedEffect(Unit) {
@@ -300,9 +297,10 @@ private fun TvNowPlaying(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(ground),
+            .background(TvColors.Ground),
     ) {
         val maxH = maxHeight
+        if (!showVideo) TvPlayerBackdrop(url = backdropUrl)
         if (showVideo) {
             PlayerVideoSurface(
                 playerConnection = playerConnection,
@@ -320,7 +318,7 @@ private fun TvNowPlaying(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = TvTopBarHeight, start = TvSpacing.Edge, end = TvSpacing.Edge, bottom = 36.dp)
+                .padding(top = TvTopBarHeight, start = TvSpacing.Edge, end = TvSpacing.Edge, bottom = TvSpacing.Edge)
                 // The player is the only thing the remote can walk inside while it is up; Up from its top leaves for the
                 // top bar (the screen under the player never takes the focus, see `tvBlockFocusWhile`).
                 .focusProperties {
@@ -349,7 +347,7 @@ private fun TvNowPlaying(
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 AuraCover(
                     thumbnailUrl = meta.thumbnailUrl,
-                    size = 150.dp,
+                    size = TvPlayerCoverSize,
                     seed = meta.id,
                     shape = RoundedCornerShape(6.dp),
                     decodeTo = TV_CARD_DECODE_PX,
@@ -358,15 +356,15 @@ private fun TvNowPlaying(
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = meta.title,
-                        style = TvType.Hero,
+                        style = TvType.PlayerTitle,
                         color = TvColors.OnGround,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = meta.artists.joinToString { it.name },
-                        style = TvType.Body.copy(fontSize = 20.sp, fontWeight = FontWeight.SemiBold),
-                        color = TvColors.OnGroundMuted,
+                        style = TvType.PlayerArtist,
+                        color = TvColors.OnGround,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -398,7 +396,6 @@ private fun TvNowPlaying(
                         effectiveIsPlaying -> stringResource(R.string.pause)
                         else -> stringResource(R.string.play)
                     },
-                    size = 64.dp,
                     playIcon = AuraIcons.Play,
                     pauseIcon = AuraIcons.Pause,
                     modifier = Modifier.focusRequester(playerFocus),
@@ -515,7 +512,6 @@ private fun TvNowPlaying(
                 TvCircleButton(
                     icon = AuraIcons.More,
                     contentDescription = stringResource(R.string.more_options),
-                    size = 46.dp,
                     onClick = {
                         ActionLog.tap(ActionId.TV_PLR_MORE)
                         menuState.show {
@@ -585,6 +581,57 @@ private fun TvNowPlaying(
         }
     }
 }
+
+/**
+ * The player's ground: [url] (the artist's photo, else the cover) full-bleed, a plain decoded image — never a blur — under two
+ * flat gradients that keep the white text legible (darker at the bottom, where the controls are, and towards the left, where
+ * the title is), crossfaded over [TV_BACKDROP_FADE_MS] once per change. Decoded at a 16:9 size, enough for a full-screen
+ * background on a TV and no more.
+ */
+@Composable
+private fun TvPlayerBackdrop(url: String?) {
+    val context = LocalContext.current
+    Crossfade(
+        targetState = url,
+        animationSpec = tween(TV_BACKDROP_FADE_MS),
+        label = "tvPlayerBackdrop",
+        modifier = Modifier.fillMaxSize(),
+    ) { shown ->
+        if (shown != null) {
+            AsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(shown.resize(TV_PLAYER_BACKDROP_WIDTH_PX, TV_PLAYER_BACKDROP_HEIGHT_PX))
+                    .crossfade(false)
+                    .build(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alignment = Alignment.TopCenter,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    0f to Color.Black.copy(alpha = 0.45f),
+                    0.3f to Color.Black.copy(alpha = 0.1f),
+                    0.55f to Color.Black.copy(alpha = 0.3f),
+                    1f to Color.Black.copy(alpha = 0.88f),
+                ),
+            ),
+    )
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.4f), 0.6f to Color.Transparent)),
+    )
+}
+
+/** Pixels asked for the player's full-screen background: 16:9, as the TV. */
+internal const val TV_PLAYER_BACKDROP_WIDTH_PX = 1280
+internal const val TV_PLAYER_BACKDROP_HEIGHT_PX = 720
 
 /**
  * The full-width progress bar with the elapsed time under its start and «-remaining» under its end. It takes the remote:
