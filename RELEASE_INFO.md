@@ -1,4 +1,44 @@
-# Aura Hi-Res v2.0.69-beta38 — beta privada: TV al estilo de Spotify, artista con Apple Music y Tu año en Aura nuevo
+# Aura Hi-Res v2.0.69-beta39 — beta privada: TV como Spotify, artista con Apple y Spotify, Inicio que descubre
+
+Beta para probar, sobre la 2.0.69-beta38 (que se incluye entera; sus notas siguen abajo). Te llega por el actualizador con «Recibir versiones beta» encendido.
+
+## Modo TV, como Spotify en Android TV
+
+- **Portadas reales** en Tu biblioteca e Inicio, y **fondos sin cortes** (el gris casi negro de Spotify, sin la franja de arriba).
+- **Barra de arriba:** Inicio · Buscar · Novedades · Tu biblioteca; Escuchar juntos está en el menú del avatar. Las barritas de lo que suena se mueven mientras suena.
+- **Reproductor** con la foto del artista de fondo, e **«Información»** con la tarjeta «Acerca del artista».
+- **Artista, álbum, EP y lista** con las proporciones de Spotify; los géneros y Buscar se recorren con el mando.
+- **Animaciones y foco** según la guía oficial de Google para TV; «Atrás» vuelve a la barra y luego a Inicio.
+- **Primer inicio** con una pantalla de QR nueva (también en la tablet), y el QR ahora agrega la TV a tus dispositivos conectados.
+
+## Página del artista
+
+- **«Aparece en»** junta YouTube Music, Apple Music y las listas de Spotify; **«Recopilaciones»** de Apple Music.
+- **Discografía completa** con YouTube Music + Apple Music (lo que YouTube no tiene como álbum se arma con sus canciones o vídeos).
+- **«Último lanzamiento»:** el más reciente entre YouTube Music, Apple Music y Spotify.
+- **«This Is»** sin necesidad de Spotify conectado, precargada y sin empezar a sonar al abrirla; **Esenciales** de Apple junto a ella.
+- **Oyentes mensuales**, **canciones populares en su orden real** y **biografía de Spotify** cuando no hay otra.
+
+## Inicio, Buscar y Estadísticas
+
+- **Nuevo modo «Híbrido»** (tu gusto + lo que suena), con su tarjeta «Gusto + tendencias» en la fila de filtros: tócala para activarlo y otra vez para quitarlo. También en Ajustes ▸ Contenido.
+- **Estantes nuevos:** «Lo más escuchado en tu país», «Lanzamientos de la semana», «Listas editoriales de tus géneros» y «Descubre por artistas parecidos».
+- **Buscar:** «Explorar» con categorías reales y las tendencias con el buscador vacío. **Estadísticas:** «Popularidad».
+- **«Tu año en Aura»** arriba del todo en Inicio, hasta el 16 de enero.
+
+## Álbum, canción y Novedades
+
+- **Notas del editor**, **fecha exacta y sello**, y la etiqueta **Hi-Res / Dolby Atmos** de Apple Music en los álbumes.
+- **Créditos** (intérpretes, composición, producción) en «Información» de la canción.
+- **Novedades** con la fecha de Apple Music y los estrenos anunciados como «Próximamente».
+
+## Más
+
+- **Compartir Aura** comparte la descarga directa de la última versión estable (universal).
+- **Memoria:** se quitó una memoria sin límite y la app anota su uso de memoria cada 10 minutos para cazar el cierre de la beta38. Si se vuelve a cerrar, envía el registro desde Ajustes ▸ Registros.
+- **Política de privacidad v7:** para mostrar listas, estrenos, categorías y artistas parecidos, la app pide datos públicos a Apple Music y Spotify de forma anónima (solo nombres de artistas, nunca tu cuenta). Con el modo sin conexión no se envía nada.
+
+---
 
 Beta para probar, sobre la 2.0.69-beta37 (que se incluye entera; sus notas siguen abajo). Te llega por el actualizador con «Recibir versiones beta» encendido.
 
