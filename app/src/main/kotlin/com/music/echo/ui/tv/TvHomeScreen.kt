@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -228,13 +229,12 @@ internal fun TvHomeScreen(
 
     val shelfReady = !feed.hero.isNullOrEmpty() || homePage != null || !keepListening.isNullOrEmpty()
     memory.RestoreFocus(ready = shelfReady)
-    // The tab pressed again: back to the top, the remote on the first row (the chips, the first mood shelf, «Para ti» or
-    // «Acceso rápido» — whichever the list starts with).
+    // The tab pressed again: back to the top, the remote on the first row (the chips, the first mood shelf or «Acceso rápido» —
+    // whichever the list starts with).
     memory.ScrollToTopOnReselect(navController) { listState.animateScrollToItem(0) }
     val topKey = when {
         !homePage?.chips.isNullOrEmpty() -> "tv_home_chips"
         selectedChip != null -> "tv_mood_" + homePage?.sections.orEmpty().indexOfFirst { it.items.isNotEmpty() }
-        !feed.hero.isNullOrEmpty() -> "tv_home_hero"
         else -> "tv_home_quick"
     }
     // «Reproducir todo» of a shelf: the Aura Inicio's own calls ([auraPlayAllSongs], [auraPlayAllYtSongs]).
@@ -297,7 +297,6 @@ internal fun TvHomeScreen(
     val topTitle = stringResource(R.string.my_top)
     val surpriseTitle = stringResource(R.string.home_quick_surprise_hint)
     val pinnedLabel = stringResource(R.string.speed_dial)
-    val quickTitle = stringResource(R.string.tv_quick_access)
     val keepTitle = stringResource(R.string.keep_listening)
     val newFromTitle = stringResource(R.string.home_new_from_artists)
     val mixesTitle = stringResource(R.string.home_your_mixes)
@@ -360,56 +359,64 @@ internal fun TvHomeScreen(
                     return@LazyColumn
                 }
 
-                feed.hero?.takeIf { it.isNotEmpty() }?.let { hero ->
-                    songShelf("tv_home_hero", forYouTitle, hero, null)
-                }
-
-                // Acceso rápido: the Aura Inicio's four places and the playlists pinned to Inicio.
+                // Acceso rápido, as Spotify's Inicio opens (photo 2e18bbf8): right under the chips, a grid of quick tiles — the Aura
+                // Inicio's four places and the playlists pinned to Inicio, four per row.
                 item(key = "tv_home_quick") {
-                    TvShelf(
-                        title = quickTitle,
-                        modifier = Modifier.padding(bottom = TvSpacing.ShelfGap).tvTop(memory, topKey == "tv_home_quick"),
-                    ) {
-                        item(key = "liked") {
-                            TvCard(
-                                tile = TvTile("tv_quick_liked", likedTitle, null, null, icon = AuraIcons.HeartFilled),
-                                memory = memory,
-                                onClick = { ActionLog.tap(ActionId.TV_HOME_QUICK); navController.navigate("auto_playlist/liked") },
-                            )
-                        }
-                        item(key = "downloaded") {
-                            TvCard(
-                                tile = TvTile("tv_quick_downloaded", downloadedTitle, null, null, icon = AuraIcons.Downloaded),
-                                memory = memory,
-                                onClick = { ActionLog.tap(ActionId.TV_HOME_QUICK); navController.navigate("auto_playlist/downloaded") },
-                            )
-                        }
-                        item(key = "top") {
-                            TvCard(
-                                tile = TvTile("tv_quick_top", topTitle, topSubtitle, null, icon = AuraIcons.Music),
-                                memory = memory,
-                                onClick = { ActionLog.tap(ActionId.TV_HOME_QUICK); navController.navigate("top_playlist/$topSize") },
-                            )
-                        }
-                        item(key = "surprise") {
-                            TvCard(
-                                tile = TvTile("tv_quick_surprise", stringResource(R.string.shuffle), surpriseTitle, null, icon = AuraIcons.Shuffle),
-                                memory = memory,
+                    val quick = buildList<TvQuickEntry> {
+                        add(TvQuickEntry(TvTile("tv_quick_liked", likedTitle, null, null, icon = AuraIcons.HeartFilled)) {
+                            ActionLog.tap(ActionId.TV_HOME_QUICK); navController.navigate("auto_playlist/liked")
+                        })
+                        add(TvQuickEntry(TvTile("tv_quick_downloaded", downloadedTitle, null, null, icon = AuraIcons.Downloaded)) {
+                            ActionLog.tap(ActionId.TV_HOME_QUICK); navController.navigate("auto_playlist/downloaded")
+                        })
+                        add(TvQuickEntry(TvTile("tv_quick_top", topTitle, topSubtitle, null, icon = AuraIcons.Music)) {
+                            ActionLog.tap(ActionId.TV_HOME_QUICK); navController.navigate("top_playlist/$topSize")
+                        })
+                        add(
+                            TvQuickEntry(
+                                TvTile("tv_quick_surprise", stringResource(R.string.shuffle), surpriseTitle, null, icon = AuraIcons.Shuffle),
                                 active = isRandomizing,
-                                onClick = { ActionLog.tap(ActionId.TV_HOME_SURPRISE); onSurprise() },
-                            )
-                        }
-                        items(pins, key = { "pin_" + it.id }) { pin ->
-                            val tile = pin.toTvTile(kinds).copy(subtitle = pinnedLabel)
-                            TvCard(
-                                tile = tile,
-                                memory = memory,
-                                onFocused = { focusedTile = tile },
-                                onClick = { ActionLog.tap(ActionId.TV_HOME_ITEM); actions.openYt(pin) },
-                                onLongClick = { ActionLog.tap(ActionId.TV_HOME_ITEM_MENU); actions.menuYt(pin) },
+                            ) { ActionLog.tap(ActionId.TV_HOME_SURPRISE); onSurprise() },
+                        )
+                        pins.forEach { pin ->
+                            add(
+                                TvQuickEntry(
+                                    tile = pin.toTvTile(kinds).copy(key = "pin_" + pin.id, subtitle = pinnedLabel),
+                                    onLongClick = { ActionLog.tap(ActionId.TV_HOME_ITEM_MENU); actions.menuYt(pin) },
+                                    followsFocus = true,
+                                ) { ActionLog.tap(ActionId.TV_HOME_ITEM); actions.openYt(pin) },
                             )
                         }
                     }
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(TvQuickTileGap),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = TvSpacing.Edge, end = TvSpacing.Edge, top = 8.dp, bottom = TvSpacing.ShelfGap + 8.dp)
+                            .focusRestorer()
+                            .tvTop(memory, topKey == "tv_home_quick"),
+                    ) {
+                        quick.chunked(TV_QUICK_COLUMNS).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(TvQuickTileGap), modifier = Modifier.fillMaxWidth()) {
+                                row.forEach { entry ->
+                                    TvQuickTile(
+                                        tile = entry.tile,
+                                        memory = memory,
+                                        active = entry.active,
+                                        modifier = Modifier.weight(1f),
+                                        onFocused = if (entry.followsFocus) ({ focusedTile = entry.tile }) else null,
+                                        onClick = entry.onClick,
+                                        onLongClick = entry.onLongClick,
+                                    )
+                                }
+                                repeat(TV_QUICK_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
+                }
+
+                feed.hero?.takeIf { it.isNotEmpty() }?.let { hero ->
+                    songShelf("tv_home_hero", forYouTitle, hero, null)
                 }
 
                 for (section in homeSections) {
@@ -575,3 +582,12 @@ internal fun TvSeeAllCard(onClick: () -> Unit) {
         onClick = onClick,
     )
 }
+
+/** One quick tile of Inicio: its card, what OK and the long press do, and whether the hero follows it. */
+private class TvQuickEntry(
+    val tile: TvTile,
+    val active: Boolean = false,
+    val onLongClick: (() -> Unit)? = null,
+    val followsFocus: Boolean = false,
+    val onClick: () -> Unit,
+)

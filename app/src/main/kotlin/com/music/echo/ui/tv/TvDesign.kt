@@ -154,6 +154,11 @@ internal val TvInfoArtistPhotoSize: Dp = 50.dp
 /** A mood / genre tile of Buscar: Spotify's coloured category card, at the height of a card's title block. */
 internal val TvGenreTileHeight: Dp = 72.dp
 
+/** Inicio's quick tiles (2e18bbf8: 195 × 49 dp, four columns, 12 dp apart, 11 dp between rows; the art square on the left). */
+internal val TvQuickTileHeight: Dp = 50.dp
+internal const val TV_QUICK_COLUMNS = 4
+internal val TvQuickTileGap: Dp = 12.dp
+
 /**
  * How much the TV's dp grow so the 960×540 dp design fills the screen: Spotify keeps its proportions on any TV, so must Aura
  * (a 1080p TV reports 960×540 dp at density 2, 1280×720 at 1.5, 1440×810 at 1.33). Bounded so a phone or tablet forced to the TV

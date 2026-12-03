@@ -49,4 +49,20 @@ class TvCoversGuardTest {
         }
         assertTrue(main("ui/tv/TvSearchScreens.kt").contains("artworkUrl = null, icon = AuraIcons.History)"))
     }
+
+    @Test
+    fun `Inicio opens on Spotify's quick tiles, right under the chips`() {
+        val home = main("ui/tv/TvHomeScreen.kt")
+        val quick = home.indexOf("item(key = \"tv_home_quick\")")
+        val forYou = home.indexOf("songShelf(\"tv_home_hero\", forYouTitle, hero, null)")
+        assertTrue("quick tiles before «Para ti»", quick in 0 until forYou)
+        assertTrue(home.contains("quick.chunked(TV_QUICK_COLUMNS).forEach { row ->"))
+        assertTrue(home.contains("TvQuickTile("))
+        // Every place of the Aura Inicio's quick access is still there, with its own route and tap.
+        for (route in listOf("auto_playlist/liked", "auto_playlist/downloaded", "top_playlist/\$topSize")) {
+            assertTrue(route, home.contains("navController.navigate(\"$route\")"))
+        }
+        assertTrue(home.contains("ActionLog.tap(ActionId.TV_HOME_SURPRISE); onSurprise()"))
+        assertTrue(home.contains("pins.forEach { pin ->"))
+    }
 }

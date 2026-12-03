@@ -52,6 +52,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -170,6 +171,77 @@ internal fun TvCard(
                 textAlign = if (tile.round) TextAlign.Center else TextAlign.Start,
             )
         }
+    }
+}
+
+/**
+ * One of Inicio's quick tiles (Spotify's Inicio, photo 2e18bbf8): a rounded raised-grey bar with the art square on the left
+ * (or the place's glyph) and the title in bold. Focused: the white outline and a small pop, like every TV card.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun TvQuickTile(
+    tile: TvTile,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
+    onFocused: (() -> Unit)? = null,
+    active: Boolean = false,
+    memory: TvFocusMemory? = null,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = TvShapes.Card
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .height(TvQuickTileHeight)
+            .tvFocusScale(focused, 1.04f)
+            .tvRemembered(memory, tile.key)
+            .onFocusChanged { state ->
+                if (state.isFocused != focused) {
+                    focused = state.isFocused
+                    if (state.isFocused) {
+                        memory?.key = tile.key
+                        onFocused?.invoke()
+                    }
+                }
+            }
+            .clip(shape)
+            .background(TvColors.GroundRaised)
+            .then(
+                if (focused || active) {
+                    Modifier.border(3.dp, if (focused) TvColors.FocusOutline else AuraPalette.Teal, shape)
+                } else {
+                    Modifier
+                },
+            )
+            .combinedClickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Button,
+                onLongClick = onLongClick,
+                onClick = onClick,
+            ),
+    ) {
+        if (tile.artworkUrl == null && tile.icon != null) {
+            TvIconPlate(icon = tile.icon, size = TvQuickTileHeight, shape = RoundedCornerShape(0.dp))
+        } else {
+            AuraCover(
+                thumbnailUrl = tile.artworkUrl,
+                size = TvQuickTileHeight,
+                seed = tile.key,
+                shape = RoundedCornerShape(0.dp),
+                decodeTo = 120,
+            )
+        }
+        Text(
+            text = tile.title,
+            style = TvType.CardTitle.copy(fontWeight = FontWeight.Bold),
+            color = TvColors.OnGround,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 12.dp),
+        )
     }
 }
 
