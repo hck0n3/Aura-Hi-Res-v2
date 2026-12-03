@@ -67,6 +67,14 @@ class ArtistMotionBackgroundCacheTest {
     }
 
     @Test
+    fun `a full cache never evicts the entry it has just saved, even a short one`() = runBlocking {
+        repeat(500) { i -> AppleMusicArtistBackgroundProvider.remembered("test|old|$i", now = 100L) { Verdict(url) } }
+        assertNull(AppleMusicArtistBackgroundProvider.remembered("test|fresh", now = 200L) { Verdict(null, 3L * 60 * 1000) })
+        assertTrue(AppleMusicArtistBackgroundProvider.rememberedCount <= 500)
+        assertNull(AppleMusicArtistBackgroundProvider.remembered("test|fresh", now = 300L) { fail("the fresh entry was evicted"); null })
+    }
+
+    @Test
     fun `the provider keeps a lookup without answer for a few minutes and a rejected search for an hour`() {
         val root = generateSequence(java.io.File("").absoluteFile) { it.parentFile }
             .first { java.io.File(it, "settings.gradle.kts").isFile }

@@ -73,6 +73,7 @@ object AppleMusicArtistBackgroundProvider {
     private data class CacheEntry(
         val videoUrl: String?,
         val expiresAtMs: Long,
+        val savedAtMs: Long,
     )
 
     private val cache = ConcurrentHashMap<String, CacheEntry>()
@@ -111,10 +112,11 @@ object AppleMusicArtistBackgroundProvider {
     suspend fun remembered(key: String, now: Long = System.currentTimeMillis(), lookup: suspend () -> Verdict?): String? {
         cache[key]?.takeIf { it.expiresAtMs > now }?.let { return it.videoUrl }
         val verdict = lookup() ?: return null
-        cache[key] = CacheEntry(verdict.videoUrl, now + verdict.ttlMs)
+        cache[key] = CacheEntry(verdict.videoUrl, now + verdict.ttlMs, now)
         if (cache.size > MAX_ENTRIES) {
-            cache.entries.removeIf { it.value.expiresAtMs <= now }
-            cache.entries.sortedBy { it.value.expiresAtMs }.take((cache.size - MAX_ENTRIES).coerceAtLeast(0)).forEach { cache.remove(it.key, it.value) }
+            cache.entries.removeIf { it.key != key && it.value.expiresAtMs <= now }
+            cache.entries.filter { it.key != key }.sortedBy { it.value.savedAtMs }
+                .take((cache.size - MAX_ENTRIES).coerceAtLeast(0)).forEach { cache.remove(it.key, it.value) }
         }
         return verdict.videoUrl
     }
