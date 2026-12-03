@@ -1261,6 +1261,7 @@ internal suspend fun canvasLookupOverNetwork(
     // it), but the page of this album may well find it: it searches by ALBUM, over four spellings, with TIDAL as a fallback. Both call the
     // same function, so from here on «the page animates and the player does not» cannot happen for the same album and first artist.
     var albumRetryRan = false
+    var albumRetryTimedOut = false
     val validated = validatedBySong ?: run {
         val albumForPage = (item.metadata?.album?.title ?: item.mediaMetadata.albumTitle)?.toString().orEmpty()
         val artistForPage = CanvasAlbumMemo.firstArtist(item.mediaMetadata.artist?.toString())
@@ -1269,15 +1270,17 @@ internal suspend fun canvasLookupOverNetwork(
             null
         } else {
             albumRetryRan = true
+            var retryAnswered = false
             val viaAlbum = withTimeoutOrNull(14_000L) {
                 iad1tya.echo.music.ui.screens.resolveAlbumCanvas(
                     albumTitle = albumForPage,
                     artistName = artistForPage,
                     firstSongTitle = item.mediaMetadata.title?.toString(),
                     storefront = storefront,
-                )
+                ).also { retryAnswered = true }
             }
             timber.log.Timber.tag("CANVAS").i("CANVAS_ALBUM_RETRY found=%b", viaAlbum != null)
+            albumRetryTimedOut = viaAlbum == null && !retryAnswered
             viaAlbum
         }
     }
@@ -1285,7 +1288,7 @@ internal suspend fun canvasLookupOverNetwork(
     // The chain ANSWERED (it did not time out): keep the album's answer for its other songs.
     // A cover the providers DID return but this check rejected is not «there is none» (row 578): remembering it as none
     // froze the player for 20 minutes while the album page, which accepts it, kept animating.
-    if (memoKey != null && memo == null && lookupAnswered && (validated != null || fetched == null || albumRetryRan)) {
+    if (memoKey != null && memo == null && lookupAnswered && !albumRetryTimedOut && (validated != null || fetched == null || albumRetryRan)) {
         CanvasAlbumMemo.remember(memoContext, memoKey, validated)
         // Function 3: what this search found helps everyone else (the cache refuses anything off-key or off-host).
         if (validated != null) iad1tya.echo.music.edge.EdgeClient.canvasShare(memoContext, memoKey, validated)
