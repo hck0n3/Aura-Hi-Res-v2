@@ -394,6 +394,8 @@ fun AuraHomeScreen(
     val discoveryTrendsOn = discoveryOn && homeMode.showsTrends
     // The mode the «Gusto + tendencias» chip was turned on from, so a second tap goes back to it (owner 2026-12-03).
     var hybridChipFrom by rememberSaveable { mutableStateOf<String?>(null) }
+    // Left «Híbrido» some other way (Ajustes): the chip no longer knows where it came from.
+    LaunchedEffect(homeMode) { if (homeMode != AuraHomeMode.HYBRID) hybridChipFrom = null }
     LaunchedEffect(discoveryTrendsOn, homeReady) {
         if (discoveryTrendsOn && homeReady) discoveryViewModel.loadHomeTrends()
     }

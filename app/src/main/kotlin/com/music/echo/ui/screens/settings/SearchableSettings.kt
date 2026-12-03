@@ -657,7 +657,6 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple("Netease Cloud Music", "Contenido", "settings/content"),
             Triple("QQ Music", "Contenido", "settings/content"),
             Triple("Inicio y descubrimiento", "Contenido", "settings/content"),
-            Triple("Solo recomendaciones por mis gustos", "Contenido", "settings/content"),
             Triple(stringResource(R.string.home_mode_title), "Contenido", "settings/content"),
             Triple(stringResource(R.string.home_mode_hybrid), "Contenido", "settings/content"),
             Triple("Inicio enriquecido", "Contenido", "settings/content"),

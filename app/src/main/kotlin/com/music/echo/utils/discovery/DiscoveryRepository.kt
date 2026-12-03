@@ -315,8 +315,12 @@ object DiscoveryRepository {
     private suspend fun <T> anonymousRead(read: suspend () -> Result<T>): T? {
         val held = anonymousToken
         if (held != null) {
-            withContext(Spotify.TokenOverride(held)) { read() }.getOrNull()?.let { return it }
+            val first = withContext(Spotify.TokenOverride(held)) { read() }
+            first.getOrNull()?.let { return it }
             currentCoroutineContext().ensureActive()
+            // Only an expired/refused token (401) is worth a new one; a rate limit, a rotated hash or the network would just add
+            // two more requests to Spotify's token endpoint while it is already refusing.
+            if ((first.exceptionOrNull() as? Spotify.SpotifyException)?.statusCode != 401) return null
         }
         val fresh = anonymousMutex.withLock {
             anonymousToken?.takeIf { it != held }
