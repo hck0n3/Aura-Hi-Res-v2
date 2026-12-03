@@ -343,6 +343,44 @@ class AppleMusicArtistPageTest {
     }
 
     @Test
+    fun `the search page adds the artist's other Apple Music playlists, only when the playlists shelf has more`() = kotlinx.coroutines.runBlocking {
+        // Real answers of 2026-12-03: Bad Bunny (us) and Taylor Swift (mx), whose «Artist Playlists» See All pages stop at 20.
+        val found = requireNotNull(AppleMusicArtistPage.parseSearchPlaylists(fixture("search_bad_bunny_us.html"), "Bad Bunny"))
+        assertTrue(found.all { it.curator!!.startsWith("Apple Music") })
+        assertTrue("named after the artist", found.all { it.title.contains("Bad Bunny") })
+        assertTrue("«Trap Bunny», «Sad Bunny» are no Bad Bunny playlist", found.none { it.title == "Trap Bunny" || it.title == "Sad Bunny" })
+        assertTrue("not curated by Apple Music", found.none { it.title == "Up Next: Bad Bunny" })
+        for ((artist, files) in listOf(
+            Triple("Bad Bunny", "https://music.apple.com/us/artist/bad-bunny-test/1126808565", "bad_bunny_us") to "Bad Bunny",
+            Triple("Taylor Swift", "https://music.apple.com/mx/artist/taylor-swift-test/159260351", "taylor_swift_mx") to "Taylor Swift",
+        )) {
+            val (name, url, suffix) = artist
+            val page = requireNotNull(AppleMusicArtistPage.parse(fixture("artist_$suffix.html")))
+                .copy(pageUrl = url, artistName = files, store = url.split('/')[3])
+            val searched = ArrayList<String>()
+            val done = AppleMusicArtistPage.complete(
+                page,
+                null,
+                { u -> if (u.endsWith("/playlists")) AppleMusicArtistPage.parseSeeAll(fixture("see_all_playlists_$suffix.html")) else AppleMusicArtistPage.SeeAllPage(emptyList(), emptyList(), false) },
+                { store, term -> searched += "$store:$term"; fixture("search_$suffix.html") },
+            ) { _, _, _ -> """{"resultCount":0,"results":[]}""" }
+            assertTrue(done.complete)
+            assertEquals("one search page", listOf("${page.store}:$name"), searched)
+            val seeAll = requireNotNull(AppleMusicArtistPage.parseSeeAll(fixture("see_all_playlists_$suffix.html")))
+            val shownBefore = AppleMusicArtistPage.withSeeAll(page.playlists, seeAll.playlists) { it.appleId }
+            val extra = done.sections.playlists.drop(shownBefore.size)
+            assertTrue("$name: playlists the See All page does not show", extra.isNotEmpty())
+            assertTrue(extra.none { e -> shownBefore.any { it.appleId == e.appleId } })
+        }
+        // A playlists shelf that fits on its See All page: no search at all.
+        val mj = requireNotNull(AppleMusicArtistPage.parse(fixture("artist_michael_jackson_us.html")))
+            .copy(pageUrl = "https://music.apple.com/us/artist/mj-test/32940", artistName = "Michael Jackson")
+        var searches = 0
+        AppleMusicArtistPage.complete(mj, null, { AppleMusicArtistPage.SeeAllPage(emptyList(), emptyList(), false) }, { _, _ -> searches++; "" }) { _, _, _ -> "{}" }
+        assertEquals(0, searches)
+    }
+
+    @Test
     fun `a lookup at iTunes' 200 is asked again newest first and both are joined`() = kotlinx.coroutines.runBlocking {
         // Drake (us, 271256): 200 collections by default order, 225 with the newest ones.
         val onPage = requireNotNull(AppleMusicArtistPage.parse(fixture("artist_drake_us.html")))

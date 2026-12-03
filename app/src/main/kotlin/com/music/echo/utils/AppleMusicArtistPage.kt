@@ -211,6 +211,26 @@ object AppleMusicArtistPage {
         )
     }.getOrNull()
 
+    /**
+     * Owner 2026-12-03 («añade las playlists extra»): the playlists of Apple Music's public search page for [artistName]
+     * (`music.apple.com/{cc}/search?term=…`, at most 21) that are the artist's own editorial ones — curated by Apple Music («Apple Music
+     * Urbano Latino», «Apple Music Pop»…) and named after the artist (accents and case aside: «Bad Bunny: Deep Cuts», not «Sad Bunny»).
+     * Null when the page does not have that shape.
+     */
+    internal fun parseSearchPlaylists(html: String, artistName: String): List<Playlist>? = runCatching {
+        val sections = sectionsOf(html) ?: return@runCatching null
+        val artist = iad1tya.echo.music.ui.screens.artist.ArtistDiscography.fold(artistName)
+        if (artist.isEmpty()) return@runCatching emptyList()
+        sections.mapNotNull { it.obj() }
+            .filter { it["id"].str().orEmpty().contains("playlist") }
+            .flatMap { section -> section["items"].arr().orEmpty().mapNotNull { it.obj()?.let(::playlistOf) } }
+            .filter { playlist ->
+                playlist.curator?.startsWith("Apple Music") == true &&
+                    " ${iad1tya.echo.music.ui.screens.artist.ArtistDiscography.fold(playlist.title)} ".contains(" $artist ")
+            }
+            .distinctBy { it.appleId }
+    }.getOrNull()
+
     /** [preview] (the artist page's first items) completed by its [seeAll] page: that page's order, then any preview item it lacks. */
     internal fun <T> withSeeAll(preview: List<T>, seeAll: List<T>, id: (T) -> String): List<T> {
         if (seeAll.isEmpty()) return preview
@@ -474,6 +494,8 @@ object AppleMusicArtistPage {
         val pending: Set<Shelf> = emptySet(),
         val overflowing: Set<Shelf> = emptySet(),
         val lookupDone: Boolean = true,
+        /** Whether the search page's extra playlists were read (or are not needed). */
+        val searchDone: Boolean = true,
     )
 
     /** Artist pages read in full this session, by page URL (each a few hundred titles and ids at most); cleared when it reaches [MAX_COMPLETED]. */
@@ -487,10 +509,11 @@ object AppleMusicArtistPage {
      * the artist page had it and the result not [Completed.complete]; given back as [previous], only what it still owes is asked again
      * (the lookup once every «See All» page answered: it files what they lack). A complete result is kept for the session. Never throws.
      * Round 6: the lookup also when only «Aparece en» has more (it lists the records the artist is a guest on), asked again newest
-     * first when it hits iTunes' [LOOKUP_CAP].
+     * first when it hits iTunes' [LOOKUP_CAP]. Round 6 («añade las playlists extra»): when the playlists' «See All» page has more than it
+     * shows, one request to Apple Music's public search page adds the artist's other editorial playlists ([parseSearchPlaylists]).
      */
     suspend fun complete(sections: Sections, previous: Completed? = null): Completed =
-        complete(sections, previous, { fetchSeeAll(it) }) { artistId, store, recent ->
+        complete(sections, previous, { fetchSeeAll(it) }, { store, term -> fetchSearchPage(store, term) }) { artistId, store, recent ->
             runCatching {
                 client.get("https://itunes.apple.com/lookup") {
                     parameter("id", artistId)
@@ -502,11 +525,15 @@ object AppleMusicArtistPage {
             }.getOrNull()?.takeIf { it.status.isSuccess() }?.let { runCatching { it.bodyAsText() }.getOrNull() }
         }
 
-    /** [complete] with its requests given: a «See All» page by URL, and an iTunes lookup body ([recent]: newest first; null: unanswered). */
+    /**
+     * [complete] with its requests given: a «See All» page by URL, the search page's HTML for a term in a store (null: unanswered) and an
+     * iTunes lookup body ([recent]: newest first; null: unanswered).
+     */
     internal suspend fun complete(
         sections: Sections,
         previous: Completed?,
         fetchPage: suspend (String) -> SeeAllPage?,
+        fetchSearch: suspend (store: String, term: String) -> String? = { _, _ -> "" },
         fetchLookup: suspend (artistId: String, store: String, recent: Boolean) -> String?,
     ): Completed {
         val page = sections.pageUrl ?: return Completed(sections, complete = true)
@@ -551,12 +578,27 @@ object AppleMusicArtistPage {
                 }
             }
         }
-        val answered = pending.isEmpty() && lookupDone
+        var searchDone = previous?.searchDone ?: false
+        if (Shelf.PLAYLISTS !in pending && !searchDone) {
+            val name = sections.artistName?.trim().orEmpty()
+            if (Shelf.PLAYLISTS !in overflowing || name.isEmpty()) {
+                searchDone = true
+            } else {
+                val html = fetchSearch(sections.store, name)
+                if (html != null) {
+                    val shown = out.playlists.mapTo(HashSet()) { it.appleId }
+                    val extra = parseSearchPlaylists(html, name).orEmpty().filter { it.appleId !in shown }
+                    if (extra.isNotEmpty()) out = out.copy(playlists = out.playlists + extra)
+                    searchDone = true
+                }
+            }
+        }
+        val answered = pending.isEmpty() && lookupDone && searchDone
         if (answered) {
             if (completedCache.size >= MAX_COMPLETED) completedCache.clear()
             completedCache[page] = out
         }
-        return Completed(out, answered, pending, overflowing, lookupDone)
+        return Completed(out, answered, pending, overflowing, lookupDone, searchDone)
     }
 
     /** One «See All» page; null when the network failed, an empty page when Apple has none at that address. */
@@ -565,6 +607,13 @@ object AppleMusicArtistPage {
         if (!page.status.isSuccess()) return if (page.status.value == 404) SeeAllPage(emptyList(), emptyList(), false) else null
         val html = runCatching { page.bodyAsText() }.getOrNull() ?: return null
         return parseSeeAll(html) ?: SeeAllPage(emptyList(), emptyList(), false)
+    }
+
+    /** Apple Music's public search page for [term] in [store] (one request, ~75 KB compressed); null when the network failed. */
+    private suspend fun fetchSearchPage(store: String, term: String): String? {
+        val page = runCatching { client.get("https://music.apple.com/$store/search") { parameter("term", term) } }.getOrNull() ?: return null
+        if (!page.status.isSuccess()) return if (page.status.value == 404) "" else null
+        return runCatching { page.bodyAsText() }.getOrNull()
     }
 
     /** The songs of the Apple playlist at [url] (one request, the public page). Null when the network failed; empty when it has none. */
