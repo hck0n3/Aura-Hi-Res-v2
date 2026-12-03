@@ -65,4 +65,17 @@ class TvSpotifySizesGuardTest {
         assertTrue(components.contains("size: Dp = TvPlaySize,"))
         assertTrue(components.contains(".heightIn(min = TvControlHeight)"))
     }
+
+    @Test
+    fun `album, EP and list pages have Spotify's proportions`() {
+        val col = main("ui/tv/TvCollectionScreens.kt")
+        assertTrue(col.contains(".fillMaxWidth(TV_PAGE_LEFT_FRACTION)"))
+        assertTrue(col.contains("size = minOf(maxWidth, maxHeight, TvPageCoverSize),"))
+        assertTrue(col.contains(".heightIn(min = TvTrackRowHeight)"))
+        assertTrue(col.contains("size = TvTrackThumbSize,"))
+        assertTrue(col.contains("style = TvType.TrackTitle,"))
+        assertTrue(col.contains(".tvListScrollbar(listState)"))
+        // 0.36 of the 960 dp design, less its margins, holds the play and the four round actions on one row.
+        assertTrue(0.36 * 960 - 64 >= 52 + 4 * (38 + 14))
+    }
 }

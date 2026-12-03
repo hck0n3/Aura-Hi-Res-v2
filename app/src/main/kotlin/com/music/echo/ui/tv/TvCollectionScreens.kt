@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -132,25 +133,26 @@ private fun TvCollectionLayout(
     ) {
         TvBackdrop(url = backdropUrl, widthFraction = 0.6f, heightFraction = 0.85f, modifier = Modifier.tvBleedUnderTopBar())
         Row(Modifier.fillMaxSize()) {
+            // Spotify's album page (photo 7a284efa): the left column is 0.36 of the screen, the list starts right after it.
             Column(
                 verticalArrangement = Arrangement.Center,
                 modifier = Modifier
-                    .fillMaxWidth(0.38f)
+                    .fillMaxWidth(TV_PAGE_LEFT_FRACTION)
                     .fillMaxHeight()
-                    .padding(start = TvSpacing.Edge, end = 24.dp, bottom = 24.dp),
+                    .padding(start = TvSpacing.Edge, end = 20.dp, bottom = 24.dp),
             ) {
-                // The cover takes the height the text and the actions leave (a 540 dp TV has little), never more than 190 dp:
-                // everything of the column stays on screen and the play button keeps its size.
+                // The cover takes the height the text and the actions leave, never more than Spotify's 146 dp: everything of the
+                // column stays on screen and the play button keeps its size.
                 BoxWithConstraints(Modifier.weight(1f, fill = false)) {
                     AuraCover(
                         thumbnailUrl = coverUrl,
-                        size = minOf(maxWidth, maxHeight, 190.dp),
+                        size = minOf(maxWidth, maxHeight, TvPageCoverSize),
                         seed = seed,
                         shape = TvShapes.Card,
                         decodeTo = TV_BACKDROP_DECODE_PX,
                     )
                 }
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(16.dp))
                 Text(title, style = TvType.Title, color = TvColors.OnGround, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (!artistName.isNullOrBlank()) {
                     Spacer(Modifier.height(8.dp))
@@ -164,9 +166,9 @@ private fun TvCollectionLayout(
                     Spacer(Modifier.height(2.dp))
                     Text(metaNote, style = TvType.CardSubtitle, color = TvColors.OnGroundMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                Spacer(Modifier.height(20.dp))
-                // The big play first, at its full size; the round actions follow and wrap to a second row when the column is
-                // narrow (0.38 of a 960 dp TV holds the play and three of them).
+                Spacer(Modifier.height(18.dp))
+                // The big play first, at its full size; the round actions follow (Spotify's 36–38 dp circles) and wrap to a second
+                // row only when the column is too narrow.
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -177,9 +179,10 @@ private fun TvCollectionLayout(
             }
             LazyColumn(
                 state = listState,
-                contentPadding = PaddingValues(top = 12.dp, bottom = 48.dp, end = TvSpacing.Edge),
+                contentPadding = PaddingValues(top = 20.dp, bottom = 48.dp, end = TvSpacing.Edge),
                 modifier = Modifier
                     .fillMaxSize()
+                    .tvListScrollbar(listState)
                     .focusRestorer(),
                 content = content,
             )
@@ -206,7 +209,7 @@ private fun TvArtistChip(name: String, avatar: String?, onClick: (() -> Unit)?) 
             )
             .padding(end = 12.dp, top = 2.dp, bottom = 2.dp, start = 2.dp),
     ) {
-        AuraCover(thumbnailUrl = avatar, size = 28.dp, seed = name, shape = CircleShape, decodeTo = 64)
+        AuraCover(thumbnailUrl = avatar, size = 22.dp, seed = name, shape = CircleShape, decodeTo = 64)
         Spacer(Modifier.width(8.dp))
         Text(name, style = TvType.Label, color = if (focused) TvColors.OnFocus else TvColors.OnGround, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -242,20 +245,22 @@ private fun TvTrackRow(
                 onLongClick = onLongClick,
                 onClick = onClick,
             )
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            // Spotify's rows (photo 7a284efa): a 62 dp cover, 82 dp from one row to the next.
+            .heightIn(min = TvTrackRowHeight)
+            .padding(horizontal = 10.dp, vertical = 10.dp),
     ) {
-        AuraCover(thumbnailUrl = thumbnailUrl, size = 56.dp, seed = seed, shape = RoundedCornerShape(4.dp), decodeTo = 120)
-        Spacer(Modifier.width(16.dp))
+        AuraCover(thumbnailUrl = thumbnailUrl, size = TvTrackThumbSize, seed = seed, shape = RoundedCornerShape(4.dp), decodeTo = 160)
+        Spacer(Modifier.width(18.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 title,
-                style = TvType.CardTitle,
+                style = TvType.TrackTitle,
                 color = if (active) AuraPalette.Teal else TvColors.OnGround,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             if (!subtitle.isNullOrBlank()) {
-                Text(subtitle, style = TvType.CardSubtitle, color = TvColors.OnGroundMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, style = TvType.TrackSubtitle, color = TvColors.OnGroundMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         if (saved) {

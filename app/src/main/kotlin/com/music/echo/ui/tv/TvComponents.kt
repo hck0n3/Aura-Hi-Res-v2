@@ -26,6 +26,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -569,6 +572,26 @@ internal fun TvAboutCard(
 
 /** Lines of a folded «Acerca de» card. */
 internal const val TV_ABOUT_FOLDED_LINES = 4
+
+/**
+ * Spotify's thin scrollbar at the right edge of a long list (photo 7a284efa): a 2 dp white line whose position follows the
+ * first visible row. Drawn only (its numbers are read in the draw phase: scrolling redraws it, nothing recomposes); hidden while
+ * the whole list fits.
+ */
+internal fun Modifier.tvListScrollbar(state: LazyListState): Modifier = this.drawWithContent {
+    drawContent()
+    val info = state.layoutInfo
+    val total = info.totalItemsCount
+    val visible = info.visibleItemsInfo.size
+    if (total == 0 || visible >= total) return@drawWithContent
+    val track = size.height * 0.7f
+    val top = size.height * 0.15f
+    val thumb = (track * visible / total).coerceAtLeast(24.dp.toPx())
+    val start = top + (track - thumb) * (state.firstVisibleItemIndex.toFloat() / (total - visible).coerceAtLeast(1)).coerceIn(0f, 1f)
+    val x = size.width - 2.dp.toPx()
+    drawLine(TvColors.OnGround.copy(alpha = 0.25f), Offset(x, top), Offset(x, top + track), strokeWidth = 2.dp.toPx())
+    drawLine(TvColors.OnGround, Offset(x, start), Offset(x, start + thumb), strokeWidth = 2.dp.toPx())
+}
 
 /** A plain section title on its own (Búsquedas recientes, Populares…). */
 @Composable
