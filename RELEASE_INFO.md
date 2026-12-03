@@ -1,4 +1,14 @@
-# Aura Hi-Res v2.0.69-beta36 — beta privada: animaciones fluidas y «atrás» te devuelve exactamente donde estabas
+# Aura Hi-Res v2.0.69-beta37 — beta privada: fuera el karaoke
+
+Beta para probar, sobre la 2.0.69-beta36 (que se incluye entera; sus notas siguen abajo). Te llega por el actualizador con «Recibir versiones beta» encendido.
+
+## Karaoke retirado
+
+- **Se quita el karaoke (quitar la voz en el teléfono):** era lento y gastaba demasiada batería y memoria. Desaparecen su grupo en Ajustes ▸ Reproductor, el botón «Karaoke (sin voz)» bajo la letra y su opción en el menú de la letra.
+- **Se libera espacio:** al abrir la app se borran los modelos descargados y las canciones preparadas (hasta ~1 GB). La app también pesa menos.
+- **«Pedir música» ▸ karaoke sigue igual:** pedir pistas de karaoke de YouTube no cambia.
+
+---
 
 Beta para probar, sobre la 2.0.69-beta35 (que se incluye entera; sus notas siguen abajo). Te llega por el actualizador con «Recibir versiones beta» encendido.
 
