@@ -66,18 +66,18 @@ internal fun tvLibraryShortcuts(
     topSize: String,
     labels: Map<String, String>,
 ): List<TvLibraryShortcut> = buildList {
-    fun add(key: String, route: String) = add(TvLibraryShortcut(key, labels[key].orEmpty(), route))
-    if (showLiked) add("liked", "auto_playlist/liked")
-    if (showExported) add("exported", "auto_playlist/exported")
-    if (showExportedVideos) add("exported_videos", "auto_playlist/exported_videos")
-    if (showTop) add("top", "top_playlist/$topSize")
-    if (showDownloaded) add("downloaded", "auto_playlist/downloaded")
-    if (showCached) add("cached", "cache_playlist/cached")
-    add("favorite_albums", "favorite_albums")
-    add("podcasts", "podcasts")
-    add("local", "local_songs")
-    add("history", "history")
-    add("stats", "stats")
+    fun door(key: String, route: String) = add(TvLibraryShortcut(key, labels[key].orEmpty(), route))
+    if (showLiked) door("liked", "auto_playlist/liked")
+    if (showExported) door("exported", "auto_playlist/exported")
+    if (showExportedVideos) door("exported_videos", "auto_playlist/exported_videos")
+    if (showTop) door("top", "top_playlist/$topSize")
+    if (showDownloaded) door("downloaded", "auto_playlist/downloaded")
+    if (showCached) door("cached", "cache_playlist/cached")
+    door("favorite_albums", "favorite_albums")
+    door("podcasts", "podcasts")
+    door("local", "local_songs")
+    door("history", "history")
+    door("stats", "stats")
 }
 
 /**
