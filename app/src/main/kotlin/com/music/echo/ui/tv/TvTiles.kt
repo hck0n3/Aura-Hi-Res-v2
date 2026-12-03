@@ -189,7 +189,13 @@ internal fun rememberTvItemActions(navController: NavController): TvItemActions 
                     }
                     is Album -> navController.navigateOnce("album/${item.id}")
                     is Artist -> navController.navigateOnce("artist/${item.id}")
-                    is Playlist -> navController.navigateOnce("local_playlist/${item.id}")
+                    // The Aura library's routing (AuraLibraryTabs.kt): a saved-but-unfetched YouTube list opens ONLINE (the TV's
+                    // list page), everything else the local one — never an empty local screen for a synced list.
+                    is Playlist -> if (!item.playlist.isEditable && item.songCount == 0 && item.playlist.remoteSongCount != 0) {
+                        navController.navigateOnce("online_playlist/${item.playlist.browseId}")
+                    } else {
+                        navController.navigateOnce("local_playlist/${item.id}")
+                    }
                 }
             },
             menuLocal = { item ->

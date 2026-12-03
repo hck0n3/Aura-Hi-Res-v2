@@ -51,6 +51,13 @@ class TvCoversGuardTest {
     }
 
     @Test
+    fun `a synced list that was never fetched opens online, as in the Aura library`() {
+        val rule = "!item.playlist.isEditable && item.songCount == 0 && item.playlist.remoteSongCount != 0"
+        assertTrue(main("ui/tv/TvTiles.kt").contains(rule))
+        assertTrue(main("ui/newui/AuraLibraryTabs.kt").contains("navController.navigateOnce(\"online_playlist/\${playlist.playlist.browseId}\")"))
+    }
+
+    @Test
     fun `Inicio opens on Spotify's quick tiles, right under the chips`() {
         val home = main("ui/tv/TvHomeScreen.kt")
         val quick = home.indexOf("item(key = \"tv_home_quick\")")
