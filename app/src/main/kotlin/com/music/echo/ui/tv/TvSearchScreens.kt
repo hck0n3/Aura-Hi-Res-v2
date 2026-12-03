@@ -1,5 +1,6 @@
 package iad1tya.echo.music.ui.tv
 
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -249,7 +250,9 @@ internal fun TvSearchScreen(navController: NavController) {
                     modifier = Modifier
                         .padding(horizontal = TvSpacing.Edge, vertical = 8.dp)
                         .focusRestorer()
-                        .tvTop(memory, history.isEmpty()),
+                        .tvTop(memory, history.isEmpty())
+                        // A plain Row: without its own focus target the restorer above saves nothing (UI 1.13).
+                        .focusGroup(),
                 ) {
                     listOf(R.string.tab_explore, R.string.tab_Suggestions, R.string.tab_album).forEachIndexed { index, label ->
                         TvChip(
