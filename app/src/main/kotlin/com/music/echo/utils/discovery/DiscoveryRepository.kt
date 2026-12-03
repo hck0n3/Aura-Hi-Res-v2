@@ -1,6 +1,8 @@
 package iad1tya.echo.music.utils.discovery
 
 import android.content.Context
+import android.content.pm.PackageManager
+import android.telephony.TelephonyManager
 import iad1tya.echo.music.constants.ContentCountryKey
 import iad1tya.echo.music.constants.SYSTEM_DEFAULT
 import iad1tya.echo.music.spotify.Spotify
@@ -91,12 +93,80 @@ object DiscoveryRepository {
 
     // ── Country and language ───────────────────────────────────────────────────────────────────────────────────────
 
-    /** Ajustes ▸ Contenido ▸ «País de contenido», else the device's region (not the forced UI language), lowercase. */
+    /**
+     * Ajustes ▸ Contenido ▸ «País de contenido» when the user picked one, else where the device is ([CountryDetection]): its mobile
+     * network, its SIM, the internet connection's country ([internetCountry]), the system region (not the forced UI language). Lowercase.
+     */
     suspend fun contentCountry(context: Context): String = withContext(Dispatchers.IO) {
         val configured = runCatching { context.dataStore.data.first()[ContentCountryKey] }.getOrNull()
         // «Predeterminado del sistema» is stored as SYSTEM_DEFAULT (ContentSettings); "system" is the row's own default.
-        val code = if (configured.isNullOrBlank() || configured == "system" || configured == SYSTEM_DEFAULT) systemRegionCode() else configured
-        code.lowercase(Locale.ROOT).takeIf { it.length == 2 } ?: "us"
+        val explicit = configured.takeUnless { it.isNullOrBlank() || it == "system" || it == SYSTEM_DEFAULT }
+        CountryDetection.resolve(DeviceCountrySources(context.applicationContext, explicit))
+    }
+
+    /** No location permission: the network and SIM countries need none, and are read only on a device with telephony. */
+    private class DeviceCountrySources(private val context: Context, private val explicit: String?) : CountryDetection.Sources {
+        private val telephony by lazy {
+            runCatching {
+                if (context.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)) {
+                    context.getSystemService(TelephonyManager::class.java)
+                } else {
+                    null
+                }
+            }.getOrNull()
+        }
+
+        override fun explicit() = explicit
+        override fun network() = runCatching { telephony?.networkCountryIso }.getOrNull()
+        override fun sim() = runCatching { telephony?.simCountryIso }.getOrNull()
+        override fun internet() = internetCountry(context)
+        override fun locale() = systemRegionCode()
+    }
+
+    /** How long the internet connection's country is reused (memory and `filesDir/discovery`) before it is asked again. */
+    private const val INTERNET_COUNTRY_TTL_MS = 12 * 60 * 60 * 1000L
+
+    @Serializable
+    private data class InternetCountry(val country: String, val atMs: Long)
+
+    @Volatile
+    private var internetCountryHeld: InternetCountry? = null
+    private val internetCountryLock = Any()
+
+    private val noRedirectClient by lazy { client.newBuilder().followRedirects(false).followSslRedirects(false).build() }
+
+    /**
+     * The country of the internet connection, for a device with no mobile network or SIM (a tablet on Wi-Fi): the Apple Music
+     * storefront `music.apple.com/` redirects to by IP, read without following it (no body, nothing of the user sent). At most one
+     * request per [INTERNET_COUNTRY_TTL_MS]; null when it fails (asked again next time).
+     */
+    private fun internetCountry(context: Context): String? {
+        synchronized(internetCountryLock) {
+            val now = System.currentTimeMillis()
+            fun InternetCountry?.fresh() = this?.takeIf { now - it.atMs in 0L until INTERNET_COUNTRY_TTL_MS }
+            val file = cacheFile(context, "internet_country.json")
+            internetCountryHeld.fresh()?.let { return it.country }
+            runCatching { json.decodeFromString(InternetCountry.serializer(), file.readText()) }.getOrNull().fresh()?.let {
+                internetCountryHeld = it
+                return it.country
+            }
+            val country = try {
+                val request = Request.Builder().url("https://music.apple.com/").header("User-Agent", DESKTOP_UA).build()
+                noRedirectClient.newCall(request).execute().use { response ->
+                    CountryDetection.appleStorefront(response.header("Location"))
+                        .also { if (it == null) Timber.tag(TAG).w("COUNTRY storefront -> HTTP %d", response.code) }
+                }
+            } catch (e: Exception) {
+                Timber.tag(TAG).w("COUNTRY storefront failed: %s", e.javaClass.simpleName)
+                null
+            }
+            if (country == null) return null
+            InternetCountry(country, now).also { held ->
+                internetCountryHeld = held
+                runCatching { file.writeText(json.encodeToString(InternetCountry.serializer(), held)) }
+            }
+            return country
+        }
     }
 
     /** The app's language for Spotify's localized titles («Latina», «Décadas»). */
@@ -166,8 +236,8 @@ object DiscoveryRepository {
                     limit = CHART_SONGS,
                 )
                 Timber.tag(TAG).i(
-                    "CHARTS cc=%s apple_songs=%d spotify_songs=%d albums=%d shown=%d",
-                    country, appleSongs.size, spotifySongs.size, albums.size, songs.size,
+                    "CHARTS apple_songs=%d spotify_songs=%d albums=%d shown=%d",
+                    appleSongs.size, spotifySongs.size, albums.size, songs.size,
                 )
                 if (songs.isEmpty() && albums.isEmpty()) return@withContext null
                 CountryCharts(songs, albums).also { writeDaily(context, "charts.json", country, today, CountryCharts.serializer(), it) }
@@ -226,7 +296,7 @@ object DiscoveryRepository {
                     ?: return@withContext null
                 val order = ids.withIndex().associate { it.value to it.index }
                 val entries = DiscoveryParsers.itunesEntries(body).sortedBy { order[it.appleId] ?: Int.MAX_VALUE }
-                Timber.tag(TAG).i("RELEASES cc=%s ids=%d entries=%d", country, ids.size, entries.size)
+                Timber.tag(TAG).i("RELEASES ids=%d entries=%d", ids.size, entries.size)
                 if (entries.isEmpty()) return@withContext null
                 writeDaily(
                     context, "releases.json", country, today, ListSerializer(Release.serializer()),
