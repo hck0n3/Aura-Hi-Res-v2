@@ -1,4 +1,4 @@
-# Aura Hi-Res v2.0.69-beta37 — beta privada: fuera el karaoke
+# Aura Hi-Res v2.0.69-beta37 — beta privada: fuera el karaoke y el deslizamiento del mini reproductor como antes
 
 Beta para probar, sobre la 2.0.69-beta36 (que se incluye entera; sus notas siguen abajo). Te llega por el actualizador con «Recibir versiones beta» encendido.
 
@@ -7,6 +7,10 @@ Beta para probar, sobre la 2.0.69-beta36 (que se incluye entera; sus notas sigue
 - **Se quita el karaoke (quitar la voz en el teléfono):** era lento y gastaba demasiada batería y memoria. Desaparecen su grupo en Ajustes ▸ Reproductor, el botón «Karaoke (sin voz)» bajo la letra y su opción en el menú de la letra.
 - **Se libera espacio:** al abrir la app se borran los modelos descargados y las canciones preparadas (hasta ~1 GB). La app también pesa menos.
 - **«Pedir música» ▸ karaoke sigue igual:** pedir pistas de karaoke de YouTube no cambia.
+
+## Mini reproductor
+
+- **Deslizar para cambiar de canción vuelve a ser como antes:** basta un pequeño arrastre a la derecha o a la izquierda y la píldora vuelve a su sitio, sin desaparecer ni perder el cristal. Se mantiene la mejora de fluidez por dentro.
 
 ---
 
