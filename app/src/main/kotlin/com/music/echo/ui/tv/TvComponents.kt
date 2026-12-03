@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -217,7 +218,7 @@ internal fun TvShelf(
                     TvCircleButton(
                         icon = AuraIcons.Play,
                         contentDescription = stringResource(R.string.play_all),
-                        size = 40.dp,
+                        size = 32.dp,
                         active = true,
                         onClick = onPlayAll,
                     )
@@ -257,7 +258,8 @@ internal fun TvChip(
             .background(if (selected) TvColors.OnGround else TvColors.GroundRaised)
             .then(if (focused) Modifier.border(2.dp, TvColors.FocusOutline, TvShapes.Pill) else Modifier)
             .clickable(interactionSource = interaction, indication = null, role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 10.dp),
+            .heightIn(min = TvControlHeight)
+            .padding(horizontal = 16.dp, vertical = 9.dp),
     ) {
         Text(
             text = text,
@@ -293,9 +295,10 @@ internal fun TvPillButton(
             .clip(TvShapes.Pill)
             .background(if (focused) TvColors.OnGround else TvColors.GroundRaised)
             .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 10.dp),
+            .heightIn(min = TvControlHeight)
+            .padding(horizontal = 16.dp, vertical = 9.dp),
     ) {
-        if (icon != null) Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(20.dp))
+        if (icon != null) Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(18.dp))
         Text(text = text, style = TvType.Label, color = content, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -307,7 +310,7 @@ internal fun TvCircleButton(
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    size: Dp = 52.dp,
+    size: Dp = TvCircleSize,
     active: Boolean = false,
     enabled: Boolean = true,
     badge: (@Composable BoxScope.() -> Unit)? = null,
@@ -348,7 +351,7 @@ internal fun TvPlayButton(
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    size: Dp = 76.dp,
+    size: Dp = TvPlaySize,
     playIcon: ImageVector,
     pauseIcon: ImageVector,
 ) {

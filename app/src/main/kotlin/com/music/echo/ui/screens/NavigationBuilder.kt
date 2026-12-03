@@ -81,6 +81,7 @@ import iad1tya.echo.music.ui.tv.TvLibraryScreen
 import iad1tya.echo.music.ui.tv.TvNovedadesScreen
 import iad1tya.echo.music.ui.tv.TvOnlinePlaylistScreen
 import iad1tya.echo.music.ui.tv.TvSearchResultScreen
+import iad1tya.echo.music.ui.tv.TvScaled
 import iad1tya.echo.music.ui.tv.TvSearchScreen
 import iad1tya.echo.music.ui.utils.rememberIsTvShell
 
@@ -95,7 +96,7 @@ fun NavGraphBuilder.navigationBuilder(
     composable(Screens.Home.route) {
         // TV shell (owner 2026-12-03, Spotify on Google TV): the TV screens of ui/tv; every other form keeps its screen.
         if (rememberIsTvShell()) {
-            TvHomeScreen(navController)
+            TvScaled { TvHomeScreen(navController) }
         } else {
             // Ronda 5: origen de la transición hero de portada de álbum — ver AuraSharedTransition.kt.
             ProvideNavSharedTransition(sharedTransitionScope, this) {
@@ -105,7 +106,7 @@ fun NavGraphBuilder.navigationBuilder(
     }
 
     composable(Screens.Novedades.route) {
-        if (rememberIsTvShell()) TvNovedadesScreen(navController) else NovedadesScreenHost(navController)
+        if (rememberIsTvShell()) TvScaled { TvNovedadesScreen(navController) } else NovedadesScreenHost(navController)
     }
 
     composable(Screens.Search.route) {
@@ -117,7 +118,7 @@ fun NavGraphBuilder.navigationBuilder(
             pureBlackEnabled && useDarkTheme
         }
         if (rememberIsTvShell()) {
-            TvSearchScreen(navController)
+            TvScaled { TvSearchScreen(navController) }
         } else {
             SearchScreenHost(
                 navController = navController,
@@ -127,7 +128,7 @@ fun NavGraphBuilder.navigationBuilder(
     }
 
     composable(Screens.Library.route) {
-        if (rememberIsTvShell()) TvLibraryScreen(navController) else LibraryScreenHost(navController)
+        if (rememberIsTvShell()) TvScaled { TvLibraryScreen(navController) } else LibraryScreenHost(navController)
     }
 
     // TV shell: «Más» of «Tu biblioteca» opens the full library (sorting, pins, editing, import, the local scan).
@@ -256,7 +257,7 @@ fun NavGraphBuilder.navigationBuilder(
         val useDarkTheme = rememberEffectiveDarkTheme()
         val pureBlack = remember(pureBlackEnabled, useDarkTheme) { pureBlackEnabled && useDarkTheme }
         if (rememberIsTvShell()) {
-            TvSearchResultScreen(navController)
+            TvScaled { TvSearchResultScreen(navController) }
         } else {
             SearchResultHost(navController = navController, pureBlack = pureBlack)
         }
@@ -273,7 +274,7 @@ fun NavGraphBuilder.navigationBuilder(
         // Reached from the NEW player's title, from Inicio, Biblioteca, Buscar and from every artist
         // and playlist screen.
         if (rememberIsTvShell()) {
-            TvAlbumScreen(navController)
+            TvScaled { TvAlbumScreen(navController) }
         } else {
             // Ronda 5: destino de la transición hero de portada de álbum — ver AuraSharedTransition.kt.
             ProvideNavSharedTransition(sharedTransitionScope, this) {
@@ -291,7 +292,7 @@ fun NavGraphBuilder.navigationBuilder(
         ),
     ) {
         // Reached from the NEW player's artist line, and from the player menu's "Ir a > Artista".
-        if (rememberIsTvShell()) TvArtistScreen(navController) else ArtistScreenHost(navController, scrollBehavior)
+        if (rememberIsTvShell()) TvScaled { TvArtistScreen(navController) } else ArtistScreenHost(navController, scrollBehavior)
     }
 
     composable(
@@ -360,7 +361,7 @@ fun NavGraphBuilder.navigationBuilder(
             }
         ),
     ) {
-        if (rememberIsTvShell()) TvOnlinePlaylistScreen(navController) else OnlinePlaylistScreenHost(navController, scrollBehavior)
+        if (rememberIsTvShell()) TvScaled { TvOnlinePlaylistScreen(navController) } else OnlinePlaylistScreenHost(navController, scrollBehavior)
     }
 
     composable(

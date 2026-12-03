@@ -15,6 +15,13 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import iad1tya.echo.music.license.LicenseLogic
@@ -42,11 +49,23 @@ internal object TvColors {
     val FocusOutline = Color.White
 }
 
+// ── Spotify on Android TV's sizes (owner 2026-12-03: «la exploración y su contenido debe ser de los mismos tamaños que ofrece
+// Spotify en Android TV»). Measured on the owner's photos of Spotify on his TV and converted to a 960×540 dp screen; [TvScaled]
+// lays every TV screen out on exactly 960×540 dp whatever the TV reports, so these sizes keep Spotify's proportions on any TV.
+// Photos (uploads of 2026-12-03): 03095f75 Inicio · ed4f14b0 Tu biblioteca · be060cbc Buscar · 7a284efa album ·
+// 246e0c50 / 34b09746 artist · 8bb8c7a7 / b5dfb116 player · a8153433 Información.
+
+/** The design screen every TV size is measured on. */
+internal const val TV_DESIGN_WIDTH_DP = 960
+internal const val TV_DESIGN_HEIGHT_DP = 540
+
 internal object TvSpacing {
-    /** Side margin of every TV screen: TVs cut the picture edges (overscan), so nothing sits closer than this. */
-    val Edge: Dp = 48.dp
+    /** Side margin of every TV screen (03095f75: 40 dp · 7a284efa: 46 · 8bb8c7a7: 42 · be060cbc: 49): overscan-safe. */
+    val Edge: Dp = 44.dp
+    /** Between two shelves (246e0c50: 189 dp shelf pitch less the 103 dp card, its two lines and the title). */
     val ShelfGap: Dp = 20.dp
-    val CardGap: Dp = 18.dp
+    /** Between two cards of a shelf or the library grid (03095f75: pitch 125 − card 105; ed4f14b0: 125 − 104). */
+    val CardGap: Dp = 20.dp
 }
 
 internal object TvShapes {
@@ -55,23 +74,110 @@ internal object TvShapes {
 }
 
 internal object TvType {
+    /** Inicio's focused title (03095f75 «Smooth Jazz 2000»: cap 42 px → 40 sp). */
     val Hero = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Bold, fontSize = 40.sp, lineHeight = 46.sp)
-    val Title = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Bold, fontSize = 30.sp, lineHeight = 36.sp)
-    val Shelf = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 26.sp)
-    val CardTitle = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp)
-    val CardSubtitle = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 17.sp)
-    val Body = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 21.sp)
-    val Label = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp)
-    val Time = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 16.sp)
+    /** Album / list / artist name (7a284efa: 28 sp · 246e0c50: 27 sp). */
+    val Title = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 34.sp)
+    /** The player's song title (8bb8c7a7: cap 33 px → 34 sp). */
+    val PlayerTitle = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Bold, fontSize = 34.sp, lineHeight = 40.sp)
+    /** A shelf's title (03095f75 «Vistazo al pasado», 246e0c50 «Populares»: 19 sp). */
+    val Shelf = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Bold, fontSize = 19.sp, lineHeight = 24.sp)
+    /** Card title / subtitle (03095f75: 14 sp / 11 sp). */
+    val CardTitle = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 18.sp)
+    val CardSubtitle = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Normal, fontSize = 11.sp, lineHeight = 14.sp)
+    /** Running text: descriptions, meta lines, the bio (03095f75 description, 7a284efa meta: 13 sp). */
+    val Body = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 18.sp)
+    /** Chips, pills and buttons (ed4f14b0 chips, 8bb8c7a7 pills: 13 sp). */
+    val Label = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 18.sp)
+    /** The top bar's destinations (ed4f14b0 «Tu biblioteca»: 14 sp). */
+    val Tab = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 18.sp)
+    /** A track row's title / artist (7a284efa: 18 sp / 13 sp). */
+    val TrackTitle = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 22.sp)
+    val TrackSubtitle = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 17.sp)
+    /** The player's times (8bb8c7a7: 12 sp). */
+    val Time = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 15.sp)
 }
 
-/** Height the top bar takes over every TV screen; the screens are laid out below it. */
+/** Height the top bar takes over every TV screen; the screens are laid out below it (7a284efa: the first row at 96 dp). */
 internal val TvTopBarHeight: Dp = 76.dp
 
-/** Square card of a shelf (Inicio, Novedades, artist, search results). */
-internal val TvCardWidth: Dp = 150.dp
+/** Square card of a shelf and of the library grid (03095f75: 105 dp · ed4f14b0: 104 · 246e0c50: 103 · be060cbc: 104). */
+internal val TvCardWidth: Dp = 106.dp
 
-/** Pixels asked for a card's artwork: the card is ~150 dp, ~300 px on a 1080p TV (density 2). */
+/** A round button: actions of a page, the player's transport (7a284efa: 36 dp · 246e0c50: 34 · 8bb8c7a7: 38). */
+internal val TvCircleSize: Dp = 38.dp
+
+/** The big round play (7a284efa: 50 dp + ring · 8bb8c7a7: 51 · 246e0c50: 45). */
+internal val TvPlaySize: Dp = 52.dp
+
+/** Height of a chip, a pill and the search field (ed4f14b0 chips: 36 dp · 8bb8c7a7 pills: 37 · be060cbc field: 36). */
+internal val TvControlHeight: Dp = 36.dp
+
+/** The top bar's avatar (ed4f14b0: 37 dp) and the now-playing chip's cover (7a284efa: 38 dp). */
+internal val TvAvatarSize: Dp = 38.dp
+
+/** Album / list cover of a page's left column (7a284efa: 146 dp). */
+internal val TvPageCoverSize: Dp = 146.dp
+
+/** An artist's round portrait when there is no wide photo (246e0c50: 139 dp). */
+internal val TvPortraitSize: Dp = 140.dp
+
+/** Where a page's right side starts (7a284efa track list: 0.36 of the width · 246e0c50 / 34b09746 chips: 0.37–0.39). */
+internal const val TV_PAGE_LEFT_FRACTION = 0.36f
+
+/** A track row: cover and height (7a284efa: 63 dp cover, 82 dp pitch). */
+internal val TvTrackThumbSize: Dp = 62.dp
+internal val TvTrackRowHeight: Dp = 82.dp
+
+/** The player's cover beside the title (8bb8c7a7: 117 dp). */
+internal val TvPlayerCoverSize: Dp = 118.dp
+
+/** «Información»: the big cover (a8153433: 315 dp), the «Acerca del artista» card (306 dp wide) and its photo (50 dp). */
+internal val TvInfoCoverSize: Dp = 315.dp
+internal val TvInfoCardWidth: Dp = 306.dp
+internal val TvInfoArtistPhotoSize: Dp = 50.dp
+
+/** A mood / genre tile of Buscar: Spotify's coloured category card, at the height of a card's title block. */
+internal val TvGenreTileHeight: Dp = 72.dp
+
+/**
+ * How much the TV's dp grow so the 960×540 dp design fills the screen: Spotify keeps its proportions on any TV, so must Aura
+ * (a 1080p TV reports 960×540 dp at density 2, 1280×720 at 1.5, 1440×810 at 1.33). Bounded so a phone or tablet forced to the TV
+ * form stays legible. Pure, for test.
+ */
+internal fun tvDesignScale(screenWidthDp: Int, screenHeightDp: Int): Float {
+    if (screenWidthDp <= 0 || screenHeightDp <= 0) return 1f
+    return minOf(screenWidthDp / TV_DESIGN_WIDTH_DP.toFloat(), screenHeightDp / TV_DESIGN_HEIGHT_DP.toFloat()).coerceIn(0.75f, 3f)
+}
+
+/** [tvDesignScale] of this screen. */
+@Composable
+@ReadOnlyComposable
+internal fun tvScreenScale(): Float {
+    val configuration = LocalConfiguration.current
+    return tvDesignScale(configuration.screenWidthDp, configuration.screenHeightDp)
+}
+
+/** True inside [TvScaled]: a nested one never scales twice. */
+private val LocalTvScaled = staticCompositionLocalOf { false }
+
+/**
+ * Lays [content] out on the 960×540 dp design screen: the density grows by [tvScreenScale] (text too, through the same
+ * factor), so every size of this package is Spotify's proportion of the screen. Wraps each TV screen and the TV shell's chrome.
+ */
+@Composable
+internal fun TvScaled(content: @Composable () -> Unit) {
+    if (LocalTvScaled.current) {
+        content()
+        return
+    }
+    val density = LocalDensity.current
+    val scale = tvScreenScale()
+    val scaled = remember(density, scale) { Density(density.density * scale, density.fontScale) }
+    CompositionLocalProvider(LocalDensity provides scaled, LocalTvScaled provides true, content = content)
+}
+
+/** Pixels asked for a card's artwork: the card is ~106 dp of a 960 dp design, ~300 px on a 4K TV. */
 internal const val TV_CARD_DECODE_PX = 320
 
 /** Pixels asked for the faded backdrop and the big covers (album, player). Faded and on a TV: no need for more. */

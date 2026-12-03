@@ -192,7 +192,8 @@ internal fun TvLibraryScreen(
         memory.ScrollToTopOnReselect(navController) { gridState.animateScrollToItem(0) }
         LazyVerticalGrid(
             state = gridState,
-            columns = GridCells.Adaptive(TvCardWidth + TvSpacing.CardGap),
+            // Seven columns on the 960 dp design screen, like Spotify's library (ed4f14b0): the card and ~18 dp around it.
+            columns = GridCells.Adaptive(TvCardWidth + 14.dp),
             contentPadding = PaddingValues(start = TvSpacing.Edge, end = TvSpacing.Edge, top = 8.dp, bottom = 48.dp),
             verticalArrangement = Arrangement.spacedBy(TvSpacing.ShelfGap),
             modifier = Modifier

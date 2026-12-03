@@ -101,6 +101,31 @@ internal fun TvShellChrome(
     onRecognition: () -> Unit,
     focus: TvShellFocus,
 ) {
+    // On the 960×540 dp design screen, like the TV screens (Spotify's sizes on any TV).
+    TvScaled {
+        TvShellChromeContent(
+            playerState, navController, currentRoute, showTopBar, onTabClick, accountImageUrl, showHistory, offlineMode,
+            onOfflineToggle, onSettings, onAccount, onRecognition, focus,
+        )
+    }
+}
+
+@Composable
+private fun TvShellChromeContent(
+    playerState: BottomSheetState,
+    navController: NavController,
+    currentRoute: String?,
+    showTopBar: Boolean,
+    onTabClick: (Screens, Boolean) -> Unit,
+    accountImageUrl: String?,
+    showHistory: Boolean,
+    offlineMode: Boolean,
+    onOfflineToggle: () -> Unit,
+    onSettings: () -> Unit,
+    onAccount: () -> Unit,
+    onRecognition: () -> Unit,
+    focus: TvShellFocus,
+) {
     val context = LocalContext.current
     var showMenu by rememberSaveable { mutableStateOf(false) }
     var showSubscribe by rememberSaveable { mutableStateOf(false) }
@@ -177,7 +202,8 @@ internal fun TvShellChrome(
 internal fun Modifier.tvScreensFocusGate(playerState: BottomSheetState): Modifier {
     val blocked by rememberUpdatedState(playerState)
     return this
-        .padding(top = TvTopBarHeight)
+        // The bar is drawn on the 960×540 dp design screen ([TvScaled]); this container is not, so its height grows alike.
+        .padding(top = TvTopBarHeight * tvScreenScale())
         .focusProperties {
             onEnter = {
                 val sheet = blocked
@@ -289,8 +315,8 @@ internal fun TvTopBar(
 /** Room between two zones of the top bar. */
 internal val TvTopBarZoneGap: Dp = 12.dp
 
-/** The widest the now-playing chip gets when the bar has room to spare. */
-internal val TvNowPlayingChipMaxWidth: Dp = 300.dp
+/** The widest the now-playing chip gets when the bar has room to spare (7a284efa: 203 dp · 8bb8c7a7: 207). */
+internal val TvNowPlayingChipMaxWidth: Dp = 210.dp
 
 /** Width left to the now-playing chip: what the tabs, the right zone and the two gaps leave, at most [cap]. Pure, for test. */
 internal fun tvTopBarChipMaxWidth(width: Int, tabsWidth: Int, rightWidth: Int, gap: Int, cap: Int): Int =
@@ -328,10 +354,10 @@ private fun TvTopBarTab(icon: ImageVector, label: String, selected: Boolean, onC
             // The reference: the focused tab gets an outlined pill.
             .then(if (focused) Modifier.border(2.dp, TvColors.FocusOutline, TvShapes.Pill) else Modifier)
             .clickable(interactionSource = interaction, indication = null, role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 9.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(22.dp))
-        Text(text = label, style = TvType.Label, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
+        Text(text = label, style = TvType.Tab, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -366,7 +392,7 @@ private fun TvNowPlayingChip(playerOpen: Boolean, onClick: () -> Unit) {
     ) {
         AuraCover(
             thumbnailUrl = meta.thumbnailUrl,
-            size = 46.dp,
+            size = TvAvatarSize,
             seed = meta.id,
             shape = shape,
             decodeTo = 96,
@@ -444,7 +470,7 @@ private fun TvAvatar(imageUrl: String?, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .tvFocusScale(focused)
-            .size(46.dp)
+            .size(TvAvatarSize + 8.dp)
             .then(if (focused) Modifier.border(3.dp, TvColors.FocusOutline, CircleShape) else Modifier)
             .padding(4.dp)
             .clip(CircleShape)
@@ -458,9 +484,9 @@ private fun TvAvatar(imageUrl: String?, onClick: () -> Unit) {
             ),
     ) {
         if (imageUrl != null) {
-            AsyncImage(model = imageUrl, contentDescription = label, modifier = Modifier.size(38.dp).clip(CircleShape))
+            AsyncImage(model = imageUrl, contentDescription = label, modifier = Modifier.size(TvAvatarSize).clip(CircleShape))
         } else {
-            Icon(AuraIcons.Settings, contentDescription = label, tint = TvColors.OnGround, modifier = Modifier.size(22.dp))
+            Icon(AuraIcons.Settings, contentDescription = label, tint = TvColors.OnGround, modifier = Modifier.size(18.dp))
         }
     }
 }
