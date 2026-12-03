@@ -289,13 +289,27 @@ class AppleMusicArtistPageTest {
             assertTrue(title, title in addedAlbums)
         }
         assertTrue("never on both shelves", addedAlbums.none { it in addedCompilations })
-        // Review fix: when only the albums have more, everything goes to them — the title only breaks a tie between two shelves with more.
+        // Review fixes: when only the albums have more, they take what is not surely a compilation; a title that can only be one
+        // («The Essential…», «Greatest Hits», «The Columbia Years») still goes to the compilations, after Apple's own.
         val albumsOnly = AppleMusicArtistPage.completeFromLookup(
             seen, setOf(AppleMusicArtistPage.Shelf.ALBUMS), "171366", fixture("itunes_lookup_albums_frank_sinatra_us.json"),
         )
-        assertEquals(seen.compilations, albumsOnly.compilations)
-        assertTrue(albumsOnly.studioAlbums.any { it.title == "The Essential Frank Sinatra" })
+        assertEquals(seen.compilations, albumsOnly.compilations.take(seen.compilations.size))
+        val sureCompilations = albumsOnly.compilations.drop(seen.compilations.size).map { it.title }
+        assertTrue("The Essential Frank Sinatra" in sureCompilations && "Greatest Hits" in sureCompilations)
+        assertTrue(albumsOnly.studioAlbums.none { it.title == "The Essential Frank Sinatra" })
         assertTrue(albumsOnly.studioAlbums.any { it.title == "In the Wee Small Hours" })
+        assertTrue("«Classic» is no proof", albumsOnly.studioAlbums.any { it.title == "Classic Sinatra: His Great Performances 1953-1960" })
+    }
+
+    @Test
+    fun `a title that can only be a compilation is one, a first-person or numbered one is not`() {
+        for (title in listOf("Grandes Éxitos", "20 Éxitos de Frank Sinatra", "Serie Platino", "Lo Mejor de Marcos Witt", "The Essential Frank Sinatra", "Best of Duets", "Antología", "The Columbia Years 1943-1952: The Complete Recordings")) {
+            assertTrue(title, AppleMusicArtistPage.isCompilationTitle(title))
+        }
+        for (title in listOf("Lo Mejor de Mí", "Fórmula, Vol. 2", "Classic Sinatra", "September of My Years", "Platinum")) {
+            assertFalse(title, AppleMusicArtistPage.isCompilationTitle(title))
+        }
     }
 
     @Test
