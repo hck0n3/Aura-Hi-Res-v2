@@ -2,6 +2,8 @@ package iad1tya.echo.music.ui.tv
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -143,17 +145,22 @@ internal fun TvCard(
                     decodeTo = TV_CARD_DECODE_PX,
                 )
             }
-            if (focused || active) {
-                Box(
-                    Modifier
-                        .matchParentSize()
-                        .border(
-                            width = 3.dp,
-                            color = if (focused) TvColors.FocusOutline else AuraPalette.Teal,
-                            shape = shape,
-                        ),
-                )
-            }
+            // The white outline fades in with the pop (TV_FOCUS_ANIM_MS), read in the layer: no recomposition per frame.
+            val outline = animateFloatAsState(
+                targetValue = if (focused || active) 1f else 0f,
+                animationSpec = tween(TV_FOCUS_ANIM_MS),
+                label = "tvCardOutline",
+            )
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .graphicsLayer { alpha = outline.value }
+                    .border(
+                        width = 3.dp,
+                        color = if (focused) TvColors.FocusOutline else AuraPalette.Teal,
+                        shape = shape,
+                    ),
+            )
         }
         Spacer(Modifier.height(8.dp))
         Text(

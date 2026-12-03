@@ -210,6 +210,7 @@ import iad1tya.echo.music.utils.coil.LocalAudioArtFetcher
 import iad1tya.echo.music.ui.component.AuraNavMotion
 import iad1tya.echo.music.ui.tv.TvShellChrome
 import iad1tya.echo.music.ui.tv.TvShellFocus
+import iad1tya.echo.music.ui.tv.TvNavMotion
 import iad1tya.echo.music.ui.tv.tvScreensFocusGate
 import iad1tya.echo.music.ui.tv.tvTabTransitionOrder
 import iad1tya.echo.music.ui.component.BottomSheetMenu
@@ -2683,7 +2684,8 @@ class MainActivity : ComponentActivity() {
                                     // estaban aqui, solo movidos alla para poder probarlos.
                                     enterTransition = {
                                         // Row 873: two-pane Ajustes — picking a page only changes the right pane, so no screen transition.
-                                        if (iad1tya.echo.music.ui.newui.auraSettingsInstantSwap(navController, initialState, targetState)) {
+                                        // TV shell: Spotify's quick fade, never the phone's slide (ui/tv/TvMotion.kt).
+                                        if (tvShell) TvNavMotion.enter() else if (iad1tya.echo.music.ui.newui.auraSettingsInstantSwap(navController, initialState, targetState)) {
                                             androidx.compose.animation.EnterTransition.None
                                         } else AuraNavMotion.enter(
                                             AuraNavMotion.forward(
@@ -2699,7 +2701,7 @@ class MainActivity : ComponentActivity() {
 
                                     exitTransition = {
                                         // Row 873: two-pane Ajustes — picking a page only changes the right pane, so no screen transition.
-                                        if (iad1tya.echo.music.ui.newui.auraSettingsInstantSwap(navController, initialState, targetState)) {
+                                        if (tvShell) TvNavMotion.exit() else if (iad1tya.echo.music.ui.newui.auraSettingsInstantSwap(navController, initialState, targetState)) {
                                             androidx.compose.animation.ExitTransition.None
                                         } else AuraNavMotion.exit(
                                             AuraNavMotion.forward(
@@ -2715,7 +2717,7 @@ class MainActivity : ComponentActivity() {
 
                                     popEnterTransition = {
                                         // Row 873: two-pane Ajustes — picking a page only changes the right pane, so no screen transition.
-                                        if (iad1tya.echo.music.ui.newui.auraSettingsInstantSwap(navController, initialState, targetState)) {
+                                        if (tvShell) TvNavMotion.enter() else if (iad1tya.echo.music.ui.newui.auraSettingsInstantSwap(navController, initialState, targetState)) {
                                             androidx.compose.animation.EnterTransition.None
                                         } else AuraNavMotion.enter(
                                             AuraNavMotion.popForward(
@@ -2731,7 +2733,7 @@ class MainActivity : ComponentActivity() {
 
                                     popExitTransition = {
                                         // Row 873: two-pane Ajustes — picking a page only changes the right pane, so no screen transition.
-                                        if (iad1tya.echo.music.ui.newui.auraSettingsInstantSwap(navController, initialState, targetState)) {
+                                        if (tvShell) TvNavMotion.exit() else if (iad1tya.echo.music.ui.newui.auraSettingsInstantSwap(navController, initialState, targetState)) {
                                             androidx.compose.animation.ExitTransition.None
                                         } else AuraNavMotion.exit(
                                             AuraNavMotion.popForward(

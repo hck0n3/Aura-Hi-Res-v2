@@ -217,7 +217,7 @@ internal const val TV_BACKDROP_FADE_MS = 400
 
 /** Focused cards, chips and buttons grow a little, like the reference (drawn as a layer scale, never a re-layout). */
 internal const val TV_FOCUS_SCALE = 1.08f
-internal const val TV_FOCUS_ANIM_MS = 120
+internal const val TV_FOCUS_ANIM_MS = 150
 
 /**
  * The destinations of the top bar, in the owner's order (decision 1, 2026-12-03): Inicio · Buscar · Novedades · Tu biblioteca.

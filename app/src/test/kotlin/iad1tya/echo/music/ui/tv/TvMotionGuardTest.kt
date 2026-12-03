@@ -1,0 +1,49 @@
+package iad1tya.echo.music.ui.tv
+
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Owner 2026-12-03: «… idéntico a la de Spotify de Android TV en modo TV, y sus animaciones también». TV pages fade in with a
+ * slight grow instead of the phone's full-width slide; the card outline fades in with the pop; the player rises as it fades in.
+ * All layer animations of a fixed length, none running forever; «Modo ligero» turns the page motion off.
+ */
+class TvMotionGuardTest {
+
+    private val root: File = generateSequence(File("").absoluteFile) { it.parentFile }
+        .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
+
+    private fun main(path: String) =
+        File(root, "app/src/main/kotlin/com/music/echo/$path").also { assertTrue("$path se movió", it.isFile) }.readText()
+
+    @Test
+    fun `Spotify's durations`() {
+        assertEquals(220, TV_PAGE_ENTER_MS)
+        assertEquals(150, TV_PAGE_EXIT_MS)
+        assertEquals(150, TV_FOCUS_ANIM_MS)
+        assertEquals(400, TV_BACKDROP_FADE_MS)
+        assertTrue(TV_FOCUS_SCALE in 1.05f..1.08f)
+    }
+
+    @Test
+    fun `the TV shell uses its own page motion, the phone keeps its slide`() {
+        val activity = main("MainActivity.kt")
+        assertEquals(2, Regex("""if \(tvShell\) TvNavMotion\.enter\(\) else if \(""").findAll(activity).count())
+        assertEquals(2, Regex("""if \(tvShell\) TvNavMotion\.exit\(\) else if \(""").findAll(activity).count())
+        val motion = main("ui/tv/TvMotion.kt")
+        assertTrue(motion.contains("if (LeanMode.isOn()) {\n            EnterTransition.None"))
+        assertTrue(motion.contains("if (LeanMode.isOn()) ExitTransition.None"))
+        // Layer animations only.
+        assertTrue(!motion.contains("slideIn") && !motion.contains("expandIn"))
+    }
+
+    @Test
+    fun `the card outline and the player animate in the layer`() {
+        val components = main("ui/tv/TvComponents.kt")
+        assertTrue(components.contains(".graphicsLayer { alpha = outline.value }"))
+        val player = main("ui/tv/TvNowPlaying.kt")
+        assertTrue(player.contains("translationY = (1f - progress) * TvPlayerRise.toPx()"))
+    }
+}

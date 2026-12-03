@@ -104,6 +104,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 
+/** How far the player rises as it opens (and sinks as it closes), with its fade. */
+private val TvPlayerRise = 48.dp
+
 /** D-pad seek step on the focused progress bar. */
 internal const val TV_SEEK_STEP_MS = 10_000L
 
@@ -166,8 +169,10 @@ internal fun TvPlayerHost(
             playerFocus = playerFocus,
             topBarFocus = topBarFocus,
             modifier = modifier.graphicsLayer {
-                // Draw-phase read: the open/close fade never recomposes the player per frame.
-                alpha = state.progress.coerceIn(0f, 1f)
+                // Draw-phase read: the open/close fade (and Spotify's short rise) never recomposes the player per frame.
+                val progress = state.progress.coerceIn(0f, 1f)
+                alpha = progress
+                translationY = (1f - progress) * TvPlayerRise.toPx()
             },
         )
     }
