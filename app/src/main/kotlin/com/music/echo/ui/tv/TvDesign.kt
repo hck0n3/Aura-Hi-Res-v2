@@ -194,15 +194,15 @@ internal const val TV_FOCUS_SCALE = 1.08f
 internal const val TV_FOCUS_ANIM_MS = 120
 
 /**
- * The five destinations of the top bar, in the owner's order (decision 1, 2026-12-03): Inicio · Buscar · Novedades ·
- * Tu biblioteca · Juntos. Ajustes and the account live behind the avatar.
+ * The destinations of the top bar, in the owner's order (decision 1, 2026-12-03): Inicio · Buscar · Novedades · Tu biblioteca.
+ * «Juntos» left the bar (owner 2026-12-03: «en la barra de arriba, quiero todo menos Escuchar juntos») and lives behind the
+ * avatar with Ajustes and the account ([TvAuraMenu]).
  */
 internal val TvTopBarTabs: List<Screens> = listOf(
     Screens.Home,
     Screens.Search,
     Screens.Novedades,
     Screens.Library,
-    Screens.ListenTogether,
 )
 
 /**

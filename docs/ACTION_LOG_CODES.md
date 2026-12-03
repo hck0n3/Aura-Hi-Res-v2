@@ -2324,6 +2324,7 @@ aparece un botón nuevo sin código o si una exención ya no hace falta.
 | `UI.TV.MENU_OFFLINE` | Menú de Aura de la TV ▸ «Modo sin conexión» (activar o desactivar) |
 | `UI.TV.MENU_RECOGNITION` | Menú de Aura de la TV ▸ «Reconocimiento» |
 | `UI.TV.MENU_SETTINGS` | Menú de Aura de la TV ▸ «Ajustes» |
+| `UI.TV.MENU_TOGETHER` | Menú de Aura de la TV ▸ «Juntos» (salió de la barra de arriba el 2026-12-03) |
 | `UI.TV.NOV_PLAY` | Novedades de la TV ▸ «Reproducir» (el lanzamiento destacado, el primero de «Lanzamientos recientes») |
 | `UI.TV.NOV_REFRESH` | Novedades de la TV ▸ «Actualizar» |
 | `UI.TV.PLR_INFO` | Reproductor de la TV ▸ «Información» de la canción |

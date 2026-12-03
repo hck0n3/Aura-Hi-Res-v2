@@ -106,6 +106,8 @@ class TvShellGuardTest {
         val tv = tvTabTransitionOrder(true, phone)
         assertTrue("Inicio → Buscar goes forward on the TV", AuraNavMotion.forward(tv.indexOf(Screens.Home), tv.indexOf(Screens.Search)))
         assertFalse("Novedades → Buscar goes back on the TV", AuraNavMotion.forward(tv.indexOf(Screens.Novedades), tv.indexOf(Screens.Search)))
+        // Juntos is no tab of the TV bar any more (owner 2026-12-03): like any other page, it opens forward.
+        assertEquals(-1, tv.indexOf(Screens.ListenTogether))
         assertTrue(AuraNavMotion.forward(tv.indexOf(Screens.Library), tv.indexOf(Screens.ListenTogether)))
         val activity = main("MainActivity.kt")
         assertTrue(activity.contains("val tabTransitionOrder = tvTabTransitionOrder(tvShell, navigationItems)"))
@@ -213,9 +215,12 @@ class TvShellGuardTest {
     @Test
     fun `the avatar menu keeps what the rail and the header actions offered`() {
         val shell = main("ui/tv/TvShell.kt")
-        for (tap in listOf("TV_MENU_SETTINGS", "TV_MENU_ACCOUNT", "TV_MENU_HISTORY", "TV_MENU_RECOGNITION", "TV_MENU_OFFLINE")) {
+        for (tap in listOf("TV_MENU_SETTINGS", "TV_MENU_ACCOUNT", "TV_MENU_HISTORY", "TV_MENU_RECOGNITION", "TV_MENU_OFFLINE", "TV_MENU_TOGETHER")) {
             assertTrue(tap, shell.contains("ActionLog.tap(ActionId.$tap)"))
         }
+        // «Juntos» (owner 2026-12-03: out of the top bar, never lost): the bar's own tab handling, from the menu.
+        assertFalse(main("ui/tv/TvDesign.kt").substringAfter("internal val TvTopBarTabs").substringBefore(")").contains("ListenTogether"))
+        assertTrue(shell.contains("onTabClick(Screens.ListenTogether, tvTabSelected(currentRoute, Screens.ListenTogether.route))"))
         val activity = main("MainActivity.kt")
         assertTrue("one offline toggle for both", activity.contains("onOfflineToggle = toggleOfflineMode,"))
         assertEquals(2, Regex("""onOfflineToggle = toggleOfflineMode,""").findAll(activity).count())

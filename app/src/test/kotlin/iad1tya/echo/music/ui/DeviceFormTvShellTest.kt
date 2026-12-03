@@ -127,12 +127,13 @@ class DeviceFormTvShellTest {
     }
 
     @Test
-    fun `the TV top bar has the five destinations and Ajustes stays a tab root`() {
+    fun `the TV top bar has its four destinations and Ajustes stays a tab root`() {
         val activity = main("MainActivity.kt")
         val design = main("ui/tv/TvDesign.kt")
         val tabs = design.substringAfter("internal val TvTopBarTabs: List<Screens> = listOf(").substringBefore(")")
         assertEquals(
-            listOf("Screens.Home", "Screens.Search", "Screens.Novedades", "Screens.Library", "Screens.ListenTogether"),
+            // Owner 2026-12-03: «quiero todo menos Escuchar juntos» — Juntos moved to the avatar's menu (TvShellGuardTest).
+            listOf("Screens.Home", "Screens.Search", "Screens.Novedades", "Screens.Library"),
             tabs.split(",").map { it.trim() }.filter { it.isNotEmpty() },
         )
         val shell = main("ui/tv/TvShell.kt")

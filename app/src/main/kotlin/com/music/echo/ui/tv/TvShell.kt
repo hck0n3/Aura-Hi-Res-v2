@@ -174,6 +174,7 @@ private fun TvShellChromeContent(
             },
             onRecognition = onRecognition,
             onOfflineToggle = onOfflineToggle,
+            onTogether = { onTabClick(Screens.ListenTogether, tvTabSelected(currentRoute, Screens.ListenTogether.route)) },
         )
     }
     if (showSubscribe) {
@@ -214,7 +215,7 @@ internal fun Modifier.tvScreensFocusGate(playerState: BottomSheetState): Modifie
 }
 
 /**
- * The TV top bar (the reference photos): the now-playing chip on the left, the five destinations centred with an icon and a
+ * The TV top bar (the reference photos): the now-playing chip on the left, the four destinations centred with an icon and a
  * label, and on the right the «Suscripción Pro» pill (demo mode only) and the avatar that opens the Aura menu (Ajustes, the
  * account sheet, Historial, Reconocimiento, Modo sin conexión — what the old TV rail's Ajustes and the header's actions
  * offered). It is drawn over every screen of the TV shell; D-pad Up from the top of any screen lands here.
@@ -506,6 +507,7 @@ internal fun TvAuraMenu(
     onHistory: () -> Unit,
     onRecognition: () -> Unit,
     onOfflineToggle: () -> Unit,
+    onTogether: () -> Unit,
 ) {
     Dialog(onDismissRequest = onDismiss) {
         val first = remember { FocusRequester() }
@@ -534,6 +536,12 @@ internal fun TvAuraMenu(
                 icon = AuraIcons.Artist,
                 label = stringResource(R.string.account),
                 onClick = { ActionLog.tap(ActionId.TV_MENU_ACCOUNT); onDismiss(); onAccount() },
+            )
+            // «Escuchar juntos», out of the top bar: the same destination and tab handling as the bar's tab had.
+            TvMenuRow(
+                icon = AuraIcons.People,
+                label = stringResource(Screens.ListenTogether.titleId),
+                onClick = { ActionLog.tap(ActionId.TV_MENU_TOGETHER); onDismiss(); onTogether() },
             )
             if (showHistory) {
                 TvMenuRow(
