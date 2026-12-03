@@ -302,7 +302,7 @@ class ArtistExtraSourcesTest {
     }
 
     @Test
-    fun `Apple's editorial playlists become list tiles of their store, in Apple's order, at most six`() {
+    fun `Apple's editorial playlists become list tiles of their store, in Apple's order, every one of them`() {
         // Juanes' «Artist Playlists» in the mx store (real ids, 2026-12-03).
         val playlists = listOf(
             "pl.392196559bf949beb47406ea4feb85c3" to "Juanes Essentials",
@@ -319,7 +319,9 @@ class ArtistExtraSourcesTest {
         val tiles = ArtistExtraSources.playlistTiles(
             AppleMusicArtistPage.Sections(emptyList(), emptyList(), emptyList(), playlists = playlists, store = "mx"),
         )
-        assertEquals("the first six, one of them not route-safe", ArtistExtraSources.MAX_PLAYLISTS - 1, tiles.size)
+        // Round 4 («quiero todas las playlists de Apple Music: allí hay 9, en Aura solo me salen 6»): no cap, only the unsafe one is left out.
+        assertEquals("all eight but the one not route-safe", playlists.size - 1, tiles.size)
+        assertEquals(listOf("Seis", "Siete"), tiles.takeLast(2).map { it.title })
         assertEquals("Juanes Essentials", tiles.first().title)
         assertEquals("Apple Music Pop latino", tiles.first().author?.name)
         assertEquals("https://is1-ssl.mzstatic.com/x.png/600x600SC.FPESS05.jpg", tiles.first().thumbnail)
@@ -571,7 +573,8 @@ class ArtistExtraSourcesTest {
         val builds = java.util.concurrent.atomic.AtomicInteger()
         // The limit the artist page's background matching shares, two of its three permits held by other matching meanwhile.
         val shared = kotlinx.coroutines.sync.Semaphore(3, acquiredPermits = 2)
-        val resolved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        val memo = ArtistExtraSources.MatchMemo()
+        suspend fun run() = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             ArtistExtraSources.resolve(
                 apple = apple,
                 artistName = "Juanes",
@@ -581,13 +584,113 @@ class ArtistExtraSourcesTest {
                 searchArtists = { counted() },
                 buildRelease = { builds.incrementAndGet(); ArtistExtraSources.Built(null) },
                 searchLimit = shared,
+                memo = memo,
             )
         }
-        // 5 live + 5 appears-on + 5 similar; the latest, 3 singles, 3 albums and 3 compilations (the latest is the first single).
-        assertEquals(3 * ArtistExtraSources.MAX_SEARCHES_PER_SECTION + 9, searches.get())
+        val resolved = run()
+        // Round 4 («quiero que lo complete»): every Apple release, live album and appears-on album, at most ONE search each; the similar
+        // artists keep their cap.
+        val releases = (listOfNotNull(apple.latestRelease) + apple.singles + apple.studioAlbums + ArtistExtraSources.ownCompilations(apple))
+            .distinctBy { it.appleId }
+        assertEquals(
+            apple.liveAlbums.size + apple.appearsOn.size + ArtistExtraSources.MAX_SEARCHES_PER_SECTION + releases.size,
+            searches.get(),
+        )
         assertEquals(ArtistExtraSources.MAX_BUILT, builds.get())
         assertEquals("one search at a time: the shared limit's only free permit", 1, peak.get())
         assertTrue(resolved.complete)
+        // Asked again in the session (a resumed run, another visit): what was answered is not searched again.
+        val before = searches.get()
+        run()
+        assertEquals(before, searches.get())
+    }
+
+    @Test
+    fun `a run stops searching after failed searches in a row, keeps what it found and resumes from the memo`() = runBlocking {
+        val apple = AppleMusicArtistPage.Sections(
+            liveAlbums = emptyList(),
+            appearsOn = emptyList(),
+            similarArtists = emptyList(),
+            compilations = (1..10).map { AppleMusicArtistPage.Album("c$it", "Grandes Exitos $it", "200$it") },
+        )
+        val memo = ArtistExtraSources.MatchMemo()
+        val asked = Collections.synchronizedList(ArrayList<String>())
+        var refusing = true
+        suspend fun run() = ArtistExtraSources.resolve(
+            apple = apple,
+            artistName = "Juanes",
+            artistChannelId = "UCjuanes",
+            sections = emptyList(),
+            searchAlbums = { q ->
+                asked.add(q)
+                val n = q.substringAfterLast(' ').toInt()
+                when {
+                    n == 1 -> listOf(album("MPREb_c1", "Grandes Exitos 1", 2001, "Juanes"))
+                    refusing -> null // 429
+                    else -> listOf(album("MPREb_c$n", "Grandes Exitos $n", 2000 + n, "Juanes"))
+                }
+            },
+            searchArtists = { emptyList() },
+            searchLimit = kotlinx.coroutines.sync.Semaphore(1),
+            memo = memo,
+        )
+        val first = run()
+        assertFalse(first.complete)
+        assertEquals(listOf("MPREb_c1"), first.extras.compilations.map { it.id })
+        assertEquals("1 answered, then 3 refused in a row: no more searches", 4, asked.size)
+        refusing = false
+        asked.clear()
+        val progress = Collections.synchronizedList(ArrayList<Int>())
+        val second = ArtistExtraSources.resolve(
+            apple = apple,
+            artistName = "Juanes",
+            artistChannelId = "UCjuanes",
+            sections = emptyList(),
+            searchAlbums = { q ->
+                asked.add(q)
+                val n = q.substringAfterLast(' ').toInt()
+                listOf(album("MPREb_c$n", "Grandes Exitos $n", 2000 + n, "Juanes"))
+            },
+            searchArtists = { emptyList() },
+            searchLimit = kotlinx.coroutines.sync.Semaphore(1),
+            memo = memo,
+            onProgress = { progress.add(it.compilations.size) },
+        )
+        assertTrue(second.complete)
+        assertEquals("the answered one is not searched again", 9, asked.size)
+        assertFalse(asked.any { it.endsWith(" 1") })
+        assertEquals((1..10).map { "MPREb_c$it" }, second.extras.compilations.map { it.id })
+        assertEquals("what needs no search at once (the memo's first), then one more each time", (0..10).toList(), progress)
+    }
+
+    @Test
+    fun `the artist's own YouTube Music releases are matched without a search`() = runBlocking {
+        val apple = AppleMusicArtistPage.Sections(
+            liveAlbums = listOf(apple("En Vivo Desde Bogotá (En Vivo)", "2019")),
+            appearsOn = emptyList(),
+            similarArtists = emptyList(),
+            studioAlbums = listOf(apple("Mi Sangre", "2004")),
+            compilations = listOf(apple("Grandes Éxitos", "2010")),
+        )
+        val catalog = listOf(
+            album("MPREb_ms", "Mi Sangre", 2004),
+            album("MPREb_ge", "Grandes Exitos", 2010),
+            album("MPREb_live", "En Vivo Desde Bogotá (En Vivo)", 2019),
+        )
+        val asked = Collections.synchronizedList(ArrayList<String>())
+        val resolved = ArtistExtraSources.resolve(
+            apple = apple,
+            artistName = "Juanes",
+            artistChannelId = "UCjuanes",
+            sections = listOf(ArtistSection("Álbumes", listOf(album("MPREb_other", "La Vida", 2007)), null)),
+            searchAlbums = { asked.add(it); emptyList() },
+            searchArtists = { emptyList() },
+            ownCatalog = catalog,
+        )
+        assertTrue(asked.isEmpty())
+        assertEquals(listOf("MPREb_ms"), resolved.extras.albums.map { it.id })
+        assertEquals(listOf("MPREb_ge"), resolved.extras.compilations.map { it.id })
+        assertEquals(listOf("MPREb_live"), resolved.extras.liveAlbums.map { it.id })
     }
 
     @Test

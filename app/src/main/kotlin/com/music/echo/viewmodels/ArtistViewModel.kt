@@ -197,47 +197,135 @@ class ArtistViewModel @Inject constructor(
         }
         artistExtrasRequested = true
         viewModelScope.launch(Dispatchers.IO) {
-            val apple = iad1tya.echo.music.utils.AppleMusicArtistPage
-                .fetch(name, iad1tya.echo.music.utils.systemRegionCode()) ?: return@launch
-            // Round 2 («Esenciales de Apple»): where each editorial playlist's songs are read from once it is opened.
-            for (playlist in apple.playlists) {
-                val key = iad1tya.echo.music.ui.screens.artist.ArtistLists
-                    .appleKey(iad1tya.echo.music.ui.screens.artist.ArtistLists.Kind.APPLE_PLAYLIST, apple.store, playlist.appleId) ?: continue
-                ArtistListResolver.register(key, playlist.title, playlist.url)
+            // Round 4 («a toda costa»): an unanswered Apple page is asked again after growing pauses while the page is open.
+            var firstPage = iad1tya.echo.music.utils.AppleMusicArtistPage.fetch(name, iad1tya.echo.music.utils.systemRegionCode())
+            for (pause in APPLE_RESUME_DELAYS_MS) {
+                if (firstPage != null) break
+                appleShelvesDone.complete()
+                kotlinx.coroutines.delay(pause)
+                firstPage = iad1tya.echo.music.utils.AppleMusicArtistPage.fetch(name, iad1tya.echo.music.utils.systemRegionCode())
             }
+            var apple = firstPage ?: return@launch
+            // Round 2 («Esenciales de Apple»): where each editorial playlist's songs are read from once it is opened. Round 4 («quiero
+            // todas las playlists de Apple Music»): every one of them is a tile at once — they need no matching to be shown.
+            fun showPlaylists() {
+                for (playlist in apple.playlists) {
+                    val key = ArtistLists.appleKey(ArtistLists.Kind.APPLE_PLAYLIST, apple.store, playlist.appleId) ?: continue
+                    ArtistListResolver.register(key, playlist.title, playlist.url)
+                }
+                // Apple's «Top Songs» go with them: the popular songs' order waits for the first Apple answer that is not null.
+                val tiles = ArtistExtraSources.Extras.EMPTY.copy(
+                    playlists = ArtistExtraSources.playlistTiles(apple),
+                    topSongs = apple.topSongs.take(ArtistPopularOrder.MAX_RANKED),
+                )
+                _artistExtras.value = (_artistExtras.value ?: cached)?.let { tiles + it } ?: tiles
+            }
+            showPlaylists()
+            // Round 4: the shelves Apple cuts on the artist page («See All»), read in full.
+            var completed = iad1tya.echo.music.utils.AppleMusicArtistPage.complete(apple)
+            apple = completed.sections
+            showPlaylists()
             // Apple's guest albums are compared with the page's «Aparece en» once the iTunes / «feat.» one is built, so a
             // collaboration that shelf already found is not searched again nor shown twice.
             guestShelf.join()
-            val resolved = iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.resolve(
-                apple = apple,
-                artistName = name,
-                artistChannelId = page.artist.id,
-                sections = artistPage?.sections ?: page.sections,
-                searchAlbums = { query ->
-                    YouTube.search(query, YouTube.SearchFilter.FILTER_ALBUM).getOrNull()
-                        ?.items?.filterIsInstance<com.music.innertube.models.AlbumItem>()
-                },
-                searchArtists = { query ->
-                    YouTube.search(query, YouTube.SearchFilter.FILTER_ARTIST).getOrNull()
-                        ?.items?.filterIsInstance<com.music.innertube.models.ArtistItem>()
-                },
-                // Round 2: an Apple release with no YouTube Music album is built from its songs (and videos) found on YouTube Music —
-                // shown only when some of its first songs are there; the rest are matched when it is opened.
-                buildRelease = { album -> buildAppleRelease(album, apple.store, name) },
-                releaseDate = { appleId ->
-                    iad1tya.echo.music.ui.screens.artist.ArtistLists
-                        .appleKey(iad1tya.echo.music.ui.screens.artist.ArtistLists.Kind.APPLE_RELEASE, apple.store, appleId)
-                        ?.let { ArtistListResolver.appleRelease(it)?.releaseDate }
-                },
-                searchLimit = ArtistListResolver.backgroundSearches,
-            )
-            // Remembered for the session even when a search failed (no ~40 requests again on every visit); such a run owes one retry,
-            // and the retry keeps what this run found.
-            val extras = if (cached != null && !resolved.complete) resolved.extras + cached else resolved.extras
-            artistExtrasCache[artistId] = extras
-            if (!resolved.complete && cached == null) artistExtrasRetryOwed.add(artistId)
-            _artistExtras.value = extras
+            val sections = artistPage?.sections ?: page.sections
+            // Round 4 («lo más rápido posible»): the artist's own YouTube Music releases are compared before any search.
+            val ownCatalog = ownYouTubeCatalog(sections)
+            var previous = cached
+            suspend fun pass(): Boolean {
+                val base = previous
+                val resolved = ArtistExtraSources.resolve(
+                    apple = apple,
+                    artistName = name,
+                    artistChannelId = page.artist.id,
+                    sections = sections,
+                    searchAlbums = { query ->
+                        YouTube.search(query, YouTube.SearchFilter.FILTER_ALBUM).getOrNull()
+                            ?.items?.filterIsInstance<com.music.innertube.models.AlbumItem>()
+                    },
+                    searchArtists = { query ->
+                        YouTube.search(query, YouTube.SearchFilter.FILTER_ARTIST).getOrNull()
+                            ?.items?.filterIsInstance<com.music.innertube.models.ArtistItem>()
+                    },
+                    // Round 2: an Apple release with no YouTube Music album is built from its songs (and videos) found on YouTube Music —
+                    // shown only when some of its first songs are there; the rest are matched when it is opened.
+                    buildRelease = { album -> buildAppleRelease(album, apple.store, name) },
+                    releaseDate = { appleId ->
+                        ArtistLists.appleKey(ArtistLists.Kind.APPLE_RELEASE, apple.store, appleId)
+                            ?.let { ArtistListResolver.appleRelease(it)?.releaseDate }
+                    },
+                    searchLimit = ArtistListResolver.backgroundSearches,
+                    ownCatalog = ownCatalog,
+                    memo = appleMatchMemo,
+                    // Round 4: each item shows up in its shelf as soon as it is matched.
+                    onProgress = { partial -> _artistExtras.value = base?.let { partial + it } ?: partial },
+                )
+                // A partial run keeps what an earlier one found.
+                val extras = base?.let { resolved.extras + it } ?: resolved.extras
+                previous = extras
+                artistExtrasCache[artistId] = extras
+                _artistExtras.value = extras
+                return resolved.complete && completed.complete
+            }
+            var complete = pass()
+            if (!complete) artistExtrasRetryOwed.add(artistId)
+            // The next background stages (the popular songs' order, the lists' preload) go on after the first pass.
+            appleShelvesDone.complete()
+            // Round 4 («nunca te rindas»): what went unanswered (a 429, no network) is asked again after growing pauses while the page
+            // is open — only that: [appleMatchMemo] keeps every answer. Still unanswered after the last one: asked again on the next visit.
+            for (pause in APPLE_RESUME_DELAYS_MS) {
+                if (complete) break
+                kotlinx.coroutines.delay(pause)
+                if (!completed.complete) {
+                    completed = iad1tya.echo.music.utils.AppleMusicArtistPage.complete(completed.sections)
+                    apple = completed.sections
+                    showPlaylists()
+                }
+                complete = pass()
+            }
+            if (complete) artistExtrasRetryOwed.remove(artistId)
         }.invokeOnCompletion { appleShelvesDone.complete() }
+    }
+
+    /**
+     * Round 4: the artist's own releases YouTube Music has beyond the page's shelves — each own album / single shelf's «Ver todos» list
+     * (its first [OWN_CATALOG_PAGES] pages, under the page's shared search limit) and the library's albums of this artist — for
+     * [ArtistExtraSources.resolve] to match Apple's releases without a search. Empty on any failure (the releases are then searched).
+     */
+    private suspend fun ownYouTubeCatalog(sections: List<ArtistSection>): List<com.music.innertube.models.AlbumItem> {
+        val out = ArrayList<com.music.innertube.models.AlbumItem>()
+        val shelves = sections.filter { section ->
+            section.moreEndpoint != null && section.items.isNotEmpty() &&
+                section.items.all { it is com.music.innertube.models.AlbumItem } &&
+                !iad1tya.echo.music.ui.newui.isArtistGuestSectionTitle(section.title)
+        }
+        for (shelf in shelves) {
+            val endpoint = shelf.moreEndpoint ?: continue
+            val first = ArtistListResolver.backgroundSearches.withPermit { YouTube.artistItems(endpoint).getOrNull() } ?: continue
+            out += first.items.filterIsInstance<com.music.innertube.models.AlbumItem>()
+            var continuation = first.continuation
+            var pages = 1
+            while (continuation != null && pages < OWN_CATALOG_PAGES) {
+                val token = continuation
+                val next = ArtistListResolver.backgroundSearches.withPermit { YouTube.artistItemsContinuation(token).getOrNull() } ?: break
+                out += next.items.filterIsInstance<com.music.innertube.models.AlbumItem>()
+                continuation = next.continuation
+                pages++
+            }
+        }
+        runCatching { database.artistAlbumsPreview(artistId, Int.MAX_VALUE).first() }.getOrNull().orEmpty()
+            .filter { !it.album.isLocal && !it.album.isUploaded && it.album.id.startsWith("MPRE") }
+            .mapNotNullTo(out) { album ->
+                com.music.innertube.models.AlbumItem(
+                    browseId = album.album.id,
+                    playlistId = album.album.playlistId ?: return@mapNotNullTo null,
+                    title = album.album.title,
+                    artists = album.artists.map { com.music.innertube.models.Artist(it.name, it.id) },
+                    year = album.album.year,
+                    thumbnail = album.album.thumbnailUrl.orEmpty(),
+                )
+            }
+        return out.distinctBy { it.id }
     }
 
     // Owner 2026-12-03, round 3: «el último lanzamiento de cada artista, lo compare de YouTube Music, Apple Music y Spotify Music y que
@@ -622,6 +710,16 @@ class ArtistViewModel @Inject constructor(
 
         // Artists whose cached Apple shelves came from a run with a failed search and have not been retried yet (at most once a session).
         private val artistExtrasRetryOwed = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+        // Round 4: every Apple item's YouTube Music match answered this session (bounded LRU), so a resumed run or another visit
+        // searches only what was never answered.
+        private val appleMatchMemo = ArtistExtraSources.MatchMemo()
+
+        // Round 4: the pauses before an unanswered Apple page or search is asked again while the artist page is open.
+        private val APPLE_RESUME_DELAYS_MS = listOf(10_000L, 30_000L, 90_000L, 240_000L)
+
+        // Round 4: pages of each own album / single shelf's «Ver todos» read to match Apple's releases without a search.
+        private const val OWN_CATALOG_PAGES = 4
 
         // Session cache of Spotify's latest release matched on YouTube Music, keyed by the navigated artistId (a null latest = not found).
         private val spotifyLatestCache = java.util.concurrent.ConcurrentHashMap<String, ArtistExtraSources.LatestResolved>()

@@ -13,12 +13,17 @@ import iad1tya.echo.music.utils.iTunesDiscography
 import iad1tya.echo.music.viewmodels.LIVE_MARKER
 import iad1tya.echo.music.viewmodels.isEpOrSingle
 import iad1tya.echo.music.viewmodels.reconKey
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 
 /**
@@ -87,15 +92,12 @@ object ArtistExtraSources {
     /** What building a release from its songs gave: the list tile, or null when none of its songs is on YouTube Music. */
     data class Built(val tile: PlaylistItem?)
 
-    // The caps below keep everything the artist page matches in the background on its own (these Apple shelves, the popular songs'
-    // order, the «This Is» preload) at ~80 requests per new artist at worst: each YouTube Music search there also counts against the
-    // limiter that slows the resolution of the song playing (see SpotifyImportRepository's MAX_CONCURRENT_MATCHES).
-
-    /** Apple's newest albums and singles the page lacks, per shelf: at most this many YouTube Music searches each (rule 7). */
-    const val MAX_MISSING_PER_SHELF = 3
-
-    /** Apple's compilations looked at (Apple shows up to 12). */
-    const val MAX_COMPILATIONS = 3
+    // Owner 2026-12-03, round 4 («Aparece en no lo está completando… quiero todas las playlists de Apple Music… en Recopilaciones hay 22
+    // y en Aura solo 2»): no cap on how many of Apple's albums, singles, live albums, compilations and «Aparece en» albums are matched and
+    // shown. What keeps it fast and light instead: every search runs under the ONE limit the artist page's background matching shares
+    // (searchLimit, see SpotifyImportRepository's MAX_CONCURRENT_MATCHES), the artist's own YouTube Music releases and the session's
+    // earlier answers are looked at before any search ([MatchMemo]), each release costs at most one search, and a run stops searching
+    // after [MAX_CONSECUTIVE_FAILURES] failed searches in a row (a 429) — the artist page resumes it later.
 
     /** Releases with no YouTube Music album built from their songs per artist (each one: an iTunes lookup and a few song searches). */
     const val MAX_BUILT = 1
@@ -103,13 +105,39 @@ object ArtistExtraSources {
     /** Songs of such a release matched before its tile is shown (the rest only when it is opened). */
     const val BUILT_CHECK_TRACKS = 1
 
-    /** Apple shows 12 items a shelf at most: the live albums, appears-on and similar artists looked at per shelf. */
+    /** Apple shows 12 items a shelf at most: the similar artists looked at. */
     const val MAX_PER_SECTION = 12
 
-    /** Of those, the ones searched on YouTube Music per shelf (a live album the page already shows needs no search). */
+    /** Of those, the similar artists searched on YouTube Music. */
     const val MAX_SEARCHES_PER_SECTION = 5
 
+    /** Failed searches in a row after which a run stops searching (YouTube Music is refusing: 429 or no network). */
+    const val MAX_CONSECUTIVE_FAILURES = 3
+
     private const val PARALLEL_SEARCHES = 3
+
+    /**
+     * The YouTube Music match of each Apple item answered this session ([resolve]'s `memo`), so a run resumed after a failure, or another
+     * artist sharing a release, searches only what was never answered. A null match = searched, not on YouTube Music. Least recently used
+     * entries go past [max].
+     */
+    class MatchMemo(private val max: Int = 2_000) {
+        private object None
+        private val entries = object : LinkedHashMap<String, Any>(64, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Any>?) = size > max
+        }
+
+        /** Null when [key] was never answered; else the answer (its match, or null). */
+        @Synchronized
+        fun lookup(key: String): Answer? = entries[key]?.let { Answer(it as? YTItem) }
+
+        @Synchronized
+        fun put(key: String, match: YTItem?) {
+            entries[key] = match ?: None
+        }
+
+        data class Answer(val match: YTItem?)
+    }
 
     private val CREDIT_SPLIT = Regex("""\s*(?:,|&|\by\b|\band\b|\bx\b|\bwith\b|\bcon\b)\s*""", RegexOption.IGNORE_CASE)
 
@@ -184,10 +212,14 @@ object ArtistExtraSources {
     }
 
     /**
-     * Matches the Apple shelves on YouTube Music. Live albums are looked for first among the page's own albums (no search at all), then
-     * searched; every shelf is capped at [MAX_PER_SECTION] items and [MAX_SEARCHES_PER_SECTION] searches, and at most [PARALLEL_SEARCHES]
-     * searches run at a time ([searchLimit]: the artist page passes the limit all its background matching shares). A search answers null
-     * when it failed — the result then is not [Resolved.complete].
+     * Matches the Apple shelves on YouTube Music — every item of them (round 4: no cap but the similar artists'), in the order the page
+     * draws its shelves (the latest release, the albums and singles the page lacks, the live albums, the compilations, «Aparece en», the
+     * similar artists) so the shelves on screen fill first. Each Apple item is looked for, before any search, among the page's own albums,
+     * the artist's other YouTube Music releases ([ownCatalog]: its own «Ver todos» lists, the library's albums of this artist) and [memo];
+     * else with ONE search. At most [PARALLEL_SEARCHES] searches run at a time ([searchLimit]: the artist page passes the limit all its
+     * background matching shares). [onProgress] gets what is matched so far each time an item is found, so the shelves fill in gradually.
+     * A search answers null when it failed — the result then is not [Resolved.complete] — and after [MAX_CONSECUTIVE_FAILURES] such
+     * answers in a row nothing more is searched in this run (the artist page resumes it later, [memo] keeping what was answered).
      */
     suspend fun resolve(
         apple: AppleMusicArtistPage.Sections,
@@ -199,6 +231,9 @@ object ArtistExtraSources {
         buildRelease: suspend (AppleMusicArtistPage.Album) -> Built? = { Built(null) },
         releaseDate: suspend (String) -> String? = { null },
         searchLimit: Semaphore = Semaphore(PARALLEL_SEARCHES),
+        ownCatalog: List<AlbumItem> = emptyList(),
+        memo: MatchMemo? = null,
+        onProgress: (Extras) -> Unit = {},
     ): Resolved = coroutineScope {
         val ownAlbums = sections.filterNot { isArtistGuestSectionTitle(it.title) }.flatMap { it.items }.filterIsInstance<AlbumItem>()
         val guestKeys = guestKeysOf(sections)
@@ -207,84 +242,151 @@ object ArtistExtraSources {
             .apply { add(ArtistDiscography.fold(artistName)) }
         val gate = searchLimit
         val complete = AtomicBoolean(true)
-        suspend fun <T> search(block: suspend () -> List<T>?): List<T> {
-            val found = gate.withPermit { runCatching { block() }.getOrNull() }
+        val failuresInARow = AtomicInteger(0)
+        suspend fun <T> search(block: suspend () -> List<T>?): List<T>? {
+            val found = if (failuresInARow.get() >= MAX_CONSECUTIVE_FAILURES) {
+                null
+            } else {
+                gate.withPermit {
+                    // Checked again: the failures may have come while this one waited for its turn.
+                    if (failuresInARow.get() >= MAX_CONSECUTIVE_FAILURES) return@withPermit null
+                    runCatching { block() }.getOrNull()
+                        .also { if (it == null) failuresInARow.incrementAndGet() else failuresInARow.set(0) }
+                }
+            }
             if (found == null) complete.set(false)
-            return found.orEmpty()
+            return found
         }
 
-        val studioKeys = apple.studioAlbums.mapTo(HashSet()) { albumKey(it.title) }
-        val liveOnPage = apple.liveAlbums.take(MAX_PER_SECTION).map { album -> album to pickLiveMatch(album, ownAlbums, artistName = null, studioKeys) }
-        val liveSearched = liveOnPage.filter { it.second == null }.take(MAX_SEARCHES_PER_SECTION).mapTo(HashSet()) { it.first.appleId }
-        val live = liveOnPage.map { (album, own) ->
-            async {
-                own ?: if (album.appleId in liveSearched) {
-                    pickLiveMatch(album, search { searchAlbums("$artistName ${album.title}") }, artistName, studioKeys)
-                } else {
-                    null
-                }
-            }
+        /** [key]'s answer from [memo], else [pick] of one search's hits (remembered); null when not matched or the search failed. */
+        suspend fun <T> matchOnce(key: String, query: suspend () -> List<T>?, pick: (List<T>) -> YTItem?): Pair<Boolean, YTItem?> {
+            memo?.lookup("${apple.store}|$key")?.let { return true to it.match }
+            val found = search(query) ?: return false to null
+            val match = pick(found)
+            memo?.put("${apple.store}|$key", match)
+            return true to match
         }
-        val appears = apple.appearsOn.take(MAX_PER_SECTION)
-            .filter { albumKey(it.title) !in guestKeys }
-            .take(MAX_SEARCHES_PER_SECTION)
-            .map { album ->
-                async {
-                    val primary = album.subtitle?.split(CREDIT_SPLIT)?.firstOrNull()?.trim().orEmpty().ifEmpty { artistName }
-                    pickAppearsOnMatch(album, search { searchAlbums("$primary ${album.title}") }, artistName)
-                }
-            }
-        val similar = apple.similarArtists.take(MAX_PER_SECTION)
-            .filter { ArtistDiscography.fold(it.name) !in knownArtists }
-            .take(MAX_SEARCHES_PER_SECTION)
-            .map { artist -> async { pickArtistMatch(artist.name, search { searchArtists(artist.name) }) } }
 
-        // Round 2: Apple's latest release, its newest albums and singles the page lacks and its compilations — each searched once as an
-        // album; one with no YouTube Music album is built from its songs ([buildRelease], at most [MAX_BUILT]). Only the page's OWN shelves
-        // count as having a release (row 319): a guest shelf («Aparece en», the iTunes / «feat.» one) holds other artists' records, and a
-        // search hit must be credited to this artist ([pickReleaseMatch]).
+        // Round 2: Apple's latest release, its albums and singles the page lacks and its compilations; one with no YouTube Music album
+        // is built from its songs ([buildRelease], at most [MAX_BUILT]). Only the page's OWN shelves count as having a release (row
+        // 319): a guest shelf («Aparece en», the iTunes / «feat.» one) holds other artists' records, a search hit must be credited to this
+        // artist ([pickReleaseMatch]) and [ownCatalog] only holds the artist's own releases.
         fun onOwnPage(album: AppleMusicArtistPage.Album) = ownAlbums.firstOrNull { sameRelease(album, it) }
-        val missingAlbums = apple.studioAlbums.filter { onOwnPage(it) == null }.take(MAX_MISSING_PER_SHELF)
-        val missingSingles = apple.singles.filter { onOwnPage(it) == null }.take(MAX_MISSING_PER_SHELF)
-        val compilations = ownCompilations(apple).take(MAX_COMPILATIONS)
+        fun inCatalog(album: AppleMusicArtistPage.Album) = onOwnPage(album) ?: ownCatalog.firstOrNull { sameRelease(album, it) }
+        val missingAlbums = apple.studioAlbums.filter { onOwnPage(it) == null }
+        val missingSingles = apple.singles.filter { onOwnPage(it) == null }
+        val compilations = ownCompilations(apple)
         val wanted = (listOfNotNull(apple.latestRelease) + missingSingles + missingAlbums + compilations)
             .filter { onOwnPage(it) == null }
             .distinctBy { it.appleId }
-        // (the release, whether its search answered, its match)
-        val answers = wanted.map { album ->
-            async {
-                val found = gate.withPermit { runCatching { searchAlbums("$artistName ${displayTitle(album.title)}") }.getOrNull() }
-                if (found == null) complete.set(false)
-                Triple(album, found != null, found?.let { pickReleaseMatch(album, it, artistName) })
-            }
-        }.awaitAll()
-        val matches = answers.mapNotNull { (album, _, match) -> match?.let { album.appleId to it } }.toMap()
-        val built = HashMap<String, PlaylistItem>()
-        for ((album, _, _) in answers.filter { (_, answered, match) -> answered && match == null }.take(MAX_BUILT)) {
-            val result = runCatching { buildRelease(album) }.getOrNull()
-            if (result == null) complete.set(false) else result.tile?.let { built[album.appleId] = it }
-        }
-        fun itemOf(album: AppleMusicArtistPage.Album): YTItem? = onOwnPage(album) ?: matches[album.appleId] ?: built[album.appleId]
-        val latest = apple.latestRelease?.let { album ->
-            itemOf(album)?.let { item -> Latest(item, runCatching { releaseDate(album.appleId) }.getOrNull()) }
+        val studioKeys = apple.studioAlbums.mapTo(HashSet()) { albumKey(it.title) }
+        val appearsWanted = apple.appearsOn.filter { albumKey(it.title) !in guestKeys }
+        val similarWanted = apple.similarArtists.take(MAX_PER_SECTION)
+            .filter { ArtistDiscography.fold(it.name) !in knownArtists }
+            .take(MAX_SEARCHES_PER_SECTION)
+
+        val releases = ConcurrentHashMap<String, YTItem>()
+        val unmatched = ConcurrentHashMap.newKeySet<String>()
+        val live = ConcurrentHashMap<String, AlbumItem>()
+        val appears = ConcurrentHashMap<String, AlbumItem>()
+        val similar = ConcurrentHashMap<String, ArtistItem>()
+        val latest = AtomicReference<Latest?>(null)
+
+        fun snapshot() = Extras(
+            liveAlbums = apple.liveAlbums.mapNotNull { live[it.appleId] }.distinctBy { it.id },
+            appearsOn = appearsWanted.mapNotNull { appears[it.appleId] }.distinctBy { it.id },
+            similarArtists = similarWanted.mapNotNull { similar[it.appleId] }.filter { it.id != artistChannelId }.distinctBy { it.id },
+            playlists = playlistTiles(apple),
+            albums = missingAlbums.mapNotNull { releases[it.appleId] }.distinctBy { it.id },
+            singles = missingSingles.mapNotNull { releases[it.appleId] }.distinctBy { it.id },
+            compilations = compilations.mapNotNull { onOwnPage(it) ?: releases[it.appleId] }.distinctBy { it.id },
+            latest = latest.get(),
+            topSongs = apple.topSongs.take(ArtistPopularOrder.MAX_RANKED),
+        )
+        val publishLock = Any()
+        fun publish() = synchronized(publishLock) { onProgress(snapshot()) }
+
+        suspend fun setLatest(album: AppleMusicArtistPage.Album, item: YTItem) {
+            latest.set(Latest(item, runCatching { releaseDate(album.appleId) }.getOrNull()))
         }
 
-        Resolved(
-            Extras(
-                liveAlbums = live.awaitAll().filterNotNull().distinctBy { it.id },
-                appearsOn = appears.awaitAll().filterNotNull().distinctBy { it.id },
-                similarArtists = similar.awaitAll().filterNotNull()
-                    .filter { it.id != artistChannelId }
-                    .distinctBy { it.id },
-                playlists = playlistTiles(apple),
-                albums = missingAlbums.mapNotNull(::itemOf).distinctBy { it.id },
-                singles = missingSingles.mapNotNull(::itemOf).distinctBy { it.id },
-                compilations = compilations.mapNotNull { onOwnPage(it) ?: matches[it.appleId] ?: built[it.appleId] }.distinctBy { it.id },
-                latest = latest,
-                topSongs = apple.topSongs.take(ArtistPopularOrder.MAX_RANKED),
-            ),
-            complete.get(),
-        )
+        // What the page and the artist's own catalogue already have needs no search: shown at once.
+        for (album in wanted) inCatalog(album)?.let { releases[album.appleId] = it }
+        for (album in apple.liveAlbums) {
+            pickLiveMatch(album, ownAlbums + ownCatalog, artistName = null, studioKeys)?.let { live[album.appleId] = it }
+        }
+        for (album in appearsWanted) pickAppearsOnMatch(album, ownCatalog, artistName)?.let { appears[album.appleId] = it }
+        apple.latestRelease?.let { album -> (onOwnPage(album) ?: releases[album.appleId])?.let { setLatest(album, it) } }
+        publish()
+
+        // Every search is queued on the shared limit in this order (each job starts at once and waits its turn there, first come first
+        // served), so the shelves higher on the page are matched first.
+        val jobs = ArrayList<Deferred<Unit>>()
+        val releaseJobs = wanted.filterNot { releases.containsKey(it.appleId) }.map { album ->
+            async(start = CoroutineStart.UNDISPATCHED) {
+                val (answered, match) = matchOnce("release|${album.appleId}", { searchAlbums("$artistName ${displayTitle(album.title)}") }) {
+                    pickReleaseMatch(album, it, artistName)
+                }
+                if (match != null) {
+                    releases[album.appleId] = match
+                    if (album.appleId == apple.latestRelease?.appleId) setLatest(album, match)
+                    publish()
+                } else if (answered) {
+                    unmatched.add(album.appleId)
+                }
+            }
+        }
+        jobs += apple.liveAlbums.filterNot { live.containsKey(it.appleId) }.map { album ->
+            async(start = CoroutineStart.UNDISPATCHED) {
+                val (_, match) = matchOnce("live|${album.appleId}", { searchAlbums("$artistName ${album.title}") }) {
+                    pickLiveMatch(album, it, artistName, studioKeys)
+                }
+                if (match is AlbumItem) {
+                    live[album.appleId] = match
+                    publish()
+                }
+            }
+        }
+        jobs += appearsWanted.filterNot { appears.containsKey(it.appleId) }.map { album ->
+            async(start = CoroutineStart.UNDISPATCHED) {
+                val primary = album.subtitle?.split(CREDIT_SPLIT)?.firstOrNull()?.trim().orEmpty().ifEmpty { artistName }
+                val (_, match) = matchOnce("appears|${album.appleId}", { searchAlbums("$primary ${album.title}") }) {
+                    pickAppearsOnMatch(album, it, artistName)
+                }
+                if (match is AlbumItem) {
+                    appears[album.appleId] = match
+                    publish()
+                }
+            }
+        }
+        jobs += similarWanted.map { artist ->
+            async(start = CoroutineStart.UNDISPATCHED) {
+                val (_, match) = matchOnce("artist|${artist.appleId}", { searchArtists(artist.name) }) { pickArtistMatch(artist.name, it) }
+                if (match is ArtistItem) {
+                    similar[artist.appleId] = match
+                    publish()
+                }
+            }
+        }
+
+        releaseJobs.awaitAll()
+        var built = false
+        for (album in wanted.filter { it.appleId in unmatched }.take(MAX_BUILT)) {
+            val result = runCatching { buildRelease(album) }.getOrNull()
+            if (result == null) {
+                complete.set(false)
+            } else {
+                result.tile?.let { tile ->
+                    releases[album.appleId] = tile
+                    if (album.appleId == apple.latestRelease?.appleId) setLatest(album, tile)
+                    built = true
+                }
+            }
+        }
+        if (built) publish()
+        jobs.awaitAll()
+
+        Resolved(snapshot(), complete.get())
     }
 
     /**
@@ -384,12 +486,12 @@ object ArtistExtraSources {
         return candidates.firstOrNull { yt -> sameRelease(apple, yt) && creditedToAny(yt, names) }
     }
 
-    /** Apple shows a handful of editorial playlists per artist; their songs are only read and matched when one is opened. */
-    const val MAX_PLAYLISTS = 6
-
-    /** Round 2 («Esenciales de Apple»): Apple's editorial playlists of the artist as list tiles, in Apple's order (no search at all). */
+    /**
+     * Round 2 («Esenciales de Apple»): Apple's editorial playlists of the artist as list tiles, in Apple's order (no search at all) — round
+     * 4 («quiero todas las playlists de Apple Music»): every one of them; their songs are only read and matched when one is opened.
+     */
     internal fun playlistTiles(apple: AppleMusicArtistPage.Sections): List<PlaylistItem> =
-        apple.playlists.take(MAX_PLAYLISTS).mapNotNull { playlist ->
+        apple.playlists.mapNotNull { playlist ->
             val key = ArtistLists.appleKey(ArtistLists.Kind.APPLE_PLAYLIST, apple.store, playlist.appleId) ?: return@mapNotNull null
             ArtistLists.tile(key, playlist.title, playlist.curator, AppleMusicArtistPage.artworkUrl(playlist.artwork))
         }

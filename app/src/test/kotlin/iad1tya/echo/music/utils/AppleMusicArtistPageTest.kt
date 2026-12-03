@@ -162,4 +162,71 @@ class AppleMusicArtistPageTest {
         assertEquals(listOf("Planetshakers, Miel San Marcos & Planetshakers Español"), release.tracks.single().artists)
         assertNull(AppleMusicArtistPage.parseReleaseLookup("""{"resultCount":0,"results":[]}"""))
     }
+
+    // ── Round 4 (owner 2026-12-03): «en Recopilaciones hay 22 álbumes y en Aura solo hay 2; en las listas de Apple Music hay 9, en Aura
+    // solo 6». Real answers of 2026-12-03 for Michael Jackson (us store, Apple id 32940), trimmed to the fields read. ──
+
+    @Test
+    fun `the artist page says which shelves have a See All page`() {
+        val page = requireNotNull(AppleMusicArtistPage.parse(fixture("artist_michael_jackson_us.html")))
+        assertEquals(setOf(AppleMusicArtistPage.Shelf.ALBUMS, AppleMusicArtistPage.Shelf.COMPILATIONS), page.seeAll)
+        assertEquals(12, page.studioAlbums.size)
+        assertEquals(12, page.compilations.size)
+        assertEquals(5, page.singles.size)
+        assertEquals(3, page.appearsOn.size)
+        assertEquals("all nine «Artist Playlists» are on the page itself", 9, page.playlists.size)
+        assertEquals("Apple Music Pop", page.playlists.first().curator)
+    }
+
+    @Test
+    fun `a See All page gives the whole shelf, and says when Apple has more past it`() {
+        val compilations = requireNotNull(AppleMusicArtistPage.parseSeeAll(fixture("see_all_compilations_michael_jackson_us.html")))
+        assertEquals(20, compilations.albums.size)
+        assertTrue(compilations.hasMore)
+        assertEquals("1888275640", compilations.albums.first().appleId)
+        assertEquals(2026, compilations.albums.first().year)
+        val albums = requireNotNull(AppleMusicArtistPage.parseSeeAll(fixture("see_all_albums_michael_jackson_us.html")))
+        assertEquals(16, albums.albums.size)
+        assertEquals(false, albums.hasMore)
+        val playlists = requireNotNull(AppleMusicArtistPage.parseSeeAll(fixture("see_all_playlists_michael_jackson_us.html")))
+        assertEquals(9, playlists.playlists.size)
+        assertNull("its subtitle there is the description, not the curator", playlists.playlists.first().curator)
+        assertNull(AppleMusicArtistPage.parseSeeAll("<html>404</html>"))
+    }
+
+    @Test
+    fun `the iTunes lookup completes the shelves Apple's See All pages cut at 20, without repeats`() {
+        val onPage = requireNotNull(AppleMusicArtistPage.parse(fixture("artist_michael_jackson_us.html")))
+        val compilations = requireNotNull(AppleMusicArtistPage.parseSeeAll(fixture("see_all_compilations_michael_jackson_us.html")))
+        val albums = requireNotNull(AppleMusicArtistPage.parseSeeAll(fixture("see_all_albums_michael_jackson_us.html")))
+        val seen = onPage.copy(
+            studioAlbums = AppleMusicArtistPage.withSeeAll(onPage.studioAlbums, albums.albums) { it.appleId },
+            compilations = AppleMusicArtistPage.withSeeAll(onPage.compilations, compilations.albums) { it.appleId },
+        )
+        assertEquals(16, seen.studioAlbums.size)
+        assertEquals(20, seen.compilations.size)
+        val full = AppleMusicArtistPage.completeFromLookup(
+            seen,
+            setOf(AppleMusicArtistPage.Shelf.COMPILATIONS),
+            "32940",
+            fixture("itunes_lookup_albums_michael_jackson_us.json"),
+        )
+        // The 22 «Compilations» Apple shows: the 20 of its See All page and the two only the lookup has — never another edition of a
+        // release already there (XSCAPE, Thriller 25) nor another artist's record (We Are The World, Say Say Say, Joyful Jukebox Music).
+        assertEquals(22, full.compilations.size)
+        assertEquals(
+            setOf("1634027113", "1443185003"),
+            full.compilations.drop(20).mapTo(HashSet()) { it.appleId },
+        )
+        assertEquals("The Ultimate Fan Extras Collection", full.compilations[20].title)
+        assertEquals(2013, full.compilations[20].year)
+        assertEquals(
+            "https://is1-ssl.mzstatic.com/image/thumb/Music122/v4/33/b5/ec/33b5eca6-edff-322c-2283-8905d40d7286/196589307071.jpg/600x600bb.jpg",
+            AppleMusicArtistPage.artworkUrl(full.compilations[20].artwork),
+        )
+        assertEquals("the albums shelf was complete: nothing added there", seen.studioAlbums, full.studioAlbums)
+        assertEquals(seen.singles, full.singles)
+        assertEquals("nothing overflows: nothing read", seen, AppleMusicArtistPage.completeFromLookup(seen, emptySet(), "32940", "{}"))
+        assertEquals("not a lookup answer", seen, AppleMusicArtistPage.completeFromLookup(seen, setOf(AppleMusicArtistPage.Shelf.COMPILATIONS), "32940", "<html>"))
+    }
 }

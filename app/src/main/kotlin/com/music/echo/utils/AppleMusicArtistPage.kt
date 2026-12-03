@@ -60,6 +60,10 @@ object AppleMusicArtistPage {
         val topSongs: List<String> = emptyList(),
         /** The store the page was read from (`us`, `mx`…): Apple's ids are looked up there. */
         val store: String = "us",
+        /** The page these shelves were read from (`https://music.apple.com/{cc}/artist/{slug}/{id}`); its «See All» pages hang from it. */
+        val pageUrl: String? = null,
+        /** The shelves whose header links to a «See All» page: the artist page carries only their first items ([complete] reads the rest). */
+        val seeAll: Set<Shelf> = emptySet(),
     ) {
         val isEmpty: Boolean
             get() = liveAlbums.isEmpty() && appearsOn.isEmpty() && similarArtists.isEmpty() && singles.isEmpty() &&
@@ -69,6 +73,23 @@ object AppleMusicArtistPage {
             val EMPTY = Sections(emptyList(), emptyList(), emptyList())
         }
     }
+
+    /**
+     * Owner 2026-12-03, round 4 («en Recopilaciones hay 22 álbumes y en Aura solo hay 2; en las listas de Apple Music hay 9, en Aura solo
+     * 6»): the shelves read in full from their «See All» page — [marker] is the shelf's id tag on the artist page, [view] the path of its
+     * page under the artist's (`…/artist/{slug}/{id}/compilation-albums`), as music.apple.com's own web app names them.
+     */
+    enum class Shelf(val marker: String, val view: String) {
+        ALBUMS("Albums", "full-albums"),
+        SINGLES("ArtistSingles", "singles"),
+        LIVE("LiveAlbums", "live-albums"),
+        COMPILATIONS("CompilationAlbums", "compilation-albums"),
+        APPEARS_ON("AppearsOn", "appears-on-albums"),
+        PLAYLISTS("ArtistPlaylists", "playlists"),
+    }
+
+    /** One «See All» page: its albums or playlists in Apple's order, and whether Apple has more past them ([hasMore]). */
+    data class SeeAllPage(val albums: List<Album>, val playlists: List<Playlist>, val hasMore: Boolean)
 
     private val SERVER_DATA =
         Regex("""<script[^>]*id="serialized-server-data"[^>]*>(.*?)</script>""", RegexOption.DOT_MATCHES_ALL)
@@ -126,10 +147,13 @@ object AppleMusicArtistPage {
         val playlists = ArrayList<Playlist>()
         var latest: Album? = null
         val topSongs = ArrayList<String>()
+        val seeAll = HashSet<Shelf>()
         for (section in sections) {
             val obj = section.obj() ?: continue
             val marker = obj["id"].str()?.substringAfter(".marker.", "")?.substringBefore('-').orEmpty()
             val items = obj["items"].arr().orEmpty().mapNotNull { it.obj() }
+            val shelf = Shelf.entries.firstOrNull { it.marker == marker }
+            if (shelf != null && obj["header"].obj()?.get("item").obj()?.get("titleLink").obj()?.get("url").str() != null) seeAll.add(shelf)
             when (marker) {
                 "LiveAlbums" -> items.mapNotNullTo(live, ::albumOf)
                 "AppearsOn" -> items.mapNotNullTo(appears, ::albumOf)
@@ -163,8 +187,86 @@ object AppleMusicArtistPage {
                     ?.let { card.copy(subtitle = it.subtitle) } ?: card
             },
             topSongs = topSongs.distinct(),
+            seeAll = seeAll,
         )
     }.getOrNull()
+
+    /**
+     * A shelf's «See All» page (`…/artist/{slug}/{id}/{view}`): its items in order, and whether Apple has more than this first page
+     * (`nextIntent`: the rest is only served to Apple's own app, with its token — [completeFromLookup] fills in the releases). A
+     * playlist's subtitle there is its description, not its curator: [Playlist.curator] is left out. Null when the page has another shape.
+     */
+    internal fun parseSeeAll(html: String): SeeAllPage? = runCatching {
+        val raw = SERVER_DATA.find(html)?.groupValues?.get(1) ?: return@runCatching null
+        val data = json.parseToJsonElement(raw).obj()?.get("data").arr()?.firstOrNull().obj()?.get("data").obj()
+            ?: return@runCatching null
+        val sections = data["sections"].arr() ?: return@runCatching null
+        val items = sections.mapNotNull { it.obj() }.flatMap { section -> section["items"].arr().orEmpty().mapNotNull { it.obj() } }
+        SeeAllPage(
+            albums = items.mapNotNull(::albumOf).distinctBy { it.appleId },
+            playlists = items.mapNotNull(::playlistOf).map { it.copy(curator = null) }.distinctBy { it.appleId },
+            hasMore = data["nextIntent"].obj() != null,
+        )
+    }.getOrNull()
+
+    /** [preview] (the artist page's first items) completed by its [seeAll] page: that page's order, then any preview item it lacks. */
+    internal fun <T> withSeeAll(preview: List<T>, seeAll: List<T>, id: (T) -> String): List<T> {
+        if (seeAll.isEmpty()) return preview
+        val ids = seeAll.mapTo(HashSet(), id)
+        return seeAll + preview.filter { id(it) !in ids }
+    }
+
+    private val SINGLE_OR_EP = Regex("""\s+-\s+(?:Single|EP)\s*$""", RegexOption.IGNORE_CASE)
+    private val ITUNES_ARTWORK_SIZE = Regex("""/\d+x\d+bb\.(?:jpg|png)$""")
+
+    /** The same release title for [completeFromLookup]: edition words, brackets and the « - Single» tail aside. */
+    private fun titleKey(title: String): String =
+        iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.albumKey(SINGLE_OR_EP.replace(title, "")) +
+            if (iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.isLive(title)) "|live" else ""
+
+    /**
+     * Apple's «See All» pages give a shelf's first 20 releases only; the artist's own collections from an iTunes
+     * `lookup?id=<artist>&entity=album` answer ([lookupBody]) fill in the rest of the release shelves that have more ([overflowing]). A
+     * collection credited to this artist ([artistId]) that no shelf has — not by id, nor as the same title — goes to its shelf: a
+     * « - Single» / « - EP» to the singles, a live title to the live albums, any other to the compilations when that is the only album
+     * shelf with more, else to the albums. One whose shelf is already complete is left out (Apple does not show it there either: a
+     * catalogue duplicate, another edition). [sections] unchanged when nothing overflows or the body is not a lookup answer.
+     */
+    internal fun completeFromLookup(sections: Sections, overflowing: Set<Shelf>, artistId: String, lookupBody: String): Sections =
+        runCatching {
+            if (overflowing.none { it != Shelf.APPEARS_ON && it != Shelf.PLAYLISTS }) return@runCatching sections
+            val results = json.parseToJsonElement(lookupBody.trim()).obj()?.get("results").arr() ?: return@runCatching sections
+            val known = sections.studioAlbums + sections.singles + sections.liveAlbums + sections.compilations + sections.appearsOn
+            val knownIds = known.mapTo(HashSet()) { it.appleId }
+            val knownTitles = known.mapTo(HashSet()) { titleKey(it.title) }
+            val added = HashMap<Shelf, MutableList<Album>>()
+            for (result in results.mapNotNull { it.obj() }) {
+                if (result["wrapperType"].str() != "collection" || result["artistId"].str() != artistId) continue
+                val id = result["collectionId"].str() ?: continue
+                val title = result["collectionName"].str()?.trim() ?: continue
+                if (id in knownIds) continue
+                val key = titleKey(title)
+                if (key.isEmpty() || key.startsWith("|") || !knownTitles.add(key)) continue
+                val shelf = when {
+                    SINGLE_OR_EP.containsMatchIn(title) -> Shelf.SINGLES
+                    iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.isLive(title) -> Shelf.LIVE
+                    Shelf.COMPILATIONS in overflowing && Shelf.ALBUMS !in overflowing -> Shelf.COMPILATIONS
+                    else -> Shelf.ALBUMS
+                }
+                if (shelf !in overflowing) continue
+                val artwork = result["artworkUrl100"].str()?.takeIf { ITUNES_ARTWORK_SIZE.containsMatchIn(it) }
+                    ?.replace(ITUNES_ARTWORK_SIZE, "/{w}x{h}{c}.{f}")
+                val year = result["releaseDate"].str()?.take(4)?.takeIf { it.length == 4 && it.all(Char::isDigit) }
+                added.getOrPut(shelf) { ArrayList() }.add(Album(id, title, year, artwork))
+            }
+            fun newestFirst(shelf: Shelf) = added[shelf].orEmpty().sortedByDescending { it.year ?: 0 }
+            sections.copy(
+                studioAlbums = sections.studioAlbums + newestFirst(Shelf.ALBUMS),
+                singles = sections.singles + newestFirst(Shelf.SINGLES),
+                liveAlbums = sections.liveAlbums + newestFirst(Shelf.LIVE),
+                compilations = sections.compilations + newestFirst(Shelf.COMPILATIONS),
+            )
+        }.getOrDefault(sections)
 
     /** The songs of an Apple playlist page (its `trackLockup` shelf), in order; null when the page does not have that shape. */
     internal fun parsePlaylistTracks(html: String): List<Track>? = runCatching {
@@ -303,9 +405,76 @@ object AppleMusicArtistPage {
             val page = runCatching { client.get(url) }.getOrNull() ?: return null
             if (!page.status.isSuccess()) return if (page.status.value == 404) Sections.EMPTY else null
             val html = runCatching { page.bodyAsText() }.getOrNull() ?: return null
-            return parse(html)?.copy(store = storeOf(url)) ?: Sections.EMPTY
+            return parse(html)?.copy(store = storeOf(url), pageUrl = url) ?: Sections.EMPTY
         }
         return Sections.EMPTY
+    }
+
+    /** [sections] after [complete], and whether every request answered (a partial result keeps what it read and is asked again). */
+    data class Completed(val sections: Sections, val complete: Boolean)
+
+    /** Artist pages read in full this session, by page URL (each a few hundred titles and ids at most); cleared when it reaches [MAX_COMPLETED]. */
+    private val completedCache = java.util.concurrent.ConcurrentHashMap<String, Sections>()
+    private const val MAX_COMPLETED = 32
+
+    /**
+     * Round 4 («quiero todas»): [sections] with every shelf that has a «See All» page ([Sections.seeAll]) read in full from it — one
+     * request per such shelf, at most six, none for an artist whose shelves all fit on the page — and, when a release shelf has more than
+     * its first 20 there, one iTunes lookup of the artist's collections ([completeFromLookup]). A request that failed leaves its shelf as
+     * the artist page had it and the result not [Completed.complete]. A complete result is kept for the session. Never throws.
+     */
+    suspend fun complete(sections: Sections): Completed {
+        val page = sections.pageUrl ?: return Completed(sections, complete = true)
+        completedCache[page]?.let { return Completed(it, complete = true) }
+        var out = sections
+        var answered = true
+        val overflowing = HashSet<Shelf>()
+        for (shelf in Shelf.entries) {
+            if (shelf !in sections.seeAll) continue
+            val seeAll = fetchSeeAll("$page/${shelf.view}")
+            if (seeAll == null) {
+                answered = false
+                continue
+            }
+            if (seeAll.hasMore) overflowing.add(shelf)
+            out = when (shelf) {
+                Shelf.ALBUMS -> out.copy(studioAlbums = withSeeAll(out.studioAlbums, seeAll.albums) { it.appleId })
+                Shelf.SINGLES -> out.copy(singles = withSeeAll(out.singles, seeAll.albums) { it.appleId })
+                Shelf.LIVE -> out.copy(liveAlbums = withSeeAll(out.liveAlbums, seeAll.albums) { it.appleId })
+                Shelf.COMPILATIONS -> out.copy(compilations = withSeeAll(out.compilations, seeAll.albums) { it.appleId })
+                Shelf.APPEARS_ON -> out.copy(appearsOn = withSeeAll(out.appearsOn, seeAll.albums) { it.appleId })
+                Shelf.PLAYLISTS -> {
+                    // The artist page's entry keeps its curator (the see-all page only has the description there).
+                    val onPage = out.playlists.associateBy { it.appleId }
+                    out.copy(playlists = withSeeAll(out.playlists, seeAll.playlists.map { onPage[it.appleId] ?: it }) { it.appleId })
+                }
+            }
+        }
+        if (overflowing.any { it != Shelf.APPEARS_ON && it != Shelf.PLAYLISTS }) {
+            val artistId = page.substringAfterLast('/')
+            val body = runCatching {
+                client.get("https://itunes.apple.com/lookup") {
+                    parameter("id", artistId)
+                    parameter("entity", "album")
+                    parameter("limit", "200")
+                    parameter("country", sections.store)
+                }
+            }.getOrNull()?.takeIf { it.status.isSuccess() }?.let { runCatching { it.bodyAsText() }.getOrNull() }
+            if (body == null) answered = false else out = completeFromLookup(out, overflowing, artistId, body)
+        }
+        if (answered) {
+            if (completedCache.size >= MAX_COMPLETED) completedCache.clear()
+            completedCache[page] = out
+        }
+        return Completed(out, answered)
+    }
+
+    /** One «See All» page; null when the network failed, an empty page when Apple has none at that address. */
+    private suspend fun fetchSeeAll(url: String): SeeAllPage? {
+        val page = runCatching { client.get(url) }.getOrNull() ?: return null
+        if (!page.status.isSuccess()) return if (page.status.value == 404) SeeAllPage(emptyList(), emptyList(), false) else null
+        val html = runCatching { page.bodyAsText() }.getOrNull() ?: return null
+        return parseSeeAll(html) ?: SeeAllPage(emptyList(), emptyList(), false)
     }
 
     /** The songs of the Apple playlist at [url] (one request, the public page). Null when the network failed; empty when it has none. */
