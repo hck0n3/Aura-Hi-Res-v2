@@ -218,7 +218,7 @@ internal fun TvSearchScreen(navController: NavController) {
                     ) {
                         items(history.take(20), key = { it.id }) { entry ->
                             TvCard(
-                                tile = TvTile(key = "q_" + entry.id, title = entry.query, subtitle = null, artworkUrl = null),
+                                tile = TvTile(key = "q_" + entry.id, title = entry.query, subtitle = null, artworkUrl = null, icon = AuraIcons.History),
                                 memory = memory,
                                 onClick = {
                                     ActionLog.tap(ActionId.TV_SEARCH_RECENT)

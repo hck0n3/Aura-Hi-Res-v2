@@ -78,6 +78,11 @@ internal data class TvTile(
     val round: Boolean = false,
     /** Longer text the Inicio hero shows under the title when this card is focused. */
     val description: String? = null,
+    /**
+     * A place with no artwork of its own (Me gusta, Descargado, Mi top…): the phone draws its glyph, so the TV draws it too, on
+     * a dark plate. Only used while [artworkUrl] is null; never the pastel placeholder.
+     */
+    val icon: ImageVector? = null,
 )
 
 /**
@@ -122,13 +127,17 @@ internal fun TvCard(
             ),
     ) {
         Box {
-            AuraCover(
-                thumbnailUrl = tile.artworkUrl,
-                size = width,
-                seed = tile.key,
-                shape = shape,
-                decodeTo = TV_CARD_DECODE_PX,
-            )
+            if (tile.artworkUrl == null && tile.icon != null) {
+                TvIconPlate(icon = tile.icon, size = width, shape = shape)
+            } else {
+                AuraCover(
+                    thumbnailUrl = tile.artworkUrl,
+                    size = width,
+                    seed = tile.key,
+                    shape = shape,
+                    decodeTo = TV_CARD_DECODE_PX,
+                )
+            }
             if (focused || active) {
                 Box(
                     Modifier
@@ -160,6 +169,20 @@ internal fun TvCard(
                 textAlign = if (tile.round) TextAlign.Center else TextAlign.Start,
             )
         }
+    }
+}
+
+/** The square of a card with no artwork: the place's glyph in the accent on the raised dark grey (no pastel, no image). */
+@Composable
+internal fun TvIconPlate(icon: ImageVector, size: Dp, shape: Shape, modifier: Modifier = Modifier) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(size)
+            .clip(shape)
+            .background(TvColors.GroundRaised),
+    ) {
+        Icon(icon, contentDescription = null, tint = AuraPalette.Teal, modifier = Modifier.size(size * 0.34f))
     }
 }
 

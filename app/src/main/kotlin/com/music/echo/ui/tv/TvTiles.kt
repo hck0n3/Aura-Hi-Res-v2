@@ -109,9 +109,14 @@ internal fun LocalItem.toTvTile(kinds: TvKinds): TvTile = when (this) {
         key = id,
         title = playlist.name,
         subtitle = tvSubtitle(kinds.playlist, null),
-        artworkUrl = thumbnailUrl,
+        // `Playlist.thumbnailUrl` is always null: the cover is the list's own one or its first song's, as the Aura library
+        // grid shows it (`playlist.thumbnails.firstOrNull()`).
+        artworkUrl = tvPlaylistCover(playlist.thumbnailUrl, songCovers),
     )
 }
+
+/** A local list's cover: its own, else its first song's ([Playlist.thumbnails]' rule). Pure, for test. */
+internal fun tvPlaylistCover(ownCover: String?, songCovers: List<String>): String? = ownCover ?: songCovers.firstOrNull()
 
 /**
  * Open / menu for any card of the TV screens: the SAME calls the Aura screens make (Inicio's `openYtItem` / `ytItemMenu`,

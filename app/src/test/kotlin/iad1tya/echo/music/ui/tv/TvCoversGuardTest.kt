@@ -1,0 +1,52 @@
+package iad1tya.echo.music.ui.tv
+
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Owner 2026-12-03, photos of «Tu biblioteca» and Inicio on his TV: every tile was a pastel gradient («las portadas tienen que
+ * aparecer»). Root cause: `Playlist.thumbnailUrl` is always null (the cover lives in `Playlist.thumbnails`), and the doors
+ * (Me gusta, Descargado, Mi top…) passed no artwork at all, so `AuraCover` drew its placeholder. The TV now takes the list's
+ * cover the way the Aura library does and draws the phone's glyph for a place without artwork.
+ */
+class TvCoversGuardTest {
+
+    private val root: File = generateSequence(File("").absoluteFile) { it.parentFile }
+        .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
+
+    private fun main(path: String) =
+        File(root, "app/src/main/kotlin/com/music/echo/$path").also { assertTrue("$path se movió", it.isFile) }.readText()
+
+    @Test
+    fun `a local list shows its own cover, else its first song's`() {
+        assertEquals("own", tvPlaylistCover("own", listOf("a", "b")))
+        assertEquals("a", tvPlaylistCover(null, listOf("a", "b")))
+        assertNull(tvPlaylistCover(null, emptyList()))
+        val tiles = main("ui/tv/TvTiles.kt")
+        assertTrue(tiles.contains("artworkUrl = tvPlaylistCover(playlist.thumbnailUrl, songCovers),"))
+        // The entity's own getter is null on purpose: reading it is what left every list on the placeholder.
+        assertTrue(main("db/entities/Playlist.kt").contains("override val thumbnailUrl: String?\n        get() = null"))
+    }
+
+    @Test
+    fun `a place without artwork draws its glyph, never the pastel placeholder`() {
+        val components = main("ui/tv/TvComponents.kt")
+        assertTrue(components.contains("if (tile.artworkUrl == null && tile.icon != null) {"))
+        assertTrue(components.contains("TvIconPlate(icon = tile.icon, size = width, shape = shape)"))
+        val home = main("ui/tv/TvHomeScreen.kt")
+        for (quick in listOf("tv_quick_liked", "tv_quick_downloaded", "tv_quick_top", "tv_quick_surprise", "tv_see_all")) {
+            val line = home.lines().first { it.contains("\"$quick\"") && it.contains("TvTile(") }
+            assertTrue(quick, line.contains("icon = AuraIcons."))
+        }
+        val library = main("ui/tv/TvLibraryScreen.kt")
+        assertTrue(library.contains("icon = tvLibraryDoorIcon(door.key)"))
+        // Every door of tvLibraryShortcuts has its own glyph (the last branch is «stats»).
+        for (key in listOf("liked", "exported", "exported_videos", "top", "downloaded", "cached", "favorite_albums", "podcasts", "local", "history")) {
+            assertTrue(key, library.contains("    \"$key\" -> AuraIcons."))
+        }
+        assertTrue(main("ui/tv/TvSearchScreens.kt").contains("artworkUrl = null, icon = AuraIcons.History)"))
+    }
+}

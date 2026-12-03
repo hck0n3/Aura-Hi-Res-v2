@@ -49,6 +49,7 @@ import iad1tya.echo.music.constants.TopSize
 import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.reco.AutoRecoPlaylistWorker
 import iad1tya.echo.music.ui.newui.AuraHeroKind
+import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.AuraMusicRequestCard
 import iad1tya.echo.music.ui.newui.AuraWrappedHomeCard
 import iad1tya.echo.music.ui.newui.auraPlayAllSongs
@@ -372,28 +373,28 @@ internal fun TvHomeScreen(
                     ) {
                         item(key = "liked") {
                             TvCard(
-                                tile = TvTile("tv_quick_liked", likedTitle, null, null),
+                                tile = TvTile("tv_quick_liked", likedTitle, null, null, icon = AuraIcons.HeartFilled),
                                 memory = memory,
                                 onClick = { ActionLog.tap(ActionId.TV_HOME_QUICK); navController.navigate("auto_playlist/liked") },
                             )
                         }
                         item(key = "downloaded") {
                             TvCard(
-                                tile = TvTile("tv_quick_downloaded", downloadedTitle, null, null),
+                                tile = TvTile("tv_quick_downloaded", downloadedTitle, null, null, icon = AuraIcons.Downloaded),
                                 memory = memory,
                                 onClick = { ActionLog.tap(ActionId.TV_HOME_QUICK); navController.navigate("auto_playlist/downloaded") },
                             )
                         }
                         item(key = "top") {
                             TvCard(
-                                tile = TvTile("tv_quick_top", topTitle, topSubtitle, null),
+                                tile = TvTile("tv_quick_top", topTitle, topSubtitle, null, icon = AuraIcons.Music),
                                 memory = memory,
                                 onClick = { ActionLog.tap(ActionId.TV_HOME_QUICK); navController.navigate("top_playlist/$topSize") },
                             )
                         }
                         item(key = "surprise") {
                             TvCard(
-                                tile = TvTile("tv_quick_surprise", stringResource(R.string.shuffle), surpriseTitle, null),
+                                tile = TvTile("tv_quick_surprise", stringResource(R.string.shuffle), surpriseTitle, null, icon = AuraIcons.Shuffle),
                                 memory = memory,
                                 active = isRandomizing,
                                 onClick = { ActionLog.tap(ActionId.TV_HOME_SURPRISE); onSurprise() },
@@ -571,7 +572,7 @@ internal fun TvHero(tile: TvTile?, modifier: Modifier = Modifier) {
 @Composable
 internal fun TvSeeAllCard(onClick: () -> Unit) {
     TvCard(
-        tile = TvTile(key = "tv_see_all", title = stringResource(R.string.novedades_see_all), subtitle = null, artworkUrl = null),
+        tile = TvTile(key = "tv_see_all", title = stringResource(R.string.novedades_see_all), subtitle = null, artworkUrl = null, icon = AuraIcons.ChevronRight),
         onClick = onClick,
     )
 }

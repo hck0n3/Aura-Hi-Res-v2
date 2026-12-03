@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -34,6 +35,7 @@ import iad1tya.echo.music.constants.ShowLikedPlaylistKey
 import iad1tya.echo.music.constants.ShowTopPlaylistKey
 import iad1tya.echo.music.constants.TopSize
 import iad1tya.echo.music.db.entities.LocalItem
+import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.rememberPreference
@@ -78,6 +80,21 @@ internal fun tvLibraryShortcuts(
     door("local", "local_songs")
     door("history", "history")
     door("stats", "stats")
+}
+
+/** The glyph of a library door: the one the Aura library's shortcut tile draws for the same place (AuraLibraryTabs.kt). */
+internal fun tvLibraryDoorIcon(key: String): ImageVector = when (key) {
+    "liked" -> AuraIcons.HeartFilled
+    "exported" -> AuraIcons.Export
+    "exported_videos" -> AuraIcons.Video
+    "top" -> AuraIcons.Speed
+    "downloaded" -> AuraIcons.Downloaded
+    "cached" -> AuraIcons.Cloud
+    "favorite_albums" -> AuraIcons.Album
+    "podcasts" -> AuraIcons.Lyrics
+    "local" -> AuraIcons.Device
+    "history" -> AuraIcons.History
+    else -> AuraIcons.Equalizer
 }
 
 /**
@@ -186,7 +203,7 @@ internal fun TvLibraryScreen(
         ) {
             items(doors, key = { "door_" + it.key }) { door ->
                 TvCard(
-                    tile = TvTile(key = "door_" + door.key, title = door.title, subtitle = null, artworkUrl = null),
+                    tile = TvTile(key = "door_" + door.key, title = door.title, subtitle = null, artworkUrl = null, icon = tvLibraryDoorIcon(door.key)),
                     memory = memory,
                     onClick = { ActionLog.tap(ActionId.TV_LIB_SHORTCUT); navController.navigate(door.route) },
                 )
