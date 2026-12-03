@@ -136,7 +136,7 @@ class WrappedBuilderTest {
     fun `the listening data never leaves the phone - only artwork, the artist photo and the preview reach the network`() {
         val pure = listOf(
             "stats/ListeningStats.kt", "stats/StatsDedupe.kt", "stats/StatsRows.kt", "stats/StatsFormat.kt", "stats/WrappedBuilder.kt",
-            "stats/WrappedHub.kt", "ui/newui/AuraStatsHabits.kt", "utils/WrappedImage.kt",
+            "stats/WrappedHub.kt", "ui/newui/AuraStatsHabits.kt", "utils/WrappedImage.kt", "utils/WrappedImageLayout.kt",
         )
         val screens = listOf(
             "viewmodels/WrappedViewModel.kt", "ui/newui/AuraWrappedScreen.kt", "ui/newui/AuraWrappedStories.kt",
@@ -175,6 +175,11 @@ class WrappedBuilderTest {
         assertTrue("one fixed file, overwritten", image.contains("private const val SHARE_FILE = \"aura_wrapped.png\""))
         assertTrue(image.contains("FileProvider.getUriForFile(context, \"\${context.packageName}.FileProvider\", file)"))
         assertFalse(image.contains("MediaStore"))
+        assertTrue(
+            "the artwork and the lines fit above the footer (WrappedImageLayoutTest)",
+            image.contains("val plan = WrappedImageLayout.plan(y, bottom, hasArt, shown.size)") &&
+                image.contains("for (line in shown.take(plan.lineCount)) {"),
+        )
     }
 
     @Test

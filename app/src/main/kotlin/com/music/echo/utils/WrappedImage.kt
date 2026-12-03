@@ -31,7 +31,6 @@ object WrappedImage {
     private const val HEIGHT = 1920
     private const val MARGIN = 96f
     private const val SHARE_FILE = "aura_wrapped.png"
-    private const val ART_SIZE = 480f
 
     /**
      * Writes [bitmap] to `cacheDir/images` (the FileProvider's `shared_images` path) under ONE fixed name, overwritten on
@@ -65,19 +64,20 @@ object WrappedImage {
 
         val width = (WIDTH - 2 * MARGIN).toInt()
         var y = 260f
-        fun block(text: String, size: Float, color: Int, bold: Boolean, gapAfter: Float) {
-            if (text.isBlank()) return
+        fun layout(text: String, size: Float, color: Int, bold: Boolean, maxLines: Int = 3): StaticLayout {
             val paint = TextPaint().apply {
                 isAntiAlias = true
                 textSize = size
                 this.color = color
                 typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             }
-            val layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
+            return StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
                 .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-                .setMaxLines(3)
+                .setMaxLines(maxLines)
                 .setEllipsize(android.text.TextUtils.TruncateAt.END)
                 .build()
+        }
+        fun block(layout: StaticLayout, gapAfter: Float) {
             canvas.save()
             canvas.translate(MARGIN, y)
             layout.draw(canvas)
@@ -85,23 +85,9 @@ object WrappedImage {
             y += layout.height + gapAfter
         }
 
-        block(title, 96f, 0xFFFFFFFF.toInt(), bold = true, gapAfter = 24f)
-        block(subtitle, 64f, accentColor, bold = true, gapAfter = if (art != null) 72f else 120f)
-        if (art != null && art.width > 0 && art.height > 0) {
-            // Centre-cropped to a square, clipped round (an artist) or with rounded corners (a cover), as on the screen.
-            val side = minOf(art.width, art.height)
-            val src = Rect((art.width - side) / 2, (art.height - side) / 2, (art.width + side) / 2, (art.height + side) / 2)
-            val dst = RectF(MARGIN, y, MARGIN + ART_SIZE, y + ART_SIZE)
-            val clip = Path().apply {
-                if (artCircle) addOval(dst, Path.Direction.CW) else addRoundRect(dst, 36f, 36f, Path.Direction.CW)
-            }
-            canvas.save()
-            canvas.clipPath(clip)
-            canvas.drawBitmap(art, src, dst, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
-            canvas.restore()
-            y += ART_SIZE + 72f
-        }
-        for (line in lines) block(line, 52f, 0xFFFFFFFF.toInt(), bold = false, gapAfter = 48f)
+        val hasArt = art != null && art.width > 0 && art.height > 0
+        if (title.isNotBlank()) block(layout(title, 96f, 0xFFFFFFFF.toInt(), bold = true), gapAfter = 24f)
+        if (subtitle.isNotBlank()) block(layout(subtitle, 64f, accentColor, bold = true), gapAfter = if (hasArt) 72f else 120f)
 
         val footerPaint = TextPaint().apply {
             isAntiAlias = true
@@ -109,6 +95,35 @@ object WrappedImage {
             color = 0xB3FFFFFF.toInt()
             typeface = Typeface.DEFAULT_BOLD
         }
+        // The artwork and the lines end a line gap above the footer's tallest glyph: a smaller artwork, smaller and
+        // shorter lines, and last of all fewer lines, until they do (WrappedImageLayout).
+        val bottom = HEIGHT - MARGIN + footerPaint.ascent() - WrappedImageLayout.LINE_GAP
+        val shown = lines.filter { it.isNotBlank() }
+        val plan = WrappedImageLayout.plan(y, bottom, hasArt, shown.size) { i, size, maxLines ->
+            layout(shown[i], size, 0xFFFFFFFF.toInt(), bold = false, maxLines = maxLines).height.toFloat()
+        }
+        if (art != null && hasArt) {
+            // Centre-cropped to a square, clipped round (an artist) or with rounded corners (a cover), as on the screen.
+            val artSize = plan.step.artSize
+            val side = minOf(art.width, art.height)
+            val src = Rect((art.width - side) / 2, (art.height - side) / 2, (art.width + side) / 2, (art.height + side) / 2)
+            val dst = RectF(MARGIN, y, MARGIN + artSize, y + artSize)
+            val clip = Path().apply {
+                if (artCircle) addOval(dst, Path.Direction.CW) else addRoundRect(dst, 36f, 36f, Path.Direction.CW)
+            }
+            canvas.save()
+            canvas.clipPath(clip)
+            canvas.drawBitmap(art, src, dst, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
+            canvas.restore()
+            y += artSize + WrappedImageLayout.ART_GAP
+        }
+        for (line in shown.take(plan.lineCount)) {
+            block(
+                layout(line, plan.step.lineSize, 0xFFFFFFFF.toInt(), bold = false, maxLines = plan.step.lineMaxLines),
+                gapAfter = WrappedImageLayout.LINE_GAP,
+            )
+        }
+
         canvas.drawText(footer, MARGIN, HEIGHT - MARGIN, footerPaint)
         bitmap
     }
