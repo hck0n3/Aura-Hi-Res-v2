@@ -104,7 +104,7 @@ object AppleMusicAlbumPage {
     private fun withoutTracking(url: String): String = url.substringBefore('?')
 
     /** The same title: exactly (accents, case, punctuation and a «- Single»/«- EP» suffix ignored) or, a weaker match, by [ArtistExtraSources.albumKey] and the same liveness. */
-    private fun titleRank(appleTitle: String, ytTitle: String): Int {
+    internal fun titleRank(appleTitle: String, ytTitle: String): Int {
         val apple = ExternalCatalog.itunesCollectionTitle(appleTitle)
         if (ArtistDiscography.fold(apple) == ArtistDiscography.fold(ytTitle)) return 2
         val key = ArtistExtraSources.albumKey(ytTitle)
@@ -112,7 +112,7 @@ object AppleMusicAlbumPage {
         return 0
     }
 
-    private fun sameArtist(appleArtist: String, ytArtist: String): Boolean {
+    internal fun sameArtist(appleArtist: String, ytArtist: String): Boolean {
         val wanted = ArtistExtraSources.creditNames(ytArtist)
         return ArtistExtraSources.creditNames(appleArtist).any { it in wanted }
     }
@@ -147,12 +147,17 @@ object AppleMusicAlbumPage {
             .sortedWith(compareByDescending<Pair<Hit, Int>> { it.second }.thenByDescending { it.first.releaseDate?.year == year })
             .firstOrNull()?.first
 
+    /** The `sections` of a public Apple Music page's serialized data; null when the page has another shape. */
+    internal fun pageSections(html: String): List<JsonObject>? = runCatching {
+        val raw = SERVER_DATA.find(html)?.groupValues?.get(1) ?: return@runCatching null
+        json.parseToJsonElement(raw).obj()?.get("data").arr()?.firstOrNull().obj()
+            ?.get("data").obj()?.get("sections").arr()?.mapNotNull { it.obj() }
+    }.getOrNull()
+
     /** The albums of Apple's public search page ([Hit.releaseDate] and [Hit.copyright] unknown: an iTunes lookup completes them). */
     internal fun parseSearchPage(html: String): List<Hit>? = runCatching {
-        val raw = SERVER_DATA.find(html)?.groupValues?.get(1) ?: return@runCatching null
-        val sections = json.parseToJsonElement(raw).obj()?.get("data").arr()?.firstOrNull().obj()
-            ?.get("data").obj()?.get("sections").arr() ?: return@runCatching null
-        sections.mapNotNull { it.obj() }
+        val sections = pageSections(html) ?: return@runCatching null
+        sections
             .filter { it["id"].str()?.startsWith("square-section - album") == true }
             .flatMap { it["items"].arr().orEmpty().mapNotNull { item -> item.obj() } }
             .mapNotNull { item ->
@@ -168,10 +173,8 @@ object AppleMusicAlbumPage {
 
     /** The editor notes (tags dropped, paragraphs kept) and the audio badges of a public album page; null when it has another shape. */
     internal fun parseAlbumPage(html: String): PageData? = runCatching {
-        val raw = SERVER_DATA.find(html)?.groupValues?.get(1) ?: return@runCatching null
-        val sections = json.parseToJsonElement(raw).obj()?.get("data").arr()?.firstOrNull().obj()
-            ?.get("data").obj()?.get("sections").arr() ?: return@runCatching null
-        val header = sections.mapNotNull { it.obj() }
+        val sections = pageSections(html) ?: return@runCatching null
+        val header = sections
             .firstOrNull { it["itemKind"].str() == "containerDetailHeaderLockup" }
             ?.get("items").arr()?.firstOrNull().obj() ?: return@runCatching null
         val notes = header["modalPresentationDescriptor"].obj()?.get("paragraphText").str()?.let(::plainText)
@@ -196,7 +199,8 @@ object AppleMusicAlbumPage {
         return squash(description) == squash(notes)
     }
 
-    private suspend fun getText(url: String, params: Map<String, String> = emptyMap()): String? = runCatching {
+    /** One GET; null on any failure or non-2xx answer (shared with [AppleMusicSongCredits]). */
+    internal suspend fun getText(url: String, params: Map<String, String> = emptyMap()): String? = runCatching {
         val response = client.get(url) { params.forEach { (k, v) -> parameter(k, v) } }
         if (!response.status.isSuccess()) null else response.bodyAsText()
     }.getOrNull()

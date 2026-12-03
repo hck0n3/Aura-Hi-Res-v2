@@ -58,6 +58,10 @@ import iad1tya.echo.music.ui.component.shimmer.ShimmerHost
 import iad1tya.echo.music.ui.component.shimmer.TextPlaceholder
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.utils.AppleMusicSongCredits
+import iad1tya.echo.music.utils.systemRegionCode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -82,6 +86,17 @@ fun ShowMediaInfo(videoId: String) {
     }
     LaunchedEffect(Unit, videoId) {
         database.format(videoId).collect { currentFormat = it }
+    }
+    // Owner 2026-12-03: «Créditos de la canción» from Apple Music, asked only now that the sheet is open (kept for the session).
+    var credits by remember { mutableStateOf<AppleMusicSongCredits.Credits?>(null) }
+    val creditsTitle = song?.title ?: info?.title
+    val creditsArtist = song?.artists?.firstOrNull()?.name ?: info?.author?.removeSuffix(" - Topic")
+    LaunchedEffect(videoId, creditsTitle, creditsArtist) {
+        if (creditsTitle.isNullOrBlank() || creditsArtist.isNullOrBlank()) return@LaunchedEffect
+        val duration = song?.song?.duration
+        credits = withContext(Dispatchers.IO) {
+            AppleMusicSongCredits.fetch(videoId, creditsTitle, creditsArtist, duration, systemRegionCode())
+        }
     }
 
     
@@ -328,6 +343,12 @@ fun ShowMediaInfo(videoId: String) {
                 }
             }
 
+            credits?.takeIf { !it.isEmpty }?.let { found ->
+                item {
+                    SongCredits(found)
+                }
+            }
+
         } else {
             
             item {
@@ -351,6 +372,47 @@ fun ShowMediaInfo(videoId: String) {
         item {
             Spacer(modifier = Modifier.height(24.dp))
         }
+    }
+}
+
+/** Apple Music's credits of the song, group by group (a group Apple does not list is left out), with their source. */
+@Composable
+private fun SongCredits(credits: AppleMusicSongCredits.Credits) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = stringResource(R.string.song_info_credits),
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold
+            ),
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        listOf(
+            R.string.song_info_credits_performers to credits.performers,
+            R.string.song_info_credits_writers to credits.writers,
+            R.string.song_info_credits_production to credits.production,
+        ).forEach { (label, group) ->
+            if (group.isNotEmpty()) {
+                Text(
+                    text = stringResource(label),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                group.forEach { credit ->
+                    Text(
+                        text = if (credit.roles.isEmpty()) credit.name else "${credit.name} · ${credit.roles.joinToString(", ")}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+            }
+        }
+        Text(
+            text = stringResource(R.string.song_info_credits_source),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 

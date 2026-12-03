@@ -1043,6 +1043,11 @@
     <string name="song_info_views_count">%s views</string>
     <string name="song_info_likes_count">%s likes</string>
     <string name="song_info_no_description">No description available</string>
+    <string name="song_info_credits">Credits</string>
+    <string name="song_info_credits_performers">Performers</string>
+    <string name="song_info_credits_writers">Composition &amp; lyrics</string>
+    <string name="song_info_credits_production">Production &amp; engineering</string>
+    <string name="song_info_credits_source">Source: Apple Music</string>
 
 <!--    changelog-->
     <string name="error_loading_changelog">Error loading changelog</string>

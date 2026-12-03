@@ -1,0 +1,69 @@
+{
+ "resultCount": 4,
+ "results": [
+  {
+   "wrapperType": "track",
+   "artistId": 44803009,
+   "collectionId": 1878026748,
+   "trackId": 1878026752,
+   "artistName": "URI",
+   "collectionName": "Mix Bad Bunny Cumbia (BAILE INoLVIDABLE / KLOuFRENS / DtMF) - EP",
+   "trackName": "Mix Bad Bunny Cumbia: KLOuFRENS",
+   "collectionViewUrl": "https://music.apple.com/mx/album/mix-bad-bunny-cumbia-kloufrens/1878026748?i=1878026752&uo=4",
+   "trackViewUrl": "https://music.apple.com/mx/album/mix-bad-bunny-cumbia-kloufrens/1878026748?i=1878026752&uo=4",
+   "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/14/8c/03/148c0315-de1a-7ee1-1705-d0ebe705abb1/1963624314306_cover.jpg/100x100bb.jpg",
+   "trackCount": 4,
+   "releaseDate": "2026-02-10T12:00:00Z",
+   "trackTimeMillis": 52269,
+   "kind": "song"
+  },
+  {
+   "wrapperType": "track",
+   "artistId": 44803009,
+   "collectionId": 1878026748,
+   "trackId": 1878026750,
+   "artistName": "URI",
+   "collectionName": "Mix Bad Bunny Cumbia (BAILE INoLVIDABLE / KLOuFRENS / DtMF) - EP",
+   "trackName": "Mix Bad Bunny Cumbia (BAILE INoLVIDABLE / KLOuFRENS / DtMF)",
+   "collectionViewUrl": "https://music.apple.com/mx/album/mix-bad-bunny-cumbia-baile-inolvidable-kloufrens-dtmf/1878026748?i=1878026750&uo=4",
+   "trackViewUrl": "https://music.apple.com/mx/album/mix-bad-bunny-cumbia-baile-inolvidable-kloufrens-dtmf/1878026748?i=1878026750&uo=4",
+   "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/14/8c/03/148c0315-de1a-7ee1-1705-d0ebe705abb1/1963624314306_cover.jpg/100x100bb.jpg",
+   "trackCount": 4,
+   "releaseDate": "2026-02-10T12:00:00Z",
+   "trackTimeMillis": 176129,
+   "kind": "song"
+  },
+  {
+   "wrapperType": "track",
+   "artistId": 44803009,
+   "collectionId": 1878026748,
+   "trackId": 1878026751,
+   "artistName": "URI",
+   "collectionName": "Mix Bad Bunny Cumbia (BAILE INoLVIDABLE / KLOuFRENS / DtMF) - EP",
+   "trackName": "Mix Bad Bunny Cumbia: BAILE INoLVIDABLE",
+   "collectionViewUrl": "https://music.apple.com/mx/album/mix-bad-bunny-cumbia-baile-inolvidable/1878026748?i=1878026751&uo=4",
+   "trackViewUrl": "https://music.apple.com/mx/album/mix-bad-bunny-cumbia-baile-inolvidable/1878026748?i=1878026751&uo=4",
+   "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/14/8c/03/148c0315-de1a-7ee1-1705-d0ebe705abb1/1963624314306_cover.jpg/100x100bb.jpg",
+   "trackCount": 4,
+   "releaseDate": "2026-02-10T12:00:00Z",
+   "trackTimeMillis": 62538,
+   "kind": "song"
+  },
+  {
+   "wrapperType": "track",
+   "artistId": 44803009,
+   "collectionId": 1878026748,
+   "trackId": 1878026753,
+   "artistName": "URI",
+   "collectionName": "Mix Bad Bunny Cumbia (BAILE INoLVIDABLE / KLOuFRENS / DtMF) - EP",
+   "trackName": "Mix Bad Bunny Cumbia: DtMF",
+   "collectionViewUrl": "https://music.apple.com/mx/album/mix-bad-bunny-cumbia-dtmf/1878026748?i=1878026753&uo=4",
+   "trackViewUrl": "https://music.apple.com/mx/album/mix-bad-bunny-cumbia-dtmf/1878026748?i=1878026753&uo=4",
+   "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/14/8c/03/148c0315-de1a-7ee1-1705-d0ebe705abb1/1963624314306_cover.jpg/100x100bb.jpg",
+   "trackCount": 4,
+   "releaseDate": "2026-02-10T12:00:00Z",
+   "trackTimeMillis": 56423,
+   "kind": "song"
+  }
+ ]
+}
