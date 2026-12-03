@@ -8474,6 +8474,36 @@ class MusicService :
      */
     @Volatile private var suppressShuffleModePersist = false
 
+    /** [iad1tya.echo.music.utils.MemoryReport]: false once the high-heap line was written, until the heap goes back down. */
+    private var memoryWarnArmed = true
+
+    /** Main thread (the playback tick). Sizes and counts only (AGENTS.md rule 4). */
+    private fun reportMemory(tick: Int) {
+        val runtime = Runtime.getRuntime()
+        val used = runtime.totalMemory() - runtime.freeMemory()
+        val max = runtime.maxMemory()
+        val percent = iad1tya.echo.music.utils.MemoryReport.percent(used, max)
+        val warn = iad1tya.echo.music.utils.MemoryReport.crossesWarn(percent, memoryWarnArmed)
+        if (warn) memoryWarnArmed = false
+        else if (iad1tya.echo.music.utils.MemoryReport.rearms(percent)) memoryWarnArmed = true
+        if (!warn && tick % iad1tya.echo.music.utils.MemoryReport.REPORT_EVERY_TICKS != 0) return
+        val line = iad1tya.echo.music.utils.MemoryReport.line(
+            event = if (warn) "high" else "tick",
+            usedBytes = used,
+            maxBytes = max,
+            nativeBytes = android.os.Debug.getNativeHeapAllocatedSize(),
+            threads = java.io.File("/proc/self/task").list()?.size ?: -1,
+            counts = listOf(
+                "players" to playerEqProcessors.size,
+                "queue" to player.mediaItemCount,
+                "urlCache" to songUrlCache.size,
+                "loudness" to loudnessHintCache.size,
+                "coilMB" to ((imageLoader.memoryCache?.size ?: 0L) / (1024L * 1024L)).toInt(),
+            ),
+        )
+        if (warn) Timber.tag(TAG).w("%s", line) else Timber.tag(TAG).i("%s", line)
+    }
+
     private fun startPeriodicPersist() {
         if (periodicPersistJob?.isActive == true) return
         periodicPersistJob = scope.launch {
@@ -8486,6 +8516,8 @@ class MusicService :
                 if (tick % (iad1tya.echo.music.utils.PowerTimeline.TICK_MS / 5000L).toInt() == 0) {
                     iad1tya.echo.music.utils.PowerTimeline.log(this@MusicService, "tick", playing = true)
                 }
+                // OOM on 2.0.69-beta38 after 83 min of playback: the heap's growth in the shared log, on this same tick.
+                runCatching { reportMemory(tick) }
                 val podcast = withContext(Dispatchers.Main) {
                     if (!player.isPlaying) return@withContext null
                     val id = player.currentMediaItem?.mediaId
