@@ -1,0 +1,264 @@
+package iad1tya.echo.music.ui.tv
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.navigation.NavController
+import com.music.innertube.pages.MoodAndGenres
+import iad1tya.echo.music.LocalPlayerConnection
+import iad1tya.echo.music.R
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.viewmodels.MoodAndGenresViewModel
+import iad1tya.echo.music.viewmodels.YouTubeBrowseViewModel
+
+// Buscar ▸ a genre or a mood, on the TV (owner 2026-12-03: «cuando voy al apartado de búsqueda y elijo un género y quiero bajar,
+// no puedo»). The genre's page was the phone's classic `YouTubeBrowseScreen` (a grid of `YouTubeGridItem`s under its own app
+// bar), and Buscar's «Explorar» was the phone's `AuraExploreTab` — a LazyColumn of its own nested in a fixed 720 dp box of
+// Buscar's list: the remote walked into a second scroller inside the first and could not get down past it. On the TV both are
+// now ONE list each, of the TV's own focusable rows and shelves, like Spotify's «Explorar todo» and its category pages.
+
+/** Genre tiles per row on the 960 dp design screen (Spotify's «Explorar todo»: four wide tiles). */
+internal const val TV_GENRE_COLUMNS = 4
+
+/** The rows of the genre grid: [columns] tiles each, keyed by section and row (YouTube repeats browse ids). Pure, for test. */
+internal fun <T> tvGenreRows(items: List<T>, columns: Int): List<List<T>> = items.chunked(columns.coerceAtLeast(1))
+
+/**
+ * The mood / genre sections as rows of the caller's own list (never a list inside a list): a title per section, then rows
+ * of [TvGenreTile]s. [onOpen] is the caller's (it logs its tap).
+ */
+internal fun LazyListScope.tvGenreSections(
+    sections: List<MoodAndGenres>,
+    keyPrefix: String,
+    memory: TvFocusMemory,
+    onOpen: (MoodAndGenres.Item) -> Unit,
+) {
+    sections.forEachIndexed { sectionIndex, section ->
+        item(key = "${keyPrefix}_title_$sectionIndex") {
+            TvSectionTitle(section.title, Modifier.padding(top = 12.dp, bottom = 10.dp))
+        }
+        itemsIndexed(
+            tvGenreRows(section.items, TV_GENRE_COLUMNS),
+            key = { rowIndex, _ -> "${keyPrefix}_row_${sectionIndex}_$rowIndex" },
+        ) { rowIndex, row ->
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(TvSpacing.CardGap),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = TvSpacing.Edge, vertical = 8.dp)
+                    // The remote comes back to the tile of this row it left from.
+                    .focusRestorer(),
+            ) {
+                row.forEachIndexed { column, entry ->
+                    val tileKey = "${keyPrefix}_${sectionIndex}_${rowIndex}_$column"
+                    TvGenreTile(
+                        label = entry.title,
+                        stripe = Color(entry.stripeColor),
+                        modifier = Modifier.weight(1f).tvRemembered(memory, tileKey),
+                        onClick = {
+                            memory.key = tileKey
+                            onOpen(entry)
+                        },
+                    )
+                }
+                repeat(TV_GENRE_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/**
+ * One genre / mood: Spotify's category card in Aura's terms — the raised grey plate with YouTube Music's own colour as a
+ * stripe, the name in white. Focused: the white outline and the pop of every TV card.
+ */
+@Composable
+internal fun TvGenreTile(
+    label: String,
+    stripe: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val shape = TvShapes.Card
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .height(TvGenreTileHeight)
+            .tvFocusScale(focused, 1.05f)
+            .clip(shape)
+            .background(TvColors.GroundRaised)
+            .then(if (focused) Modifier.border(3.dp, TvColors.FocusOutline, shape) else Modifier)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick),
+    ) {
+        Box(Modifier.width(8.dp).fillMaxHeight().background(stripe.copy(alpha = 1f)))
+        Text(
+            text = label,
+            style = TvType.Label.copy(fontSize = TvType.CardTitle.fontSize),
+            color = TvColors.OnGround,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 14.dp),
+        )
+    }
+}
+
+/** The YouTube browse route of a genre / mood, the phone's own (`AuraExploreTab`, Inicio's chips). */
+internal fun tvGenreRoute(entry: MoodAndGenres.Item): String =
+    "youtube_browse/${entry.endpoint.browseId}?params=${entry.endpoint.params}"
+
+/**
+ * «Estados de ánimo y géneros» on the TV (Inicio's «Ver todo»): the same [MoodAndGenresViewModel] and the same destination
+ * per tile as the phone's screen, as one list of the TV's genre rows.
+ */
+@Composable
+internal fun TvMoodAndGenresScreen(
+    navController: NavController,
+    viewModel: MoodAndGenresViewModel = hiltViewModel(),
+) {
+    val sections by viewModel.moodAndGenres.collectAsState()
+    val isLoading by viewModel.isLoading.collectAsState()
+    val memory = rememberTvFocusMemory()
+    memory.RestoreFocus(ready = sections != null || !isLoading)
+    LazyColumn(
+        state = rememberLazyListState(),
+        contentPadding = PaddingValues(bottom = 48.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .tvGround()
+            .focusRequester(memory.fallback)
+            .focusRestorer(),
+    ) {
+        item(key = "tv_moods_header") {
+            Text(
+                text = stringResource(R.string.mood_and_genres),
+                style = TvType.Title,
+                color = TvColors.OnGround,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = TvSpacing.Edge, end = TvSpacing.Edge, top = 12.dp),
+            )
+        }
+        val loaded = sections
+        if (loaded == null) {
+            item(key = "tv_moods_state") {
+                if (isLoading) {
+                    TvMessage(stringResource(R.string.tv_loading))
+                } else {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                        TvMessage(stringResource(R.string.couldnt_load_recommendations))
+                        TvPillButton(
+                            text = stringResource(R.string.retry),
+                            onClick = { ActionLog.tap(ActionId.TV_SEARCH_RETRY); viewModel.retry() },
+                        )
+                    }
+                }
+            }
+        } else {
+            tvGenreSections(loaded, "tv_moods", memory) { entry ->
+                ActionLog.tap(ActionId.SEARCHTAB_GENRE)
+                navController.navigate(tvGenreRoute(entry))
+            }
+        }
+    }
+}
+
+/**
+ * A genre / mood page on the TV (route `youtube_browse/…`): its title, then one shelf per section YouTube returns (Spotify's
+ * category page), every card the TV's own — focusable, Left / Right along a shelf, Down / Up between shelves, the shelf
+ * scrolled into view. Same [YouTubeBrowseViewModel] (and so the same explicit / video / Shorts filters) as the phone's grid;
+ * OK and the long press do what the TV's other cards do.
+ */
+@Composable
+internal fun TvBrowseScreen(
+    navController: NavController,
+    viewModel: YouTubeBrowseViewModel = hiltViewModel(),
+) {
+    val playerConnection = LocalPlayerConnection.current ?: return
+    val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
+    val browseResult by viewModel.result.collectAsState()
+    val actions = rememberTvItemActions(navController)
+    val kinds = rememberTvKinds()
+    val memory = rememberTvFocusMemory()
+    val result = browseResult
+    memory.RestoreFocus(ready = result != null)
+    LazyColumn(
+        state = rememberLazyListState(),
+        contentPadding = PaddingValues(bottom = 48.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .tvGround()
+            .focusRequester(memory.fallback)
+            .focusRestorer(),
+    ) {
+        item(key = "tv_browse_header") {
+            Text(
+                text = result?.title.orEmpty(),
+                style = TvType.Title,
+                color = TvColors.OnGround,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = TvSpacing.Edge, end = TvSpacing.Edge, top = 12.dp, bottom = 12.dp),
+            )
+        }
+        if (result == null) {
+            item(key = "tv_browse_loading") { TvMessage(stringResource(R.string.tv_loading)) }
+        } else {
+            result.items.forEachIndexed { index, section ->
+                if (section.items.isEmpty()) return@forEachIndexed
+                item(key = "tv_browse_section_$index") {
+                    TvShelf(
+                        title = section.title,
+                        modifier = Modifier.padding(bottom = TvSpacing.ShelfGap),
+                    ) {
+                        itemsIndexed(section.items, key = { position, yt -> "${index}/${yt.id}/$position" }) { position, yt ->
+                            val cardKey = "${index}/${yt.id}/$position"
+                            TvCard(
+                                tile = yt.toTvTile(kinds).copy(key = cardKey),
+                                memory = memory,
+                                active = yt.id == mediaMetadata?.id || yt.id == mediaMetadata?.album?.id,
+                                onClick = { ActionLog.tap(ActionId.YTBROWSE_ITEM); actions.openYt(yt) },
+                                onLongClick = { ActionLog.tap(ActionId.YTBROWSE_ITEM_MENU); actions.menuYt(yt) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

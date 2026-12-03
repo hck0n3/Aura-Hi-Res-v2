@@ -69,7 +69,6 @@ import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.PauseSearchHistoryKey
 import iad1tya.echo.music.constants.SearchSource
 import iad1tya.echo.music.constants.SearchSourceKey
-import iad1tya.echo.music.ui.newui.AuraExploreTab
 import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.AuraLocalSearchResults
 import iad1tya.echo.music.ui.newui.AuraNewAlbumsTab
@@ -85,6 +84,7 @@ import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.rememberEnumPreference
 import iad1tya.echo.music.utils.rememberOfflineState
 import iad1tya.echo.music.utils.rememberPreference
+import iad1tya.echo.music.viewmodels.MoodAndGenresViewModel
 import iad1tya.echo.music.viewmodels.OnlineSearchViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -111,6 +111,10 @@ internal fun TvSearchScreen(navController: NavController) {
     val history = historyOrNull.orEmpty()
     val memory = rememberTvFocusMemory()
     val listState = rememberLazyListState()
+    // «Explorar» (genres and moods): the Aura tab's own view model, read here so its tiles are rows of this list.
+    val moodsViewModel: MoodAndGenresViewModel = hiltViewModel()
+    val moodsSections by moodsViewModel.moodAndGenres.collectAsState()
+    val moodsLoading by moodsViewModel.isLoading.collectAsState()
 
     val onSearch: (String) -> Unit = { raw ->
         auraRunSearch(
@@ -252,14 +256,36 @@ internal fun TvSearchScreen(navController: NavController) {
                     }
                 }
             }
-            item(key = "tv_search_tab_body") {
-                // The Aura tabs, as they are: genres and moods, the charts, the new albums.
-                Box(Modifier.fillMaxWidth().height(720.dp).padding(horizontal = TvSpacing.Edge - 16.dp)) {
-                    AuraTvFocusScope {
-                        when (tab) {
-                            0 -> AuraExploreTab(navController)
-                            1 -> AuraTrendingTab(navController)
-                            else -> AuraNewAlbumsTab(navController)
+            if (tab == 0) {
+                // «Explorar todo»: the genres and moods as rows of THIS list (the Aura tab's own LazyColumn nested in a fixed box
+                // was a second scroller the remote could not get down past). Same view model, same destination per tile.
+                val moods = moodsSections
+                if (moods == null) {
+                    item(key = "tv_search_moods_state") {
+                        if (moodsLoading) {
+                            TvMessage(stringResource(R.string.tv_loading))
+                        } else {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                                TvMessage(stringResource(R.string.couldnt_load_recommendations))
+                                TvPillButton(
+                                    text = stringResource(R.string.retry),
+                                    onClick = { ActionLog.tap(ActionId.TV_SEARCH_RETRY); moodsViewModel.retry() },
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    tvGenreSections(moods, "tv_search_moods", memory) { entry ->
+                        ActionLog.tap(ActionId.SEARCHTAB_GENRE)
+                        navController.navigate(tvGenreRoute(entry))
+                    }
+                }
+            } else {
+                item(key = "tv_search_tab_body") {
+                    // The Aura tabs, as they are: the charts, the new albums.
+                    Box(Modifier.fillMaxWidth().height(720.dp).padding(horizontal = TvSpacing.Edge - 16.dp)) {
+                        AuraTvFocusScope {
+                            if (tab == 1) AuraTrendingTab(navController) else AuraNewAlbumsTab(navController)
                         }
                     }
                 }

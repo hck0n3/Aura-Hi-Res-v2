@@ -76,8 +76,10 @@ import iad1tya.echo.music.ui.newui.TopPlaylistScreenHost
 import iad1tya.echo.music.ui.tv.TV_LIBRARY_MANAGE_ROUTE
 import iad1tya.echo.music.ui.tv.TvAlbumScreen
 import iad1tya.echo.music.ui.tv.TvArtistScreen
+import iad1tya.echo.music.ui.tv.TvBrowseScreen
 import iad1tya.echo.music.ui.tv.TvHomeScreen
 import iad1tya.echo.music.ui.tv.TvLibraryScreen
+import iad1tya.echo.music.ui.tv.TvMoodAndGenresScreen
 import iad1tya.echo.music.ui.tv.TvNovedadesScreen
 import iad1tya.echo.music.ui.tv.TvOnlinePlaylistScreen
 import iad1tya.echo.music.ui.tv.TvSearchResultScreen
@@ -182,7 +184,7 @@ fun NavGraphBuilder.navigationBuilder(
     }
 
     composable("mood_and_genres") {
-        MoodAndGenresScreen(navController, scrollBehavior)
+        if (rememberIsTvShell()) TvScaled { TvMoodAndGenresScreen(navController) } else MoodAndGenresScreen(navController, scrollBehavior)
     }
 
     composable("account") {
@@ -421,7 +423,8 @@ fun NavGraphBuilder.navigationBuilder(
             },
         ),
     ) {
-        YouTubeBrowseScreen(navController)
+        // TV: one list of the TV's own shelves (the phone grid could not be scrolled with the remote, owner 2026-12-03).
+        if (rememberIsTvShell()) TvScaled { TvBrowseScreen(navController) } else YouTubeBrowseScreen(navController)
     }
 
     composable("settings") {
