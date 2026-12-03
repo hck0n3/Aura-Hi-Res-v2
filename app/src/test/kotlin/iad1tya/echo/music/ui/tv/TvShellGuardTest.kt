@@ -1,7 +1,6 @@
 package iad1tya.echo.music.ui.tv
 
 import iad1tya.echo.music.license.LicenseLogic
-import iad1tya.echo.music.ui.component.AuraNavMotion
 import iad1tya.echo.music.ui.screens.Screens
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -99,20 +98,25 @@ class TvShellGuardTest {
     }
 
     @Test
-    fun `the TV transitions slide in the order of the TV bar`() {
+    fun `the TV pages fade, the phone keeps sliding in the order of its bar`() {
+        // Since the TV got Spotify's page motion (TvMotion.kt) the TV never reaches the slide: in each of the four transitions
+        // the two-pane Ajustes swap comes first (row 873), then `tvShell` takes TvNavMotion, and only the phone falls through to
+        // AuraNavMotion's direction. So the TV bar's order (tvTabTransitionOrder(true, …)) is computed but read by no TV
+        // transition, and asserting its directions guarded nothing (review 2026-12-03); what is live is asserted here.
         val phone = Screens.NewUiMainScreens
-        assertEquals(TvTopBarTabs, tvTabTransitionOrder(true, phone))
-        assertEquals(phone, tvTabTransitionOrder(false, phone))
-        val tv = tvTabTransitionOrder(true, phone)
-        assertTrue("Inicio → Buscar goes forward on the TV", AuraNavMotion.forward(tv.indexOf(Screens.Home), tv.indexOf(Screens.Search)))
-        assertFalse("Novedades → Buscar goes back on the TV", AuraNavMotion.forward(tv.indexOf(Screens.Novedades), tv.indexOf(Screens.Search)))
-        // Juntos is no tab of the TV bar any more (owner 2026-12-03): like any other page, it opens forward.
-        assertEquals(-1, tv.indexOf(Screens.ListenTogether))
-        assertTrue(AuraNavMotion.forward(tv.indexOf(Screens.Library), tv.indexOf(Screens.ListenTogether)))
+        assertEquals("the phone slides in the order of its own bar", phone, tvTabTransitionOrder(false, phone))
         val activity = main("MainActivity.kt")
         assertTrue(activity.contains("val tabTransitionOrder = tvTabTransitionOrder(tvShell, navigationItems)"))
         assertEquals("the four transitions, from and to", 8, Regex("""tabTransitionOrder\.indexOfFirst \{""").findAll(activity).count())
         assertFalse(activity.contains("navigationItems.indexOfFirst {"))
+        for (slot in listOf("enterTransition", "exitTransition", "popEnterTransition", "popExitTransition")) {
+            val body = Regex("""\b$slot = \{(.*?)\n {36}\}""", RegexOption.DOT_MATCHES_ALL).find(activity)?.groupValues?.get(1)
+                ?: error("$slot not found in MainActivity.kt")
+            val tv = body.indexOf("} else if (tvShell) {")
+            assertTrue("$slot: the two-pane swap before the TV branch", body.indexOf("auraSettingsInstantSwap(") in 0 until tv)
+            assertTrue("$slot: the TV takes TvNavMotion", tv >= 0 && body.indexOf("TvNavMotion.", tv) > tv)
+            assertTrue("$slot: the slide only after the TV branch", body.indexOf("} else AuraNavMotion.") > body.indexOf("TvNavMotion.", tv))
+        }
     }
 
     @Test
