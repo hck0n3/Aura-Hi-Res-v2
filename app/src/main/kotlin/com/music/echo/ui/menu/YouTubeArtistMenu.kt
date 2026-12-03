@@ -42,7 +42,7 @@ import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.toggleArtistFollow
 import iad1tya.echo.music.db.entities.SpeedDialItem
 import iad1tya.echo.music.db.entities.ArtistEntity
-import iad1tya.echo.music.playback.queues.YouTubeQueue
+import iad1tya.echo.music.playback.queues.ArtistRadioShaper
 import iad1tya.echo.music.ui.component.Material3MenuGroup
 import iad1tya.echo.music.ui.component.Material3MenuItemData
 import iad1tya.echo.music.ui.component.NewAction
@@ -104,7 +104,9 @@ fun YouTubeArtistMenu(
                                     text = stringResource(R.string.start_radio),
                                     onClick = {
                                         ActionLog.tap(ActionId.YTARTMENU_START_RADIO)
-                                        playerConnection.playQueue(YouTubeQueue(watchEndpoint))
+                                        playerConnection.playQueue(
+                                            ArtistRadioShaper.queue(context, watchEndpoint, artist.id, artist.title),
+                                        )
                                         onDismiss()
                                     }
                                 )

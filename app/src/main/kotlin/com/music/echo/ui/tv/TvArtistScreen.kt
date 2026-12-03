@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,6 +62,7 @@ import iad1tya.echo.music.ui.newui.artistSectionKeys
 import iad1tya.echo.music.ui.newui.auraArtistOnlineSections
 import iad1tya.echo.music.ui.newui.auraArtistOpenSectionAll
 import iad1tya.echo.music.ui.newui.auraArtistOpenThisIs
+import iad1tya.echo.music.ui.newui.auraArtistRadioQueue
 import iad1tya.echo.music.ui.newui.rememberArtistAppleMusicVideos
 import iad1tya.echo.music.ui.screens.artist.ArtistDiscography
 import iad1tya.echo.music.ui.screens.artist.ArtistLists
@@ -86,6 +88,7 @@ internal fun TvArtistScreen(
     viewModel: ArtistViewModel = hiltViewModel(),
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
+    val context = LocalContext.current
     val menuState = LocalMenuState.current
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
     val isPlaying by playerConnection.isEffectivelyPlaying.collectAsState(initial = false)
@@ -297,7 +300,12 @@ internal fun TvArtistScreen(
                         TvCircleButton(
                             icon = AuraIcons.Radio,
                             contentDescription = stringResource(R.string.radio),
-                            onClick = { ActionLog.tap(ActionId.TV_ART_RADIO); playerConnection.playQueue(YouTubeQueue(endpoint)) },
+                            onClick = {
+                                ActionLog.tap(ActionId.TV_ART_RADIO)
+                                artistPage?.artist?.let { artist ->
+                                    playerConnection.playQueue(auraArtistRadioQueue(context, endpoint, artist, onlineSections, emptyList()))
+                                }
+                            },
                         )
                     }
                     artistPage?.artist?.let { item ->

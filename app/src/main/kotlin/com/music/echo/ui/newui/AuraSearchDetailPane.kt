@@ -1100,7 +1100,23 @@ private fun PaneYtArtist(env: PaneEnv, pick: AuraSearchPick, item: ArtistItem, l
             if (shuffleEndpoint != null) env.player.playQueue(YouTubeQueue(shuffleEndpoint))
             else env.playList(artist.title, topSongs, 0, shuffled = true)
         })
-        if (!env.isGuest && radioEndpoint != null) add(radioTile { env.player.playQueue(YouTubeQueue(radioEndpoint)) })
+        if (!env.isGuest && radioEndpoint != null) {
+            add(
+                radioTile {
+                    env.player.playQueue(
+                        iad1tya.echo.music.playback.queues.ArtistRadioShaper.queue(
+                            context = env.context,
+                            endpoint = radioEndpoint,
+                            artistId = artist.id,
+                            artistName = artist.title,
+                            popular = sections.firstOrNull { it.isSongList() }?.items.orEmpty().filterIsInstance<SongItem>(),
+                            similarArtists = sections.firstOrNull { s -> s.items.all { it is ArtistItem } }?.items.orEmpty()
+                                .filterIsInstance<ArtistItem>(),
+                        ),
+                    )
+                },
+            )
+        }
         add(
             PaneTile(
                 icon = if (subscribed) AuraIcons.Check else AuraIcons.Plus,

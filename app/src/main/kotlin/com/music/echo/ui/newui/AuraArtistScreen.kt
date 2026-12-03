@@ -590,7 +590,11 @@ fun AuraArtistScreen(
                                         accent = true,
                                         onClick = {
                                             ActionLog.tap(ActionId.ART_RADIO)
-                                            playerConnection.playQueue(YouTubeQueue(radioEndpoint))
+                                            artistPage?.artist?.let { artist ->
+                                                playerConnection.playQueue(
+                                                    auraArtistRadioQueue(context, radioEndpoint, artist, onlineArtistSections, orderedPopularSongs),
+                                                )
+                                            }
                                         },
                                         modifier = Modifier
                                             .weight(1f)
@@ -1493,6 +1497,30 @@ internal fun isArtistLatestSectionTitle(title: String): Boolean {
     val t = title.trim().lowercase()
     return t.contains("latest") || t.contains("último") || t.contains("ultimo lanz")
 }
+
+/**
+ * Owner-approved «Radio de artista mejorada»: the artist page's radio ([ArtistRadioShaper]) seeded with the page's popular songs
+ * ([popular]: «Populares» in Spotify's / Apple's order; else the page's popular shelf) and its similar artists' shelf («A los fans
+ * también les podría interesar»: YouTube Music + Apple Music + Spotify). Shared by the Aura artist page and the TV one.
+ */
+internal fun auraArtistRadioQueue(
+    context: android.content.Context,
+    endpoint: WatchEndpoint,
+    artist: ArtistItem,
+    sections: List<ArtistSection>,
+    popular: List<SongItem>,
+): YouTubeQueue = iad1tya.echo.music.playback.queues.ArtistRadioShaper.queue(
+    context = context,
+    endpoint = endpoint,
+    artistId = artist.id,
+    artistName = artist.title,
+    popular = popular.ifEmpty {
+        sections.firstOrNull { isArtistPopularSectionTitle(it.title) && it.items.all { item -> item is SongItem } }
+            ?.items.orEmpty().filterIsInstance<SongItem>()
+    },
+    similarArtists = sections.firstOrNull { s -> s.items.isNotEmpty() && s.items.all { it is ArtistItem } }
+        ?.items.orEmpty().filterIsInstance<ArtistItem>(),
+)
 
 internal fun isArtistPopularSectionTitle(title: String): Boolean {
     val t = title.trim().lowercase()

@@ -4,10 +4,12 @@ package iad1tya.echo.music.playback.queues
 
 import androidx.media3.common.MediaItem
 import com.music.innertube.YouTube
+import com.music.innertube.models.SongItem
 import com.music.innertube.models.WatchEndpoint
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.models.MediaMetadata
 import kotlinx.coroutines.Dispatchers.IO
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 
 class YouTubeQueue(
@@ -18,7 +20,24 @@ class YouTubeQueue(
      * playlist endpoint). Gates NO_MUSIC skip + auto-append non-music filter.
      */
     val automaticRadio: Boolean = false,
+    /**
+     * Owner-approved «Radio de artista mejorada»: rebuilds each page of this radio ([ArtistRadioShaper]). Null = the pages
+     * exactly as YouTube returns them. The queue stays a YouTubeQueue with the same endpoint, so the service treats it
+     * exactly as before (pagination, filters, metrics, continuation).
+     */
+    private val shaper: PageShaper? = null,
 ) : Queue {
+    /** Rebuilds the pages of a [YouTubeQueue]; a failure or an empty first page keeps YouTube's page as it came. */
+    interface PageShaper {
+        /** Loads what the first page needs; runs while the first page is fetched. */
+        suspend fun warmUp()
+        suspend fun shapeFirst(page: List<SongItem>): List<SongItem>
+        /** [last]: YouTube has no more pages after [page]. */
+        suspend fun shapeNext(page: List<SongItem>, last: Boolean): List<SongItem>
+        /** Songs still to come after YouTube's pages run out. */
+        fun hasPending(): Boolean
+    }
+
     /**
      * Read-only exposure of the seed endpoint's playlist context for the send-playback-metrics
      * ping (SimpMusic queueData.playlistId). The underlying endpoint keeps mutating as pagination
@@ -33,7 +52,7 @@ class YouTubeQueue(
     override suspend fun getInitialStatus(): Queue.Status {
         return withContext(IO) {
             var lastException: Throwable? = null
-            
+            val warm = shaper?.let { s -> async { runCatching { s.warmUp() } } }
             
             for (attempt in 0..maxRetries) {
                 try {
@@ -45,6 +64,13 @@ class YouTubeQueue(
                     // user picked (the player then explains and skips it, as before).
                     val current = nextResult.currentIndex ?: 0
                     val kept = nextResult.items.withIndex().filter { (i, song) -> i == current || !song.unavailable }
+                    if (shaper != null) {
+                        warm?.await()
+                        val shaped = runCatching { shaper.shapeFirst(nextResult.items.filterNot { it.unavailable }) }.getOrNull()
+                        if (!shaped.isNullOrEmpty()) {
+                            return@withContext Queue.Status(title = nextResult.title, items = shaped.map { it.toMediaItem() }, mediaItemIndex = 0)
+                        }
+                    }
                     return@withContext Queue.Status(
                         title = nextResult.title,
                         items = kept.map { it.value.toMediaItem() },
@@ -65,7 +91,7 @@ class YouTubeQueue(
         }
     }
 
-    override fun hasNextPage(): Boolean = continuation != null
+    override fun hasNextPage(): Boolean = continuation != null || shaper?.hasPending() == true
 
     /**
      * Fetch the next page. On failure the continuation is KEPT so a later attempt can resume.
@@ -82,13 +108,22 @@ class YouTubeQueue(
      */
     override suspend fun nextPage(): List<MediaItem> {
         return withContext(IO) {
+            // YouTube's pages ran out but the shaper still has songs: no fetch (a null continuation would refetch page one).
+            if (shaper != null && continuation == null) {
+                return@withContext runCatching { shaper.shapeNext(emptyList(), last = true) }.getOrDefault(emptyList()).map { it.toMediaItem() }
+            }
             var lastException: Throwable? = null
             for (attempt in 0..maxRetries) {
                 try {
                     val nextResult = YouTube.next(endpoint, continuation).getOrThrow()
                     endpoint = nextResult.endpoint
                     continuation = nextResult.continuation
-                    return@withContext nextResult.items.filterNot { it.unavailable }.map { it.toMediaItem() }
+                    val page = nextResult.items.filterNot { it.unavailable }
+                    if (shaper != null) {
+                        runCatching { shaper.shapeNext(page, last = continuation == null) }.getOrNull()
+                            ?.let { shaped -> return@withContext shaped.map { it.toMediaItem() } }
+                    }
+                    return@withContext page.map { it.toMediaItem() }
                 } catch (e: Exception) {
                     lastException = e
                     // Brief backoff: the old loop burned all its attempts within milliseconds, so a blip that
