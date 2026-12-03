@@ -357,6 +357,28 @@ object LastFM {
         }.getOrNull()
     }
 
+    /**
+     * Owner 2026-12-03 (the artist page's «Acerca de» when YouTube Music has no bio): the `artist.getInfo` answer in [lang] (public
+     * data, unsigned GET), as text — [iad1tya.echo.music.utils.ArtistBioFallback.parseLastFmBio] reads and cleans it. Null when the
+     * request failed. Never throws.
+     */
+    suspend fun getArtistInfoBody(artist: String, lang: String): String? {
+        if (!isInitialized() || artist.isBlank()) return null
+        return runCatching {
+            val response = client.get {
+                userAgent("AuraHiRes (https://github.com/hck0n3)")
+                parameter("method", "artist.getInfo")
+                parameter("artist", artist)
+                parameter("autocorrect", "1")
+                parameter("lang", lang)
+                parameter("api_key", API_KEY)
+                parameter("format", "json")
+            }
+            if (response.status.value >= 500) return@runCatching null
+            response.bodyAsText()
+        }.getOrNull()
+    }
+
     // API keys passed from the app module (loaded from BuildConfig / gradle secrets)
     private var API_KEY = ""
     private var SECRET = ""

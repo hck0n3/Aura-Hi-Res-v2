@@ -96,6 +96,34 @@ class ArtistViewModel @Inject constructor(
         _latestReleaseDates
     private var latestReleaseDatesFor: String? = null
 
+    // Owner 2026-12-03: «la biografía no siempre aparece; que la jale de la web cuando no la encuentre». The «Acerca de» text
+    // when YouTube Music sends no description: Wikipedia (the user's language, then English), then Last.fm — see
+    // [iad1tya.echo.music.utils.ArtistBioFallback]. Null while loading, when YouTube Music has its own, or when no source has one.
+    private val _fallbackBio = MutableStateFlow<String?>(null)
+    val fallbackBio: StateFlow<String?> = _fallbackBio
+    private var fallbackBioRequested = false
+
+    private fun loadFallbackBio(page: ArtistPage) {
+        if (!page.description.isNullOrBlank() || !page.descriptionRuns.isNullOrEmpty()) return
+        fallbackBioCache[artistId]?.let { cached ->
+            _fallbackBio.value = cached.ifEmpty { null }
+            return
+        }
+        val name = page.artist.title.trim()
+        if (name.isEmpty() || fallbackBioRequested) return
+        fallbackBioRequested = true
+        viewModelScope.launch(Dispatchers.IO) {
+            val bio = iad1tya.echo.music.utils.ArtistBioFallback.fetch(
+                name,
+                iad1tya.echo.music.utils.resolveAppLanguageTag(context),
+            )
+            // A miss is remembered for the session too (empty string): an artist no source knows is not asked for again on
+            // every visit (battery, AGENTS rule 7). The next app start tries again.
+            fallbackBioCache[artistId] = bio.orEmpty()
+            _fallbackBio.value = bio
+        }
+    }
+
     /**
      * Load (once per artist name per session) the iTunes release dates that break same-year ties on the
      * «Último lanzamiento» card. Two stores at most (US + the device's own region), the same public
@@ -269,6 +297,9 @@ class ArtistViewModel @Inject constructor(
             String,
             iad1tya.echo.music.ui.newui.ArtistLatestRelease.DateIndex,
         >()
+
+        // Session cache of the web bio fallback, keyed by the navigated artistId ("" = no source had one).
+        private val fallbackBioCache = java.util.concurrent.ConcurrentHashMap<String, String>()
     }
 
     init {
@@ -400,6 +431,7 @@ class ArtistViewModel @Inject constructor(
                     noteLibraryArtistName(filteredPage.artist.title)
                     pageCache[artistId] = filteredPage
                     loaded = true
+                    loadFallbackBio(filteredPage)
                     launch { ArtistPageCache.save(context, artistId, filteredPage) }
                     launch(Dispatchers.IO) {
                         expandPopularSongsSection(

@@ -196,6 +196,7 @@ fun AuraArtistScreen(
     val hasFailed by viewModel.hasFailed.collectAsState()
     val latestReleaseDates by viewModel.latestReleaseDates.collectAsState()
     val expandedPopularSongs by viewModel.expandedPopularSongs.collectAsState()
+    val fallbackBio by viewModel.fallbackBio.collectAsState()
 
     val hideExplicit by rememberPreference(key = HideExplicitKey, defaultValue = false)
     val showArtistDescription by rememberPreference(ShowArtistDescriptionKey, defaultValue = true)
@@ -451,8 +452,11 @@ fun AuraArtistScreen(
                         }
 
                         if (!showLocal && showArtistDescription && artistPage != null) {
-                            val description = artistPage.description
                             val descriptionRuns = artistPage.descriptionRuns
+                            // YouTube Music's own bio first; the web one (Wikipedia / Last.fm) only when it sent none.
+                            val description = artistPage.description
+                                .takeUnless { it.isNullOrBlank() && descriptionRuns.isNullOrEmpty() }
+                                ?: fallbackBio
                             if (!description.isNullOrEmpty() || !descriptionRuns.isNullOrEmpty()) {
                                 Spacer(Modifier.height(16.dp))
                                 AuraSectionLabel(
