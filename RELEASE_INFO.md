@@ -4,13 +4,14 @@ Beta para probar, sobre la 2.0.69-beta40 (que se incluye entera; sus notas sigue
 
 ## Tus listas
 
-- **Mezcla inteligente:** mantén pulsado «Aleatorio» en una lista tuya ▸ «Mezcla inteligente». Mezcla tu lista con canciones parecidas que no conoces, marcadas para que las distingas; con «+» te quedas la que te guste y «Quitar todas las sugerencias» las quita de golpe.
+- **Mezcla inteligente:** botón propio debajo de «Aleatorio» en tus listas (también con pulsación larga en «Aleatorio»). Mezcla tu lista con canciones parecidas que no conoces, marcadas para que las distingas; con «+» te quedas la que te guste y «Quitar todas las sugerencias» las quita de golpe.
 - **«Mejorar»:** en tus listas, una sugerencia cada 5 canciones; «+» la añade y «✕» la cambia por otra. Nunca te sugiere canciones, artistas ni álbumes que marcaste con «No me gusta».
 - **Descubrimiento semanal:** unas 30 canciones que no has escuchado, nuevas cada lunes, en Tu biblioteca. Se puede apagar.
 - **La lista hecha con IA de «Para ti»** cambia cada día según lo que escuchaste los últimos días, y nunca repite lo que ya conoces.
 
 ## Listas de Apple Music y Spotify
 
+- **Se guardan en el móvil:** una lista ya cargada se abre al instante, sin volver a buscar. Como mucho una vez al día (o al pulsar «Reintentar») se comprueba si cambió y solo se aplica la diferencia.
 - **«Reintentar»** solo busca las canciones que faltan, y no aparece mientras la lista sigue cargando.
 - **Sin límite de canciones:** las listas largas se cargan enteras.
 - Las canciones que no están como oficiales se buscan, como último recurso, en listas de la comunidad y en vídeos subidos por usuarios (siempre la misma grabación; nunca karaoke, covers ni versiones en vivo de otra).
@@ -20,6 +21,7 @@ Beta para probar, sobre la 2.0.69-beta40 (que se incluye entera; sus notas sigue
 
 - **Discografía completa con YouTube Music, Apple Music y Spotify**, para todos los artistas. El disco que falta (por ejemplo «Lenguaje de Amor» de Alex Campos) se busca en este orden: álbum oficial (también en otro canal del artista), sus canciones oficiales, listas de la comunidad de ese disco y, por último, vídeos subidos por usuarios.
 - **«Videos musicales»** junta los de Apple Music con los de YouTube Music.
+- **Lo completado se guarda en el móvil** (hasta 30 MB): discos, «Aparece en», playlists, similares, videoclips, biografía, oyentes y último lanzamiento salen al instante y se revisan una vez al día. También las notas, créditos y sello de los álbumes.
 - **Radio del artista** al estilo Spotify: sus canciones populares mezcladas con artistas parecidos, y empieza a sonar al instante.
 - **La biografía y la información del álbum en español:** si solo existen en otro idioma se traducen solas, con «Traducido del inglés · Ver original». Se puede apagar.
 
@@ -31,12 +33,13 @@ Beta para probar, sobre la 2.0.69-beta40 (que se incluye entera; sus notas sigue
 ## Inicio y Novedades
 
 - **«Lo más escuchado en tu país»** usa el país donde estás de verdad (antes podía salir España estando en Honduras).
-- **«Lanzamientos por género»** en Novedades, con los géneros de Apple Music.
+- **«Lanzamientos por género»** en Novedades, con los géneros de Apple Music y solo de artistas que sigues (se actualiza al seguir o dejar de seguir). No sale en la TV.
 - **Todos los géneros tienen portada** (Inicio, Explorar, Géneros y «Tu año en Aura»); en «Tu año en Aura», el artista sin foto muestra la portada de su canción más escuchada.
 
-## Last.fm
+## ListenBrainz en lugar de Last.fm
 
-- **Se quitó Last.fm** de la biografía, las etiquetas de estilo, «Pedir música» y la opción «Mejorar recomendaciones con Last.fm» (su API ya no responde a las apps gratuitas). Las recomendaciones siguen con tu propio historial. El **scrobbling** sigue funcionando igual.
+- **Nuevo «Mejorar recomendaciones con ListenBrainz»** (Ajustes ▸ ListenBrainz, con tu cuenta conectada): lee una vez al día tus artistas más escuchados y tus favoritas, y se guardan solo en el móvil. Al apagarlo se borra.
+- **Se quitó Last.fm** de la biografía, las etiquetas de estilo, «Pedir música» y la opción «Mejorar recomendaciones con Last.fm» (su API ya no responde a las apps gratuitas). El **scrobbling** a Last.fm sigue funcionando igual.
 
 ---
 
