@@ -55,6 +55,21 @@ class SmartMixQueueGuardTest {
         assertTrue(onSmartMix.contains("playerConnection.playQueue("))
     }
 
+    /**
+     * Row 87 / 94(e): the list's COVERAGE is its own songs. Counting the suggestions too left it at n + K, so once they were
+     * removed (shuffle on, «Quitar todas») the timeline never covered the context again, the lap could never finish and
+     * the heard tail replayed.
+     */
+    @Test
+    fun `a smart mix's suggestions do not count in the list's coverage`() {
+        val service = main("playback/MusicService.kt")
+        assertTrue(
+            service.contains(
+                "contextCoverageSize = if (queue.contextId != null) initialStatus.items.count { it.metadata?.smartMixSuggestion != true } else 0",
+            ),
+        )
+    }
+
     @Test
     fun `every in-app shuffle switch takes the suggestions out first`() {
         listOf("ui/newui/AuraPlayer.kt", "ui/newui/AuraQueue.kt", "ui/newui/AuraPlayerMenu.kt", "ui/tv/TvNowPlaying.kt").forEach {

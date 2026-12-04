@@ -5728,7 +5728,8 @@ class MusicService :
                 // reports the list. An external adopt can no longer inherit this number either — the id is
                 // part of it. See [contextCoverageId].
                 contextCoverageId = queue.contextId
-                contextCoverageSize = if (queue.contextId != null) initialStatus.items.size else 0
+                // A smart mix's suggestions are not the list's (SmartMix): once removed, the timeline must still cover it.
+                contextCoverageSize = if (queue.contextId != null) initialStatus.items.count { it.metadata?.smartMixSuggestion != true } else 0
                 externalCoverageArmedAt = 0L // an in-app queue landed: nothing external left to measure
 
                 // THE OPENER — the song the user actually tapped to start this list.
