@@ -1489,4 +1489,42 @@ class ArtistExtraSourcesTest {
         assertEquals(listOf("Vida", "Vida", "Derroche de Amor", "Vida"), merged.studioAlbums.map { it.title })
         assertEquals("sp:6", merged.studioAlbums.last().appleId)
     }
+
+    @Test
+    fun `an edition Apple shows, the same title written otherwise and a guest record are not added from Spotify`() {
+        // The real cases of the 2026-12-04 audit (Apple's shelves read in full, Spotify's overview).
+        fun release(name: String, year: Int, kind: String) = SpotifyArtistInfo.Release(name, name, null, year, null, kind)
+        fun sections(vararg albums: AppleMusicArtistPage.Album) =
+            AppleMusicArtistPage.Sections(liveAlbums = emptyList(), appearsOn = emptyList(), similarArtists = emptyList(), studioAlbums = albums.toList())
+        // Taylor Swift (mx): Apple's albums shelf has «…: THE ANTHOLOGY» and «…: The Encore» (2026), not the standard editions.
+        val swift = sections(apple("THE TORTURED POETS DEPARTMENT: THE ANTHOLOGY", "2024"), apple("The Life of a Showgirl: The Encore", "2026"))
+        val ts = ArtistExtraSources.withSpotifyReleases(
+            swift,
+            listOf(release("THE TORTURED POETS DEPARTMENT", 2024, "ALBUM"), release("The Life of a Showgirl", 2025, "ALBUM")),
+            "Taylor Swift",
+        )
+        assertSame(swift, ts)
+        // Drake (us): «For All The Dogs Scary Hours Edition» on Apple; Spotify's singles hold another artist's «Ya Hit (feat. Drake…)».
+        val drake = sections(apple("For All The Dogs Scary Hours Edition", "2023"))
+        assertSame(
+            drake,
+            ArtistExtraSources.withSpotifyReleases(
+                drake,
+                listOf(release("For All The Dogs", 2023, "ALBUM"), release("Ya Hit (feat. Drake, Travis Scott & Loe Shimmy)", 2026, "SINGLE")),
+                "Drake",
+            ),
+        )
+        // Alex Campos (mx): «Acústico (El Sonido del Silencio)» there, «Acústico - El Sonido del Silencio» on Spotify; Frank Sinatra (us): a
+        // 2024 remix Apple dates 1984 next to the original.
+        val alex = sections(apple("Acústico (El Sonido del Silencio)", "2006"))
+        assertSame(alex, ArtistExtraSources.withSpotifyReleases(alex, listOf(release("Acústico - El Sonido del Silencio", 2006, "ALBUM")), "Alex Campos"))
+        val sinatra = sections(apple("L.A. Is My Lady", "1984"), apple("L.A. Is My Lady (Deluxe Edition) [2024 Mix]", "1984"))
+        assertSame(
+            sinatra,
+            ArtistExtraSources.withSpotifyReleases(sinatra, listOf(release("L.A. Is My Lady (Deluxe Edition / 2024 Mix)", 2024, "COMPILATION")), "Frank Sinatra"),
+        )
+        // A release that is only on Spotify is still added: Alex Campos' 2025 single «Te Necesito».
+        val added = ArtistExtraSources.withSpotifyReleases(alex, listOf(release("Te Necesito", 2025, "SINGLE")), "Alex Campos")
+        assertEquals(listOf("Te Necesito"), added.singles.map { it.title })
+    }
 }

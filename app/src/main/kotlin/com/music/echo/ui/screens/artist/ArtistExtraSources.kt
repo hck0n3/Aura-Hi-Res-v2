@@ -845,6 +845,9 @@ object ArtistExtraSources {
     /** The id prefix of a Spotify release among the Apple ones ([withSpotifyReleases]): `sp:<Spotify album id>`. */
     const val SPOTIFY_ID_PREFIX = "sp:"
 
+    /** The guests of a folded title: what follows its «feat» / «ft» / «featuring» / «with» / «con». */
+    private val GUEST_PART = Regex("""\b(?:feat|ft|featuring|with|con)\b(.*)$""")
+
     /**
      * Owner 2026-12-03, round 7 («la combinación de los resultados de Spotify, Apple Music y YouTube Music… su discografía completa»):
      * [apple] with the artist's Spotify releases ([spotify]) that none of its shelves has — not the same title (edition words and the
@@ -870,13 +873,33 @@ object ArtistExtraSources {
             return bare.ifEmpty { full } + if (isLive(title)) "|live" else ""
         }
         val byKey = known.groupBy { key(it.title) }
+        fun near(album: AppleMusicArtistPage.Album, year: Int?) = year == null || album.year.let { it == null || abs(it - year) <= 1 }
+        // The whole title, brackets and all: «Acústico - El Sonido del Silencio» is Apple's «Acústico (El Sonido del Silencio)», «L.A. Is
+        // My Lady (Deluxe Edition / 2024 Mix)» (2024) Apple's «… (Deluxe Edition) [2024 Mix]» (dated 1984).
+        // A plain title («Vida») is left to the year below: the artist may have several releases of that name.
+        fun plain(title: String) = ArtistDiscography.fold(displayTitle(title)) == albumKey(displayTitle(title))
+        val fullTitles = known.groupBy { ArtistDiscography.fold(displayTitle(it.title)) }
         fun known(release: iad1tya.echo.music.spotify.SpotifyArtistInfo.Release): Boolean {
-            val same = byKey[key(release.name)] ?: return false
-            if (same.size == 1) return true
-            val year = release.year ?: return true
-            return same.any { album -> album.year.let { it == null || abs(it - year) <= 1 } }
+            val full = fullTitles[ArtistDiscography.fold(displayTitle(release.name))]
+            if (full != null && (!plain(release.name) || full.any { !plain(it.title) })) return true
+            val wanted = key(release.name)
+            val same = byKey[wanted]
+            if (same != null) return same.size == 1 || same.any { near(it, release.year) }
+            // An edition Apple's shelf shows in its place, the same year: «THE TORTURED POETS DEPARTMENT» is in «…: THE ANTHOLOGY», «For
+            // All The Dogs» in «For All The Dogs Scary Hours Edition» (Apple's own lookup files the same way: another edition).
+            val (bare, live) = wanted.substringBefore('|') to wanted.endsWith("|live")
+            return bare.isNotEmpty() && known.any { album ->
+                val other = key(album.title)
+                other.endsWith("|live") == live && other.substringBefore('|').startsWith("$bare ") && near(album, release.year)
+            }
         }
-        val added = spotify.filter { release -> albumKey(release.name).isNotEmpty() && !known(release) }
+        // Row 319: a record of another artist the artist is a guest on («Ya Hit (feat. Drake, Travis Scott…)» in Drake's singles).
+        fun guestOn(release: iad1tya.echo.music.spotify.SpotifyArtistInfo.Release): Boolean {
+            if (artist.isEmpty()) return false
+            val credit = GUEST_PART.find(ArtistDiscography.fold(release.name))?.groupValues?.get(1) ?: return false
+            return " $credit ".contains(" $artist ")
+        }
+        val added = spotify.filter { release -> albumKey(release.name).isNotEmpty() && !guestOn(release) && !known(release) }
             .distinctBy { key(it.name) + "|" + it.year }
             .map { release ->
                 release to AppleMusicArtistPage.Album(SPOTIFY_ID_PREFIX + release.id, release.name, release.year?.toString(), release.artwork)
