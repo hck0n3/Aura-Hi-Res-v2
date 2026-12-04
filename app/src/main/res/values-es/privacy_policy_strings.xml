@@ -2,4 +2,9 @@
 <resources>
     <string name="privacy_policy_title">Política de privacidad</string>
     <string name="privacy_policy_entry_desc">Qué datos salen de tu dispositivo, a dónde van y cómo pedir que se borren</string>
+    <!-- Dueño 2026-12-04: aviso de una sola vez cuando cambia la política (solo a quien aceptó una versión anterior). -->
+    <string name="privacy_policy_updated_title">Política de privacidad actualizada</string>
+    <string name="privacy_policy_updated_body">La política de privacidad tiene una versión nueva (%1$d). Entre otras cosas, ahora explica la traducción automática de la información de artistas y álbumes y cómo la aplicación deduce tu país. Puedes leerla ahora o más tarde en Ajustes ▸ Privacidad.</string>
+    <string name="privacy_policy_updated_read">Leer la política</string>
+    <string name="privacy_policy_updated_ok">Entendido</string>
 </resources>

@@ -3,4 +3,9 @@
     <!-- In-app privacy policy reader (registry row 774). -->
     <string name="privacy_policy_title">Privacy policy</string>
     <string name="privacy_policy_entry_desc">What data leaves your device, where it goes and how to have it deleted</string>
+    <!-- Owner 2026-12-04: one-time notice after the policy changes (shown once to users who accepted an earlier version). -->
+    <string name="privacy_policy_updated_title">Privacy policy updated</string>
+    <string name="privacy_policy_updated_body">The privacy policy has a new version (%1$d). Among other things, it now covers the automatic translation of artist and album information and how the app works out your country. You can read it now, or later in Settings ▸ Privacy.</string>
+    <string name="privacy_policy_updated_read">Read the policy</string>
+    <string name="privacy_policy_updated_ok">Got it</string>
 </resources>

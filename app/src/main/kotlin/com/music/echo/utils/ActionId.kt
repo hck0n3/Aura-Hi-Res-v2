@@ -1537,6 +1537,9 @@ enum class ActionId(val code: String) {
     LEGAL_EXIT("UI.LEGAL.EXIT"),
     LEGAL_ACCEPT("UI.LEGAL.ACCEPT"),
     LEGAL_BACK("UI.LEGAL.BACK"),
+    // Owner 2026-12-04: the one-time «Política de privacidad actualizada» notice.
+    LEGAL_POLICY_NOTICE_READ("UI.LEGAL.POLICY_NOTICE_READ"),
+    LEGAL_POLICY_NOTICE_OK("UI.LEGAL.POLICY_NOTICE_OK"),
 
     // ── Top bar and invite links ──
     MAIN_TOPBAR_TOGETHER("UI.MAIN.TOPBAR_TOGETHER"),

@@ -1792,8 +1792,13 @@ class MainActivity : ComponentActivity() {
                 val (openLinksPromptShown, setOpenLinksPromptShown) =
                     rememberPreference(iad1tya.echo.music.constants.OpenLinksPromptShownKey, false)
                 var showOpenLinksPrompt by remember { mutableStateOf(false) }
-                LaunchedEffect(welcomeWillShow, showWelcomeDialog, openLinksPromptShown) {
-                    if (openLinksPromptShown || welcomeWillShow || showWelcomeDialog) return@LaunchedEffect
+                // Owner 2026-12-04: «Política de privacidad actualizada», once, for whoever accepted the terms before the current
+                // policy (a fresh install reads it with the terms); after the welcome's moments, and before the links prompt.
+                val (policySeenVersion, setPolicySeenVersion) =
+                    rememberPreference(iad1tya.echo.music.constants.PrivacyPolicySeenVersionKey, 0)
+                val policyNoticeOwed = iad1tya.echo.music.legal.LegalNotices.policyNoticeOwed(policySeenVersion)
+                LaunchedEffect(welcomeWillShow, showWelcomeDialog, openLinksPromptShown, policyNoticeOwed) {
+                    if (openLinksPromptShown || welcomeWillShow || showWelcomeDialog || policyNoticeOwed) return@LaunchedEffect
                     delay(4000)
                     if (iad1tya.echo.music.ui.screens.isAuraOpeningMusicLinks(this@MainActivity)) {
                         setOpenLinksPromptShown(true)
@@ -2948,6 +2953,13 @@ class MainActivity : ComponentActivity() {
                                 // onboarding again was the second-pass bug. The navigation
                                 // from tour-close is retired entirely.
                             }
+                        )
+                    }
+
+                    if (policyNoticeOwed && !welcomeWillShow && !showWelcomeDialog) {
+                        iad1tya.echo.music.legal.PrivacyPolicyUpdateNotice(
+                            onSeen = { setPolicySeenVersion(iad1tya.echo.music.legal.PrivacyPolicyInfo.POLICY_VERSION) },
+                            onRead = { navController.navigate("settings/privacy_policy") },
                         )
                     }
 

@@ -28,6 +28,35 @@ class LegalVersionsGuardTest {
     }
 
     @Test
+    fun `the policy version constant is the one both policy documents and their in-app copies state`() {
+        val version = constant(text("app/src/main/kotlin/com/music/echo/legal/PrivacyPolicyInfo.kt"), "POLICY_VERSION")
+        assertEquals(8, version)
+        for (path in listOf("PRIVACIDAD.md", "app/src/main/assets/legal/PRIVACIDAD.md")) {
+            assertTrue(path, text(path).contains("**Versión:** $version · **Fecha de entrada en vigor:** 4 de diciembre de 2026"))
+        }
+        for (path in listOf("PRIVACY_POLICY.md", "app/src/main/assets/legal/PRIVACY_POLICY.md")) {
+            assertTrue(path, text(path).contains("**Version:** $version · **Effective date:** December 4, 2026"))
+        }
+    }
+
+    @Test
+    fun `the policy notice is owed to earlier readers only, never to a fresh install`() {
+        val current = PrivacyPolicyInfo.POLICY_VERSION
+        assertEquals("a first acceptance reads the current policy", current, LegalNotices.policySeenOnAcceptance(0, 0))
+        assertEquals("a re-acceptance keeps what was read", 0, LegalNotices.policySeenOnAcceptance(4, 0))
+        assertEquals(7, LegalNotices.policySeenOnAcceptance(4, 7))
+        assertTrue(LegalNotices.policyNoticeOwed(0))
+        assertTrue(LegalNotices.policyNoticeOwed(current - 1))
+        assertEquals(false, LegalNotices.policyNoticeOwed(current))
+        val screens = text("app/src/main/kotlin/com/music/echo/legal/TermsScreens.kt")
+        val accept = screens.indexOf("p[PrivacyPolicySeenVersionKey] = LegalNotices.policySeenOnAcceptance(")
+        assertTrue("the seen version is decided before the new acceptance is written", accept in 0 until screens.indexOf("p[TermsAcceptedVersionKey] = TermsInfo.TERMS_VERSION"))
+        val main = text("app/src/main/kotlin/com/music/echo/MainActivity.kt")
+        assertTrue(main.contains("if (policyNoticeOwed && !welcomeWillShow && !showWelcomeDialog) {"))
+        assertTrue(main.contains("onRead = { navController.navigate(\"settings/privacy_policy\") },"))
+    }
+
+    @Test
     fun `a re-acceptance keeps the build of the first acceptance`() {
         assertEquals(1100, LegalNotices.firstAcceptanceBuild(stored = 1100, current = 1250))
         assertEquals(1250, LegalNotices.firstAcceptanceBuild(stored = 0, current = 1250))

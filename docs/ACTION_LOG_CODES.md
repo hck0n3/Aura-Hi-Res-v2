@@ -1967,6 +1967,8 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.LEGAL.EXIT` | «Salir» (Términos) |
 | `UI.LEGAL.ACCEPT` | «Aceptar y continuar» (Términos) |
 | `UI.LEGAL.BACK` | Atrás (Términos / Política de privacidad) |
+| `UI.LEGAL.POLICY_NOTICE_READ` | Aviso «Política de privacidad actualizada» ▸ «Leer la política» |
+| `UI.LEGAL.POLICY_NOTICE_OK` | Aviso «Política de privacidad actualizada» ▸ «Entendido» |
 
 ### Barra superior y enlaces de invitación
 

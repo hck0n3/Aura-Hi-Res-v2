@@ -319,6 +319,22 @@ Se muestra en la primera ejecución **y en cada actualización** (`MainActivity.
 | Volver *(solo icono; **pulsación larga = volver a la pantalla principal**)* | Ajustes > Acerca de > Términos | `legal/TermsScreens.kt:257-264` | navegación | rara | siempre |
 | **«Aceptados el %1$s (términos v%2$d)»** | Ajustes > Acerca de > Términos | `legal/TermsScreens.kt:290-298` | informativo | rara | solo si ya se aceptaron |
 
+**Términos v5 (dueño, 2026-12-04):** todos vuelven a ver la aceptación una vez. Aceptar otra vez conserva la versión de la app
+de la PRIMERA aceptación (`legal/LegalNotices.firstAcceptanceBuild`), que es la marca de `WelcomeFlow` para no enseñar la
+bienvenida a quien venía de antes.
+
+### Aviso «Política de privacidad actualizada» (dueño, 2026-12-04)
+
+Una sola vez por versión de la política (`legal/PrivacyPolicyInfo.POLICY_VERSION`, hoy 8), para quien aceptó los términos
+antes de esa versión; una instalación nueva la da por leída al aceptar los términos. Sale con la app ya abierta (no encima
+de la bienvenida) y antes del aviso de abrir enlaces de música.
+
+| Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
+|---|---|---|---|---|---|
+| **Política de privacidad actualizada** + texto con la versión | Diálogo al abrir la app | `legal/PrivacyPolicyNotice.kt` · `MainActivity.kt` (`policyNoticeOwed`) | informativo | una vez | versión vista < versión actual |
+| **Leer la política** *(abre `settings/privacy_policy`; foco inicial en TV)* | Ídem | `legal/PrivacyPolicyNotice.kt` | acción primaria | una vez | igual |
+| **Entendido** *(o Atrás)* | Ídem | `legal/PrivacyPolicyNotice.kt` | acción secundaria | una vez | igual |
+
 ## 1.10b Paso de permisos de la bienvenida (`WelcomePermissionsGate`) — NUEVO 2026-11-25, fila 872
 
 Va **entre** la puerta legal y la de licencia (`MainActivity.kt:679`: `TermsGate` → este paso → `LicenseGate`) y, como la

@@ -1274,6 +1274,9 @@ val TermsAcceptedAtKey = longPreferencesKey("termsAcceptedAtMillis")
 // App versionCode the user was running when they FIRST accepted (audit trail; kept on a re-acceptance of a newer
 // version: WelcomeFlow tells an install that predates the welcome by it — legal/LegalNotices.firstAcceptanceBuild).
 val TermsAcceptedAppVersionKey = intPreferencesKey("termsAcceptedAppVersionCode")
+// The privacy policy version (legal/PrivacyPolicyInfo.POLICY_VERSION) the user last read or was told about: below the
+// current one, the one-time «Política de privacidad actualizada» notice shows (owner 2026-12-04). 0 = never.
+val PrivacyPolicySeenVersionKey = intPreferencesKey("privacyPolicySeenVersion")
 
 // ── Playlist migration (Tidal / Deezer / archivo → YouTube Music) ──
 // Tidal Open API client id for the PKCE OAuth flow (no client secret — the project is GPL, an embedded

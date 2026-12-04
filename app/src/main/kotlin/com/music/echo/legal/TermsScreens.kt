@@ -69,6 +69,7 @@ import androidx.navigation.NavController
 import iad1tya.echo.music.BuildConfig
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.R
+import iad1tya.echo.music.constants.PrivacyPolicySeenVersionKey
 import iad1tya.echo.music.constants.TermsAcceptedAppVersionKey
 import iad1tya.echo.music.constants.TermsAcceptedAtKey
 import iad1tya.echo.music.constants.TermsAcceptedVersionKey
@@ -226,6 +227,12 @@ private fun TermsAcceptanceScreen() {
                         scope.launch {
                             // One transaction: accepted terms version + timestamp + app versionCode.
                             context.dataStore.edit { p ->
+                                // Policy v8 notice (owner 2026-12-04): a first acceptance reads the current policy with it, so the
+                                // «Política de privacidad actualizada» notice is only for those who accepted an earlier version.
+                                p[PrivacyPolicySeenVersionKey] = LegalNotices.policySeenOnAcceptance(
+                                    previousAcceptedTerms = p[TermsAcceptedVersionKey] ?: 0,
+                                    storedSeen = p[PrivacyPolicySeenVersionKey] ?: 0,
+                                )
                                 p[TermsAcceptedVersionKey] = TermsInfo.TERMS_VERSION
                                 p[TermsAcceptedAtKey] = System.currentTimeMillis()
                                 // Terms v5 (owner 2026-12-04): a re-acceptance keeps the build of the FIRST one — WelcomeFlow reads
