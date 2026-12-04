@@ -389,13 +389,21 @@ object ArtistListResolver {
             cache.forgetMissing(forgotten)
         }
         if (!background) entry.state.value = entry.state.value.copy(failed = false, stalled = false)
-        if (entry.state.value.done) return
         val permits = object : Semaphore {
             private fun line() = if (entry.watched()) gate.foreground else gate.background
             override val availablePermits: Int get() = line().availablePermits
             override suspend fun acquire() = line().acquire()
             override fun tryAcquire(): Boolean = line().tryAcquire()
             override fun release() = gate.foreground.release()
+        }
+        if (entry.state.value.done) {
+            // Review fix: a release a preload finished (an EP read whole, the latest release preloaded to the end, nobody looking) gets
+            // its playlist fill when the user opens it — once ([fillFromPlaylist] checks the rest).
+            if (upTo == ALL && entry.sourceRead) {
+                fillFromPlaylist(key, entry, cache, permits, background)
+                publish(key, entry, background)
+            }
+            return
         }
         val repository = SpotifyImportRepository.get(context)
         var pauses = 0
