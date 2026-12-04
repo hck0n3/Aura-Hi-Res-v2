@@ -113,6 +113,18 @@ class SmartMixWeaveTest {
             isUnavailable = { it == "gone" },
         )
         assertEquals(listOf("ok-1", "ok-2", "ok-3"), picked.map { it.id })
+        // A video while «hide videos» is on: playQueue would drop it after the weave, so it is never picked.
+        val withoutVideo = SmartMixWeave.pickSuggestions(
+            candidates = candidates,
+            limit = 3,
+            id = { it.id },
+            excludedIds = setOf("in-list"),
+            isOwned = { it.owned },
+            isDisliked = { DislikeMatch.isDisliked(disliked, it.id, listOf(it.artist), it.album) },
+            isUnavailable = { it == "gone" },
+            isHidden = { it.id == "ok-2" },
+        )
+        assertEquals(listOf("ok-1", "ok-3", "ok-4"), withoutVideo.map { it.id })
         assertTrue(SmartMixWeave.pickSuggestions(candidates, 0, { it.id }, emptySet(), { false }, { false }, { false }).isEmpty())
     }
 

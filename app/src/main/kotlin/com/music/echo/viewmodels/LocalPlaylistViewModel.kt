@@ -878,15 +878,21 @@ constructor(
         _smartMixBuilding.value = true
         viewModelScope.launch(Dispatchers.IO) {
             try {
+                // What playQueue would drop AFTER the weave (a duplicate row, a video while «hide videos» / data saver is on)
+                // goes before it, so the queue that plays keeps one suggestion in three and never two together.
+                val prefs = context.dataStore.data.first()
+                val hideVideos = (prefs[HideVideoSongsKey] ?: false) ||
+                    (prefs[iad1tya.echo.music.constants.DataSaverEnabledKey] ?: false)
+                val playable = songs.distinctBy { it.song.id }.filter { !(hideVideos && it.song.song.isVideo) }
                 val own = iad1tya.echo.music.playback.SmartMixWeave.orderOwn(
-                    songs,
+                    playable,
                     heard = { it.song.id in heardIds },
                     artistOf = { ps -> ps.song.artists.firstOrNull()?.let { it.id.ifBlank { it.name } } },
                     random = kotlin.random.Random.Default,
                 )
                 val k = iad1tya.echo.music.playback.SmartMixWeave.suggestionCount(own.size)
                 val suggestions = if (k > 0) {
-                    runCatching { smartMixSuggestions(songs.mapTo(HashSet()) { it.song.id }, k) }.getOrDefault(emptyList())
+                    runCatching { smartMixSuggestions(songs.mapTo(HashSet()) { it.song.id }, k, hideVideos) }.getOrDefault(emptyList())
                 } else {
                     emptyList()
                 }
@@ -909,7 +915,11 @@ constructor(
      * related songs already fetched this session and at most 3 more related fetches (the engine's own per-tap bound). Never a
      * song of the list, of the library or liked, «No me gusta» or unavailable ([iad1tya.echo.music.playback.SmartMixWeave.pickSuggestions]).
      */
-    private suspend fun smartMixSuggestions(playlistIds: Set<String>, limit: Int): List<androidx.media3.common.MediaItem> {
+    private suspend fun smartMixSuggestions(
+        playlistIds: Set<String>,
+        limit: Int,
+        hideVideos: Boolean,
+    ): List<androidx.media3.common.MediaItem> {
         val disliked = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
         val excluded = playlistIds + sessionAddedIds + dismissedSuggestions.value
         val unavailable: (String) -> Boolean = { iad1tya.echo.music.utils.UnavailableSongs.isUnavailable(it) }
@@ -921,6 +931,7 @@ constructor(
             isOwned = { it.song.liked || it.song.inLibrary != null },
             isDisliked = { iad1tya.echo.music.dislike.DislikeMatch.isDisliked(disliked, it) },
             isUnavailable = unavailable,
+            isHidden = { hideVideos && it.song.isVideo },
         )
         val picked = local.mapTo(ArrayList<androidx.media3.common.MediaItem>()) {
             it.toMediaMetadata().copy(smartMixSuggestion = true).toMediaItem()
@@ -939,6 +950,7 @@ constructor(
                     iad1tya.echo.music.dislike.DislikeMatch.isDisliked(disliked, item.id, item.artists.map { it.id }, item.album?.id)
                 },
                 isUnavailable = unavailable,
+                isHidden = { item -> hideVideos && item.toMediaMetadata().isVideoSong },
             )
             more.forEach { picked += it.toMediaMetadata().copy(smartMixSuggestion = true).toMediaItem() }
         }

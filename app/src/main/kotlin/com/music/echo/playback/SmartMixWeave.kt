@@ -45,7 +45,9 @@ object SmartMixWeave {
     /**
      * Up to [limit] suggestions from [candidates], in their order: never a song of the list ([excludedIds]), one already in
      * the library or liked ([isOwned] — a smart mix brings music the user does not have yet), one marked «No me gusta»
-     * (song, artist or album: [isDisliked]) or one known to be unavailable; each id once.
+     * (song, artist or album: [isDisliked]), one known to be unavailable or one the queue would drop anyway ([isHidden]:
+     * a video while «hide videos» / data saver is on — playQueue filters it AFTER the weave, which would put two
+     * suggestions together); each id once.
      */
     fun <T> pickSuggestions(
         candidates: List<T>,
@@ -55,6 +57,7 @@ object SmartMixWeave {
         isOwned: (T) -> Boolean,
         isDisliked: (T) -> Boolean,
         isUnavailable: (String) -> Boolean,
+        isHidden: (T) -> Boolean = { false },
     ): List<T> {
         if (limit <= 0) return emptyList()
         val seen = HashSet<String>()
@@ -63,7 +66,7 @@ object SmartMixWeave {
             val cid = id(c)
             if (cid in excludedIds || !seen.add(cid)) continue
             // [isOwned] last: it may be a database read.
-            if (isDisliked(c) || isUnavailable(cid) || isOwned(c)) continue
+            if (isDisliked(c) || isUnavailable(cid) || isHidden(c) || isOwned(c)) continue
             out += c
             if (out.size == limit) break
         }
