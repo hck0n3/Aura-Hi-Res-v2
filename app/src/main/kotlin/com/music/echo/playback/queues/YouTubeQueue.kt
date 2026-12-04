@@ -11,6 +11,7 @@ import iad1tya.echo.music.models.MediaMetadata
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 class YouTubeQueue(
     private var endpoint: WatchEndpoint,
@@ -29,7 +30,7 @@ class YouTubeQueue(
 ) : Queue {
     /** Rebuilds the pages of a [YouTubeQueue]; a failure or an empty first page keeps YouTube's page as it came. */
     interface PageShaper {
-        /** Loads what the first page needs; runs while the first page is fetched. */
+        /** Loads what the first page needs; runs while the first page is fetched, waited for at most [WARM_WAIT_MS]. */
         suspend fun warmUp()
         suspend fun shapeFirst(page: List<SongItem>): List<SongItem>
         /** [last]: YouTube has no more pages after [page]. */
@@ -65,7 +66,8 @@ class YouTubeQueue(
                     val current = nextResult.currentIndex ?: 0
                     val kept = nextResult.items.withIndex().filter { (i, song) -> i == current || !song.unavailable }
                     if (shaper != null) {
-                        warm?.await()
+                        // The first song never waits long on the shaper: past WARM_WAIT_MS it goes out with what is known.
+                        warm?.let { w -> if (withTimeoutOrNull(WARM_WAIT_MS) { w.await() } == null) w.cancel() }
                         val shaped = runCatching { shaper.shapeFirst(nextResult.items.filterNot { it.unavailable }) }.getOrNull()
                         if (!shaped.isNullOrEmpty()) {
                             return@withContext Queue.Status(title = nextResult.title, items = shaped.map { it.toMediaItem() }, mediaItemIndex = 0)
@@ -142,6 +144,8 @@ class YouTubeQueue(
     companion object {
         /** Base backoff between page retries; multiplied by the attempt number. */
         private const val RETRY_BACKOFF_MS = 400L
+        /** Longest the first page waits on [PageShaper.warmUp] (the artist page, when the screen had none). */
+        private const val WARM_WAIT_MS = 1_500L
 
         fun radio(song: MediaMetadata): YouTubeQueue {
             return YouTubeQueue(

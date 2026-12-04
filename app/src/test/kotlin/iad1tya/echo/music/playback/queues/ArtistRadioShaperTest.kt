@@ -6,7 +6,11 @@ import com.music.innertube.models.SongItem
 import com.music.innertube.pages.ArtistPage
 import com.music.innertube.pages.ArtistSection
 import iad1tya.echo.music.dislike.DislikeStore
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -60,8 +64,11 @@ class ArtistRadioShaperTest {
         assertEquals(first.size, first.toSet().size)
         assertTrue(first.contains("r1"))
         for (id in listOf("ugc", "none", "bad", "seed2", "gone")) assertFalse(id, first.contains(id))
-        assertFalse("a disliked similar artist is never fetched", pages.asked.contains("UCs2"))
-        assertFalse(first.any { it.startsWith("Sim2") })
+        assertTrue("the first page never waits on the similar artists", pages.asked.isEmpty())
+        val next = shaper.shapeNext(emptyList(), last = false).map { it.id }
+        assertEquals("the similar artists join from the second page", listOf("UCs1", "UCs3"), pages.asked)
+        assertTrue(next.any { it.startsWith("Sim1") })
+        assertFalse("a disliked similar artist is never fetched", (first + next).any { it.startsWith("Sim2") })
     }
 
     @Test
@@ -72,10 +79,12 @@ class ArtistRadioShaperTest {
         )
         val shaper = ArtistRadioShaper("UCseed", null, emptyList(), emptyList(), { DislikeStore.Disliked() }, pages::load)
         shaper.warmUp()
-        assertEquals(listOf("UCseed", "UCs1", "UCs2", "UCs3"), pages.asked)
+        assertEquals(listOf("UCseed"), pages.asked)
         val heard = shaper.shapeFirst(listOf(song("r1", "Other", "UCo"))).map { it.id }.toMutableList()
         assertEquals("Seed-1", heard.first())
         heard += shaper.shapeNext(listOf(song("r2", "Other2", "UCo2")), last = false).map { it.id }
+        assertEquals(listOf("UCseed", "UCs1", "UCs2", "UCs3"), pages.asked)
+        heard += shaper.shapeNext(listOf(song("r3", "Other3", "UCo3")), last = false).map { it.id }
         assertEquals(listOf("UCseed", "UCs1", "UCs2", "UCs3", "UCs4", "UCs5"), pages.asked)
         var guard = 0
         heard += shaper.shapeNext(emptyList(), last = true).map { it.id }
@@ -85,6 +94,30 @@ class ArtistRadioShaperTest {
         assertTrue(heard.containsAll((1..5).map { "Seed-$it" }))
         assertEquals("never the artist's own page as a similar one", 1, pages.asked.count { it == "UCseed" })
         heard.zipWithNext().forEach { (a, b) -> assertFalse("$a then $b", a.substringBefore('-') == b.substringBefore('-') && a.contains('-')) }
+    }
+
+    @Test
+    fun `a slow artist page holds nothing, the first page goes out with what is known and the page joins later`() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        val seedPage = page("UCseed", "Seed", 4, listOf(artist("UCs1", "Sim1")))
+        val shaper = ArtistRadioShaper("UCseed", "Seed", emptyList(), emptyList(), { DislikeStore.Disliked() }, { id ->
+            if (id == "UCseed") {
+                gate.await()
+                seedPage
+            } else {
+                page(id, "Sim1", 5)
+            }
+        })
+        val warm = launch { shaper.warmUp() }
+        yield()
+        val first = withTimeout(1_000) { shaper.shapeFirst(listOf(song("r1", "Other", "UCo"), song("r2", "Seed", "UCseed"))) }
+        assertEquals(listOf("r2", "r1"), first.map { it.id })
+        warm.cancel()
+        warm.join()
+        gate.complete(Unit)
+        val next = shaper.shapeNext(emptyList(), last = false).map { it.id }
+        assertTrue("the page read with the next page brings the popular songs", next.contains("Seed-1"))
+        assertTrue("and the similar artists", next.any { it.startsWith("Sim1") })
     }
 
     private companion object {

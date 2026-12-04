@@ -12,6 +12,8 @@ import iad1tya.echo.music.reco.ArtistRadioMix
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import timber.log.Timber
@@ -22,12 +24,13 @@ import timber.log.Timber
  * page's «A los fans también les podría interesar», YouTube Music + Apple Music + Spotify) and with YouTube Music's own artist
  * radio, which keeps the radio going page after page. The mixing rules are [ArtistRadioMix]'s.
  *
- * Costs: the similar artists' top songs come from their YouTube Music artist page, [FIRST_SIMILAR] of them for the first page
- * (fetched while YouTube's first page is) and [NEXT_SIMILAR] more per page — a page is asked for only when about five songs are
- * left, so a few requests every hour or so of music. Nothing runs per song or per frame.
+ * The first song never waits on the similar artists: the first page is YouTube's radio + the popular songs. The similar
+ * artists' top songs (their YouTube Music artist page) join from the second page: [FIRST_SIMILAR] of them, then
+ * [NEXT_SIMILAR] more per page — a page is asked for only when about five songs are left, so a few requests every hour or so
+ * of music. Nothing runs per song or per frame. Every download runs outside [lock]; only what it brings is merged under it.
  *
  * Without the page's data (the artist's menu, the search pane) [popular] / [similarArtists] come from YouTube Music's artist
- * page, one request.
+ * page, one request, started with the first page ([warmUp], whose wait [YouTubeQueue] bounds) or else made with the next one.
  */
 class ArtistRadioShaper(
     private val artistId: String,
@@ -39,7 +42,10 @@ class ArtistRadioShaper(
 ) : YouTubeQueue.PageShaper {
     private val lock = Mutex()
     private var nextSimilar = 0
-    private var similarReady = false
+    private val similarAsked = HashSet<String>()
+    /** The artist page was read, or was not needed. */
+    @Volatile private var pageDone = false
+    private var ownAdded = false
     @Volatile private var pending = false
 
     private val mix = ArtistRadioMix<SongItem>(
@@ -54,60 +60,86 @@ class ArtistRadioShaper(
     private fun isArtist(id: String?, name: String): Boolean =
         id == artistId || ArtistRadioMix.artistKey(artistName)?.let { it == ArtistRadioMix.artistKey(name) } == true
 
-    override suspend fun warmUp() = lock.withLock {
-        if (popular.isEmpty() || similarArtists.isEmpty()) {
-            loadArtist(artistId)?.let { page ->
-                if (artistName.isNullOrBlank()) artistName = page.artist.title
-                if (popular.isEmpty()) popular = songsOf(page)
-                if (similarArtists.isEmpty()) {
-                    similarArtists = page.sections
-                        .firstOrNull { s -> s.items.isNotEmpty() && s.items.all { it is ArtistItem } }
-                        ?.items.orEmpty().filterIsInstance<ArtistItem>()
+    override suspend fun warmUp() = prepare(network = true)
+
+    /** The artist page when the screen had none ([network]: read it now; else only what is already known joins the mix). */
+    private suspend fun prepare(network: Boolean) {
+        val needPage = !pageDone && (popular.isEmpty() || similarArtists.isEmpty())
+        val page = if (needPage && network) loadArtist(artistId) else null
+        currentCoroutineContext().ensureActive()
+        val no = disliked()
+        lock.withLock {
+            if (needPage && network && !pageDone) {
+                page?.let {
+                    if (artistName.isNullOrBlank()) artistName = it.artist.title
+                    if (popular.isEmpty()) popular = songsOf(it)
+                    if (similarArtists.isEmpty()) {
+                        similarArtists = it.sections
+                            .firstOrNull { s -> s.items.isNotEmpty() && s.items.all { item -> item is ArtistItem } }
+                            ?.items.orEmpty().filterIsInstance<ArtistItem>()
+                    }
                 }
+                pageDone = true
+            }
+            if (!needPage) pageDone = true
+            if (!ownAdded && popular.isNotEmpty()) {
+                mix.addOwn(popular.filter { allowed(it, no) })
+                ownAdded = true
             }
         }
-        val no = disliked()
-        similarArtists = similarArtists.filter { it.id !in no.artists && !isArtist(it.id, it.title) }.distinctBy { it.id }
-        mix.addOwn(popular.filter { allowed(it, no) })
-        addSimilar(FIRST_SIMILAR, no)
-        similarReady = true
     }
 
-    override suspend fun shapeFirst(page: List<SongItem>): List<SongItem> = lock.withLock {
+    override suspend fun shapeFirst(page: List<SongItem>): List<SongItem> {
+        prepare(network = false)
         val no = disliked()
-        mix.add(radioSongs(page, no))
-        mix.nextBatch(last = false).also { log("first", page.size, it.size) }
+        return lock.withLock {
+            mix.add(radioSongs(page, no))
+            mix.nextBatch(last = false).also { log("first", page.size, it.size) }
+        }
     }
 
-    override suspend fun shapeNext(page: List<SongItem>, last: Boolean): List<SongItem> = lock.withLock {
+    override suspend fun shapeNext(page: List<SongItem>, last: Boolean): List<SongItem> {
+        prepare(network = true)
         val no = disliked()
-        if (!similarReady) {
-            similarArtists = similarArtists.filter { it.id !in no.artists && !isArtist(it.id, it.title) }.distinctBy { it.id }
-            similarReady = true
+        var fresh = radioSongs(page, no)
+        var count = if (nextSimilar == 0) FIRST_SIMILAR else NEXT_SIMILAR
+        var batch: List<SongItem>
+        while (true) {
+            val similar = fetchSimilar(count, no)
+            count = NEXT_SIMILAR
+            var exhausted = false
+            batch = lock.withLock {
+                mix.add(fresh)
+                similar.forEach(mix::add)
+                exhausted = nextSimilar >= similarArtists.size
+                mix.nextBatch(last = last && exhausted)
+            }
+            fresh = emptyList()
+            // YouTube has no more pages: fetch further similar artists until something fits, else end (never an empty page
+            // that still claims more, which would keep the end-of-queue continuation from taking over).
+            if (!last || batch.isNotEmpty() || exhausted) break
         }
-        mix.add(radioSongs(page, no))
-        addSimilar(NEXT_SIMILAR, no)
-        var batch = mix.nextBatch(last = last && nextSimilar >= similarArtists.size)
-        // YouTube has no more pages: fetch further similar artists until something fits, else end (never an empty page
-        // that still claims more, which would keep the end-of-queue continuation from taking over).
-        while (last && batch.isEmpty() && nextSimilar < similarArtists.size) {
-            addSimilar(NEXT_SIMILAR, no)
-            batch = mix.nextBatch(last = nextSimilar >= similarArtists.size)
+        return lock.withLock {
+            if (last && batch.isEmpty()) batch = mix.nextBatch(last = true)
+            batch.also { log(if (last) "last" else "next", page.size, it.size) }
         }
-        if (last && batch.isEmpty()) batch = mix.nextBatch(last = true)
-        batch.also { log(if (last) "last" else "next", page.size, it.size) }
     }
 
     override fun hasPending(): Boolean = pending
 
-    private suspend fun addSimilar(count: Int, no: DislikeStore.Disliked) {
-        val wanted = similarArtists.drop(nextSimilar).take(count)
-        nextSimilar += wanted.size
-        if (wanted.isEmpty()) return
-        val pages = coroutineScope { wanted.map { artist -> async { runCatching { loadArtist(artist.id) }.getOrNull() } }.awaitAll() }
-        pages.forEach { page ->
-            if (page != null) mix.add(songsOf(page).filter { allowed(it, no) }.take(ArtistRadioMix.PER_ARTIST))
+    /** The next [count] similar artists' top songs: chosen under [lock], downloaded outside it. */
+    private suspend fun fetchSimilar(count: Int, no: DislikeStore.Disliked): List<List<SongItem>> {
+        val wanted = lock.withLock {
+            val out = ArrayList<ArtistItem>()
+            while (out.size < count && nextSimilar < similarArtists.size) {
+                val artist = similarArtists[nextSimilar++]
+                if (artist.id !in no.artists && !isArtist(artist.id, artist.title) && similarAsked.add(artist.id)) out.add(artist)
+            }
+            out
         }
+        if (wanted.isEmpty()) return emptyList()
+        val pages = coroutineScope { wanted.map { artist -> async { runCatching { loadArtist(artist.id) }.getOrNull() } }.awaitAll() }
+        return pages.mapNotNull { page -> page?.let { songsOf(it).filter { s -> allowed(s, no) }.take(ArtistRadioMix.PER_ARTIST) } }
     }
 
     private fun log(page: String, input: Int, output: Int) {
@@ -121,7 +153,7 @@ class ArtistRadioShaper(
 
     companion object {
         private const val TAG = "ArtistRadio"
-        /** Similar artists whose top songs join the first page. */
+        /** Similar artists whose top songs join the second page. */
         const val FIRST_SIMILAR = 3
         /** Similar artists added per further page. */
         const val NEXT_SIMILAR = 2
