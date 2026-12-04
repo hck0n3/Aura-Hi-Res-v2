@@ -71,6 +71,17 @@ class SmartMixQueueGuardTest {
     }
 
     @Test
+    fun `a slow build is bounded, shown, and never replaces a queue started meanwhile`() {
+        val vm = main("viewmodels/LocalPlaylistViewModel.kt")
+        assertTrue(vm.contains("withTimeoutOrNull(SMART_MIX_ONLINE_TIMEOUT_MS) {"))
+        assertTrue(vm.contains("if (_smartMixBuilding.value) return"))
+        val screen = main("ui/newui/AuraLocalPlaylistScreen.kt")
+        assertTrue(screen.contains("val generationAtTap = playerConnection.service.queueGeneration"))
+        assertTrue(screen.contains("if (playerConnection.service.queueGeneration != generationAtTap) return@buildSmartMix"))
+        assertTrue(screen.contains("busy = smartMixBuilding,"))
+    }
+
+    @Test
     fun `every in-app shuffle switch takes the suggestions out first`() {
         listOf("ui/newui/AuraPlayer.kt", "ui/newui/AuraQueue.kt", "ui/newui/AuraPlayerMenu.kt", "ui/tv/TvNowPlaying.kt").forEach {
             assertTrue("$it no longer removes the suggestions before shuffling", main(it).contains("SmartMix.removeSuggestions(playerConnection.player)"))

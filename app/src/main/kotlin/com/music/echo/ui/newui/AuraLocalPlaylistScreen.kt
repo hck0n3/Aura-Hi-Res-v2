@@ -289,6 +289,7 @@ fun AuraLocalPlaylistScreen(
     ) { mutableStateListOf<String>() }
     val enhancedNow = enhanced && editable && !isSearching && !inSelectMode
     val enhanceSuggestions = if (enhancedNow) viewModel.sheetSuggestedSongs.collectAsState().value else emptyList()
+    val smartMixBuilding by viewModel.smartMixBuilding.collectAsState()
 
     // Row 427: a playlist the user follows gets YouTube's related shelf as its footer (an owned one gets suggested songs).
     val relatedItems by viewModel.relatedItems.collectAsState()
@@ -717,9 +718,14 @@ fun AuraLocalPlaylistScreen(
                                 downloadState = downloadState,
                                 enhanced = enhanced,
                                 onEnhance = { enhanced = !enhanced },
+                                smartMixBuilding = smartMixBuilding,
                                 onSmartMix = if (editable) {
                                     { heardIds, fallback ->
+                                        // The build can take a few seconds (online top-up): a queue the user started in the
+                                        // meantime wins, and the late mix is dropped.
+                                        val generationAtTap = playerConnection.service.queueGeneration
                                         viewModel.buildSmartMix(songs, heardIds) { items, suggestions ->
+                                            if (playerConnection.service.queueGeneration != generationAtTap) return@buildSmartMix
                                             if (items.isEmpty()) {
                                                 // Every song of the list was heard in this lap: the ordinary shuffle decides.
                                                 fallback()
@@ -1281,6 +1287,8 @@ private fun AuraLocalPlaylistHeader(
     onEnhance: (() -> Unit)? = null,
     /** «Mezcla inteligente» (own lists only): build and play the mix from the lap's heard ids; `fallback` = ordinary shuffle. */
     onSmartMix: ((heardIds: Set<String>, fallback: () -> Unit) -> Unit)? = null,
+    /** The mix is being built: «Aleatorio» shows it and takes no tap until it is ready. */
+    smartMixBuilding: Boolean = false,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val isTvOrCar = rememberIsTvOrCar()
@@ -1456,6 +1464,8 @@ private fun AuraLocalPlaylistHeader(
                     } else null,
                     accent = false,
                     modifier = Modifier.fillMaxWidth().tvFocusable(isTvOrCar, scaleFocused = 1f),
+                    enabled = !smartMixBuilding,
+                    busy = smartMixBuilding,
                 )
                 AuraGlassMenu(expanded = smartMixMenu, onDismissRequest = { smartMixMenu = false }) {
                     DropdownMenuItem(

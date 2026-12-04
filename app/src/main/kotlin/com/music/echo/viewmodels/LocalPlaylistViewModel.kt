@@ -46,6 +46,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.text.Collator
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -59,6 +60,9 @@ private const val FOOTER_SUGGESTIONS = 5
  *  network top-up (Phase B) also escalates when the cached relatedness pool fills less than HALF of
  *  this, so the sheet isn't mostly quickPicks padding even when the footer's 5 look fine. */
 private const val SHEET_SUGGESTIONS = 20
+
+/** «Mezcla inteligente»: the most its online top-up may make the user wait (fresh review, 2026-12-04: «~4-5 s»). */
+private const val SMART_MIX_ONLINE_TIMEOUT_MS = 5_000L
 
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 @HiltViewModel
@@ -870,23 +874,34 @@ constructor(
         heardIds: Set<String>,
         onReady: (items: List<androidx.media3.common.MediaItem>, suggestions: Int) -> Unit,
     ) {
+        if (_smartMixBuilding.value) return
+        _smartMixBuilding.value = true
         viewModelScope.launch(Dispatchers.IO) {
-            val own = iad1tya.echo.music.playback.SmartMixWeave.orderOwn(
-                songs,
-                heard = { it.song.id in heardIds },
-                artistOf = { ps -> ps.song.artists.firstOrNull()?.let { it.id.ifBlank { it.name } } },
-                random = kotlin.random.Random.Default,
-            )
-            val k = iad1tya.echo.music.playback.SmartMixWeave.suggestionCount(own.size)
-            val suggestions = if (k > 0) {
-                runCatching { smartMixSuggestions(songs.mapTo(HashSet()) { it.song.id }, k) }.getOrDefault(emptyList())
-            } else {
-                emptyList()
+            try {
+                val own = iad1tya.echo.music.playback.SmartMixWeave.orderOwn(
+                    songs,
+                    heard = { it.song.id in heardIds },
+                    artistOf = { ps -> ps.song.artists.firstOrNull()?.let { it.id.ifBlank { it.name } } },
+                    random = kotlin.random.Random.Default,
+                )
+                val k = iad1tya.echo.music.playback.SmartMixWeave.suggestionCount(own.size)
+                val suggestions = if (k > 0) {
+                    runCatching { smartMixSuggestions(songs.mapTo(HashSet()) { it.song.id }, k) }.getOrDefault(emptyList())
+                } else {
+                    emptyList()
+                }
+                val items = iad1tya.echo.music.playback.SmartMixWeave.weave(own.map { it.song.toMediaItem() }, suggestions)
+                withContext(Dispatchers.Main) { onReady(items, items.size - own.size) }
+            } finally {
+                _smartMixBuilding.value = false
             }
-            val items = iad1tya.echo.music.playback.SmartMixWeave.weave(own.map { it.song.toMediaItem() }, suggestions)
-            withContext(Dispatchers.Main) { onReady(items, items.size - own.size) }
         }
     }
+
+    private val _smartMixBuilding = MutableStateFlow(false)
+
+    /** True while [buildSmartMix] works: the screen shows it on «Aleatorio» and takes no second request. */
+    val smartMixBuilding: StateFlow<Boolean> = _smartMixBuilding
 
     /**
      * Up to [limit] suggestions for the smart mix, as queue items marked [iad1tya.echo.music.models.MediaMetadata.smartMixSuggestion]:
@@ -933,16 +948,19 @@ constructor(
         val seeds = playlistIds.shuffled()
             .filter { it !in usedOnlineSeeds && !onlineRelatedCache.containsKey(it) }
             .take(3)
-        val fetched = coroutineScope {
-            seeds.map { sid ->
-                async {
-                    runCatching { onlineRelatedItems(sid) }
-                        .onSuccess { usedOnlineSeeds += sid }
-                        .getOrDefault(emptyList())
-                        .also { if (it.isNotEmpty()) onlineRelatedCache[sid] = it }
-                }
-            }.awaitAll()
-        }
+        // Bounded: the user is waiting for music. What has not arrived by then is simply not used.
+        val fetched = withTimeoutOrNull(SMART_MIX_ONLINE_TIMEOUT_MS) {
+            coroutineScope {
+                seeds.map { sid ->
+                    async {
+                        runCatching { onlineRelatedItems(sid) }
+                            .onSuccess { usedOnlineSeeds += sid }
+                            .getOrDefault(emptyList())
+                            .also { if (it.isNotEmpty()) onlineRelatedCache[sid] = it }
+                    }
+                }.awaitAll()
+            }
+        }.orEmpty()
         pickOnline(fetched.flatten())
         return picked
     }

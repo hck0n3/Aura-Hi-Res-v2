@@ -35,6 +35,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -931,6 +932,8 @@ internal fun AuraHeaderButton(
     enabled: Boolean = true,
     /** Null (every caller but the own list's «Aleatorio», whose long press offers «Mezcla inteligente»): tap only, as before. */
     onLongClick: (() -> Unit)? = null,
+    /** A spinner instead of the icon while the action prepares (the own list's «Mezcla inteligente»). */
+    busy: Boolean = false,
 ) {
     Row(
         horizontalArrangement = Arrangement.Center,
@@ -967,12 +970,21 @@ internal fun AuraHeaderButton(
             .padding(horizontal = 16.dp),
     ) {
         val alpha = if (enabled) 1f else 0.4f
-        AuraIconGlyph(
-            icon = icon,
-            contentDescription = null,
-            size = 19.dp,
-            tint = (if (accent) AuraPalette.OnAccent else AuraPalette.OnGround).copy(alpha = alpha),
-        )
+        if (busy) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(19.dp),
+                strokeWidth = 2.dp,
+                color = AuraPalette.Teal,
+                trackColor = AuraPalette.OnGround.copy(alpha = 0.18f),
+            )
+        } else {
+            AuraIconGlyph(
+                icon = icon,
+                contentDescription = null,
+                size = 19.dp,
+                tint = (if (accent) AuraPalette.OnAccent else AuraPalette.OnGround).copy(alpha = alpha),
+            )
+        }
         Spacer(Modifier.width(8.dp))
         Text(
             text = label,
