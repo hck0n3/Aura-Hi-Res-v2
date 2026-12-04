@@ -81,6 +81,17 @@ object ArtistListResolver {
     /** Spotify playlist page read at a time. */
     private const val PAGE = 100
 
+    /** Spotify album page read at a time. */
+    private const val ALBUM_PAGE = 50
+
+    /**
+     * Whether the source has been read whole once [rawRead] entries came: an Apple source comes [whole]; a Spotify one is read to the end
+     * once a page came back empty or the [total] it reports was reached — and when it reports no total, once a page came back shorter
+     * than the [asked] size (never after a full first page: a list with an unreported total is not cut at its first 50 or 100).
+     */
+    internal fun sourceComplete(whole: Boolean, pageRaw: Int, rawRead: Int, total: Int, asked: Int): Boolean =
+        whole || pageRaw == 0 || if (total > 0) rawRead >= total else pageRaw < asked
+
     /** Pauses after an unanswered search, in seconds; past the last one the list waits for the next opening. */
     private val PAUSES_S = longArrayOf(5, 15, 30, 60, 120, 240)
     private val MAX_PAUSES = PAUSES_S.size
@@ -504,7 +515,7 @@ object ArtistListResolver {
         val page: SourcePage = when (key.kind) {
             ArtistLists.Kind.SPOTIFY_PLAYLIST -> spotifyRead(context, key, "playlist", offset) { Spotify.playlistTracks(key.id, limit = PAGE, offset = offset) }
                 ?.let { paging -> SourcePage(paging.items.map { it.track }, paging.rawCount, paging.total) }
-            ArtistLists.Kind.SPOTIFY_RELEASE -> spotifyRead(context, key, "album", offset) { Spotify.album(key.id, offset = offset) }
+            ArtistLists.Kind.SPOTIFY_RELEASE -> spotifyRead(context, key, "album", offset) { Spotify.album(key.id, offset = offset, limit = ALBUM_PAGE) }
                 ?.let { album -> SourcePage(album.tracks?.items.orEmpty(), album.tracks?.items?.size ?: 0, album.tracks?.total ?: 0) }
             ArtistLists.Kind.APPLE_PLAYLIST -> {
                 val url = pageUrls[key.value] ?: "https://music.apple.com/${key.store}/playlist/${key.id}"
@@ -534,7 +545,7 @@ object ArtistListResolver {
             entry.rawRead += page.rawCount
             if (page.total > 0) entry.total = maxOf(page.total - (entry.rawRead - entry.tracks.size).coerceAtLeast(0), entry.tracks.size)
             val whole = key.kind == ArtistLists.Kind.APPLE_PLAYLIST || key.kind == ArtistLists.Kind.APPLE_RELEASE
-            entry.sourceRead = whole || page.rawCount == 0 || entry.rawRead >= page.total
+            entry.sourceRead = sourceComplete(whole, page.rawCount, entry.rawRead, page.total, if (key.kind == ArtistLists.Kind.SPOTIFY_RELEASE) ALBUM_PAGE else PAGE)
             if (entry.sourceRead) entry.total = entry.tracks.size
         }
         return true
