@@ -264,13 +264,18 @@ object TranslationCacheCodec {
         return out.toString()
     }
 
-    fun encode(entries: List<Pair<String, TranslationEntry>>): String =
-        entries.joinToString("\n") { (key, entry) -> "${escape(key)}\t${entry.sourceLanguage.orEmpty()}\t${escape(entry.translated.orEmpty())}" }
+    /** Review fix: every line ends with this field, so a line cut short by a torn write is never read as a (shorter) translation. */
+    private const val END = "."
 
-    /** Every well-formed line, in order; a damaged line is skipped. */
+    fun encode(entries: List<Pair<String, TranslationEntry>>): String =
+        entries.joinToString("\n") { (key, entry) ->
+            "${escape(key)}\t${entry.sourceLanguage.orEmpty()}\t${escape(entry.translated.orEmpty())}\t$END"
+        }
+
+    /** Every well-formed, complete line, in order; a damaged or cut line is skipped. */
     fun decode(text: String): List<Pair<String, TranslationEntry>> = text.split('\n').mapNotNull { line ->
         val parts = line.split('\t')
-        if (parts.size != 3 || parts[0].isEmpty()) return@mapNotNull null
+        if (parts.size != 4 || parts[3] != END || parts[0].isEmpty()) return@mapNotNull null
         unescape(parts[0]) to TranslationEntry(unescape(parts[2]).ifEmpty { null }, parts[1].ifEmpty { null })
     }
 }

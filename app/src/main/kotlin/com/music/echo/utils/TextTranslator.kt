@@ -147,7 +147,12 @@ object TextTranslator {
 
     private fun saveDisk(context: Context) {
         synchronized(diskLock) {
-            runCatching { File(context.cacheDir, DISK_FILE).writeText(TranslationCacheCodec.encode(disk.entries())) }
+            // Review fix: written whole to a temporary file and renamed over the old one, so a killed process never leaves half a file.
+            runCatching {
+                val temp = File(context.cacheDir, "$DISK_FILE.tmp")
+                temp.writeText(TranslationCacheCodec.encode(disk.entries()))
+                if (!temp.renameTo(File(context.cacheDir, DISK_FILE))) temp.delete()
+            }
         }
     }
 

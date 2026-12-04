@@ -194,5 +194,8 @@ class InfoTranslationTest {
         )
         assertEquals(entries, TranslationCacheCodec.decode(TranslationCacheCodec.encode(entries)))
         assertTrue("a damaged line is skipped", TranslationCacheCodec.decode("broken line\n\t\t").isEmpty())
+        val encoded = TranslationCacheCodec.encode(entries)
+        val torn = encoded.substring(0, encoded.length - 4)
+        assertEquals("a line cut by a torn write is skipped, the whole ones are kept", entries.dropLast(1), TranslationCacheCodec.decode(torn))
     }
 }
