@@ -161,6 +161,8 @@ class ArtistViewModel @Inject constructor(
             if (part == PART_BIO) fallbackBioCache.remove(id) else {
                 appleBioAnswers.remove(id)
                 appleBioCache.remove(id)
+                // Apple's page is read again in the new language, or its bio step stays empty and the web bio is kept as final.
+                artistExtrasRetryOwed.add(id)
             }
         }
         completedRestored = true
