@@ -9,4 +9,11 @@ object DislikeMatch {
         songId in d.songs ||
             artistIds.any { it != null && it in d.artists } ||
             (albumId != null && albumId in d.albums)
+
+    /**
+     * A stored song: its album is the album relation when there is one, else the song row's own `albumId` — most rows have no
+     * `song_album_map` entry, so reading only the relation let a disliked album through.
+     */
+    fun isDisliked(d: DislikeStore.Disliked, song: iad1tya.echo.music.db.entities.Song): Boolean =
+        isDisliked(d, song.id, song.artists.map { it.id }, song.album?.id ?: song.song.albumId)
 }

@@ -20,6 +20,27 @@ class DislikeMatchTest {
     }
 
     @Test
+    fun `a stored song without an album relation is matched by its own albumId`() {
+        val song = iad1tya.echo.music.db.entities.Song(
+            song = iad1tya.echo.music.db.entities.SongEntity(id = "s9", title = "T", albumId = "MPREb1"),
+            artists = emptyList(),
+            album = null,
+        )
+        assertTrue(DislikeMatch.isDisliked(d, song))
+        assertFalse(DislikeMatch.isDisliked(d, song.copy(song = song.song.copy(albumId = "MPREb2"))))
+    }
+
+    @Test
+    fun `every stored-song check reads the album fallback`() {
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }
+            .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
+        fun src(path: String) = File(root, "app/src/main/kotlin/com/music/echo/$path").readText()
+        assertTrue(src("viewmodels/LocalPlaylistViewModel.kt").contains("fun isDisliked(song: Song) = iad1tya.echo.music.dislike.DislikeMatch.isDisliked(disliked, song)"))
+        assertTrue(src("reco/WeeklyDiscoveryWorker.kt").contains("= DislikeMatch.isDisliked(disliked, song)"))
+        assertTrue(src("reco/AutoRecoPlaylistWorker.kt").contains("iad1tya.echo.music.dislike.DislikeMatch.isDisliked(d, this)"))
+    }
+
+    @Test
     fun `soft dislikes are a demotion, not a drop`() {
         val soft = DislikeStore.Disliked(softSongs = setOf("s1"), softArtists = setOf("UCa"))
         assertFalse(DislikeMatch.isDisliked(soft, "s1", listOf("UCa"), null))

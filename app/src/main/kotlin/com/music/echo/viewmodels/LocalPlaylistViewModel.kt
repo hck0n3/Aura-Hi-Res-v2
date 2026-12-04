@@ -526,8 +526,7 @@ constructor(
         val excluded = songIds.toHashSet() + sessionAddedIds
         // «No me gusta»: one snapshot per computation; a disliked song, artist or album is never suggested (any layer).
         val disliked = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
-        fun isDisliked(song: Song) =
-            iad1tya.echo.music.dislike.DislikeMatch.isDisliked(disliked, song.id, song.artists.map { it.id }, song.album?.id)
+        fun isDisliked(song: Song) = iad1tya.echo.music.dislike.DislikeMatch.isDisliked(disliked, song)
         fun isDisliked(item: SongItem) =
             iad1tya.echo.music.dislike.DislikeMatch.isDisliked(disliked, item.id, item.artists.map { it.id }, item.album?.id)
 

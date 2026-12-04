@@ -356,7 +356,7 @@ class AutoRecoPlaylistWorker(
 
     /** Song/artist/album marked "No me gusta" — same three-way check as [iad1tya.echo.music.viewmodels.HomeViewModel]'s filterDisliked, for a DB [Song]. */
     private fun iad1tya.echo.music.db.entities.Song.isDisliked(d: DislikeStore.Disliked): Boolean =
-        id in d.songs || artists.any { it.id in d.artists } || album?.id?.let { it in d.albums } == true
+        iad1tya.echo.music.dislike.DislikeMatch.isDisliked(d, this)
 
     /** Same check for an already-resolved [MediaMetadata] candidate. */
     private fun MediaMetadata.isDisliked(d: DislikeStore.Disliked): Boolean =

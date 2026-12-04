@@ -111,8 +111,7 @@ class WeeklyDiscoveryWorker(
     }
 
     private suspend fun refresh(database: MusicDatabase, prefs: Preferences, disliked: DislikeStore.Disliked, now: LocalDateTime) {
-        fun isDisliked(song: iad1tya.echo.music.db.entities.Song) =
-            DislikeMatch.isDisliked(disliked, song.id, song.artists.map { it.id }, song.album?.id)
+        fun isDisliked(song: iad1tya.echo.music.db.entities.Song) = DislikeMatch.isDisliked(disliked, song)
 
         // 1. Taste seeds — the same windows as the daily AI list (RecoTasteSeeds).
         suspend fun mostPlayedSince(from: LocalDateTime?) = runCatching {
