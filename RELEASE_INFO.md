@@ -1,45 +1,41 @@
-# Aura Hi-Res v2.0.69-beta41 — Mezcla inteligente, discografías completas y la info del artista en español
+# Aura Hi-Res v2.0.69-beta41 — Mezcla inteligente, discografías completas y todo más rápido
 
-Beta para probar, sobre la 2.0.69-beta40 (que se incluye entera; sus notas siguen abajo). Te llega por el actualizador con «Recibir versiones beta» encendido. Al abrirla te pedirá aceptar otra vez los Términos (versión 5) y verás una sola vez el aviso de la Política de privacidad actualizada.
+Beta de prueba. Al abrirla tendrás que aceptar de nuevo los Términos y verás una vez el aviso de privacidad actualizado.
 
 ## Tus listas
 
-- **Mezcla inteligente:** botón propio debajo de «Aleatorio» en tus listas (también con pulsación larga en «Aleatorio»). Mezcla tu lista con canciones parecidas que no conoces, marcadas para que las distingas; con «+» te quedas la que te guste y «Quitar todas las sugerencias» las quita de golpe.
-- **«Mejorar»:** en tus listas, una sugerencia cada 5 canciones; «+» la añade y «✕» la cambia por otra. Nunca te sugiere canciones, artistas ni álbumes que marcaste con «No me gusta».
-- **Descubrimiento semanal:** unas 30 canciones que no has escuchado, nuevas cada lunes, en Tu biblioteca. Se puede apagar.
-- **La lista hecha con IA de «Para ti»** cambia cada día según lo que escuchaste los últimos días, y nunca repite lo que ya conoces.
+- 1. **Mezcla inteligente:** botón nuevo en tus listas que mezcla tus canciones con otras parecidas que no conoces. Con «+» guardas las que te gusten.
+- 2. **Mejorar lista:** te sugiere una canción cada 5; la añades con «+» o la cambias con «✕».
+- 3. **Descubrimiento semanal:** unas 30 canciones nuevas para ti cada lunes.
+- 4. **Lista IA de «Para ti»:** cambia cada día según lo que escuchas.
 
 ## Listas de Apple Music y Spotify
 
-- **Se guardan en el móvil:** una lista ya cargada se abre al instante, sin volver a buscar. Como mucho una vez al día (o al pulsar «Reintentar») se comprueba si cambió y solo se aplica la diferencia.
-- **«Reintentar»** solo busca las canciones que faltan, y no aparece mientras la lista sigue cargando.
-- **Sin límite de canciones:** las listas largas se cargan enteras.
-- Las canciones que no están como oficiales se buscan, como último recurso, en listas de la comunidad y en vídeos subidos por usuarios (siempre la misma grabación; nunca karaoke, covers ni versiones en vivo de otra).
-- Si una lista se queda vacía (caso «This Is Michael Jackson»), el registro de Ajustes ▸ Registros ahora dice en qué paso falló, para poder arreglarlo.
+- 5. **Completas,** sin límite de canciones.
+- 6. **«Reintentar»** solo busca las que faltan.
+- 7. **Más canciones encontradas,** también en listas de otros usuarios y vídeos subidos.
+- 8. **Se abren al instante** la segunda vez y se actualizan solas una vez al día.
 
-## Página del artista
+## Artistas y álbumes
 
-- **Discografía completa con YouTube Music, Apple Music y Spotify**, para todos los artistas. El disco que falta (por ejemplo «Lenguaje de Amor» de Alex Campos) se busca en este orden: álbum oficial (también en otro canal del artista), sus canciones oficiales, listas de la comunidad de ese disco y, por último, vídeos subidos por usuarios.
-- **«Videos musicales»** junta los de Apple Music con los de YouTube Music.
-- **Lo completado se guarda en el móvil** (hasta 30 MB): discos, «Aparece en», playlists, similares, videoclips, biografía, oyentes y último lanzamiento salen al instante y se revisan una vez al día. También las notas, créditos y sello de los álbumes.
-- **Radio del artista** al estilo Spotify: sus canciones populares mezcladas con artistas parecidos, y empieza a sonar al instante.
-- **La biografía y la información del álbum en español:** si solo existen en otro idioma se traducen solas, con «Traducido del inglés · Ver original». Se puede apagar.
-
-## Reproductor y álbum
-
-- **Debajo de la letra:** la tarjeta «Acerca del artista», los créditos de la canción y «Sobre el álbum».
-- **Al final de cada álbum:** «Más de <artista>», lo más nuevo primero, con «Ver todo».
+- 9. **Discografía completa** juntando YouTube Music, Apple Music y Spotify.
+- 10. **Videos musicales** de YouTube Music y Apple Music.
+- 11. **Radio del artista** mejorada: sus éxitos mezclados con artistas parecidos.
+- 12. **Biografía e información en español,** traducidas si hace falta.
+- 13. **«Acerca del artista», créditos y «Sobre el álbum»** debajo de la letra.
+- 14. **«Más de este artista»** al final de cada álbum.
+- 15. **Todo se abre al instante** la segunda vez.
 
 ## Inicio y Novedades
 
-- **«Lo más escuchado en tu país»** usa el país donde estás de verdad (antes podía salir España estando en Honduras).
-- **«Lanzamientos por género»** en Novedades, con los géneros de Apple Music y solo de artistas que sigues (se actualiza al seguir o dejar de seguir). No sale en la TV.
-- **Todos los géneros tienen portada** (Inicio, Explorar, Géneros y «Tu año en Aura»); en «Tu año en Aura», el artista sin foto muestra la portada de su canción más escuchada.
+- 16. **«Lo más escuchado en tu país»** usa el país donde estás.
+- 17. **«Lanzamientos por género»** en Novedades, solo de artistas que sigues.
+- 18. **Todos los géneros tienen portada,** también en «Tu año en Aura».
 
-## ListenBrainz en lugar de Last.fm
+## Cuentas
 
-- **Nuevo «Mejorar recomendaciones con ListenBrainz»** (Ajustes ▸ ListenBrainz, con tu cuenta conectada): lee una vez al día tus artistas más escuchados y tus favoritas, y se guardan solo en el móvil. Al apagarlo se borra.
-- **Se quitó Last.fm** de la biografía, las etiquetas de estilo, «Pedir música» y la opción «Mejorar recomendaciones con Last.fm» (su API ya no responde a las apps gratuitas). El **scrobbling** a Last.fm sigue funcionando igual.
+- 19. **ListenBrainz:** nueva opción para mejorar tus recomendaciones con tu historial.
+- 20. **Last.fm:** se quitó de las recomendaciones porque dejó de funcionar; el scrobbling sigue igual.
 
 ---
 
