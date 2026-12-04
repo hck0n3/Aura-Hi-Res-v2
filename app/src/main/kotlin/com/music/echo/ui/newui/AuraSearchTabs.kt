@@ -39,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -52,6 +53,7 @@ import androidx.navigation.NavController
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
+import iad1tya.echo.music.stats.GenreArt
 import iad1tya.echo.music.constants.GridItemSize
 import iad1tya.echo.music.constants.GridItemsSizeKey
 import iad1tya.echo.music.constants.SuggestionRegionKey
@@ -293,6 +295,7 @@ fun AuraExploreTab(
                             },
                             modifier = Modifier.weight(1f),
                             minHeight = if (wideTabs) 84.dp else 64.dp,
+                            color = Color(entry.stripeColor),
                         )
                     }
                     // Keep a lone tile at its own width instead of letting it stretch.
@@ -320,15 +323,18 @@ fun AuraExploreTab(
     }
 }
 
-/** A mood/genre entry: a `SurfaceFill` card with a hairline and the label. */
+/** A mood/genre entry: a `SurfaceFill` card with a hairline, the label and the genre's cover at its end. */
 @Composable
 internal fun AuraGenreTile(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     minHeight: Dp = 64.dp,
-    /** Owner 2026-12-03 (Spotify's categories in Explorar): the category's own artwork at the tile's end; null = text only. */
+    /** Owner 2026-12-03 (Spotify's categories in Explorar): the category's own artwork at the tile's end. */
     imageUrl: String? = null,
+    /** Owner 2026-12-04 («todos los géneros de Aura tengan portadas»): the genre's own colour (YouTube Music's stripe) for the
+     *  designed cover ([GenreArt.pick]); null = an Aura accent. */
+    color: Color? = null,
 ) {
     Box(
         modifier = modifier
@@ -338,29 +344,20 @@ internal fun AuraGenreTile(
             .background(AuraPalette.SurfaceFill)
             .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)
             .auraClickableInternal(onClick = onClick, contentDescription = label)
-            .padding(horizontal = 14.dp, vertical = if (imageUrl != null) 8.dp else 12.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
-        if (imageUrl == null) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
                 text = label,
                 style = AuraType.Chip,
                 color = AuraPalette.OnGround,
                 maxLines = 2,
                 overflow = AuraDefaultOverflow,
+                modifier = Modifier.weight(1f),
             )
-        } else {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = label,
-                    style = AuraType.Chip,
-                    color = AuraPalette.OnGround,
-                    maxLines = 2,
-                    overflow = AuraDefaultOverflow,
-                    modifier = Modifier.weight(1f),
-                )
-                AuraCover(thumbnailUrl = imageUrl, size = 48.dp, seed = label, decodeTo = 128)
-            }
+            val art = remember(imageUrl, label) { GenreArt.pick(emptyList(), imageUrl, label) }
+            AuraGenreArt(art = art, size = 48.dp, seed = label, color = color, decodeTo = 128)
         }
     }
 }

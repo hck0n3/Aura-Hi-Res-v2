@@ -1,0 +1,57 @@
+package iad1tya.echo.music.stats
+
+import iad1tya.echo.music.stats.GenreArt.Art
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Owner 2026-12-04 («los géneros no tienen portadas y me aparecieron solo cuadros vacíos… todos los géneros de Aura tengan
+ * portadas»): every genre draws a cover, best source first, and no genre tile is ever an empty box.
+ */
+class GenreArtTest {
+    @Test
+    fun `the user's own covers come first - four make a mosaic, fewer the first one`() {
+        val own = listOf("https://a/1", "https://a/2", "https://a/3", "https://a/4", "https://a/5")
+        assertEquals(Art.Mosaic(own.take(4)), GenreArt.pick(own, remote = "https://remote", title = "Pop"))
+        assertEquals(Art.Single("https://a/1"), GenreArt.pick(own.take(3), remote = "https://remote", title = "Pop"))
+        assertEquals(
+            "blank and repeated covers are not counted",
+            Art.Single("https://a/1"),
+            GenreArt.pick(listOf("https://a/1", " ", "https://a/1", "", "https://a/1"), remote = null, title = "Pop"),
+        )
+    }
+
+    @Test
+    fun `without covers of their own the genre's artwork, then the designed cover`() {
+        assertEquals(Art.Single("https://remote"), GenreArt.pick(emptyList(), remote = "https://remote", title = "Pop"))
+        assertEquals(Art.Designed("P"), GenreArt.pick(emptyList(), remote = " ", title = "Pop"))
+        assertEquals(Art.Designed("H"), GenreArt.pick(emptyList(), remote = null, title = "hip-hop/rap"))
+        assertEquals(Art.Designed("9"), GenreArt.pick(emptyList(), remote = null, title = "  90s"))
+        assertEquals(Art.Designed("É"), GenreArt.pick(emptyList(), remote = null, title = "électro"))
+        assertEquals("no letter: a note instead", Art.Designed(null), GenreArt.pick(emptyList(), remote = null, title = "♪ ✨"))
+        assertNull(GenreArt.initial(""))
+    }
+
+    private val root: File = generateSequence(File("").absoluteFile) { it.parentFile }
+        .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
+    private fun main(path: String) =
+        File(root, "app/src/main/kotlin/com/music/echo/$path").also { assertTrue("$path moved", it.isFile) }.readText()
+
+    @Test
+    fun `every genre tile draws a cover - Inicio, Explorar and the genres screen`() {
+        val tabs = main("ui/newui/AuraSearchTabs.kt")
+        val tile = tabs.substringAfter("internal fun AuraGenreTile(").substringBefore("// ── 2. Sugerencias")
+        assertTrue("the tile always draws the cover", tile.contains("AuraGenreArt(art = art, size = 48.dp, seed = label, color = color, decodeTo = 128)"))
+        assertTrue(tile.contains("GenreArt.pick(emptyList(), imageUrl, label)"))
+        assertFalse("no text-only tile any more", tile.contains("if (imageUrl == null)"))
+        // YouTube Music's genre buttons carry no artwork, only their colour: the designed cover takes it.
+        assertTrue(tabs.contains("color = Color(entry.stripeColor),"))
+        assertTrue(main("ui/newui/AuraHomeScreen.kt").contains("color = Color(it.stripeColor),"))
+        assertTrue(main("ui/screens/MoodAndGenresScreen.kt").contains("color = Color(it.stripeColor),"))
+        assertTrue("Spotify's categories keep their own artwork", main("ui/newui/AuraDiscoveryExplore.kt").contains("imageUrl = category.imageUrl,"))
+    }
+}
