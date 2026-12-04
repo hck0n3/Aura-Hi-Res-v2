@@ -66,6 +66,8 @@ internal object ReleasePlaylistFill {
                 album = releaseTitle,
                 durationMs = track.durationMs.toLong().takeIf { it > 0 },
                 candidates = left,
+                // Review fix (finding 2): a song titled as the release is told by its length only — never when another track is as long.
+                otherLengthsMs = tracks.filterIndexed { i, _ -> i != index }.map { it.durationMs.toLong().takeIf { ms -> ms > 0 } },
             ) ?: continue
             out[index] = song
             left.remove(song)
