@@ -109,8 +109,12 @@ class ArtistRadioShaper(
         prepare(network = false)
         val no = disliked()
         return lock.withLock {
-            mix.add(radioSongs(page, no))
-            mix.nextBatch(last = false).also { log("first", page.size, it.size) }
+            val songs = radioSongs(page, no)
+            mix.add(songs)
+            val batch = mix.nextBatch(last = false, similarComing = !pageDone || nextSimilar < similarArtists.size)
+            // Too short to start a radio (the similar artists come with the next page): YouTube's page goes on after it.
+            (if (batch.size < ArtistRadioMix.MIN_FIRST_BATCH) batch + mix.takeRest(songs) else batch)
+                .also { log("first", page.size, it.size) }
         }
     }
 
@@ -128,7 +132,7 @@ class ArtistRadioShaper(
                 mix.add(fresh)
                 similar.forEach(mix::add)
                 exhausted = nextSimilar >= similarArtists.size
-                mix.nextBatch(last = last && exhausted)
+                mix.nextBatch(last = last && exhausted, similarComing = !exhausted)
             }
             fresh = emptyList()
             // YouTube has no more pages: fetch further similar artists until something fits, else end (never an empty page

@@ -18,9 +18,10 @@ import java.text.Normalizer
  *    artist, unless the artist's own popular songs are mostly such versions (an artist known for live records); an
  *    audio track goes before a video of its artist.
  *  · Batches of at most [BATCH_MAX]; what does not fit stays pending for the next page. A similar slot with no similar
- *    song ends the batch (the artist's songs wait, so the proportion holds), except when the source has no more pages
- *    ([nextBatch] `last`): then everything placeable goes out and what cannot be placed without breaking the rules is
- *    dropped, so a radio that ran dry ends instead of repeating one artist.
+ *    song ends the batch while more similar artists are coming (the artist's songs wait, so the proportion holds); with
+ *    none coming, the artist's songs fill it ([nextBatch] `similarComing`). When the source has no more pages ([nextBatch]
+ *    `last`), everything placeable goes out and what cannot be placed without breaking the rules is dropped, so a radio
+ *    that ran dry ends instead of repeating one artist.
  */
 class ArtistRadioMix<T>(
     private val idOf: (T) -> String,
@@ -69,8 +70,13 @@ class ArtistRadioMix<T>(
     /** Similar songs still waiting to be placed. */
     fun pendingSimilar(): Int = similar.values.sumOf { b -> b.count(::isFresh) }
 
-    /** The next batch. [last]: the source has no more pages, so nothing waits for a next one. */
-    fun nextBatch(last: Boolean): List<T> {
+    /**
+     * The next batch. [last]: the source has no more pages, so nothing waits for a next one. [similarComing]: more similar
+     * artists are still to be added; when none are, a slot its pool cannot fill takes from the other one, and the artist's
+     * own songs then follow one another when no one else can be placed, so an artist without similar artists still gets a
+     * radio.
+     */
+    fun nextBatch(last: Boolean, similarComing: Boolean = true): List<T> {
         if (preferAlt == null && own.isNotEmpty()) {
             val head = own.take(ALT_SAMPLE)
             preferAlt = head.count(isAlt) * 2 >= head.size
@@ -80,6 +86,9 @@ class ArtistRadioMix<T>(
             val wantOwn = slot % PATTERN == 0
             // The artist's slot falls to a similar artist only when he has nothing left: never just to fill a batch.
             var pick = if (wantOwn) takeOwn() ?: (if (ownEmpty()) takeSimilar() else null) else takeSimilar()
+            if (pick == null && !last && !similarComing) {
+                pick = (if (wantOwn) takeSimilar() else takeOwn()) ?: takeOwn(sameArtistInARow = true)
+            }
             if (pick == null && last) pick = if (wantOwn) takeSimilar() else takeOwn()
             if (pick == null) break
             place(pick)
@@ -89,6 +98,22 @@ class ArtistRadioMix<T>(
         if (last && out.size < BATCH_MAX) {
             own.clear()
             similar.clear()
+        }
+        return out
+    }
+
+    /**
+     * [items] not placed yet, in their own order, taken out of the pools as placed (one per song). For a first batch too short
+     * to start a radio ([MIN_FIRST_BATCH]): the rest of the source's page follows it as the source gave it.
+     */
+    fun takeRest(items: List<T>): List<T> {
+        val out = ArrayList<T>()
+        for (item in items) {
+            if (!isFresh(item)) continue
+            own.remove(item)
+            similar.values.forEach { it.remove(item) }
+            place(item)
+            out.add(item)
         }
         return out
     }
@@ -106,9 +131,9 @@ class ArtistRadioMix<T>(
         return pool.minByOrNull(::tier)
     }
 
-    private fun takeOwn(): T? {
+    private fun takeOwn(sameArtistInARow: Boolean = false): T? {
         val pick = best(own) ?: return null
-        if (lastArtist != null && lastArtist == artistOf(pick)) return null
+        if (!sameArtistInARow && lastArtist != null && lastArtist == artistOf(pick)) return null
         own.remove(pick)
         return pick
     }
@@ -140,6 +165,8 @@ class ArtistRadioMix<T>(
         /** One slot of the artist every [PATTERN] slots: one of his, two of similar artists. */
         const val PATTERN = 3
         const val BATCH_MAX = 24
+        /** A first batch shorter than this is followed by the rest of the source's first page ([takeRest]). */
+        const val MIN_FIRST_BATCH = 5
         /** Pending songs kept per similar artist; its most popular / most related first. */
         const val PER_ARTIST = 5
         /** How many of the artist's popular songs decide whether he is an artist of live records. */

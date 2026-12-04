@@ -128,6 +128,41 @@ class ArtistRadioMixTest {
     }
 
     @Test
+    fun `an artist with no similar artists coming still gets a radio of his own songs`() {
+        val waiting = mix()
+        waiting.addOwn(songs("Seed", 10))
+        assertEquals("similar artists still coming: his songs wait", listOf("Seed1"), waiting.nextBatch(last = false).map { it.id })
+
+        val alone = mix()
+        alone.addOwn(songs("Seed", 10))
+        assertEquals((1..10).map { "Seed$it" }, alone.nextBatch(last = false, similarComing = false).map { it.id })
+        assertEquals(0, alone.pending())
+    }
+
+    @Test
+    fun `with no similar artists coming the ones already pending still come between his songs`() {
+        val m = mix()
+        m.addOwn(songs("Seed", 6))
+        m.add(songs("A", 2))
+        val batch = m.nextBatch(last = false, similarComing = false).map { it.id }
+        assertEquals(listOf("Seed1", "A1", "Seed2", "A2", "Seed3", "Seed4", "Seed5", "Seed6"), batch)
+    }
+
+    @Test
+    fun `the rest of a page follows a short first batch, in its order, nothing twice`() {
+        val m = mix()
+        m.addOwn(songs("Seed", 5))
+        val page = listOf(Song("y1", "Y one", "Y"), Song("s9", "Deep cut", "Seed"), Song("z1", "Z one", "Z"))
+        m.add(page)
+        val first = m.nextBatch(last = false)
+        assertEquals(listOf("Seed1", "y1", "z1", "Seed2"), first.map { it.id })
+        val rest = m.takeRest(page)
+        assertEquals(listOf("s9"), rest.map { it.id })
+        assertEquals(3, m.pending())
+        assertTrue(m.takeRest(page).isEmpty())
+    }
+
+    @Test
     fun `at the end of the source everything placeable goes out and the rest is dropped`() {
         val m = mix()
         m.addOwn(songs("Seed", 6))

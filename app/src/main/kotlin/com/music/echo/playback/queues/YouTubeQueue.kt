@@ -28,7 +28,7 @@ class YouTubeQueue(
      */
     private val shaper: PageShaper? = null,
 ) : Queue {
-    /** Rebuilds the pages of a [YouTubeQueue]; a failure or an empty first page keeps YouTube's page as it came. */
+    /** Rebuilds the pages of a [YouTubeQueue]; a failure or a too short first page keeps YouTube's page as it came. */
     interface PageShaper {
         /** Loads what the first page needs; runs while the first page is fetched, waited for at most [WARM_WAIT_MS]. */
         suspend fun warmUp()
@@ -79,7 +79,8 @@ class YouTubeQueue(
                         // The first song never waits long on the shaper: past WARM_WAIT_MS it goes out with what is known.
                         warm?.let { w -> if (withTimeoutOrNull(WARM_WAIT_MS) { w.await() } == null) w.cancel() }
                         val shaped = runCatching { shaper.shapeFirst(nextResult.items.filterNot { it.unavailable }) }.getOrNull()
-                        if (!shaped.isNullOrEmpty()) {
+                        // A first page of only a few songs would make the radio end before it starts: YouTube's page then.
+                        if (shaped != null && shaped.size >= MIN_SHAPED_FIRST_PAGE) {
                             return@withContext Queue.Status(title = nextResult.title, items = shaped.map { it.toMediaItem() }, mediaItemIndex = 0)
                         }
                     }
@@ -156,6 +157,8 @@ class YouTubeQueue(
         private const val RETRY_BACKOFF_MS = 400L
         /** Longest the first page waits on [PageShaper.warmUp] (the artist page, when the screen had none). */
         private const val WARM_WAIT_MS = 1_500L
+        /** A shaped first page shorter than this gives way to YouTube's page. */
+        internal const val MIN_SHAPED_FIRST_PAGE = 5
 
         fun radio(song: MediaMetadata): YouTubeQueue {
             return YouTubeQueue(
