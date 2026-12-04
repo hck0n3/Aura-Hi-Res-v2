@@ -67,7 +67,7 @@ These third parties receive the requests and handle them under **their own** pri
 - **Shazam:** the song-recognition audio signature, only while you use it.
 - **Your own AI provider:** if you configure your own key, the text of your AI requests goes to that provider instead of our server.
 
-**Optional integrations (they send nothing until you enable them):** Last.fm (scrobbling and taste import), ListenBrainz, Spotify import, SponsorBlock, AutoEQ, podcasts and the like. Each sends only what it needs (for example, the song playing, a headphone model or a search term). When you sign in to YouTube, Spotify or Last.fm, your credentials go directly to that service.
+**Optional integrations (they send nothing until you enable them):** Last.fm (scrobbling), ListenBrainz, Spotify import, SponsorBlock, AutoEQ, podcasts and the like. Each sends only what it needs (for example, the song playing, a headphone model or a search term). When you sign in to YouTube, Spotify or Last.fm, your credentials go directly to that service.
 
 ## 4. Artificial intelligence
 

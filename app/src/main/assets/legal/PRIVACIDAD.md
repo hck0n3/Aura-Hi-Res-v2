@@ -67,7 +67,7 @@ Estos terceros reciben las peticiones y las tratan según **sus propias** polít
 - **Shazam:** la firma de audio del reconocimiento de canciones, solo mientras lo usas.
 - **Tu propio proveedor de IA:** si configuras tu propia clave, el texto de tus peticiones de IA va a ese proveedor en lugar de a nuestro servidor.
 
-**Integraciones opcionales (no envían nada hasta que las activas):** Last.fm (scrobbling e importación de gustos), ListenBrainz, importación desde Spotify, SponsorBlock, AutoEQ, podcasts y similares. Cada una envía solo lo que necesita (por ejemplo, la canción que suena, un modelo de auriculares o un término de búsqueda). Al iniciar sesión en YouTube, Spotify o Last.fm, tus credenciales van directamente a ese servicio.
+**Integraciones opcionales (no envían nada hasta que las activas):** Last.fm (scrobbling), ListenBrainz, importación desde Spotify, SponsorBlock, AutoEQ, podcasts y similares. Cada una envía solo lo que necesita (por ejemplo, la canción que suena, un modelo de auriculares o un término de búsqueda). Al iniciar sesión en YouTube, Spotify o Last.fm, tus credenciales van directamente a ese servicio.
 
 ## 4. Inteligencia artificial
 
