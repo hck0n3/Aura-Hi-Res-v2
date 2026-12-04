@@ -352,11 +352,16 @@ object ArtistListResolver {
         }
         // «Reintentar»: the release's playlist is looked for once more too ([fillFromPlaylist]).
         if (force) playlistFillTried.remove(key.value)
-        if (recheck || force) {
+        // Review fix: a release's last-resort run (users' uploads) looks again for every track shown as missing, its marks kept — see
+        // [matchOne].
+        val lastResort = lastResort()
+        if (recheck || force || lastResort) {
             val forgotten = synchronized(entry) {
                 entry.results.forEachIndexed { index, row ->
                     // An opening looks again only for the tracks whose «missing» mark expired; «Reintentar» ([force]) for all of them.
-                    if (row != null && isMissingRow(row) && (force || !cache.isMissing(ListMatchCache.keyOf(entry.tracks[index])))) {
+                    if (row != null && isMissingRow(row) &&
+                        (force || lastResort || !cache.isMissing(ListMatchCache.keyOf(entry.tracks[index])))
+                    ) {
                         entry.recheck.add(index)
                     }
                 }
@@ -523,6 +528,10 @@ object ArtistListResolver {
         entry.tracks.filterIndexed { i, track -> i != index && track.album?.name == album }.map { it.durationMs.toLong().takeIf { ms -> ms > 0 } }
     }
 
+    /** Whether this run is a release's last resort ([iad1tya.echo.music.spotifyimport.UploadedVideoMatch.Allowed.lastResort]). */
+    private suspend fun lastResort(): Boolean =
+        kotlin.coroutines.coroutineContext[iad1tya.echo.music.spotifyimport.UploadedVideoMatch.Allowed]?.lastResort == true
+
     /** The row of [track]: the match kept or found, or the track as missing; null when a search went unanswered. */
     private suspend fun matchOne(
         context: Context,
@@ -536,7 +545,9 @@ object ArtistListResolver {
     ): SongItem? {
         val cacheKey = ListMatchCache.keyOf(track)
         cache.get(cacheKey)?.let { return it }
-        if (cache.isMissing(cacheKey)) return missingRow(key, track, index)
+        // Review fix: the last-resort run searches the tracks the official-only pass marked missing a moment ago (its list may have been
+        // dropped from memory meanwhile: a new one starts with no rows, and only those marks).
+        if (cache.isMissing(cacheKey) && !lastResort()) return missingRow(key, track, index)
         return when (val match = permits.withPermit { repository.matchListTrack(track, otherLengthsMs) }) {
             is SpotifyImportRepository.ListMatch.Found -> songOf(match.metadata).also { cache.put(cacheKey, it) }
             SpotifyImportRepository.ListMatch.Missing -> {

@@ -25,9 +25,11 @@ object UploadedVideoMatch {
     /**
      * Owner's order (round 7): users' uploads are the LAST resort — a release is first built from official songs, then looked for as
      * a community playlist, and only then built with uploads. A matching run under `Allowed(false)` takes no upload; without the
-     * element, an artist-page list takes them (a list opened by the user).
+     * element, an artist-page list takes them (a list opened by the user). [lastResort] (review fix): the release's step 4 — the
+     * tracks the official-only pass left missing are looked for again whatever their «missing» mark (the list itself may have been
+     * dropped from memory meanwhile, and its marks last 20 minutes).
      */
-    class Allowed(val allowed: Boolean) : kotlin.coroutines.AbstractCoroutineContextElement(Allowed) {
+    class Allowed(val allowed: Boolean, val lastResort: Boolean = false) : kotlin.coroutines.AbstractCoroutineContextElement(Allowed) {
         companion object Key : kotlin.coroutines.CoroutineContext.Key<Allowed>
     }
 
