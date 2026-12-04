@@ -32,7 +32,12 @@ class TvHomeHeroFoldGuardTest {
         // Written only from the focus: the list's focus and the row that holds it.
         assertTrue(home.contains(".onFocusChanged { listFocused = it.hasFocus }"))
         assertTrue(home.contains("Modifier.onFocusChanged { if (it.hasFocus) focusedRow = key else if (focusedRow == key) focusedRow = null }"))
-        assertTrue(home.contains("if (inList) heroOpen = row == \"tv_home_wrapped\" || row == topKey"))
+        assertTrue(home.contains("if (inList) heroOpen = row == \"tv_home_wrapped\" || row == currentTopKey"))
+        // Never rewritten by the first row changing while Inicio loads (the chips arriving), only by a focus move.
+        assertTrue(home.contains("val currentTopKey by rememberUpdatedState(topKey)"))
+        assertFalse(home.contains("LaunchedEffect(topKey)"))
+        // Back to Inicio: the hero as the remote left it, not guessed from the scroll.
+        assertTrue(home.contains("var heroOpen by rememberSaveable { mutableStateOf(true) }"))
         assertEquals("heroOpen is written in exactly one place", 1, Regex("""heroOpen = """).findAll(home).count())
         // The candidate first rows carry the tag: «Tu año en Aura», the chips, «Acceso rápido» and the YouTube shelves (mood page).
         for (tag in listOf("heroRow(\"tv_home_wrapped\")", "heroRow(\"tv_home_chips\")", "heroRow(\"tv_home_quick\")", "heroRow(key)")) {

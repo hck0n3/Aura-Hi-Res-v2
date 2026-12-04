@@ -30,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -233,8 +234,8 @@ internal fun TvHomeScreen(
     // back, which unfolded it again — Inicio shook up and down while it loaded (owner 2026-12-04). Written by focus callbacks only.
     var listFocused by remember { mutableStateOf(false) }
     var focusedRow by remember { mutableStateOf<String?>(null) }
-    // Coming back to a list left down the page, the hero starts folded (read once, as the old fold did at its first frame).
-    var heroOpen by remember { mutableStateOf(listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) }
+    // Saved: coming back to Inicio, the hero is as it was when the remote left the list.
+    var heroOpen by rememberSaveable { mutableStateOf(true) }
     val heroRow: (String) -> Modifier = { key ->
         Modifier.onFocusChanged { if (it.hasFocus) focusedRow = key else if (focusedRow == key) focusedRow = null }
     }
@@ -259,10 +260,12 @@ internal fun TvHomeScreen(
         selectedChip != null -> "tv_mood_" + homePage?.sections.orEmpty().indexOfFirst { it.items.isNotEmpty() }
         else -> "tv_home_quick"
     }
-    // Focus away from the list (top bar, a menu, the player) keeps the hero as it was.
-    LaunchedEffect(topKey) {
+    // Focus away from the list (top bar, a menu, the player) keeps the hero as it was. Only a focus move rewrites it: a first row
+    // that changes while loading (the chips arriving) never folds the hero by itself.
+    val currentTopKey by rememberUpdatedState(topKey)
+    LaunchedEffect(Unit) {
         snapshotFlow { listFocused to focusedRow }.collect { (inList, row) ->
-            if (inList) heroOpen = row == "tv_home_wrapped" || row == topKey
+            if (inList) heroOpen = row == "tv_home_wrapped" || row == currentTopKey
         }
     }
     // «Reproducir todo» of a shelf: the Aura Inicio's own calls ([auraPlayAllSongs], [auraPlayAllYtSongs]).

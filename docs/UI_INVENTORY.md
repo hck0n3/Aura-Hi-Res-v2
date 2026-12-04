@@ -5420,7 +5420,7 @@ animaciones también», «el mini reproductor de arriba se anima mientras reprod
 | Animaciones | Páginas: fundido de 220 ms con un ligero crecimiento (salida 150 ms) en vez del deslizamiento del móvil; la tarjeta enfocada crece ×1,05 en 300 ms (vuelve en 500 ms, curva estándar de Android TV) y su contorno blanco aparece con ella; el reproductor sube 48 dp mientras aparece; fondos con fundido de 400 ms. Con «Modo ligero», sin transiciones de página |
 | Atrás en una pestaña (Inicio, Buscar, Novedades, Tu biblioteca) | 1.º lleva el mando a la pestaña elegida de la barra; 2.º hace lo de siempre (el Atrás propio de la pantalla —p. ej. quitar el chip de ánimo de Inicio—, luego Inicio, luego salir). En páginas (álbum, artista…) Atrás vuelve como antes, a la tarjeta de la que se salió |
 | Barra de arriba | Sin franja propia (flota sobre el fondo; el velo de arriba lo pone la imagen de fondo), 10 dp más abajo; al subir a la barra el mando cae en la pestaña de la pantalla abierta |
-| Inicio ▸ cabecera | Se pliega al bajar por la lista y vuelve arriba del todo; «Tu año en Aura» (1 de diciembre – 16 de enero) es la primera fila, centrada, como el Wrapped de Spotify |
+| Inicio ▸ cabecera | Visible mientras el mando está en «Tu año en Aura» o en la primera fila; se pliega al bajar a cualquier otra fila (sigue al foco, no al scroll; al salir de la lista se queda como estaba); «Tu año en Aura» (1 de diciembre – 16 de enero) es la primera fila, centrada, como el Wrapped de Spotify |
 | Desplazamiento con el mando | La fila enfocada se coloca a 48 dp del borde (el título del estante queda visible; la primera tarjeta, en el margen) |
 
 Solo adaptadas (pantallas Aura de siempre bajo la barra de la TV, con el anillo del mando): listas propias (`local_playlist`),
