@@ -43,6 +43,17 @@ object UploadedVideoMatch {
         return p.isNotEmpty() && words(text).contains(" $p ")
     }
 
+    /** [videoTitle] without the artist / uploader [names] it carries, longest first, case aside. */
+    private fun withoutNames(videoTitle: String, names: List<String>): String {
+        var out = videoTitle
+        for (name in names.map { it.trim() }.filter { it.length > 1 }.distinct().sortedByDescending { it.length }) {
+            out = out.replace(name, " ", ignoreCase = true)
+        }
+        return out.replace(SPACES, " ").trim().ifEmpty { videoTitle }
+    }
+
+    private val SPACES = Regex("""\s+""")
+
     /** Whether the [guest] a video title credits is one of the track's own artists or guests ([credits], folded). */
     private fun credited(guest: String, credits: List<String>): Boolean {
         val name = ArtistDiscography.fold(guest)
@@ -83,7 +94,13 @@ object UploadedVideoMatch {
             if (ArtistExtraSources.isLive(video.title) && !live) return@mapNotNull null
             // Review fix (row 843): never another recording — acoustic, remix, piano, orchestral, demo, «Versión X», mix / edit — nor
             // one with a guest the track does not credit.
-            if (!RecordingMatcher.recordingVersionsCompatible(title, artists, video.title, video.artists.map { it.name })) return@mapNotNull null
+            // Review fix: compared without the names a video title carries («Electric Light Orchestra - Mr. Blue Sky», «The Piano Guys -
+            // …»): an artist named with a version word is no other version.
+            val uploaders = video.artists.map { it.name }
+            val bare = withoutNames(video.title, artists + uploaders)
+            // The names taken out still credit their artists (a «feat.» the track asks for).
+            val titleCredits = uploaders + artists.filter { it.isNotBlank() && video.title.contains(it, ignoreCase = true) }
+            if (!RecordingMatcher.recordingVersionsCompatible(title, artists, bare, titleCredits)) return@mapNotNull null
             if (RecordingMatcher.featuredArtists(video.title).any { guest -> !credited(guest, credits) }) return@mapNotNull null
             val byArtist = video.artists.any { uploader -> ArtistDiscography.fold(uploader.name) in artistNames }
             // Titled as the release (the title track's upload too): only its length tells which track it is.

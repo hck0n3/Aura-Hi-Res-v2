@@ -104,6 +104,13 @@ class UploadedVideoMatchTest {
         )) {
             assertNull(title, UploadedVideoMatch.pick("Conocerte Más", listOf("Alex Campos"), "Lenguaje de Amor", 192_040, listOf(video(title, "Someone", 193))))
         }
+        // Review fix: an artist named with a version word is no other version — its name in the video title is not compared.
+        for ((artist, song) in listOf("Electric Light Orchestra" to "Mr. Blue Sky", "The Piano Guys" to "Story of My Life", "Trans-Siberian Orchestra" to "Wizards in Winter")) {
+            val upload = video("$artist - $song (Official Video)", "Someone", 303)
+            assertEquals(artist, upload, UploadedVideoMatch.pick(song, listOf(artist), null, 302_000, listOf(upload)))
+        }
+        val remix = video("Electric Light Orchestra - Mr. Blue Sky (Remix)", "Someone", 303)
+        assertNull("a remix stays another version", UploadedVideoMatch.pick("Mr. Blue Sky", listOf("Electric Light Orchestra"), null, 302_000, listOf(remix)))
         // A guest the track credits is no other recording.
         val withGuest = video("Alex Campos - Conocerte Más (feat. Marcos Witt)", "Someone", 193)
         assertEquals(withGuest, UploadedVideoMatch.pick("Conocerte Más (feat. Marcos Witt)", listOf("Alex Campos", "Marcos Witt"), null, 192_040, listOf(withGuest)))
