@@ -111,6 +111,8 @@ private fun AuraAboutArtistCard(meta: MediaMetadata, onOpenArtist: (String) -> U
     val showMonthlyListeners by rememberPreference(ShowMonthlyListenersKey, defaultValue = true)
     val webBio = rememberTvArtistWebBio(artistId, page, enabled = showDescription, languageTag = remember { resolveAppLanguageTag(context) })
     val about = if (page != null && showDescription) artistAbout(page, webBio) else null
+    // Owner 2026-12-03: the bio offered in the app's language, as on the artist page.
+    val aboutTranslation = rememberAboutTranslation(about?.plainText, about?.webBio?.language)
     val spotifyListeners = rememberPlayerArtistListeners(artistId, page?.artist?.title, enabled = showMonthlyListeners)
     val monthly = when {
         !showMonthlyListeners -> null
@@ -162,7 +164,7 @@ private fun AuraAboutArtistCard(meta: MediaMetadata, onOpenArtist: (String) -> U
         }
         if (about != null) {
             Text(
-                text = about.runs?.takeIf { it.isNotEmpty() }?.joinToString("") { it.text } ?: about.text,
+                text = aboutTranslation.text ?: about.plainText,
                 style = AuraType.RowSubtitle,
                 color = AuraPalette.OnGround,
                 maxLines = ABOUT_ARTIST_BIO_LINES,
@@ -177,6 +179,7 @@ private fun AuraAboutArtistCard(meta: MediaMetadata, onOpenArtist: (String) -> U
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            AboutTranslationLine(aboutTranslation)
         }
     }
 }
@@ -238,6 +241,9 @@ private object PlayerArtistListeners {
  */
 @Composable
 private fun AuraSongCreditsCards(meta: MediaMetadata) {
+    // Owner 2026-12-03: Apple's role names and album notes in the app's language when Apple has them.
+    val context = LocalContext.current
+    val language = remember(context) { resolveAppLanguageTag(context) }
     // Drawn at once when this session already has the song's credits (no card popping in a frame late).
     var credits by remember(meta.id) { mutableStateOf(AppleMusicSongCredits.cached(meta.id)) }
     LaunchedEffect(meta.id) {
@@ -247,7 +253,7 @@ private fun AuraSongCreditsCards(meta: MediaMetadata) {
         if (title.isBlank() || artist.isNullOrBlank()) return@LaunchedEffect
         val duration = meta.duration.takeIf { it > 0 }
         credits = AuraPlayerInfoRequests.shared.once("credits:${meta.id}", failed = { it == null }) {
-            AppleMusicSongCredits.fetch(meta.id, title, artist, duration, systemRegionCode())
+            AppleMusicSongCredits.fetch(meta.id, title, artist, duration, systemRegionCode(), language)
         }
     }
     val albumUrl = credits?.albumUrl
@@ -255,8 +261,9 @@ private fun AuraSongCreditsCards(meta: MediaMetadata) {
     LaunchedEffect(albumUrl) {
         val url = albumUrl ?: return@LaunchedEffect
         if (notes != null) return@LaunchedEffect
-        notes = AuraPlayerInfoRequests.shared.once("album-notes:$url", failed = { it == null }) { AppleAlbumNotes.fetch(url) }
+        notes = AuraPlayerInfoRequests.shared.once("album-notes:$url", failed = { it == null }) { AppleAlbumNotes.fetch(url, language) }
     }
+    val notesTranslation = rememberAboutTranslation(notes?.first?.takeIf { it.isNotBlank() }, notes?.second)
 
     credits?.takeIf { !it.isEmpty }?.let { found ->
         Column(
@@ -304,7 +311,8 @@ private fun AuraSongCreditsCards(meta: MediaMetadata) {
         }
     }
 
-    notes?.takeIf { it.isNotBlank() }?.let { text ->
+    notes?.first?.takeIf { it.isNotBlank() }?.let { original ->
+        val text = notesTranslation.text ?: original
         var expanded by remember(albumUrl) { mutableStateOf(false) }
         Column(
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -337,6 +345,7 @@ private fun AuraSongCreditsCards(meta: MediaMetadata) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            AboutTranslationLine(notesTranslation)
         }
     }
 }
@@ -347,21 +356,27 @@ private const val ALBUM_NOTES_FOLDED_LINES = 4
 /**
  * Apple's editor notes of an album page, by its URL, for the session (the most recently asked kept): «no notes» is an answer and
  * kept; a page that did not answer is asked again next time. One request (~50 KB compressed) per album. Never throws.
+ * Owner 2026-12-03: each answer is (notes, the page's language). The page is asked in the app's language first (`?l=`); when Apple
+ * has no notes in it (it never fills them with English), the store's own page as before — whose notes the card offers translated.
  */
 private object AppleAlbumNotes {
     private const val CACHE_SIZE = 50
-    private val cache = object : LinkedHashMap<String, String>(CACHE_SIZE, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean = size > CACHE_SIZE
+    private val cache = object : LinkedHashMap<String, Pair<String, String?>>(CACHE_SIZE, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<String, String?>>?): Boolean = size > CACHE_SIZE
     }
 
-    /** The notes already answered ("" = the album has none), or null when not asked yet. */
-    fun cached(albumUrl: String): String? = synchronized(cache) { cache[albumUrl] }
+    /** The notes already answered ("" = the album has none) and their language, or null when not asked yet. */
+    fun cached(albumUrl: String): Pair<String, String?>? = synchronized(cache) { cache[albumUrl] }
 
-    /** The notes ("" when the album has none); null when the page did not answer. */
-    suspend fun fetch(albumUrl: String): String? {
+    /** The notes ("" when the album has none) and their language; null when the page did not answer. */
+    suspend fun fetch(albumUrl: String, language: String): Pair<String, String?>? {
         cached(albumUrl)?.let { return it }
-        val html = AppleMusicAlbumPage.getText(albumUrl) ?: return null
-        val notes = AppleMusicAlbumPage.parseAlbumPage(html)?.notes.orEmpty()
+        val native = AppleMusicAlbumPage.getText(albumUrl, mapOf("l" to language))?.let(AppleMusicAlbumPage::parseAlbumPage)
+        val notes = native?.notes?.let { it to native.language } ?: run {
+            val html = AppleMusicAlbumPage.getText(albumUrl) ?: return null
+            val page = AppleMusicAlbumPage.parseAlbumPage(html)
+            page?.notes.orEmpty() to page?.language
+        }
         synchronized(cache) { cache[albumUrl] = notes }
         return notes
     }

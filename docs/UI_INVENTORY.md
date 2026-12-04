@@ -3080,6 +3080,7 @@ idioma de la app, si la traducción falló o si el ajuste de arriba está apagad
 | Ídem (parada de foco propia) | TV > Artista (bajo la tarjeta «Acerca de») | TvArtistScreen.kt (`TvAboutTranslationLine`) | conmutador | ocasional | solo con texto traducido |
 | Ídem (parada de foco propia) | TV > Álbum (fila tras «Acerca de este álbum») | TvCollectionScreens.kt (`TvAboutTranslationLine`) | conmutador | ocasional | solo con texto traducido |
 | Ídem (parada de foco propia) | TV > Reproductor > Información (bajo la biografía) | TvArtistInfo.kt (`TvAboutTranslationLine`) | conmutador | ocasional | solo con texto traducido |
+| Ídem | Reproductor (teléfono, plegable, tableta) > bajo la letra > «Acerca del artista» y «Sobre el álbum» | AuraPlayerInfo.kt (`AboutTranslationLine`) | conmutador | ocasional | solo con texto traducido |
 
 ### Grupo «Más ajustes de letras» (2026-11-23, fila 735)
 
