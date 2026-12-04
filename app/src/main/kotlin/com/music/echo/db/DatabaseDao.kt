@@ -899,6 +899,10 @@ interface DatabaseDao {
     @Query("SELECT *, (SELECT COUNT(1) FROM song_artist_map JOIN song ON song_artist_map.songId = song.id WHERE artistId = artist.id AND (song.inLibrary IS NOT NULL OR song.liked = 1)) AS songCount FROM artist WHERE followedByUserAt IS NOT NULL ORDER BY name")
     fun artistsBookmarkedByNameAsc(): Flow<List<Artist>>
 
+    // The names of the followed artists only (the same `followedByUserAt` test as above), without the song count: re-read when the
+    // artist table changes, not on every write to the song table (battery, rule 7).
+    @Query("SELECT name FROM artist WHERE followedByUserAt IS NOT NULL")
+    fun followedArtistNames(): Flow<List<String>>
     @Transaction
     @SuppressWarnings(RoomWarnings.QUERY_MISMATCH)
     @Query("SELECT *, (SELECT COUNT(1) FROM song_artist_map JOIN song ON song_artist_map.songId = song.id WHERE artistId = artist.id AND (song.inLibrary IS NOT NULL OR song.liked = 1)) AS songCount FROM artist WHERE followedByUserAt IS NOT NULL ORDER BY songCount")

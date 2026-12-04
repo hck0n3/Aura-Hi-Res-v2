@@ -22,17 +22,26 @@ import iad1tya.echo.music.utils.AppleMusicArtistPage
 import iad1tya.echo.music.utils.discovery.DiscoveryParsers
 import iad1tya.echo.music.utils.discovery.DiscoveryRepository
 import iad1tya.echo.music.utils.discovery.DiscoveryRules
-import iad1tya.echo.music.utils.subscribedArtistKeys
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -86,17 +95,43 @@ class DiscoveryViewModel @Inject constructor(
     private val _popularity = MutableStateFlow<Popularity?>(null)
     val popularity: StateFlow<Popularity?> = _popularity.asStateFlow()
 
+    /**
+     * The artists subscribed in Aura (row 366's local source of «followed»), [DiscoveryRules.fold]ed. Owner 2026-12-04: the genre
+     * releases are only theirs, and a follow or unfollow filters the page already read again, without asking Apple.
+     */
+    private val followedKeys: Flow<Set<String>> = database.followedArtistNames()
+        .map { names ->
+            val keys: Set<String> = names.mapNotNullTo(HashSet()) { DiscoveryRules.fold(it).ifEmpty { null } }
+            keys
+        }
+        .catch { emit(emptySet()) }
+        .distinctUntilChanged()
+        .flowOn(Dispatchers.Default)
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
+
     /** Novedades' «Lanzamientos por género»: Apple's genres for the country, those of the user's taste first; null = not shown. */
     private val _genres = MutableStateFlow<List<DiscoveryParsers.AppleGenre>?>(null)
-    val genres: StateFlow<List<DiscoveryParsers.AppleGenre>?> = _genres.asStateFlow()
+    val genres: StateFlow<List<DiscoveryParsers.AppleGenre>?> =
+        combine(_genres, followedKeys) { genres, followed -> genres?.takeIf { followed.isNotEmpty() } }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** The genre whose releases are shown; null until one fits the user's taste or a chip is tapped. */
     private val _genre = MutableStateFlow<DiscoveryParsers.AppleGenre?>(null)
     val genre: StateFlow<DiscoveryParsers.AppleGenre?> = _genre.asStateFlow()
 
-    /** The releases of [genre] by artists the user follows; null while they load, when Apple gave none or none is theirs. */
-    private val _genreReleases = MutableStateFlow<DiscoveryRepository.GenreReleases?>(null)
-    val genreReleases: StateFlow<DiscoveryRepository.GenreReleases?> = _genreReleases.asStateFlow()
+    /** All of [genre]'s releases as Apple gave them; null while they load or when Apple gave none. */
+    private val genrePage = MutableStateFlow<DiscoveryRepository.GenreReleases?>(null)
+
+    /** [genrePage] by artists the user follows (both lists empty: none is theirs); null while it loads or when Apple gave none. */
+    val genreReleases: StateFlow<DiscoveryRepository.GenreReleases?> =
+        combine(genrePage, followedKeys) { page, followed ->
+            page?.let {
+                DiscoveryRepository.GenreReleases(
+                    albums = DiscoveryRules.byFollowedArtists(it.albums, followed) { item -> item.artist },
+                    songs = DiscoveryRules.byFollowedArtists(it.songs, followed) { item -> item.artist },
+                )
+            }
+        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /**
      * The key of the card whose tap is finding its song, album or list on YouTube Music (the card shows a spinner); null when none.
@@ -245,8 +280,8 @@ class DiscoveryViewModel @Inject constructor(
         genresStarted = true
         viewModelScope.launch {
             val (genres, top) = withContext(Dispatchers.IO) {
-                // Owner 2026-12-04: only the followed artists' releases are shown; with none followed, Apple is not asked.
-                if (followedArtistKeys().isEmpty()) return@withContext null
+                // Owner 2026-12-04: only the followed artists' releases are shown; Apple is not asked until the user follows someone.
+                followedKeys.firstOrNull { it.isNotEmpty() } ?: return@withContext null
                 val country = DiscoveryRepository.contentCountry(context).also(::rememberCountry)
                 DiscoveryRepository.appleGenres(context, country)?.let { it to taste().topGenres }
             } ?: run {
@@ -261,25 +296,14 @@ class DiscoveryViewModel @Inject constructor(
 
     /** Shows [genre]'s releases (a chip was tapped); the one already shown or loading is not asked again. */
     fun selectGenre(genre: DiscoveryParsers.AppleGenre) {
-        if (_genre.value?.curatorId == genre.curatorId && (_genreReleases.value != null || genreJob?.isActive == true)) return
+        if (_genre.value?.curatorId == genre.curatorId && (genrePage.value != null || genreJob?.isActive == true)) return
         _genre.value = genre
-        _genreReleases.value = null
+        genrePage.value = null
         genreJob?.cancel()
         genreJob = viewModelScope.launch(Dispatchers.IO) {
-            _genreReleases.value = DiscoveryRepository.genreReleases(context, country, genre.curatorId)?.let { all ->
-                val followed = followedArtistKeys()
-                DiscoveryRepository.GenreReleases(
-                    albums = DiscoveryRules.byFollowedArtists(all.albums, followed) { it.artist },
-                    songs = DiscoveryRules.byFollowedArtists(all.songs, followed) { it.artist },
-                ).takeIf { it.albums.isNotEmpty() || it.songs.isNotEmpty() }
-            }
+            genrePage.value = DiscoveryRepository.genreReleases(context, country, genre.curatorId)
         }
     }
-
-    /** The artists subscribed in Aura (row 366's local source of «followed»), [DiscoveryRules.fold]ed. */
-    private suspend fun followedArtistKeys(): Set<String> =
-        runCatching { database.subscribedArtistKeys().namesLower }.getOrDefault(emptySet())
-            .mapTo(HashSet(), DiscoveryRules::fold).apply { remove("") }
 
     // ── Buscar ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
