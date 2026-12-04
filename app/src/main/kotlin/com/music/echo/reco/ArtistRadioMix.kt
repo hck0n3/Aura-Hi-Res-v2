@@ -64,6 +64,12 @@ class ArtistRadioMix<T>(
         }
     }
 
+    /** Removes every pending song [drop] selects (the artist's and the similar artists'); placed songs are not touched. */
+    fun dropWhere(drop: (T) -> Boolean) {
+        own.removeAll(drop)
+        similar.values.forEach { it.removeAll(drop) }
+    }
+
     /** Songs still waiting to be placed. */
     fun pending(): Int = own.count(::isFresh) + similar.values.sumOf { b -> b.count(::isFresh) }
 

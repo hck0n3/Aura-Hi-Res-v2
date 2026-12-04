@@ -66,15 +66,16 @@ class ArtistRadioShaper(
     }
 
     /**
-     * A song the radio may pick: allowed ([allowed]) and never heard (rows 645/650). The service drops a heard song from every
-     * page after the first anyway; leaving it out here, before the pattern is fixed, keeps the 1-to-2 order intact.
+     * Heard, as the smart queue counts it (rows 645/650). Only the pages after the first are judged by it, as the service
+     * judges them: the service drops a heard song from those pages anyway, and leaving it out of the pools before the pattern
+     * is fixed keeps the 1-to-2 order intact. The first page and «Populares» are never judged by it (a fan's radio opens with
+     * his hits, as before).
      */
-    private fun keep(song: SongItem, no: DislikeStore.Disliked): Boolean =
-        allowed(song, no) && !runCatching { heard(song) }.getOrDefault(false)
+    private fun isHeard(song: SongItem): Boolean = runCatching { heard(song) }.getOrDefault(false)
 
     /** YouTube's radio rows that are songs: not a user upload ([MUSIC_VIDEO_TYPE_UGC]) nor a row with no music type. */
     private fun radioSongs(page: List<SongItem>, no: DislikeStore.Disliked): List<SongItem> =
-        page.filter { it.musicVideoType != null && it.musicVideoType != MUSIC_VIDEO_TYPE_UGC && keep(it, no) }
+        page.filter { it.musicVideoType != null && it.musicVideoType != MUSIC_VIDEO_TYPE_UGC && allowed(it, no) }
 
     override suspend fun warmUp() = prepare(network = true)
 
@@ -99,7 +100,7 @@ class ArtistRadioShaper(
             }
             if (!needPage) pageDone = true
             if (!ownAdded && popular.isNotEmpty()) {
-                mix.addOwn(popular.filter { keep(it, no) })
+                mix.addOwn(popular.filter { allowed(it, no) })
                 ownAdded = true
             }
         }
@@ -135,6 +136,7 @@ class ArtistRadioShaper(
                 mix.add(fresh)
                 similar.forEach(mix::add)
                 exhausted = nextSimilar >= similarArtists.size
+                mix.dropWhere(::isHeard)
                 mix.nextBatch(last = last && exhausted, similarComing = !exhausted)
             }
             fresh = emptyList()
@@ -143,7 +145,10 @@ class ArtistRadioShaper(
             if (!last || batch.isNotEmpty() || exhausted) break
         }
         return lock.withLock {
-            if (last && batch.isEmpty()) batch = mix.nextBatch(last = true)
+            if (last && batch.isEmpty()) {
+                mix.dropWhere(::isHeard)
+                batch = mix.nextBatch(last = true)
+            }
             batch.also { log(if (last) "last" else "next", page.size, it.size) }
         }
     }
@@ -162,7 +167,7 @@ class ArtistRadioShaper(
         }
         if (wanted.isEmpty()) return emptyList()
         val pages = coroutineScope { wanted.map { artist -> async { runCatching { loadArtist(artist.id) }.getOrNull() } }.awaitAll() }
-        return pages.mapNotNull { page -> page?.let { songsOf(it).filter { s -> keep(s, no) }.take(ArtistRadioMix.PER_ARTIST) } }
+        return pages.mapNotNull { page -> page?.let { songsOf(it).filter { s -> allowed(s, no) && !isHeard(s) }.take(ArtistRadioMix.PER_ARTIST) } }
     }
 
     private fun log(page: String, input: Int, output: Int) {

@@ -121,20 +121,20 @@ class ArtistRadioShaperTest {
     }
 
     @Test
-    fun `songs the smart queue counts as heard are never picked, so the one-to-two order survives the service's no-repeat`() = runBlocking {
+    fun `heard songs open the radio as before, and from the second page they are never picked so the one-to-two order holds`() = runBlocking {
         val similar = listOf(artist("UCs1", "Sim1"), artist("UCs2", "Sim2"))
         val pages = Pages(similar.associate { it.id to page(it.id, it.title, 8) })
         val shaper = ArtistRadioShaper(
             "UCseed", "Seed", (1..8).map { song("seed$it", "Seed", "UCseed") }, similar, { DislikeStore.Disliked() }, pages::load,
         )
-        val heardIds = setOf("seed1", "seed2", "Sim1-1", "r1")
+        val heardIds = setOf("seed1", "seed4", "Sim1-1", "r1", "r9")
         shaper.useHeard { it.id in heardIds }
         shaper.warmUp()
         val first = shaper.shapeFirst(listOf(song("r1", "Other", "UCo"), song("r2", "Other2", "UCo2"), song("r3", "Other3", "UCo3")))
-        val next = shaper.shapeNext(emptyList(), last = false)
-        val all = (first + next).map { it.id }
-        assertEquals("seed3", all.first())
-        assertFalse(all.any { it in heardIds })
+        assertEquals("a fan's radio opens with his hits", listOf("seed1", "r1", "r2", "seed2", "r3"), first.map { it.id })
+        val next = shaper.shapeNext(listOf(song("r9", "Other9", "UCo9")), last = false)
+        assertFalse(next.any { it.id in heardIds })
+        assertTrue(next.any { it.id == "Sim1-2" })
         (first + next).forEachIndexed { i, s -> assertEquals("slot $i", i % 3 == 0, s.artists.first().name == "Seed") }
     }
 

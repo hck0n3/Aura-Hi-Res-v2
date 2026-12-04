@@ -163,6 +163,19 @@ class ArtistRadioMixTest {
     }
 
     @Test
+    fun `dropped songs leave both pools and the pattern still holds`() {
+        val m = mix()
+        m.addOwn(songs("Seed", 6))
+        m.add(songs("A", 3) + songs("B", 3))
+        m.dropWhere { it.id in setOf("Seed1", "Seed2", "A1", "B2") }
+        assertEquals(8, m.pending())
+        val batch = m.nextBatch(last = false)
+        assertEquals("Seed3", batch.first().id)
+        assertFalse(batch.any { it.id in setOf("Seed1", "Seed2", "A1", "B2") })
+        batch.forEachIndexed { i, s -> assertEquals("slot $i", i % 3 == 0, s.artist == "Seed") }
+    }
+
+    @Test
     fun `at the end of the source everything placeable goes out and the rest is dropped`() {
         val m = mix()
         m.addOwn(songs("Seed", 6))

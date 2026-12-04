@@ -37,7 +37,7 @@ class YouTubeQueue(
         suspend fun shapeNext(page: List<SongItem>, last: Boolean): List<SongItem>
         /** Songs still to come after YouTube's pages run out. */
         fun hasPending(): Boolean
-        /** What the smart queue counts as already heard (rows 645/650), read-only: such songs are not picked. */
+        /** What the smart queue counts as already heard (rows 645/650), read-only: not picked on the pages after the first. */
         fun useHeard(heard: (SongItem) -> Boolean)
     }
 

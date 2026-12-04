@@ -5333,7 +5333,8 @@ class MusicService :
         initialLoadPendingGeneration = myGeneration
 
         currentQueue = queue
-        // Owner-approved «Radio de artista mejorada»: the artist radio picks among songs never heard (rows 645/650), read-only.
+        // Owner-approved «Radio de artista mejorada»: from its second page the artist radio picks among songs never heard
+        // (rows 645/650), read-only; its first page is not judged, as before.
         (queue as? YouTubeQueue)?.useHeard { song -> song.toMediaItem().isHeardForSmartQueue(null) }
         queueTitle = null
         // Arm the adoption latch: from here until the context is adopted below, the transition path must
