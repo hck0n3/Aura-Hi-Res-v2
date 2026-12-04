@@ -175,6 +175,17 @@ class InfoTranslationTest {
     }
 
     @Test
+    fun `an unanswered text is not asked again for a while`() {
+        val failures = RecentFailures(windowMs = 300_000L)
+        assertFalse(failures.blocked("k", 1_000L))
+        failures.record("k", 1_000L)
+        assertTrue(failures.blocked("k", 1_000L))
+        assertTrue(failures.blocked("k", 300_999L))
+        assertFalse("asked again after the window", failures.blocked("k", 301_000L))
+        assertFalse("another text is not held back", failures.blocked("other", 2_000L))
+    }
+
+    @Test
     fun `the disk cache round-trips texts with tabs, line breaks and backslashes`() {
         val entries = listOf(
             "k1|es" to TranslationEntry("Línea uno\n\nLínea\tdos \\ fin", "en"),

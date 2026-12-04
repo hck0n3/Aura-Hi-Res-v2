@@ -226,6 +226,20 @@ class BoundedLru<K, V>(private val maxEntries: Int) {
     @Synchronized fun size(): Int = map.size
 }
 
+/**
+ * Review fix (rule 7): the keys whose translation got no answer in the last [windowMs] — asked again only after it, so a text
+ * scrolled in and out (the player's cards, a lazy list) while Google blocks the IP (rows 192/193) does not relaunch its requests.
+ */
+class RecentFailures(private val windowMs: Long, maxEntries: Int = 64) {
+    private val failedAt = BoundedLru<String, Long>(maxEntries)
+
+    fun blocked(key: String, nowMs: Long): Boolean = failedAt[key]?.let { nowMs - it in 0 until windowMs } == true
+
+    fun record(key: String, nowMs: Long) {
+        failedAt[key] = nowMs
+    }
+}
+
 /** The disk form of the translation cache: one entry a line, `key \t source \t text` (escaped); a blank text = no translation needed. */
 object TranslationCacheCodec {
     private fun escape(s: String) = s.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n").replace("\r", "")

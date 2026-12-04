@@ -2,6 +2,7 @@ package iad1tya.echo.music.utils
 
 import android.content.Context
 import iad1tya.echo.music.lyrics.GoogleKeylessTranslate
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -68,12 +69,35 @@ object TextTranslator {
         memory[key]?.let { return@withContext toResult(it) }
         loadDisk(context)
         disk[key]?.let { memory[key] = it; return@withContext toResult(it) }
-        if (!isOnline(context)) return@withContext Result.Failed
-        val tl = InfoLanguage.base(targetLanguage) ?: return@withContext Result.Failed
+        // Review fix (rule 7): an unanswered text is not asked again for [FAILURE_BACKOFF_MS], and the screens that show the same
+        // text at once (the artist page and the player's card) share one request.
+        if (failures.blocked(key, System.currentTimeMillis())) return@withContext Result.Failed
+        val (owner, pending) = synchronized(inFlight) {
+            inFlight[key]?.let { false to it } ?: (true to CompletableDeferred<Result>().also { inFlight[key] = it })
+        }
+        if (!owner) return@withContext pending.await()
+        try {
+            requestTranslation(context, key, text, targetLanguage, sourceHint).also { pending.complete(it) }
+        } catch (e: Throwable) {
+            pending.completeExceptionally(e)
+            throw e
+        } finally {
+            synchronized(inFlight) { inFlight.remove(key) }
+        }
+    }
+
+    private const val FAILURE_BACKOFF_MS = 5 * 60_000L
+    private val failures = RecentFailures(FAILURE_BACKOFF_MS)
+    private val inFlight = HashMap<String, CompletableDeferred<Result>>()
+
+    private suspend fun requestTranslation(context: Context, key: String, text: String, targetLanguage: String, sourceHint: String?): Result {
+        if (!isOnline(context)) return Result.Failed
+        val tl = InfoLanguage.base(targetLanguage) ?: return Result.Failed
         val entry = withTimeoutOrNull(TIMEOUT_MS) { google(text, tl, sourceHint, targetLanguage) }
         if (entry == null) {
+            failures.record(key, System.currentTimeMillis())
             Timber.tag("InfoTranslate").i("INFO_TRANSLATE failed chars=%d source=%s target=%s", text.length, sourceHint ?: "auto", tl)
-            return@withContext Result.Failed
+            return Result.Failed
         }
         Timber.tag("InfoTranslate").i(
             "INFO_TRANSLATE %s chars=%d source=%s target=%s",
@@ -85,7 +109,7 @@ object TextTranslator {
         memory[key] = entry
         disk[key] = entry
         saveDisk(context)
-        toResult(entry)
+        return toResult(entry)
     }
 
     private fun google(text: String, tl: String, hint: String?, target: String): TranslationEntry? {
