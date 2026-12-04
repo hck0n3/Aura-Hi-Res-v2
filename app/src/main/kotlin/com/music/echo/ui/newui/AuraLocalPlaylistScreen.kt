@@ -722,7 +722,7 @@ fun AuraLocalPlaylistScreen(
                                         // The build can take a few seconds (online top-up): a queue the user started in the
                                         // meantime wins, and the late mix is dropped.
                                         val generationAtTap = playerConnection.service.queueGeneration
-                                        viewModel.buildSmartMix(songs, heardIds) { items, suggestions ->
+                                        viewModel.buildSmartMix(songs, heardIds, playerConnection.service::isSongFullyCached) { items, suggestions ->
                                             if (playerConnection.service.queueGeneration != generationAtTap) return@buildSmartMix
                                             if (items.isEmpty()) {
                                                 // Every song of the list was heard in this lap: the ordinary shuffle decides.

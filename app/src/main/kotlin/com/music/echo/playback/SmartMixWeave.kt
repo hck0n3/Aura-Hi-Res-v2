@@ -18,6 +18,19 @@ object SmartMixWeave {
     fun suggestionCount(ownCount: Int): Int = minOf(MAX_SUGGESTIONS, ownCount / PERIOD).coerceAtLeast(0)
 
     /**
+     * The list's own [songs] the queue will really play, before the weave: each id once, without the ones playQueue drops
+     * AFTER it — [isHidden] (a video while «hide videos» / data saver is on) and [isUnavailable] (known unavailable and not
+     * fully on disk, MusicService.playQueue's UNAVAILABLE filter). Dropped later, they would put two suggestions together
+     * and leave K computed on songs that never play.
+     */
+    fun <T> playableOwn(
+        songs: List<T>,
+        id: (T) -> String,
+        isHidden: (T) -> Boolean,
+        isUnavailable: (String) -> Boolean,
+    ): List<T> = songs.distinctBy(id).filter { !isHidden(it) && !isUnavailable(id(it)) }
+
+    /**
      * The list's own songs still to hear in this lap, shuffled, with the artist spacing the player applies to a shuffle
      * ([ShuffleOrdering.spaceArtists]), which a smart mix does not get from the player because it plays with shuffle off.
      *

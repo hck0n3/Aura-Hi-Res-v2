@@ -69,6 +69,25 @@ class SmartMixWeaveTest {
         assertTrue(indices.zipWithNext().all { (previous, next) -> next - previous == SmartMixWeave.PERIOD })
     }
 
+    /** What playQueue drops after the weave goes before it: K counts only songs that play, and no two suggestions meet. */
+    @Test
+    fun `own songs - duplicates, hidden videos and unavailable songs not on disk are left out before the weave`() {
+        data class S(val id: String, val video: Boolean = false)
+        val songs = listOf(S("a"), S("b"), S("a"), S("v", video = true), S("gone"), S("gone-cached"), S("c"))
+        val unavailable = setOf("gone", "gone-cached")
+        val cached = setOf("gone-cached")
+        val playable = SmartMixWeave.playableOwn(
+            songs,
+            id = { it.id },
+            isHidden = { it.video },
+            isUnavailable = { it in unavailable && it !in cached },
+        )
+        assertEquals(listOf("a", "b", "gone-cached", "c"), playable.map { it.id })
+        assertEquals(1, SmartMixWeave.suggestionCount(playable.size))
+        // Nothing hidden or unavailable: only the duplicate row goes.
+        assertEquals(6, SmartMixWeave.playableOwn(songs, { it.id }, { false }, { false }).size)
+    }
+
     @Test
     fun `own songs - only this lap's unheard ones, each once, no needless same-artist pairs`() {
         val songs = (1..30).map { it to "artist-${it % 6}" }

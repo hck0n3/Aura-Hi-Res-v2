@@ -867,23 +867,31 @@ constructor(
      * the lap's memory, empty to start over), shuffled, with K (computed on them) new songs woven in at positions 3, 6, 9… —
      * see [iad1tya.echo.music.playback.SmartMixWeave]. Built here so the player only has to play it in order. [onReady] gets
      * the queue and how many of it are suggestions: an empty queue (nothing left in the lap) or 0 suggestions both mean
-     * the caller plays the ordinary shuffle instead.
+     * the caller plays the ordinary shuffle instead. [isFullyCached] = MusicService.isSongFullyCached (off the main thread).
      */
     fun buildSmartMix(
         songs: List<PlaylistSong>,
         heardIds: Set<String>,
+        isFullyCached: (String) -> Boolean,
         onReady: (items: List<androidx.media3.common.MediaItem>, suggestions: Int) -> Unit,
     ) {
         if (_smartMixBuilding.value) return
         _smartMixBuilding.value = true
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                // What playQueue would drop AFTER the weave (a duplicate row, a video while «hide videos» / data saver is on)
-                // goes before it, so the queue that plays keeps one suggestion in three and never two together.
+                // What playQueue would drop AFTER the weave (a duplicate row, a video while «hide videos» / data saver is on,
+                // an unavailable song not on disk) goes before it, so the queue that plays keeps one suggestion in three and
+                // never two together.
                 val prefs = context.dataStore.data.first()
                 val hideVideos = (prefs[HideVideoSongsKey] ?: false) ||
                     (prefs[iad1tya.echo.music.constants.DataSaverEnabledKey] ?: false)
-                val playable = songs.distinctBy { it.song.id }.filter { !(hideVideos && it.song.song.isVideo) }
+                val unavailableIds = iad1tya.echo.music.utils.UnavailableSongs.ids.value
+                val playable = iad1tya.echo.music.playback.SmartMixWeave.playableOwn(
+                    songs,
+                    id = { it.song.id },
+                    isHidden = { hideVideos && it.song.song.isVideo },
+                    isUnavailable = { it in unavailableIds && !isFullyCached(it) },
+                )
                 val own = iad1tya.echo.music.playback.SmartMixWeave.orderOwn(
                     playable,
                     heard = { it.song.id in heardIds },
