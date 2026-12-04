@@ -544,9 +544,11 @@ object DiscoveryRepository {
             }
         }
         if (!youtubeArtAsked.add(asked)) {
+            // A read that ended between the memory look above and putIfAbsent has already stored its cover.
+            val stored = youtubeArtMutex.withLock { youtubeArtToday(context, today)[key] }?.ifEmpty { null }
             youtubeArtInFlight.remove(asked, mine)
-            mine.complete(YoutubeArtOutcome.Done(null))
-            return null
+            mine.complete(YoutubeArtOutcome.Done(stored))
+            return stored
         }
         val url = try {
             readYoutubeCategoryArt(context, key, browseId, params, today)
