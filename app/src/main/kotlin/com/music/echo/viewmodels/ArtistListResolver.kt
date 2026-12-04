@@ -25,6 +25,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -238,7 +239,7 @@ object ArtistListResolver {
         spotifyReleases[key.value]?.let { return it }
         val out = ArrayList<AppleMusicArtistPage.Track>()
         while (out.size < SPOTIFY_RELEASE_MAX) {
-            val album = spotifyRead(context, key) { Spotify.album(key.id, offset = out.size) } ?: return null
+            val album = spotifyRead(context, key, "release_tracks", out.size) { Spotify.album(key.id, offset = out.size) } ?: return null
             val page = album.tracks?.items.orEmpty()
             for (track in page) {
                 if (track.name.isBlank() || track.isLocal) continue
@@ -262,6 +263,13 @@ object ArtistListResolver {
         val entry = entry(key)
         synchronized(entry) {
             if (!fresh && entry.userJob?.isActive == true) return
+            val now = entry.state.value
+            Timber.tag("ArtistLists").i(
+                "LIST_OPEN key=%s mode=%s rows=%d done=%s failed=%s stalled=%s busy=%s",
+                key.value,
+                if (fresh) "fresh" else if (force) "force" else if (recheck) "recheck" else "continue",
+                now.rows.size, now.done, now.failed, now.stalled, entry.mutex.isLocked,
+            )
             // A preload that failed or stalled is not this run's verdict: no «Reintentar» while it is trying.
             entry.state.value = entry.state.value.copy(failed = false, stalled = false)
             val previous = entry.userJob
@@ -357,23 +365,24 @@ object ArtistListResolver {
                 val pending = synchronized(entry) { (0 until target).filter { entry.results[it] == null || it in entry.recheck } }
                 if (pending.isEmpty()) {
                     if (entry.tracks.size >= upTo || entry.sourceRead) {
-                        publish(entry, background)
+                        publish(key, entry, background)
                         return
                     }
-                    if (readMore(context, key, entry)) {
-                        publish(entry, background)
+                    if (readMore(context, key, entry, background)) {
+                        publish(key, entry, background)
                         continue
                     }
                     // Nothing read yet: a list on screen asks again twice before showing «Reintentar»; a preload gives up at once.
                     if (entry.tracks.isEmpty() && (pauses >= SOURCE_RETRIES || (background && !entry.watched()))) {
                         entry.state.value = State(failed = true, running = true)
-                        Timber.tag("ArtistLists").w("LIST_SOURCE_FAILED key=%s", key.value)
+                        Timber.tag("ArtistLists").w("LIST_SOURCE_FAILED key=%s attempts=%d", key.value, pauses + 1)
                         return
                     }
-                    if (!pause(entry, pauses++, background)) return
+                    if (!pause(key, entry, pauses++, background)) return
                     continue
                 }
                 val unanswered = AtomicBoolean(false)
+                val unansweredCount = AtomicInteger(0)
                 val answered = AtomicBoolean(false)
                 for (window in pending.chunked(WINDOW)) {
                     coroutineScope {
@@ -382,13 +391,14 @@ object ArtistListResolver {
                                 val row = matchOne(context, repository, cache, key, entry.tracks[index], index, permits)
                                 if (row == null) {
                                     unanswered.set(true)
+                                    unansweredCount.incrementAndGet()
                                 } else {
                                     answered.set(true)
                                     synchronized(entry) {
                                         entry.results[index] = row
                                         entry.recheck.remove(index)
                                     }
-                                    publish(entry, background)
+                                    publish(key, entry, background)
                                 }
                             }
                         }.awaitAll()
@@ -397,7 +407,16 @@ object ArtistListResolver {
                 }
                 // Searches that still get answers are not a stall: the count of pauses starts again after each pass that found rows.
                 if (answered.get()) pauses = 0
-                if (unanswered.get() && !pause(entry, pauses++, background)) return
+                if (unanswered.get() && !background) {
+                    Timber.tag("ArtistLists").w(
+                        "LIST_SEARCH_UNANSWERED key=%s searched=%d unanswered=%d pause=%d",
+                        key.value,
+                        pending.size,
+                        unansweredCount.get(),
+                        pauses,
+                    )
+                }
+                if (unanswered.get() && !pause(key, entry, pauses++, background)) return
             }
         } finally {
             saveLater(cache)
@@ -408,11 +427,11 @@ object ArtistListResolver {
      * After an unanswered read or search: waits the [pauses]-th pause and says to go on — for a list the user opened or is looking at.
      * A preload nobody looks at stops instead (the next run goes on). Past the last pause the list shows [State.stalled].
      */
-    private suspend fun pause(entry: Entry, pauses: Int, background: Boolean): Boolean {
+    private suspend fun pause(key: ArtistLists.Key, entry: Entry, pauses: Int, background: Boolean): Boolean {
         if (background && !entry.watched()) return false
         if (pauses >= MAX_PAUSES) {
             entry.state.value = entry.state.value.copy(stalled = true)
-            Timber.tag("ArtistLists").w("LIST_STALLED rows=%d total=%s", entry.state.value.rows.size, entry.total)
+            Timber.tag("ArtistLists").w("LIST_STALLED key=%s rows=%d total=%s", key.value, entry.state.value.rows.size, entry.total)
             return false
         }
         delay(PAUSES_S[pauses] * 1_000L)
@@ -420,7 +439,7 @@ object ArtistListResolver {
     }
 
     /** [background]: a preload's list ends at DEBUG (not in the shared app.log); a list the user opened, at INFO. */
-    private fun publish(entry: Entry, background: Boolean) {
+    private fun publish(key: ArtistLists.Key, entry: Entry, background: Boolean) {
         val finished = synchronized(entry) {
             val rows = entry.results.filterNotNull()
             val total = entry.total ?: entry.tracks.size.takeIf { entry.sourceRead }
@@ -429,11 +448,11 @@ object ArtistListResolver {
             State(rows = distinctRows(rows), total = total, done = done, running = true).also { entry.state.value = it }.takeIf { done && !wasDone }
         }
         if (finished != null) {
-            val counts = arrayOf<Any?>(finished.rows.size, finished.songs.size, finished.rows.size - finished.songs.size)
+            val counts = arrayOf<Any?>(key.value, finished.rows.size, finished.songs.size, finished.rows.size - finished.songs.size)
             if (background) {
-                Timber.tag("ArtistLists").d("LIST_DONE rows=%d found=%d missing=%d", *counts)
+                Timber.tag("ArtistLists").d("LIST_DONE key=%s rows=%d found=%d missing=%d", *counts)
             } else {
-                Timber.tag("ArtistLists").i("LIST_DONE rows=%d found=%d missing=%d", *counts)
+                Timber.tag("ArtistLists").i("LIST_DONE key=%s rows=%d found=%d missing=%d", *counts)
             }
         }
     }
@@ -480,18 +499,32 @@ object ArtistListResolver {
      * Reads the next part of [key]'s source into [entry]: a page of a Spotify playlist or album, or the whole Apple list. False when the
      * source did not answer.
      */
-    private suspend fun readMore(context: Context, key: ArtistLists.Key, entry: Entry): Boolean {
+    private suspend fun readMore(context: Context, key: ArtistLists.Key, entry: Entry, background: Boolean): Boolean {
+        val offset = entry.rawRead
         val page: SourcePage = when (key.kind) {
-            ArtistLists.Kind.SPOTIFY_PLAYLIST -> spotifyRead(context, key) { Spotify.playlistTracks(key.id, limit = PAGE, offset = entry.rawRead) }
+            ArtistLists.Kind.SPOTIFY_PLAYLIST -> spotifyRead(context, key, "playlist", offset) { Spotify.playlistTracks(key.id, limit = PAGE, offset = offset) }
                 ?.let { paging -> SourcePage(paging.items.map { it.track }, paging.rawCount, paging.total) }
-            ArtistLists.Kind.SPOTIFY_RELEASE -> spotifyRead(context, key) { Spotify.album(key.id, offset = entry.rawRead) }
+            ArtistLists.Kind.SPOTIFY_RELEASE -> spotifyRead(context, key, "album", offset) { Spotify.album(key.id, offset = offset) }
                 ?.let { album -> SourcePage(album.tracks?.items.orEmpty(), album.tracks?.items?.size ?: 0, album.tracks?.total ?: 0) }
             ArtistLists.Kind.APPLE_PLAYLIST -> {
                 val url = pageUrls[key.value] ?: "https://music.apple.com/${key.store}/playlist/${key.id}"
                 AppleMusicArtistPage.fetchPlaylistTracks(url)?.map { it.toSpotifyTrack() }?.let { SourcePage(it, it.size, it.size) }
+                    ?: run {
+                        Timber.tag("ArtistLists").w("LIST_APPLE_READ_FAILED key=%s step=playlist_page", key.value)
+                        null
+                    }
             }
             ArtistLists.Kind.APPLE_RELEASE -> appleRelease(key)?.tracks?.map { it.toSpotifyTrack() }?.let { SourcePage(it, it.size, it.size) }
+                ?: run {
+                    Timber.tag("ArtistLists").w("LIST_APPLE_READ_FAILED key=%s step=itunes_lookup", key.value)
+                    null
+                }
         } ?: return false
+        val songs = page.tracks.count { it != null }
+        val log = Timber.tag("ArtistLists")
+        val line = "LIST_READ key=%s offset=%d raw=%d songs=%d total=%d"
+        if (background) log.d(line, key.value, offset, page.rawCount, songs, page.total) else log.i(line, key.value, offset, page.rawCount, songs, page.total)
+        if (offset == 0 && page.rawCount == 0) Timber.tag("ArtistLists").w("LIST_SOURCE_EMPTY key=%s total=%d", key.value, page.total)
         synchronized(entry) {
             for (track in page.tracks) {
                 val usable = track?.takeIf { it.name.isNotBlank() && !it.isLocal } ?: continue
@@ -512,17 +545,36 @@ object ArtistListResolver {
     /**
      * A public Spotify read: with the session or anonymous token ([iad1tya.echo.music.spotify.SpotifyArtistInfo.withReadToken]), and
      * when that fails, with an anonymous token of its own ([iad1tya.echo.music.utils.discovery.DiscoveryRepository.anonymousRead]) — a
-     * session token Spotify refuses or rate-limits no longer leaves the list empty. Null when both fail.
+     * session token Spotify refuses or rate-limits no longer leaves the list empty. Null when both fail. Each try is given up after
+     * [SPOTIFY_READ_TIMEOUT_MS]: a rate-limited read waits as long as Spotify's Retry-After asks, and the list must not hang on it.
+     * Every failure logs the list id, the [step] ([offset]), the token and the HTTP status: `no_token` when no token could be had,
+     * `timeout` when the try was given up, `-1` for a failure that is not an HTTP answer.
      */
-    private suspend fun <T> spotifyRead(context: Context, key: ArtistLists.Key, read: suspend () -> Result<T>): T? {
-        var status: Int? = null
+    private suspend fun <T> spotifyRead(context: Context, key: ArtistLists.Key, step: String, offset: Int, read: suspend () -> Result<T>): T? {
+        var status = "no_token"
         val tracked: suspend () -> Result<T> = {
-            read().onFailure { status = (it as? Spotify.SpotifyException)?.statusCode ?: -1 }
+            read().onFailure { status = ((it as? Spotify.SpotifyException)?.statusCode ?: -1).toString() }
         }
-        iad1tya.echo.music.spotify.SpotifyArtistInfo.withReadToken(context, tracked)?.let { return it }
-        Timber.tag("ArtistLists").w("LIST_SPOTIFY_READ_FAILED key=%s status=%s, trying anonymous", key.value, status)
-        return iad1tya.echo.music.utils.discovery.DiscoveryRepository.anonymousRead(tracked)
+        val app = withTimeoutOrNull(SPOTIFY_READ_TIMEOUT_MS) { Answer(iad1tya.echo.music.spotify.SpotifyArtistInfo.withReadToken(context, tracked)) }
+        app?.value?.let { return it }
+        Timber.tag("ArtistLists").w(
+            "LIST_SPOTIFY_READ_FAILED key=%s step=%s offset=%d token=app status=%s, trying anonymous",
+            key.value, step, offset, if (app == null) "timeout" else status,
+        )
+        status = "no_token"
+        val anonymous = withTimeoutOrNull(SPOTIFY_READ_TIMEOUT_MS) { Answer(iad1tya.echo.music.utils.discovery.DiscoveryRepository.anonymousRead(tracked)) }
+        anonymous?.value?.let { return it }
+        Timber.tag("ArtistLists").w(
+            "LIST_SPOTIFY_READ_FAILED key=%s step=%s offset=%d token=anonymous status=%s",
+            key.value, step, offset, if (anonymous == null) "timeout" else status,
+        )
+        return null
     }
+
+    /** A read's answer, null included, told apart from a try given up ([withTimeoutOrNull]'s null). */
+    private class Answer<T>(val value: T?)
+
+    private const val SPOTIFY_READ_TIMEOUT_MS = 30_000L
 
     /** Only what the matching and the rows read: no artwork, no album artists (memory: a list can hold thousands). */
     private fun compact(track: SpotifyTrack) = SpotifyTrack(
