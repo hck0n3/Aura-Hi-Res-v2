@@ -719,12 +719,22 @@ fun AuraLocalPlaylistScreen(
                                 onEnhance = { enhanced = !enhanced },
                                 smartMixBuilding = smartMixBuilding,
                                 onSmartMix = if (editable) {
-                                    { heardIds, fallback ->
+                                    smartMix@{ heardIds, fallback ->
+                                        // Limitation: while this device controls another one, playQueue sends the queue there
+                                        // without its own order (playsInOwnOrder) or the suggestion marks, and returns before
+                                        // queueGeneration moves, so the check below cannot see a queue started there. No mix
+                                        // then: the ordinary shuffle goes to that device, as «Aleatorio» does; a mix that was
+                                        // already building is dropped.
+                                        if (iad1tya.echo.music.devicesync.RemotePlayback.active) {
+                                            fallback()
+                                            return@smartMix
+                                        }
                                         // The build can take a few seconds (online top-up): a queue the user started in the
                                         // meantime wins, and the late mix is dropped.
                                         val generationAtTap = playerConnection.service.queueGeneration
                                         viewModel.buildSmartMix(songs, heardIds, playerConnection.service::isSongFullyCached) { items, suggestions ->
                                             if (playerConnection.service.queueGeneration != generationAtTap) return@buildSmartMix
+                                            if (iad1tya.echo.music.devicesync.RemotePlayback.active) return@buildSmartMix
                                             if (items.isEmpty()) {
                                                 // Every song of the list was heard in this lap: the ordinary shuffle decides.
                                                 fallback()

@@ -94,6 +94,21 @@ class SmartMixQueueGuardTest {
         assertTrue(add, afterAdd.trimStart().startsWith("service.countSmartMixAddInCoverage(source.playlistId, generation)"))
     }
 
+    /**
+     * While this device controls another one, playQueue forwards the queue without playsInOwnOrder or the suggestion marks and
+     * before queueGeneration moves: no mix is built (ordinary shuffle), and one already building is dropped.
+     */
+    @Test
+    fun `no smart mix while controlling another device`() {
+        val screen = main("ui/newui/AuraLocalPlaylistScreen.kt")
+        val onSmartMix = screen.substring(screen.indexOf("onSmartMix = if (editable)"), screen.indexOf("val generationAtTap"))
+        assertTrue(onSmartMix, onSmartMix.contains("if (iad1tya.echo.music.devicesync.RemotePlayback.active) {\n"))
+        assertTrue(onSmartMix, onSmartMix.contains("fallback()\n"))
+        assertTrue(onSmartMix, onSmartMix.contains("return@smartMix"))
+        val onReady = screen.substringAfter("return@buildSmartMix\n").substringBefore("\n")
+        assertTrue(onReady, onReady.trim() == "if (iad1tya.echo.music.devicesync.RemotePlayback.active) return@buildSmartMix")
+    }
+
     /** With «Continuar» and 1-2 unheard songs K is 0: the toast must not say that no suggestion was found. */
     @Test
     fun `no slot for a suggestion is told apart from no suggestion found`() {
