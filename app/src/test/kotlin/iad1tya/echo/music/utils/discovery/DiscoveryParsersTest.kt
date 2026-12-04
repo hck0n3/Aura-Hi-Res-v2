@@ -145,4 +145,17 @@ class DiscoveryParsersTest {
         assertTrue("no invisible marks before a name", genres.any { it.title == "T-Pop" })
         assertTrue(DiscoveryParsers.appleGenres("<html></html>").isEmpty())
     }
+
+    @Test
+    fun `the chips show the genre names in the app's language, matched by page id`() {
+        val english = DiscoveryParsers.appleGenres(fixture("apple_music/genre_room_mx.html"))
+        val spanish = DiscoveryParsers.appleGenres(fixture("apple_music/genre_room_mx_es.html"))
+        val labelled = DiscoveryParsers.labelled(english, spanish)
+        assertEquals(english.map { it.curatorId to it.title }, labelled.map { it.curatorId to it.title })
+        val latin = labelled.first { it.curatorId == "1531542847" }
+        assertEquals("Latin", latin.title)
+        assertEquals("Latinoamérica", latin.label)
+        assertEquals("Hip-hop/rap", labelled.first { it.title == "Hip-Hop/Rap" }.label)
+        assertEquals("not in the localized room: English", english, DiscoveryParsers.labelled(english, emptyList()))
+    }
 }

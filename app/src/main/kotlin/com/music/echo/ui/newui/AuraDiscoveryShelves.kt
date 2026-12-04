@@ -405,7 +405,7 @@ internal fun LazyListScope.auraGenreReleasesItems(
             ) {
                 items(genres, key = { "gen_" + it.curatorId }) { genre ->
                     AuraChip(
-                        text = genre.title,
+                        text = genre.label,
                         selected = genre.curatorId == selected?.curatorId,
                         onClick = { ActionLog.tap(ActionId.NOV_GENRE); onGenre(genre) },
                     )

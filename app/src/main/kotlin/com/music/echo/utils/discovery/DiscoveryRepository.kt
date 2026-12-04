@@ -339,7 +339,7 @@ object DiscoveryRepository {
     private const val GENRE_NEW_SONGS_SHELF = "Best New Songs"
 
     @Serializable
-    private data class CachedGenre(val curatorId: String, val title: String)
+    private data class CachedGenre(val curatorId: String, val title: String, val label: String? = null)
 
     /** One album or song of a genre's page. */
     @Serializable
@@ -350,17 +350,37 @@ object DiscoveryRepository {
 
     private val genresMutex = Mutex()
 
-    /** Apple Music's genres for [country], in Apple's order and English names. One request a day per country, on disk. */
+    /**
+     * Apple Music's genres for [country], in Apple's order: English names (compared with the user's genres) and, shown, the names
+     * in the app's language. One request a day per country and language (two when the app is not in English), on disk; when only
+     * the localized read fails, English is shown and nothing is cached, so the next load asks again.
+     */
     suspend fun appleGenres(context: Context, country: String, today: LocalDate = LocalDate.now()): List<DiscoveryParsers.AppleGenre>? =
         withContext(Dispatchers.IO) {
             genresMutex.withLock {
-                readDaily(context, "genres.json", country, today, ListSerializer(CachedGenre.serializer()))?.let { cached ->
-                    return@withContext cached.map { DiscoveryParsers.AppleGenre(it.curatorId, it.title) }
+                val language = appLanguage()
+                val key = "$country|$language"
+                readDaily(context, "genres.json", key, today, ListSerializer(CachedGenre.serializer()))?.let { cached ->
+                    return@withContext cached.map { DiscoveryParsers.AppleGenre(it.curatorId, it.title, it.label ?: it.title) }
                 }
-                val genres = get("https://music.apple.com/$country/room/$APPLE_GENRE_ROOM?l=en-US")?.let(DiscoveryParsers::appleGenres).orEmpty()
-                Timber.tag(TAG).i("GENRES count=%d", genres.size)
-                if (genres.isEmpty()) return@withContext null
-                writeDaily(context, "genres.json", country, today, ListSerializer(CachedGenre.serializer()), genres.map { CachedGenre(it.curatorId, it.title) })
+                val english = get("https://music.apple.com/$country/room/$APPLE_GENRE_ROOM?l=en-US")?.let(DiscoveryParsers::appleGenres).orEmpty()
+                if (english.isEmpty()) {
+                    Timber.tag(TAG).i("GENRES count=0")
+                    return@withContext null
+                }
+                val local = if (language == "en") {
+                    english
+                } else {
+                    get("https://music.apple.com/$country/room/$APPLE_GENRE_ROOM?l=$language")?.let(DiscoveryParsers::appleGenres).orEmpty()
+                }
+                val genres = DiscoveryParsers.labelled(english, local)
+                Timber.tag(TAG).i("GENRES count=%d localized=%d", genres.size, local.size)
+                if (local.isNotEmpty()) {
+                    writeDaily(
+                        context, "genres.json", key, today, ListSerializer(CachedGenre.serializer()),
+                        genres.map { CachedGenre(it.curatorId, it.title, it.label) },
+                    )
+                }
                 genres
             }
         }

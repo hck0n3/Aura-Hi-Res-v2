@@ -107,8 +107,17 @@ object DiscoveryParsers {
             .distinctBy { it.kind to it.appleId }
     }.getOrDefault(emptyList())
 
-    /** One genre of Apple Music's «Browse by Genre» room: the genre's page (an Apple curator) and its name. */
-    data class AppleGenre(val curatorId: String, val title: String)
+    /**
+     * One genre of Apple Music's «Browse by Genre» room: the genre's page (an Apple curator), its English name ([title], what the
+     * user's iTunes genres are compared with) and the name shown ([label], in the app's language when Apple has it).
+     */
+    data class AppleGenre(val curatorId: String, val title: String, val label: String = title)
+
+    /** [english] with each genre's [label] taken from [local] (the same room read in the app's language), by page id; else English. */
+    fun labelled(english: List<AppleGenre>, local: List<AppleGenre>): List<AppleGenre> {
+        val byId = local.associate { it.curatorId to it.title }
+        return english.map { genre -> genre.copy(label = byId[genre.curatorId]?.takeIf { it.isNotBlank() } ?: genre.title) }
+    }
 
     /** The genres of Apple Music's «Browse by Genre» room (`/{cc}/room/6456176470`), in Apple's order, each once. */
     fun appleGenres(html: String): List<AppleGenre> = runCatching {
