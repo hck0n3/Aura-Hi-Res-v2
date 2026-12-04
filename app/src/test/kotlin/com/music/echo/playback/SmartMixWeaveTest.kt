@@ -1,0 +1,137 @@
+package iad1tya.echo.music.playback
+
+import iad1tya.echo.music.dislike.DislikeMatch
+import iad1tya.echo.music.dislike.DislikeStore
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.random.Random
+
+/** «Mezcla inteligente»: where the suggestions go, which songs may be one, and what «Quitar todas» removes. */
+class SmartMixWeaveTest {
+
+    private fun own(n: Int) = (1..n).map { "own-$it" }
+    private fun sug(n: Int) = (1..n).map { "sug-$it" }
+    private fun isSug(s: String) = s.startsWith("sug-")
+
+    @Test
+    fun `K is one suggestion per three songs, capped at thirty`() {
+        assertEquals(0, SmartMixWeave.suggestionCount(0))
+        assertEquals(0, SmartMixWeave.suggestionCount(2))
+        assertEquals(1, SmartMixWeave.suggestionCount(3))
+        assertEquals(3, SmartMixWeave.suggestionCount(11))
+        assertEquals(30, SmartMixWeave.suggestionCount(90))
+        assertEquals(30, SmartMixWeave.suggestionCount(500))
+    }
+
+    @Test
+    fun `one in three, at positions 3, 6, 9, never first and never two in a row`() {
+        for (n in 0..120) {
+            val woven = SmartMixWeave.weave(own(n), sug(40))
+            val k = SmartMixWeave.suggestionCount(n)
+            val at = woven.indices.filter { isSug(woven[it]) }
+            assertEquals("n=$n", k, at.size)
+            assertEquals("n=$n positions", (1..k).map { it * 3 - 1 }, at)
+            if (woven.isNotEmpty()) assertFalse("n=$n opens with a suggestion", isSug(woven.first()))
+            assertTrue("n=$n two in a row", woven.zipWithNext().none { (a, b) -> isSug(a) && isSug(b) })
+        }
+    }
+
+    @Test
+    fun `the own order and the suggestions' order are both kept`() {
+        val woven = SmartMixWeave.weave(own(50), sug(12))
+        assertEquals(own(50), woven.filterNot(::isSug))
+        assertEquals(sug(12), woven.filter(::isSug))
+    }
+
+    @Test
+    fun `fewer suggestions than K only fills the first slots, and none leaves the list as it was`() {
+        val woven = SmartMixWeave.weave(own(30), sug(2))
+        assertEquals(listOf(2, 5), woven.indices.filter { isSug(woven[it]) })
+        assertEquals(own(30), SmartMixWeave.weave(own(30), emptyList()))
+        assertEquals(own(2), SmartMixWeave.weave(own(2), sug(5)))
+    }
+
+    /**
+     * Ported from N-Zik's `display positions balance gaps and retain sequential insertion order` (SmartShuffleRecommendationsTest,
+     * N-Zik-Group/N-Zik@e769d0a, GPL-3.0): both groups survive in order and the gap between consecutive suggestions is even —
+     * here exactly [SmartMixWeave.PERIOD], where N-Zik's random offset allowed 5..6.
+     */
+    @Test
+    fun `ported spacing - balanced gaps and sequential order`() {
+        val songs = (0 until 20).toList()
+        val recommendations = (20 until 26).toList()
+        val projected = SmartMixWeave.weave(songs, recommendations)
+        assertEquals(songs, projected.filter { it in songs })
+        assertEquals(recommendations, projected.filter { it in recommendations })
+        val indices = projected.indices.filter { projected[it] in recommendations }
+        assertTrue(indices.zipWithNext().all { (previous, next) -> next - previous == SmartMixWeave.PERIOD })
+    }
+
+    @Test
+    fun `own songs - unheard first, every song once, no needless same-artist pairs`() {
+        val songs = (1..30).map { it to "artist-${it % 6}" }
+        val heard = setOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)
+        repeat(20) { seed ->
+            val ordered = SmartMixWeave.orderOwn(songs, { it.first in heard }, { it.second }, Random(seed))
+            assertEquals(songs.toSet(), ordered.toSet())
+            assertEquals(songs.size, ordered.size)
+            assertTrue("heard songs come after the unheard", ordered.drop(20).all { it.first in heard })
+            val pairs = ordered.zipWithNext().count { (a, b) -> a.second == b.second }
+            assertEquals("seed $seed: back-to-back same artist", 0, pairs)
+        }
+    }
+
+    @Test
+    fun `only new, wanted, available songs are suggested, each once, up to the limit`() {
+        data class C(val id: String, val artist: String?, val album: String?, val owned: Boolean = false)
+        val disliked = DislikeStore.Disliked(songs = setOf("s-dis"), artists = setOf("UCdis"), albums = setOf("MPREbdis"))
+        val candidates = listOf(
+            C("in-list", "UCa", null),
+            C("s-dis", "UCa", null),
+            C("by-disliked-artist", "UCdis", null),
+            C("on-disliked-album", "UCa", "MPREbdis"),
+            C("library", "UCa", null, owned = true),
+            C("gone", "UCa", null),
+            C("ok-1", "UCa", null),
+            C("ok-1", "UCa", null),
+            C("ok-2", null, null),
+            C("ok-3", "UCb", "MPREb1"),
+            C("ok-4", "UCc", null),
+        )
+        val picked = SmartMixWeave.pickSuggestions(
+            candidates = candidates,
+            limit = 3,
+            id = { it.id },
+            excludedIds = setOf("in-list"),
+            isOwned = { it.owned },
+            isDisliked = { DislikeMatch.isDisliked(disliked, it.id, listOf(it.artist), it.album) },
+            isUnavailable = { it == "gone" },
+        )
+        assertEquals(listOf("ok-1", "ok-2", "ok-3"), picked.map { it.id })
+        assertTrue(SmartMixWeave.pickSuggestions(candidates, 0, { it.id }, emptySet(), { false }, { false }, { false }).isEmpty())
+    }
+
+    @Test
+    fun `remove-all takes every suggestion but the playing one, from the end first`() {
+        val flags = listOf(false, false, true, false, true, true, false, true, true)
+        assertEquals(listOf(7..8, 4..5, 2..2), SmartMixWeave.removalRanges(flags, keep = 0))
+        assertEquals(listOf(8..8, 4..5, 2..2), SmartMixWeave.removalRanges(flags, keep = 7))
+        assertEquals(listOf(7..8, 5..5, 2..2), SmartMixWeave.removalRanges(flags, keep = 4))
+        assertTrue(SmartMixWeave.removalRanges(listOf(false, true), keep = 1).isEmpty())
+        // Applying them in order leaves exactly the own songs plus the kept one, in their order.
+        val queue = flags.indices.toMutableList()
+        SmartMixWeave.removalRanges(flags, keep = 4).forEach { r -> repeat(r.count()) { queue.removeAt(r.first) } }
+        assertEquals(listOf(0, 1, 3, 4, 6), queue)
+    }
+
+    @Test
+    fun `the source playlist is read only from an own playlist's context`() {
+        assertEquals("p1", SmartMixWeave.sourcePlaylistId("PL:p1"))
+        assertEquals(null, SmartMixWeave.sourcePlaylistId("OL:PLx"))
+        assertEquals(null, SmartMixWeave.sourcePlaylistId("AL:MPREb"))
+        assertEquals(null, SmartMixWeave.sourcePlaylistId("PL:"))
+        assertEquals(null, SmartMixWeave.sourcePlaylistId(null))
+    }
+}

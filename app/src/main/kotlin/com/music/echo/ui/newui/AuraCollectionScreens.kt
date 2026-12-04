@@ -3,6 +3,7 @@ package iad1tya.echo.music.ui.newui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -71,6 +72,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -918,6 +920,7 @@ internal fun AuraExpandableText(
 
 /** Aleatorio / Reproducir / Guardar… as labeled pills. Prefer [AuraHeaderCircleButton] in collection
  *  headers (icon-only); keep this for full-width actions that still need a word (Añadir música, Reintentar). */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun AuraHeaderButton(
     icon: ImageVector,
@@ -926,6 +929,8 @@ internal fun AuraHeaderButton(
     accent: Boolean,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    /** Null (every caller but the own list's «Aleatorio», whose long press offers «Mezcla inteligente»): tap only, as before. */
+    onLongClick: (() -> Unit)? = null,
 ) {
     Row(
         horizontalArrangement = Arrangement.Center,
@@ -942,10 +947,22 @@ internal fun AuraHeaderButton(
                         .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill)
                 },
             )
-            .auraClickableInternal(
-                onClick = onClick,
-                enabled = enabled,
-                contentDescription = label,
+            .then(
+                if (onLongClick == null) {
+                    Modifier.auraClickableInternal(
+                        onClick = onClick,
+                        enabled = enabled,
+                        contentDescription = label,
+                    )
+                } else {
+                    Modifier.combinedClickable(
+                        enabled = enabled,
+                        onClickLabel = label,
+                        role = Role.Button,
+                        onLongClick = onLongClick,
+                        onClick = onClick,
+                    )
+                },
             )
             .padding(horizontal = 16.dp),
     ) {

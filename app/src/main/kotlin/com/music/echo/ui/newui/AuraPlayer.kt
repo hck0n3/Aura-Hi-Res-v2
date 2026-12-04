@@ -164,6 +164,7 @@ import iad1tya.echo.music.models.MediaMetadata
 import iad1tya.echo.music.models.rememberResolvedAlbum
 import iad1tya.echo.music.playback.AudioExportService
 import iad1tya.echo.music.playback.PendingDeferredDownloads
+import iad1tya.echo.music.playback.SmartMix
 import iad1tya.echo.music.playback.SongModeAvailability
 import iad1tya.echo.music.playback.SongModePlanning
 import iad1tya.echo.music.playback.enqueueSongDownloads
@@ -446,8 +447,11 @@ private fun AuraPlayerShape(
     ) { resetMemory ->
         // The service owns both answers: continue = seed from the memory, start over = wipe it first
         // and suppress this activation's seed read (the DELETE is still in flight).
+        // A smart mix's suggestions leave first: shuffled, they would be counted as the list's own.
+        SmartMix.removeSuggestions(playerConnection.player)
         playerConnection.shuffleLiveQueue(resetMemory)
     }
+    val smartMixSource = rememberSmartMixSource(queueWindowsForShuffle)
 
     val canSkipPrevious by playerConnection.canSkipPrevious.collectAsState()
     val canSkipNext by playerConnection.canSkipNext.collectAsState()
@@ -1824,6 +1828,11 @@ private fun AuraPlayerShape(
                                     .fillMaxWidth()
                                     .horizontalScroll(rememberScrollState()),
                             ) {
+                                // «Mezcla inteligente»: the playing song is a suggestion not yet in the list — first in this same row.
+                                val mixSource = smartMixSource
+                                if (mixSource != null && mixSource.isPending(meta) && !isListenTogetherGuest) {
+                                    AuraSmartMixNowPlaying(source = mixSource, meta = meta, scope = coroutineScope, tv = false)
+                                }
                                 // El álbum solo cuando hay uno que resolver: un chip que no lleva a
                                 // ningún sitio es el placebo que este repo prohíbe.
                                 if (resolvedAlbum != null) {

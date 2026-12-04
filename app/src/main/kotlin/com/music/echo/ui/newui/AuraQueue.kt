@@ -108,6 +108,7 @@ import androidx.media3.common.Timeline
 import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
+import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.LocalListenTogetherManager
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
@@ -134,6 +135,7 @@ import iad1tya.echo.music.ui.player.InlineLyricsView
 import iad1tya.echo.music.ui.screens.CommentSheet
 import iad1tya.echo.music.playback.CastConnectionHandler
 import iad1tya.echo.music.playback.PlayerConnection
+import iad1tya.echo.music.playback.SmartMix
 import iad1tya.echo.music.ui.utils.ShowMediaInfo
 import iad1tya.echo.music.ui.utils.tvFocusRestorer
 import iad1tya.echo.music.ui.utils.tvFocusable
@@ -221,6 +223,7 @@ fun AuraQueue(
     followDoor: PlayerFollowDoor? = null,
 ) {
     val context = LocalContext.current
+    val database = LocalDatabase.current
     val haptic = LocalHapticFeedback.current
     val menuState = LocalMenuState.current
     val bottomSheetPageState = LocalBottomSheetPageState.current
@@ -440,6 +443,7 @@ fun AuraQueue(
         // Ronda 10: el toggle que apagaba la reproducción infinita se quitó — autoplay queda siempre activo.
 
         val mutableQueueWindows = remember { mutableStateListOf<Timeline.Window>() }
+        val smartMixSource = rememberSmartMixSource(queueWindows)
         val queueLength = remember(queueWindows) {
             queueWindows.sumOf { it.mediaItem.metadata?.duration ?: 0 }
         }
@@ -595,6 +599,8 @@ fun AuraQueue(
                                 } else if (shuffleModeEnabled) {
                                     playerConnection.player.shuffleModeEnabled = false
                                 } else {
+                                    // A smart mix's suggestions leave first: shuffled, they would be counted as the list's own.
+                                    SmartMix.removeSuggestions(playerConnection.player)
                                     playerConnection.service.toggleShuffleOrReshuffle()
                                 }
                             },
@@ -890,19 +896,38 @@ fun AuraQueue(
                                     )
                                 }
                                 item(key = "aura_queue_list_header", contentType = "aura_queue_list_header") {
-                                    AuraQueueListHeader(
-                                        songCount = queueWindows.size,
-                                        totalDurationMs = queueLength * 1000L,
-                                        radioEnabled = !isListenTogetherGuest,
-                                        onStartRadio = {
-                                            Toast.makeText(
-                                                context,
-                                                context.getString(R.string.starting_radio),
-                                                Toast.LENGTH_SHORT,
-                                            ).show()
-                                            playerConnection.startRadioSeamlessly()
-                                        },
-                                    )
+                                    Column {
+                                        AuraQueueListHeader(
+                                            songCount = queueWindows.size,
+                                            totalDurationMs = queueLength * 1000L,
+                                            radioEnabled = !isListenTogetherGuest,
+                                            onStartRadio = {
+                                                Toast.makeText(
+                                                    context,
+                                                    context.getString(R.string.starting_radio),
+                                                    Toast.LENGTH_SHORT,
+                                                ).show()
+                                                playerConnection.startRadioSeamlessly()
+                                            },
+                                        )
+                                        // «Mezcla inteligente»: every suggestion but the playing one leaves the queue (inside this
+                                        // leading item, so AURA_QUEUE_LEADING_ITEMS does not change).
+                                        if (smartMixSource != null && !isListenTogetherGuest &&
+                                            queueWindows.indices.any {
+                                                it != currentWindowIndex && SmartMix.isSuggestion(queueWindows[it].mediaItem)
+                                            }
+                                        ) {
+                                            AuraChip(
+                                                text = stringResource(R.string.smart_mix_remove_all),
+                                                selected = false,
+                                                glass = true,
+                                                onClick = {
+                                                    ActionLog.tap(ActionId.QUEUE_SMART_MIX_REMOVE_ALL)
+                                                    SmartMix.removeSuggestions(playerConnection.player)
+                                                },
+                                            )
+                                        }
+                                    }
                                 }
 
                                 itemsIndexed(
@@ -1009,6 +1034,7 @@ fun AuraQueue(
                                                         }
                                                     } else null
 
+                                                val smartMixPending = smartMixSource?.isPending(window.mediaItem.metadata) == true
                                                 val row: @Composable () -> Unit = {
                                                     AuraRow(
                                                         title = window.mediaItem.metadata?.title
@@ -1018,6 +1044,9 @@ fun AuraQueue(
                                                             ?: window.mediaItem.mediaMetadata.artist?.toString().orEmpty(),
                                                         highlighted = isActive,
                                                         dimmed = entry.radio && !isActive,
+                                                        titleBadge = if (smartMixPending) {
+                                                            { AuraSmartMixChip() }
+                                                        } else null,
                                                         leading = dragHandle,
                                                         artwork = {
                                                             AuraCover(
@@ -1040,6 +1069,20 @@ fun AuraQueue(
                                                                 )
                                                             } else {
                                                                 if (isActive) AuraPlayingBars(isPlaying = isPlaying)
+                                                                val source = smartMixSource
+                                                                val suggestion = window.mediaItem.metadata
+                                                                if (smartMixPending && source != null && suggestion != null && !isListenTogetherGuest) {
+                                                                    AuraIconButton(
+                                                                        icon = AuraIcons.Plus,
+                                                                        contentDescription = stringResource(R.string.smart_mix_add, source.name),
+                                                                        size = 20.dp,
+                                                                        tint = AuraPalette.Teal,
+                                                                        onClick = {
+                                                                            ActionLog.tap(ActionId.QUEUE_SMART_MIX_ADD)
+                                                                            addSmartMixSuggestion(coroutineScope, context, database, source, suggestion)
+                                                                        },
+                                                                    )
+                                                                }
                                                                 if (!isListenTogetherGuest) {
                                                                     AuraIconButton(
                                                                         icon = AuraIcons.More,
@@ -1937,6 +1980,7 @@ internal fun AuraWideQueuePane(modifier: Modifier = Modifier) {
     LaunchedEffect(queueWindows) {
         iad1tya.echo.music.ui.utils.QueueWindowKeys.retainOnly(queueWindows.map { it.uid })
     }
+    val smartMixSource = rememberSmartMixSource(queueWindows)
     val currentWindowIndex by playerConnection.currentWindowIndex.collectAsState()
     val listQueueSize by playerConnection.listQueueSize.collectAsState()
     val isPlaying by playerConnection.isEffectivelyPlaying.collectAsState()
@@ -2023,6 +2067,9 @@ internal fun AuraWideQueuePane(modifier: Modifier = Modifier) {
                             subtitle = meta.artists.joinToString { it.name },
                             highlighted = entry.isCurrent,
                             dimmed = entry.radio && !entry.isCurrent,
+                            titleBadge = if (smartMixSource?.isPending(meta) == true) {
+                                { AuraSmartMixChip() }
+                            } else null,
                             artwork = {
                                 AuraCover(
                                     url = meta.thumbnailUrl,

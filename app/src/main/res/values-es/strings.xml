@@ -1092,6 +1092,14 @@
     <string name="playlist_enhance">Mejorar</string>
     <string name="playlist_enhance_suggested">Sugerida</string>
     <string name="playlist_enhance_hide">Ocultar sugerencia</string>
+    <string name="smart_mix">Mezcla inteligente</string>
+    <string name="smart_mix_desc">Aleatorio con canciones nuevas que encajan con esta lista</string>
+    <string name="smart_mix_suggestion">Sugerencia</string>
+    <string name="smart_mix_add">Añadir a %1$s</string>
+    <string name="smart_mix_added">Añadida a %1$s</string>
+    <string name="smart_mix_remove">Quitar sugerencia</string>
+    <string name="smart_mix_remove_all">Quitar todas las sugerencias</string>
+    <string name="smart_mix_none">No hay sugerencias ahora mismo; se mezcla tu lista</string>
     <string name="weekly_discovery_title">Descubrimiento semanal</string>
     <string name="weekly_discovery_subtitle">Nueva cada lunes</string>
     <string name="weekly_discovery_setting_desc">Una lista en Inicio y en tu Biblioteca con unas 30 canciones que aún no conoces, renovada cada lunes. Necesita conexión; deja fuera lo que ya escuchaste, te gusta o guardaste.</string>

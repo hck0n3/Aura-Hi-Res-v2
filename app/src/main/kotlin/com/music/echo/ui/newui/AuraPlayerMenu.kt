@@ -564,6 +564,8 @@ fun AuraPlayerMenu(
                         onClick = {
                             ActionLog.tap(ActionId.PMENU_SHUFFLE)
                             if (!iad1tya.echo.music.devicesync.RemotePlayback.setShuffle(!remoteShuffle)) {
+                                // A smart mix's suggestions leave before shuffle goes on (they would count as the list's own).
+                                if (!shuffleModeEnabled) iad1tya.echo.music.playback.SmartMix.removeSuggestions(playerConnection.player)
                                 playerConnection.player.shuffleModeEnabled = !shuffleModeEnabled
                             }
                             onDismiss()
@@ -573,6 +575,8 @@ fun AuraPlayerMenu(
                                 checked = if (remoteActive) remoteShuffle else shuffleModeEnabled,
                                 onCheckedChange = {
                                     if (!iad1tya.echo.music.devicesync.RemotePlayback.setShuffle(!remoteShuffle)) {
+                                        // A smart mix's suggestions leave before shuffle goes on (they would count as the list's own).
+                                        if (!shuffleModeEnabled) iad1tya.echo.music.playback.SmartMix.removeSuggestions(playerConnection.player)
                                         playerConnection.player.shuffleModeEnabled = !shuffleModeEnabled
                                     }
                                     onDismiss()

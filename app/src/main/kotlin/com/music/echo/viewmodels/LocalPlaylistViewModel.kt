@@ -17,6 +17,7 @@ import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.ui.utils.resize
 import iad1tya.echo.music.extensions.reversed
 import iad1tya.echo.music.extensions.toEnum
+import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.models.toMediaMetadata
 import iad1tya.echo.music.utils.SyncUtils
 import iad1tya.echo.music.utils.dataStore
@@ -855,6 +856,94 @@ constructor(
             }
         }
         lastAppliedNonce = nonce
+    }
+
+    /**
+     * «Mezcla inteligente» (owner-approved, like Spotify's Smart Shuffle): [songs] in the order of the list's «Aleatorio»
+     * ([heardIds] = the lap's memory, empty to start over) with K new songs woven in at positions 3, 6, 9… — see
+     * [iad1tya.echo.music.playback.SmartMixWeave]. Built here so the player only has to play it in order. [onReady] gets the
+     * queue and how many of it are suggestions (0 = none right now; the caller falls back to the ordinary shuffle).
+     */
+    fun buildSmartMix(
+        songs: List<PlaylistSong>,
+        heardIds: Set<String>,
+        onReady: (items: List<androidx.media3.common.MediaItem>, suggestions: Int) -> Unit,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val own = iad1tya.echo.music.playback.SmartMixWeave.orderOwn(
+                songs,
+                heard = { it.song.id in heardIds },
+                artistOf = { ps -> ps.song.artists.firstOrNull()?.let { it.id.ifBlank { it.name } } },
+                random = kotlin.random.Random.Default,
+            )
+            val k = iad1tya.echo.music.playback.SmartMixWeave.suggestionCount(own.size)
+            val suggestions = if (k > 0) {
+                runCatching { smartMixSuggestions(songs.mapTo(HashSet()) { it.song.id }, k) }.getOrDefault(emptyList())
+            } else {
+                emptyList()
+            }
+            val items = iad1tya.echo.music.playback.SmartMixWeave.weave(own.map { it.song.toMediaItem() }, suggestions)
+            withContext(Dispatchers.Main) { onReady(items, items.size - own.size) }
+        }
+    }
+
+    /**
+     * Up to [limit] suggestions for the smart mix, as queue items marked [iad1tya.echo.music.models.MediaMetadata.smartMixSuggestion]:
+     * first the suggestions this list already computed ([sheetSuggestedSongs]), then — only when they fall short — the
+     * related songs already fetched this session and at most 3 more related fetches (the engine's own per-tap bound). Never a
+     * song of the list, of the library or liked, «No me gusta» or unavailable ([iad1tya.echo.music.playback.SmartMixWeave.pickSuggestions]).
+     */
+    private suspend fun smartMixSuggestions(playlistIds: Set<String>, limit: Int): List<androidx.media3.common.MediaItem> {
+        val disliked = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
+        val excluded = playlistIds + sessionAddedIds + dismissedSuggestions.value
+        val unavailable: (String) -> Boolean = { iad1tya.echo.music.utils.UnavailableSongs.isUnavailable(it) }
+        val local = iad1tya.echo.music.playback.SmartMixWeave.pickSuggestions(
+            candidates = sheetSuggestedSongs.value,
+            limit = limit,
+            id = { it.id },
+            excludedIds = excluded,
+            isOwned = { it.song.liked || it.song.inLibrary != null },
+            isDisliked = { iad1tya.echo.music.dislike.DislikeMatch.isDisliked(disliked, it) },
+            isUnavailable = unavailable,
+        )
+        val picked = local.mapTo(ArrayList<androidx.media3.common.MediaItem>()) {
+            it.toMediaMetadata().copy(smartMixSuggestion = true).toMediaItem()
+        }
+        if (picked.size >= limit) return picked
+
+        val taken = excluded + local.map { it.id }
+        fun pickOnline(items: List<SongItem>) {
+            val more = iad1tya.echo.music.playback.SmartMixWeave.pickSuggestions(
+                candidates = items,
+                limit = limit - picked.size,
+                id = { it.id },
+                excludedIds = taken + picked.map { it.mediaId },
+                isOwned = { item -> database.getSongByIdBlocking(item.id)?.song?.let { it.liked || it.inLibrary != null } == true },
+                isDisliked = { item ->
+                    iad1tya.echo.music.dislike.DislikeMatch.isDisliked(disliked, item.id, item.artists.map { it.id }, item.album?.id)
+                },
+                isUnavailable = unavailable,
+            )
+            more.forEach { picked += it.toMediaMetadata().copy(smartMixSuggestion = true).toMediaItem() }
+        }
+
+        pickOnline(synchronized(onlineRelatedCache) { onlineRelatedCache.values.flatten() })
+        if (picked.size >= limit) return picked
+        val seeds = playlistIds.shuffled()
+            .filter { it !in usedOnlineSeeds && !onlineRelatedCache.containsKey(it) }
+            .take(3)
+        val fetched = coroutineScope {
+            seeds.map { sid ->
+                async {
+                    runCatching { onlineRelatedItems(sid) }
+                        .onSuccess { usedOnlineSeeds += sid }
+                        .getOrDefault(emptyList())
+                        .also { if (it.isNotEmpty()) onlineRelatedCache[sid] = it }
+                }
+            }.awaitAll()
+        }
+        pickOnline(fetched.flatten())
+        return picked
     }
 
     /** Raw online-related candidates for one seed (YouTube's own relatedness). No DB writes here —

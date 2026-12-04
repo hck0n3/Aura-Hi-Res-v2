@@ -1866,4 +1866,12 @@ enum class ActionId(val code: String) {
 
     // ── Owner 2026-12-03: the artist's / album's information shown translated ──
     INFO_TRANSLATION_TOGGLE("UI.INFO.TRANSLATION_TOGGLE"),
+
+    // ── Owner-approved «Mezcla inteligente» (own lists, like Spotify's Smart Shuffle) ──
+    LPL_SMART_MIX_MENU("UI.LPL.SMART_MIX_MENU"),
+    LPL_SMART_MIX("UI.LPL.SMART_MIX"),
+    QUEUE_SMART_MIX_ADD("UI.QUEUE.SMART_MIX_ADD"),
+    QUEUE_SMART_MIX_REMOVE_ALL("UI.QUEUE.SMART_MIX_REMOVE_ALL"),
+    PLR_SMART_MIX_ADD("UI.PLR.SMART_MIX_ADD"),
+    PLR_SMART_MIX_REMOVE("UI.PLR.SMART_MIX_REMOVE"),
 }

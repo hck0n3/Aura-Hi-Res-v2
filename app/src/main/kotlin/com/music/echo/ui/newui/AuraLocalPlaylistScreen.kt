@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.darkColorScheme
@@ -99,6 +100,7 @@ import iad1tya.echo.music.LocalSyncUtils
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.AiPlaylistEnabledKey
 import iad1tya.echo.music.constants.InnerTubeCookieKey
+import iad1tya.echo.music.constants.PersistentShuffleAcrossQueuesKey
 import iad1tya.echo.music.constants.PlaylistEditLockKey
 import iad1tya.echo.music.constants.PlaylistSongSortDescendingKey
 import iad1tya.echo.music.constants.PlaylistSongSortType
@@ -110,6 +112,7 @@ import iad1tya.echo.music.extensions.move
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.playback.ExoDownloadService
 import iad1tya.echo.music.playback.ShuffleContexts
+import iad1tya.echo.music.playback.SmartMix
 import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.models.toMediaMetadata
 import iad1tya.echo.music.ui.component.DefaultDialog
@@ -220,6 +223,7 @@ fun AuraLocalPlaylistScreen(
         true,
     )
     var locked by rememberPreference(PlaylistEditLockKey, defaultValue = true)
+    val keepShuffleAcrossQueues by rememberPreference(PersistentShuffleAcrossQueuesKey, defaultValue = false)
     val swipeRemoveEnabled by rememberPreference(SwipeToRemoveSongKey, defaultValue = true)
 
     val coroutineScope = rememberCoroutineScope()
@@ -713,6 +717,26 @@ fun AuraLocalPlaylistScreen(
                                 downloadState = downloadState,
                                 enhanced = enhanced,
                                 onEnhance = { enhanced = !enhanced },
+                                onSmartMix = if (editable) {
+                                    { heardIds, fallback ->
+                                        viewModel.buildSmartMix(songs, heardIds) { items, suggestions ->
+                                            if (suggestions == 0) {
+                                                Toast.makeText(context, R.string.smart_mix_none, Toast.LENGTH_SHORT).show()
+                                                fallback()
+                                            } else {
+                                                // The mix plays in its own order (SmartMix.queue). A new queue already turns shuffle
+                                                // off (MusicService.playQueue) unless «keep shuffle across queues» is on: then it would
+                                                // respread the mix, so it goes off here.
+                                                if (keepShuffleAcrossQueues && playerConnection.player.shuffleModeEnabled) {
+                                                    playerConnection.player.shuffleModeEnabled = false
+                                                }
+                                                playerConnection.playQueue(
+                                                    SmartMix.queue(current.playlist.name, items, current.id),
+                                                )
+                                            }
+                                        }
+                                    }
+                                } else null,
                                 onMenu = {
                                     menuState.show {
                                         AuraLocalPlaylistMenuHost(
@@ -1252,6 +1276,8 @@ private fun AuraLocalPlaylistHeader(
     downloadState: Int = Download.STATE_STOPPED,
     enhanced: Boolean = false,
     onEnhance: (() -> Unit)? = null,
+    /** «Mezcla inteligente» (own lists only): build and play the mix from the lap's heard ids; `fallback` = ordinary shuffle. */
+    onSmartMix: ((heardIds: Set<String>, fallback: () -> Unit) -> Unit)? = null,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val isTvOrCar = rememberIsTvOrCar()
@@ -1365,13 +1391,7 @@ private fun AuraLocalPlaylistHeader(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val playedForStart = rememberPlayedShuffleSet(contextId)
-            val onShuffleClick = rememberShuffleMemoryPrompt(
-                contextId = contextId,
-                playedCount = songs.count {
-                    it.song.id in playedForStart
-                },
-                totalCount = songs.size,
-            ) { resetMemory ->
+            val startShuffle: (Boolean) -> Unit = { resetMemory ->
                 val seed = ShuffleContexts.seedPlayedIds(
                     resetMemory = resetMemory,
                     songIds = songs.map { it.song.id },
@@ -1396,14 +1416,71 @@ private fun AuraLocalPlaylistHeader(
                     ),
                 )
             }
-
-            AuraHeaderButton(
-                icon = AuraIcons.Shuffle,
-                label = stringResource(R.string.shuffle),
-                onClick = { ActionLog.tap(ActionId.LPL_SHUFFLE); onShuffleClick() },
-                accent = false,
-                modifier = Modifier.weight(1f).tvFocusable(isTvOrCar, scaleFocused = 1f),
+            val onShuffleClick = rememberShuffleMemoryPrompt(
+                contextId = contextId,
+                playedCount = songs.count {
+                    it.song.id in playedForStart
+                },
+                totalCount = songs.size,
+                onShuffle = startShuffle,
             )
+            // «Mezcla inteligente»: the same lap question, then the same unheard-first order with new songs woven in; with no
+            // suggestion to weave it is the ordinary shuffle above.
+            val onSmartMixClick = rememberShuffleMemoryPrompt(
+                contextId = contextId,
+                playedCount = songs.count { it.song.id in playedForStart },
+                totalCount = songs.size,
+            ) { resetMemory ->
+                val heard = ShuffleContexts.seedPlayedIds(
+                    resetMemory = resetMemory,
+                    songIds = songs.map { it.song.id },
+                    shufflePlayed = playedForStart,
+                    playTimeMs = { id ->
+                        songs.firstOrNull { it.song.id == id }?.song?.song?.totalPlayTime ?: 0L
+                    },
+                )
+                onSmartMix?.invoke(heard) { startShuffle(resetMemory) }
+            }
+            var smartMixMenu by remember { mutableStateOf(false) }
+
+            Box(Modifier.weight(1f)) {
+                AuraHeaderButton(
+                    icon = AuraIcons.Shuffle,
+                    label = stringResource(R.string.shuffle),
+                    onClick = { ActionLog.tap(ActionId.LPL_SHUFFLE); onShuffleClick() },
+                    onLongClick = if (onSmartMix != null) {
+                        { ActionLog.tap(ActionId.LPL_SMART_MIX_MENU); smartMixMenu = true }
+                    } else null,
+                    accent = false,
+                    modifier = Modifier.fillMaxWidth().tvFocusable(isTvOrCar, scaleFocused = 1f),
+                )
+                AuraGlassMenu(expanded = smartMixMenu, onDismissRequest = { smartMixMenu = false }) {
+                    DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text(
+                                    text = stringResource(R.string.smart_mix),
+                                    color = AuraPalette.OnGround,
+                                    maxLines = 1,
+                                    overflow = AuraDefaultOverflow,
+                                )
+                                Text(
+                                    text = stringResource(R.string.smart_mix_desc),
+                                    style = AuraType.RowSubtitle,
+                                    color = AuraPalette.OnGroundMuted,
+                                    maxLines = 2,
+                                    overflow = AuraDefaultOverflow,
+                                )
+                            }
+                        },
+                        onClick = {
+                            ActionLog.tap(ActionId.LPL_SMART_MIX)
+                            smartMixMenu = false
+                            onSmartMixClick()
+                        },
+                    )
+                }
+            }
             AuraHeaderButton(
                 icon = AuraIcons.Play,
                 label = stringResource(R.string.play),

@@ -45,6 +45,12 @@ data class MediaMetadata(
      * advance without resolving the stream for real (see VideoModeCoordinator).
      */
     val videoFormatIncompatible: Boolean = false,
+    /**
+     * «Mezcla inteligente»: a song the smart mix wove into an own playlist's queue, not one of its songs (the queue, the
+     * player and the TV mark it «Sugerencia»; its «+» adds it to that playlist). Last and false by default: a queue saved
+     * before this field existed reads back with false (row 444, PersistedQueueR8Test).
+     */
+    val smartMixSuggestion: Boolean = false,
 ) : Serializable {
     val isVideoSong: Boolean
         get() = musicVideoType != null && musicVideoType != MUSIC_VIDEO_TYPE_ATV

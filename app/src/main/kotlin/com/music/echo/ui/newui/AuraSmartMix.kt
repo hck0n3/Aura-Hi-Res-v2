@@ -1,0 +1,157 @@
+package iad1tya.echo.music.ui.newui
+
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.media3.common.Timeline
+import iad1tya.echo.music.LocalDatabase
+import iad1tya.echo.music.LocalPlayerConnection
+import iad1tya.echo.music.R
+import iad1tya.echo.music.db.MusicDatabase
+import iad1tya.echo.music.models.MediaMetadata
+import iad1tya.echo.music.playback.SmartMix
+import iad1tya.echo.music.playback.SmartMixWeave
+import iad1tya.echo.music.ui.tv.TvCircleButton
+import iad1tya.echo.music.ui.tv.TvPillButton
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * The own list a smart mix came from, with the ids it holds now — known only while the live queue still has a suggestion
+ * and its context is that list's `PL:` (a flagged song carried into another queue gets no mark and no «+»).
+ */
+@Immutable
+internal class SmartMixSource(val playlistId: String, val name: String, val songIds: Set<String>) {
+    /** The «Sugerencia» mark and its «+» stay only while the song is not in the list yet. */
+    fun isPending(meta: MediaMetadata?): Boolean = meta != null && meta.smartMixSuggestion && meta.id !in songIds
+}
+
+/**
+ * Null unless [queueWindows] holds a suggestion. Then it reads the list's name once and watches only its song ids
+ * ([iad1tya.echo.music.db.DatabaseDao.playlistSongIdsFlow], i.e. playlist_song_map): nothing runs for any other queue.
+ */
+@Composable
+internal fun rememberSmartMixSource(queueWindows: List<Timeline.Window>): SmartMixSource? {
+    val playerConnection = LocalPlayerConnection.current ?: return null
+    val database = LocalDatabase.current
+    val playlistId = remember(queueWindows) {
+        if (queueWindows.any { SmartMix.isSuggestion(it.mediaItem) }) {
+            SmartMixWeave.sourcePlaylistId(playerConnection.shuffleContextId)
+        } else {
+            null
+        }
+    }
+    val source by produceState<SmartMixSource?>(null, playlistId) {
+        value = null
+        val id = playlistId ?: return@produceState
+        val name = withContext(Dispatchers.IO) { database.getPlaylistById(id)?.playlist?.name } ?: return@produceState
+        database.playlistSongIdsFlow(id).collect { ids -> value = SmartMixSource(id, name, ids.toHashSet()) }
+    }
+    return source
+}
+
+/** The suggestion's «+»: into [source]'s list ([SmartMix.addToSourcePlaylist]), then «Añadida a <lista>». */
+internal fun addSmartMixSuggestion(
+    scope: CoroutineScope,
+    context: android.content.Context,
+    database: MusicDatabase,
+    source: SmartMixSource,
+    meta: MediaMetadata,
+) {
+    scope.launch {
+        if (SmartMix.addToSourcePlaylist(database, source.playlistId, meta)) {
+            Toast.makeText(context, context.getString(R.string.smart_mix_added, source.name), Toast.LENGTH_SHORT).show()
+        }
+    }
+}
+
+/** The small «Sugerencia» mark — beside the title, never inside it. */
+@Composable
+internal fun AuraSmartMixChip(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .clip(AuraShapes.Pill)
+            .background(AuraPalette.Teal.copy(alpha = 0.16f))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.smart_mix_suggestion),
+            style = AuraType.QualityBadge,
+            color = AuraPalette.Teal,
+            maxLines = 1,
+            overflow = AuraDefaultOverflow,
+        )
+    }
+}
+
+/**
+ * For the playing song (the phone player's chip row, the TV player under the artist), while it is a pending suggestion: the
+ * mark, «Añadir a <lista>» and «Quitar sugerencia» (it leaves the queue and the next song plays — the queue's swipe, for a
+ * screen without one).
+ * [scope] is the player's, so an add finishes and says so even after this row goes (the song is in the list by then).
+ */
+@Composable
+internal fun AuraSmartMixNowPlaying(
+    source: SmartMixSource,
+    meta: MediaMetadata,
+    scope: CoroutineScope,
+    tv: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val playerConnection = LocalPlayerConnection.current ?: return
+    val database = LocalDatabase.current
+    val context = LocalContext.current
+    val addLabel = stringResource(R.string.smart_mix_add, source.name)
+    val removeLabel = stringResource(R.string.smart_mix_remove)
+    val onAdd = {
+        ActionLog.tap(ActionId.PLR_SMART_MIX_ADD)
+        addSmartMixSuggestion(scope, context, database, source, meta)
+    }
+    val onRemove = {
+        ActionLog.tap(ActionId.PLR_SMART_MIX_REMOVE)
+        val player = playerConnection.player
+        if (SmartMix.isSuggestion(player.currentMediaItem)) player.removeMediaItem(player.currentMediaItemIndex)
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (tv) 12.dp else 8.dp),
+        modifier = modifier,
+    ) {
+        AuraSmartMixChip()
+        if (tv) {
+            TvPillButton(text = addLabel, icon = AuraIcons.Plus, onClick = onAdd)
+            TvCircleButton(icon = Icons.Rounded.Close, contentDescription = removeLabel, onClick = onRemove)
+        } else {
+            // firstTap, like the chips beside it in the player: they sit inside the sheet's drag.
+            AuraChip(text = addLabel, selected = false, onClick = onAdd, firstTap = true)
+            AuraIconButton(
+                icon = Icons.Rounded.Close,
+                contentDescription = removeLabel,
+                onClick = onRemove,
+                tint = AuraPalette.OnGroundMuted,
+                firstTap = true,
+            )
+        }
+    }
+}

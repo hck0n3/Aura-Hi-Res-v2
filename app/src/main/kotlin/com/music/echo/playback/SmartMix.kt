@@ -1,0 +1,61 @@
+package iad1tya.echo.music.playback
+
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import iad1tya.echo.music.db.MusicDatabase
+import iad1tya.echo.music.extensions.metadata
+import iad1tya.echo.music.models.MediaMetadata
+import iad1tya.echo.music.playback.queues.ListQueue
+import iad1tya.echo.music.utils.RemotePlaylistEdits
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+
+/**
+ * «Mezcla inteligente» — the player side. The order is made on the phone (LocalPlaylistViewModel + [SmartMixWeave]) and
+ * played as it is: no MusicService change.
+ */
+object SmartMix {
+    /**
+     * The queue of a smart mix. Shuffle stays OFF on purpose — a deliberate exception to row 92's lesson («the Shuffle
+     * buttons must turn shuffle mode on»): the order is already the shuffle's (memory-aware, artist-spaced) with the
+     * suggestions at fixed places, and turning the mode on would let the player respread them and count them as the
+     * list's own. The `PL:` context stays, so the no-repeat memory still records what is heard (MusicService records it
+     * whatever the shuffle mode).
+     */
+    fun queue(title: String?, items: List<MediaItem>, playlistId: String): ListQueue =
+        ListQueue(
+            title = title,
+            items = items,
+            contextId = ShuffleContexts.playlist(playlistId),
+            startShuffled = false,
+        )
+
+    fun isSuggestion(item: MediaItem?): Boolean = item?.metadata?.smartMixSuggestion == true
+
+    /**
+     * «Quitar todas las sugerencias», and what the shuffle buttons do first when the user turns shuffle on during a mix:
+     * every suggestion but the playing one leaves the queue, from the end first. Main thread. Returns how many went.
+     */
+    fun removeSuggestions(player: Player): Int {
+        val flags = List(player.mediaItemCount) { isSuggestion(player.getMediaItemAt(it)) }
+        val ranges = SmartMixWeave.removalRanges(flags, player.currentMediaItemIndex)
+        ranges.forEach { player.removeMediaItems(it.first, it.last + 1) }
+        return ranges.sumOf { it.last - it.first + 1 }
+    }
+
+    /**
+     * The suggestion's «+»: into the list the mix came from, by the same road as the list's own «+» (its song row first, so
+     * the list shows its real title, then the YouTube copy of a synced list through [RemotePlaylistEdits.addInBackground],
+     * row 343). False when the list is gone or already has the song.
+     */
+    suspend fun addToSourcePlaylist(database: MusicDatabase, playlistId: String, song: MediaMetadata): Boolean =
+        withContext(Dispatchers.IO) {
+            val playlist = database.playlist(playlistId).first() ?: return@withContext false
+            if (database.playlistDuplicates(playlist.id, listOf(song.id)).isNotEmpty()) return@withContext false
+            database.insert(song)
+            database.addSongToPlaylist(playlist, listOf(song.id))
+            RemotePlaylistEdits.addInBackground(database, playlist.id, listOf(song.id))
+            true
+        }
+}

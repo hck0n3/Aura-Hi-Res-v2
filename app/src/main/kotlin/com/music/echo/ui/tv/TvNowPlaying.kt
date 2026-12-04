@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -73,6 +74,7 @@ import iad1tya.echo.music.R
 import iad1tya.echo.music.devicesync.RemotePlayback
 import iad1tya.echo.music.extensions.toggleRepeatMode
 import iad1tya.echo.music.listentogether.RoomRole
+import iad1tya.echo.music.playback.SmartMix
 import iad1tya.echo.music.playback.SongModeAvailability
 import iad1tya.echo.music.playback.SongModePlanning
 import iad1tya.echo.music.ui.component.BottomSheetState
@@ -86,8 +88,10 @@ import iad1tya.echo.music.ui.newui.AuraCoverFocus
 import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.AuraLyricsInk
 import iad1tya.echo.music.ui.newui.AuraPalette
+import iad1tya.echo.music.ui.newui.AuraSmartMixNowPlaying
 import iad1tya.echo.music.ui.newui.PlayerMenuHost
 import iad1tya.echo.music.ui.newui.QueueHost
+import iad1tya.echo.music.ui.newui.rememberSmartMixSource
 import iad1tya.echo.music.ui.newui.navigateOnce
 import iad1tya.echo.music.ui.player.InlineLyricsView
 import iad1tya.echo.music.ui.player.KeepScreenOnWhilePlayerExpandedEffect
@@ -235,7 +239,13 @@ private fun TvNowPlaying(
         contextId = shuffleContextId,
         playedCount = shuffleQueueIds.count { it in shufflePlayedIds },
         totalCount = shuffleQueueIds.size,
-    ) { resetMemory -> playerConnection.shuffleLiveQueue(resetMemory) }
+    ) { resetMemory ->
+        // A smart mix's suggestions leave first: shuffled, they would be counted as the list's own.
+        SmartMix.removeSuggestions(playerConnection.player)
+        playerConnection.shuffleLiveQueue(resetMemory)
+    }
+    val smartMixSource = rememberSmartMixSource(queueWindows)
+    val scope = rememberCoroutineScope()
 
     // Position: ticked by time only while this screen is up, playing and the app is on screen (rule 7); every second in
     // «Modo alto rendimiento», as the Aura player does (row 334). Written here, read ONLY by the progress bar (through the
@@ -376,6 +386,17 @@ private fun TvNowPlaying(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    // «Mezcla inteligente»: the playing song is a suggestion not yet in the list.
+                    val mixSource = smartMixSource
+                    if (mixSource != null && mixSource.isPending(meta) && !isGuest) {
+                        AuraSmartMixNowPlaying(
+                            source = mixSource,
+                            meta = meta,
+                            scope = scope,
+                            tv = true,
+                            modifier = Modifier.padding(top = 12.dp),
+                        )
+                    }
                 }
                 Spacer(Modifier.width(24.dp))
                 // «No me gusta» lives on the phone player's surface only (its menu does not repeat it), so the TV keeps it here.

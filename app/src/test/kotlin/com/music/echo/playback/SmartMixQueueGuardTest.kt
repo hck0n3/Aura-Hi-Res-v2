@@ -1,0 +1,64 @@
+package iad1tya.echo.music.playback
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * «Mezcla inteligente» plays its own order with shuffle OFF (the deliberate exception to row 92's lesson, see [SmartMix.queue])
+ * and stays in the list's `PL:` memory. Source-text guard (no Android SDK here): if either changes, the player respreads the
+ * suggestions and counts them as the list's own, or the lap's memory stops recording what the mix plays.
+ */
+class SmartMixQueueGuardTest {
+    private val root: File by lazy {
+        generateSequence(File("").absoluteFile) { it.parentFile }
+            .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
+    }
+
+    private fun main(path: String) =
+        File(root, "app/src/main/kotlin/com/music/echo/$path").also { assertTrue("$path moved", it.isFile) }.readText()
+
+    /** The text of the first `(...)` call that starts at [marker], balanced. */
+    private fun callAt(src: String, marker: String): String {
+        val start = src.indexOf(marker)
+        assertTrue("missing: $marker", start >= 0)
+        var depth = 0
+        var i = src.indexOf('(', start)
+        val open = i
+        while (i < src.length) {
+            when (src[i]) {
+                '(' -> depth++
+                ')' -> if (--depth == 0) return src.substring(open, i + 1)
+            }
+            i++
+        }
+        error("unbalanced call at $marker")
+    }
+
+    @Test
+    fun `the smart mix queue starts with shuffle off, in the list's PL context`() {
+        val queue = callAt(main("playback/SmartMix.kt"), "ListQueue(")
+        assertTrue(queue, Regex("""startShuffled\s*=\s*false""").containsMatchIn(queue))
+        assertTrue(queue, Regex("""contextId\s*=\s*ShuffleContexts\.playlist\(playlistId\)""").containsMatchIn(queue))
+        assertEquals("PL:p1", ShuffleContexts.playlist("p1"))
+    }
+
+    @Test
+    fun `the own list's smart mix plays that queue, for that list`() {
+        val screen = main("ui/newui/AuraLocalPlaylistScreen.kt")
+        val call = callAt(screen, "SmartMix.queue(")
+        assertTrue(call, call.contains("current.id"))
+        val onSmartMix = screen.substring(screen.indexOf("onSmartMix = if (editable)"), screen.indexOf("onMenu = {", screen.indexOf("onSmartMix = if (editable)")))
+        assertFalse("the mix must not turn shuffle on: $onSmartMix", onSmartMix.contains("startShuffled = true"))
+        assertTrue(onSmartMix.contains("playerConnection.playQueue("))
+    }
+
+    @Test
+    fun `every in-app shuffle switch takes the suggestions out first`() {
+        listOf("ui/newui/AuraPlayer.kt", "ui/newui/AuraQueue.kt", "ui/newui/AuraPlayerMenu.kt", "ui/tv/TvNowPlaying.kt").forEach {
+            assertTrue("$it no longer removes the suggestions before shuffling", main(it).contains("SmartMix.removeSuggestions(playerConnection.player)"))
+        }
+    }
+}

@@ -84,6 +84,19 @@ of the repository.
 
 ---
 
+## N-Zik smart-shuffle spacing — GPL-3.0
+
+| Path | Contents |
+| --- | --- |
+| `app/src/main/kotlin/com/music/echo/playback/SmartMixWeave.kt` (`weave`) | «Mezcla inteligente»: inserting suggestions between a list's songs without reordering either group, adapted from `recommendationGaps` / `spreadSmartShuffleRecommendations` |
+| `app/src/test/kotlin/com/music/echo/playback/SmartMixWeaveTest.kt` (`ported spacing - balanced gaps and sequential order`) | Ported from `display positions balance gaps and retain sequential insertion order` |
+
+Source: <https://github.com/N-Zik-Group/N-Zik> (GPL-3.0), `ComposeN-Zik/src/androidMain/kotlin/app/n_zik/android/playback/utils/SmartShuffleRecommendations.kt`
+and its test at commit `e769d0a`. Aura uses fixed gaps (a suggestion after every two of the list's songs) instead of N-Zik's random
+offset. Same licence as Aura, so this component **is** redistributable with the rest of the repository.
+
+---
+
 ## Engine availability is verifiable, not assumed
 
 Superpowered validates a licence key at runtime, and the agreement states service may be interrupted

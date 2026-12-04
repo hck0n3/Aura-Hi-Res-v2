@@ -2385,3 +2385,14 @@ aparece un botón nuevo sin código o si una exención ya no hace falta.
 | Código | Acción |
 |---|---|
 | `UI.INFO.TRANSLATION_TOGGLE` | «Acerca de» del artista o del álbum (teléfono, tableta y TV): «Ver original» / «Ver traducción» |
+
+## Mezcla inteligente (listas propias; aprobada por el dueño)
+
+| Código | Acción |
+|---|---|
+| `UI.LPL.SMART_MIX_MENU` | Lista propia: pulsación larga en «Aleatorio» (abre el menú con «Mezcla inteligente») |
+| `UI.LPL.SMART_MIX` | Lista propia ▸ menú de «Aleatorio» ▸ «Mezcla inteligente» |
+| `UI.QUEUE.SMART_MIX_ADD` | Cola: «+» de una sugerencia (la añade a la lista de la que salió la mezcla) |
+| `UI.QUEUE.SMART_MIX_REMOVE_ALL` | Cola: «Quitar todas las sugerencias» |
+| `UI.PLR.SMART_MIX_ADD` | Reproductor (teléfono y TV): «Añadir a <lista>» de la sugerencia que suena |
+| `UI.PLR.SMART_MIX_REMOVE` | Reproductor (teléfono y TV): «Quitar sugerencia» (la saca de la cola y pasa a la siguiente) |

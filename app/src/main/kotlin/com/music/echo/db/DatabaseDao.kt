@@ -1344,6 +1344,10 @@ interface DatabaseDao {
     @Query("SELECT songId FROM playlist_song_map WHERE playlistId = :playlistId ORDER BY position")
     fun playlistSongIdsOnce(playlistId: String): List<String>
 
+    /** «Mezcla inteligente»: the same ids, live, so a suggestion's mark goes once it is added. Watches only playlist_song_map. */
+    @Query("SELECT songId FROM playlist_song_map WHERE playlistId = :playlistId")
+    fun playlistSongIdsFlow(playlistId: String): Flow<List<String>>
+
     /** Los títulos que la notificación de descarga necesita, sin traerse la fila entera. */
     @Query("SELECT id, title FROM song WHERE id IN (:songIds)")
     fun songTitlesFor(songIds: List<String>): List<SongIdTitle>

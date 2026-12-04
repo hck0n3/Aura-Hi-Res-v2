@@ -1152,6 +1152,14 @@
     <string name="playlist_enhance">Enhance</string>
     <string name="playlist_enhance_suggested">Suggested</string>
     <string name="playlist_enhance_hide">Hide suggestion</string>
+    <string name="smart_mix">Smart mix</string>
+    <string name="smart_mix_desc">Shuffle with new songs that fit this playlist</string>
+    <string name="smart_mix_suggestion">Suggestion</string>
+    <string name="smart_mix_add">Add to %1$s</string>
+    <string name="smart_mix_added">Added to %1$s</string>
+    <string name="smart_mix_remove">Remove suggestion</string>
+    <string name="smart_mix_remove_all">Remove all suggestions</string>
+    <string name="smart_mix_none">No suggestions right now; shuffling your playlist</string>
     <string name="weekly_discovery_title">Weekly discovery</string>
     <string name="weekly_discovery_subtitle">New every Monday</string>
     <string name="weekly_discovery_setting_desc">A list on Home and in your Library with about 30 songs you don\'t know yet, renewed every Monday. Needs a connection; it leaves out what you\'ve played, liked or saved.</string>
