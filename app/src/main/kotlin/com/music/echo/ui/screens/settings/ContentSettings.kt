@@ -276,6 +276,16 @@ fun ContentSettings(
         iad1tya.echo.music.constants.WeeklyDiscoveryKey,
         defaultValue = true
     )
+    val weeklyScope = rememberCoroutineScope()
+    // Off also takes the list out of the Library (not only the Inicio shelf); on brings it back and builds it if stale.
+    val onWeeklyToggle: (Boolean) -> Unit = { checked ->
+        onWeeklyDiscoveryChange(checked)
+        val app = context.applicationContext
+        weeklyScope.launch(Dispatchers.IO) {
+            runCatching { iad1tya.echo.music.reco.WeeklyDiscoveryWorker.showInLibrary(app, checked) }
+        }
+        if (checked) iad1tya.echo.music.reco.WeeklyDiscoveryWorker.runNow(context, force = false)
+    }
     // Default ON: WiFi-only genre learning made GenreCache dead in the car (mobile data), which is where
     // the infinite queue runs — so the genre steer had nothing to steer with. MUST stay in sync with the
     // read-time default in GenreCache.enrich, or the switch would draw OFF while the feature runs.
@@ -1594,10 +1604,7 @@ fun ContentSettings(
                     trailingContent = {
                         Switch(
                             checked = weeklyDiscovery,
-                            onCheckedChange = { checked ->
-                                onWeeklyDiscoveryChange(checked)
-                                if (checked) iad1tya.echo.music.reco.WeeklyDiscoveryWorker.runNow(context, force = false)
-                            },
+                            onCheckedChange = onWeeklyToggle,
                             thumbContent = {
                                 Icon(
                                     painter = painterResource(
@@ -1609,11 +1616,7 @@ fun ContentSettings(
                             }
                         )
                     },
-                    onClick = {
-                        val checked = !weeklyDiscovery
-                        onWeeklyDiscoveryChange(checked)
-                        if (checked) iad1tya.echo.music.reco.WeeklyDiscoveryWorker.runNow(context, force = false)
-                    }
+                    onClick = { onWeeklyToggle(!weeklyDiscovery) }
                 ),
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.refresh),

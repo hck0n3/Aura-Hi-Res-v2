@@ -336,6 +336,20 @@ class WeeklyDiscoveryWorker(
             }
         }
 
+        /**
+         * The setting turned off hides the list from the Library too (no `bookmarkedAt`, which every Library query requires); turned
+         * back on, it comes back (re-bookmarked now if it had none). The rows stay, so this week's list is there again at once.
+         */
+        suspend fun showInLibrary(context: Context, shown: Boolean) {
+            val database = EntryPointAccessors
+                .fromApplication(context.applicationContext, WeeklyDiscoveryEntryPoint::class.java)
+                .database()
+            val existing = database.getPlaylistById(PLAYLIST_ID)?.playlist ?: return
+            val bookmarkedAt = if (shown) existing.bookmarkedAt ?: LocalDateTime.now() else null
+            if (bookmarkedAt == existing.bookmarkedAt) return
+            database.withTransaction { update(existing.copy(bookmarkedAt = bookmarkedAt)) }
+        }
+
         /** Cold-start kick when the setting is on and the list is from an earlier week (Doze can delay the periodic run). */
         suspend fun enqueueIfStale(context: Context) {
             if (context.dataStore.data.first()[WeeklyDiscoveryKey] == false) return

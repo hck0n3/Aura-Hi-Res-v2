@@ -58,5 +58,9 @@ class WeeklyDiscoveryExclusionGuardTest {
         assertTrue("the attempt is stamped only after the run ended", work.indexOf("stampAttempt()") > work.indexOf("refresh(database, prefs, disliked, now)"))
         assertTrue("nothing stamps before the run", !work.substringBefore("refresh(database, prefs, disliked, now)").contains("WeeklyDiscoveryAttemptKey] ="))
         assertTrue("a forced run cannot be replaced by the cold-start kick", w.contains("enqueueUniqueWork(WORK_NAME_FORCE, ExistingWorkPolicy.REPLACE, request)"))
+        assertTrue("off takes it out of the Library, on brings it back", w.contains("val bookmarkedAt = if (shown) existing.bookmarkedAt ?: LocalDateTime.now() else null"))
+        val settings = File(root, "app/src/main/kotlin/com/music/echo/ui/screens/settings/ContentSettings.kt").readText()
+        assertTrue(settings.contains("WeeklyDiscoveryWorker.showInLibrary(app, checked)"))
+        assertTrue(settings.contains("onCheckedChange = onWeeklyToggle,") && settings.contains("onClick = { onWeeklyToggle(!weeklyDiscovery) }"))
     }
 }
