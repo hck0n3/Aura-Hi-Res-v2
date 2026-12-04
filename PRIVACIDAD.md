@@ -56,7 +56,7 @@ Estos terceros reciben las peticiones y las tratan según **sus propias** polít
 
 **Traducción automática de letras (activada por defecto; se puede apagar en los ajustes):** el **texto de la letra** va a **Google Translate**. Si no hay traducción, se consulta a **SimpMusic** con el identificador de la canción, y como último recurso el texto de la letra va a nuestro servidor de IA (apartado 2).
 
-**Traducción automática de la información de artistas y álbumes (activada por defecto; se puede apagar en Ajustes ▸ IA):** cuando la biografía de un artista o las notas de un álbum solo existen en otro idioma, **el texto de biografías y notas de álbum** va a **Google Translate** para mostrártelo traducido en el idioma de la aplicación. Son textos públicos (de Wikipedia, Apple Music, YouTube Music o Spotify); con ellos no va ningún dato tuyo, y la traducción se guarda en tu dispositivo para no pedirla otra vez.
+**Traducción automática de la información de artistas y álbumes (activada por defecto; se puede apagar en Ajustes ▸ IA):** cuando el idioma de la biografía de un artista o de las notas de un álbum no es el de la aplicación, o no se conoce (entonces Google lo detecta), **el texto de biografías y notas de álbum** va a **Google Translate** para mostrártelo en el idioma de la aplicación. Son textos públicos (de Wikipedia, Apple Music, YouTube Music, Spotify o Last.fm); con ellos no va ningún dato tuyo, y la traducción se guarda en tu dispositivo para no pedirla otra vez.
 
 **Según las funciones que uses:**
 
