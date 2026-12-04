@@ -1354,6 +1354,10 @@ class ArtistExtraSourcesTest {
             ArtistExtraSources.pickReleaseMatch(apple, listOf(album("MPREb_x", "Lenguaje de Amor", 2023, "Otro")), "Alex Campos", uniqueTitle = true),
         )
         assertNull(
+            "review fix: the single of that title that came before the album (the album search brings singles too)",
+            ArtistExtraSources.pickReleaseMatch(apple, listOf(album("MPREb_single", "Lenguaje de Amor", 2007, "Alex Campos")), "Alex Campos", uniqueTitle = true),
+        )
+        assertNull(
             "two of that title: which one is not sure",
             ArtistExtraSources.pickReleaseMatch(apple, listOf(ytm, album("MPREb_lda2", "Lenguaje de Amor", 2016, "Alex Campos")), "Alex Campos", uniqueTitle = true),
         )

@@ -930,11 +930,14 @@ object ArtistExtraSources {
         // Round 7: YouTube Music often dates a re-delivered album by its upload, not its release («Lenguaje de Amor», 2010 on Apple).
         // When the artist has no other release of that title ([uniqueTitle], liveness included), the one album of that title and
         // version credited to the artist (by name: any of his channels) is it, whatever its year. Never for the latest release (row 319).
+        // Review fix: only one dated AFTER Apple's (a re-delivery) — YouTube Music's album search also brings singles and EPs, and the
+        // single «X» that came before the album «X» would take its place (a one-song tile, and no fallback run for the album).
         if (!uniqueTitle) return null
+        val appleYear = apple.year ?: return null
         val key = albumKey(apple.title)
         val markers = versionMarkers(apple.title) - "feat"
         return candidates.filter { yt ->
-            key.isNotEmpty() && albumKey(yt.title) == key && isLive(yt.title) == isLive(apple.title) &&
+            key.isNotEmpty() && albumKey(yt.title) == key && isLive(yt.title) == isLive(apple.title) && (yt.year ?: 0) > appleYear &&
                 versionMarkers(yt.title) - "feat" == markers && creditedToAny(yt, names)
         }.distinctBy { it.id }.singleOrNull()
     }
