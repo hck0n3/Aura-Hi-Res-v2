@@ -13,10 +13,10 @@ import iad1tya.echo.music.spotify.SpotifyAuth
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.systemRegionCode
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
@@ -460,6 +460,15 @@ object DiscoveryRepository {
     /** Category pages asked in this process (`day|browseId|params`): one request per page and day at most, even when it failed. */
     private val youtubeArtAsked = ConcurrentHashMap.newKeySet<String>()
 
+    /** What a read of a category page ended in, for the tiles waiting on it: its cover, or [Retry] when the reading tile went away. */
+    private sealed interface YoutubeArtOutcome {
+        data class Done(val url: String?) : YoutubeArtOutcome
+        data object Retry : YoutubeArtOutcome
+    }
+
+    /** The category pages being read now (`day|browseId|params`): a second tile of the same page waits for that read. */
+    private val youtubeArtInFlight = ConcurrentHashMap<String, CompletableDeferred<YoutubeArtOutcome>>()
+
     private fun youtubeArtKey(browseId: String, params: String?) = "$browseId|${params.orEmpty()}"
 
     /** Today's covers of YouTube category pages for the app's language, from memory or disk. Call under [youtubeArtMutex]. */
@@ -474,19 +483,43 @@ object DiscoveryRepository {
     /**
      * The cover of the first playlist of a YouTube Music genre / mood page — the page its tile opens — for a tile Apple has no
      * artwork for: one request a day per page (in the app's language), [YOUTUBE_ART_READS] at once, kept on disk
-     * (`category_art_yt.json`). Null = none.
+     * (`category_art_yt.json`). A tile of a page being read waits for that read; when the reading tile goes away first, the page
+     * may be asked again. Null = none.
      */
     private suspend fun youtubeCategoryArt(context: Context, browseId: String, params: String?, today: LocalDate): String? {
         val key = youtubeArtKey(browseId, params)
-        youtubeArtMutex.withLock { youtubeArtToday(context, today)[key] }?.let { return it.ifEmpty { null } }
         val asked = "$today|$key"
-        if (!youtubeArtAsked.add(asked)) return null
-        val page = try {
-            youtubeArtGate.withPermit { YouTube.browse(browseId, params) }.getOrNull()
-        } finally {
-            // A tile scrolled away before its answer: its page may be asked again when it is shown again.
-            if (!currentCoroutineContext().isActive) youtubeArtAsked.remove(asked)
+        youtubeArtMutex.withLock { youtubeArtToday(context, today)[key] }?.let { return it.ifEmpty { null } }
+        val mine = CompletableDeferred<YoutubeArtOutcome>()
+        val running = youtubeArtInFlight.putIfAbsent(asked, mine)
+        if (running != null) {
+            return when (val outcome = running.await()) {
+                is YoutubeArtOutcome.Done -> outcome.url
+                // The reading tile went away: this one reads the page itself.
+                YoutubeArtOutcome.Retry -> youtubeCategoryArt(context, browseId, params, today)
+            }
         }
+        if (!youtubeArtAsked.add(asked)) {
+            youtubeArtInFlight.remove(asked, mine)
+            mine.complete(YoutubeArtOutcome.Done(null))
+            return null
+        }
+        val url = try {
+            readYoutubeCategoryArt(context, key, browseId, params, today)
+        } catch (e: Throwable) {
+            if (e is CancellationException) youtubeArtAsked.remove(asked)
+            youtubeArtInFlight.remove(asked, mine)
+            mine.complete(if (e is CancellationException) YoutubeArtOutcome.Retry else YoutubeArtOutcome.Done(null))
+            throw e
+        }
+        youtubeArtInFlight.remove(asked, mine)
+        mine.complete(YoutubeArtOutcome.Done(url))
+        return url
+    }
+
+    /** One read of a category page for [youtubeCategoryArt]: its first playlist's cover, kept for the day. */
+    private suspend fun readYoutubeCategoryArt(context: Context, key: String, browseId: String, params: String?, today: LocalDate): String? {
+        val page = youtubeArtGate.withPermit { YouTube.browse(browseId, params) }.getOrNull()
         currentCoroutineContext().ensureActive()
         if (page == null) {
             Timber.tag(TAG).w("CATEGORY_ART youtube page failed")
