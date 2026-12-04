@@ -538,6 +538,14 @@ class ArtistViewModel @Inject constructor(
         withContext(iad1tya.echo.music.spotifyimport.UploadedVideoMatch.Allowed(false)) {
             ArtistListResolver.load(context, key, ArtistExtraSources.BUILT_CHECK_TRACKS, background = true)
         }
+        if (ArtistListResolver.state(key).value.let { !it.failed && it.songs.isEmpty() }) {
+            // Review fix: the latest release has no playlist step — a single YouTube Music only has as a user's upload is looked for
+            // with the uploads' last resort (the official pass's «missing» marks ignored), as an Apple release's step 4; else its
+            // tile-less answer would be kept for the session.
+            withContext(iad1tya.echo.music.spotifyimport.UploadedVideoMatch.Allowed(true, lastResort = true)) {
+                ArtistListResolver.load(context, key, ArtistExtraSources.BUILT_CHECK_TRACKS, background = true)
+            }
+        }
         val state = ArtistListResolver.state(key).value
         if (state.failed) return null
         if (state.songs.isEmpty()) return ArtistExtraSources.Built(null)
