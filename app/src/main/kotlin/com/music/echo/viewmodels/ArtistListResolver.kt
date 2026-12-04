@@ -167,6 +167,10 @@ object ArtistListResolver {
     private val titles = ConcurrentHashMap<String, String>()
     private val pageUrls = ConcurrentHashMap<String, String>()
     private val releases = ConcurrentHashMap<String, AppleMusicArtistPage.Release>()
+
+    /** A release list's title as its source gives it ([ReleasePlaylistFill]); and the release lists already completed from a playlist. */
+    private val releaseTitles = ConcurrentHashMap<String, String>()
+    private val playlistFillTried: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val spotifyReleases = ConcurrentHashMap<String, List<AppleMusicArtistPage.Track>>()
     private const val SPOTIFY_RELEASE_MAX = 100
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -346,6 +350,8 @@ object ArtistListResolver {
             entry.reset()
             entry.state.value = State(running = true)
         }
+        // «Reintentar»: the release's playlist is looked for once more too ([fillFromPlaylist]).
+        if (force) playlistFillTried.remove(key.value)
         if (recheck || force) {
             val forgotten = synchronized(entry) {
                 entry.results.forEachIndexed { index, row ->
@@ -376,6 +382,7 @@ object ArtistListResolver {
                 val pending = synchronized(entry) { (0 until target).filter { entry.results[it] == null || it in entry.recheck } }
                 if (pending.isEmpty()) {
                     if (entry.tracks.size >= upTo || entry.sourceRead) {
+                        if (upTo == ALL && entry.sourceRead) fillFromPlaylist(key, entry, cache, permits, background)
                         publish(key, entry, background)
                         return
                     }
@@ -468,6 +475,39 @@ object ArtistListResolver {
         }
     }
 
+    /**
+     * Owner 2026-12-04: the last resort for a RELEASE list read whole with tracks still missing — a community / featured playlist that
+     * is that release ([ReleasePlaylistFill]) gives the missing tracks it surely holds; each one found is kept in [ListMatchCache]. Once
+     * per list and process (again after «Reintentar»), and only for a list the user opened or is looking at (rule 7); a request that
+     * went unanswered leaves it for a later run.
+     */
+    private suspend fun fillFromPlaylist(key: ArtistLists.Key, entry: Entry, cache: ListMatchCache, permits: Semaphore, background: Boolean) {
+        if (key.kind != ArtistLists.Kind.APPLE_RELEASE && key.kind != ArtistLists.Kind.SPOTIFY_RELEASE) return
+        if (background && !entry.watched()) return
+        if (key.value in playlistFillTried) return
+        val (tracks, missing, taken) = synchronized(entry) {
+            Triple(
+                entry.tracks.toList(),
+                entry.results.indices.filter { entry.results[it]?.let(::isMissingRow) == true },
+                entry.results.filterNotNull().filterNot(::isMissingRow).mapTo(HashSet()) { it.id },
+            )
+        }
+        if (missing.isEmpty()) return
+        val title = releaseTitles[key.value] ?: titles[key.value] ?: return
+        val artist = tracks.firstNotNullOfOrNull { it.artists.firstOrNull()?.name?.takeIf(String::isNotBlank) } ?: return
+        val (playlistId, songs) = ReleasePlaylistFill.playlistSongs(title, artist, tracks, permits) ?: run {
+            Timber.tag("ArtistLists").w("LIST_PLAYLIST_FILL key=%s unanswered", key.value)
+            return
+        }
+        playlistFillTried += key.value
+        val filled = if (songs.isEmpty()) emptyMap() else ReleasePlaylistFill.assign(title, tracks, missing, songs, taken)
+        synchronized(entry) { for ((index, song) in filled) entry.results[index] = song }
+        for ((index, song) in filled) cache.put(ListMatchCache.keyOf(tracks[index]), song)
+        val line = "LIST_PLAYLIST_FILL key=%s playlist=%s filled=%d missing=%d"
+        val log = Timber.tag("ArtistLists")
+        if (background) log.d(line, key.value, playlistId, filled.size, missing.size) else log.i(line, key.value, playlistId, filled.size, missing.size)
+    }
+
     /** The same YouTube Music song twice in a list (a track listed twice) is one row: the lists key their rows by id. */
     private fun distinctRows(rows: List<SongItem>): List<SongItem> {
         val seen = HashSet<String>()
@@ -516,7 +556,10 @@ object ArtistListResolver {
             ArtistLists.Kind.SPOTIFY_PLAYLIST -> spotifyRead(context, key, "playlist", offset) { Spotify.playlistTracks(key.id, limit = PAGE, offset = offset) }
                 ?.let { paging -> SourcePage(paging.items.map { it.track }, paging.rawCount, paging.total) }
             ArtistLists.Kind.SPOTIFY_RELEASE -> spotifyRead(context, key, "album", offset) { Spotify.album(key.id, offset = offset, limit = ALBUM_PAGE) }
-                ?.let { album -> SourcePage(album.tracks?.items.orEmpty(), album.tracks?.items?.size ?: 0, album.tracks?.total ?: 0) }
+                ?.let { album ->
+                    if (album.name.isNotBlank()) releaseTitles[key.value] = album.name
+                    SourcePage(album.tracks?.items.orEmpty(), album.tracks?.items?.size ?: 0, album.tracks?.total ?: 0)
+                }
             ArtistLists.Kind.APPLE_PLAYLIST -> {
                 val url = pageUrls[key.value] ?: "https://music.apple.com/${key.store}/playlist/${key.id}"
                 AppleMusicArtistPage.fetchPlaylistTracks(url)?.map { it.toSpotifyTrack() }?.let { SourcePage(it, it.size, it.size) }
@@ -525,7 +568,8 @@ object ArtistListResolver {
                         null
                     }
             }
-            ArtistLists.Kind.APPLE_RELEASE -> appleRelease(key)?.tracks?.map { it.toSpotifyTrack() }?.let { SourcePage(it, it.size, it.size) }
+            ArtistLists.Kind.APPLE_RELEASE -> appleRelease(key)?.also { if (it.title.isNotBlank()) releaseTitles[key.value] = it.title }
+                ?.tracks?.map { it.toSpotifyTrack() }?.let { SourcePage(it, it.size, it.size) }
                 ?: run {
                     Timber.tag("ArtistLists").w("LIST_APPLE_READ_FAILED key=%s step=itunes_lookup", key.value)
                     null
