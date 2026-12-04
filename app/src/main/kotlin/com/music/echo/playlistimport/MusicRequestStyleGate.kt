@@ -23,14 +23,15 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Romero"* y *"reggaeton cristiano de artistas que no son conocidos, generados por IA"*. La búsqueda confiaba en
  * el buscador y en el título de la lista; nada miraba la canción. Ahora, con lo mismo que usa la cola inteligente:
  *
- *  · ESTILO — el título/álbum de la canción, las etiquetas de Last.fm del artista, lo aprendido de él y su género
- *    de iTunes ([StyleContinuity.verdict]). Otro estilo conocido = fuera (Jesús Adrián Romero es alabanza, no
+ *  · ESTILO — el título/álbum de la canción, las etiquetas de Last.fm del artista guardadas antes del 2026-12-04, lo
+ *    aprendido de él y su género de iTunes ([StyleContinuity.verdict]). Otro estilo conocido = fuera (Jesús Adrián Romero es alabanza, no
  *    merengue). Las canciones de una lista que DEMUESTRA el estilo por su título cuentan como del estilo.
  *    Con suficientes canciones confirmadas, las dudosas tampoco entran ([StyleContinuity.select]).
  *  · IDIOMA — si se pidió, una canción claramente en otro idioma queda fuera.
  *  · EXCLUSIONES — "sin reggaeton", "excepto X": fuera lo que sea de ese estilo o lo nombre.
- *  · ARTISTA REAL — un artista que Last.fm conoce con menos de [ArtistPopularity.MIN_LISTENERS] oyentes es un
- *    canal anónimo (las canciones generadas por IA): fuera. Si Last.fm no respondió, no se juzga.
+ *  · ARTISTA REAL — un artista que Last.fm conocía con menos de [ArtistPopularity.MIN_LISTENERS] oyentes es un
+ *    canal anónimo (las canciones generadas por IA): fuera. Solo con el dato guardado antes del 2026-12-04 (ya no
+ *    se consulta a Last.fm); sin él, no se juzga.
  *
  * Lo que el usuario nombró (la canción fijada, el artista confirmado) nunca se juzga. Solo recuentos al log.
  */

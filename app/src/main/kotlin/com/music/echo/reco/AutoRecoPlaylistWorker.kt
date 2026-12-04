@@ -46,8 +46,8 @@ import java.util.concurrent.TimeUnit
 /**
  * Daily background worker that rebuilds the ONE persistent "Recomendado para ti (IA)" playlist from the
  * user's listening history (recent most-played first + liked songs, fully on-device input —
- * [RecoTasteSeeds]). It ONLY runs when the opt-in toggle ([AiRecommendedPlaylistKey], default OFF) is ON; otherwise it is a no-op. Mirrors
- * [LastFmTasteWorker]'s scheduling shape (daily, network required, schedule-always / gate-in-doWork).
+ * [RecoTasteSeeds]). It ONLY runs when the opt-in toggle ([AiRecommendedPlaylistKey], default OFF) is ON; otherwise it is a no-op.
+ * Scheduling shape: daily, network required, schedule-always / gate-in-doWork.
  *
  * The AI ask goes through the exact same keyless chain as "Lista AI" ([AiPlaylistService]: user key →
  * Aura Worker /ai), bounded by [AiPlaylistGenerator.AI_BUDGET_MS] so a stuck cascade can

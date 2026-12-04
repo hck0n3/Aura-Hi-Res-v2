@@ -270,8 +270,8 @@ private class Judged(val verdict: StyleContinuity.Verdict, val candidate: Contex
  * candidates are confirmed in style, the style itself is fetched — first from playlists people made of it,
  * then from a song search ("cumbia cristiana", "corridos", "rock en español"…) — and those songs join the batch.
  *
- * An artist's style comes, in this order, from its Last.fm tags ([ArtistTagStyles], fila 356), what the app
- * learned from its titles ([ArtistStyleMemory]) and a concrete iTunes genre.
+ * An artist's style comes, in this order, from the Last.fm tags stored before 2026-12-04 ([ArtistTagStyles], fila 356;
+ * nothing is looked up any more), what the app learned from its titles ([ArtistStyleMemory]) and a concrete iTunes genre.
  *
  * Row 459 (owner 2026-10-20: *«rap cristiano en español → reggaetón → hip hop en inglés»*): the verdicts are now
  * ranked by the context's LANE ([ContextLane]) — language is a gate (strong evidence of another language never

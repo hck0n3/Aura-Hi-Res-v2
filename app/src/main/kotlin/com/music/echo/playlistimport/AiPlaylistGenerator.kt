@@ -135,8 +135,8 @@ object AiPlaylistGenerator {
     internal const val PLAYLISTS_USED = 2
 
     /**
-     * Fila 361 — how long a request may wait for the per-song check's lookups (Last.fm tags and listeners,
-     * iTunes genre) of artists never seen before. Known artists cost nothing (cached); the lookups that miss
+     * Fila 361 — how long a request may wait for the per-song check's lookup (the iTunes genre) of artists
+     * never seen before. Known artists cost nothing (cached); the lookups that miss
      * this window still land in the caches for the next request.
      */
     internal const val GATE_WAIT_MS = 2_500L
@@ -236,7 +236,7 @@ object AiPlaylistGenerator {
          */
         taste: iad1tya.echo.music.reco.TasteProfile? = null,
         /**
-         * Fila 361 — needed to CHECK each song (Last.fm tags/listeners, iTunes genres, learned styles). Null =
+         * Fila 361 — needed to CHECK each song (stored Last.fm tags/listeners, iTunes genres, learned styles). Null =
          * no per-song check, exactly as before.
          */
         context: android.content.Context? = null,
@@ -991,7 +991,7 @@ object AiPlaylistGenerator {
             return tag == iad1tya.echo.music.reco.MusicStyle.WORSHIP || tag == "gospel"
         }
         // Fila 365 (dueño 2026-10-09: "música de los 80 cristiana en inglés y dice que no encontró nada"). An artist
-        // the app never looked up (no Last.fm answer yet) was DROPPED here before the check below could learn about
+        // the app never looked up (nothing known about it yet) was DROPPED here before the check below could learn about
         // it — every first request for a new scene ended empty. Now such a song waits: it enters the pool marked
         // pending and stays only if, once its artist is looked up (MusicRequestStyleGate.learn), it IS Christian.
         val faithPending = HashSet<String>()
@@ -1401,7 +1401,7 @@ object AiPlaylistGenerator {
             }
             val knowledge = MusicRequestStyleGate.learn(
                 context,
-                // Fila 365: the artists whose faith is still unknown are looked up first (lookups are batched).
+                // Fila 365: the artists whose faith is still unknown are looked up first (iTunes genre lookups are batched).
                 pool.sortedByDescending { it.id in faithPending }.mapNotNull { it.artists.firstOrNull()?.name },
                 if (intent.checkable) GATE_WAIT_MS else GATE_WAIT_MS / 2,
             )
