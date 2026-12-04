@@ -324,6 +324,9 @@ object ArtistExtraSources {
             .filter { onOwnPage(it) == null }
             .distinctBy { it.appleId }
         val studioKeys = apple.studioAlbums.mapTo(HashSet()) { albumKey(it.title) }
+        // Round 7: how many of the artist's own Apple releases bear each title (liveness included): one only lets [pickReleaseMatch] look past the year.
+        fun titleOf(album: AppleMusicArtistPage.Album) = albumKey(displayTitle(album.title)) + if (isLive(album.title)) "|live" else ""
+        val titleCount = (apple.studioAlbums + apple.singles + apple.liveAlbums + apple.compilations).distinctBy { it.appleId }.groupingBy(::titleOf).eachCount()
         val appearsWanted = apple.appearsOn.filter { albumKey(it.title) !in guestKeys }
         // Round 4 («A los fans también les podría interesar» = YouTube Music + Apple Music + Spotify, sin repetir): every one of Apple's
         // similar artists, a name the page already shows never searched.
@@ -496,7 +499,7 @@ object ArtistExtraSources {
         jobs += releaseWanted.map { album ->
             async(start = CoroutineStart.UNDISPATCHED) {
                 val (answered, match) = matchOnce("release|${album.appleId}", { searchAlbums("$artistName ${displayTitle(album.title)}") }) {
-                    pickReleaseMatch(album, it, artistName)
+                    pickReleaseMatch(album, it, artistName, uniqueTitle = album.appleId != latestAppleId && titleCount[titleOf(album)] == 1)
                 }
                 fun show(item: YTItem) {
                     releases[album.appleId] = item
@@ -840,9 +843,24 @@ object ArtistExtraSources {
     }
 
     /** The YouTube Music album of one of the artist's own Apple releases: the same release, credited to this artist. */
-    internal fun pickReleaseMatch(apple: AppleMusicArtistPage.Album, candidates: List<AlbumItem>, artistName: String): AlbumItem? {
+    internal fun pickReleaseMatch(
+        apple: AppleMusicArtistPage.Album,
+        candidates: List<AlbumItem>,
+        artistName: String,
+        uniqueTitle: Boolean = false,
+    ): AlbumItem? {
         val names = creditNames(artistName)
-        return candidates.firstOrNull { yt -> sameRelease(apple, yt) && creditedToAny(yt, names) }
+        candidates.firstOrNull { yt -> sameRelease(apple, yt) && creditedToAny(yt, names) }?.let { return it }
+        // Round 7: YouTube Music often dates a re-delivered album by its upload, not its release («Lenguaje de Amor», 2010 on Apple).
+        // When the artist has no other release of that title ([uniqueTitle], liveness included), the one album of that title and
+        // version credited to the artist (by name: any of his channels) is it, whatever its year. Never for the latest release (row 319).
+        if (!uniqueTitle) return null
+        val key = albumKey(apple.title)
+        val markers = versionMarkers(apple.title) - "feat"
+        return candidates.filter { yt ->
+            key.isNotEmpty() && albumKey(yt.title) == key && isLive(yt.title) == isLive(apple.title) &&
+                versionMarkers(yt.title) - "feat" == markers && creditedToAny(yt, names)
+        }.distinctBy { it.id }.singleOrNull()
     }
 
     /**

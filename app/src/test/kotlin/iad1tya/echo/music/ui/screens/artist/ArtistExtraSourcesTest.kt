@@ -1344,6 +1344,33 @@ class ArtistExtraSourcesTest {
     }
 
     @Test
+    fun `an album YouTube Music dates otherwise is still it when the artist has no other release of that title`() = runBlocking {
+        val apple = AppleMusicArtistPage.Album("1889604431", "Lenguaje de Amor", "2010")
+        val ytm = album("MPREb_lda", "Lenguaje De Amor", 2023, "Alex Campos")
+        assertNull("the year tells releases apart by default", ArtistExtraSources.pickReleaseMatch(apple, listOf(ytm), "Alex Campos"))
+        assertEquals(ytm, ArtistExtraSources.pickReleaseMatch(apple, listOf(ytm), "Alex Campos", uniqueTitle = true))
+        assertNull(
+            "another artist's album of that title",
+            ArtistExtraSources.pickReleaseMatch(apple, listOf(album("MPREb_x", "Lenguaje de Amor", 2023, "Otro")), "Alex Campos", uniqueTitle = true),
+        )
+        assertNull(
+            "two of that title: which one is not sure",
+            ArtistExtraSources.pickReleaseMatch(apple, listOf(ytm, album("MPREb_lda2", "Lenguaje de Amor", 2016, "Alex Campos")), "Alex Campos", uniqueTitle = true),
+        )
+        // In resolve: unique on Apple → matched; Apple with two «Lenguaje de Amor» → the year decides (no match here).
+        suspend fun run(albums: List<AppleMusicArtistPage.Album>) = ArtistExtraSources.resolve(
+            apple = AppleMusicArtistPage.Sections(liveAlbums = emptyList(), appearsOn = emptyList(), similarArtists = emptyList(), studioAlbums = albums),
+            artistName = "Alex Campos",
+            artistChannelId = "UCeG78PCdBK2aOSO-5AEgxpg",
+            sections = emptyList(),
+            searchAlbums = { listOf(ytm) },
+            searchArtists = { emptyList() },
+        ).extras.albums.map { it.id }
+        assertEquals(listOf("MPREb_lda"), run(listOf(apple)))
+        assertEquals(emptyList<String>(), run(listOf(apple, AppleMusicArtistPage.Album("99", "Lenguaje de Amor (Deluxe)", "2016"))))
+    }
+
+    @Test
     fun `«Lenguaje de Amor» comes from a community list, matched by its songs and their lengths`() {
         val (titles, lengths, lists) = lenguajeDeAmor()
         val (official, user) = lists
