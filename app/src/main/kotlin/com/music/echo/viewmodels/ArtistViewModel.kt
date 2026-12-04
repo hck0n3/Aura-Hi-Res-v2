@@ -354,8 +354,8 @@ class ArtistViewModel @Inject constructor(
             // Round 4 («lo más rápido posible»): the artist's own YouTube Music releases are compared before any search.
             val ownCatalog = ownYouTubeCatalog(sections)
             // Owner 2026-12-03, round 7 («la combinación de los resultados de Spotify, Apple Music y YouTube Music… su discografía
-            // completa»): Spotify's releases Apple lacks go through the same completion — its read is waited for a little.
-            kotlinx.coroutines.withTimeoutOrNull(SPOTIFY_DISCOGRAPHY_WAIT_MS) { spotifyJob?.join() }
+            // completa»): Spotify's releases Apple lacks go through the same completion. Review fix: never waited for — Apple's shelves
+            // show at once; a pass run before Spotify answered is not final ([pass]), so the next one takes them.
             var previous = cached
             suspend fun pass(): Boolean {
                 val base = previous
@@ -1014,9 +1014,6 @@ class ArtistViewModel @Inject constructor(
 
         // Round 4: the pauses before an unanswered Apple page or search is asked again while the artist page is open.
         private val APPLE_RESUME_DELAYS_MS = listOf(10_000L, 30_000L, 90_000L, 240_000L)
-
-        // Round 7: how long Apple's completion waits for the Spotify read before its first pass (a later pass takes it when it came).
-        private const val SPOTIFY_DISCOGRAPHY_WAIT_MS = 8_000L
 
         // Round 4: pages of each own album / single shelf's «Ver todos» read to match Apple's releases without a search.
         private const val OWN_CATALOG_PAGES = 4
