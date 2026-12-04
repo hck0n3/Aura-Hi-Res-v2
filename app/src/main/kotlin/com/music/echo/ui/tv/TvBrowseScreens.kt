@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,6 +43,8 @@ import androidx.navigation.NavController
 import com.music.innertube.pages.MoodAndGenres
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
+import iad1tya.echo.music.ui.newui.AuraCover
+import iad1tya.echo.music.ui.newui.rememberAuraGenreArtUrl
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.viewmodels.MoodAndGenresViewModel
@@ -91,6 +94,7 @@ internal fun LazyListScope.tvGenreSections(
                     TvGenreTile(
                         label = entry.title,
                         stripe = Color(entry.stripeColor),
+                        imageUrl = rememberAuraGenreArtUrl(entry),
                         modifier = Modifier.weight(1f).tvRemembered(memory, tileKey),
                         onClick = {
                             memory.key = tileKey
@@ -106,7 +110,8 @@ internal fun LazyListScope.tvGenreSections(
 
 /**
  * One genre / mood: Spotify's category card in Aura's terms — the raised grey plate with YouTube Music's own colour as a
- * stripe, the name in white. Focused: the white outline and the pop of every TV card.
+ * stripe, the name in white and, at its end, the genre's own artwork once known ([imageUrl], owner 2026-12-04). Focused: the
+ * white outline and the pop of every TV card.
  */
 @Composable
 internal fun TvGenreTile(
@@ -114,6 +119,7 @@ internal fun TvGenreTile(
     stripe: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    imageUrl: String? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -135,8 +141,11 @@ internal fun TvGenreTile(
             color = TvColors.OnGround,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 14.dp),
+            modifier = Modifier.weight(1f).padding(horizontal = 14.dp),
         )
+        if (imageUrl != null) {
+            AuraCover(thumbnailUrl = imageUrl, size = TvGenreTileHeight, seed = label, shape = RectangleShape, decodeTo = 256)
+        }
     }
 }
 

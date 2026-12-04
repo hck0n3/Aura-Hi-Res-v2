@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -18,11 +19,14 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
+import com.music.innertube.pages.MoodAndGenres
 import iad1tya.echo.music.R
 import iad1tya.echo.music.stats.GenreArt
+import iad1tya.echo.music.utils.discovery.DiscoveryRepository
 
 /**
  * A genre's cover as [GenreArt.pick] chose it: the user's own covers (a 2×2 mosaic or one cover), the genre's own artwork, or
@@ -84,4 +88,19 @@ internal fun AuraGenreArt(
             }
         }
     }
+}
+
+/**
+ * Owner 2026-12-04 («Como Apple Music»): the artwork of a YouTube Music genre / mood tile — Apple Music's own one for that genre,
+ * mood or decade, else the cover of the first playlist of the tile's page ([DiscoveryRepository.categoryTileArt]); null while it
+ * loads or when there is none. Asked once when the tile is shown (a list composes only what it shows), nothing per frame.
+ */
+@Composable
+internal fun rememberAuraGenreArtUrl(entry: MoodAndGenres.Item): String? {
+    val context = LocalContext.current.applicationContext
+    val browseId = entry.endpoint.browseId
+    val params = entry.endpoint.params
+    return produceState(DiscoveryRepository.peekCategoryTileArt(entry.title, browseId, params), entry.title, browseId, params) {
+        value = DiscoveryRepository.categoryTileArt(context, entry.title, browseId, params)
+    }.value
 }

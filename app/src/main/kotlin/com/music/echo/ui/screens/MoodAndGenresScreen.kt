@@ -36,6 +36,7 @@ import iad1tya.echo.music.ui.newui.AuraGenreTile
 import iad1tya.echo.music.ui.newui.AuraLoadingLine
 import iad1tya.echo.music.ui.newui.AuraSectionHeader
 import iad1tya.echo.music.ui.newui.AuraSpacing
+import iad1tya.echo.music.ui.newui.rememberAuraGenreArtUrl
 import iad1tya.echo.music.viewmodels.MoodAndGenresViewModel
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
@@ -84,6 +85,7 @@ fun MoodAndGenresScreen(
                                         navController.navigate("youtube_browse/${it.endpoint.browseId}?params=${it.endpoint.params}")
                                     },
                                     modifier = Modifier.weight(1f),
+                                    imageUrl = rememberAuraGenreArtUrl(it),
                                     color = Color(it.stripeColor),
                                 )
                             }

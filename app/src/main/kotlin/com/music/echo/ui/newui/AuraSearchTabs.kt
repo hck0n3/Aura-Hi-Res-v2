@@ -298,6 +298,7 @@ fun AuraExploreTab(
                             },
                             modifier = Modifier.weight(1f),
                             minHeight = if (wideTabs) 84.dp else 64.dp,
+                            imageUrl = rememberAuraGenreArtUrl(entry),
                             color = Color(entry.stripeColor),
                         )
                     }

@@ -1634,6 +1634,7 @@ fun AuraHomeScreen(
                                                         )
                                                     },
                                                     modifier = Modifier.width(180.dp * cardScale),
+                                                    imageUrl = rememberAuraGenreArtUrl(it),
                                                     color = Color(it.stripeColor),
                                                 )
                                             }

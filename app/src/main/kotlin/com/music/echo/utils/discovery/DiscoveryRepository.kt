@@ -3,6 +3,8 @@ package iad1tya.echo.music.utils.discovery
 import android.content.Context
 import android.content.pm.PackageManager
 import android.telephony.TelephonyManager
+import com.music.innertube.YouTube
+import com.music.innertube.models.PlaylistItem
 import iad1tya.echo.music.constants.ContentCountryKey
 import iad1tya.echo.music.constants.SYSTEM_DEFAULT
 import iad1tya.echo.music.spotify.Spotify
@@ -14,13 +16,18 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -28,6 +35,7 @@ import timber.log.Timber
 import java.io.File
 import java.time.LocalDate
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /**
@@ -404,6 +412,111 @@ object DiscoveryRepository {
                 if (albums.isEmpty() && songs.isEmpty()) return@withContext null
                 GenreReleases(albums, songs).also { writeDaily(context, file, country, today, GenreReleases.serializer(), it) }
             }
+        }
+
+    // ── Genre and mood tiles: their own artwork (owner 2026-12-04, «Como Apple Music») ─────────────────────────────
+
+    /** Apple Music's rooms «Browse by Genre», «Decades» and «Moods and Activities», linked from its «Nuevo» page (read 2026-12-04). */
+    private val APPLE_ART_ROOMS = listOf(APPLE_GENRE_ROOM, "6456176471", "6456176472")
+
+    /** YouTube category pages read at once for their first playlist's cover. */
+    private const val YOUTUBE_ART_READS = 2
+
+    private val categoryArtMutex = Mutex()
+
+    /** Today's Apple artworks in memory, so a tile asks no disk; an empty value = the read failed, not asked again today. */
+    @Volatile
+    private var categoryArtMemory: Daily<Map<String, String>>? = null
+
+    /**
+     * The artwork of each of Apple Music's genre, decade and mood pages for [country], by English name ([GenreTileArt.normalize]d):
+     * three requests a day per country, on disk (`category_art.json`). Null = Apple could not be read today (not asked again today).
+     */
+    suspend fun appleCategoryArt(context: Context, country: String, today: LocalDate = LocalDate.now()): Map<String, String>? =
+        withContext(Dispatchers.IO) {
+            categoryArtMutex.withLock {
+                categoryArtMemory?.takeIf { it.day == today.toString() && it.key == country }?.let { return@withContext it.value.ifEmpty { null } }
+                val serializer = MapSerializer(String.serializer(), String.serializer())
+                val art = readDaily(context, "category_art.json", country, today, serializer) ?: run {
+                    val pages = APPLE_ART_ROOMS.mapNotNull { get("https://music.apple.com/$country/room/$it?l=en-US") }
+                    val read = LinkedHashMap<String, String>()
+                    pages.flatMap(DiscoveryParsers::appleCuratorArt).forEach { (title, url) -> read.putIfAbsent(GenreTileArt.normalize(title), url) }
+                    Timber.tag(TAG).i("CATEGORY_ART rooms=%d art=%d", pages.size, read.size)
+                    if (pages.size == APPLE_ART_ROOMS.size && read.isNotEmpty()) writeDaily(context, "category_art.json", country, today, serializer, read)
+                    read
+                }
+                categoryArtMemory = Daily(today.toString(), country, art)
+                art.ifEmpty { null }
+            }
+        }
+
+    private val youtubeArtMutex = Mutex()
+    private val youtubeArtGate = Semaphore(YOUTUBE_ART_READS)
+
+    /** Today's covers of YouTube category pages (`browseId|params` → URL, "" = the page has no playlist), as on disk. */
+    @Volatile
+    private var youtubeArtMemory: Daily<Map<String, String>>? = null
+
+    /** Category pages asked in this process (`day|browseId|params`): one request per page and day at most, even when it failed. */
+    private val youtubeArtAsked = ConcurrentHashMap.newKeySet<String>()
+
+    private fun youtubeArtKey(browseId: String, params: String?) = "$browseId|${params.orEmpty()}"
+
+    /** Today's covers of YouTube category pages for the app's language, from memory or disk. Call under [youtubeArtMutex]. */
+    private fun youtubeArtToday(context: Context, today: LocalDate): Map<String, String> {
+        val language = appLanguage()
+        youtubeArtMemory?.takeIf { it.day == today.toString() && it.key == language }?.let { return it.value }
+        val disk = readDaily(context, "category_art_yt.json", language, today, MapSerializer(String.serializer(), String.serializer())).orEmpty()
+        youtubeArtMemory = Daily(today.toString(), language, disk)
+        return disk
+    }
+
+    /**
+     * The cover of the first playlist of a YouTube Music genre / mood page — the page its tile opens — for a tile Apple has no
+     * artwork for: one request a day per page (in the app's language), [YOUTUBE_ART_READS] at once, kept on disk
+     * (`category_art_yt.json`). Null = none.
+     */
+    private suspend fun youtubeCategoryArt(context: Context, browseId: String, params: String?, today: LocalDate): String? {
+        val key = youtubeArtKey(browseId, params)
+        youtubeArtMutex.withLock { youtubeArtToday(context, today)[key] }?.let { return it.ifEmpty { null } }
+        val asked = "$today|$key"
+        if (!youtubeArtAsked.add(asked)) return null
+        val page = try {
+            youtubeArtGate.withPermit { YouTube.browse(browseId, params) }.getOrNull()
+        } finally {
+            // A tile scrolled away before its answer: its page may be asked again when it is shown again.
+            if (!currentCoroutineContext().isActive) youtubeArtAsked.remove(asked)
+        }
+        currentCoroutineContext().ensureActive()
+        if (page == null) {
+            Timber.tag(TAG).w("CATEGORY_ART youtube page failed")
+            return null
+        }
+        val cover = page.items.asSequence().flatMap { it.items }.filterIsInstance<PlaylistItem>().firstNotNullOfOrNull { it.thumbnail }
+        youtubeArtMutex.withLock {
+            val updated = youtubeArtToday(context, today) + (key to cover.orEmpty())
+            youtubeArtMemory = Daily(today.toString(), appLanguage(), updated)
+            writeDaily(context, "category_art_yt.json", appLanguage(), today, MapSerializer(String.serializer(), String.serializer()), updated)
+        }
+        return cover
+    }
+
+    /** What a genre / mood tile shows now from memory only (no disk, no network): its first frame, before [categoryTileArt]. */
+    fun peekCategoryTileArt(label: String, browseId: String, params: String?, today: LocalDate = LocalDate.now()): String? {
+        categoryArtMemory?.takeIf { it.day == today.toString() }?.value?.let { GenreTileArt.appleMatch(label, it) }?.let { return it }
+        return youtubeArtMemory?.takeIf { it.day == today.toString() && it.key == appLanguage() }?.value?.get(youtubeArtKey(browseId, params))
+            ?.ifEmpty { null }
+    }
+
+    /**
+     * The artwork of the YouTube Music genre / mood tile [label] (its page: [browseId], [params]): Apple Music's own artwork for that
+     * genre, mood or decade ([GenreTileArt.appleMatch]); else the cover of the first playlist of the tile's page. Asked by a tile when
+     * it is shown. Null = no artwork (and none when Apple could not be read today: no request per tile then).
+     */
+    suspend fun categoryTileArt(context: Context, label: String, browseId: String, params: String?, today: LocalDate = LocalDate.now()): String? =
+        withContext(Dispatchers.IO) {
+            val apple = appleCategoryArt(context, contentCountry(context), today) ?: return@withContext null
+            GenreTileArt.appleMatch(label, apple) ?: youtubeCategoryArt(context, browseId, params, today)
         }
 
     // ── 3 and 5. Spotify categories and their playlists ────────────────────────────────────────────────────────────

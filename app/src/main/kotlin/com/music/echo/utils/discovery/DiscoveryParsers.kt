@@ -135,6 +135,23 @@ object DiscoveryParsers {
             .distinctBy { it.curatorId }
     }.getOrDefault(emptyList())
 
+    /**
+     * Owner 2026-12-04 («Como Apple Music»): each tile of an Apple Music room of genre / mood / decade pages (read with `l=en-US`) as
+     * its name and its own artwork at [size] px, in page order; a tile without artwork is left out.
+     */
+    fun appleCuratorArt(html: String, size: Int = 256): List<Pair<String, String>> = runCatching {
+        appleSections(html)
+            .flatMap { section -> section["items"].arr().orEmpty() }
+            .mapNotNull { element ->
+                val item = element.obj() ?: return@mapNotNull null
+                if (item["contentDescriptor"].obj()?.get("kind").str() != "appleCurator") return@mapNotNull null
+                val title = (item["title"].str() ?: item["titleLinks"].arr()?.firstOrNull().obj()?.get("title").str())
+                    ?.trim()?.trimStart('⁦', '⁧', '⁨', '⁩', '‎', '‏')?.trim() ?: return@mapNotNull null
+                val art = appleArtwork(item["artwork"].obj()?.get("dictionary").obj()?.get("url").str(), size) ?: return@mapNotNull null
+                title to art
+            }
+    }.getOrDefault(emptyList())
+
     // ── iTunes lookup ──────────────────────────────────────────────────────────────────────────────────────────────
 
     /** One iTunes catalogue entry (`wrapperType` collection = an album / EP / single, track = a song). */

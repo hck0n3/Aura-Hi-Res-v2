@@ -5550,3 +5550,15 @@ incluye en, Esenciales, lanzamientos armados, listas de Inicio y Explorar) — `
 | Lista de otra app ▸ canción que no está en YouTube Music | Fila atenuada en su sitio («… · No se encontró en el catálogo de Aura»), sin acciones | **Mientras la lista se busca, o si la búsqueda se paró sin red: igual que antes.** Cuando la búsqueda de esa canción terminó del todo (todos los pasos), la fila **desaparece** y las demás quedan en su orden; sigue oculta mientras la lista se vuelve a comprobar (al abrirla o en la revisión diaria), así que nada se mueve. La copia guardada en el móvil la conserva, para que la revisión diaria o «Reintentar» la vuelvan a buscar; con «Reintentar» vuelve atenuada mientras se busca |
 | Lista de otra app ▸ final de la lista | «Reintentar» (si faltaban canciones o la búsqueda se paró) | **Nueva línea «N canciones no disponibles»** encima del mismo «Reintentar», solo si se quitaron filas. Si «Reintentar» encuentra alguna, aparece en su sitio |
 | Lista de otra app ▸ número bajo el título | Todas las filas, también las atenuadas | Solo las canciones que se pueden escuchar |
+
+## Anexo 2026-12-04: portadas reales en las tarjetas de géneros y estados de ánimo, como Apple Music — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-04, captura de Buscar ▸ Explorar en su plegable): «Esto no me gusta que los géneros tengan esas portadas» (un cuadro
+de color con una letra); eligió «Como Apple Music». Es **añadido**: mismas tarjetas, mismo nombre, mismo color, mismo destino al
+tocarlas; solo cambia la portada.
+
+| Pantalla | Qué cambia |
+|---|---|
+| Buscar ▸ Explorar (géneros y estados de ánimo de YouTube Music), Inicio ▸ «Estado de ánimo y géneros» y la pantalla «Estado de ánimo y géneros» | La portada de cada tarjeta es la imagen de Apple Music de ese género, estado de ánimo o década (sus salas «Browse by Genre», «Decades» y «Moods and Activities» del país de contenido, leídas una vez al día); si Apple no tiene ese género, la portada de la primera lista de la página de YouTube Music que abre la tarjeta (una vez al día por tarjeta, solo las que se ven). Mientras carga, o si no hay imagen, sigue la portada diseñada de antes (color con la inicial). |
+| TV ▸ Buscar ▸ Explorar y TV ▸ «Estado de ánimo y géneros» | La tarjeta de la TV (placa gris con la franja de color y el nombre) lleva además esa imagen en su extremo derecho cuando existe; sin imagen queda como antes. |
+| Buscar ▸ Explorar ▸ categorías de Spotify, «Tu año en Aura» ▸ géneros | Sin cambios: las de Spotify siguen con su propia imagen y «Tu año en Aura» con tus propias portadas. |
