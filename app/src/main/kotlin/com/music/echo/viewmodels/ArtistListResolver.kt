@@ -154,6 +154,8 @@ object ArtistListResolver {
     private val titles = ConcurrentHashMap<String, String>()
     private val pageUrls = ConcurrentHashMap<String, String>()
     private val releases = ConcurrentHashMap<String, AppleMusicArtistPage.Release>()
+    private val spotifyReleases = ConcurrentHashMap<String, List<AppleMusicArtistPage.Track>>()
+    private const val SPOTIFY_RELEASE_MAX = 100
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @Volatile private var matchCache: ListMatchCache? = null
@@ -224,6 +226,27 @@ object ArtistListResolver {
         val release = AppleMusicArtistPage.lookupRelease(key.id, key.store) ?: return null
         if (release.tracks.isNotEmpty()) releases[key.value] = release
         return release
+    }
+
+    /**
+     * Owner 2026-12-03, round 7: the songs of the Spotify release [key] (a [ArtistLists.Kind.SPOTIFY_RELEASE]: one only Spotify lists),
+     * as an Apple release's read — what a playlist of it is compared with. Kept for the session once it answered with songs; null when
+     * Spotify did not answer. At most [SPOTIFY_RELEASE_MAX] songs (two reads).
+     */
+    suspend fun spotifyRelease(context: Context, key: ArtistLists.Key): List<AppleMusicArtistPage.Track>? {
+        spotifyReleases[key.value]?.let { return it }
+        val out = ArrayList<AppleMusicArtistPage.Track>()
+        while (out.size < SPOTIFY_RELEASE_MAX) {
+            val album = spotifyRead(context, key) { Spotify.album(key.id, offset = out.size) } ?: return null
+            val page = album.tracks?.items.orEmpty()
+            for (track in page) {
+                if (track.name.isBlank() || track.isLocal) continue
+                out += AppleMusicArtistPage.Track(track.name, track.artists.map { it.name }, album.name, track.durationMs.toLong().takeIf { it > 0 })
+            }
+            if (page.isEmpty() || out.size >= (album.tracks?.total ?: 0)) break
+        }
+        if (out.isNotEmpty()) spotifyReleases[key.value] = out
+        return out
     }
 
     /**

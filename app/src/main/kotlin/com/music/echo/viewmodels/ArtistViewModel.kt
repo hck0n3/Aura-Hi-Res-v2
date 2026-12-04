@@ -211,6 +211,7 @@ class ArtistViewModel @Inject constructor(
      * Owner 2026-12-03, round 2: «si alguna canción en YouTube existe pero en video pues la agregas de igual manera». The Apple release
      * [album] as a list tile built from its songs ([ArtistListResolver]: song search, then the video); null when the lookup or the
      * searches went unanswered (the run is then retried once), a tile-less result when none of its first songs is on YouTube Music.
+     * Round 7: a release only Spotify lists ([ArtistExtraSources.SPOTIFY_ID_PREFIX]) is built from Spotify's songs of it.
      */
     private suspend fun buildAppleRelease(
         album: iad1tya.echo.music.utils.AppleMusicArtistPage.Album,
@@ -218,7 +219,7 @@ class ArtistViewModel @Inject constructor(
         artistName: String,
         uploads: Boolean = false,
     ): ArtistExtraSources.Built? {
-        val key = ArtistLists.appleKey(ArtistLists.Kind.APPLE_RELEASE, store, album.appleId) ?: return ArtistExtraSources.Built(null)
+        val key = releaseKey(album, store) ?: return ArtistExtraSources.Built(null)
         val title = ArtistExtraSources.displayTitle(album.title)
         ArtistListResolver.register(key, title)
         // Owner's order (round 7): official songs first; users' uploads only as the last resort ([uploads]: its missing songs looked for
@@ -229,7 +230,11 @@ class ArtistViewModel @Inject constructor(
         val state = ArtistListResolver.state(key).value
         if (state.failed) return null
         if (state.songs.isEmpty()) return ArtistExtraSources.Built(null)
-        val year = album.year ?: ArtistListResolver.appleRelease(key)?.releaseDate?.take(4)?.toIntOrNull()
+        val year = album.year ?: if (key.kind == ArtistLists.Kind.APPLE_RELEASE) {
+            ArtistListResolver.appleRelease(key)?.releaseDate?.take(4)?.toIntOrNull()
+        } else {
+            null
+        }
         return ArtistExtraSources.Built(
             ArtistLists.tile(key, title, artistName, iad1tya.echo.music.utils.AppleMusicArtistPage.artworkUrl(album.artwork), year?.toString()),
         )
@@ -257,6 +262,14 @@ class ArtistViewModel @Inject constructor(
             }
         }
     }
+
+    /** The list an Apple release — or, round 7, a release only Spotify lists (`sp:<id>`) — is built from. */
+    private fun releaseKey(album: iad1tya.echo.music.utils.AppleMusicArtistPage.Album, store: String): ArtistLists.Key? =
+        if (album.appleId.startsWith(ArtistExtraSources.SPOTIFY_ID_PREFIX)) {
+            ArtistLists.spotifyReleaseKey(album.appleId.removePrefix(ArtistExtraSources.SPOTIFY_ID_PREFIX))
+        } else {
+            ArtistLists.appleKey(ArtistLists.Kind.APPLE_RELEASE, store, album.appleId)
+        }
 
     private fun loadArtistExtras(page: ArtistPage, guestShelf: Job) {
         if (artistExtrasRequested) return
@@ -316,11 +329,16 @@ class ArtistViewModel @Inject constructor(
             val sections = artistPage?.sections ?: page.sections
             // Round 4 («lo más rápido posible»): the artist's own YouTube Music releases are compared before any search.
             val ownCatalog = ownYouTubeCatalog(sections)
+            // Owner 2026-12-03, round 7 («la combinación de los resultados de Spotify, Apple Music y YouTube Music… su discografía
+            // completa»): Spotify's releases Apple lacks go through the same completion — its read is waited for a little.
+            kotlinx.coroutines.withTimeoutOrNull(SPOTIFY_DISCOGRAPHY_WAIT_MS) { spotifyJob?.join() }
             var previous = cached
             suspend fun pass(): Boolean {
                 val base = previous
+                // A pass run before Spotify answered is not the last one: the next takes its releases.
+                val spotifyRead = spotifyJob?.isCompleted ?: true
                 val resolved = ArtistExtraSources.resolve(
-                    apple = apple,
+                    apple = ArtistExtraSources.withSpotifyReleases(apple, spotifyInfoCache[artistId]?.info?.discography.orEmpty(), name),
                     artistName = name,
                     artistChannelId = page.artist.id,
                     sections = sections,
@@ -387,9 +405,12 @@ class ArtistViewModel @Inject constructor(
                     // Review fix (rule 7): one answer per release for the session, an empty one too (iTunes knows no songs of it).
                     releaseTracks = { album ->
                         awaitOnScreen()
-                        val key = ArtistLists.appleKey(ArtistLists.Kind.APPLE_RELEASE, apple.store, album.appleId)
+                        val key = releaseKey(album, apple.store)
                         if (key == null) {
                             emptyList()
+                        } else if (key.kind == ArtistLists.Kind.SPOTIFY_RELEASE) {
+                            // Round 7: a release only Spotify lists is compared by Spotify's songs (no iTunes turn).
+                            ArtistListResolver.spotifyRelease(context, key)
                         } else {
                             appleTrackTitles[key.value] ?: ArtistListResolver.appleRelease(key)?.tracks?.also {
                                 if (appleTrackTitles.size >= 500) appleTrackTitles.clear()
@@ -403,7 +424,7 @@ class ArtistViewModel @Inject constructor(
                 previous = extras
                 artistExtrasCache[artistId] = extras
                 _artistExtras.value = extras
-                return resolved.complete && completed.complete
+                return resolved.complete && completed.complete && spotifyRead
             }
             var complete = pass()
             if (!complete) artistExtrasRetryOwed.add(artistId)
@@ -957,6 +978,9 @@ class ArtistViewModel @Inject constructor(
 
         // Round 4: the pauses before an unanswered Apple page or search is asked again while the artist page is open.
         private val APPLE_RESUME_DELAYS_MS = listOf(10_000L, 30_000L, 90_000L, 240_000L)
+
+        // Round 7: how long Apple's completion waits for the Spotify read before its first pass (a later pass takes it when it came).
+        private const val SPOTIFY_DISCOGRAPHY_WAIT_MS = 8_000L
 
         // Round 4: pages of each own album / single shelf's «Ver todos» read to match Apple's releases without a search.
         private const val OWN_CATALOG_PAGES = 4
