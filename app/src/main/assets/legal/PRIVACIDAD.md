@@ -1,6 +1,6 @@
 # Política de privacidad — Aura Hi-Res v2
 
-**Versión:** 7 · **Fecha de entrada en vigor:** 3 de diciembre de 2026
+**Versión:** 8 · **Fecha de entrada en vigor:** 4 de diciembre de 2026
 
 Esta es la versión principal de la política de privacidad de **Aura Hi-Res v2** (la "aplicación"). La traducción al inglés está en [PRIVACY_POLICY.md](PRIVACY_POLICY.md); si las dos no coinciden, prevalece esta versión en español. Completa la cláusula 11 de los [Términos y Condiciones](app/src/main/assets/legal/TERMINOS_Y_CONDICIONES.md).
 
@@ -13,7 +13,7 @@ Esta es la versión principal de la política de privacidad de **Aura Hi-Res v2*
 - La aplicación **no tiene analítica, rastreo, publicidad ni perfiles publicitarios**, y no nos envía informes de fallos ni datos de uso de forma automática.
 - No tienes una cuenta con nosotros. Tu biblioteca, tu historial, tus listas, tus búsquedas y tus sesiones de YouTube o Spotify **se guardan en tu dispositivo**.
 - Aun así, **hay datos que salen de tu dispositivo**, y aquí están todos: los que reciben los servicios de música y otros terceros, y los que reciben nuestros propios servicios (no es uno solo: son cuatro).
-- Dos funciones que envían datos están **activadas por defecto**: los **Servicios Aura** y la **traducción automática de letras**. Además, la **sincronización entre dispositivos** se activa sola cuando activas tu licencia con el correo de la compra. Las tres se pueden apagar.
+- Tres funciones que envían datos están **activadas por defecto**: los **Servicios Aura**, la **traducción automática de letras** y la **traducción automática de la información de artistas y álbumes**. Además, la **sincronización entre dispositivos** se activa sola cuando activas tu licencia con el correo de la compra. Las cuatro se pueden apagar.
 - **No vendemos tus datos** ni los compartimos para publicidad.
 
 ## 1. Lo que se queda en tu dispositivo
@@ -56,12 +56,14 @@ Estos terceros reciben las peticiones y las tratan según **sus propias** polít
 
 **Traducción automática de letras (activada por defecto; se puede apagar en los ajustes):** el **texto de la letra** va a **Google Translate**. Si no hay traducción, se consulta a **SimpMusic** con el identificador de la canción, y como último recurso el texto de la letra va a nuestro servidor de IA (apartado 2).
 
+**Traducción automática de la información de artistas y álbumes (activada por defecto; se puede apagar en Ajustes ▸ IA):** cuando la biografía de un artista o las notas de un álbum solo existen en otro idioma, **el texto de biografías y notas de álbum** va a **Google Translate** para mostrártelo traducido en el idioma de la aplicación. Son textos públicos (de Wikipedia, Apple Music, YouTube Music o Spotify); con ellos no va ningún dato tuyo, y la traducción se guarda en tu dispositivo para no pedirla otra vez.
+
 **Según las funciones que uses:**
 
 - **Proveedores de letras:** título, artista, álbum y duración de la canción, hasta que uno tiene la letra. Puedes elegir el orden.
-- **iTunes (Apple), Apple Music y otros proveedores de metadatos y portadas animadas:** nombres de canción, artista y álbum.
-- **Descubrimiento en Inicio, Buscar y Estadísticas (Apple Music y Spotify, de forma anónima):** para mostrar lo más escuchado en tu país, los lanzamientos de la semana, las categorías, los artistas parecidos y la puntuación de descubridor, la aplicación pide a Apple Music y a Spotify datos públicos **sin tu cuenta**. Solo envía tu país de contenido, el idioma de la aplicación y nombres o identificadores de artistas y listas (entre ellos los nombres de tus artistas más escuchados), **nunca tu sesión de Spotify**, aunque la tengas conectada. Al abrir una de esas listas, sus canciones se leen como en la página del artista (con tu sesión de Spotify si la tienes conectada). Para evitarlo: con el **modo sin conexión** no sale ningún nombre de tus artistas (ni Inicio ni Estadísticas los consultan), y el **Modo rendimiento** quita además estos estantes de Inicio.
-- **Wikipedia:** el nombre del artista, cuando ves su información.
+- **iTunes (Apple), Apple Music y otros proveedores de metadatos y portadas animadas:** nombres de canción, artista y álbum y, a Apple Music, el idioma de la aplicación (para traer sus textos en tu idioma).
+- **Descubrimiento en Inicio, Buscar y Estadísticas (Apple Music y Spotify, de forma anónima):** para mostrar lo más escuchado en tu país, los lanzamientos de la semana, las categorías, los artistas parecidos y la puntuación de descubridor, la aplicación pide a Apple Music y a Spotify datos públicos **sin tu cuenta**. Solo envía tu país de contenido, el idioma de la aplicación y nombres o identificadores de artistas y listas (entre ellos los nombres de tus artistas más escuchados), **nunca tu sesión de Spotify**, aunque la tengas conectada. Si no eliges un país en Ajustes ▸ Contenido, la aplicación lo deduce en tu dispositivo, sin el permiso de ubicación: del país de tu red móvil o de tu SIM y, si no hay, del país de tu conexión a internet según la redirección de Apple Music (que solo recibe tu IP); lo guarda 12 horas. Al abrir una de esas listas, sus canciones se leen como en la página del artista (con tu sesión de Spotify si la tienes conectada). Para evitarlo: con el **modo sin conexión** no sale ningún nombre de tus artistas (ni Inicio ni Estadísticas los consultan), y el **Modo rendimiento** quita además estos estantes de Inicio.
+- **Wikipedia:** el nombre del artista o el título del álbum, cuando ves su información.
 - **Shazam:** la firma de audio del reconocimiento de canciones, solo mientras lo usas.
 - **Tu propio proveedor de IA:** si configuras tu propia clave, el texto de tus peticiones de IA va a ese proveedor en lugar de a nuestro servidor.
 
@@ -76,7 +78,7 @@ Dentro de la aplicación, las funciones de IA envían a nuestro servidor de IA (
 | Función | Por defecto | Qué envía |
 |---|---|---|
 | **Lista IA y "Pedir música"** | Disponible; solo envía cuando la usas | El texto que escribes y, al modificar una lista, los títulos y artistas de sus canciones. |
-| **"Recomendado para ti (IA)"** | **Desactivada** | Al activarla, periódicamente: hasta 16 canciones (título y artista) de las que más escuchas y de tus me gusta, hasta 8 de tus artistas más frecuentes, tus géneros dominantes y hasta 24 títulos de la lista anterior. |
+| **"Recomendado para ti (IA)"** | **Desactivada** | Al activarla, periódicamente: hasta 16 canciones (título y artista) de las que más escuchas y de tus me gusta y si las escuchaste en los últimos días o semanas, hasta 8 de tus artistas más frecuentes, tus géneros dominantes y hasta 24 títulos de la lista anterior. |
 | **Segunda opinión de IA de la cola** | **Desactivada** | Lo indicado en el apartado 2. |
 | **"Tu gusto": descripción con IA** | **Desactivada**: antes te muestra qué se envía y te pide permiso; después, solo envía cuando tocas "Describir con IA" | Los nombres de hasta 8 de tus artistas más escuchados y cuántas veces los escuchaste, hasta 5 géneros y cuántas veces aparecen, hasta 4 décadas de tus canciones más escuchadas y cuántas canciones hay de cada una, y el idioma de la aplicación. Nunca fechas u horas de escucha, títulos de canciones, tu cuenta, tu correo ni identificadores. El resumen sin IA de "Tu gusto" se hace en tu dispositivo y no envía nada. Puedes retirar el permiso en la misma pantalla. |
 | **Traducción de letras** | **Activada** | Solo como último recurso: el texto de la letra (apartado 3). |
@@ -92,7 +94,7 @@ Puedes pedirnos, escribiendo a **aurahires@gmail.com**:
 - **Acceso:** saber qué datos tuyos guardan nuestros servicios y obtener una copia.
 - **Rectificación:** corregirlos.
 - **Supresión:** borrarlos (por ejemplo, el vínculo de tu licencia con tus dispositivos, tu grupo de sincronización o tus copias en la nube). El registro de demo de cada dispositivo (su identificador técnico y la fecha de inicio) es una excepción: lo conservamos mientras sea necesario para impedir que la demo se repita.
-- **Oposición:** que dejemos de tratarlos para una finalidad concreta. Además, puedes apagar tú mismo los Servicios Aura, la sincronización, la traducción automática de letras y las funciones de IA.
+- **Oposición:** que dejemos de tratarlos para una finalidad concreta. Además, puedes apagar tú mismo los Servicios Aura, la sincronización, la traducción automática de letras, la de la información de artistas y álbumes y las funciones de IA.
 
 Para comprobar que la petición es tuya, te pediremos que nos escribas desde el correo de la compra o que nos indiques tu clave de licencia. Te responderemos en un plazo máximo de **30 días**.
 

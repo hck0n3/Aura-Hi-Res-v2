@@ -1,6 +1,6 @@
 # Privacy Policy — Aura Hi-Res v2
 
-**Version:** 7 · **Effective date:** December 3, 2026
+**Version:** 8 · **Effective date:** December 4, 2026
 
 This is the English translation of the privacy policy of **Aura Hi-Res v2** (the "App"). The primary version is the Spanish one, [PRIVACIDAD.md](PRIVACIDAD.md); if the two differ, the Spanish version prevails. It expands on clause 11 of the [Terms and Conditions](app/src/main/assets/legal/TERMINOS_Y_CONDICIONES.md) (in Spanish).
 
@@ -13,7 +13,7 @@ This is the English translation of the privacy policy of **Aura Hi-Res v2** (the
 - The App has **no analytics, tracking, advertising or advertising profiles**, and it does not send us crash reports or usage data automatically.
 - You have no account with us. Your library, history, playlists, searches and your YouTube or Spotify sessions **are stored on your device**.
 - Even so, **some data does leave your device**, and all of it is listed here: what music services and other third parties receive, and what our own services receive (not one server: four services).
-- Two features that send data are **on by default**: **Aura services** and **automatic lyrics translation**. In addition, **device sync** turns itself on when you activate your licence with the purchase e-mail. All three can be turned off.
+- Three features that send data are **on by default**: **Aura services**, **automatic lyrics translation** and **automatic translation of artist and album information**. In addition, **device sync** turns itself on when you activate your licence with the purchase e-mail. All four can be turned off.
 - **We do not sell your data** or share it for advertising.
 
 ## 1. What stays on your device
@@ -56,12 +56,14 @@ These third parties receive the requests and handle them under **their own** pri
 
 **Automatic lyrics translation (on by default; can be turned off in settings):** the **lyrics text** goes to **Google Translate**. If there is no translation, **SimpMusic** is queried with the song identifier, and as a last resort the lyrics text goes to our AI server (section 2).
 
+**Automatic translation of artist and album information (on by default; can be turned off in Settings ▸ AI):** when an artist's biography or an album's notes exist only in another language, **the text of biographies and album notes** goes to **Google Translate** so that it is shown to you translated into the App's language. These are public texts (from Wikipedia, Apple Music, YouTube Music or Spotify); no data about you goes with them, and the translation is kept on your device so it is not requested again.
+
 **Depending on the features you use:**
 
 - **Lyrics providers:** song title, artist, album and duration, until one has the lyrics. You can choose the order.
-- **iTunes (Apple), Apple Music and other metadata and animated-cover providers:** song, artist and album names.
-- **Discovery in Home, Search and Statistics (Apple Music and Spotify, anonymously):** to show the top in your country, the week's releases, the categories, similar artists and the discoverer score, the App asks Apple Music and Spotify for public data **without your account**. It sends only your content country, the App's language and artist and playlist names or identifiers (among them the names of your most-played artists), **never your Spotify session**, even when you have one connected. When you open one of those playlists, its songs are read as on the artist page (with your Spotify session if you have one connected). To avoid it: in **offline mode** no name of your artists leaves the device (neither Home nor Statistics looks them up), and **Performance mode** also removes these shelves from Home.
-- **Wikipedia:** the artist's name, when you view artist information.
+- **iTunes (Apple), Apple Music and other metadata and animated-cover providers:** song, artist and album names and, to Apple Music, the App's language (to bring its texts in your language).
+- **Discovery in Home, Search and Statistics (Apple Music and Spotify, anonymously):** to show the top in your country, the week's releases, the categories, similar artists and the discoverer score, the App asks Apple Music and Spotify for public data **without your account**. It sends only your content country, the App's language and artist and playlist names or identifiers (among them the names of your most-played artists), **never your Spotify session**, even when you have one connected. If you do not choose a country in Settings ▸ Content, the App works it out on your device without the location permission: from your mobile network's or SIM's country and, if there is none, from your internet connection's country as Apple Music's redirect reports it (Apple only receives your IP); it keeps it for 12 hours. When you open one of those playlists, its songs are read as on the artist page (with your Spotify session if you have one connected). To avoid it: in **offline mode** no name of your artists leaves the device (neither Home nor Statistics looks them up), and **Performance mode** also removes these shelves from Home.
+- **Wikipedia:** the artist's name or the album's title, when you view its information.
 - **Shazam:** the song-recognition audio signature, only while you use it.
 - **Your own AI provider:** if you configure your own key, the text of your AI requests goes to that provider instead of our server.
 
@@ -76,7 +78,7 @@ Inside the App, the AI features send to our AI server (third-party open models h
 | Feature | Default | What it sends |
 |---|---|---|
 | **AI playlist and "Pedir música"** | Available; sends only when you use it | The text you type and, when modifying a playlist, the titles and artists of its songs. |
-| **"Recomendado para ti (IA)"** | **Off** | Once turned on, periodically: up to 16 songs (title and artist) from your most played and your likes, up to 8 of your most frequent artists, your dominant genres and up to 24 titles from the previous list. |
+| **"Recomendado para ti (IA)"** | **Off** | Once turned on, periodically: up to 16 songs (title and artist) from your most played and your likes and whether you played them in the last days or weeks, up to 8 of your most frequent artists, your dominant genres and up to 24 titles from the previous list. |
 | **Smart-queue AI second opinion** | **Off** | As described in section 2. |
 | **"Your taste": AI description** | **Off**: it first shows you what is sent and asks for your permission; after that, it sends only when you tap "Describe with AI" | The names of up to 8 of your most played artists and how many times you played them, up to 5 genres and how many times they appear, up to 4 decades of your most played songs and how many songs there are from each, and the language of the App. Never dates or times of listening, song titles, your account, your e-mail or identifiers. The "Your taste" summary without AI is made on your device and sends nothing. You can withdraw the permission on the same screen. |
 | **Lyrics translation** | **On** | Only as a last resort: the lyrics text (section 3). |
@@ -92,7 +94,7 @@ You can ask us, by writing to **aurahires@gmail.com**, for:
 - **Access:** to know what data about you our services keep and to get a copy.
 - **Rectification:** to correct it.
 - **Erasure:** to delete it (for example, the link between your licence and your devices, your sync group or your cloud backups). The demo record of each device (its technical identifier and start date) is an exception: we keep it for as long as needed to prevent the demo from being repeated.
-- **Objection:** to stop processing it for a specific purpose. You can also turn off Aura services, sync, automatic lyrics translation and the AI features yourself.
+- **Objection:** to stop processing it for a specific purpose. You can also turn off Aura services, sync, automatic lyrics translation, the translation of artist and album information and the AI features yourself.
 
 To check that the request is yours, we will ask you to write from the purchase e-mail or to give us your licence key. We will answer within **30 days** at most.
 
