@@ -66,8 +66,9 @@ class UploadedVideoMatchTest {
     fun `the songs of «Lenguaje de Amor» come from its uploads, strictly`() {
         val found = fixture["tracks"]!!.jsonArray.map { it.jsonObject["title"]!!.jsonPrimitive.content }.filter { pickFor(it) != null }
         assertEquals(
-            "9 of its 11 songs: the artist's uploads titled as the album, and users' uploads named after the song",
-            listOf("Conocerte Más", "Manos en Alto", "Lenguaje de Amor", "Tuyo Soy", "Deseo", "Es el Amor", "Eli", "Eco", "Mil Palabritas"),
+            "8 of its 11 songs: the artist's uploads titled as the album, and users' uploads named after the song — not the title track: its " +
+                "upload «Alex Campos - Lenguaje de amor» (237 s) may as well be «Eli» (238.2 s)",
+            listOf("Conocerte Más", "Manos en Alto", "Tuyo Soy", "Deseo", "Es el Amor", "Eli", "Eco", "Mil Palabritas"),
             found,
         )
         assertNull("its official video runs 18 s longer than the song", pickFor("Dije Adiós"))

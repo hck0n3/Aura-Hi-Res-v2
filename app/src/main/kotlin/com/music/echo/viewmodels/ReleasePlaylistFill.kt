@@ -5,7 +5,6 @@ import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.SongItem
 import iad1tya.echo.music.spotify.models.SpotifyTrack
 import iad1tya.echo.music.spotifyimport.UploadedVideoMatch
-import iad1tya.echo.music.ui.screens.artist.ArtistDiscography
 import iad1tya.echo.music.ui.screens.artist.ArtistExtraSources
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -67,11 +66,8 @@ internal object ReleasePlaylistFill {
     fun assign(releaseTitle: String?, tracks: List<SpotifyTrack>, missing: List<Int>, songs: List<SongItem>, taken: Set<String>): Map<Int, SongItem> {
         val left = songs.filterNot { it.id in taken }.distinctBy { it.id }.toMutableList()
         val out = LinkedHashMap<Int, SongItem>()
-        // Review fix: when a track bears the release's own title, a song titled so is that track (its title tells it) — never another
-        // missing track of a close length: no song is then taken by its length alone.
-        val titleTrack = releaseTitle?.let { ArtistDiscography.fold(ArtistExtraSources.displayTitle(it)) }
-            ?.takeIf { release -> release.isNotEmpty() && tracks.any { ArtistDiscography.fold(it.name) == release } }
-        val album = if (titleTrack != null) null else releaseTitle
+        // The title track and the songs titled as the release are decided in one place: [UploadedVideoMatch.pick].
+        val album = releaseTitle?.let(ArtistExtraSources::displayTitle)
         for (index in missing) {
             val track = tracks.getOrNull(index) ?: continue
             val song = UploadedVideoMatch.pick(

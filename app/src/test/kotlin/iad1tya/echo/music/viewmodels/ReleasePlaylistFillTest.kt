@@ -40,15 +40,24 @@ class ReleasePlaylistFillTest {
     }
 
     @Test
-    fun `the title track's song is never given to another missing track of a close length`() {
-        // Review fix: «Lenguaje de Amor» (238.9 s) and «Eli» (238.2 s) on the album «Lenguaje de Amor»: the artist's song titled
-        // «Lenguaje de Amor» is the title track, not «Eli».
-        val album = listOf(track("Conocerte Más", 192), track("Lenguaje de Amor", 239), track("Eli", 238), track("Eco", 258))
-        val titleSong = song("cccccccccc1", "Lenguaje de Amor", "Alex Campos", 239)
-        assertEquals(emptyMap<Int, SongItem>(), ReleasePlaylistFill.assign("Lenguaje de Amor", album, listOf(2), listOf(titleSong), emptySet()))
+    fun `a song titled as the release goes to the one track its length tells, the title track included`() {
+        // Review fix: one rule, in UploadedVideoMatch. «Lenguaje de Amor» (239 s) and «Eli» (238 s): the artist's song titled «Lenguaje de
+        // Amor» of 239 s may be either — given to neither (never the wrong song). «Manos en Alto» (212 s): no other track as long — its
+        // song titled as the release is it.
+        val album = listOf(
+            track("Conocerte Más", 192), track("Lenguaje de Amor", 239), track("Eli", 238), track("Manos en Alto", 212), track("Eco", 258),
+        )
+        val songs = listOf(song("cccccccccc1", "Lenguaje de Amor", "Alex Campos", 239), song("cccccccccc2", "Lenguaje de Amor", "Alex Campos", 212))
         assertEquals(
-            mapOf(1 to "cccccccccc1"),
-            ReleasePlaylistFill.assign("Lenguaje de Amor", album, listOf(1, 2), listOf(titleSong), emptySet()).mapValues { it.value.id },
+            mapOf(3 to "cccccccccc2"),
+            ReleasePlaylistFill.assign("Lenguaje de Amor", album, listOf(1, 2, 3), songs, emptySet()).mapValues { it.value.id },
+        )
+        // The title track alone at its length: its song titled as the release (within the named tolerance) is it.
+        val clear = listOf(track("Conocerte Más", 192), track("Lenguaje de Amor", 245), track("Eco", 258), track("Eli", 230))
+        assertEquals(
+            mapOf(1 to "cccccccccc3"),
+            ReleasePlaylistFill.assign("Lenguaje de Amor", clear, listOf(1), listOf(song("cccccccccc3", "Lenguaje de Amor", "Alex Campos", 250)), emptySet())
+                .mapValues { it.value.id },
         )
     }
 

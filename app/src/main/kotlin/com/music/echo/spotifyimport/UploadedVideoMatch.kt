@@ -67,6 +67,7 @@ object UploadedVideoMatch {
     ): SongItem? {
         val length = durationMs?.takeIf { it > 0 } ?: return null
         val release = album?.let(ArtistDiscography::fold).orEmpty()
+        val titleTrack = release.isNotEmpty() && ArtistDiscography.fold(title) == release
         val namedTolerance = maxOf(NAMED_TOLERANCE_MS, length / 25)
         val live = ArtistExtraSources.isLive(title)
         val artistNames = artists.map(ArtistDiscography::fold).filter { it.isNotEmpty() }
@@ -90,6 +91,10 @@ object UploadedVideoMatch {
             val alone = otherLengthsMs.none { other -> other != null && other > 0 && abs(seconds * 1_000L - other) <= RELEASE_TOLERANCE_MS }
             val named = !titledAsRelease && has(video.title, title) && (byArtist || artistNames.any { name -> words(video.title).contains(" $name ") })
             when {
+                // Review fix: the title track decided here, in one place — a video titled as the release (or naming it) is that track
+                // within the named tolerance, but only when no other track of the release is as long: it may as well be that one's
+                // upload («Lenguaje de Amor» 238.9 s, «Eli» 238.2 s).
+                titleTrack && (titledAsRelease || named) -> if (alone && (byArtist || named)) Triple(video, if (byArtist) 0 else 1, diff) else null
                 byArtist && titledAsRelease && alone && diff <= RELEASE_TOLERANCE_MS -> Triple(video, 0, diff)
                 byArtist && named -> Triple(video, 0, diff)
                 named -> Triple(video, 1, diff)
