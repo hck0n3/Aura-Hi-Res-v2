@@ -9,6 +9,7 @@ import iad1tya.echo.music.spotify.models.SpotifyTrack
 import iad1tya.echo.music.spotifyimport.SpotifyImportRepository
 import iad1tya.echo.music.ui.screens.artist.ArtistLists
 import iad1tya.echo.music.utils.AppleMusicArtistPage
+import iad1tya.echo.music.utils.CompletedDataStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -25,6 +26,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import java.io.File
@@ -140,6 +142,11 @@ object ArtistListResolver {
         /** Indexes of [results] shown as missing that are looked for once more (the user opened the list again); the row stays meanwhile. */
         var recheck = HashSet<Int>()
 
+        /** When the source was last read whole (wall clock, 0: never); whether the disk copy was looked for; what was last written there. */
+        var checkedAtMs = 0L
+        var restoreTried = false
+        var savedSignature = 0
+
         @Volatile var userJob: Job? = null
 
         /** List screens showing this list now ([setShown]); one kept in the back stack still collects [state] but is not counted. */
@@ -157,6 +164,8 @@ object ArtistListResolver {
             sourceRead = false
             results = ArrayList()
             recheck = HashSet()
+            checkedAtMs = 0L
+            restoreTried = false
         }
     }
 
@@ -198,6 +207,17 @@ object ArtistListResolver {
         matchCache ?: synchronized(this) {
             matchCache ?: ListMatchCache(File(context.applicationContext.noBackupFilesDir, "artist_list_matches.tsv")).also { matchCache = it }
         }
+
+    /**
+     * Owner 2026-12-04 (approved plan): a list loaded whole is kept on the phone ([CompletedDataStore], [ListSnapshot]) and shown from
+     * there at once; its source is read again at most once every [CHECK_EVERY_MS] (and on «Reintentar») and only the difference is
+     * looked for ([refresh]).
+     */
+    private const val CHECK_EVERY_MS = 24 * 60 * 60_000L
+
+    private fun store(context: Context) = CompletedDataStore.shared(context.applicationContext.noBackupFilesDir)
+
+    private fun fileOf(key: ArtistLists.Key) = "list~${key.value}"
 
     private fun entry(key: ArtistLists.Key): Entry = synchronized(entries) {
         entries[key.value] ?: Entry().also { created ->
@@ -315,6 +335,7 @@ object ArtistListResolver {
             entry.state.value = entry.state.value.copy(failed = false, stalled = false, running = true)
             val previous = entry.userJob
             entry.userJob = scope.launch {
+                store(context).touch(fileOf(key))
                 previous?.cancelAndJoin()
                 load(context.applicationContext, key, ALL, fresh = fresh, recheck = recheck, force = force)
             }
@@ -357,6 +378,7 @@ object ArtistListResolver {
                 val waiting = entry.userJob?.let { it.isActive && it !== me } == true
                 entry.state.value = entry.state.value.copy(running = waiting)
                 saveLater(cache)
+                keep(context, key, entry)
             }
         }
     }
@@ -379,6 +401,8 @@ object ArtistListResolver {
             entry.reset()
             entry.state.value = State(running = true)
         }
+        restore(context, key, entry, background)
+        if (upTo == ALL && (force || checkDue(entry))) refresh(context, key, entry, background)
         // «Reintentar»: the release's playlist is looked for once more too ([fillFromPlaylist]).
         if (force) playlistFillTried.remove(key.value)
         // Review fix: a release's last-resort run (users' uploads) looks again for every track shown as missing, its marks kept — see
@@ -496,6 +520,99 @@ object ArtistListResolver {
         }
         delay(PAUSES_S[pauses] * 1_000L)
         return true
+    }
+
+    /** A list with nothing read yet in this process takes its copy kept on the phone, once: shown at once, as read and looked for then. */
+    private suspend fun restore(context: Context, key: ArtistLists.Key, entry: Entry, background: Boolean) {
+        val empty = synchronized(entry) {
+            val first = !entry.restoreTried
+            entry.restoreTried = true
+            first && entry.tracks.isEmpty() && entry.rawRead == 0
+        }
+        if (!empty) return
+        val snapshot = withContext(Dispatchers.IO) { store(context).read(fileOf(key)) }?.let { ListSnapshot.decode(key.value, it) } ?: return
+        synchronized(entry) {
+            if (entry.tracks.isNotEmpty() || entry.rawRead != 0) return
+            entry.tracks = ArrayList(snapshot.tracks)
+            entry.results = snapshot.songs.mapIndexedTo(ArrayList()) { index, song -> song ?: missingRow(key, snapshot.tracks[index], index) }
+            entry.rawRead = snapshot.tracks.size
+            entry.total = snapshot.tracks.size
+            entry.sourceRead = true
+            entry.checkedAtMs = snapshot.checkedAtMs
+            entry.savedSignature = signature(entry)
+        }
+        val line = "LIST_RESTORED key=%s rows=%d"
+        if (background) Timber.tag("ArtistLists").d(line, key.value, snapshot.tracks.size) else Timber.tag("ArtistLists").i(line, key.value, snapshot.tracks.size)
+        publish(key, entry, background)
+    }
+
+    /** The source of a list read whole was last read [CHECK_EVERY_MS] ago or more. */
+    private fun checkDue(entry: Entry): Boolean = synchronized(entry) {
+        entry.sourceRead && entry.checkedAtMs > 0 && System.currentTimeMillis() - entry.checkedAtMs >= CHECK_EVERY_MS
+    }
+
+    /**
+     * Owner 2026-12-04: «si algo se actualiza de esas listas solo pon la diferencia». The source of a list read whole is read again, whole:
+     * a track it still has keeps its row (found or missing: no search), a new one is looked for in its place by the run that goes on, and
+     * one it no longer has goes. A source that does not answer, or answers with no tracks, changes nothing: the list kept stays.
+     */
+    private suspend fun refresh(context: Context, key: ArtistLists.Key, entry: Entry, background: Boolean) {
+        if (!synchronized(entry) { entry.sourceRead && entry.tracks.isNotEmpty() }) return
+        val read = Entry()
+        while (!read.sourceRead) {
+            if (!readMore(context, key, read, background)) break
+        }
+        if (!read.sourceRead || read.tracks.isEmpty()) {
+            Timber.tag("ArtistLists").w("LIST_CHECK_KEPT key=%s read=%s tracks=%d", key.value, read.sourceRead, read.tracks.size)
+            return
+        }
+        val (added, removed) = synchronized(entry) {
+            val carried = ListSnapshot.carryOver(entry.tracks.map(ListMatchCache::keyOf), read.tracks.map(ListMatchCache::keyOf))
+            val results = ArrayList<SongItem?>(read.tracks.size)
+            read.tracks.forEachIndexed { index, track ->
+                val row = carried[index].takeIf { it >= 0 }?.let { entry.results[it] }
+                results.add(if (row != null && isMissingRow(row)) missingRow(key, track, index) else row)
+            }
+            val kept = carried.count { it >= 0 }
+            val counts = (read.tracks.size - kept) to (entry.tracks.size - kept)
+            entry.tracks = read.tracks
+            entry.results = results
+            entry.rawRead = read.rawRead
+            entry.total = read.total
+            entry.sourceRead = true
+            entry.recheck = HashSet()
+            entry.checkedAtMs = read.checkedAtMs
+            counts
+        }
+        val line = "LIST_CHECKED key=%s tracks=%d added=%d removed=%d"
+        val log = Timber.tag("ArtistLists")
+        if (background) log.d(line, key.value, read.tracks.size, added, removed) else log.i(line, key.value, read.tracks.size, added, removed)
+        publish(key, entry, background)
+    }
+
+    /** What the disk copy is compared by: a new one is written only when the rows or the check time changed. */
+    private fun signature(entry: Entry): Int = 31 * entry.checkedAtMs.hashCode() + entry.results.map { it?.id }.hashCode()
+
+    /** A list read whole and looked for to the end is written to the phone (in the background) when it changed since the last write. */
+    private fun keep(context: Context, key: ArtistLists.Key, entry: Entry) {
+        val (signature, snapshot) = synchronized(entry) {
+            val complete = entry.state.value.done && entry.sourceRead && entry.tracks.isNotEmpty() &&
+                entry.results.size == entry.tracks.size && entry.results.all { it != null }
+            if (!complete) return
+            val signature = signature(entry)
+            if (signature == entry.savedSignature) return
+            entry.savedSignature = signature
+            signature to ListSnapshot(
+                entry.checkedAtMs.takeIf { it > 0 } ?: System.currentTimeMillis(),
+                entry.tracks.toList(),
+                entry.results.map { row -> row?.takeUnless(::isMissingRow) },
+            )
+        }
+        scope.launch {
+            if (!store(context).write(fileOf(key), ListSnapshot.encode(key.value, snapshot))) {
+                synchronized(entry) { if (entry.savedSignature == signature) entry.savedSignature = 0 }
+            }
+        }
     }
 
     /** [background]: a preload's list ends at DEBUG (not in the shared app.log); a list the user opened, at INFO. */
@@ -657,7 +774,10 @@ object ArtistListResolver {
             if (page.total > 0) entry.total = maxOf(page.total - (entry.rawRead - entry.tracks.size).coerceAtLeast(0), entry.tracks.size)
             val whole = key.kind == ArtistLists.Kind.APPLE_PLAYLIST || key.kind == ArtistLists.Kind.APPLE_RELEASE
             entry.sourceRead = sourceComplete(whole, page.rawCount, entry.rawRead, page.total)
-            if (entry.sourceRead) entry.total = entry.tracks.size
+            if (entry.sourceRead) {
+                entry.total = entry.tracks.size
+                entry.checkedAtMs = System.currentTimeMillis()
+            }
         }
         return true
     }
