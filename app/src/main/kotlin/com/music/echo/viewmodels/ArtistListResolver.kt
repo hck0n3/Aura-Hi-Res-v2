@@ -370,11 +370,16 @@ object ArtistListResolver {
 
     /**
      * The artist page's preload of [key] up to [upTo] tracks, behind any list on screen; nothing when a run of [key] is already going on
-     * (that run gets there first). Cancellation is passed on.
+     * (that run gets there first). A release's preload takes official songs only: its playlist fill comes before users' uploads, and
+     * runs only for a list the user opens ([fillFromPlaylist]). Cancellation is passed on.
      */
     suspend fun preload(context: Context, key: ArtistLists.Key, upTo: Int) {
         if (entry(key).mutex.isLocked) return
-        load(context, key, upTo, background = true)
+        if (isRelease(key)) {
+            withContext(iad1tya.echo.music.spotifyimport.UploadedVideoMatch.Allowed(false)) { load(context, key, upTo, background = true) }
+        } else {
+            load(context, key, upTo, background = true)
+        }
     }
 
     /**
@@ -469,17 +474,6 @@ object ArtistListResolver {
             override fun tryAcquire(): Boolean = line().tryAcquire()
             override fun release() = gate.foreground.release()
         }
-        // Owner's order (official → community lists → users' uploads): a release's tracks only the official-only pass marked missing get
-        // its playlist fill before their uploads search; what it fills is not searched.
-        val officialOnly = isRelease(key) && upTo == ALL && entry.sourceRead && synchronized(entry) {
-            entry.recheck.any { index ->
-                ListMatchCache.keyOf(entry.tracks[index]).let { k -> k !in entry.searched && k !in entry.settled && cache.isMissing(k) }
-            }
-        }
-        if (officialOnly) {
-            fillFromPlaylist(key, entry, cache, permits, background)
-            synchronized(entry) { entry.recheck.removeAll { entry.results[it]?.let(::isMissingRow) != true } }
-        }
         if (entry.state.value.done) {
             // Review fix: a release a preload finished (an EP read whole, the latest release preloaded to the end, nobody looking) gets
             // its playlist fill when the user opens it — once ([fillFromPlaylist] checks the rest).
@@ -490,6 +484,10 @@ object ArtistListResolver {
             return
         }
         val repository = SpotifyImportRepository.get(context)
+
+        // Looks for the tracks without a row, and those in [Entry.recheck], to the end of the list (true), or until the run stops: the
+        // source failed, or the searches paused (false).
+        suspend fun searchAll(): Boolean {
         var pauses = 0
         try {
             while (true) {
@@ -499,7 +497,7 @@ object ArtistListResolver {
                     if (entry.tracks.size >= upTo || entry.sourceRead) {
                         if (upTo == ALL && entry.sourceRead) fillFromPlaylist(key, entry, cache, permits, background)
                         publish(key, entry, background)
-                        return
+                        return true
                     }
                     if (readMore(context, key, entry, background)) {
                         publish(key, entry, background)
@@ -509,9 +507,9 @@ object ArtistListResolver {
                     if (entry.tracks.isEmpty() && (pauses >= SOURCE_RETRIES || (background && !entry.watched()))) {
                         entry.state.value = State(failed = true, running = true)
                         Timber.tag("ArtistLists").w("LIST_SOURCE_FAILED key=%s attempts=%d", key.value, pauses + 1)
-                        return
+                        return false
                     }
-                    if (!pause(key, entry, pauses++, background)) return
+                    if (!pause(key, entry, pauses++, background)) return false
                     continue
                 }
                 val unanswered = AtomicBoolean(false)
@@ -554,11 +552,29 @@ object ArtistListResolver {
                         pauses,
                     )
                 }
-                if (unanswered.get() && !pause(key, entry, pauses++, background)) return
+                if (unanswered.get() && !pause(key, entry, pauses++, background)) return false
             }
         } finally {
             saveLater(cache)
         }
+        }
+
+        // Owner's order (official songs → community lists → users' uploads): a release the user reads to its end is looked for with
+        // official songs only first (its playlist fill at the end of that pass), then with users' uploads for the tracks neither found
+        // and the fill looked at. A fill that did not answer leaves them for a later run.
+        if (isRelease(key) && upTo == ALL && uploads && !lastResort) {
+            if (!withContext(iad1tya.echo.music.spotifyimport.UploadedVideoMatch.Allowed(false)) { searchAll() }) return
+            synchronized(entry) {
+                entry.results.forEachIndexed { index, row ->
+                    val trackKey = ListMatchCache.keyOf(entry.tracks[index])
+                    if (row != null && isMissingRow(row) && trackKey in entry.covered && trackKey !in entry.searched && trackKey !in entry.settled) {
+                        entry.recheck.add(index)
+                    }
+                }
+                if (entry.recheck.isNotEmpty()) entry.state.value = entry.state.value.copy(done = false)
+            }
+        }
+        searchAll()
     }
 
     /**
