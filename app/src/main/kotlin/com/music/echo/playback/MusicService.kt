@@ -5361,7 +5361,7 @@ class MusicService :
         //     `previousShuffleEnabled` local that used to sit here was the fingerprint of the
         //     restore-afterwards line that was never written.)
         val persistShuffleAcrossQueues = dataStore.get(PersistentShuffleAcrossQueuesKey, false)
-        if (!persistShuffleAcrossQueues && !isRestore && player.shuffleModeEnabled) {
+        if ((!persistShuffleAcrossQueues || queue.playsInOwnOrder) && !isRestore && player.shuffleModeEnabled) {
             suppressShuffleModePersist = true
             try {
                 player.shuffleModeEnabled = false

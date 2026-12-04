@@ -18,6 +18,13 @@ interface Queue {
     val startShuffled: Boolean get() = false
 
     /**
+     * The queue's order is already made and must play as it is (the own list's «Mezcla inteligente»): playQueue turns
+     * shuffle off for it even with «keep shuffle across queues» on, with the same suppression as its usual reset, so
+     * the user's remembered shuffle (row 66) is not rewritten. Transient, like [startShuffled].
+     */
+    val playsInOwnOrder: Boolean get() = false
+
+    /**
      * Persistent Enhanced Shuffle bucket for this queue ("PL:<id>", "AP:liked", "AL:<id>", "AR:<id>"…),
      * or null when the queue has no memory (raw radio, search results).
      *

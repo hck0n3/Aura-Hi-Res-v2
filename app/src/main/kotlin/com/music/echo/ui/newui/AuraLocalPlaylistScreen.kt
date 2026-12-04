@@ -100,7 +100,6 @@ import iad1tya.echo.music.LocalSyncUtils
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.AiPlaylistEnabledKey
 import iad1tya.echo.music.constants.InnerTubeCookieKey
-import iad1tya.echo.music.constants.PersistentShuffleAcrossQueuesKey
 import iad1tya.echo.music.constants.PlaylistEditLockKey
 import iad1tya.echo.music.constants.PlaylistSongSortDescendingKey
 import iad1tya.echo.music.constants.PlaylistSongSortType
@@ -223,7 +222,6 @@ fun AuraLocalPlaylistScreen(
         true,
     )
     var locked by rememberPreference(PlaylistEditLockKey, defaultValue = true)
-    val keepShuffleAcrossQueues by rememberPreference(PersistentShuffleAcrossQueuesKey, defaultValue = false)
     val swipeRemoveEnabled by rememberPreference(SwipeToRemoveSongKey, defaultValue = true)
 
     val coroutineScope = rememberCoroutineScope()
@@ -733,12 +731,8 @@ fun AuraLocalPlaylistScreen(
                                                 Toast.makeText(context, R.string.smart_mix_none, Toast.LENGTH_SHORT).show()
                                                 fallback()
                                             } else {
-                                                // The mix plays in its own order (SmartMix.queue). A new queue already turns shuffle
-                                                // off (MusicService.playQueue) unless «keep shuffle across queues» is on: then it would
-                                                // respread the mix, so it goes off here.
-                                                if (keepShuffleAcrossQueues && playerConnection.player.shuffleModeEnabled) {
-                                                    playerConnection.player.shuffleModeEnabled = false
-                                                }
+                                                // Plays in its own order: playQueue turns shuffle off for it (playsInOwnOrder),
+                                                // only when it plays here, without touching the remembered shuffle.
                                                 playerConnection.playQueue(
                                                     SmartMix.queue(current.playlist.name, items, current.id),
                                                 )

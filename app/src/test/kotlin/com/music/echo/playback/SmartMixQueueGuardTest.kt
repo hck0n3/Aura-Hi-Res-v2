@@ -43,6 +43,13 @@ class SmartMixQueueGuardTest {
         assertTrue(queue, Regex("""startShuffled\s*=\s*false""").containsMatchIn(queue))
         assertTrue(queue, Regex("""contextId\s*=\s*ShuffleContexts\.playlist\(playlistId\)""").containsMatchIn(queue))
         assertEquals("PL:p1", ShuffleContexts.playlist("p1"))
+        // Shuffle goes off INSIDE playQueue (row 66's suppression, only when it plays here), not from the screen.
+        assertTrue(queue, Regex("""playsInOwnOrder\s*=\s*true""").containsMatchIn(queue))
+        assertTrue(
+            main("playback/MusicService.kt")
+                .contains("if ((!persistShuffleAcrossQueues || queue.playsInOwnOrder) && !isRestore && player.shuffleModeEnabled) {"),
+        )
+        assertFalse(main("ui/newui/AuraLocalPlaylistScreen.kt").contains("player.shuffleModeEnabled = false"))
     }
 
     @Test

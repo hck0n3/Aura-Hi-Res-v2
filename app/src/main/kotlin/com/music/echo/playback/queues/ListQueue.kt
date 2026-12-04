@@ -20,6 +20,7 @@ class ListQueue(
     // Transient intent — deliberately NOT persisted with the queue (restore must not re-force it).
     override val startShuffled: Boolean = false,
     override val seedPlayedIds: Set<String> = emptySet(),
+    override val playsInOwnOrder: Boolean = false,
 ) : Queue {
     override val preloadItem: MediaMetadata? = null
 

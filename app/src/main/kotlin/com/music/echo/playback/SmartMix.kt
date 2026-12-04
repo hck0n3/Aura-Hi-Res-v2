@@ -29,6 +29,7 @@ object SmartMix {
             items = items,
             contextId = ShuffleContexts.playlist(playlistId),
             startShuffled = false,
+            playsInOwnOrder = true,
         )
 
     fun isSuggestion(item: MediaItem?): Boolean = item?.metadata?.smartMixSuggestion == true
