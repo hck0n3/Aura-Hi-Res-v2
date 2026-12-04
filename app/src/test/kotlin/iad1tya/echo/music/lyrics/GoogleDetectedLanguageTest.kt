@@ -2,6 +2,7 @@ package iad1tya.echo.music.lyrics
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -23,6 +24,14 @@ class GoogleDetectedLanguageTest {
         assertNull(parseGoogleTDetectedLanguage("<html><head><title>Sorry...</title>"))
         assertNull(parseGoogleTDetectedLanguage("[]"))
         assertNull(parseGoogleTDetectedLanguage("""[["Hola",""]]"""))
+    }
+
+    @Test
+    fun `a deadline already passed asks nothing`() {
+        // Review fix: the information translation's 30 s hold over blocking calls; the lyrics pass no deadline.
+        val start = System.nanoTime()
+        assertNull(GoogleKeylessTranslate.batch("hello", "es", okhttp3.OkHttpClient(), deadlineNanos = start - 1))
+        assertTrue("no request was started", System.nanoTime() - start < 1_000_000_000L)
     }
 
     @Test

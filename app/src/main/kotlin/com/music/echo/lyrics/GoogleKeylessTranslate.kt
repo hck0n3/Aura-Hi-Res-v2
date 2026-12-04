@@ -57,8 +57,10 @@ internal object GoogleKeylessTranslate {
      * One Google request for one batch, trying both endpoint shapes in order. Returns the
      * translated segments (one per input line) or null. Parsers are the top-level internal
      * functions of LyricsTranslationHelper.kt and this file (shared with the JVM spec tests).
+     * [deadlineNanos] ([System.nanoTime]): no request starts after it and none runs past it (each is given what is left as its
+     * call timeout); null — the lyrics — keeps every request on [client]'s own timeouts, as always.
      */
-    fun batch(batch: String, tl: String, client: OkHttpClient): Batch? {
+    fun batch(batch: String, tl: String, client: OkHttpClient, deadlineNanos: Long? = null): Batch? {
         // Path A: translate_a/t?client=dict-chrome-ex (GET). Verified: "a\nb\nc" in → one string
         // "a'\nb'\nc'" out (shape ["..."]); with sl=auto the shape is [["text","lang"]] instead.
         // No UA is sent by default (OkHttp adds none), matching the verified-live behaviour; a
@@ -71,7 +73,8 @@ internal object GoogleKeylessTranslate {
                         java.net.URLEncoder.encode(batch, "UTF-8")
                     val builder = Request.Builder().url(url).get()
                     if (ua != null) builder.header("User-Agent", ua)
-                    client.newCall(builder.build()).execute().use { response ->
+                    val call = clientUntil(client, deadlineNanos) ?: return null
+                    call.newCall(builder.build()).execute().use { response ->
                         if (!response.isSuccessful) return@use
                         val body = response.body?.string() ?: return@use
                         if (body.isBlank() || body.startsWith("<")) return@use
@@ -97,7 +100,8 @@ internal object GoogleKeylessTranslate {
                 .header("User-Agent", GOOGLE_BROWSER_UA)
                 .post(body)
                 .build()
-            client.newCall(request).execute().use { response ->
+            val call = clientUntil(client, deadlineNanos) ?: return null
+            call.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return null
                 val body = response.body?.string() ?: return null
                 if (body.isBlank() || body.startsWith("<")) return null
@@ -107,5 +111,13 @@ internal object GoogleKeylessTranslate {
             Timber.w(e, "Google gtx POST translation failed")
             return null
         }
+    }
+
+    /** [client] itself without a deadline; with one, a client whose call timeout is what is left of it, or null once it passed. */
+    private fun clientUntil(client: OkHttpClient, deadlineNanos: Long?): OkHttpClient? {
+        if (deadlineNanos == null) return client
+        val leftMs = (deadlineNanos - System.nanoTime()) / 1_000_000
+        if (leftMs <= 0) return null
+        return client.newBuilder().callTimeout(leftMs, java.util.concurrent.TimeUnit.MILLISECONDS).build()
     }
 }

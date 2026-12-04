@@ -5,7 +5,7 @@ import iad1tya.echo.music.lyrics.GoogleKeylessTranslate
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.runInterruptible
 import okhttp3.OkHttpClient
 import timber.log.Timber
 import java.io.File
@@ -93,7 +93,10 @@ object TextTranslator {
     private suspend fun requestTranslation(context: Context, key: String, text: String, targetLanguage: String, sourceHint: String?): Result {
         if (!isOnline(context)) return Result.Failed
         val tl = InfoLanguage.base(targetLanguage) ?: return Result.Failed
-        val entry = withTimeoutOrNull(TIMEOUT_MS) { google(text, tl, sourceHint, targetLanguage) }
+        // Review fix: the 30 s hold over blocking OkHttp calls through a deadline each request respects (a coroutine timeout cannot
+        // stop a call that is already running); a cancelled caller interrupts the thread.
+        val deadline = System.nanoTime() + TIMEOUT_MS * 1_000_000
+        val entry = runInterruptible { google(text, tl, sourceHint, targetLanguage, deadline) }
         if (entry == null) {
             failures.record(key, System.currentTimeMillis())
             Timber.tag("InfoTranslate").i("INFO_TRANSLATE failed chars=%d source=%s target=%s", text.length, sourceHint ?: "auto", tl)
@@ -112,13 +115,14 @@ object TextTranslator {
         return toResult(entry)
     }
 
-    private fun google(text: String, tl: String, hint: String?, target: String): TranslationEntry? {
+    private fun google(text: String, tl: String, hint: String?, target: String, deadlineNanos: Long): TranslationEntry? {
         val plan = TranslationText.plan(text, BATCH_MAX_CHARS)
         if (plan.pieces.isEmpty()) return TranslationEntry(null, hint)
         val translated = ArrayList<String>(plan.pieces.size)
         var detected: String? = null
         for (batch in TranslationText.batches(plan.pieces, BATCH_MAX_CHARS)) {
-            val answer = GoogleKeylessTranslate.batch(batch.joinToString("\n"), tl, client) ?: return null
+            if (System.nanoTime() >= deadlineNanos) return null
+            val answer = GoogleKeylessTranslate.batch(batch.joinToString("\n"), tl, client, deadlineNanos) ?: return null
             if (detected == null) detected = answer.detectedLanguage
             val lines = answer.segments.flatMap { it.split('\n') }.map { it.trimEnd() }
             // A batch whose line count does not match is never shifted onto the wrong paragraphs.
