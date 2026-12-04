@@ -483,7 +483,9 @@ internal fun TvAlbumScreen(
                 )
             }
             tvRelatedShelf("other_versions", context.getString(R.string.other_versions), otherVersions, kinds, memory, actions)
-            tvRelatedShelf("releases", context.getString(R.string.more_to_listen), releasesForYou, kinds, memory, actions)
+            // What «Más de <artista>» shows at the end is not drawn twice (YouTube's «More from …» can land in releasesForYou too).
+            val fromArtistIds = moreFromArtist.mapTo(HashSet()) { it.id }
+            tvRelatedShelf("releases", context.getString(R.string.more_to_listen), releasesForYou.filter { it.id !in fromArtistIds }, kinds, memory, actions)
             tvRelatedShelf("might_like", context.getString(R.string.album_you_might_also_like), youMightAlsoLike, kinds, memory, actions)
             tvRelatedShelf("appears_on", context.getString(R.string.appears_on), appearsOn, kinds, memory, actions)
             // Owner 2026-12-03: «Más de <artista>» is the last shelf, like Spotify on the TV; its last card opens the discography.

@@ -561,7 +561,10 @@ fun AuraAlbumScreen(
                     }
                 }
 
-                val releases = releasesForYou.distinctBy { it.id }
+                // YouTube's own «More from …» shelf can land in releasesForYou too: what «Más de <artista>» shows at the end
+                // is not drawn here as well (that shelf wins, not this one).
+                val fromArtistIds = moreFromArtist.mapTo(HashSet()) { it.id }
+                val releases = releasesForYou.distinctBy { it.id }.filter { it.id !in fromArtistIds }
                 if (releases.isNotEmpty()) {
                     auraAlbumRelatedShelf(
                         key = "releases",
@@ -615,7 +618,7 @@ fun AuraAlbumScreen(
 
                 // Owner 2026-12-03: «Más de <artista>» closes the page, like Spotify; its header opens the artist's discography.
                 val fromArtist = moreFromArtist.distinctBy { it.id }
-                    .filter { album -> album.id != albumWithSongs?.album?.id && album.id !in releases.map { it.id }.toSet() }
+                    .filter { album -> album.id != albumWithSongs?.album?.id }
                 if (fromArtist.isNotEmpty()) {
                     val link = moreFromArtistLink
                     auraAlbumRelatedShelf(
