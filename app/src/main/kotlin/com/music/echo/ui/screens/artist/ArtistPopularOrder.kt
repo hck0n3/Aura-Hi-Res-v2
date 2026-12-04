@@ -15,6 +15,7 @@ object ArtistPopularOrder {
     const val MAX_RANKED = 10
 
     /** [keys]: the ranked titles ([songKey]) in order; [extra]: by key, the YouTube Music song of a ranked one YouTube's list lacks. */
+    @kotlinx.serialization.Serializable
     data class Ranking(val keys: List<String>, val extra: Map<String, SongItem> = emptyMap())
 
     /** One song title as the ranking compares it: [reconKey] (edition words dropped, live kept apart), accents and case aside. */

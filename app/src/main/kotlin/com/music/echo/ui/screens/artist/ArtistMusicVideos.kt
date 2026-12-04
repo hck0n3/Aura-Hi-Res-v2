@@ -184,6 +184,28 @@ object ArtistMusicVideos {
         entryOf(artistId).apple = apple
     }
 
+    /** Owner 2026-12-04: the artist's Apple videos once every one was answered (an empty list when Apple has none); null until then. */
+    fun completed(artistId: String): List<SongItem>? = entryOf(artistId).let { entry ->
+        when {
+            entry.done -> entry.videos.value
+            entry.apple?.isEmpty() == true -> emptyList()
+            else -> null
+        }
+    }
+
+    /**
+     * Owner 2026-12-04: the copy kept on the phone of [completed] is shown at once — [final] (checked less than a day ago): as this
+     * session's answer. Nothing changes once this session matched some.
+     */
+    fun restore(artistId: String, videos: List<SongItem>, final: Boolean) {
+        val entry = entryOf(artistId)
+        synchronized(entry) {
+            if (entry.done || entry.running || entry.videos.value.isNotEmpty()) return
+            entry.videos.value = videos
+            if (final) entry.done = true
+        }
+    }
+
     /** Whether the artist has Apple videos still to match ([keep] read some, and no run answered them all yet). */
     fun pending(artistId: String): Boolean = entryOf(artistId).let { !it.done && !it.apple.isNullOrEmpty() }
 

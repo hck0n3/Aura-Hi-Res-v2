@@ -90,7 +90,7 @@ class CompletedDataStore(
     companion object {
         /**
          * Owner 2026-12-04: «si tú consideras que 30 MB es suficiente». Measured on the JVM with the real encoding: a 300-track list
-         * takes ~0.2 MB (~690 bytes a track), so about 150 such lists fit.
+         * takes ~0.2 MB (~690 bytes a track), so about 150 such lists fit; an artist with every shelf full ~0.16 MB (about 190).
          */
         const val MAX_BYTES = 30L * 1024 * 1024
 

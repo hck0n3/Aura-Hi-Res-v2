@@ -145,6 +145,7 @@ object ArtistBioFallback {
     enum class Source { WIKIPEDIA, SPOTIFY, APPLE_MUSIC }
 
     /** [language]: the one [text] is written in (Wikipedia's edition, Apple's page); null when the source does not say (Spotify). */
+    @kotlinx.serialization.Serializable
     data class Bio(val text: String, val source: Source, val language: String? = null)
 
     /**

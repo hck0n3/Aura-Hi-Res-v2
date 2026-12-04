@@ -28,6 +28,7 @@ object SpotifyArtistInfo {
     /** At most this many «Se incluye en» playlists reach the artist page. */
     const val MAX_INCLUDED_IN = 10
 
+    @kotlinx.serialization.Serializable
     data class Info(
         val spotifyId: String,
         val monthlyListeners: Long?,
@@ -50,6 +51,7 @@ object SpotifyArtistInfo {
     )
 
     /** One release of the artist's Spotify discography: [releaseDate] is `yyyy-MM-dd` when Spotify knows the day, else null. */
+    @kotlinx.serialization.Serializable
     data class Release(
         val id: String,
         val name: String,

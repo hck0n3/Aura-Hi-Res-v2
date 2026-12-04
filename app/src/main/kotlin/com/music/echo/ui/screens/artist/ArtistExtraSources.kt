@@ -35,6 +35,7 @@ import kotlin.math.abs
 object ArtistExtraSources {
 
     /** The YouTube Music items the Apple shelves matched, in Apple's order. */
+    @kotlinx.serialization.Serializable
     data class Extras(
         val liveAlbums: List<AlbumItem>,
         val appearsOn: List<AlbumItem>,
@@ -104,6 +105,7 @@ object ArtistExtraSources {
      * Apple's (or Spotify's, [resolveLatest]) latest release on the page: [item] is its YouTube Music album or its built list;
      * [releaseDate] is that store's (ISO-8601, or just the year when the store knows no more).
      */
+    @kotlinx.serialization.Serializable
     data class Latest(val item: YTItem, val releaseDate: String?)
 
     /** What [resolveLatest] gave, and whether every request answered (a partial result is asked again on the next visit). */
@@ -188,6 +190,17 @@ object ArtistExtraSources {
         @Synchronized
         fun put(key: String, match: YTItem?) {
             entries[key] = match ?: None
+        }
+
+        /** Owner 2026-12-04: the matches whose item is one of [ids] (what an artist page kept on the phone shows), by key. */
+        @Synchronized
+        fun foundFor(ids: Set<String>): Map<String, YTItem> =
+            entries.entries.mapNotNull { (key, match) -> (match as? YTItem)?.takeIf { it.id in ids }?.let { key to it } }.toMap()
+
+        /** Matches kept on the phone ([foundFor]): an answer this session already has wins. */
+        @Synchronized
+        fun restore(found: Map<String, YTItem>) {
+            for ((key, match) in found) if (key !in entries) entries[key] = match
         }
 
         data class Answer(val match: YTItem?)

@@ -1,0 +1,82 @@
+package iad1tya.echo.music.viewmodels
+
+import com.music.innertube.models.ArtistItem
+import com.music.innertube.models.SongItem
+import com.music.innertube.models.YTItem
+import iad1tya.echo.music.spotify.SpotifyArtistInfo
+import iad1tya.echo.music.ui.screens.artist.ArtistExtraSources
+import iad1tya.echo.music.ui.screens.artist.ArtistPopularOrder
+import iad1tya.echo.music.utils.ArtistBioFallback
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/**
+ * Owner 2026-12-04 (approved plan, point 1): what an artist page completed from Apple Music and Spotify, kept on the phone — the Apple
+ * shelves matched on YouTube Music ([extras]: albums, EPs and singles, compilations, «Aparece en», playlists, similar artists, the latest
+ * release), Apple's music videos ([videos]), the Spotify page ([spotify]: monthly listeners, biography, top tracks, «This Is», «Se
+ * incluye en»; null value = Spotify has no such artist), Spotify's latest release ([latest]) and similar artists ([similar]), the popular
+ * songs' order ([ranking]) and the web biography ([bio]). Each part is an answer that was complete, with the time it was read; a part
+ * read less than [CHECK_EVERY_MS] ago is final for the session ([Part.fresh]), an older one is only shown until the live answer comes.
+ * [memo]: the YouTube Music matches of the Apple items shown, so a later check searches only what is new. Pure, for JVM tests.
+ */
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+@Serializable
+internal data class ArtistCompletedData(
+    @kotlinx.serialization.EncodeDefault val v: Int = VERSION,
+    val artistId: String,
+    val extras: Part<ArtistExtraSources.Extras>? = null,
+    val videos: Part<List<SongItem>>? = null,
+    val spotify: Part<SpotifyArtistInfo.Info?>? = null,
+    val latest: Part<ArtistExtraSources.Latest?>? = null,
+    val similar: Part<List<ArtistItem>>? = null,
+    val ranking: Part<ArtistPopularOrder.Ranking>? = null,
+    val bio: Part<ArtistBioFallback.Bio?>? = null,
+    val memo: Map<String, YTItem> = emptyMap(),
+) {
+    @Serializable
+    data class Part<T>(val value: T, val at: Long) {
+        fun fresh(nowMs: Long): Boolean = nowMs - at in 0 until CHECK_EVERY_MS
+    }
+
+    /** The ids of the YouTube Music items the kept shelves show: the matches of [memo] worth keeping. */
+    fun shownIds(): Set<String> {
+        val ids = HashSet<String>()
+        extras?.value?.let { e ->
+            for (item in e.liveAlbums + e.appearsOn + e.similarArtists + e.playlists + e.albums + e.singles + e.compilations + e.liveLists) {
+                ids += item.id
+            }
+            e.latest?.item?.id?.let { ids += it }
+        }
+        similar?.value?.forEach { ids += it.id }
+        return ids
+    }
+
+    /** No part kept: nothing to write. */
+    val isEmpty: Boolean
+        get() = extras == null && videos == null && spotify == null && latest == null && similar == null && ranking == null && bio == null
+
+    companion object {
+        const val VERSION = 1
+
+        /** An artist page already completed is checked against its sources at most once a day. */
+        const val CHECK_EVERY_MS = 24 * 60 * 60_000L
+
+        private val json = Json { ignoreUnknownKeys = true }
+
+        fun fileOf(artistId: String): String? = "artist~$artistId".takeIf { Regex("[A-Za-z0-9._~-]{1,200}").matches(it) }
+
+        fun encode(data: ArtistCompletedData): String = json.encodeToString(serializer(), data)
+
+        /** [artistId]'s record, or null for a text that is not a whole one of it. */
+        fun decode(artistId: String, text: String): ArtistCompletedData? =
+            runCatching { json.decodeFromString(serializer(), text) }.getOrNull()?.takeIf { it.v == VERSION && it.artistId == artistId }
+
+        /**
+         * The part to keep: this session's answer [session] when it has one (with the time it was read; a part taken from the disk copy
+         * keeps that copy's time), else the [kept] one. An empty answer ([isEmpty]) never replaces a kept part that is not: that is no
+         * proof the source lost everything.
+         */
+        fun <T> next(session: Part<T>?, kept: Part<T>?, isEmpty: (T) -> Boolean = { false }): Part<T>? =
+            if (session == null || (isEmpty(session.value) && kept != null && !isEmpty(kept.value))) kept else session
+    }
+}

@@ -251,6 +251,7 @@ object DiscoveryParsers {
     }.getOrNull()
 
     /** An artist Spotify relates to another one («Fans también escuchan»). */
+    @kotlinx.serialization.Serializable
     data class RelatedArtist(val spotifyId: String, val name: String, val imageUrl: String?)
 
     /** `relatedContent.relatedArtists` of a `queryArtistOverview` artist, in Spotify's order. */

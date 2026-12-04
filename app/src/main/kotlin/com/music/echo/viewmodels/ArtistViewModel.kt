@@ -124,6 +124,124 @@ class ArtistViewModel @Inject constructor(
         appleBio.complete(bio ?: appleBioCache[artistId])
     }
 
+    // Owner 2026-12-04 (approved plan): what this page completed from Apple Music and Spotify is kept on the phone
+    // ([ArtistCompletedData]) and shown from there at once ([restoreCompleted]); a part read less than a day ago is this session's answer
+    // (no request), an older one is only shown until its live answer comes. [keptExtras]: the Apple shelves kept, due for that check.
+    private var completedRestored = false
+    private var keptExtras: ArtistExtraSources.Extras? = null
+
+    private suspend fun restoreCompleted() {
+        if (completedRestored) return
+        val id = artistId
+        val file = ArtistCompletedData.fileOf(id) ?: return
+        val read = withContext(Dispatchers.IO) {
+            iad1tya.echo.music.utils.CompletedDataStore.shared(context.noBackupFilesDir).read(file)?.let { ArtistCompletedData.decode(id, it) }
+        }
+        completedRestored = true
+        val kept = read ?: return
+        val now = System.currentTimeMillis()
+        appleMatchMemo.restore(kept.memo)
+        // Apple's music videos are matched from the same Apple page read: the shelves are final only with them.
+        val appleFresh = kept.extras?.fresh(now) == true && kept.videos?.fresh(now) == true
+        kept.extras?.let { part ->
+            if (appleFresh) {
+                if (artistExtrasCache.putIfAbsent(id, part.value) == null) partTimes["$id|$PART_EXTRAS"] = part.at
+            } else if (!artistExtrasCache.containsKey(id)) {
+                keptExtras = part.value
+            }
+            if (_artistExtras.value == null) _artistExtras.value = part.value
+        }
+        kept.videos?.let { part ->
+            iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.restore(id, part.value, final = appleFresh)
+            if (appleFresh) partTimes.putIfAbsent("$id|$PART_VIDEOS", part.at)
+        }
+        kept.spotify?.let { part ->
+            if (part.fresh(now) &&
+                spotifyInfoCache.putIfAbsent(id, iad1tya.echo.music.spotify.SpotifyArtistInfo.Outcome(part.value, failed = false)) == null
+            ) {
+                partTimes["$id|$PART_SPOTIFY"] = part.at
+            }
+            val info = part.value
+            if (info != null && _spotifyInfo.value == null) {
+                _spotifyInfo.value = info
+                _includedInTiles.value = includedInTilesOf(info)
+                info.thisIs?.let { thisIs ->
+                    _thisIsTile.value = iad1tya.echo.music.ui.screens.artist.ArtistThisIs.tileOf(thisIs)
+                    ArtistLists.spotifyKey(thisIs.id)?.let { ArtistListResolver.register(it, thisIs.name) }
+                }
+            }
+        }
+        kept.latest?.let { part ->
+            if (part.fresh(now) && spotifyLatestCache.putIfAbsent(id, ArtistExtraSources.LatestResolved(part.value, complete = true)) == null) {
+                partTimes["$id|$PART_LATEST"] = part.at
+            }
+            if (_spotifyLatest.value == null) _spotifyLatest.value = part.value
+        }
+        kept.similar?.let { part ->
+            if (part.fresh(now) && spotifySimilarCache.putIfAbsent(id, part.value) == null) partTimes["$id|$PART_SIMILAR"] = part.at
+            if (_spotifySimilar.value.isEmpty()) _spotifySimilar.value = part.value
+        }
+        kept.ranking?.let { part ->
+            if (part.fresh(now) && popularRankingCache.putIfAbsent(id, part.value) == null) partTimes["$id|$PART_RANKING"] = part.at
+            if (_popularRanking.value == null) _popularRanking.value = part.value
+        }
+        kept.bio?.let { part ->
+            if (part.fresh(now) &&
+                fallbackBioCache.putIfAbsent(id, iad1tya.echo.music.utils.ArtistBioFallback.Outcome(part.value, failed = false)) == null
+            ) {
+                partTimes["$id|$PART_BIO"] = part.at
+            }
+            if (_fallbackBio.value == null) _fallbackBio.value = part.value
+        }
+    }
+
+    /** This session has a complete answer for [part] (read now): the copy kept on the phone is brought up to date. */
+    private fun noteAnswer(part: String) {
+        partTimes["$artistId|$part"] = System.currentTimeMillis()
+        keepCompleted()
+    }
+
+    /**
+     * Writes this artist's complete answers of the session (each with the time it was read) over the copy kept on the phone, part by
+     * part: a part this session has no answer for stays as kept, and an empty answer never replaces one that is not. Nothing is
+     * written when nothing changed. In the background, one write at a time.
+     */
+    private fun keepCompleted() {
+        val id = artistId
+        val file = ArtistCompletedData.fileOf(id) ?: return
+        fun <T> part(name: String, value: T, known: Boolean): ArtistCompletedData.Part<T>? =
+            partTimes["$id|$name"]?.takeIf { known }?.let { ArtistCompletedData.Part(value, it) }
+        val extras = artistExtrasCache[id]?.let { part(PART_EXTRAS, it, true) }
+        val videos = iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.completed(id)?.let { value ->
+            (partTimes["$id|$PART_VIDEOS"] ?: partTimes["$id|$PART_EXTRAS"])?.let { ArtistCompletedData.Part(value, it) }
+        }
+        val spotify = spotifyInfoCache[id].let { part(PART_SPOTIFY, it?.info, it != null) }
+        val latest = spotifyLatestCache[id].let { part(PART_LATEST, it?.latest, it != null) }
+        val similar = spotifySimilarCache[id]?.let { part(PART_SIMILAR, it, true) }
+        val ranking = popularRankingCache[id]?.let { part(PART_RANKING, it, true) }
+        val bio = fallbackBioCache[id].let { part(PART_BIO, it?.bio, it != null) }
+        val store = iad1tya.echo.music.utils.CompletedDataStore.shared(context.noBackupFilesDir)
+        completedScope.launch {
+            synchronized(completedLock) {
+                val kept = store.read(file)?.let { ArtistCompletedData.decode(id, it) }
+                val merged = ArtistCompletedData(
+                    artistId = id,
+                    extras = ArtistCompletedData.next(extras, kept?.extras) { it.isEmpty },
+                    videos = ArtistCompletedData.next(videos, kept?.videos) { it.isEmpty() },
+                    spotify = ArtistCompletedData.next(spotify, kept?.spotify) { it == null },
+                    latest = ArtistCompletedData.next(latest, kept?.latest) { it == null },
+                    similar = ArtistCompletedData.next(similar, kept?.similar) { it.isEmpty() },
+                    ranking = ArtistCompletedData.next(ranking, kept?.ranking) { it.keys.isEmpty() },
+                    bio = ArtistCompletedData.next(bio, kept?.bio) { it == null },
+                )
+                if (merged.isEmpty) return@launch
+                val shown = merged.shownIds()
+                val withMemo = merged.copy(memo = kept?.memo.orEmpty().filterValues { it.id in shown } + appleMatchMemo.foundFor(shown))
+                if (withMemo != kept) store.write(file, ArtistCompletedData.encode(withMemo))
+            }
+        }
+    }
+
     private fun loadFallbackBio(page: ArtistPage) {
         if (!page.description.isNullOrBlank() || !page.descriptionRuns.isNullOrEmpty()) return
         fallbackBioCache[artistId]?.let { cached ->
@@ -161,8 +279,12 @@ class ArtistViewModel @Inject constructor(
             }
             // A miss is remembered for the session too: an artist no source knows is not asked for again on every visit (battery,
             // AGENTS rule 7). A request that went unanswered is not a miss: the next visit asks again.
-            if (!outcome.failed) fallbackBioCache[artistId] = outcome
-            _fallbackBio.value = outcome.bio
+            if (!outcome.failed) {
+                fallbackBioCache[artistId] = outcome
+                noteAnswer(PART_BIO)
+            }
+            // Owner 2026-12-04: a request that went unanswered never takes away the bio shown from the copy kept on the phone.
+            if (!outcome.failed || outcome.bio != null) _fallbackBio.value = outcome.bio
         }
     }
 
@@ -279,6 +401,7 @@ class ArtistViewModel @Inject constructor(
                     YouTube.search(query, YouTube.SearchFilter.FILTER_VIDEO).getOrNull()?.items?.filterIsInstance<SongItem>()
                 }
             }
+            if (iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.completed(artistId) != null) noteAnswer(PART_VIDEOS)
         }
     }
 
@@ -356,7 +479,9 @@ class ArtistViewModel @Inject constructor(
             // Owner 2026-12-03, round 7 («la combinación de los resultados de Spotify, Apple Music y YouTube Music… su discografía
             // completa»): Spotify's releases Apple lacks go through the same completion. Review fix: never waited for — Apple's shelves
             // show at once; a pass run before Spotify answered is not final ([pass]), so the next one takes them.
-            var previous = cached
+            // Owner 2026-12-04: the copy kept on the phone due for its daily check ([keptExtras]) is the base the passes add to.
+            var previous = cached ?: keptExtras
+            var checkingKept = cached == null && keptExtras != null
             // What the last pass left: Apple and YouTube Music answered ([restComplete]); Spotify's read failed for this visit.
             var restComplete = false
             var spotifyFailed = false
@@ -449,8 +574,11 @@ class ArtistViewModel @Inject constructor(
                         }
                     },
                 )
-                // A partial run keeps what an earlier one found.
-                val extras = base?.let { resolved.extras + it } ?: resolved.extras
+                // A partial run keeps what an earlier one found. Owner 2026-12-04: a complete run that checks the copy kept on the phone
+                // replaces it — what Apple no longer lists goes — never with nothing.
+                val checked = checkingKept && resolved.complete && completed.complete && spotifyRead && !resolved.extras.isEmpty
+                if (checked) checkingKept = false
+                val extras = if (checked) resolved.extras else base?.let { resolved.extras + it } ?: resolved.extras
                 previous = extras
                 artistExtrasCache[artistId] = extras
                 _artistExtras.value = extras
@@ -476,7 +604,10 @@ class ArtistViewModel @Inject constructor(
                 }
                 complete = pass()
             }
-            if (complete) artistExtrasRetryOwed.remove(artistId)
+            if (complete) {
+                artistExtrasRetryOwed.remove(artistId)
+                noteAnswer(PART_EXTRAS)
+            }
         }.invokeOnCompletion {
             appleShelvesDone.complete()
             appleLatestReady.complete()
@@ -599,8 +730,12 @@ class ArtistViewModel @Inject constructor(
                 searchLimit = pageSearches,
             )
             // A request that went unanswered is asked again on the next visit; an answer (found or not) is kept for the session.
-            if (resolved.complete) spotifyLatestCache[artistId] = resolved
-            _spotifyLatest.value = resolved.latest
+            if (resolved.complete) {
+                spotifyLatestCache[artistId] = resolved
+                noteAnswer(PART_LATEST)
+            }
+            // Owner 2026-12-04: an unanswered request never takes away the latest release shown from the copy kept on the phone.
+            if (resolved.complete || resolved.latest != null) _spotifyLatest.value = resolved.latest
         }
     }
 
@@ -685,6 +820,7 @@ class ArtistViewModel @Inject constructor(
             }.toMap()
             val ranking = ArtistPopularOrder.Ranking(ranked.map { ArtistPopularOrder.songKey(it.name) }.distinct(), extra)
             popularRankingCache[artistId] = ranking
+            noteAnswer(PART_RANKING)
             _popularRanking.value = ranking
         }.invokeOnCompletion { popularOrderDone.complete() }
     }
@@ -728,7 +864,10 @@ class ArtistViewModel @Inject constructor(
                     onProgress = { found -> _spotifySimilar.update { ArtistExtraSources.keepingEarlier(order, it, found) } },
                 )
                 val artists = _spotifySimilar.updateAndGet { ArtistExtraSources.keepingEarlier(order, it, resolved.artists) }
-                if (resolved.complete) spotifySimilarCache[artistId] = artists
+                if (resolved.complete) {
+                    spotifySimilarCache[artistId] = artists
+                    noteAnswer(PART_SIMILAR)
+                }
                 return resolved.complete
             }
             // What went unanswered is asked again after the same growing pauses as Apple's shelves (the memo keeps every answer).
@@ -748,7 +887,12 @@ class ArtistViewModel @Inject constructor(
         spotifyJob = viewModelScope.launch(Dispatchers.IO) {
             // A miss is remembered for the session; a request that went unanswered is asked again on the next visit.
             val outcome = spotifyInfoCache[artistId]
-                ?: iad1tya.echo.music.spotify.SpotifyArtistInfo.fetch(context, name).also { if (!it.failed) spotifyInfoCache[artistId] = it }
+                ?: iad1tya.echo.music.spotify.SpotifyArtistInfo.fetch(context, name).also {
+                    if (!it.failed) {
+                        spotifyInfoCache[artistId] = it
+                        noteAnswer(PART_SPOTIFY)
+                    }
+                }
             val info = outcome.info ?: return@launch
             _spotifyInfo.value = info
             _includedInTiles.value = includedInTilesOf(info)
@@ -1051,6 +1195,19 @@ class ArtistViewModel @Inject constructor(
 
         // Ranked popular songs YouTube Music's list lacks that are looked for per artist (each up to three searches).
         private const val POPULAR_MATCHES = 5
+
+        // Owner 2026-12-04: the parts of [ArtistCompletedData]; by "<artistId>|<part>", when this session's answer was read (or the
+        // time of the copy kept on the phone it was taken from). Their writes run outside any page, one at a time.
+        private const val PART_EXTRAS = "extras"
+        private const val PART_VIDEOS = "videos"
+        private const val PART_SPOTIFY = "spotify"
+        private const val PART_LATEST = "latest"
+        private const val PART_SIMILAR = "similar"
+        private const val PART_RANKING = "ranking"
+        private const val PART_BIO = "bio"
+        private val partTimes = java.util.concurrent.ConcurrentHashMap<String, Long>()
+        private val completedScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+        private val completedLock = Any()
     }
 
     init {
@@ -1109,7 +1266,8 @@ class ArtistViewModel @Inject constructor(
         fetchJob?.cancel()
         fetchJob = viewModelScope.launch {
             _hasFailed.value = false
-            
+            restoreCompleted()
+
             popularSongsCache[artistId]?.let { cachedPopular ->
                 if (cachedPopular.isNotEmpty()) _expandedPopularSongs.value = cachedPopular
             }
