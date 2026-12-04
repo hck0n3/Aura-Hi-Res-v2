@@ -13,6 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -189,17 +190,31 @@ object ListenBrainzTasteSource {
                     if (on && token.isNotBlank()) {
                         ListenBrainzTasteWorker.schedule(app)
                         ListenBrainzTasteWorker.runNow(app)
+                    } else if (token.isBlank()) {
+                        ListenBrainzTasteWorker.cancel(app)
                     }
                 }
             }.onFailure { Timber.tag(TAG).w("token change failed: %s", it.javaClass.simpleName) }
         }
     }
 
-    /** Token gone with the switch ON: drop the cached map, keep the switch (the user's choice). */
-    suspend fun clearCache(context: Context) {
-        context.dataStore.edit { prefs ->
-            prefs.remove(ListenBrainzTasteCacheKey)
-            prefs.remove(ListenBrainzTasteFetchedAtKey)
+    /**
+     * A run found the switch OFF or no token. Under the same lock as the switch and token changes, and re-reading both:
+     * only if that is still so, the cached map goes (no token; the switch stays the user's choice) and both runs are
+     * cancelled. A token or ON saved meanwhile keeps the runs it queued.
+     */
+    suspend fun stopIfIdle(context: Context) {
+        mutex.withLock {
+            val prefs = context.dataStore.data.first()
+            val token = prefs[ListenBrainzTokenKey].orEmpty()
+            if (prefs[UseListenBrainzTasteKey] == true && token.isNotBlank()) return
+            if (token.isBlank()) {
+                context.dataStore.edit { p ->
+                    p.remove(ListenBrainzTasteCacheKey)
+                    p.remove(ListenBrainzTasteFetchedAtKey)
+                }
+            }
+            ListenBrainzTasteWorker.cancel(context)
         }
     }
 

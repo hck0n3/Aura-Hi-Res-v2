@@ -136,12 +136,20 @@ class ListenBrainzTasteTest {
         val screen = main("ui/screens/settings/LastFMSettingsScreen.kt")
         assertTrue(screen.contains("if (newToken != listenBrainzToken) ListenBrainzTasteSource.tokenChanged(context, newToken)"))
         val source = main("reco/ListenBrainzTasteSource.kt")
-        val token = source.substringAfter("fun tokenChanged(").substringBefore("suspend fun clearCache(")
+        val token = source.substringAfter("fun tokenChanged(").substringBefore("suspend fun stopIfIdle(")
         assertTrue(token.contains("prefs.remove(ListenBrainzTasteCacheKey)"))
+        assertTrue("a blank token stops the runs", token.contains("} else if (token.isBlank()) {\n                        ListenBrainzTasteWorker.cancel(app)"))
         val worker = main("reco/ListenBrainzTasteWorker.kt")
         assertTrue("a new token replaces a run in flight", worker.contains("ExistingWorkPolicy.REPLACE, request)"))
         val idle = worker.substringAfter("ListenBrainzTasteSource.fetchAndCache(applicationContext, token)").substringBefore("Result.success()")
-        assertTrue(idle.contains("if (token.isBlank()) ListenBrainzTasteSource.clearCache(applicationContext)"))
-        assertTrue(idle.indexOf("clearCache") < idle.indexOf("cancel(applicationContext)"))
+        assertTrue(idle.contains("ListenBrainzTasteSource.stopIfIdle(applicationContext)"))
+        assertFalse("the worker never cancels outside the lock", idle.contains("cancel(applicationContext)"))
+        // Re-checked under the switch/token lock: a token saved meanwhile keeps the runs it queued.
+        val stop = source.substringAfter("suspend fun stopIfIdle(")
+        assertTrue(stop.contains("mutex.withLock"))
+        assertTrue(stop.contains("if (prefs[UseListenBrainzTasteKey] == true && token.isNotBlank()) return"))
+        assertTrue(stop.indexOf("p.remove(ListenBrainzTasteCacheKey)") < stop.indexOf("ListenBrainzTasteWorker.cancel(context)"))
+        // A cancel or a REPLACE is not logged as a failed refresh.
+        assertTrue(worker.indexOf("catch (e: CancellationException) {") in 0 until worker.indexOf("catch (e: Exception) {"))
     }
 }

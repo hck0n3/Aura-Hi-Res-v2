@@ -13,6 +13,7 @@ import androidx.work.WorkerParameters
 import iad1tya.echo.music.constants.ListenBrainzTokenKey
 import iad1tya.echo.music.constants.UseListenBrainzTasteKey
 import iad1tya.echo.music.utils.dataStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -38,11 +39,13 @@ class ListenBrainzTasteWorker(
                 ListenBrainzTasteSource.fetchAndCache(applicationContext, token)
             } else {
                 // Switch OFF, or the token is gone (cleared, or unreadable after a Keystore reset): no stale map in use
-                // and no daily wake-up for nothing. A new token or the switch turned ON queues the runs again.
-                if (token.isBlank()) ListenBrainzTasteSource.clearCache(applicationContext)
-                cancel(applicationContext)
+                // and no daily wake-up for nothing. Checked again under the switch/token lock, so a token saved
+                // meanwhile keeps the runs it just queued.
+                ListenBrainzTasteSource.stopIfIdle(applicationContext)
             }
             Result.success()
+        } catch (e: CancellationException) {
+            throw e // stopped by cancel() or replaced by a newer run: not a failure
         } catch (e: Exception) {
             // Best-effort: never crash or retry-storm; the next daily run tries again. Class name only (no URL/user).
             Timber.tag(TAG).w("ListenBrainz taste refresh failed: %s", e.javaClass.simpleName)
