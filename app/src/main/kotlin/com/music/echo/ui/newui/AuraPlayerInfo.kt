@@ -43,6 +43,7 @@ import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.AppleMusicAlbumPage
 import iad1tya.echo.music.utils.AppleMusicSongCredits
+import iad1tya.echo.music.utils.InfoLanguage
 import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.utils.resolveAppLanguageTag
 import iad1tya.echo.music.utils.systemRegionCode
@@ -357,7 +358,7 @@ private const val ALBUM_NOTES_FOLDED_LINES = 4
  * Apple's editor notes of an album page, by its URL, for the session (the most recently asked kept): «no notes» is an answer and
  * kept; a page that did not answer is asked again next time. One request (~50 KB compressed) per album. Never throws.
  * Owner 2026-12-03: each answer is (notes, the page's language). The page is asked in the app's language first (`?l=`); when Apple
- * has no notes in it (it never fills them with English), the store's own page as before — whose notes the card offers translated.
+ * has no notes in it (it never fills them with English), its English page — whose notes the card offers translated.
  */
 private object AppleAlbumNotes {
     private const val CACHE_SIZE = 50
@@ -371,12 +372,18 @@ private object AppleAlbumNotes {
     /** The notes ("" when the album has none) and their language; null when the page did not answer. */
     suspend fun fetch(albumUrl: String, language: String): Pair<String, String?>? {
         cached(albumUrl)?.let { return it }
-        val native = AppleMusicAlbumPage.getText(albumUrl, mapOf("l" to language))?.let(AppleMusicAlbumPage::parseAlbumPage)
-        val notes = native?.notes?.let { it to native.language } ?: run {
-            val html = AppleMusicAlbumPage.getText(albumUrl) ?: return null
-            val page = AppleMusicAlbumPage.parseAlbumPage(html)
-            page?.notes.orEmpty() to page?.language
-        }
+        val native = AppleMusicAlbumPage.parseAlbumPage(AppleMusicAlbumPage.getText(albumUrl, mapOf("l" to language)) ?: return null)
+        // Review fix (rule 7): the English page only when the page in the app's language answered without notes and is not English
+        // itself — at most one more album page, once per album and session (this cache).
+        val nativeLanguage = native?.language
+        val notes = native?.notes?.let { it to nativeLanguage }
+            ?: if (nativeLanguage != null && !InfoLanguage.same(nativeLanguage, "en")) {
+                val html = AppleMusicAlbumPage.getText(albumUrl, mapOf("l" to "en-US")) ?: return null
+                val page = AppleMusicAlbumPage.parseAlbumPage(html)
+                page?.notes.orEmpty() to page?.language
+            } else {
+                "" to nativeLanguage
+            }
         synchronized(cache) { cache[albumUrl] = notes }
         return notes
     }
