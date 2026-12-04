@@ -44,10 +44,20 @@ object UploadedVideoMatch {
 
     /**
      * The upload of the track [title] by [artists] (of the release [album], [durationMs] long) among [candidates]; null when none is
-     * surely it.
+     * surely it. [otherLengthsMs]: the lengths of the release's OTHER tracks — an upload titled as the release is told by its length
+     * alone, so never when another track of it is as long (review fix: «Lenguaje de Amor» 238.9 s and «Eli» 238.2 s; «Deseo» 222.6 s
+     * and «Dije Adiós» 224.7 s).
      */
-    fun pick(title: String, artists: List<String>, album: String?, durationMs: Long?, candidates: List<SongItem>): SongItem? {
+    fun pick(
+        title: String,
+        artists: List<String>,
+        album: String?,
+        durationMs: Long?,
+        candidates: List<SongItem>,
+        otherLengthsMs: List<Long?> = emptyList(),
+    ): SongItem? {
         val length = durationMs?.takeIf { it > 0 } ?: return null
+        val release = album?.let(ArtistDiscography::fold).orEmpty()
         val namedTolerance = maxOf(NAMED_TOLERANCE_MS, length / 25)
         val live = ArtistExtraSources.isLive(title)
         val artistNames = artists.map(ArtistDiscography::fold).filter { it.isNotEmpty() }
@@ -61,10 +71,12 @@ object UploadedVideoMatch {
             }
             if (ArtistExtraSources.isLive(video.title) && !live) return@mapNotNull null
             val byArtist = video.artists.any { uploader -> ArtistDiscography.fold(uploader.name) in artistNames }
-            val asRelease = byArtist && album != null && ArtistDiscography.fold(album).let { it.isNotEmpty() && ArtistDiscography.fold(video.title) == it }
-            val named = has(video.title, title) && (byArtist || artistNames.any { name -> words(video.title).contains(" $name ") })
+            // Titled as the release (the title track's upload too): only its length tells which track it is.
+            val titledAsRelease = release.isNotEmpty() && ArtistDiscography.fold(video.title) == release
+            val alone = otherLengthsMs.none { other -> other != null && other > 0 && abs(seconds * 1_000L - other) <= RELEASE_TOLERANCE_MS }
+            val named = !titledAsRelease && has(video.title, title) && (byArtist || artistNames.any { name -> words(video.title).contains(" $name ") })
             when {
-                asRelease && diff <= RELEASE_TOLERANCE_MS -> Triple(video, 0, diff)
+                byArtist && titledAsRelease && alone && diff <= RELEASE_TOLERANCE_MS -> Triple(video, 0, diff)
                 byArtist && named -> Triple(video, 0, diff)
                 named -> Triple(video, 1, diff)
                 else -> null

@@ -406,7 +406,7 @@ object ArtistListResolver {
                     coroutineScope {
                         window.map { index ->
                             async {
-                                val row = matchOne(context, repository, cache, key, entry.tracks[index], index, permits)
+                                val row = matchOne(context, repository, cache, key, entry.tracks[index], index, permits, otherLengths(entry, index))
                                 if (row == null) {
                                     unanswered.set(true)
                                     unansweredCount.incrementAndGet()
@@ -514,6 +514,15 @@ object ArtistListResolver {
         return rows.filter { seen.add(it.id) }
     }
 
+    /**
+     * Review fix: the lengths of the tracks of [entry] on the same release as its [index]-th (not that one) — an upload titled as the
+     * release is told by its length only ([iad1tya.echo.music.spotifyimport.UploadedVideoMatch.pick]).
+     */
+    private fun otherLengths(entry: Entry, index: Int): List<Long?> = synchronized(entry) {
+        val album = entry.tracks[index].album?.name?.takeIf { it.isNotBlank() } ?: return@synchronized emptyList()
+        entry.tracks.filterIndexed { i, track -> i != index && track.album?.name == album }.map { it.durationMs.toLong().takeIf { ms -> ms > 0 } }
+    }
+
     /** The row of [track]: the match kept or found, or the track as missing; null when a search went unanswered. */
     private suspend fun matchOne(
         context: Context,
@@ -523,11 +532,12 @@ object ArtistListResolver {
         track: SpotifyTrack,
         index: Int,
         permits: Semaphore,
+        otherLengthsMs: List<Long?>,
     ): SongItem? {
         val cacheKey = ListMatchCache.keyOf(track)
         cache.get(cacheKey)?.let { return it }
         if (cache.isMissing(cacheKey)) return missingRow(key, track, index)
-        return when (val match = permits.withPermit { repository.matchListTrack(track) }) {
+        return when (val match = permits.withPermit { repository.matchListTrack(track, otherLengthsMs) }) {
             is SpotifyImportRepository.ListMatch.Found -> songOf(match.metadata).also { cache.put(cacheKey, it) }
             SpotifyImportRepository.ListMatch.Missing -> {
                 cache.markMissing(cacheKey)

@@ -806,6 +806,7 @@ class SpotifyImportRepository @Inject constructor(
         index: Int,
         strict: Boolean = false,
         thorough: Boolean = false,
+        otherLengthsMs: List<Long?> = emptyList(),
     ): MatchResult {
         // Local Spotify files have no YouTube counterpart; skip without searching.
         if (track.isLocal) {
@@ -849,12 +850,12 @@ class SpotifyImportRepository @Inject constructor(
         // [thorough] also takes an uploaded video of that very track when nothing official is there ([UploadedVideoMatch]) — unless the
         // caller asks for official songs only ([UploadedVideoMatch.Allowed]).
         val uploads = thorough && kotlin.coroutines.coroutineContext[UploadedVideoMatch.Allowed]?.allowed != false
-        val video = searchAndScore(track, index, primaryQuery, filter = YouTube.SearchFilter.FILTER_VIDEO, strict = strict, uploads = uploads)
+        val video = searchAndScore(track, index, primaryQuery, filter = YouTube.SearchFilter.FILTER_VIDEO, strict = strict, uploads = uploads, otherLengthsMs = otherLengthsMs)
         if (video is MatchResult.Success) return video
         if (thorough && video.isTransient()) return video
         if (cleanedQuery != null) {
             val cleanedVideo = searchAndScore(
-                track, index, cleanedQuery, filter = YouTube.SearchFilter.FILTER_VIDEO, strict = strict, uploads = uploads,
+                track, index, cleanedQuery, filter = YouTube.SearchFilter.FILTER_VIDEO, strict = strict, uploads = uploads, otherLengthsMs = otherLengthsMs,
             )
             if (cleanedVideo is MatchResult.Success || cleanedVideo.isTransient()) return cleanedVideo
         }
@@ -881,11 +882,11 @@ class SpotifyImportRepository @Inject constructor(
      * costa»: first the user's own library (no request; same strict matching), then the searches of [matchTrack] with [thorough] on.
      * The caller holds the search permit. Cancellation is passed on; nothing is logged (titles are user data).
      */
-    suspend fun matchListTrack(track: SpotifyTrack): ListMatch {
+    suspend fun matchListTrack(track: SpotifyTrack, otherLengthsMs: List<Long?> = emptyList()): ListMatch {
         if (track.isLocal || track.name.isBlank()) return ListMatch.Missing
         libraryMatch(track)?.let { return ListMatch.Found(it) }
         val result = try {
-            matchTrack(track, 0, strict = true, thorough = true)
+            matchTrack(track, 0, strict = true, thorough = true, otherLengthsMs = otherLengthsMs)
         } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
@@ -936,6 +937,7 @@ class SpotifyImportRepository @Inject constructor(
         filter: YouTube.SearchFilter = YouTube.SearchFilter.FILTER_SONG,
         strict: Boolean = false,
         uploads: Boolean = false,
+        otherLengthsMs: List<Long?> = emptyList(),
     ): MatchResult {
         val searchResult = searchWithRateLimitBackoff {
             YouTube.search(
@@ -986,6 +988,7 @@ class SpotifyImportRepository @Inject constructor(
                         album = track.album?.name,
                         durationMs = track.durationMs.takeIf { it > 0 }?.toLong(),
                         candidates = candidates,
+                        otherLengthsMs = otherLengthsMs,
                     )
                 } else {
                     null

@@ -30,7 +30,29 @@ class UploadedVideoMatchTest {
         val videos = fixture["searches"]!!.jsonArray.map { it.jsonObject }.first { it["track"]!!.jsonPrimitive.content == track }["videos"]!!
             .jsonArray.map { it.jsonObject }
             .map { video(it["title"]!!.jsonPrimitive.content, it["uploader"]!!.jsonPrimitive.content, it["seconds"]!!.jsonPrimitive.content.toInt()) }
-        return UploadedVideoMatch.pick(track, listOf("Alex Campos"), "Lenguaje de Amor", ms, videos + extra)
+        return UploadedVideoMatch.pick(track, listOf("Alex Campos"), "Lenguaje de Amor", ms, videos + extra, othersOf(track))
+    }
+
+    /** The lengths of the album's other tracks. */
+    private fun othersOf(track: String) = fixture["tracks"]!!.jsonArray.map { it.jsonObject }
+        .filter { it["title"]!!.jsonPrimitive.content != track }
+        .map { it["ms"]!!.jsonPrimitive.content.toLong() }
+
+    @Test
+    fun `an upload titled as the album is never taken when another of its tracks is as long`() {
+        // Review fix: «Eli» (238.2 s) and the title track (238.9 s); «Deseo» (222.6 s) and «Dije Adiós» (224.7 s). The artist's upload
+        // titled «Lenguaje de Amor» of 239 s or 224 s could be either: the wrong song would play.
+        val eli = video("Lenguaje de Amor", "Alex Campos", 239)
+        assertNull(UploadedVideoMatch.pick("Eli", listOf("Alex Campos"), "Lenguaje de Amor", 238_227, listOf(eli), othersOf("Eli")))
+        assertNull(
+            "the title track's own upload is titled as the album too",
+            UploadedVideoMatch.pick("Lenguaje de Amor", listOf("Alex Campos"), "Lenguaje de Amor", 238_867, listOf(eli), othersOf("Lenguaje de Amor")),
+        )
+        val deseo = video("Lenguaje de Amor", "Alex Campos", 224)
+        assertNull(UploadedVideoMatch.pick("Deseo", listOf("Alex Campos"), "Lenguaje de Amor", 222_640, listOf(deseo), othersOf("Deseo")))
+        // «Manos en Alto» (211.6 s): no other track within 3 s — its upload titled as the album is it.
+        val manos = video("Lenguaje de Amor", "Alex Campos", 212)
+        assertEquals(manos, UploadedVideoMatch.pick("Manos en Alto", listOf("Alex Campos"), "Lenguaje de Amor", 211_640, listOf(manos), othersOf("Manos en Alto")))
     }
 
     @Test
