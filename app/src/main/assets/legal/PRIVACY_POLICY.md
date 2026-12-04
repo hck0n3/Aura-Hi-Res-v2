@@ -56,7 +56,7 @@ These third parties receive the requests and handle them under **their own** pri
 
 **Automatic lyrics translation (on by default; can be turned off in settings):** the **lyrics text** goes to **Google Translate**. If there is no translation, **SimpMusic** is queried with the song identifier, and as a last resort the lyrics text goes to our AI server (section 2).
 
-**Automatic translation of artist and album information (on by default; can be turned off in Settings ▸ AI):** when the language of an artist's biography or an album's notes is not the App's, or is not known (Google then detects it), **the text of biographies and album notes** goes to **Google Translate** so that it is shown to you in the App's language. These are public texts (from Wikipedia, Apple Music, YouTube Music, Spotify or Last.fm); no data about you goes with them, and the translation is kept on your device so it is not requested again.
+**Automatic translation of artist and album information (on by default; can be turned off in Settings ▸ AI):** when the language of an artist's biography or an album's notes is not the App's, or is not known (Google then detects it), **the text of biographies and album notes** goes to **Google Translate** so that it is shown to you in the App's language. These are public texts (from Wikipedia, Apple Music, YouTube Music or Spotify); no data about you goes with them, and the translation is kept on your device so it is not requested again.
 
 **Depending on the features you use:**
 
