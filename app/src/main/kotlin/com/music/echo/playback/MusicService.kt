@@ -6918,13 +6918,13 @@ class MusicService :
         val base = contextCoverageSize
         if (base <= 0 || items.none { SmartMix.isSuggestion(it) }) return
         val contextId = queue.contextId
+        // The queue's suggestions as adopted: one swiped off the timeline after it was added still counts while it is in the
+        // list, so the coverage never depends on the order of swipes and adds.
+        val suggestionIds = items.mapNotNullTo(HashSet()) { it.takeIf { m -> SmartMix.isSuggestion(m) }?.mediaId }
         smartMixCoverageJob = scope.launch {
             database.playlistSongIdsFlow(playlistId)
                 .takeWhile { currentQueue === queue && contextCoverageId == contextId }
                 .collect { listIds ->
-                    val suggestionIds = (0 until player.mediaItemCount).mapNotNull { i ->
-                        player.getMediaItemAt(i).takeIf { SmartMix.isSuggestion(it) }?.mediaId
-                    }
                     contextCoverageSize = SmartMixWeave.coverageWithAdded(base, suggestionIds, listIds)
                 }
         }
@@ -7377,6 +7377,7 @@ class MusicService :
         // Row 656: a whole new queue is no longer the request it replaced — its artist lock, style target and «already
         // served after this list» memory (all read by this id) must not follow it. adoptExternalQueue sets the same value.
         radioOriginContextId = contextId
+        smartMixCoverageJob?.cancel()
         currentQueue = ListQueue(
             title = title,
             items = items,
