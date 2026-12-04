@@ -887,6 +887,8 @@ val LyricsRomanizeCyrillicByLineKey = booleanPreferencesKey("lyricsRomanizeCyril
 val AskTranslateLyricsOnOpenKey = booleanPreferencesKey("askTranslateLyricsOnOpen")
 /** When true, opening lyrics auto-translates to [TranslateLanguageKey] (default: Español Latinoamérica). */
 val AutoTranslateLyricsKey = booleanPreferencesKey("autoTranslateLyrics")
+/** Owner 2026-12-03 (default ON): the artist's bio and the album's notes not in the app's language are shown translated (Google). */
+val TranslateArtistAlbumInfoKey = booleanPreferencesKey("translateArtistAlbumInfo")
 /** One-shot: seed auto-translate ON + target es-419 for everyone who still has English translate defaults. */
 val LyricsEsLatamAutoTranslateV1AppliedKey = booleanPreferencesKey("lyrics_es_latam_auto_translate_v1_applied")
 // AI text-to-playlist feature toggle (Library → "Lista AI"). Kill-switch, defaults on.

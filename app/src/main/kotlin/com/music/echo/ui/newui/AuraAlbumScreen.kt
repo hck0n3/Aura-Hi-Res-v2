@@ -203,6 +203,7 @@ fun AuraAlbumScreen(
     val description by viewModel.description.collectAsState()
     val descriptionRuns by viewModel.descriptionRuns.collectAsState()
     val descriptionFromApple by viewModel.descriptionFromApple.collectAsState()
+    val descriptionLanguage by viewModel.descriptionLanguage.collectAsState()
     val appleInfo by viewModel.appleInfo.collectAsState()
     val hasFailed by viewModel.hasFailed.collectAsState()
     val notFound by viewModel.notFound.collectAsState()
@@ -354,6 +355,7 @@ fun AuraAlbumScreen(
                         description = description,
                         descriptionRuns = descriptionRuns,
                         descriptionFromApple = descriptionFromApple,
+                        descriptionLanguage = descriptionLanguage,
                         appleInfo = appleInfo,
                         isTvOrCar = isTvOrCar,
                         onOpenArtist = { artistId -> navController.navigateOnce("artist/$artistId") },
@@ -1026,6 +1028,7 @@ private fun AuraAlbumHeader(
     description: String?,
     descriptionRuns: List<com.music.innertube.models.Run>?,
     descriptionFromApple: Boolean,
+    descriptionLanguage: String?,
     appleInfo: iad1tya.echo.music.utils.AppleMusicAlbumPage.Info?,
     isTvOrCar: Boolean,
     onOpenArtist: (String) -> Unit,
@@ -1234,12 +1237,17 @@ private fun AuraAlbumHeader(
         // "Acerca de este álbum". The fallback sentence is the classic one, kept so an album with no
         // fetched description still says something instead of showing an empty block.
         val staticDescription = albumStaticDescription(album, releaseType)
+        // Owner 2026-12-03: a fetched description not in the app's language is offered translated (the static sentence never is).
+        val translation = rememberAboutTranslation(
+            descriptionRuns?.takeIf { it.isNotEmpty() }?.joinToString("") { it.text } ?: description,
+            descriptionLanguage,
+        )
         Column(Modifier.fillMaxWidth()) {
             AuraSectionLabel(text = stringResource(R.string.about_album).uppercase(Locale.ROOT))
             Spacer(Modifier.height(6.dp))
             AuraDetailDescription(
-                text = description ?: staticDescription,
-                runs = descriptionRuns?.map {
+                text = if (translation.showsTranslation) translation.text.orEmpty() else description ?: staticDescription,
+                runs = descriptionRuns?.takeUnless { translation.showsTranslation }?.map {
                     LinkSegment(text = it.text, url = it.navigationEndpoint?.urlEndpoint?.url)
                 },
             )
@@ -1252,6 +1260,7 @@ private fun AuraAlbumHeader(
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
+            AboutTranslationLine(translation)
         }
 
         if (album.artists.size > 1) {

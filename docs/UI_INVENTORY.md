@@ -3064,7 +3064,22 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/AiSettings.kt`
 | Ayuda del modo de traducción (icono ⓘ) | Ajustes > IA | AiSettings.kt:605 | acción secundaria (abre diálogo) | rara | solo si `aiProvider != "DeepL"` |
 | Idioma de destino | Ajustes > IA | AiSettings.kt:617 | navegación (diálogo de lista) | rara | siempre |
 | Preguntar traducir la letra al abrir (hardcoded) | Ajustes > IA | AiSettings.kt:625 | conmutador | rara | siempre |
+| Traducir la información de artistas y álbumes (hardcoded; 2026-12-03, por defecto activado) | Ajustes > IA | AiSettings.kt (tras «Traducir letra automáticamente») | conmutador | rara | siempre; está en el buscador de Ajustes |
 | Atrás (barra superior) | Ajustes > IA | AiSettings.kt:649 | navegación | constante | siempre |
+
+### Línea «Traducido del … · Ver original» (dueño, 2026-12-03)
+
+La biografía del artista y las notas del álbum que solo existen en otro idioma se muestran traducidas (Google Translate) con
+esta línea debajo; tocarla (o OK en la TV) alterna con el original («Ver traducción»). No aparece si el texto ya está en el
+idioma de la app, si la traducción falló o si el ajuste de arriba está apagado. La línea «Fuente: …» sigue igual encima.
+
+| Nombre (ES) | Dónde | archivo:línea | Tipo | Frecuencia | Condicional |
+|---|---|---|---|---|---|
+| Traducido del <idioma> · Ver original / Ver traducción | Artista (teléfono y tableta) > Acerca de | AuraArtistScreen.kt (`AboutTranslationLine`) | conmutador | ocasional | solo con texto traducido |
+| Ídem | Álbum (teléfono y tableta) > Acerca de este álbum | AuraAlbumScreen.kt (`AboutTranslationLine`) | conmutador | ocasional | solo con texto traducido (nunca la frase estática) |
+| Ídem (parada de foco propia) | TV > Artista (bajo la tarjeta «Acerca de») | TvArtistScreen.kt (`TvAboutTranslationLine`) | conmutador | ocasional | solo con texto traducido |
+| Ídem (parada de foco propia) | TV > Álbum (fila tras «Acerca de este álbum») | TvCollectionScreens.kt (`TvAboutTranslationLine`) | conmutador | ocasional | solo con texto traducido |
+| Ídem (parada de foco propia) | TV > Reproductor > Información (bajo la biografía) | TvArtistInfo.kt (`TvAboutTranslationLine`) | conmutador | ocasional | solo con texto traducido |
 
 ### Grupo «Más ajustes de letras» (2026-11-23, fila 735)
 

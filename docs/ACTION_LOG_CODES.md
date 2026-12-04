@@ -2377,3 +2377,9 @@ aparece un botón nuevo sin código o si una exención ya no hace falta.
 | `UI.TV.TOPBAR_AVATAR` | Avatar de la barra de arriba de la TV: abre el menú de Aura |
 | `UI.TV.TOPBAR_NOW_PLAYING` | Chip «lo que suena» de la barra de arriba de la TV: abre el reproductor (o lo cierra si está abierto) |
 | `UI.TV.TOPBAR_PRO` | Píldora «Suscripción Pro» de la barra de arriba de la TV (solo en modo demo) |
+
+## Información traducida de artistas y álbumes (dueño, 2026-12-03)
+
+| Código | Acción |
+|---|---|
+| `UI.INFO.TRANSLATION_TOGGLE` | «Acerca de» del artista o del álbum (teléfono, tableta y TV): «Ver original» / «Ver traducción» |

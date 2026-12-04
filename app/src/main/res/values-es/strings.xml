@@ -853,6 +853,11 @@
     <string name="artist_bio_source_spotify">Fuente: Spotify</string>
     <string name="artist_spotify_monthly_listeners">%1$s oyentes mensuales en Spotify</string>
     <string name="player_about_album">Sobre el álbum</string>
+    <!-- Dueño 2026-12-03: la biografía / notas del álbum traducidas; la segunda parte alterna con el original. -->
+    <string name="info_translated_from">Traducido del %1$s</string>
+    <string name="info_translated">Traducción automática</string>
+    <string name="info_show_original">Ver original</string>
+    <string name="info_show_translation">Ver traducción</string>
     <string name="artist_singles_eps">Sencillos y EP</string>
     <string name="artist_music_videos">Videos musicales</string>
     <!-- Fila 895 (plan, fase 6.1): «Tipo de aparato». -->

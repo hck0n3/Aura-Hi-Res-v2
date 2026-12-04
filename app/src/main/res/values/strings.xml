@@ -919,6 +919,11 @@
     <string name="artist_bio_source_spotify">Source: Spotify</string>
     <string name="artist_spotify_monthly_listeners">%1$s monthly listeners on Spotify</string>
     <string name="player_about_album">About the album</string>
+    <!-- Owner 2026-12-03: the artist's bio / album notes shown translated; the second part toggles the original. -->
+    <string name="info_translated_from">Translated from %1$s</string>
+    <string name="info_translated">Machine-translated</string>
+    <string name="info_show_original">Show original</string>
+    <string name="info_show_translation">Show translation</string>
     <string name="artist_singles_eps">Singles &amp; EPs</string>
     <string name="artist_music_videos">Music videos</string>
     <!-- Registry row 895 (plan, phase 6.1): «Tipo de aparato». -->

@@ -1860,4 +1860,7 @@ enum class ActionId(val code: String) {
     TV_TOPBAR_AVATAR("UI.TV.TOPBAR_AVATAR"),
     TV_TOPBAR_NOW_PLAYING("UI.TV.TOPBAR_NOW_PLAYING"),
     TV_TOPBAR_PRO("UI.TV.TOPBAR_PRO"),
+
+    // ── Owner 2026-12-03: the artist's / album's information shown translated ──
+    INFO_TRANSLATION_TOGGLE("UI.INFO.TRANSLATION_TOGGLE"),
 }

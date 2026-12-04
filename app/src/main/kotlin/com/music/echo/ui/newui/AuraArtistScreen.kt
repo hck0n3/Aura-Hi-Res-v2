@@ -528,14 +528,16 @@ fun AuraArtistScreen(
                             val about = artistAbout(artistPage, fallbackBio)
                             if (about != null) {
                                 val webBio = about.webBio
+                                // Owner 2026-12-03: offered in the app's language («Traducido del inglés · Ver original»).
+                                val translation = rememberAboutTranslation(about.plainText, webBio?.language)
                                 Spacer(Modifier.height(16.dp))
                                 AuraSectionLabel(
                                     text = stringResource(R.string.about_artist).uppercase(Locale.ROOT),
                                 )
                                 Spacer(Modifier.height(6.dp))
                                 AuraDetailDescription(
-                                    text = about.text,
-                                    runs = about.runs?.map {
+                                    text = if (translation.showsTranslation) translation.text.orEmpty() else about.text,
+                                    runs = about.runs?.takeUnless { translation.showsTranslation }?.map {
                                         LinkSegment(
                                             text = it.text,
                                             url = it.navigationEndpoint?.urlEndpoint?.url,
@@ -551,6 +553,7 @@ fun AuraArtistScreen(
                                         modifier = Modifier.padding(top = 2.dp),
                                     )
                                 }
+                                AboutTranslationLine(translation)
                             }
                         }
 
@@ -1719,7 +1722,10 @@ internal class ArtistAbout(
     val text: String,
     val runs: List<Run>?,
     val webBio: iad1tya.echo.music.utils.ArtistBioFallback.Bio?,
-)
+) {
+    /** The text as the reader sees it (YouTube Music's runs joined, links aside): what is translated. */
+    val plainText: String get() = runs?.takeIf { it.isNotEmpty() }?.joinToString("") { it.text } ?: text
+}
 
 /**
  * «Acerca de» of an online artist: YouTube Music's own bio first; the web one (Wikipedia / Last.fm, [fallbackBio]) only when it

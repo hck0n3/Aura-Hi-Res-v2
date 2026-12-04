@@ -338,6 +338,7 @@ internal fun TvAlbumScreen(
     val description by viewModel.description.collectAsState()
     val descriptionRuns by viewModel.descriptionRuns.collectAsState()
     val descriptionFromApple by viewModel.descriptionFromApple.collectAsState()
+    val descriptionLanguage by viewModel.descriptionLanguage.collectAsState()
     val appleInfo by viewModel.appleInfo.collectAsState()
     val radarType by viewModel.radarType.collectAsState()
     val youTubeType by viewModel.youTubeType.collectAsState()
@@ -382,8 +383,10 @@ internal fun TvAlbumScreen(
     val meta = listOfNotNull(kinds.album, year, pluralStringResource(R.plurals.n_song, songs.size, songs.size)).joinToString(" • ")
     // «Acerca de este álbum», as the Aura album page shows it: YouTube Music's text, else the sentence it writes for the type.
     val aboutTitle = stringResource(R.string.about_album)
-    val aboutText = descriptionRuns?.takeIf { it.isNotEmpty() }?.joinToString("") { it.text }
-        ?: description
+    val fetchedAbout = descriptionRuns?.takeIf { it.isNotEmpty() }?.joinToString("") { it.text } ?: description
+    // Owner 2026-12-03: a fetched description not in the app's language is offered translated, as on the phone.
+    val aboutTranslation = iad1tya.echo.music.ui.newui.rememberAboutTranslation(fetchedAbout, descriptionLanguage)
+    val aboutText = aboutTranslation.text
         ?: albumStaticDescription(album, albumReleaseType(album, radarType, youTubeType))
 
     TvCollectionLayout(
@@ -510,6 +513,11 @@ internal fun TvAlbumScreen(
                     onClick = { ActionLog.tap(ActionId.TV_COL_ABOUT); aboutExpanded = !aboutExpanded },
                     modifier = Modifier.padding(top = TvSpacing.ShelfGap),
                 )
+            }
+            if (aboutTranslation.translated != null) {
+                item(key = "about_translation") {
+                    iad1tya.echo.music.ui.newui.TvAboutTranslationLine(aboutTranslation)
+                }
             }
         },
     )

@@ -180,6 +180,8 @@ internal fun TvArtistScreen(
     val about = if (artistPage != null && showArtistDescription) artistAbout(artistPage, fallbackBio) else null
     val aboutTitle = stringResource(R.string.about_artist)
     val aboutSource = about?.webBio?.let { stringResource(artistBioSourceRes(it.source)) }
+    // Owner 2026-12-03: the bio offered in the app's language, as on the phone.
+    val aboutTranslation = iad1tya.echo.music.ui.newui.rememberAboutTranslation(about?.plainText, about?.webBio?.language)
     // A list tile («This Is», Apple's or Spotify's lists, an Apple release) opens its list through the Aura page's own call, without
     // playing; it has no YouTube menu.
     val openItem: (YTItem) -> Unit = { yt ->
@@ -242,13 +244,14 @@ internal fun TvArtistScreen(
                     BoxWithConstraints(Modifier.weight(1f, fill = false)) {
                         TvAboutCard(
                             title = aboutTitle,
-                            text = about.runs?.takeIf { it.isNotEmpty() }?.joinToString("") { it.text } ?: about.text,
+                            text = aboutTranslation.text ?: about.plainText,
                             footnote = aboutSource,
                             expanded = aboutExpanded,
                             onClick = { ActionLog.tap(ActionId.TV_ART_ABOUT); aboutExpanded = !aboutExpanded },
                             modifier = Modifier.heightIn(max = maxHeight),
                         )
                     }
+                    iad1tya.echo.music.ui.newui.TvAboutTranslationLine(aboutTranslation)
                 }
                 Spacer(Modifier.height(16.dp))
                 // The big play first (and the first focus), «Siguiendo», shuffle, radio and more; they wrap to a second row

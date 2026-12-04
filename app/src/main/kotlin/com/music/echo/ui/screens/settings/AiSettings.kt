@@ -48,6 +48,7 @@ import iad1tya.echo.music.constants.LanguageCodeToName
 import iad1tya.echo.music.constants.OpenRouterApiKey
 import iad1tya.echo.music.constants.OpenRouterBaseUrlKey
 import iad1tya.echo.music.constants.OpenRouterModelKey
+import iad1tya.echo.music.constants.TranslateArtistAlbumInfoKey
 import iad1tya.echo.music.constants.TranslateLanguageKey
 import iad1tya.echo.music.constants.TranslateModeKey
 import iad1tya.echo.music.reco.AutoRecoPlaylistWorker
@@ -79,6 +80,7 @@ fun AiSettings(
     var deeplFormality by rememberPreference(DeeplFormalityKey, "default")
     var askTranslateOnOpen by rememberPreference(AskTranslateLyricsOnOpenKey, false)
     var autoTranslateLyrics by rememberPreference(AutoTranslateLyricsKey, true)
+    var translateInfo by rememberPreference(TranslateArtistAlbumInfoKey, true)
 
     val aiProviders = mapOf(
         "OpenRouter" to "https://openrouter.ai/api/v1/chat/completions",
@@ -665,6 +667,23 @@ fun AiSettings(
                             Switch(
                                 checked = autoTranslateLyrics,
                                 onCheckedChange = { autoTranslateLyrics = it },
+                            )
+                        },
+                    )
+                )
+                // Owner 2026-12-03: the artists' and albums' information in another language, shown translated (default ON).
+                add(
+                    Material3SettingsItem(
+                        icon = painterResource(R.drawable.translate),
+                        title = { Text("Traducir la información de artistas y álbumes") },
+                        description = {
+                            Text("Si la biografía de un artista o las notas de un álbum solo existen en otro idioma, Aura las muestra traducidas con Google Translate. Debajo puedes tocar «Ver original».")
+                        },
+                        onClick = { translateInfo = !translateInfo },
+                        trailingContent = {
+                            Switch(
+                                checked = translateInfo,
+                                onCheckedChange = { translateInfo = it },
                             )
                         },
                     )

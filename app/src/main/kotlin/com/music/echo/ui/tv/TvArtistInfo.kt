@@ -174,14 +174,17 @@ internal fun TvArtistInfoPanel(
             if (counts != null) {
                 Text(counts, style = TvType.Body, color = TvColors.OnGround.copy(alpha = 0.8f), maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
+            // Owner 2026-12-03: the bio offered in the app's language, as on the artist page.
+            val aboutTranslation = iad1tya.echo.music.ui.newui.rememberAboutTranslation(about?.plainText, about?.webBio?.language)
             if (about != null) {
                 TvInfoBio(
-                    text = about.runs?.takeIf { it.isNotEmpty() }?.joinToString("") { it.text } ?: about.text,
+                    text = aboutTranslation.text ?: about.plainText,
                     footnote = about.webBio?.let { stringResource(artistBioSourceRes(it.source)) },
                     expanded = bioExpanded,
                     onClick = { ActionLog.tap(ActionId.TV_INFO_BIO); bioExpanded = !bioExpanded },
                     modifier = Modifier.weight(1f, fill = false),
                 )
+                iad1tya.echo.music.ui.newui.TvAboutTranslationLine(aboutTranslation)
             }
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
