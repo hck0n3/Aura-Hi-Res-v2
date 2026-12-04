@@ -56,7 +56,7 @@ class GenreArtTest {
     fun `every genre tile draws a cover - Inicio, Explorar and the genres screen`() {
         val tabs = main("ui/newui/AuraSearchTabs.kt")
         val tile = tabs.substringAfter("internal fun AuraGenreTile(").substringBefore("// ── 2. Sugerencias")
-        assertTrue("the tile always draws the cover", tile.contains("AuraGenreArt(art = art, size = coverDp.dp, seed = label, color = color, decodeTo = 128)"))
+        assertTrue("the tile always draws the cover", tile.contains("AuraGenreArt(art = art, size = coverDp.dp, seed = label, color = color, decodeTo = 128, showInitial = showInitial)"))
         assertTrue("or behind the name on a narrow tile", tile.contains("size = GenreArt.TILE_COVER_DP.dp,"))
         assertTrue("the size comes from the tile's width and its longest word", tile.contains("GenreArt.tileCoverDp(maxWidth.value, longestWordDp)"))
         assertTrue(tile.contains("GenreArt.pick(covers, imageUrl, label)"))
@@ -66,6 +66,26 @@ class GenreArtTest {
         assertTrue(main("ui/newui/AuraHomeScreen.kt").contains("color = Color(it.stripeColor),"))
         assertTrue(main("ui/screens/MoodAndGenresScreen.kt").contains("color = Color(it.stripeColor),"))
         assertTrue("Spotify's categories keep their own artwork", main("ui/newui/AuraDiscoveryExplore.kt").contains("imageUrl = category.imageUrl,"))
+    }
+
+    /**
+     * Owner 2026-12-04 («Esto no me gusta que los géneros tengan esas portadas», chose «Como Apple Music», «sin letras»): it supersedes
+     * the initial on the designed cover for Explorar, Inicio, the genres screen and the TV — the plain colour while the real artwork
+     * loads or when there is none. «Tu año en Aura» keeps its initial.
+     */
+    @Test
+    fun `genre tiles never draw a letter - only Tu año en Aura keeps it`() {
+        val art = main("ui/newui/AuraGenreArt.kt")
+        assertTrue(art.contains("showInitial: Boolean = true,"))
+        assertTrue("no initial, no note: the plain colour", art.contains("if (!showInitial) {"))
+        val tile = main("ui/newui/AuraSearchTabs.kt").substringAfter("internal fun AuraGenreTile(").substringBefore("// ── 2. Sugerencias")
+        assertTrue("a genre tile shows no letter by default", tile.contains("showInitial: Boolean = false,"))
+        assertEquals("both covers of the tile follow it", 2, Regex("""showInitial = showInitial""").findAll(tile).count())
+        for (path in listOf("ui/newui/AuraSearchTabs.kt", "ui/newui/AuraHomeScreen.kt", "ui/screens/MoodAndGenresScreen.kt", "ui/tv/TvBrowseScreens.kt")) {
+            assertFalse("$path never asks for the letter", main(path).contains("showInitial = true"))
+        }
+        assertFalse("the TV tile draws no designed cover", main("ui/tv/TvBrowseScreens.kt").contains("AuraGenreArt("))
+        assertTrue("Tu año en Aura keeps its initial", main("ui/newui/AuraWrappedScreen.kt").contains("showInitial = true,"))
     }
 
     @Test

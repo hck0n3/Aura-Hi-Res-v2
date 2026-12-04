@@ -341,6 +341,9 @@ internal fun AuraGenreTile(
     /** Owner 2026-12-04 («todos los géneros de Aura tengan portadas»): the genre's own colour (YouTube Music's stripe) for the
      *  designed cover ([GenreArt.pick]); null = an Aura accent. */
     color: Color? = null,
+    /** Owner 2026-12-04 («Como Apple Music», «sin letras»): no initial on the colour while the artwork loads or when there is none;
+     *  true only for «Tu año en Aura», whose genres keep their initial. */
+    showInitial: Boolean = false,
 ) {
     Box(
         modifier = modifier
@@ -375,7 +378,7 @@ internal fun AuraGenreTile(
                         overflow = AuraDefaultOverflow,
                         modifier = Modifier.weight(1f),
                     )
-                    AuraGenreArt(art = art, size = coverDp.dp, seed = label, color = color, decodeTo = 128)
+                    AuraGenreArt(art = art, size = coverDp.dp, seed = label, color = color, decodeTo = 128, showInitial = showInitial)
                 }
             } else {
                 AuraGenreArt(
@@ -384,6 +387,7 @@ internal fun AuraGenreTile(
                     seed = label,
                     color = color,
                     decodeTo = 128,
+                    showInitial = showInitial,
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
                         .graphicsLayer { alpha = 0.35f },

@@ -489,6 +489,7 @@ private fun AuraWrappedHub(
                                 AuraGenreTile(
                                     label = genre.name,
                                     covers = summary.genreCovers[genre.key].orEmpty(),
+                                    showInitial = true,
                                     onClick = {
                                         ActionLog.tap(ActionId.WRAPPED_GENRE)
                                         onStories(WrappedHub.storyIndex(cards, WrappedHub.Tile.TOP_GENRES))

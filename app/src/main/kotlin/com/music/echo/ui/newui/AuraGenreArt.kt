@@ -42,6 +42,8 @@ internal fun AuraGenreArt(
     color: Color? = null,
     shape: Shape = AuraShapes.Artwork,
     decodeTo: Int = 256,
+    /** Owner 2026-12-04 («Como Apple Music», «sin letras»): false = the designed cover is the plain colour, no initial or note. */
+    showInitial: Boolean = true,
 ) {
     when (art) {
         is GenreArt.Art.Single -> AuraCover(thumbnailUrl = art.url, size = size, seed = art.url, shape = shape, decodeTo = decodeTo, modifier = modifier)
@@ -73,7 +75,9 @@ internal fun AuraGenreArt(
                     .background(brush),
             ) {
                 val initial = art.initial
-                if (initial != null) {
+                if (!showInitial) {
+                    // The plain colour: genre tiles wait for (or have no) real artwork.
+                } else if (initial != null) {
                     val fontSize = with(LocalDensity.current) { (size * 0.5f).toSp() }
                     Text(
                         text = initial,
