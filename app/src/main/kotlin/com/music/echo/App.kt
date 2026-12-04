@@ -385,11 +385,25 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         runCatching { iad1tya.echo.music.releaseradar.ReleaseRadarWorker.seedOnceIfNeeded(this) }
             .onFailure { onScheduleFailed(it, "Failed to seed Release Radar") }
 
-        // Owner 2026-12-04: Last.fm out of the code. The taste import's worker is gone: drop the work items older versions queued.
+        // Owner 2026-12-04: Last.fm out of the code. The taste import's worker is gone: drop the work items older versions queued,
+        // and the user's Last.fm artist map they cached (the keys stay declared; only the stored values go).
         runCatching {
             androidx.work.WorkManager.getInstance(this).cancelUniqueWork("lastfm_taste_daily")
             androidx.work.WorkManager.getInstance(this).cancelUniqueWork("lastfm_taste_now")
         }.onFailure { onScheduleFailed(it, "Failed to cancel the old Last.fm taste work") }
+        applicationScope.launch(Dispatchers.IO) {
+            runCatching {
+                val cache = iad1tya.echo.music.constants.LastFmTasteCacheKey
+                val fetchedAt = iad1tya.echo.music.constants.LastFmTasteFetchedAtKey
+                val stored = dataStore.data.first()
+                if (stored[cache] != null || stored[fetchedAt] != null) {
+                    dataStore.edit {
+                        it.remove(cache)
+                        it.remove(fetchedAt)
+                    }
+                }
+            }.onFailure { onScheduleFailed(it, "Failed to clear the old Last.fm taste cache") }
+        }
 
         // Schedule the daily "Recomendado para ti (IA)" playlist refresh (opt-in; the worker no-ops unless
         // its toggle is ON). Idempotent unique periodic work with UPDATE policy — safe every start.
