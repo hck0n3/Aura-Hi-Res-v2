@@ -84,8 +84,8 @@ class PaymentScreenTextsGuardTest {
     }
 
     @Test fun theTermsListTheFourPeriodsAndAskForAcceptanceAgain() {
-        assertTrue(terms.contains("**Versión de los Términos: 4**"))
-        assertTrue(termsInfo.contains("const val TERMS_VERSION = 4"))
+        assertTrue(terms.contains("**Versión de los Términos: 5**"))
+        assertTrue(termsInfo.contains("const val TERMS_VERSION = 5"))
         assertTrue(
             terms.contains(
                 "**mensual, USD 3.74 al mes; trimestral, USD 10 cada 3 meses; semestral, USD 15 cada 6 meses; anual, USD 24 al año**",

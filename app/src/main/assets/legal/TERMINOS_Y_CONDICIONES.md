@@ -1,6 +1,6 @@
 # Términos y Condiciones de Uso — Aura Hi-Res v2
 
-**Versión de los Términos: 4** · **Fecha de entrada en vigor: 24 de noviembre de 2026**
+**Versión de los Términos: 5** · **Fecha de entrada en vigor: 4 de diciembre de 2026**
 
 **Quién presta el servicio:** el desarrollador independiente de Aura Hi-Res v2, con residencia en Honduras (el "Desarrollador"). Contacto: aurahires@gmail.com.
 

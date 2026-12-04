@@ -1271,7 +1271,8 @@ val SponsorBlockEnabledKey = booleanPreferencesKey("sponsorblock_enabled")
 val TermsAcceptedVersionKey = intPreferencesKey("termsAcceptedVersion")
 // Epoch millis of the moment the user tapped "Aceptar y continuar" (audit trail).
 val TermsAcceptedAtKey = longPreferencesKey("termsAcceptedAtMillis")
-// App versionCode the user was running when they accepted (audit trail).
+// App versionCode the user was running when they FIRST accepted (audit trail; kept on a re-acceptance of a newer
+// version: WelcomeFlow tells an install that predates the welcome by it — legal/LegalNotices.firstAcceptanceBuild).
 val TermsAcceptedAppVersionKey = intPreferencesKey("termsAcceptedAppVersionCode")
 
 // ── Playlist migration (Tidal / Deezer / archivo → YouTube Music) ──

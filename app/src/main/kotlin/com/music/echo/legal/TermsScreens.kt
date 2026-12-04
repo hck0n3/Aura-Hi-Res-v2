@@ -228,7 +228,12 @@ private fun TermsAcceptanceScreen() {
                             context.dataStore.edit { p ->
                                 p[TermsAcceptedVersionKey] = TermsInfo.TERMS_VERSION
                                 p[TermsAcceptedAtKey] = System.currentTimeMillis()
-                                p[TermsAcceptedAppVersionKey] = BuildConfig.VERSION_CODE
+                                // Terms v5 (owner 2026-12-04): a re-acceptance keeps the build of the FIRST one — WelcomeFlow reads
+                                // it to tell an install that predates the welcome, which must never see the welcome after an update.
+                                p[TermsAcceptedAppVersionKey] = LegalNotices.firstAcceptanceBuild(
+                                    stored = p[TermsAcceptedAppVersionKey] ?: 0,
+                                    current = BuildConfig.VERSION_CODE,
+                                )
                             }
                         }
                     },
