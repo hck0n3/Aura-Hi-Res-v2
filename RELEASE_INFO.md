@@ -1,4 +1,12 @@
-# Aura Hi-Res v2.0.69-beta41 — Mezcla inteligente, discografías completas y todo más rápido
+# Aura Hi-Res v2.0.69-beta42 — la TV ya no tiembla al cargar
+
+Beta de prueba, sobre la beta 41 (que se incluye entera; sus notas siguen abajo).
+
+## Modo TV
+
+- 1. **Inicio ya no tiembla mientras carga:** la franja de arriba se pliega al bajar con el mando y vuelve al subir a la primera fila.
+
+---
 
 Beta de prueba. Al abrirla tendrás que aceptar de nuevo los Términos y verás una vez el aviso de privacidad actualizado.
 
