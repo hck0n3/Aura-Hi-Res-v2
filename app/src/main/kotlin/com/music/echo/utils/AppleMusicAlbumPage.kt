@@ -231,8 +231,62 @@ object AppleMusicAlbumPage {
      * serve it). Null when the network failed (asked again next time); [Info.NOT_FOUND] when Apple has no such album. At most four
      * requests, once per album and session: the iTunes search (~10 KB), Apple's search page and an iTunes lookup only when iTunes did
      * not list it, and the album page (~50 KB compressed). Never throws.
+     * Owner 2026-12-04: with [store], the answer is kept on the phone ([AppleInfoDisk]): one read less than a day ago is given without a
+     * request; an older one is given when the live request fails or Apple no longer finds the album. File I/O: call off the main thread.
      */
-    suspend fun fetch(albumId: String, title: String, artist: String?, year: Int?, country: String, language: String? = null): Info? {
+    suspend fun fetch(
+        albumId: String,
+        title: String,
+        artist: String?,
+        year: Int?,
+        country: String,
+        language: String? = null,
+        store: CompletedDataStore? = null,
+    ): Info? {
+        val cacheKey = if (language == null) albumId else "$albumId|$language"
+        cache[cacheKey]?.let { return it }
+        val file = store?.let { AppleInfoDisk.albumFile(albumId, language) }
+            ?: return fetchLive(albumId, title, artist, year, country, language, null)
+        val kept = AppleInfoDisk.read(store, file, AppleInfoDisk.Album.serializer())
+        if (kept != null && kept.fresh(System.currentTimeMillis())) return infoOf(kept.value).also { cache[cacheKey] = it }
+        val live = fetchLive(albumId, title, artist, year, country, language, store)
+        if (live == null || live.appleId.isEmpty()) {
+            kept?.value?.takeIf { it.appleId.isNotEmpty() }?.let { return infoOf(it).also { info -> cache[cacheKey] = info } }
+        }
+        live?.let { AppleInfoDisk.write(store, file, AppleInfoDisk.Album.serializer(), keptOf(it), kept) { album -> album.appleId.isEmpty() } }
+        return live
+    }
+
+    /** The answer kept on the phone for [albumId] in [language] (fresh or not), to show at once; null when none. File I/O. */
+    fun kept(store: CompletedDataStore, albumId: String, language: String?): Info? =
+        AppleInfoDisk.albumFile(albumId, language)?.let { AppleInfoDisk.read(store, it, AppleInfoDisk.Album.serializer()) }
+            ?.value?.takeIf { it.appleId.isNotEmpty() }?.let(::infoOf)
+
+    private fun keptOf(info: Info) = AppleInfoDisk.Album(
+        info.appleId, info.releaseDate?.toString(), info.copyright, info.notes, info.notesLanguage, info.url,
+        info.badges.lossless, info.badges.hiResLossless, info.badges.dolbyAtmos,
+    )
+
+    private fun infoOf(album: AppleInfoDisk.Album) =
+        if (album.appleId.isEmpty()) {
+            Info.NOT_FOUND
+        } else {
+            Info(
+                album.appleId, dateOf(album.releaseDate), album.copyright, album.notes,
+                AudioBadges(album.lossless, album.hiResLossless, album.dolbyAtmos), album.notesLanguage, album.url,
+            )
+        }
+
+    /** [fetch]'s requests; the page's notes in [language] are kept for the player's «Sobre el álbum» too ([AppleInfoDisk.notesFile]). */
+    private suspend fun fetchLive(
+        albumId: String,
+        title: String,
+        artist: String?,
+        year: Int?,
+        country: String,
+        language: String?,
+        store: CompletedDataStore?,
+    ): Info? {
         val cacheKey = if (language == null) albumId else "$albumId|$language"
         cache[cacheKey]?.let { return it }
         val name = artist?.trim().orEmpty()
@@ -263,6 +317,7 @@ object AppleMusicAlbumPage {
         if (hit == null) return Info.NOT_FOUND.also { cache[cacheKey] = it }
         val page = getText(hit.url, language?.let { mapOf("l" to it) }.orEmpty()) ?: return null
         val data = parseAlbumPage(page) ?: PageData(null, AudioBadges.NONE)
+        if (store != null && language != null) keepNotes(store, hit.appleId, language, data)
         return Info(hit.appleId, hit.releaseDate, hit.copyright, data.notes, data.badges, data.language, hit.url)
             .also { cache[cacheKey] = it }
     }
@@ -272,14 +327,33 @@ object AppleMusicAlbumPage {
      * its page already is in that language, else one more request (the album page with `?l=`), once per album and language and session.
      * (null, page language) when Apple has no notes in it; null when the network failed. Never throws.
      */
-    suspend fun notesIn(info: Info, language: String): Pair<String?, String?>? {
+    suspend fun notesIn(info: Info, language: String, store: CompletedDataStore? = null): Pair<String?, String?>? {
         if (InfoLanguage.same(info.notesLanguage, language)) return info.notes to info.notesLanguage
         val url = info.url ?: return null to null
         val key = "${info.appleId}|${InfoLanguage.base(language) ?: language}"
         notesCache[key]?.let { (notes, lang) -> return notes.ifEmpty { null } to lang }
-        val page = getText(url, mapOf("l" to language)) ?: return null
+        // Owner 2026-12-04: the notes kept on the phone (by this page or the player's «Sobre el álbum») when read less than a day ago.
+        val kept = store?.let { keptNotes(it, info.appleId, language) }
+        if (kept != null && kept.fresh(System.currentTimeMillis())) {
+            notesCache[key] = kept.value.notes to kept.value.language
+            return kept.value.notes.ifEmpty { null } to kept.value.language
+        }
+        val page = getText(url, mapOf("l" to language)) ?: return kept?.value?.let { it.notes.ifEmpty { null } to it.language }
         val data = parseAlbumPage(page) ?: PageData(null, AudioBadges.NONE)
+        store?.let { keepNotes(it, info.appleId, language, data) }
+        if (data.notes == null) kept?.value?.takeIf { it.notes.isNotEmpty() }?.let { return it.notes to it.language }
         notesCache[key] = data.notes.orEmpty() to data.language
         return data.notes to data.language
+    }
+
+    /** Owner 2026-12-04: the notes of Apple album [appleAlbumId] in [language] kept on the phone, with when they were read. File I/O. */
+    fun keptNotes(store: CompletedDataStore, appleAlbumId: String, language: String): AppleInfoDisk.Kept<AppleInfoDisk.Notes>? =
+        AppleInfoDisk.notesFile(appleAlbumId, language)?.let { AppleInfoDisk.read(store, it, AppleInfoDisk.Notes.serializer()) }
+
+    /** Keeps the notes an album page in [language] gave ([data]); «no notes» never replaces notes kept. File I/O. */
+    fun keepNotes(store: CompletedDataStore, appleAlbumId: String, language: String, data: PageData) {
+        val file = AppleInfoDisk.notesFile(appleAlbumId, language) ?: return
+        val kept = AppleInfoDisk.read(store, file, AppleInfoDisk.Notes.serializer())
+        AppleInfoDisk.write(store, file, AppleInfoDisk.Notes.serializer(), AppleInfoDisk.Notes(data.notes.orEmpty(), data.language), kept) { it.notes.isEmpty() }
     }
 }

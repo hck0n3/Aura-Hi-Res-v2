@@ -97,6 +97,7 @@ fun ShowMediaInfo(videoId: String) {
         credits = withContext(Dispatchers.IO) {
             AppleMusicSongCredits.fetch(
                 videoId, creditsTitle, creditsArtist, duration, systemRegionCode(), iad1tya.echo.music.utils.resolveAppLanguageTag(context),
+                iad1tya.echo.music.utils.CompletedDataStore.shared(context.noBackupFilesDir),
             )
         }
     }

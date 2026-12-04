@@ -19,12 +19,14 @@ import kotlin.math.abs
  */
 object AppleMusicSongCredits {
 
+    @kotlinx.serialization.Serializable
     data class Credit(val name: String, val roles: List<String>)
 
     /**
      * [albumUrl]: the public page of the Apple album the song is on (`music.apple.com/{cc}/album/{slug}/{id}`), the song page's own
      * link; null when the page has none. The player's «Sobre el álbum» reads that album's notes from it.
      */
+    @kotlinx.serialization.Serializable
     data class Credits(
         val performers: List<Credit>,
         val writers: List<Credit>,
@@ -142,8 +144,34 @@ object AppleMusicSongCredits {
      * song (Apple's search page, ~40 KB). Never throws. Owner 2026-12-03: with [language] (the app's) the song page is asked in it
      * (`?l=`), so the role names come in the app's language when Apple has it, not only in the store's.
      */
-    suspend fun fetch(videoId: String, title: String, artist: String, durationSec: Int?, country: String, language: String? = null): Credits? {
+    suspend fun fetch(
+        videoId: String,
+        title: String,
+        artist: String,
+        durationSec: Int?,
+        country: String,
+        language: String? = null,
+        store: CompletedDataStore? = null,
+    ): Credits? {
         cached(videoId)?.let { return it }
+        // Owner 2026-12-04: with [store], the credits are kept on the phone ([AppleInfoDisk]): read less than a day ago, no request; older
+        // ones are given when the live request fails or finds none. File I/O: call off the main thread.
+        val file = store?.let { AppleInfoDisk.creditsFile(videoId, language) }
+            ?: return fetchLive(videoId, title, artist, durationSec, country, language)
+        val kept = AppleInfoDisk.read(store, file, Credits.serializer())
+        if (kept != null && kept.fresh(System.currentTimeMillis())) return kept.value.also { synchronized(cache) { cache[videoId] = it } }
+        val live = fetchLive(videoId, title, artist, durationSec, country, language)
+        if ((live == null || live.isEmpty) && kept != null && !kept.value.isEmpty) return kept.value.also { synchronized(cache) { cache[videoId] = it } }
+        live?.let { AppleInfoDisk.write(store, file, Credits.serializer(), it, kept) { credits -> credits.isEmpty } }
+        return live
+    }
+
+    /** The credits kept on the phone for [videoId] in [language] (fresh or not), to show at once; null when none. File I/O. */
+    fun kept(store: CompletedDataStore, videoId: String, language: String?): Credits? =
+        AppleInfoDisk.creditsFile(videoId, language)?.let { AppleInfoDisk.read(store, it, Credits.serializer()) }?.value?.takeIf { !it.isEmpty }
+
+    /** [fetch]'s requests. */
+    private suspend fun fetchLive(videoId: String, title: String, artist: String, durationSec: Int?, country: String, language: String?): Credits? {
         if (title.isBlank() || artist.isBlank()) return Credits.NONE
         val store = country.lowercase().ifBlank { "us" }
         val term = "$artist $title"

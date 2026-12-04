@@ -397,8 +397,12 @@ constructor(
             // Owner 2026-12-03: the album page in the app's language (its notes when Apple has them in it).
             // Review fix: the deferred keeps Apple's «no such album» (Info.NOT_FOUND) apart from no answer (null) for the description
             // lookup; the page's own Apple data is only a found album, as before.
-            AppleMusicAlbumPage.fetch(albumId, page.album.title, artistName, page.album.year, systemRegionCode(), resolveAppLanguageTag(context))
-                .also { info -> appleInfo.value = info?.takeIf { it.appleId.isNotEmpty() } }
+            // Owner 2026-12-04: what Apple said is kept on the phone — shown at once, and asked again at most once a day.
+            val language = resolveAppLanguageTag(context)
+            val store = iad1tya.echo.music.utils.CompletedDataStore.shared(context.noBackupFilesDir)
+            if (appleInfo.value == null) AppleMusicAlbumPage.kept(store, albumId, language)?.let { appleInfo.value = it }
+            AppleMusicAlbumPage.fetch(albumId, page.album.title, artistName, page.album.year, systemRegionCode(), language, store)
+                .also { info -> info?.takeIf { it.appleId.isNotEmpty() }?.let { appleInfo.value = it } }
         }.also { appleJob = it }
     }
 
@@ -438,7 +442,7 @@ constructor(
                     val notes = if (InfoLanguage.same(info.notesLanguage, step.language)) {
                         info.notes?.let { it to info.notesLanguage }
                     } else if (step.language == "en") {
-                        val english = AppleMusicAlbumPage.notesIn(info, "en-US")
+                        val english = AppleMusicAlbumPage.notesIn(info, "en-US", iad1tya.echo.music.utils.CompletedDataStore.shared(context.noBackupFilesDir))
                         if (english == null) answered = false
                         english?.let { (text, language) -> text?.let { it to language } }
                     } else {
