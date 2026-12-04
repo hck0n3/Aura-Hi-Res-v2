@@ -623,7 +623,8 @@ fun AuraLocalPlaylistScreen(
     ) { it.song }
     val enhanceVisible = if (enhancedNow) {
         iad1tya.echo.music.reco.EnhancePlaylist.visible(
-            enhanceSuggestions,
+            // Owner 2026-10-06: an unavailable song is not shown, a suggestion included (unless downloaded, as the rows).
+            iad1tya.echo.music.utils.UnavailableSongs.hideUnavailableBy(enhanceSuggestions, hiddenSongIds) { it },
             { it.id },
             enhanceGone.toSet(),
             songs.mapTo(HashSet()) { it.song.id },
