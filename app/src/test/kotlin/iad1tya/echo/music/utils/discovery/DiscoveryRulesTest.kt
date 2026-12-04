@@ -148,4 +148,15 @@ class DiscoveryRulesTest {
         // A followed name is never matched as part of a longer one.
         assertEquals(emptyList<String>(), DiscoveryRules.byFollowedArtists(listOf("Alan Jackson Jr"), setOf(DiscoveryRules.fold("Alan Jackson"))) { it })
     }
+
+    @Test
+    fun `credits split only on whole words, a name that starts with feat or ft is kept`() {
+        assertEquals("A", DiscoveryRules.leadArtist("A featuring B"))
+        assertEquals("A", DiscoveryRules.leadArtist("A feat. B"))
+        assertEquals("A", DiscoveryRules.leadArtist("A Ft B"))
+        assertEquals("Feathers", DiscoveryRules.leadArtist("Feathers & Bones"))
+        assertEquals("Ftisland", DiscoveryRules.leadArtist("Ftisland"))
+        val followed = setOf(DiscoveryRules.fold("B"))
+        assertEquals(listOf("A featuring B"), DiscoveryRules.byFollowedArtists(listOf("A featuring B", "A featuringB"), followed) { it })
+    }
 }

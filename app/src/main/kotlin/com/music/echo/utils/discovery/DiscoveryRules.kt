@@ -27,7 +27,7 @@ object DiscoveryRules {
             .replace(NON_WORD, " ")
             .trim()
 
-    private val CREDIT_SEPARATOR = Regex("""\s*(?:,|&| x | y |\bfeat\.?|\bft\.?|\bfeaturing)\s*""", RegexOption.IGNORE_CASE)
+    private val CREDIT_SEPARATOR = Regex("""\s*(?:,|&| x | y |\b(?:featuring|feat|ft)\b\.?)\s*""", RegexOption.IGNORE_CASE)
 
     /** The lead credited artist: «A & B», «A, B», «A feat. B» and «A x B» all lead with A. */
     fun leadArtist(credited: String): String =
