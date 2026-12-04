@@ -57,8 +57,8 @@ object AppleMusicAlbumPage {
         val copyright: String?,
     )
 
-    /** What the public album page adds to a [Hit]. */
-    data class PageData(val notes: String?, val badges: AudioBadges)
+    /** What the public album page adds to a [Hit]; [language] is the one the page is written in (its `<html lang>`). */
+    data class PageData(val notes: String?, val badges: AudioBadges, val language: String? = null)
 
     /** Everything the album page shows from Apple. [NOT_FOUND] when Apple has no such album. */
     data class Info(
@@ -67,6 +67,10 @@ object AppleMusicAlbumPage {
         val copyright: String?,
         val notes: String?,
         val badges: AudioBadges,
+        /** The language [notes] are written in (the album page's `<html lang>`, «es-MX»); null when unknown. */
+        val notesLanguage: String? = null,
+        /** The album page (without a query): where [notesIn] reads the notes in another language. */
+        val url: String? = null,
     ) {
         companion object {
             val NOT_FOUND = Info("", null, null, null, AudioBadges.NONE)
@@ -75,6 +79,7 @@ object AppleMusicAlbumPage {
 
     private val SERVER_DATA =
         Regex("""<script[^>]*id="serialized-server-data"[^>]*>(.*?)</script>""", RegexOption.DOT_MATCHES_ALL)
+    private val HTML_LANG = Regex("""<html\b[^>]*\blang="([^"]+)"""")
     private val TAG = Regex("<[^>]+>")
     private val SPACES = Regex("[ \\t\\u00A0]+")
 
@@ -91,8 +96,11 @@ object AppleMusicAlbumPage {
         }
     }
 
-    /** By YouTube album id, for the session: a definitive answer (found or [Info.NOT_FOUND]) is not asked again. */
+    /** By YouTube album id and language, for the session: a definitive answer (found or [Info.NOT_FOUND]) is not asked again. */
     private val cache = ConcurrentHashMap<String, Info>()
+
+    /** The notes read in another language ([notesIn]), by Apple album id and language; an empty text = Apple has none in it. */
+    private val notesCache = ConcurrentHashMap<String, Pair<String, String?>>()
 
     private fun JsonElement?.obj(): JsonObject? = this as? JsonObject
     private fun JsonElement?.arr(): JsonArray? = this as? JsonArray
@@ -181,8 +189,15 @@ object AppleMusicAlbumPage {
         val badges = header["audioBadges"].obj()?.let { b ->
             AudioBadges(lossless = b["lossless"].bool(), hiResLossless = b["hiResLossless"].bool(), dolbyAtmos = b["dolbyAtmos"].bool())
         } ?: AudioBadges.NONE
-        PageData(notes?.takeIf { it.isNotBlank() }, badges)
+        PageData(notes?.takeIf { it.isNotBlank() }, badges, pageLanguage(html))
     }.getOrNull()
+
+    /**
+     * The language a public Apple Music page is written in (`<html lang="es-MX">`). Owner 2026-12-03: asked with `?l=<the app's
+     * language>` the page comes in it when Apple has it (measured: the us store answers `l=es`, `es-419` and `es-ES` with its es-MX
+     * page), else in the store's own; without the text in that language Apple leaves it out, it does not fill it with English.
+     */
+    internal fun pageLanguage(html: String): String? = HTML_LANG.find(html.take(2_000))?.groupValues?.get(1)?.takeIf { it.isNotBlank() }
 
     /** Apple's notes carry `<i>`/`<b>` tags and a few entities; the screen shows plain text. */
     internal fun plainText(html: String): String =
@@ -217,8 +232,9 @@ object AppleMusicAlbumPage {
      * requests, once per album and session: the iTunes search (~10 KB), Apple's search page and an iTunes lookup only when iTunes did
      * not list it, and the album page (~50 KB compressed). Never throws.
      */
-    suspend fun fetch(albumId: String, title: String, artist: String?, year: Int?, country: String): Info? {
-        cache[albumId]?.let { return it }
+    suspend fun fetch(albumId: String, title: String, artist: String?, year: Int?, country: String, language: String? = null): Info? {
+        val cacheKey = if (language == null) albumId else "$albumId|$language"
+        cache[cacheKey]?.let { return it }
         val name = artist?.trim().orEmpty()
         if (title.isBlank() || name.isEmpty()) return Info.NOT_FOUND
         val store = country.lowercase().ifBlank { "us" }
@@ -244,9 +260,26 @@ object AppleMusicAlbumPage {
                     ?.takeIf { sameYear(it.releaseDate, year) }
             }
         }
-        if (hit == null) return Info.NOT_FOUND.also { cache[albumId] = it }
-        val page = getText(hit.url) ?: return null
+        if (hit == null) return Info.NOT_FOUND.also { cache[cacheKey] = it }
+        val page = getText(hit.url, language?.let { mapOf("l" to it) }.orEmpty()) ?: return null
         val data = parseAlbumPage(page) ?: PageData(null, AudioBadges.NONE)
-        return Info(hit.appleId, hit.releaseDate, hit.copyright, data.notes, data.badges).also { cache[albumId] = it }
+        return Info(hit.appleId, hit.releaseDate, hit.copyright, data.notes, data.badges, data.language, hit.url)
+            .also { cache[cacheKey] = it }
+    }
+
+    /**
+     * The editor notes of the album [info] (from [fetch]) in [language], with the language the page came in: [info]'s own notes when
+     * its page already is in that language, else one more request (the album page with `?l=`), once per album and language and session.
+     * (null, page language) when Apple has no notes in it; null when the network failed. Never throws.
+     */
+    suspend fun notesIn(info: Info, language: String): Pair<String?, String?>? {
+        if (InfoLanguage.same(info.notesLanguage, language)) return info.notes to info.notesLanguage
+        val url = info.url ?: return null to null
+        val key = "${info.appleId}|${InfoLanguage.base(language) ?: language}"
+        notesCache[key]?.let { (notes, lang) -> return notes.ifEmpty { null } to lang }
+        val page = getText(url, mapOf("l" to language)) ?: return null
+        val data = parseAlbumPage(page) ?: PageData(null, AudioBadges.NONE)
+        notesCache[key] = data.notes.orEmpty() to data.language
+        return data.notes to data.language
     }
 }

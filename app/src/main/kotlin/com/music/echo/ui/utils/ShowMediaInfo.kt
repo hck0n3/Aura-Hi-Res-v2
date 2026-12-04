@@ -95,7 +95,9 @@ fun ShowMediaInfo(videoId: String) {
         if (creditsTitle.isNullOrBlank() || creditsArtist.isNullOrBlank()) return@LaunchedEffect
         val duration = song?.song?.duration
         credits = withContext(Dispatchers.IO) {
-            AppleMusicSongCredits.fetch(videoId, creditsTitle, creditsArtist, duration, systemRegionCode())
+            AppleMusicSongCredits.fetch(
+                videoId, creditsTitle, creditsArtist, duration, systemRegionCode(), iad1tya.echo.music.utils.resolveAppLanguageTag(context),
+            )
         }
     }
 

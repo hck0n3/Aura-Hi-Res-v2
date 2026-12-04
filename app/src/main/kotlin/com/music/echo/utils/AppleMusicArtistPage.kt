@@ -74,6 +74,9 @@ object AppleMusicArtistPage {
         val lookupOnly: Boolean = false,
         /** Owner-approved «Videos musicales»: the page's «Music Videos» shelf ([iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos]). */
         val musicVideos: List<iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.AppleVideo> = emptyList(),
+        /** Owner 2026-12-03: the artist's bio on the page (plain text), in [bioLanguage] (the page's `<html lang>`); null when none. */
+        val bio: String? = null,
+        val bioLanguage: String? = null,
     ) {
         val isEmpty: Boolean
             get() = liveAlbums.isEmpty() && appearsOn.isEmpty() && similarArtists.isEmpty() && singles.isEmpty() &&
@@ -231,10 +234,14 @@ object AppleMusicArtistPage {
         val topSongs = ArrayList<String>()
         val seeAll = HashSet<Shelf>()
         val musicVideos = ArrayList<iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.AppleVideo>()
+        var bio: String? = null
         for (section in sections) {
             val obj = section.obj() ?: continue
             val marker = obj["id"].str()?.substringAfter(".marker.", "")?.substringBefore('-').orEmpty()
             val items = obj["items"].arr().orEmpty().mapNotNull { it.obj() }
+            if (marker == "ArtistDetailHeader" && bio == null) {
+                bio = items.firstOrNull()?.get("bio").str()?.let(AppleMusicAlbumPage::plainText)?.takeIf { it.isNotBlank() }
+            }
             val shelf = Shelf.entries.firstOrNull { it.marker == marker }
             if (shelf != null && obj["header"].obj()?.get("item").obj()?.get("titleLink").obj()?.get("url").str() != null) seeAll.add(shelf)
             when (marker) {
@@ -273,6 +280,8 @@ object AppleMusicArtistPage {
             topSongs = topSongs.distinct(),
             seeAll = seeAll,
             musicVideos = musicVideos.distinctBy { it.appleId },
+            bio = bio,
+            bioLanguage = bio?.let { AppleMusicAlbumPage.pageLanguage(html) },
         )
     }.getOrNull()
 
@@ -603,8 +612,11 @@ object AppleMusicArtistPage {
      * The Apple shelves of [artistName] in the [country] store (the device's region, `us` when that store does not answer). Null when
      * the network failed (try again next time); [Sections.EMPTY] when Apple has no artist of that name or the page changed shape (a
      * definitive answer for this session). Two requests: the iTunes search and the page (~55 KB compressed). Never throws.
+     * Owner 2026-12-03: with [language] (the app's), the page is asked in it (`?l=`, Apple answers in the store's own language when it
+     * does not have that one): its [Sections.bio] comes in it, the shelves' ids, years and markers do not change (measured on Coldplay's
+     * us page, es-MX against en-US), only Apple's playlist titles and the item links' `?l=` do. [Sections.pageUrl] stays without it.
      */
-    suspend fun fetch(artistName: String, country: String): Sections? {
+    suspend fun fetch(artistName: String, country: String, language: String? = null): Sections? {
         val name = artistName.trim()
         if (name.isEmpty()) return Sections.EMPTY
         val stores = listOf(country.lowercase().ifBlank { "us" }, "us").distinct()
@@ -624,7 +636,7 @@ object AppleMusicArtistPage {
             }
             val body = runCatching { search.bodyAsText() }.getOrNull() ?: return null
             val url = pickArtistPageUrl(body, name) ?: return Sections.EMPTY
-            val page = runCatching { client.get(url) }.getOrNull() ?: return null
+            val page = runCatching { client.get(url) { if (language != null) parameter("l", language) } }.getOrNull() ?: return null
             if (!page.status.isSuccess()) return if (page.status.value == 404) lookupOnly(url, name) else null
             val html = runCatching { page.bodyAsText() }.getOrNull() ?: return null
             return parse(html)?.copy(store = storeOf(url), pageUrl = url, artistName = name) ?: lookupOnly(url, name)

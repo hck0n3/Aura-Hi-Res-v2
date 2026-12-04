@@ -65,6 +65,53 @@ object InfoSourceOrder {
         val language = InfoLanguage.base(appLanguageTag) ?: "en"
         return listOf(Step.Wikipedia(language), Step.Apple(language), Step.Wikipedia("en")).distinct()
     }
+
+    /** The Wikipedia page titles tried for an album: with the artist ([precise]), then without ([generic]: checked to name the artist). */
+    class AlbumTitles(val precise: List<String>, val generic: List<String>)
+
+    /**
+     * The titles each edition names an album page with: English «Title (Artist album)» / «Title (album)» (as always); Spanish «Title
+     * (álbum de Artist)» / «Title (álbum)» (measured 2026-12-03: es.wikipedia has «Thriller (álbum)», «Midnights», «Un verano sin ti»);
+     * any other edition «Title (Artist)» and the bare title only.
+     */
+    fun wikipediaAlbumTitles(albumTitle: String, artistName: String?, edition: String): AlbumTitles = when (edition) {
+        "en" -> AlbumTitles(
+            listOfNotNull(artistName?.let { "$albumTitle ($it album)" }, artistName?.let { "$albumTitle ($it)" }),
+            listOf("$albumTitle (album)", albumTitle),
+        )
+        "es" -> AlbumTitles(
+            listOfNotNull(artistName?.let { "$albumTitle (álbum de $it)" }, artistName?.let { "$albumTitle ($it)" }),
+            listOf("$albumTitle (álbum)", albumTitle),
+        )
+        else -> AlbumTitles(listOfNotNull(artistName?.let { "$albumTitle ($it)" }), listOf(albumTitle))
+    }
+}
+
+/**
+ * What the album page remembers of the «Acerca de» text it saved in the database (no new column: a small side record per album id):
+ * the [language] it is written in (null: unknown), the app language it was looked up for ([checkedFor]) and whether it is Apple
+ * Music's ([fromApple], for the «Fuente: Apple Music» line on a later visit).
+ */
+data class AlbumDescriptionMemo(val language: String?, val checkedFor: String, val fromApple: Boolean) {
+    fun encode(): String = "${language.orEmpty()}|$checkedFor|${if (fromApple) "a" else ""}"
+
+    companion object {
+        fun decode(raw: String?): AlbumDescriptionMemo? {
+            val parts = raw?.split('|') ?: return null
+            if (parts.size != 3 || parts[1].isEmpty()) return null
+            return AlbumDescriptionMemo(parts[0].ifEmpty { null }, parts[1], parts[2] == "a")
+        }
+
+        /**
+         * Whether a description the database already has is looked up again (when YouTube Music sends none): one saved before this
+         * record existed, or one not in the app's language that was not yet looked up for it — once per album and app language.
+         */
+        fun needsLookup(memo: AlbumDescriptionMemo?, appLanguageTag: String): Boolean {
+            if (memo == null) return true
+            if (InfoLanguage.same(memo.language, appLanguageTag)) return false
+            return memo.checkedFor != (InfoLanguage.base(appLanguageTag) ?: appLanguageTag)
+        }
+    }
 }
 
 /** A text cut into pieces Google translates one line each, and put back together with its paragraphs. */

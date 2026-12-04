@@ -69,6 +69,33 @@ class InfoTranslationTest {
     }
 
     @Test
+    fun `Wikipedia album titles follow each edition's naming, English as before`() {
+        val en = InfoSourceOrder.wikipediaAlbumTitles("Thriller", "Michael Jackson", "en")
+        assertEquals(listOf("Thriller (Michael Jackson album)", "Thriller (Michael Jackson)"), en.precise)
+        assertEquals(listOf("Thriller (album)", "Thriller"), en.generic)
+        val es = InfoSourceOrder.wikipediaAlbumTitles("Thriller", "Michael Jackson", "es")
+        assertEquals(listOf("Thriller (álbum de Michael Jackson)", "Thriller (Michael Jackson)"), es.precise)
+        assertEquals(listOf("Thriller (álbum)", "Thriller"), es.generic)
+        val pt = InfoSourceOrder.wikipediaAlbumTitles("Thriller", null, "pt")
+        assertTrue(pt.precise.isEmpty())
+        assertEquals(listOf("Thriller"), pt.generic)
+    }
+
+    @Test
+    fun `a saved album description is looked up again once per app language, unless it already is in it`() {
+        assertTrue("saved before the record existed", AlbumDescriptionMemo.needsLookup(null, "es-419"))
+        val english = AlbumDescriptionMemo("en", "es", fromApple = false)
+        assertFalse("already looked up for Spanish", AlbumDescriptionMemo.needsLookup(english, "es-MX"))
+        assertTrue("the app language changed", AlbumDescriptionMemo.needsLookup(english, "pt-BR"))
+        assertFalse(AlbumDescriptionMemo.needsLookup(AlbumDescriptionMemo("es", "en", fromApple = true), "es-419"))
+        assertEquals(english, AlbumDescriptionMemo.decode(english.encode()))
+        val apple = AlbumDescriptionMemo(null, "es", fromApple = true)
+        assertEquals(apple, AlbumDescriptionMemo.decode(apple.encode()))
+        assertNull(AlbumDescriptionMemo.decode("garbage"))
+        assertNull(AlbumDescriptionMemo.decode(null))
+    }
+
+    @Test
     fun `a text goes in pieces of one line each and comes back with its paragraphs`() {
         val text = "First paragraph.\n\nSecond one.\nThird."
         val plan = TranslationText.plan(text, 4000)

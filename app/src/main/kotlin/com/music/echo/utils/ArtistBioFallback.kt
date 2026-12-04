@@ -168,9 +168,10 @@ object ArtistBioFallback {
     }
 
     /** Where a fallback bio comes from: the «Acerca de» block names it under the text (attribution, CC BY-SA). */
-    enum class Source { WIKIPEDIA, LAST_FM, SPOTIFY }
+    enum class Source { WIKIPEDIA, LAST_FM, SPOTIFY, APPLE_MUSIC }
 
-    data class Bio(val text: String, val source: Source)
+    /** [language]: the one [text] is written in (Wikipedia's edition, Apple's page); null when the source does not say (Last.fm, Spotify). */
+    data class Bio(val text: String, val source: Source, val language: String? = null)
 
     /**
      * What [fetch] found: [bio] when a source had one. Without one, [failed] tells a request that went unanswered (no network, a 429, a
@@ -187,16 +188,23 @@ object ArtistBioFallback {
     }.getOrDefault(false)
 
     /**
-     * The bio for [artistName]: Wikipedia in [languageTag]'s language, then English Wikipedia, then Last.fm in the same language and then
-     * in English. Stops at the first request that is not answered ([Outcome.failed]). Cancellation is passed on; nothing else is thrown.
+     * The bio for [artistName]: Wikipedia in [languageTag]'s language, then Apple Music's bio in it ([appleBio], only when Apple's page
+     * has it in that language), then English Wikipedia ([InfoSourceOrder.artist]), then Last.fm in the same language and then in English.
+     * Stops at the first Wikipedia or Last.fm request that is not answered ([Outcome.failed]); an unanswered Apple page only skips its
+     * step. Cancellation is passed on; nothing else is thrown.
      */
-    suspend fun fetch(artistName: String, languageTag: String?): Outcome {
+    suspend fun fetch(artistName: String, languageTag: String?, appleBio: (suspend () -> Bio?)? = null): Outcome {
         val name = artistName.trim()
         if (name.isEmpty()) return Outcome(null, failed = false)
         val language = wikiLanguage(languageTag)
         try {
-            for (edition in listOf(language, "en").distinct()) {
-                fromWikipedia(name, edition)?.let { return Outcome(Bio(it, Source.WIKIPEDIA), failed = false) }
+            for (step in InfoSourceOrder.artist(language)) {
+                when (step) {
+                    is InfoSourceOrder.Step.Wikipedia ->
+                        fromWikipedia(name, step.edition)?.let { return Outcome(Bio(it, Source.WIKIPEDIA, step.edition), failed = false) }
+                    is InfoSourceOrder.Step.Apple ->
+                        appleBio?.invoke()?.takeIf { InfoLanguage.same(it.language, step.language) }?.let { return Outcome(it, failed = false) }
+                }
             }
         } catch (e: Unanswered) {
             return Outcome(null, failed = true)

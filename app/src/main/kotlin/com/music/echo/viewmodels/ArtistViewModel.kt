@@ -109,6 +109,17 @@ class ArtistViewModel @Inject constructor(
     val fallbackBio: StateFlow<iad1tya.echo.music.utils.ArtistBioFallback.Bio?> = _fallbackBio
     private var fallbackBioRequested = false
 
+    /** Apple Music's bio of this artist (its page's, in the app's language or the store's); null when there is none or no answer. */
+    private val appleBio = kotlinx.coroutines.CompletableDeferred<iad1tya.echo.music.utils.ArtistBioFallback.Bio?>()
+
+    private fun completeAppleBio(sections: iad1tya.echo.music.utils.AppleMusicArtistPage.Sections?) {
+        val bio = sections?.bio?.let {
+            iad1tya.echo.music.utils.ArtistBioFallback.Bio(it, iad1tya.echo.music.utils.ArtistBioFallback.Source.APPLE_MUSIC, sections.bioLanguage)
+        }
+        if (bio != null) appleBioCache[artistId] = bio
+        appleBio.complete(bio ?: appleBioCache[artistId])
+    }
+
     private fun loadFallbackBio(page: ArtistPage) {
         if (!page.description.isNullOrBlank() || !page.descriptionRuns.isNullOrEmpty()) return
         fallbackBioCache[artistId]?.let { cached ->
@@ -121,9 +132,12 @@ class ArtistViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             // Nothing is asked for while the owner keeps the description hidden; it starts if he shows it again.
             context.dataStore.data.first { it[iad1tya.echo.music.constants.ShowArtistDescriptionKey] ?: true }
+            // Owner 2026-12-03 (information in the app's language): Apple Music's bio, from the artist page the shelves read anyway
+            // ([loadArtistExtras], asked in the app's language), is the step after Wikipedia in that language.
             var outcome = iad1tya.echo.music.utils.ArtistBioFallback.fetch(
                 name,
                 iad1tya.echo.music.utils.resolveAppLanguageTag(context),
+                appleBio = { withTimeoutOrNull(APPLE_BIO_WAIT_MS) { appleBio.await() } },
             )
             // Round 2 («agrega la información de Spotify del artista cuando no encuentres resultados»): when Wikipedia and Last.fm both
             // answered that they have none, the biography of the artist's Spotify page (read once for the page anyway). A Spotify read
@@ -279,12 +293,14 @@ class ArtistViewModel @Inject constructor(
             appleShelvesDone.complete()
             appleLatestReady.complete()
             loadMusicVideos(page)
+            completeAppleBio(null)
             return
         }
         val name = page.artist.title.trim()
         if (name.isEmpty()) {
             appleShelvesDone.complete()
             appleLatestReady.complete()
+            completeAppleBio(null)
             return
         }
         artistExtrasRequested = true
@@ -292,14 +308,17 @@ class ArtistViewModel @Inject constructor(
         // the urgent ones: [iad1tya.echo.music.utils.AppleMusicArtistPage.ItunesCaller]).
         viewModelScope.launch(Dispatchers.IO + iad1tya.echo.music.utils.AppleMusicArtistPage.ItunesCaller(urgent = false, visible = onScreen)) {
             // Round 4 («a toda costa»): an unanswered Apple page is asked again after growing pauses while the page is open.
-            var firstPage = iad1tya.echo.music.utils.AppleMusicArtistPage.fetch(name, iad1tya.echo.music.utils.systemRegionCode())
+            // Owner 2026-12-03: the page is asked in the app's language — its bio is the web bio's Apple step ([completeAppleBio]).
+            val language = iad1tya.echo.music.utils.resolveAppLanguageTag(context)
+            var firstPage = iad1tya.echo.music.utils.AppleMusicArtistPage.fetch(name, iad1tya.echo.music.utils.systemRegionCode(), language)
+            completeAppleBio(firstPage)
             for (pause in APPLE_RESUME_DELAYS_MS) {
                 if (firstPage != null) break
                 appleShelvesDone.complete()
                 appleLatestReady.complete()
                 kotlinx.coroutines.delay(pause)
                 awaitOnScreen()
-                firstPage = iad1tya.echo.music.utils.AppleMusicArtistPage.fetch(name, iad1tya.echo.music.utils.systemRegionCode())
+                firstPage = iad1tya.echo.music.utils.AppleMusicArtistPage.fetch(name, iad1tya.echo.music.utils.systemRegionCode(), language)
             }
             var apple = firstPage ?: return@launch
             iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.keep(artistId, apple.musicVideos)
@@ -955,6 +974,13 @@ class ArtistViewModel @Inject constructor(
         // Session cache of the web bio fallback, keyed by the navigated artistId (a null bio = every source answered it has none).
         private val fallbackBioCache =
             java.util.concurrent.ConcurrentHashMap<String, iad1tya.echo.music.utils.ArtistBioFallback.Outcome>()
+
+        // Session cache of Apple Music's bio of each artist page read this session (for a visit that does not read the page again).
+        private val appleBioCache =
+            java.util.concurrent.ConcurrentHashMap<String, iad1tya.echo.music.utils.ArtistBioFallback.Bio>()
+
+        // How long the web bio waits for the Apple page the shelves ask for (its iTunes turn and its own request), at most.
+        private const val APPLE_BIO_WAIT_MS = 20_000L
 
         // Session cache of the Apple Music shelves matched on YouTube Music, keyed by the navigated artistId.
         private val artistExtrasCache =

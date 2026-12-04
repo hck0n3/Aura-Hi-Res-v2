@@ -35,7 +35,13 @@ import kotlinx.coroutines.isActive
 import iad1tya.echo.music.utils.Wikipedia
 import iad1tya.echo.music.utils.AppleMusicAboutAlbum
 import iad1tya.echo.music.utils.AppleMusicAlbumPage
+import iad1tya.echo.music.utils.AlbumDescriptionMemo
+import iad1tya.echo.music.utils.AlbumDescriptionMemoStore
+import iad1tya.echo.music.utils.InfoLanguage
+import iad1tya.echo.music.utils.InfoSourceOrder
+import iad1tya.echo.music.utils.resolveAppLanguageTag
 import iad1tya.echo.music.utils.systemRegionCode
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @HiltViewModel
@@ -75,11 +81,19 @@ constructor(
     val appleInfo = MutableStateFlow<AppleMusicAlbumPage.Info?>(null)
     /** The text the Apple step of «Acerca de» gave in this visit (the album page's notes, or the token API's). */
     private val appleDescriptionText = MutableStateFlow<String?>(null)
+    /** The text saved by an earlier visit that its record says is Apple's ([AlbumDescriptionMemo.fromApple]). */
+    private val storedAppleText = MutableStateFlow<String?>(null)
     /** «Fuente: Apple Music» under «Acerca de»: the text shown is Apple's — given in this visit, or stored by an earlier one. */
     val descriptionFromApple: StateFlow<Boolean> =
-        combine(description, descriptionRuns, appleInfo, appleDescriptionText) { text, runs, info, appleText ->
-            runs.isNullOrEmpty() && text != null && (text == appleText || AppleMusicAlbumPage.isSameText(text, info?.notes))
+        combine(description, descriptionRuns, appleInfo, appleDescriptionText, storedAppleText) { text, runs, info, appleText, stored ->
+            runs.isNullOrEmpty() && text != null &&
+                (text == appleText || text == stored || AppleMusicAlbumPage.isSameText(text, info?.notes))
         }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    /**
+     * Owner 2026-12-03 (information in the app's language): the language [description] is written in — Wikipedia's edition or Apple's
+     * page — or null when unknown (YouTube Music's own text, an older saved one, the token API's): the screen's translation detects it.
+     */
+    val descriptionLanguage = MutableStateFlow<String?>(null)
     private var appleJob: Deferred<AppleMusicAlbumPage.Info?>? = null
 
     // Terminal-failure flag: true once the album fetch stops without having succeeded. The screen uses it
@@ -174,8 +188,11 @@ constructor(
                 youMightAlsoLike.value = cached.youMightAlsoLike
             }
 
+            val memo = withContext(Dispatchers.IO) { AlbumDescriptionMemoStore.get(context, albumId) }
             if (album?.description != null) {
                 description.value = album.description
+                descriptionLanguage.value = memo?.language
+                if (memo?.fromApple == true) storedAppleText.value = album.description
             }
             // Retry a transient/throttled cold first fetch (YouTube throttles or cancels the very first
             // network call), mirroring ArtistViewModel. Without this, a throttled cold entry showed an
@@ -199,6 +216,7 @@ constructor(
                     releasesForYou.value = it.releasesForYou
                     if (it.description != null) {
                         description.value = it.description
+                        descriptionLanguage.value = null
                     }
                     descriptionRuns.value = it.descriptionRuns
                     database.transaction {
@@ -285,33 +303,41 @@ constructor(
                         }
                     }
                     
-                    if (description.value == null && descriptionRuns.value == null) {
+                    // Owner 2026-12-03 (information in the app's language): a description an earlier visit saved is looked up again
+                    // once for the app's language when it is not in it (or its language is unknown) and YouTube Music sends none.
+                    val storedOnly = it.description == null && description.value != null
+                    if (descriptionRuns.value == null &&
+                        (description.value == null || (storedOnly && AlbumDescriptionMemo.needsLookup(memo, resolveAppLanguageTag(context))))
+                    ) {
                         viewModelScope.launch(Dispatchers.IO) {
                             val artistName = album?.artists?.firstOrNull()?.name 
                                 ?: database.albumWithSongs(albumId).first()?.artists?.firstOrNull()?.name
-                            val wikiDescription = Wikipedia.fetchAlbumInfo(it.album.title, artistName)
-                            if (wikiDescription != null) {
-                                description.value = wikiDescription
+                            val appLanguage = resolveAppLanguageTag(context)
+                            val found = describeAlbum(it.album.title, artistName, apple, appLanguage)
+                            val appleAnswered = apple.await() != null
+                            if (found != null) {
+                                if (found.fromApple) appleDescriptionText.value = found.text
+                                description.value = found.text
+                                descriptionLanguage.value = found.language
                                 val currentAlbum = database.album(albumId).first()
                                 if (currentAlbum != null) {
                                     database.query {
-                                        update(currentAlbum.album.copy(description = wikiDescription))
+                                        update(currentAlbum.album.copy(description = found.text))
                                     }
                                 }
-                            } else {
-                                // Owner 2026-12-03: the editor notes of the matched Apple album page (no token) first; the token API as before.
-                                val appleDescription = apple.await()?.notes
-                                    ?: AppleMusicAboutAlbum.fetchAlbumDescription(it.album.title, artistName)
-                                if (appleDescription != null) {
-                                    appleDescriptionText.value = appleDescription
-                                    description.value = appleDescription
-                                    val currentAlbum = database.album(albumId).first()
-                                    if (currentAlbum != null) {
-                                        database.query {
-                                            update(currentAlbum.album.copy(description = appleDescription))
-                                        }
-                                    }
-                                }
+                            }
+                            // Remembered once Apple answered (a network that worked): a lookup that found nothing better keeps the
+                            // saved text and is not repeated for this app language.
+                            if (found != null || (storedOnly && appleAnswered)) {
+                                AlbumDescriptionMemoStore.put(
+                                    context,
+                                    albumId,
+                                    AlbumDescriptionMemo(
+                                        language = found?.language ?: memo?.language,
+                                        checkedFor = InfoLanguage.base(appLanguage) ?: appLanguage,
+                                        fromApple = found?.fromApple ?: (memo?.fromApple == true),
+                                    ),
+                                )
                             }
                         }
                     }
@@ -361,10 +387,45 @@ constructor(
         appleJob?.takeIf { !it.isCompleted || appleInfo.value != null }?.let { return it }
         val artistName = page.album.artists?.firstOrNull()?.name ?: stored?.artists?.firstOrNull()?.name
         return viewModelScope.async(Dispatchers.IO) {
-            AppleMusicAlbumPage.fetch(albumId, page.album.title, artistName, page.album.year, systemRegionCode())
+            // Owner 2026-12-03: the album page in the app's language (its notes when Apple has them in it).
+            AppleMusicAlbumPage.fetch(albumId, page.album.title, artistName, page.album.year, systemRegionCode(), resolveAppLanguageTag(context))
                 ?.takeIf { it.appleId.isNotEmpty() }
                 .also { appleInfo.value = it }
         }.also { appleJob = it }
+    }
+
+    /** A description found for «Acerca de»: its [language] (null: unknown) and whether it is Apple Music's. */
+    private class FoundDescription(val text: String, val language: String?, val fromApple: Boolean)
+
+    /**
+     * Owner 2026-12-03: texts written by people in the app's language first — Wikipedia, then Apple's notes in it — then English
+     * Wikipedia and Apple's English notes ([InfoSourceOrder.album]), and last the token API as before (its language unknown).
+     */
+    private suspend fun describeAlbum(
+        title: String,
+        artistName: String?,
+        apple: Deferred<AppleMusicAlbumPage.Info?>,
+        appLanguage: String,
+    ): FoundDescription? {
+        for (step in InfoSourceOrder.album(appLanguage)) {
+            when (step) {
+                is InfoSourceOrder.Step.Wikipedia ->
+                    Wikipedia.fetchAlbumInfo(title, artistName, step.edition)?.let { return FoundDescription(it, step.edition, fromApple = false) }
+                is InfoSourceOrder.Step.Apple -> {
+                    val info = apple.await() ?: continue
+                    val notes = if (InfoLanguage.same(info.notesLanguage, step.language)) {
+                        info.notes?.let { it to info.notesLanguage }
+                    } else if (step.language == "en") {
+                        AppleMusicAlbumPage.notesIn(info, "en-US")?.let { (text, language) -> text?.let { it to language } }
+                    } else {
+                        null
+                    }
+                    notes?.takeIf { (_, language) -> InfoLanguage.same(language, step.language) }
+                        ?.let { (text, language) -> return FoundDescription(text, language, fromApple = true) }
+                }
+            }
+        }
+        return AppleMusicAboutAlbum.fetchAlbumDescription(title, artistName)?.let { FoundDescription(it, null, fromApple = true) }
     }
 
     private fun isSimilarArtistSection(title: String): Boolean {

@@ -1740,6 +1740,7 @@ internal fun artistBioSourceRes(source: iad1tya.echo.music.utils.ArtistBioFallba
     iad1tya.echo.music.utils.ArtistBioFallback.Source.WIKIPEDIA -> R.string.artist_bio_source_wikipedia
     iad1tya.echo.music.utils.ArtistBioFallback.Source.LAST_FM -> R.string.artist_bio_source_lastfm
     iad1tya.echo.music.utils.ArtistBioFallback.Source.SPOTIFY -> R.string.artist_bio_source_spotify
+    iad1tya.echo.music.utils.ArtistBioFallback.Source.APPLE_MUSIC -> R.string.album_description_source_apple
 }
 
 /**

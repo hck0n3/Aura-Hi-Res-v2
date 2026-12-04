@@ -139,9 +139,10 @@ object AppleMusicSongCredits {
      * The credits of YouTube song [videoId] ([title] by [artist], [durationSec]) in the [country] store (`us` when iTunes does not
      * serve it). Null when the network failed (asked again next time the sheet opens); [Credits.NONE] when Apple has no such song or no
      * credits. Two requests (the iTunes search, ~10 KB, and the song page, ~25 KB compressed), three when iTunes does not list the
-     * song (Apple's search page, ~40 KB). Never throws.
+     * song (Apple's search page, ~40 KB). Never throws. Owner 2026-12-03: with [language] (the app's) the song page is asked in it
+     * (`?l=`), so the role names come in the app's language when Apple has it, not only in the store's.
      */
-    suspend fun fetch(videoId: String, title: String, artist: String, durationSec: Int?, country: String): Credits? {
+    suspend fun fetch(videoId: String, title: String, artist: String, durationSec: Int?, country: String, language: String? = null): Credits? {
         cached(videoId)?.let { return it }
         if (title.isBlank() || artist.isBlank()) return Credits.NONE
         val store = country.lowercase().ifBlank { "us" }
@@ -162,7 +163,7 @@ object AppleMusicSongCredits {
         val credits = if (hit == null) {
             Credits.NONE
         } else {
-            val html = AppleMusicAlbumPage.getText(hit.pageUrl) ?: return null
+            val html = AppleMusicAlbumPage.getText(hit.pageUrl, language?.let { mapOf("l" to it) }.orEmpty()) ?: return null
             parseCredits(html) ?: Credits.NONE
         }
         synchronized(cache) { cache[videoId] = credits }
