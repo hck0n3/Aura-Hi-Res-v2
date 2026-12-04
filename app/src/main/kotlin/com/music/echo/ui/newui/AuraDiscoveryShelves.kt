@@ -411,6 +411,10 @@ internal fun LazyListScope.auraGenreReleasesItems(
                     )
                 }
             }
+            // Owner 2026-12-04: Apple has releases for this genre, but none by an artist the user follows.
+            if (releases != null && releases.albums.isEmpty() && releases.songs.isEmpty()) {
+                AuraEmpty(text = stringResource(R.string.discovery_genre_releases_none))
+            }
             releases?.albums?.takeIf { it.isNotEmpty() }?.let { albums ->
                 AuraShelf {
                     items(albums, key = { "gal_" + it.appleId }) { album ->

@@ -5,6 +5,8 @@
     <string name="discovery_week_releases">This week\'s releases</string>
     <!-- Novedades: the country's new releases of one Apple Music genre at a time (genre chips). -->
     <string name="discovery_genre_releases">New releases by genre</string>
+    <!-- Novedades: the chosen genre has releases, but none by an artist the user follows. -->
+    <string name="discovery_genre_releases_none">None of your artists has releases in this genre</string>
     <string name="discovery_editorial">Editorial playlists for your genres</string>
     <string name="discovery_similar">Discover through similar artists</string>
     <!-- %1$s: one to three artists the user listens to, comma-separated. -->
