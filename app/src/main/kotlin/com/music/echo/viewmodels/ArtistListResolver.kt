@@ -93,7 +93,7 @@ object ArtistListResolver {
      * [rows]: one per track looked for so far, in the source's order — the YouTube Music song, or the track as an unavailable song
      * ([SongItem.unavailable], id [isMissingRow]) when it is not there. [songs]: the songs found. [total]: tracks on the source, once
      * read. [done] once every track was looked for; [failed] when the source could not be read at all; [stalled] when the searches
-     * stopped being answered (the next opening goes on).
+     * stopped being answered (the next opening goes on). [running] while a run of the list holds it (reading or searching).
      */
     data class State(
         val rows: List<SongItem> = emptyList(),
@@ -101,6 +101,7 @@ object ArtistListResolver {
         val done: Boolean = false,
         val failed: Boolean = false,
         val stalled: Boolean = false,
+        val running: Boolean = false,
     ) {
         val songs: List<SongItem> get() = rows.filterNot { isMissingRow(it) }
     }
@@ -254,13 +255,13 @@ object ArtistListResolver {
      * same run is found when it comes back. [fresh] («Reintentar»): read again from the source, the misses looked for again (the
      * matches found stay in [ListMatchCache]). [recheck] (the screen opened): the tracks the list shows as missing whose mark expired
      * ([ListMatchCache.MISSING_FOR_MS]) are looked for once more, their rows kept meanwhile. [force] («Reintentar» at the end of a list
-     * with rows): every track shown as missing is looked for again, rows kept. Another call while a run is going on changes nothing,
-     * unless [fresh] or [force].
+     * with nothing running): every track without a match — shown as missing, or not answered yet — is looked for again; the rows found,
+     * their order and the source already read stay. Another call while a run is going on changes nothing, unless [fresh].
      */
     fun open(context: Context, key: ArtistLists.Key, fresh: Boolean = false, recheck: Boolean = false, force: Boolean = false) {
         val entry = entry(key)
         synchronized(entry) {
-            if (!fresh && !force && entry.userJob?.isActive == true) return
+            if (!fresh && entry.userJob?.isActive == true) return
             // A preload that failed or stalled is not this run's verdict: no «Reintentar» while it is trying.
             entry.state.value = entry.state.value.copy(failed = false, stalled = false)
             val previous = entry.userJob
@@ -298,87 +299,108 @@ object ArtistListResolver {
         val entry = entry(key)
         val cache = matches(context)
         entry.mutex.withLock {
-            cache.load()
-            if (fresh) {
-                cache.forgetMissing(entry.tracks.map(ListMatchCache::keyOf))
-                entry.reset()
-                entry.state.value = State()
-            }
-            if (recheck || force) {
-                val forgotten = synchronized(entry) {
-                    entry.results.forEachIndexed { index, row ->
-                        // An opening looks again only for the tracks whose «missing» mark expired; «Reintentar» ([force]) for all of them.
-                        if (row != null && isMissingRow(row) && (force || !cache.isMissing(ListMatchCache.keyOf(entry.tracks[index])))) {
-                            entry.recheck.add(index)
-                        }
-                    }
-                    if (entry.recheck.isNotEmpty()) entry.state.value = entry.state.value.copy(done = false)
-                    if (force) entry.recheck.map { ListMatchCache.keyOf(entry.tracks[it]) } else emptyList()
-                }
-                cache.forgetMissing(forgotten)
-            }
-            if (!background) entry.state.value = entry.state.value.copy(failed = false, stalled = false)
-            if (entry.state.value.done) return
-            val permits = object : Semaphore {
-                private fun line() = if (entry.watched()) gate.foreground else gate.background
-                override val availablePermits: Int get() = line().availablePermits
-                override suspend fun acquire() = line().acquire()
-                override fun tryAcquire(): Boolean = line().tryAcquire()
-                override fun release() = gate.foreground.release()
-            }
-            val repository = SpotifyImportRepository.get(context)
-            var pauses = 0
+            entry.state.value = entry.state.value.copy(running = true)
             try {
-                while (true) {
-                    val target = minOf(upTo, entry.tracks.size)
-                    val pending = synchronized(entry) { (0 until target).filter { entry.results[it] == null || it in entry.recheck } }
-                    if (pending.isEmpty()) {
-                        if (entry.tracks.size >= upTo || entry.sourceRead) {
-                            publish(entry, background)
-                            return
-                        }
-                        if (readMore(context, key, entry)) {
-                            publish(entry, background)
-                            continue
-                        }
-                        // Nothing read yet: a list on screen asks again twice before showing «Reintentar»; a preload gives up at once.
-                        if (entry.tracks.isEmpty() && (pauses >= SOURCE_RETRIES || (background && !entry.watched()))) {
-                            entry.state.value = State(failed = true)
-                            Timber.tag("ArtistLists").w("LIST_SOURCE_FAILED key=%s", key.value)
-                            return
-                        }
-                        if (!pause(entry, pauses++, background)) return
-                        continue
-                    }
-                    val unanswered = AtomicBoolean(false)
-                    val answered = AtomicBoolean(false)
-                    for (window in pending.chunked(WINDOW)) {
-                        coroutineScope {
-                            window.map { index ->
-                                async {
-                                    val row = matchOne(context, repository, cache, key, entry.tracks[index], index, permits)
-                                    if (row == null) {
-                                        unanswered.set(true)
-                                    } else {
-                                        answered.set(true)
-                                        synchronized(entry) {
-                                            entry.results[index] = row
-                                            entry.recheck.remove(index)
-                                        }
-                                        publish(entry, background)
-                                    }
-                                }
-                            }.awaitAll()
-                        }
-                        saveLater(cache)
-                    }
-                    // Searches that still get answers are not a stall: the count of pauses starts again after each pass that found rows.
-                    if (answered.get()) pauses = 0
-                    if (unanswered.get() && !pause(entry, pauses++, background)) return
-                }
+                runLocked(context, key, upTo, background, fresh, recheck, force, entry, cache)
             } finally {
+                entry.state.value = entry.state.value.copy(running = false)
                 saveLater(cache)
             }
+        }
+    }
+
+    /** [load]'s work, with the list's lock held. */
+    private suspend fun runLocked(
+        context: Context,
+        key: ArtistLists.Key,
+        upTo: Int,
+        background: Boolean,
+        fresh: Boolean,
+        recheck: Boolean,
+        force: Boolean,
+        entry: Entry,
+        cache: ListMatchCache,
+    ) {
+        cache.load()
+        if (fresh) {
+            cache.forgetMissing(entry.tracks.map(ListMatchCache::keyOf))
+            entry.reset()
+            entry.state.value = State(running = true)
+        }
+        if (recheck || force) {
+            val forgotten = synchronized(entry) {
+                entry.results.forEachIndexed { index, row ->
+                    // An opening looks again only for the tracks whose «missing» mark expired; «Reintentar» ([force]) for all of them.
+                    if (row != null && isMissingRow(row) && (force || !cache.isMissing(ListMatchCache.keyOf(entry.tracks[index])))) {
+                        entry.recheck.add(index)
+                    }
+                }
+                if (entry.recheck.isNotEmpty()) entry.state.value = entry.state.value.copy(done = false)
+                if (force) entry.recheck.map { ListMatchCache.keyOf(entry.tracks[it]) } else emptyList()
+            }
+            cache.forgetMissing(forgotten)
+        }
+        if (!background) entry.state.value = entry.state.value.copy(failed = false, stalled = false)
+        if (entry.state.value.done) return
+        val permits = object : Semaphore {
+            private fun line() = if (entry.watched()) gate.foreground else gate.background
+            override val availablePermits: Int get() = line().availablePermits
+            override suspend fun acquire() = line().acquire()
+            override fun tryAcquire(): Boolean = line().tryAcquire()
+            override fun release() = gate.foreground.release()
+        }
+        val repository = SpotifyImportRepository.get(context)
+        var pauses = 0
+        try {
+            while (true) {
+                val target = minOf(upTo, entry.tracks.size)
+                val pending = synchronized(entry) { (0 until target).filter { entry.results[it] == null || it in entry.recheck } }
+                if (pending.isEmpty()) {
+                    if (entry.tracks.size >= upTo || entry.sourceRead) {
+                        publish(entry, background)
+                        return
+                    }
+                    if (readMore(context, key, entry)) {
+                        publish(entry, background)
+                        continue
+                    }
+                    // Nothing read yet: a list on screen asks again twice before showing «Reintentar»; a preload gives up at once.
+                    if (entry.tracks.isEmpty() && (pauses >= SOURCE_RETRIES || (background && !entry.watched()))) {
+                        entry.state.value = State(failed = true, running = true)
+                        Timber.tag("ArtistLists").w("LIST_SOURCE_FAILED key=%s", key.value)
+                        return
+                    }
+                    if (!pause(entry, pauses++, background)) return
+                    continue
+                }
+                val unanswered = AtomicBoolean(false)
+                val answered = AtomicBoolean(false)
+                for (window in pending.chunked(WINDOW)) {
+                    coroutineScope {
+                        window.map { index ->
+                            async {
+                                val row = matchOne(context, repository, cache, key, entry.tracks[index], index, permits)
+                                if (row == null) {
+                                    unanswered.set(true)
+                                } else {
+                                    answered.set(true)
+                                    synchronized(entry) {
+                                        entry.results[index] = row
+                                        entry.recheck.remove(index)
+                                    }
+                                    publish(entry, background)
+                                }
+                            }
+                        }.awaitAll()
+                    }
+                    saveLater(cache)
+                }
+                // Searches that still get answers are not a stall: the count of pauses starts again after each pass that found rows.
+                if (answered.get()) pauses = 0
+                if (unanswered.get() && !pause(entry, pauses++, background)) return
+            }
+        } finally {
+            saveLater(cache)
         }
     }
 
@@ -404,7 +426,7 @@ object ArtistListResolver {
             val total = entry.total ?: entry.tracks.size.takeIf { entry.sourceRead }
             val done = entry.sourceRead && entry.results.size == entry.tracks.size && entry.results.all { it != null } && entry.recheck.isEmpty()
             val wasDone = entry.state.value.done
-            State(rows = distinctRows(rows), total = total, done = done).also { entry.state.value = it }.takeIf { done && !wasDone }
+            State(rows = distinctRows(rows), total = total, done = done, running = true).also { entry.state.value = it }.takeIf { done && !wasDone }
         }
         if (finished != null) {
             val counts = arrayOf<Any?>(finished.rows.size, finished.songs.size, finished.rows.size - finished.songs.size)

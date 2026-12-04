@@ -361,6 +361,9 @@ constructor(
     // for them again ([retryList]).
     val listCanRetry = MutableStateFlow(false)
 
+    // The artist-page list's last state said its source could not be read at all (its «Reintentar» reads it again).
+    private var listSourceFailed = false
+
     companion object {
         private const val TAG = "DISCOGRAPHY"
 
@@ -439,8 +442,10 @@ constructor(
 
     fun load() {
         // «Reintentar» is only shown on a failure: a load from there reads the list again from its source. A list with rows on screen
-        // is never read again from scratch here (it would collapse and lose the scroll): its «Reintentar» is [retryList].
+        // is never read again from scratch here (it would collapse and lose the scroll): its «Reintentar» is [retryList]. Only a source
+        // that could not be read is read again; a list read whose searches went unanswered looks for its tracks without a match.
         val retrying = hasFailed.value && itemsPage.value == null
+        val rereadSource = retrying && listSourceFailed
         hasFailed.value = false
         // Owner 2026-12-03, round 2: a list of the artist page. What the page preloaded shows at once; the rest fills in while it is open
         // — every track, in the source's order, a missing one as unavailable — and goes on when the screen is left
@@ -454,13 +459,16 @@ constructor(
             title.value = ArtistListResolver.titleOf(key).orEmpty()
             listJob?.cancel()
             listJob = viewModelScope.launch {
-                ArtistListResolver.open(context, key, fresh = retrying, recheck = true)
+                ArtistListResolver.open(context, key, fresh = rereadSource, recheck = true, force = retrying && !rereadSource)
                 ArtistListResolver.state(key).collect { state ->
+                    // Finished (done or stalled) only once no run holds the list: while one runs it is still filling, never «Reintentar».
+                    val stopped = (state.done || state.stalled) && !state.running
                     if (state.rows.isNotEmpty()) {
-                        itemsPage.value = ItemsPage(items = state.rows, continuation = LIST_FILLING.takeUnless { state.done || state.stalled })
+                        itemsPage.value = ItemsPage(items = state.rows, continuation = LIST_FILLING.takeUnless { stopped })
                     }
-                    hasFailed.value = state.songs.isEmpty() && (state.failed || state.done || state.stalled)
-                    listCanRetry.value = state.rows.isNotEmpty() && (state.stalled || (state.done && state.songs.size < state.rows.size))
+                    listSourceFailed = state.failed
+                    hasFailed.value = state.songs.isEmpty() && !state.running && (state.failed || stopped)
+                    listCanRetry.value = state.rows.isNotEmpty() && stopped && (state.stalled || state.songs.size < state.rows.size)
                 }
             }
             return
