@@ -36,6 +36,8 @@ internal data class ArtistCompletedData(
     val memo: Map<String, YTItem> = emptyMap(),
     val appleBio: Part<AppleBio>? = null,
     val language: String? = null,
+    /** Apple's music videos found on YouTube, by [iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos]' title key. */
+    val videoAnswers: Map<String, SongItem> = emptyMap(),
 ) {
     /** Apple's bio of the artist page ([bio] null: Apple has none) and the artist's name there (what the TV panel and the player match). */
     @Serializable

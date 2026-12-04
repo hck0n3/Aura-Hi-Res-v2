@@ -171,7 +171,7 @@ class ArtistViewModel @Inject constructor(
             if (_artistExtras.value == null) _artistExtras.value = part.value
         }
         kept.videos?.let { part ->
-            iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.restore(id, part.value, final = appleFresh)
+            iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.restore(id, part.value, final = appleFresh, answered = kept.videoAnswers)
             if (appleFresh) partTimes.putIfAbsent("$id|$PART_VIDEOS", part.at)
         }
         kept.spotify?.let { part ->
@@ -234,20 +234,21 @@ class ArtistViewModel @Inject constructor(
         val file = ArtistCompletedData.fileOf(id) ?: return
         fun <T> part(name: String, value: T, known: Boolean): ArtistCompletedData.Part<T>? =
             partTimes["$id|$name"]?.takeIf { known }?.let { ArtistCompletedData.Part(value, it) }
-        val extras = artistExtrasCache[id]?.let { part(PART_EXTRAS, it, true) }
-        val videos = iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.completed(id)?.let { value ->
-            (partTimes["$id|$PART_VIDEOS"] ?: partTimes["$id|$PART_EXTRAS"])?.let { ArtistCompletedData.Part(value, it) }
-        }
-        val spotify = spotifyInfoCache[id].let { part(PART_SPOTIFY, it?.info, it != null) }
-        val latest = spotifyLatestCache[id].let { part(PART_LATEST, it?.latest, it != null) }
-        val similar = spotifySimilarCache[id]?.let { part(PART_SIMILAR, it, true) }
-        val ranking = popularRankingCache[id]?.let { part(PART_RANKING, it, true) }
-        val bio = fallbackBioCache[id].let { part(PART_BIO, it?.bio, it != null) }
-        val appleBio = appleBioAnswers[id]?.let { part(PART_APPLE_BIO, it, true) }
-        val store = iad1tya.echo.music.utils.CompletedDataStore.shared(context.noBackupFilesDir)
         completedScope.launch {
             val language = iad1tya.echo.music.utils.resolveAppLanguageTag(context)
+            val store = iad1tya.echo.music.utils.CompletedDataStore.shared(context.noBackupFilesDir)
             synchronized(completedLock) {
+                // Review fix: the session's answers are read under the lock, so a later write never carries older ones than an earlier.
+                val extras = artistExtrasCache[id]?.let { part(PART_EXTRAS, it, true) }
+                val videos = iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.completed(id)?.let { value ->
+                    (partTimes["$id|$PART_VIDEOS"] ?: partTimes["$id|$PART_EXTRAS"])?.let { ArtistCompletedData.Part(value, it) }
+                }
+                val spotify = spotifyInfoCache[id].let { part(PART_SPOTIFY, it?.info, it != null) }
+                val latest = spotifyLatestCache[id].let { part(PART_LATEST, it?.latest, it != null) }
+                val similar = spotifySimilarCache[id]?.let { part(PART_SIMILAR, it, true) }
+                val ranking = popularRankingCache[id]?.let { part(PART_RANKING, it, true) }
+                val bio = fallbackBioCache[id].let { part(PART_BIO, it?.bio, it != null) }
+                val appleBio = appleBioAnswers[id]?.let { part(PART_APPLE_BIO, it, true) }
                 val kept = store.read(file)?.let { ArtistCompletedData.decode(id, it) }
                 // Review fix: bios kept in another app language are not carried over.
                 val sameLanguage = kept?.language == language
@@ -263,6 +264,8 @@ class ArtistViewModel @Inject constructor(
                     bio = ArtistCompletedData.next(bio, kept?.bio?.takeIf { sameLanguage }) { it == null },
                     appleBio = ArtistCompletedData.next(appleBio, kept?.appleBio?.takeIf { sameLanguage }),
                     language = language,
+                    // Review fix: Apple's videos already answered, so a check searches only the new ones.
+                    videoAnswers = kept?.videoAnswers.orEmpty() + iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.answers(id),
                 )
                 if (merged.isEmpty) return@launch
                 val shown = merged.shownIds()
@@ -1311,7 +1314,6 @@ class ArtistViewModel @Inject constructor(
         fetchJob?.cancel()
         fetchJob = viewModelScope.launch {
             _hasFailed.value = false
-            restoreCompleted()
 
             popularSongsCache[artistId]?.let { cachedPopular ->
                 if (cachedPopular.isNotEmpty()) _expandedPopularSongs.value = cachedPopular
@@ -1336,6 +1338,8 @@ class ArtistViewModel @Inject constructor(
             } else {
                 noteLibraryArtistName(artistPage?.artist?.title)
             }
+            // Review fix: after the page kept on the phone is painted (it no longer waits for this read), before the live page.
+            restoreCompleted()
 
             val localRow = database.artist(artistId).first()?.artist
             var effectiveArtistId = artistId

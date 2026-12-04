@@ -197,13 +197,20 @@ object ArtistMusicVideos {
      * Owner 2026-12-04: the copy kept on the phone of [completed] is shown at once — [final] (checked less than a day ago): as this
      * session's answer. Nothing changes once this session matched some.
      */
-    fun restore(artistId: String, videos: List<SongItem>, final: Boolean) {
+    fun restore(artistId: String, videos: List<SongItem>, final: Boolean, answered: Map<String, SongItem> = emptyMap()) {
         val entry = entryOf(artistId)
         synchronized(entry) {
             if (entry.done || entry.running || entry.videos.value.isNotEmpty()) return
+            // Review fix: the videos already found are no search on the next check.
+            for ((key, match) in answered) entry.answered.putIfAbsent(key, match)
             entry.videos.value = videos
             if (final) entry.done = true
         }
+    }
+
+    /** The videos found so far, by title key (a copy; empty when it could not be taken while a run writes). */
+    fun answers(artistId: String): Map<String, SongItem> = entryOf(artistId).let { entry ->
+        runCatching { HashMap(entry.answered).filterValues { it != null }.mapValues { it.value!! } }.getOrDefault(emptyMap())
     }
 
     /** Whether the artist has Apple videos still to match ([keep] read some, and no run answered them all yet). */
