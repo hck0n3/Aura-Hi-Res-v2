@@ -145,6 +145,8 @@ fun AuraWrappedScreen(
             val done = state as? WrappedViewModel.State.Done
             val ready = done?.story as? WrappedBuilder.Story.Ready
             val summary = done?.summary
+            // An artist with no photo shows the cover of their most listened song instead of an empty circle.
+            val artistArt = remember(photos, summary) { summary?.let { WrappedHub.artistArtwork(photos, it) } ?: photos }
             when (val s = state) {
                 WrappedViewModel.State.Loading -> CircularProgressIndicator(
                     color = AuraPalette.Teal,
@@ -183,7 +185,7 @@ fun AuraWrappedScreen(
                             period = s.period,
                             cards = story.cards,
                             summary = summary,
-                            photos = photos,
+                            photos = artistArt,
                             songs = songs,
                             onStories = { storyStart = it },
                             onOpenList = {
@@ -223,7 +225,7 @@ fun AuraWrappedScreen(
                     period = done.period,
                     cards = ready.cards,
                     summary = summary,
-                    photos = photos,
+                    photos = artistArt,
                     previewIds = previewIds,
                     startIndex = storyStart,
                     onClose = { storyStart = -1 },

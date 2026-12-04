@@ -110,6 +110,8 @@ object ListeningStats {
          * in the range (as [topSongs] ranks them), each cover once, at most [COVERS_PER_ENTRY]. Covers only: nothing is fetched.
          */
         val genreCovers: Map<String, List<String>> = emptyMap(),
+        /** [Entry.key] of an artist -> the cover of that artist's most listened song in the range (their stand-in photo). */
+        val artistCovers: Map<String, String> = emptyMap(),
     ) {
         val minutes: Long get() = playTimeMs / 60_000L
     }
@@ -179,6 +181,7 @@ object ListeningStats {
         val albumAcc = LinkedHashMap<String, Acc>()
         val genreAcc = LinkedHashMap<String, Acc>()
         val genreSongs = HashMap<String, MutableSet<String>>()
+        val artistSongs = HashMap<String, MutableSet<String>>()
         val byHour = LongArray(24)
         val byDow = LongArray(7)
         val byDay = java.util.TreeMap<LocalDate, Long>()
@@ -209,6 +212,7 @@ object ListeningStats {
                 }
                 acc.timeMs += t
                 acc.count++
+                artistSongs.getOrPut(key) { HashSet() } += groupId
             }
 
             val firstArtist = song.artists.firstOrNull()?.name
@@ -281,6 +285,7 @@ object ListeningStats {
             currentStreak = current,
             newArtists = newArtists,
             genreCovers = genreSongs.mapValues { (_, ids) -> coversOf(ids, songAcc) }.filterValues { it.isNotEmpty() },
+            artistCovers = artistSongs.mapNotNull { (key, ids) -> coversOf(ids, songAcc).firstOrNull()?.let { key to it } }.toMap(),
         )
     }
 

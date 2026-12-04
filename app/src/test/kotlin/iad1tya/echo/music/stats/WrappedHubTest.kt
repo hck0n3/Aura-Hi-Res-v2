@@ -111,4 +111,29 @@ class WrappedHubTest {
         assertTrue(WrappedHub.artistsNeedingPhoto(listOf("UC5", "LOCAL_ARTIST_1", "UClocal", "UCnotStored"), stored, setOf("UClocal")).isEmpty())
         assertEquals(listOf("UC1"), WrappedHub.artistsNeedingPhoto(ids, stored, emptySet(), cap = 1))
     }
+
+    /** Owner 2026-12-04 (Wrapped with no empty boxes): an artist with no photo shows the cover of their most listened song. */
+    @Test
+    fun `an artist with no photo shows their most listened song's cover, a real photo always wins`() {
+        val songs = mapOf(
+            "a1" to SongInfo("a1", "One", listOf(ArtistInfo("UCa", "Alpha")), null, null, 201, "https://c/a1"),
+            "a2" to SongInfo("a2", "Two", listOf(ArtistInfo("UCa", "Alpha")), null, null, 202, "https://c/a2"),
+            "b1" to SongInfo("b1", "Three", listOf(ArtistInfo("UCb", "Beta")), null, null, 203, "https://c/b1"),
+            "l1" to SongInfo("l1", "Four", listOf(ArtistInfo("LOCAL_ARTIST_1", "Local")), null, null, 204, "content://art/l1"),
+            "n1" to SongInfo("n1", "Five", listOf(ArtistInfo("UCn", "No Cover")), null, null, 205, null),
+        )
+        val at = LocalDateTime.of(2026, 5, 1, 12, 0)
+        val plays = listOf(
+            Play("a1", at, 2 * min), Play("a2", at, 5 * min), Play("b1", at, 4 * min), Play("l1", at, 3 * min), Play("n1", at, 1 * min),
+        )
+        val summary = ListeningStats.summarize(ListeningStats.year(2026), plays, songs, limit = WrappedHub.LIST_LIMIT)
+        assertEquals("https://c/a2", summary.artistCovers[summary.topArtists.first { it.id == "UCa" }.key])
+
+        val art = WrappedHub.artistArtwork(mapOf("UCb" to "https://photo/b", "UCother" to "https://photo/x"), summary)
+        assertEquals("the most listened song's cover", "https://c/a2", art["UCa"])
+        assertEquals("the real photo wins", "https://photo/b", art["UCb"])
+        assertEquals("a local artist too", "content://art/l1", art["LOCAL_ARTIST_1"])
+        assertNull("no photo and no cover: the placeholder, as before", art["UCn"])
+        assertEquals("photos of other artists are kept", "https://photo/x", art["UCother"])
+    }
 }

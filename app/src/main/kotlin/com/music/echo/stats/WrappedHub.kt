@@ -93,6 +93,20 @@ object WrappedHub {
     fun albumRouteId(entry: ListeningStats.Entry): String? = entry.id.takeIf { it.isNotBlank() && it != entry.key }
 
     /**
+     * Owner 2026-12-04 (Wrapped with no empty boxes): artist id -> the picture the hub and the stories draw for that artist:
+     * its photo ([photos]) or, while it has none (not fetched yet, not on its page, a local artist), the cover of the
+     * artist's most listened song of the period ([ListeningStats.Summary.artistCovers]). A real photo always wins.
+     */
+    fun artistArtwork(photos: Map<String, String>, summary: ListeningStats.Summary): Map<String, String> {
+        val out = HashMap<String, String>()
+        for (artist in summary.topArtists + summary.newArtists) {
+            if (artist.id in out) continue
+            (photos[artist.id] ?: summary.artistCovers[artist.key])?.let { out[artist.id] = it }
+        }
+        return photos + out
+    }
+
+    /**
      * The artists whose photo the hub asks for: online channels ([ids] starting with `UC`), stored as an artist row
      * ([storedThumbnails] holds every stored row, with its photo or null), with no photo yet and not local; first [cap] of
      * them in ranking order.
