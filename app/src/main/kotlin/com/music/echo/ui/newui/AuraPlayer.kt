@@ -1411,8 +1411,10 @@ private fun AuraPlayerShape(
 
         // Owner 2026-12-03 («como Spotify»): «Acerca del artista» under the lyrics here and in the full-screen lyrics (not on a TV
         // or car screen); its card opens the artist page like the player's other doors out.
-        val lyricsFooter: (@Composable () -> Unit)? = remember(isTvOrCar, navController, state) {
-            if (isTvOrCar) null else @Composable {
+        val lyricsFooter: (@Composable () -> Unit)? = if (isTvOrCar) {
+            null
+        } else {
+            {
                 AuraLyricsFooter(onOpenArtist = { id ->
                     navController.navigateOnce("artist/$id")
                     state.collapseAfterNavigate()
