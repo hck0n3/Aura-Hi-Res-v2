@@ -235,16 +235,16 @@ private fun TvNowPlaying(
     val shuffleContextId = remember(queueWindows) { playerConnection.shuffleContextId }
     val shuffleQueueIds = remember(queueWindows) { queueWindows.mapNotNull { it.mediaItem.metadata?.id } }
     val shufflePlayedIds = rememberPlayedShuffleSet(shuffleContextId)
+    val smartMixSource = rememberSmartMixSource(queueWindows)
     val onShuffleWithMemory = rememberShuffleMemoryPrompt(
         contextId = shuffleContextId,
         playedCount = shuffleQueueIds.count { it in shufflePlayedIds },
         totalCount = shuffleQueueIds.size,
     ) { resetMemory ->
         // A smart mix's suggestions leave first: shuffled, they would be counted as the list's own.
-        SmartMix.removeSuggestions(playerConnection.player)
+        SmartMix.removeSuggestions(playerConnection.player, smartMixSource?.songIds)
         playerConnection.shuffleLiveQueue(resetMemory)
     }
-    val smartMixSource = rememberSmartMixSource(queueWindows)
     val scope = rememberCoroutineScope()
 
     // Position: ticked by time only while this screen is up, playing and the app is on screen (rule 7); every second in

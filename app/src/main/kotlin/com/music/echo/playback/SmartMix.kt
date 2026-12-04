@@ -35,10 +35,16 @@ object SmartMix {
 
     /**
      * «Quitar todas las sugerencias», and what the shuffle buttons do first when the user turns shuffle on during a mix:
-     * every suggestion but the playing one leaves the queue, from the end first. Main thread. Returns how many went.
+     * every PENDING suggestion but the playing one leaves the queue, from the end first. One the user already added with
+     * «+» ([listSongIds] = the source list's songs now) is the list's own and stays. Null = the source list is not known
+     * (another queue, or not loaded yet): nothing is removed. Main thread. Returns how many went.
      */
-    fun removeSuggestions(player: Player): Int {
-        val flags = List(player.mediaItemCount) { isSuggestion(player.getMediaItemAt(it)) }
+    fun removeSuggestions(player: Player, listSongIds: Set<String>?): Int {
+        if (listSongIds == null) return 0
+        val flags = List(player.mediaItemCount) { i ->
+            val item = player.getMediaItemAt(i)
+            isSuggestion(item) && item.mediaId !in listSongIds
+        }
         val ranges = SmartMixWeave.removalRanges(flags, player.currentMediaItemIndex)
         ranges.forEach { player.removeMediaItems(it.first, it.last + 1) }
         return ranges.sumOf { it.last - it.first + 1 }

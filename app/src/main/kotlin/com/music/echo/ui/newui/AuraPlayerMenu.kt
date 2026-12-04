@@ -160,6 +160,8 @@ fun AuraPlayerMenu(
         .collectAsState(initial = null)
     val repeatMode by playerConnection.repeatMode.collectAsState()
     val shuffleModeEnabled by playerConnection.shuffleModeEnabled.collectAsState()
+    // «Mezcla inteligente»: which suggestions are still pending, for the shuffle switch below.
+    val smartMixSource = rememberSmartMixSource(playerConnection.queueWindows.collectAsState().value)
     val videoMode by playerConnection.videoMode.collectAsState()
 
     val artists = remember(mediaMetadata.artists) { mediaMetadata.artists }
@@ -565,7 +567,7 @@ fun AuraPlayerMenu(
                             ActionLog.tap(ActionId.PMENU_SHUFFLE)
                             if (!iad1tya.echo.music.devicesync.RemotePlayback.setShuffle(!remoteShuffle)) {
                                 // A smart mix's suggestions leave before shuffle goes on (they would count as the list's own).
-                                if (!shuffleModeEnabled) iad1tya.echo.music.playback.SmartMix.removeSuggestions(playerConnection.player)
+                                if (!shuffleModeEnabled) iad1tya.echo.music.playback.SmartMix.removeSuggestions(playerConnection.player, smartMixSource?.songIds)
                                 playerConnection.player.shuffleModeEnabled = !shuffleModeEnabled
                             }
                             onDismiss()
@@ -576,7 +578,7 @@ fun AuraPlayerMenu(
                                 onCheckedChange = {
                                     if (!iad1tya.echo.music.devicesync.RemotePlayback.setShuffle(!remoteShuffle)) {
                                         // A smart mix's suggestions leave before shuffle goes on (they would count as the list's own).
-                                        if (!shuffleModeEnabled) iad1tya.echo.music.playback.SmartMix.removeSuggestions(playerConnection.player)
+                                        if (!shuffleModeEnabled) iad1tya.echo.music.playback.SmartMix.removeSuggestions(playerConnection.player, smartMixSource?.songIds)
                                         playerConnection.player.shuffleModeEnabled = !shuffleModeEnabled
                                     }
                                     onDismiss()

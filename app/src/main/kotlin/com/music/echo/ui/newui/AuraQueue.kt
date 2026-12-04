@@ -600,7 +600,7 @@ fun AuraQueue(
                                     playerConnection.player.shuffleModeEnabled = false
                                 } else {
                                     // A smart mix's suggestions leave first: shuffled, they would be counted as the list's own.
-                                    SmartMix.removeSuggestions(playerConnection.player)
+                                    SmartMix.removeSuggestions(playerConnection.player, smartMixSource?.songIds)
                                     playerConnection.service.toggleShuffleOrReshuffle()
                                 }
                             },
@@ -914,7 +914,7 @@ fun AuraQueue(
                                         // leading item, so AURA_QUEUE_LEADING_ITEMS does not change).
                                         if (smartMixSource != null && !isListenTogetherGuest &&
                                             queueWindows.indices.any {
-                                                it != currentWindowIndex && SmartMix.isSuggestion(queueWindows[it].mediaItem)
+                                                it != currentWindowIndex && smartMixSource.isPending(queueWindows[it].mediaItem.metadata)
                                             }
                                         ) {
                                             AuraChip(
@@ -923,7 +923,7 @@ fun AuraQueue(
                                                 glass = true,
                                                 onClick = {
                                                     ActionLog.tap(ActionId.QUEUE_SMART_MIX_REMOVE_ALL)
-                                                    SmartMix.removeSuggestions(playerConnection.player)
+                                                    SmartMix.removeSuggestions(playerConnection.player, smartMixSource?.songIds)
                                                 },
                                             )
                                         }

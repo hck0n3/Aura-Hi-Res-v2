@@ -440,6 +440,7 @@ private fun AuraPlayerShape(
         queueWindowsForShuffle.mapNotNull { it.mediaItem.metadata?.id }
     }
     val shufflePlayedIds = rememberPlayedShuffleSet(shuffleContextId)
+    val smartMixSource = rememberSmartMixSource(queueWindowsForShuffle)
     val onShuffleWithMemory = rememberShuffleMemoryPrompt(
         contextId = shuffleContextId,
         playedCount = shuffleQueueIds.count { it in shufflePlayedIds },
@@ -448,10 +449,9 @@ private fun AuraPlayerShape(
         // The service owns both answers: continue = seed from the memory, start over = wipe it first
         // and suppress this activation's seed read (the DELETE is still in flight).
         // A smart mix's suggestions leave first: shuffled, they would be counted as the list's own.
-        SmartMix.removeSuggestions(playerConnection.player)
+        SmartMix.removeSuggestions(playerConnection.player, smartMixSource?.songIds)
         playerConnection.shuffleLiveQueue(resetMemory)
     }
-    val smartMixSource = rememberSmartMixSource(queueWindowsForShuffle)
 
     val canSkipPrevious by playerConnection.canSkipPrevious.collectAsState()
     val canSkipNext by playerConnection.canSkipNext.collectAsState()

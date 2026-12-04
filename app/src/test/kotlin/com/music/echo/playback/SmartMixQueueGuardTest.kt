@@ -84,7 +84,19 @@ class SmartMixQueueGuardTest {
     @Test
     fun `every in-app shuffle switch takes the suggestions out first`() {
         listOf("ui/newui/AuraPlayer.kt", "ui/newui/AuraQueue.kt", "ui/newui/AuraPlayerMenu.kt", "ui/tv/TvNowPlaying.kt").forEach {
-            assertTrue("$it no longer removes the suggestions before shuffling", main(it).contains("SmartMix.removeSuggestions(playerConnection.player)"))
+            assertTrue(
+                "$it no longer removes the pending suggestions before shuffling",
+                main(it).contains("SmartMix.removeSuggestions(playerConnection.player, smartMixSource?.songIds)"),
+            )
         }
+    }
+
+    /** A suggestion the user added with «+» is the list's own: «Quitar todas» and shuffle-on leave it, and the chip goes. */
+    @Test
+    fun `only pending suggestions are removed, and the chip counts only those`() {
+        val mix = main("playback/SmartMix.kt").substringAfter("fun removeSuggestions(").substringBefore("\n    }\n")
+        assertTrue(mix.contains("if (listSongIds == null) return 0"))
+        assertTrue(mix.contains("isSuggestion(item) && item.mediaId !in listSongIds"))
+        assertTrue(main("ui/newui/AuraQueue.kt").contains("smartMixSource.isPending(queueWindows[it].mediaItem.metadata)"))
     }
 }
