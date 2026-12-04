@@ -53,5 +53,23 @@ class AppleInfoDiskTest {
         assertEquals(AppleInfoDisk.notesFile("1787022393", "es-MX"), AppleInfoDisk.notesFile("1787022393", "es"))
         assertEquals("credits~abcdefghijk~en", AppleInfoDisk.creditsFile("abcdefghijk", "en-US"))
         assertNull(AppleInfoDisk.albumFile("bad/id", "es"))
+        // Review fix: Chinese and Portuguese keep their script / region (their texts differ).
+        assertEquals("credits~abcdefghijk~zh-tw", AppleInfoDisk.creditsFile("abcdefghijk", "zh-TW"))
+        assertEquals("credits~abcdefghijk~pt-br", AppleInfoDisk.creditsFile("abcdefghijk", "pt_BR"))
+        assertTrue(AppleInfoDisk.creditsFile("abcdefghijk", "pt-BR") != AppleInfoDisk.creditsFile("abcdefghijk", "pt-PT"))
+    }
+
+    @Test
+    fun `an empty live answer keeps the stored one and renews its time, so it is asked at most once a day`() {
+        val dir = Files.createTempDirectory("apple").toFile()
+        val disk = CompletedDataStore(dir)
+        val name = AppleInfoDisk.albumFile("MPREb_abc", "es")!!
+        disk.write(name, AppleInfoDisk.encode(AppleInfoDisk.Album.serializer(), name, album, 1_000L))
+        val old = AppleInfoDisk.read(disk, name, AppleInfoDisk.Album.serializer())
+        AppleInfoDisk.write(disk, name, AppleInfoDisk.Album.serializer(), AppleInfoDisk.Album(appleId = ""), old) { it.appleId.isEmpty() }
+        val kept = AppleInfoDisk.read(disk, name, AppleInfoDisk.Album.serializer())!!
+        assertEquals(album, kept.value)
+        assertTrue(kept.fresh(System.currentTimeMillis()))
+        dir.deleteRecursively()
     }
 }

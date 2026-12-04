@@ -257,22 +257,27 @@ private fun AuraSongCreditsCards(meta: MediaMetadata) {
         val artist = meta.artists.firstOrNull()?.name
         if (title.isBlank() || artist.isNullOrBlank()) return@LaunchedEffect
         val duration = meta.duration.takeIf { it > 0 }
-        // Owner 2026-12-04: the credits kept on the phone show at once; the request (at most once a day) brings them up to date.
-        val store = CompletedDataStore.shared(context.noBackupFilesDir)
-        withContext(Dispatchers.IO) { AppleMusicSongCredits.kept(store, meta.id, language) }?.let { credits = it }
-        credits = AuraPlayerInfoRequests.shared.once("credits:${meta.id}", failed = { it == null }) {
-            withContext(Dispatchers.IO) { AppleMusicSongCredits.fetch(meta.id, title, artist, duration, systemRegionCode(), language, store) }
-        } ?: credits
+        // Owner 2026-12-04: the credits kept on the phone show at once; the request (at most once a day) brings them up to date, and a
+        // failed or empty answer leaves them on screen.
+        val disk = withContext(Dispatchers.IO) { CompletedDataStore.shared(context.noBackupFilesDir) }
+        withContext(Dispatchers.IO) { AppleMusicSongCredits.kept(disk, meta.id, language) }?.let { credits = it }
+        val live = AuraPlayerInfoRequests.shared.once("credits:${meta.id}", failed = { it == null }) {
+            withContext(Dispatchers.IO) { AppleMusicSongCredits.fetch(meta.id, title, artist, duration, systemRegionCode(), language, disk) }
+        }
+        if (live != null && !(live.isEmpty && credits?.isEmpty == false)) credits = live
     }
     val albumUrl = credits?.albumUrl
     var notes by remember(albumUrl) { mutableStateOf(albumUrl?.let(AppleAlbumNotes::cached)) }
     LaunchedEffect(albumUrl) {
         val url = albumUrl ?: return@LaunchedEffect
         if (notes != null) return@LaunchedEffect
-        val store = CompletedDataStore.shared(context.noBackupFilesDir)
-        notes = AuraPlayerInfoRequests.shared.once("album-notes:$url", failed = { it == null }) {
-            withContext(Dispatchers.IO) { AppleAlbumNotes.fetch(url, language, store) }
+        // Owner 2026-12-04: the notes kept on the phone paint at once (as the credits); a failed or empty answer leaves them on screen.
+        val disk = withContext(Dispatchers.IO) { CompletedDataStore.shared(context.noBackupFilesDir) }
+        withContext(Dispatchers.IO) { AppleAlbumNotes.kept(url, language, disk) }?.let { notes = it }
+        val live = AuraPlayerInfoRequests.shared.once("album-notes:$url", failed = { it == null }) {
+            withContext(Dispatchers.IO) { AppleAlbumNotes.fetch(url, language, disk) }
         }
+        if (live != null && !(live.first.isEmpty() && notes?.first?.isNotEmpty() == true)) notes = live
     }
     val notesTranslation = rememberAboutTranslation(notes?.first?.takeIf { it.isNotBlank() }, notes?.second)
 
@@ -382,42 +387,52 @@ private object AppleAlbumNotes {
     /**
      * The notes ("" when the album has none) and their language; null when the page did not answer. Owner 2026-12-04: the notes the
      * album page or this card kept on the phone ([AppleMusicAlbumPage.keptNotes], by Apple album and language) are given without a
-     * request when read less than a day ago, and when the page does not answer; the pages read are kept there too. File I/O.
+     * request when read less than a day ago; older ones only paint ([kept]). The pages read are kept there too. File I/O.
      */
-    suspend fun fetch(albumUrl: String, language: String, store: CompletedDataStore): Pair<String, String?>? {
+    suspend fun fetch(albumUrl: String, language: String, disk: CompletedDataStore): Pair<String, String?>? {
         cached(albumUrl)?.let { return it }
         val appleId = AppleInfoDisk.appleIdOf(albumUrl)
-        fun kept(lang: String) = appleId?.let { AppleMusicAlbumPage.keptNotes(store, it, lang) }
         val now = System.currentTimeMillis()
-        val keptNative = kept(language)
-        val keptEnglish = kept("en-US")
-        val keptAnswer = keptNative?.value?.takeIf { it.notes.isNotEmpty() }?.let { it.notes to it.language }
-            ?: keptEnglish?.value?.takeIf { it.notes.isNotEmpty() }?.let { it.notes to it.language }
+        val keptNative = appleId?.let { AppleMusicAlbumPage.keptNotes(disk, it, language) }?.takeIf { it.fresh(now) }
+        val keptEnglish = appleId?.let { AppleMusicAlbumPage.keptNotes(disk, it, "en-US") }?.takeIf { it.fresh(now) }
         // Final without a request: notes in the app's language, or none in it and the English step settled (kept, or the page is English).
-        val englishSettled = keptEnglish?.fresh(now) == true || InfoLanguage.same(keptNative?.value?.language, "en")
-        if (keptNative != null && keptNative.fresh(now) && (keptNative.value.notes.isNotEmpty() || englishSettled)) {
-            val answer = keptAnswer ?: ("" to keptNative.value.language)
+        val englishSettled = keptEnglish != null || InfoLanguage.same(keptNative?.value?.language, "en")
+        if (keptNative != null && (keptNative.value.notes.isNotEmpty() || englishSettled)) {
+            val answer = keptNative.value.notes.takeIf { it.isNotEmpty() }?.let { it to keptNative.value.language }
+                ?: keptEnglish?.value?.takeIf { it.notes.isNotEmpty() }?.let { it.notes to it.language }
+                ?: ("" to keptNative.value.language)
             synchronized(cache) { cache[albumUrl] = answer }
             return answer
         }
-        val nativeHtml = AppleMusicAlbumPage.getText(albumUrl, mapOf("l" to language)) ?: return keptAnswer
-        val native = AppleMusicAlbumPage.parseAlbumPage(nativeHtml)
-        if (appleId != null && native != null) AppleMusicAlbumPage.keepNotes(store, appleId, language, native)
+        // A page in the app's language read less than a day ago without notes is not asked again: straight to the English step.
+        val native = if (keptNative != null) {
+            AppleMusicAlbumPage.PageData(null, AppleMusicAlbumPage.AudioBadges.NONE, keptNative.value.language)
+        } else {
+            val parsed = AppleMusicAlbumPage.parseAlbumPage(AppleMusicAlbumPage.getText(albumUrl, mapOf("l" to language)) ?: return null)
+            if (appleId != null && parsed != null) AppleMusicAlbumPage.keepNotes(disk, appleId, language, parsed)
+            parsed
+        }
         // Review fix (rule 7): the English page only when the page in the app's language answered without notes and is not English
         // itself — at most one more album page, once per album and session (this cache).
         val nativeLanguage = native?.language
         val notes = native?.notes?.let { it to nativeLanguage }
             ?: if (nativeLanguage != null && !InfoLanguage.same(nativeLanguage, "en")) {
-                val html = AppleMusicAlbumPage.getText(albumUrl, mapOf("l" to "en-US")) ?: return keptAnswer
+                val html = AppleMusicAlbumPage.getText(albumUrl, mapOf("l" to "en-US")) ?: return null
                 val page = AppleMusicAlbumPage.parseAlbumPage(html)
-                if (appleId != null && page != null) AppleMusicAlbumPage.keepNotes(store, appleId, "en-US", page)
+                if (appleId != null && page != null) AppleMusicAlbumPage.keepNotes(disk, appleId, "en-US", page)
                 page?.notes.orEmpty() to page?.language
             } else {
                 "" to nativeLanguage
             }
-        // An answer with no notes never hides the notes kept.
-        val answer = notes.takeIf { it.first.isNotEmpty() } ?: keptAnswer ?: notes
-        synchronized(cache) { cache[albumUrl] = answer }
-        return answer
+        synchronized(cache) { cache[albumUrl] = notes }
+        return notes
+    }
+
+    /** Owner 2026-12-04: the notes kept on the phone for the album at [albumUrl] (fresh or not; the app's language first), only to paint. */
+    fun kept(albumUrl: String, language: String, disk: CompletedDataStore): Pair<String, String?>? {
+        val appleId = AppleInfoDisk.appleIdOf(albumUrl) ?: return null
+        return listOf(language, "en-US").firstNotNullOfOrNull { lang ->
+            AppleMusicAlbumPage.keptNotes(disk, appleId, lang)?.value?.takeIf { it.notes.isNotEmpty() }?.let { it.notes to it.language }
+        }
     }
 }

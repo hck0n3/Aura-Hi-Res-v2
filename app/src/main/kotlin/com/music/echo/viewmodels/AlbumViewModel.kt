@@ -95,6 +95,8 @@ constructor(
      */
     val descriptionLanguage = MutableStateFlow<String?>(null)
     private var appleJob: Deferred<AppleMusicAlbumPage.Info?>? = null
+    /** Whether this visit's Apple request found the album (a copy painted from the phone is no answer: a Retry still asks). */
+    @Volatile private var appleFound = false
 
     // Terminal-failure flag: true once the album fetch stops without having succeeded. The screen uses it
     // to stop the endless spinner and offer Retry, mirroring ArtistItemsViewModel.hasFailed. Irrelevant
@@ -147,6 +149,14 @@ constructor(
     fun load() {
         _hasFailed.value = false
         _notFound.value = false
+        // Owner 2026-12-04: what Apple said about this album, kept on the phone, paints at once — before and whatever YouTube answers.
+        if (appleInfo.value == null) {
+            viewModelScope.launch(Dispatchers.IO) {
+                val disk = iad1tya.echo.music.utils.CompletedDataStore.shared(context.noBackupFilesDir)
+                val kept = AppleMusicAlbumPage.kept(disk, albumId, resolveAppLanguageTag(context))
+                if (kept != null) appleInfo.compareAndSet(null, kept)
+            }
+        }
         // Supersede any in-flight load, so a second Retry tap can't race the first one's terminal write.
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
@@ -391,18 +401,22 @@ constructor(
      * keeps a definitive answer for the session). Off the main thread; it never fails the album page.
      */
     private fun appleAlbumAsync(page: AlbumPage, stored: iad1tya.echo.music.db.entities.Album?): Deferred<AppleMusicAlbumPage.Info?> {
-        appleJob?.takeIf { !it.isCompleted || appleInfo.value != null }?.let { return it }
+        appleJob?.takeIf { !it.isCompleted || appleFound }?.let { return it }
         val artistName = page.album.artists?.firstOrNull()?.name ?: stored?.artists?.firstOrNull()?.name
         return viewModelScope.async(Dispatchers.IO) {
             // Owner 2026-12-03: the album page in the app's language (its notes when Apple has them in it).
             // Review fix: the deferred keeps Apple's «no such album» (Info.NOT_FOUND) apart from no answer (null) for the description
             // lookup; the page's own Apple data is only a found album, as before.
-            // Owner 2026-12-04: what Apple said is kept on the phone — shown at once, and asked again at most once a day.
-            val language = resolveAppLanguageTag(context)
-            val store = iad1tya.echo.music.utils.CompletedDataStore.shared(context.noBackupFilesDir)
-            if (appleInfo.value == null) AppleMusicAlbumPage.kept(store, albumId, language)?.let { appleInfo.value = it }
-            AppleMusicAlbumPage.fetch(albumId, page.album.title, artistName, page.album.year, systemRegionCode(), language, store)
-                .also { info -> info?.takeIf { it.appleId.isNotEmpty() }?.let { appleInfo.value = it } }
+            // Owner 2026-12-04: what Apple said is kept on the phone (painted by [load]) and asked again at most once a day; a failed or
+            // empty answer leaves the painted copy on screen.
+            val disk = iad1tya.echo.music.utils.CompletedDataStore.shared(context.noBackupFilesDir)
+            AppleMusicAlbumPage.fetch(albumId, page.album.title, artistName, page.album.year, systemRegionCode(), resolveAppLanguageTag(context), disk)
+                .also { info ->
+                    info?.takeIf { it.appleId.isNotEmpty() }?.let {
+                        appleFound = true
+                        appleInfo.value = it
+                    }
+                }
         }.also { appleJob = it }
     }
 

@@ -45,7 +45,16 @@ object AppleInfoDisk {
     private val json = Json { ignoreUnknownKeys = true }
     private val NAME = Regex("[A-Za-z0-9._~-]{1,200}")
 
-    private fun lang(language: String?): String = language?.let { InfoLanguage.base(it) ?: it.replace(Regex("[^A-Za-z0-9-]"), "") }?.ifEmpty { null } ?: "-"
+    /** The language part of a name: the base language, except Chinese and Portuguese, whose script / region change the text. */
+    private fun lang(language: String?): String {
+        val tag = language?.trim()?.replace('_', '-')?.replace(Regex("[^A-Za-z0-9-]"), "")?.lowercase().orEmpty()
+        val base = InfoLanguage.base(tag)
+        return when {
+            tag.isEmpty() -> "-"
+            base == "zh" || base == "pt" -> tag
+            else -> base ?: tag
+        }
+    }
 
     fun albumFile(albumId: String, language: String?): String? = "album~$albumId~${lang(language)}".takeIf { NAME.matches(it) }
 
@@ -71,8 +80,12 @@ object AppleInfoDisk {
     fun <T> read(store: CompletedDataStore, name: String, serializer: KSerializer<T>): Kept<T>? =
         store.read(name)?.let { decode(serializer, name, it) }
 
-    /** Writes the live answer [value] read now, unless [replaces] says no. File I/O: call off the main thread. */
+    /**
+     * Writes the live answer [value] read now. When [replaces] says no (an empty answer over a kept one that is not), the kept one stays
+     * and only its time is renewed: it was checked now, so it is not asked again before a day (rule 7). File I/O: off the main thread.
+     */
     fun <T> write(store: CompletedDataStore, name: String, serializer: KSerializer<T>, value: T, kept: Kept<T>?, isEmpty: (T) -> Boolean) {
-        if (replaces(value, kept, isEmpty)) store.write(name, encode(serializer, name, value, System.currentTimeMillis()))
+        val written = if (replaces(value, kept, isEmpty) || kept == null) value else kept.value
+        store.write(name, encode(serializer, name, written, System.currentTimeMillis()))
     }
 }
