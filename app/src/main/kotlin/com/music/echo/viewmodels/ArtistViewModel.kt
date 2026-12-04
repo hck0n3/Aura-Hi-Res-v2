@@ -113,20 +113,23 @@ class ArtistViewModel @Inject constructor(
     private val appleBio = kotlinx.coroutines.CompletableDeferred<iad1tya.echo.music.utils.ArtistBioFallback.Bio?>()
 
     private fun completeAppleBio(sections: iad1tya.echo.music.utils.AppleMusicArtistPage.Sections?) {
-        val bio = sections?.bio?.let {
+        val bio = sections?.let(::recordAppleBio)
+        appleBio.complete(bio ?: appleBioCache[artistId])
+    }
+
+    /** The Apple page answered: its bio (or none) for this session and, owner 2026-12-04 plan, kept on the phone with the shelves. */
+    private fun recordAppleBio(sections: iad1tya.echo.music.utils.AppleMusicArtistPage.Sections): iad1tya.echo.music.utils.ArtistBioFallback.Bio? {
+        val bio = sections.bio?.let {
             iad1tya.echo.music.utils.ArtistBioFallback.Bio(it, iad1tya.echo.music.utils.ArtistBioFallback.Source.APPLE_MUSIC, sections.bioLanguage)
         }
         if (bio != null) {
             appleBioCache[artistId] = bio
             // Review fix: the TV «Información» panel and the player's card take the same Apple step from what is known.
-            sections?.artistName?.let { iad1tya.echo.music.utils.ArtistBioFallback.rememberAppleBio(it, bio) }
+            sections.artistName?.let { iad1tya.echo.music.utils.ArtistBioFallback.rememberAppleBio(it, bio) }
         }
-        // Review fix (owner 2026-12-04 plan): the Apple page answered — its bio (or none) is kept on the phone with the shelves.
-        if (sections != null) {
-            appleBioAnswers[artistId] = ArtistCompletedData.AppleBio(sections.artistName, bio)
-            noteAnswer(PART_APPLE_BIO)
-        }
-        appleBio.complete(bio ?: appleBioCache[artistId])
+        appleBioAnswers[artistId] = ArtistCompletedData.AppleBio(sections.artistName, bio)
+        noteAnswer(PART_APPLE_BIO)
+        return bio
     }
 
     // Owner 2026-12-04 (approved plan): what this page completed from Apple Music and Spotify is kept on the phone
@@ -141,19 +144,34 @@ class ArtistViewModel @Inject constructor(
     private suspend fun restoreCompleted() {
         if (completedRestored) return
         val id = artistId
-        val file = ArtistCompletedData.fileOf(id) ?: return
-        val read = withContext(Dispatchers.IO) {
-            iad1tya.echo.music.utils.CompletedDataStore.shared(context.noBackupFilesDir).read(file)?.let { ArtistCompletedData.decode(id, it) }
+        val file = ArtistCompletedData.fileOf(id)
+        // Review fix: the language and the record are read first; the page is marked restored only once both were.
+        val (language, read) = withContext(Dispatchers.IO) {
+            iad1tya.echo.music.utils.resolveAppLanguageTag(context) to file?.let {
+                iad1tya.echo.music.utils.CompletedDataStore.shared(context.noBackupFilesDir).read(it)?.let { text -> ArtistCompletedData.decode(id, text) }
+            }
+        }
+        appLanguage = language
+        // Review fix: a language change only recreates the screens — this session's bios read in another language are dropped.
+        for (part in listOf(PART_BIO, PART_APPLE_BIO)) {
+            val readIn = bioLanguages["$id|$part"] ?: continue
+            if (readIn == language) continue
+            bioLanguages.remove("$id|$part")
+            partTimes.remove("$id|$part")
+            if (part == PART_BIO) fallbackBioCache.remove(id) else {
+                appleBioAnswers.remove(id)
+                appleBioCache.remove(id)
+            }
         }
         completedRestored = true
         val kept = read ?: return
         val now = System.currentTimeMillis()
         appleMatchMemo.restore(kept.memo)
         // Review fix: the bios were read in the app's language of then; in another one they are due at once (and not shown).
-        val sameLanguage = kept.language == withContext(Dispatchers.IO) { iad1tya.echo.music.utils.resolveAppLanguageTag(context) }
+        val sameLanguage = kept.language == language
         val appleBioPart = kept.appleBio?.takeIf { sameLanguage && it.fresh(now) }
         appleBioPart?.let { part ->
-            partTimes.putIfAbsent("$id|$PART_APPLE_BIO", part.at)
+            if (partTimes.putIfAbsent("$id|$PART_APPLE_BIO", part.at) == null) bioLanguages["$id|$PART_APPLE_BIO"] = language
             appleBioAnswers.putIfAbsent(id, part.value)
             part.value.bio?.let { bio ->
                 appleBioCache.putIfAbsent(id, bio)
@@ -213,6 +231,7 @@ class ArtistViewModel @Inject constructor(
                 fallbackBioCache.putIfAbsent(id, iad1tya.echo.music.utils.ArtistBioFallback.Outcome(part.value, failed = false)) == null
             ) {
                 partTimes["$id|$PART_BIO"] = part.at
+                bioLanguages["$id|$PART_BIO"] = language
             }
             if (_fallbackBio.value == null) _fallbackBio.value = part.value
         }
@@ -221,8 +240,15 @@ class ArtistViewModel @Inject constructor(
     /** This session has a complete answer for [part] (read now): the copy kept on the phone is brought up to date. */
     private fun noteAnswer(part: String) {
         partTimes["$artistId|$part"] = System.currentTimeMillis()
+        // Review fix: a bio is kept with the app language it was read in.
+        if (part == PART_BIO || part == PART_APPLE_BIO) {
+            bioLanguages["$artistId|$part"] = appLanguage ?: iad1tya.echo.music.utils.resolveAppLanguageTag(context)
+        }
         keepCompleted()
     }
+
+    /** The app's language this page was opened in ([restoreCompleted]). */
+    @Volatile private var appLanguage: String? = null
 
     /**
      * Writes this artist's complete answers of the session (each with the time it was read) over the copy kept on the phone, part by
@@ -247,8 +273,9 @@ class ArtistViewModel @Inject constructor(
                 val latest = spotifyLatestCache[id].let { part(PART_LATEST, it?.latest, it != null) }
                 val similar = spotifySimilarCache[id]?.let { part(PART_SIMILAR, it, true) }
                 val ranking = popularRankingCache[id]?.let { part(PART_RANKING, it, true) }
-                val bio = fallbackBioCache[id].let { part(PART_BIO, it?.bio, it != null) }
-                val appleBio = appleBioAnswers[id]?.let { part(PART_APPLE_BIO, it, true) }
+                // Review fix: a bio of the session read in another language than now is not written under this one.
+                val bio = fallbackBioCache[id].let { part(PART_BIO, it?.bio, it != null && bioLanguages["$id|$PART_BIO"] == language) }
+                val appleBio = appleBioAnswers[id]?.let { part(PART_APPLE_BIO, it, bioLanguages["$id|$PART_APPLE_BIO"] == language) }
                 val kept = store.read(file)?.let { ArtistCompletedData.decode(id, it) }
                 // Review fix: bios kept in another app language are not carried over.
                 val sameLanguage = kept?.language == language
@@ -480,6 +507,8 @@ class ArtistViewModel @Inject constructor(
                 kotlinx.coroutines.delay(pause)
                 awaitOnScreen()
                 firstPage = iad1tya.echo.music.utils.AppleMusicArtistPage.fetch(name, iad1tya.echo.music.utils.systemRegionCode(), language)
+                // Review fix: an answer on a retry is recorded too (else the next day asks Apple again for the bio alone).
+                firstPage?.let(::recordAppleBio)
             }
             var apple = firstPage ?: return@launch
             iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.keep(artistId, apple.musicVideos)
@@ -755,7 +784,9 @@ class ArtistViewModel @Inject constructor(
                     iad1tya.echo.music.ui.newui.ArtistLatestRelease.Dated(apple.releaseDate, ArtistExtraSources.releaseYear(apple.item)),
                 )
             ) {
-                return@launch settleNone()
+                // Review fix: settled only against Apple's live answer; a latest painted from a kept copy proves nothing.
+                if (artistExtrasCache.containsKey(artistId)) settleNone()
+                return@launch
             }
             val resolved = ArtistExtraSources.resolveLatest(
                 title = release.name,
@@ -862,7 +893,11 @@ class ArtistViewModel @Inject constructor(
             val ranking = ArtistPopularOrder.Ranking(ranked.map { ArtistPopularOrder.songKey(it.name) }.distinct(), extra)
             popularRankingCache[artistId] = ranking
             // Review fix: kept on the phone only from a complete source — Spotify answered and Apple's shelves finished answering.
-            if (spotifyInfoCache[artistId] != null && appleShelvesDone.isCompleted && artistId !in artistExtrasRetryOwed) noteAnswer(PART_RANKING)
+            if (spotifyInfoCache[artistId] != null && appleShelvesDone.isCompleted && artistExtrasCache.containsKey(artistId) &&
+                artistId !in artistExtrasRetryOwed
+            ) {
+                noteAnswer(PART_RANKING)
+            }
             _popularRanking.value = ranking
         }.invokeOnCompletion { popularOrderDone.complete() }
     }
@@ -1253,6 +1288,8 @@ class ArtistViewModel @Inject constructor(
         private const val PART_BIO = "bio"
         private const val PART_APPLE_BIO = "appleBio"
         private val appleBioAnswers = java.util.concurrent.ConcurrentHashMap<String, ArtistCompletedData.AppleBio>()
+        // Review fix: by "<artistId>|<part>", the app language each bio of the session was read in.
+        private val bioLanguages = java.util.concurrent.ConcurrentHashMap<String, String>()
         private val partTimes = java.util.concurrent.ConcurrentHashMap<String, Long>()
         private val completedScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
         private val completedLock = Any()
