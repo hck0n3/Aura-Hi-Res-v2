@@ -285,7 +285,7 @@ internal fun rememberTvArtistPage(artistId: String?): ArtistPage? {
 }
 
 /**
- * The web bio (Wikipedia, then Last.fm) when YouTube Music sends none — the artist page's own source
+ * The web bio (Wikipedia) when YouTube Music sends none — the artist page's own source
  * ([ArtistBioFallback.fetch]); asked only while the owner shows descriptions, once per artist per run when answered.
  */
 @Composable

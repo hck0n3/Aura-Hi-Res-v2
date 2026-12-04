@@ -847,7 +847,6 @@
     <string name="artist_appears_on">Aparece en</string>
     <string name="artist_fans_also_like">A los fans podría gustarles</string>
     <string name="artist_bio_source_wikipedia">Fuente: Wikipedia (CC BY-SA)</string>
-    <string name="artist_bio_source_lastfm">Fuente: Last.fm (CC BY-SA)</string>
     <string name="album_description_source_apple">Fuente: Apple Music</string>
     <string name="album_apple_audio_label">En Apple Music: %1$s</string>
     <string name="artist_bio_source_spotify">Fuente: Spotify</string>

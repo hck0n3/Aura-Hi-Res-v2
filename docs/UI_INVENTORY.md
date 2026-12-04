@@ -5493,3 +5493,13 @@ los artistas que sigues (fila 517: ellos siguen primero y no cambian); si Apple 
 | Sección **«Lanzamientos por género»** (con el país de contenido al lado) y su fila de **chips de género** de Apple Music, con el nombre en el idioma de la app cuando Apple lo tiene (los que encajan con tus géneros primero, luego el orden de Apple); tocar un chip carga ese género | Novedades > al final (móvil, plegable, tableta) | `ui/newui/AuraNovedadesScreen.kt` · `ui/newui/AuraDiscoveryShelves.kt` (`auraGenreReleasesItems`) · `viewmodels/DiscoveryViewModel.kt` · `utils/discovery/DiscoveryRepository.kt` | navegación | solo con el filtro «Todo»; nunca sin conexión, en Modo rendimiento, en un coche ni en una caja sin pantalla táctil; sin género tuyo conocido no se abre ninguno hasta tocar un chip |
 | Tarjetas de **álbumes nuevos** del género → su álbum de YouTube Music (o la lista de canciones del lanzamiento de Apple si no está); círculo de carga mientras busca | Novedades > «Lanzamientos por género» | ídem | navegación | si el género trae álbumes nuevos |
 | Fila **CANCIONES** (las «mejores canciones nuevas» del género) → la reproduce (radio de esa canción); círculo de carga mientras busca | Novedades > «Lanzamientos por género» | ídem | reproducción | si el género trae canciones |
+
+## Anexo 2026-12-04: Last.fm fuera del código — orden del dueño
+
+Dueño (2026-12-04): «La de Last.fm, busca una alternativa y cuando la encuentres elimina a Last.fm del código». La clave de Aura
+contesta a todas las lecturas públicas de Last.fm con el error 33 («Pro Required», medido el 2026-12-04), así que estas piezas ya no
+traían nada.
+
+| Pantalla | Qué cambia |
+|---|---|
+| Artista ▸ «Acerca de» (móvil y TV) | Ya no se pide la biografía a Last.fm. El orden queda: YouTube Music, Wikipedia (idioma de la app), Apple Music (idioma de la app), Wikipedia en inglés y Spotify. Desaparece la línea «Fuente: Last.fm (CC BY-SA)», que ya no podía salir (Last.fm no contestaba). |

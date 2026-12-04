@@ -16,7 +16,6 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.*
 import io.ktor.serialization.kotlinx.json.json
-import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.Json
 import java.security.MessageDigest
 
@@ -356,32 +355,6 @@ object LastFM {
                 as? kotlinx.serialization.json.JsonObject) ?: return@runCatching -1L
             (stats["listeners"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.trim()?.toLongOrNull() ?: 0L
         }.getOrNull()
-    }
-
-    /**
-     * Owner 2026-12-03 (the artist page's «Acerca de» when YouTube Music has no bio): the `artist.getInfo` answer in [lang] (public
-     * data, unsigned GET), as text — [iad1tya.echo.music.utils.ArtistBioFallback.parseLastFmBio] reads and cleans it. Null when the
-     * request got no answer (no network, a 429, a 5xx). Cancellation is passed on; nothing else is thrown.
-     */
-    suspend fun getArtistInfoBody(artist: String, lang: String): String? {
-        if (!isInitialized() || artist.isBlank()) return null
-        return try {
-            val response = client.get {
-                userAgent("AuraHiRes (https://github.com/hck0n3)")
-                parameter("method", "artist.getInfo")
-                parameter("artist", artist)
-                parameter("autocorrect", "1")
-                parameter("lang", lang)
-                parameter("api_key", API_KEY)
-                parameter("format", "json")
-            }
-            if (response.status.value >= 500 || response.status.value == 429) null else response.bodyAsText()
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            kotlinx.coroutines.currentCoroutineContext().ensureActive()
-            null
-        } catch (e: Exception) {
-            null
-        }
     }
 
     // API keys passed from the app module (loaded from BuildConfig / gradle secrets)

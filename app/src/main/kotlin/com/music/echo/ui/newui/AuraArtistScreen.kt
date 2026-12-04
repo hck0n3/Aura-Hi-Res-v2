@@ -544,7 +544,7 @@ fun AuraArtistScreen(
                                         )
                                     },
                                 )
-                                // Attribution of the web bio: Wikipedia's and Last.fm's texts are CC BY-SA.
+                                // Attribution of the web bio: Wikipedia's text is CC BY-SA.
                                 if (webBio != null) {
                                     Text(
                                         text = stringResource(artistBioSourceRes(webBio.source)),
@@ -1728,7 +1728,7 @@ internal class ArtistAbout(
 }
 
 /**
- * «Acerca de» of an online artist: YouTube Music's own bio first; the web one (Wikipedia / Last.fm, [fallbackBio]) only when it
+ * «Acerca de» of an online artist: YouTube Music's own bio first; the web one (Wikipedia, [fallbackBio]) only when it
  * sent none. Null when there is nothing to show. Shared by the Aura artist page and the TV one.
  */
 internal fun artistAbout(page: ArtistPage, fallbackBio: iad1tya.echo.music.utils.ArtistBioFallback.Bio?): ArtistAbout? {
@@ -1741,10 +1741,9 @@ internal fun artistAbout(page: ArtistPage, fallbackBio: iad1tya.echo.music.utils
     return ArtistAbout(description.orEmpty(), descriptionRuns, webBio)
 }
 
-/** The source line under a web bio: Wikipedia's and Last.fm's texts are CC BY-SA; round 2: «Fuente: Spotify». */
+/** The source line under a web bio: Wikipedia's text is CC BY-SA; round 2: «Fuente: Spotify». */
 internal fun artistBioSourceRes(source: iad1tya.echo.music.utils.ArtistBioFallback.Source): Int = when (source) {
     iad1tya.echo.music.utils.ArtistBioFallback.Source.WIKIPEDIA -> R.string.artist_bio_source_wikipedia
-    iad1tya.echo.music.utils.ArtistBioFallback.Source.LAST_FM -> R.string.artist_bio_source_lastfm
     iad1tya.echo.music.utils.ArtistBioFallback.Source.SPOTIFY -> R.string.artist_bio_source_spotify
     iad1tya.echo.music.utils.ArtistBioFallback.Source.APPLE_MUSIC -> R.string.album_description_source_apple
 }

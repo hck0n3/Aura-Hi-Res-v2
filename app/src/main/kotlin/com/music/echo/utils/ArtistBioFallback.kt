@@ -1,7 +1,6 @@
 package iad1tya.echo.music.utils
 
 import iad1tya.echo.music.spotifyimport.SpotifyExactImportPolicy
-import iad1tya.echo.music.utils.lastfm.LastFM
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
@@ -25,8 +24,8 @@ import java.util.Locale
 /**
  * Owner 2026-12-03: «La información del artista, su biografía, no siempre aparece; me gustaría que eso lo jalara de la web cuando no
  * la encuentre». The artist page's «Acerca de» text when YouTube Music sends none: Wikipedia in the user's language, then English
- * Wikipedia, then the Last.fm `artist.getInfo` bio. The parsing and the page choice are pure (JVM-tested); [fetch] makes at most three
- * Wikipedia requests per language and two Last.fm requests, and the artist's name only travels in those requests, never to a log.
+ * Wikipedia. The parsing and the page choice are pure (JVM-tested); [fetch] makes at most three Wikipedia requests per language, and
+ * the artist's name only travels in those requests, never to a log.
  */
 object ArtistBioFallback {
     private const val USER_AGENT = "AuraHiRes (https://github.com/hck0n3)"
@@ -117,31 +116,6 @@ object ArtistBioFallback {
 
     private val QUALIFIER = Regex("\\s*\\([^)]*\\)\\s*$")
 
-    /** The `artist.bio` text of a Last.fm `artist.getInfo` answer (the full text, else the summary); null on an error or no bio. */
-    fun parseLastFmBio(body: String): String? = runCatching {
-        val root = json.parseToJsonElement(body) as? JsonObject ?: return@runCatching null
-        if (root["error"] != null) return@runCatching null
-        val bio = (root["artist"] as? JsonObject)?.get("bio") as? JsonObject ?: return@runCatching null
-        cleanLastFmBio(bio.str("content")) ?: cleanLastFmBio(bio.str("summary"))
-    }.getOrNull()
-
-    /**
-     * Last.fm's bio without its HTML: the «Read more on Last.fm» link, the closing licence line, tags and entities go; paragraphs stay.
-     * Null when nothing readable is left (Last.fm sends only the link for an artist it has no bio for).
-     */
-    fun cleanLastFmBio(raw: String?): String? {
-        if (raw.isNullOrBlank()) return null
-        val text = raw
-            .replace(Regex("(?is)<a\\b[^>]*>.*?</a>\\.?"), " ")
-            .replace(Regex("(?i)User-contributed text is available under the Creative Commons By-SA License;?\\s*additional terms may apply\\.?"), " ")
-            .let(::stripTags)
-            .lines()
-            .joinToString("\n") { it.replace(Regex("[ \\t\\u00A0]+"), " ").trim() }
-            .replace(Regex("\\n{3,}"), "\n\n")
-            .trim()
-        return text.takeIf { it.any(Char::isLetter) }
-    }
-
     private fun stripTags(text: String): String =
         text.replace(Regex("<[^>]+>"), "")
             .replace("&quot;", "\"")
@@ -168,9 +142,9 @@ object ArtistBioFallback {
     }
 
     /** Where a fallback bio comes from: the «Acerca de» block names it under the text (attribution, CC BY-SA). */
-    enum class Source { WIKIPEDIA, LAST_FM, SPOTIFY, APPLE_MUSIC }
+    enum class Source { WIKIPEDIA, SPOTIFY, APPLE_MUSIC }
 
-    /** [language]: the one [text] is written in (Wikipedia's edition, Apple's page); null when the source does not say (Last.fm, Spotify). */
+    /** [language]: the one [text] is written in (Wikipedia's edition, Apple's page); null when the source does not say (Spotify). */
     data class Bio(val text: String, val source: Source, val language: String? = null)
 
     /**
@@ -182,16 +156,10 @@ object ArtistBioFallback {
     /** A request that got no answer; [fetch] stops at the first one. */
     private class Unanswered : Exception()
 
-    /** True when a Last.fm answer is an API error (error 33 for the embedded key): the other language would get the same answer. */
-    fun isLastFmError(body: String): Boolean = runCatching {
-        (json.parseToJsonElement(body) as? JsonObject)?.get("error") != null
-    }.getOrDefault(false)
-
     /**
      * The bio for [artistName]: Wikipedia in [languageTag]'s language, then Apple Music's bio in it ([appleBio], only when Apple's page
-     * has it in that language), then English Wikipedia ([InfoSourceOrder.artist]), then Last.fm in the same language and then in English.
-     * Stops at the first Wikipedia or Last.fm request that is not answered ([Outcome.failed]); an unanswered Apple page only skips its
-     * step. Cancellation is passed on; nothing else is thrown.
+     * has it in that language), then English Wikipedia ([InfoSourceOrder.artist]). Stops at the first Wikipedia request that is not
+     * answered ([Outcome.failed]); an unanswered Apple page only skips its step. Cancellation is passed on; nothing else is thrown.
      */
     suspend fun fetch(artistName: String, languageTag: String?, appleBio: (suspend () -> Bio?)? = null): Outcome {
         val name = artistName.trim()
@@ -208,12 +176,6 @@ object ArtistBioFallback {
             }
         } catch (e: Unanswered) {
             return Outcome(null, failed = true)
-        }
-        if (!LastFM.isInitialized()) return Outcome(null, failed = false)
-        for (lang in listOf(language, "en").distinct()) {
-            val body = LastFM.getArtistInfoBody(name, lang) ?: return Outcome(null, failed = true)
-            parseLastFmBio(body)?.let { return Outcome(Bio(it, Source.LAST_FM), failed = false) }
-            if (isLastFmError(body)) break
         }
         return Outcome(null, failed = false)
     }

@@ -103,7 +103,7 @@ class ArtistViewModel @Inject constructor(
     private var latestReleaseDatesFor: String? = null
 
     // Owner 2026-12-03: «la biografía no siempre aparece; que la jale de la web cuando no la encuentre». The «Acerca de» text
-    // when YouTube Music sends no description: Wikipedia (the user's language, then English), then Last.fm — see
+    // when YouTube Music sends no description: Wikipedia (the user's language, then English) — see
     // [iad1tya.echo.music.utils.ArtistBioFallback]. Null while loading, when YouTube Music has its own, or when no source has one.
     private val _fallbackBio = MutableStateFlow<iad1tya.echo.music.utils.ArtistBioFallback.Bio?>(null)
     val fallbackBio: StateFlow<iad1tya.echo.music.utils.ArtistBioFallback.Bio?> = _fallbackBio
@@ -139,7 +139,7 @@ class ArtistViewModel @Inject constructor(
                 iad1tya.echo.music.utils.resolveAppLanguageTag(context),
                 appleBio = { withTimeoutOrNull(APPLE_BIO_WAIT_MS) { appleBio.await() } },
             )
-            // Round 2 («agrega la información de Spotify del artista cuando no encuentres resultados»): when Wikipedia and Last.fm both
+            // Round 2 («agrega la información de Spotify del artista cuando no encuentres resultados»): when Wikipedia and Apple both
             // answered that they have none, the biography of the artist's Spotify page (read once for the page anyway). A Spotify read
             // that went unanswered makes this an unanswered request too.
             if (outcome.bio == null && !outcome.failed) {

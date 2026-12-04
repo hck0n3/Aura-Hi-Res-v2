@@ -58,8 +58,8 @@ object InfoSourceOrder {
     }
 
     /**
-     * Artists, when YouTube Music sends no bio: Wikipedia and Apple's bio in the app's language, then English Wikipedia (Last.fm and
-     * Spotify come after, as before). Apple's bio is never taken in another language: its page shows the app's language or the store's.
+     * Artists, when YouTube Music sends no bio: Wikipedia and Apple's bio in the app's language, then English Wikipedia (Spotify comes
+     * after, as before). Apple's bio is never taken in another language: its page shows the app's language or the store's.
      */
     fun artist(appLanguageTag: String?): List<Step> {
         val language = InfoLanguage.base(appLanguageTag) ?: "en"

@@ -8,7 +8,7 @@ import org.junit.Test
 
 /**
  * Owner 2026-12-03: «la biografía del artista no siempre aparece; que la jale de la web cuando no la encuentre». The parsing and the
- * page choice of [ArtistBioFallback] (Wikipedia, then Last.fm) — no network here.
+ * page choice of [ArtistBioFallback] (Wikipedia) — no network here.
  */
 class ArtistBioFallbackTest {
 
@@ -81,44 +81,6 @@ class ArtistBioFallbackTest {
         assertEquals("he", ArtistBioFallback.wikiLanguage("iw"))
         assertEquals("en", ArtistBioFallback.wikiLanguage(""))
         assertEquals("en", ArtistBioFallback.wikiLanguage(null))
-    }
-
-    @Test
-    fun `the Last fm bio loses its link, licence line and tags but keeps the paragraphs`() {
-        val body = """{"artist":{"name":"Alex Zurdo","bio":{"summary":"Short. <a href=\"https://www.last.fm/music/Alex+Zurdo\">Read more on Last.fm</a>",""" +
-            """"content":"Alex Zurdo is a Puerto Rican &quot;reggaeton&quot; artist.\n\nHe started in 1998. <a href=\"https://www.last.fm/music/Alex+Zurdo\">Read more on Last.fm</a>. """ +
-            """User-contributed text is available under the Creative Commons By-SA License; additional terms may apply."}}}"""
-        assertEquals(
-            "Alex Zurdo is a Puerto Rican \"reggaeton\" artist.\n\nHe started in 1998.",
-            ArtistBioFallback.parseLastFmBio(body),
-        )
-    }
-
-    @Test
-    fun `a Last fm answer with only the link, or an error, is no bio`() {
-        assertNull(
-            ArtistBioFallback.parseLastFmBio(
-                """{"artist":{"bio":{"summary":" <a href=\"https://www.last.fm/music/X\">Read more on Last.fm</a>","content":""}}}""",
-            ),
-        )
-        // Real answer of the embedded key on 2026-12-03 (error 33): a failure, never a bio.
-        assertNull(
-            ArtistBioFallback.parseLastFmBio(
-                """{"message":"Pro Required - The owner of this API key must have an active Pro subscription to call this method","error":33}""",
-            ),
-        )
-        assertNull(ArtistBioFallback.cleanLastFmBio("   "))
-    }
-
-    @Test
-    fun `only a Last fm API error stops the English retry, an answer without a bio does not`() {
-        assertTrue(ArtistBioFallback.isLastFmError("""{"message":"Pro Required","error":33}"""))
-        assertTrue(ArtistBioFallback.isLastFmError("""{"message":"The artist you supplied could not be found","error":6}"""))
-        assertFalse(
-            "a localized answer with an empty bio is asked again in English",
-            ArtistBioFallback.isLastFmError("""{"artist":{"bio":{"summary":" <a href=\"https://www.last.fm/music/X\">Read more on Last.fm</a>","content":""}}}"""),
-        )
-        assertFalse(ArtistBioFallback.isLastFmError("<html>502</html>"))
     }
 
     /** Owner 2026-12-03, round 2: the Spotify biography when nothing else has one. A real fragment of Juanes' (2026-12-03). */

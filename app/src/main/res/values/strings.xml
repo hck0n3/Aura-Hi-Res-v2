@@ -913,7 +913,6 @@
     <string name="artist_appears_on">Appears on</string>
     <string name="artist_fans_also_like">Fans might also like</string>
     <string name="artist_bio_source_wikipedia">Source: Wikipedia (CC BY-SA)</string>
-    <string name="artist_bio_source_lastfm">Source: Last.fm (CC BY-SA)</string>
     <string name="album_description_source_apple">Source: Apple Music</string>
     <string name="album_apple_audio_label">On Apple Music: %1$s</string>
     <string name="artist_bio_source_spotify">Source: Spotify</string>
