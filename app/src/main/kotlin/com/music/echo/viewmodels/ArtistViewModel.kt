@@ -531,7 +531,11 @@ class ArtistViewModel @Inject constructor(
     ): ArtistExtraSources.Built? {
         val key = ArtistLists.spotifyReleaseKey(release.id) ?: return ArtistExtraSources.Built(null)
         ArtistListResolver.register(key, release.name)
-        ArtistListResolver.load(context, key, ArtistExtraSources.BUILT_CHECK_TRACKS, background = true)
+        // Review fix: official songs only, as Apple's built releases (the matches are kept for the session; users' uploads are the
+        // last resort, never taken while building).
+        withContext(iad1tya.echo.music.spotifyimport.UploadedVideoMatch.Allowed(false)) {
+            ArtistListResolver.load(context, key, ArtistExtraSources.BUILT_CHECK_TRACKS, background = true)
+        }
         val state = ArtistListResolver.state(key).value
         if (state.failed) return null
         if (state.songs.isEmpty()) return ArtistExtraSources.Built(null)
