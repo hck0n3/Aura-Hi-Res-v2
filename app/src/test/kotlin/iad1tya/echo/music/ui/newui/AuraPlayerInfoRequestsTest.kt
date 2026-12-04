@@ -80,4 +80,30 @@ class AuraPlayerInfoRequestsTest {
         assertEquals("page", withTimeout(5_000) { second.await() })
         assertEquals(1, calls.get())
     }
+
+    @Test
+    fun `an unanswered request is not repeated for a few minutes, then it is`() = runBlocking {
+        var clock = 1_000L
+        val requests = AuraPlayerInfoRequests(CoroutineScope(SupervisorJob() + Dispatchers.Default)) { clock }
+        val calls = AtomicInteger()
+        val offline: suspend () -> String? = { calls.incrementAndGet(); null }
+        assertEquals(null, requests.once("credits:x", failed = { it == null }, request = offline))
+        clock += AuraPlayerInfoRequests.FAILURE_PAUSE_MS - 1
+        assertEquals(null, requests.once("credits:x", failed = { it == null }, request = offline))
+        assertEquals("the card scrolled back in asks nothing", 1, calls.get())
+        clock += 1
+        assertEquals("credits", requests.once("credits:x", failed = { it == null }) { calls.incrementAndGet(); "credits" })
+        assertEquals(2, calls.get())
+    }
+
+    @Test
+    fun `an answer is never held back as a failure`() = runBlocking {
+        val requests = requests()
+        val calls = AtomicInteger()
+        assertEquals("none", requests.once("notes:y", failed = { it == null }) { calls.incrementAndGet(); "none" })
+        withTimeout(5_000) {
+            while (requests.once("notes:y", failed = { it == null }) { calls.incrementAndGet(); "none" } == "none" && calls.get() < 2) yield()
+        }
+        assertEquals(2, calls.get())
+    }
 }

@@ -132,6 +132,9 @@ object AppleMusicSongCredits {
         return Credits(group("performer"), group("composer-and-lyrics"), group("production-and-engineering"), albumUrl)
     }
 
+    /** The credits this session already has for YouTube song [videoId] ([Credits.NONE] included); null when not asked yet. */
+    fun cached(videoId: String): Credits? = synchronized(cache) { cache[videoId] }
+
     /**
      * The credits of YouTube song [videoId] ([title] by [artist], [durationSec]) in the [country] store (`us` when iTunes does not
      * serve it). Null when the network failed (asked again next time the sheet opens); [Credits.NONE] when Apple has no such song or no
@@ -139,7 +142,7 @@ object AppleMusicSongCredits {
      * song (Apple's search page, ~40 KB). Never throws.
      */
     suspend fun fetch(videoId: String, title: String, artist: String, durationSec: Int?, country: String): Credits? {
-        synchronized(cache) { cache[videoId] }?.let { return it }
+        cached(videoId)?.let { return it }
         if (title.isBlank() || artist.isBlank()) return Credits.NONE
         val store = country.lowercase().ifBlank { "us" }
         val term = "$artist $title"

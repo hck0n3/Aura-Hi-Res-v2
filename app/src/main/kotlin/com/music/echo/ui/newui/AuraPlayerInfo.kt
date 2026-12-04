@@ -197,7 +197,7 @@ private fun rememberPlayerArtistSpotify(artistId: String, pageName: String?, ena
     LaunchedEffect(artistId, name, enabled) {
         if (!enabled || name.isEmpty() || info != null || ArtistViewModel.spotifyInfoCache.containsKey(artistId)) return@LaunchedEffect
         val appContext = context.applicationContext
-        val outcome = AuraPlayerInfoRequests.shared.once("spotify:$artistId") {
+        val outcome = AuraPlayerInfoRequests.shared.once("spotify:$artistId", failed = { it.failed }) {
             ArtistViewModel.spotifyInfoCache[artistId]
                 ?: SpotifyArtistInfo.fetch(appContext, name).also { if (!it.failed) ArtistViewModel.spotifyInfoCache[artistId] = it }
         }
@@ -214,13 +214,15 @@ private fun rememberPlayerArtistSpotify(artistId: String, pageName: String?, ena
  */
 @Composable
 private fun AuraSongCreditsCards(meta: MediaMetadata) {
-    var credits by remember(meta.id) { mutableStateOf<AppleMusicSongCredits.Credits?>(null) }
+    // Drawn at once when this session already has the song's credits (no card popping in a frame late).
+    var credits by remember(meta.id) { mutableStateOf(AppleMusicSongCredits.cached(meta.id)) }
     LaunchedEffect(meta.id) {
+        if (credits != null) return@LaunchedEffect
         val title = meta.title
         val artist = meta.artists.firstOrNull()?.name
         if (title.isBlank() || artist.isNullOrBlank()) return@LaunchedEffect
         val duration = meta.duration.takeIf { it > 0 }
-        credits = AuraPlayerInfoRequests.shared.once("credits:${meta.id}") {
+        credits = AuraPlayerInfoRequests.shared.once("credits:${meta.id}", failed = { it == null }) {
             AppleMusicSongCredits.fetch(meta.id, title, artist, duration, systemRegionCode())
         }
     }
@@ -229,7 +231,7 @@ private fun AuraSongCreditsCards(meta: MediaMetadata) {
     LaunchedEffect(albumUrl) {
         val url = albumUrl ?: return@LaunchedEffect
         if (notes != null) return@LaunchedEffect
-        notes = AuraPlayerInfoRequests.shared.once("album-notes:$url") { AppleAlbumNotes.fetch(url) }
+        notes = AuraPlayerInfoRequests.shared.once("album-notes:$url", failed = { it == null }) { AppleAlbumNotes.fetch(url) }
     }
 
     credits?.takeIf { !it.isEmpty }?.let { found ->
