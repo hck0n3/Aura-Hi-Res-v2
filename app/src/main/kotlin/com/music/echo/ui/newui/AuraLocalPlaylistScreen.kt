@@ -1406,6 +1406,59 @@ private fun AuraLocalPlaylistHeader(
 
         Spacer(Modifier.height(18.dp))
 
+        val playedForStart = rememberPlayedShuffleSet(contextId)
+        val startShuffle: (Boolean) -> Unit = { resetMemory ->
+            val seed = ShuffleContexts.seedPlayedIds(
+                resetMemory = resetMemory,
+                songIds = songs.map { it.song.id },
+                shufflePlayed = playedForStart,
+                playTimeMs = { id ->
+                    songs.firstOrNull { it.song.id == id }?.song?.song?.totalPlayTime ?: 0L
+                },
+            )
+            val ordered = if (resetMemory) {
+                songs.shuffled()
+            } else {
+                val (unheard, heard) = songs.partition { it.song.id !in seed }
+                unheard.shuffled() + heard.shuffled()
+            }
+            playerConnection.playQueue(
+                ListQueue(
+                    title = playlist.playlist.name,
+                    items = ordered.map { it.song.toMediaItem() },
+                    contextId = contextId,
+                    startShuffled = true,
+                    seedPlayedIds = seed,
+                ),
+            )
+        }
+        val onShuffleClick = rememberShuffleMemoryPrompt(
+            contextId = contextId,
+            playedCount = songs.count {
+                it.song.id in playedForStart
+            },
+            totalCount = songs.size,
+            onShuffle = startShuffle,
+        )
+        // «Mezcla inteligente»: the same lap question, then the lap's unheard songs shuffled with new songs woven in; with
+        // nothing left to hear or no suggestion to weave it is the ordinary shuffle above.
+        val onSmartMixClick = rememberShuffleMemoryPrompt(
+            contextId = contextId,
+            playedCount = songs.count { it.song.id in playedForStart },
+            totalCount = songs.size,
+        ) { resetMemory ->
+            val heard = ShuffleContexts.seedPlayedIds(
+                resetMemory = resetMemory,
+                songIds = songs.map { it.song.id },
+                shufflePlayed = playedForStart,
+                playTimeMs = { id ->
+                    songs.firstOrNull { it.song.id == id }?.song?.song?.totalPlayTime ?: 0L
+                },
+            )
+            onSmartMix?.invoke(heard) { startShuffle(resetMemory) }
+        }
+        var smartMixMenu by remember { mutableStateOf(false) }
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1413,59 +1466,6 @@ private fun AuraLocalPlaylistHeader(
             horizontalArrangement = rowArrangement,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val playedForStart = rememberPlayedShuffleSet(contextId)
-            val startShuffle: (Boolean) -> Unit = { resetMemory ->
-                val seed = ShuffleContexts.seedPlayedIds(
-                    resetMemory = resetMemory,
-                    songIds = songs.map { it.song.id },
-                    shufflePlayed = playedForStart,
-                    playTimeMs = { id ->
-                        songs.firstOrNull { it.song.id == id }?.song?.song?.totalPlayTime ?: 0L
-                    },
-                )
-                val ordered = if (resetMemory) {
-                    songs.shuffled()
-                } else {
-                    val (unheard, heard) = songs.partition { it.song.id !in seed }
-                    unheard.shuffled() + heard.shuffled()
-                }
-                playerConnection.playQueue(
-                    ListQueue(
-                        title = playlist.playlist.name,
-                        items = ordered.map { it.song.toMediaItem() },
-                        contextId = contextId,
-                        startShuffled = true,
-                        seedPlayedIds = seed,
-                    ),
-                )
-            }
-            val onShuffleClick = rememberShuffleMemoryPrompt(
-                contextId = contextId,
-                playedCount = songs.count {
-                    it.song.id in playedForStart
-                },
-                totalCount = songs.size,
-                onShuffle = startShuffle,
-            )
-            // «Mezcla inteligente»: the same lap question, then the lap's unheard songs shuffled with new songs woven in; with
-            // nothing left to hear or no suggestion to weave it is the ordinary shuffle above.
-            val onSmartMixClick = rememberShuffleMemoryPrompt(
-                contextId = contextId,
-                playedCount = songs.count { it.song.id in playedForStart },
-                totalCount = songs.size,
-            ) { resetMemory ->
-                val heard = ShuffleContexts.seedPlayedIds(
-                    resetMemory = resetMemory,
-                    songIds = songs.map { it.song.id },
-                    shufflePlayed = playedForStart,
-                    playTimeMs = { id ->
-                        songs.firstOrNull { it.song.id == id }?.song?.song?.totalPlayTime ?: 0L
-                    },
-                )
-                onSmartMix?.invoke(heard) { startShuffle(resetMemory) }
-            }
-            var smartMixMenu by remember { mutableStateOf(false) }
-
             Box(Modifier.weight(1f)) {
                 AuraHeaderButton(
                     icon = AuraIcons.Shuffle,
@@ -1484,7 +1484,6 @@ private fun AuraLocalPlaylistHeader(
                     onLongClickLabel = stringResource(R.string.smart_mix),
                     accent = false,
                     modifier = Modifier.fillMaxWidth().tvFocusable(isTvOrCar, scaleFocused = 1f),
-                    busy = smartMixBuilding,
                 )
                 AuraGlassMenu(expanded = smartMixMenu, onDismissRequest = { smartMixMenu = false }) {
                     DropdownMenuItem(
@@ -1529,6 +1528,33 @@ private fun AuraLocalPlaylistHeader(
                 accent = true,
                 modifier = Modifier.weight(1f).tvFocusable(isTvOrCar, scaleFocused = 1f),
             )
+        }
+
+        // «Mezcla inteligente», visible (owner 2026-12-04): the same action as the long press above, on its own row so both
+        // labels fit on a phone. It shows the build and ignores taps meanwhile, staying enabled for the TV remote (row 897).
+        if (onSmartMix != null) {
+            Spacer(Modifier.height(12.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = sidePad),
+                horizontalArrangement = rowArrangement,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AuraHeaderButton(
+                    icon = AuraIcons.Shuffle,
+                    label = stringResource(R.string.smart_mix),
+                    onClick = {
+                        if (!smartMixBuilding) {
+                            ActionLog.tap(ActionId.LPL_SMART_MIX)
+                            onSmartMixClick()
+                        }
+                    },
+                    accent = false,
+                    modifier = Modifier.weight(1f).tvFocusable(isTvOrCar, scaleFocused = 1f),
+                    busy = smartMixBuilding,
+                )
+            }
         }
 
         Spacer(modifier.height(12.dp))

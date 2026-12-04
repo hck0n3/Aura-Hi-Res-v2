@@ -147,7 +147,22 @@ class SmartMixQueueGuardTest {
         assertTrue(screen.contains("busy = smartMixBuilding,"))
         // Row 897: a disabled «Aleatorio» drops the TV remote's focus when it comes back from the menu; it ignores taps instead.
         assertFalse(screen.contains("enabled = !smartMixBuilding"))
-        assertEquals(2, Regex("""if \(!smartMixBuilding\)""").findAll(screen).count())
+        assertEquals(3, Regex("""if \(!smartMixBuilding\)""").findAll(screen).count())
+    }
+
+    /** Owner 2026-12-04: «Mezcla inteligente» is a visible button (own lists), the same action as «Aleatorio»'s long press. */
+    @Test
+    fun `the smart mix has its own visible button, and the long press stays`() {
+        val screen = main("ui/newui/AuraLocalPlaylistScreen.kt")
+        val button = screen.substringAfter("if (onSmartMix != null) {\n            Spacer(Modifier.height(12.dp))")
+            .substringBefore("\n        }\n")
+        assertTrue(button, button.contains("label = stringResource(R.string.smart_mix),"))
+        assertTrue(button, button.contains("onSmartMixClick()"))
+        assertTrue(button, button.contains("if (!smartMixBuilding) {"))
+        assertTrue(button, button.contains("busy = smartMixBuilding,"))
+        assertTrue(button, button.contains(".tvFocusable(isTvOrCar, scaleFocused = 1f)"))
+        assertFalse(button, button.contains("enabled ="))
+        assertTrue(screen.contains("ActionLog.tap(ActionId.LPL_SMART_MIX_MENU); smartMixMenu = true"))
     }
 
     @Test
