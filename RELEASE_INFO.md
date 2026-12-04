@@ -1,4 +1,44 @@
-# Aura Hi-Res v2.0.69-beta40 — beta privada: listas completas, artista completo con Apple y TV que responde al instante
+# Aura Hi-Res v2.0.69-beta41 — Mezcla inteligente, discografías completas y la info del artista en español
+
+Beta para probar, sobre la 2.0.69-beta40 (que se incluye entera; sus notas siguen abajo). Te llega por el actualizador con «Recibir versiones beta» encendido. Al abrirla te pedirá aceptar otra vez los Términos (versión 5) y verás una sola vez el aviso de la Política de privacidad actualizada.
+
+## Tus listas
+
+- **Mezcla inteligente:** mantén pulsado «Aleatorio» en una lista tuya ▸ «Mezcla inteligente». Mezcla tu lista con canciones parecidas que no conoces, marcadas para que las distingas; con «+» te quedas la que te guste y «Quitar todas las sugerencias» las quita de golpe.
+- **«Mejorar»:** en tus listas, una sugerencia cada 5 canciones; «+» la añade y «✕» la cambia por otra. Nunca te sugiere canciones, artistas ni álbumes que marcaste con «No me gusta».
+- **Descubrimiento semanal:** unas 30 canciones que no has escuchado, nuevas cada lunes, en Tu biblioteca. Se puede apagar.
+- **La lista hecha con IA de «Para ti»** cambia cada día según lo que escuchaste los últimos días, y nunca repite lo que ya conoces.
+
+## Listas de Apple Music y Spotify
+
+- **«Reintentar»** solo busca las canciones que faltan, y no aparece mientras la lista sigue cargando.
+- **Sin límite de canciones:** las listas largas se cargan enteras.
+- Las canciones que no están como oficiales se buscan, como último recurso, en listas de la comunidad y en vídeos subidos por usuarios (siempre la misma grabación; nunca karaoke, covers ni versiones en vivo de otra).
+- Si una lista se queda vacía (caso «This Is Michael Jackson»), el registro de Ajustes ▸ Registros ahora dice en qué paso falló, para poder arreglarlo.
+
+## Página del artista
+
+- **Discografía completa con YouTube Music, Apple Music y Spotify**, para todos los artistas. El disco que falta (por ejemplo «Lenguaje de Amor» de Alex Campos) se busca en este orden: álbum oficial (también en otro canal del artista), sus canciones oficiales, listas de la comunidad de ese disco y, por último, vídeos subidos por usuarios.
+- **«Videos musicales»** junta los de Apple Music con los de YouTube Music.
+- **Radio del artista** al estilo Spotify: sus canciones populares mezcladas con artistas parecidos, y empieza a sonar al instante.
+- **La biografía y la información del álbum en español:** si solo existen en otro idioma se traducen solas, con «Traducido del inglés · Ver original». Se puede apagar.
+
+## Reproductor y álbum
+
+- **Debajo de la letra:** la tarjeta «Acerca del artista», los créditos de la canción y «Sobre el álbum».
+- **Al final de cada álbum:** «Más de <artista>», lo más nuevo primero, con «Ver todo».
+
+## Inicio y Novedades
+
+- **«Lo más escuchado en tu país»** usa el país donde estás de verdad (antes podía salir España estando en Honduras).
+- **«Lanzamientos por género»** en Novedades, con los géneros de Apple Music.
+- **Todos los géneros tienen portada** (Inicio, Explorar, Géneros y «Tu año en Aura»); en «Tu año en Aura», el artista sin foto muestra la portada de su canción más escuchada.
+
+## Last.fm
+
+- **Se quitó Last.fm** de la biografía, las etiquetas de estilo, «Pedir música» y la opción «Mejorar recomendaciones con Last.fm» (su API ya no responde a las apps gratuitas). Las recomendaciones siguen con tu propio historial. El **scrobbling** sigue funcionando igual.
+
+---
 
 Beta para probar, sobre la 2.0.69-beta39 (que se incluye entera; sus notas siguen abajo). Te llega por el actualizador con «Recibir versiones beta» encendido.
 
