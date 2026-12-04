@@ -957,7 +957,8 @@ fun AuraLocalPlaylistScreen(
                     }
 
                     AuraAppleListRowFrame(
-                        showDivider = index < rows.lastIndex,
+                        // A «Mejorar» suggestion right after this row counts as a following row too.
+                        showDivider = index < rows.lastIndex || (index == segment.end - 1 && segment.suggestion != null),
                         dividerInset = AuraAppleCoverDividerInset,
                         modifier = Modifier.animateItem(),
                     ) {
@@ -1053,6 +1054,7 @@ fun AuraLocalPlaylistScreen(
                 item(key = "aura_lp_enhance_${suggestion.id}", contentType = "aura_lp_enhance") {
                     AuraEnhanceSuggestionRow(
                         song = suggestion,
+                        showDivider = segment.end < rows.size,
                         onPlay = {
                             ActionLog.tap(ActionId.LPL_ENHANCE_PLAY)
                             previewController.stop()
@@ -1644,13 +1646,14 @@ private fun AuraAddMusicButton(
 @Composable
 private fun AuraEnhanceSuggestionRow(
     song: iad1tya.echo.music.db.entities.Song,
+    showDivider: Boolean,
     onPlay: () -> Unit,
     onAdd: () -> Unit,
     onHide: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     AuraAppleListRowFrame(
-        showDivider = true,
+        showDivider = showDivider,
         dividerInset = AuraAppleCoverDividerInset,
         modifier = modifier.background(AuraPalette.Teal.copy(alpha = 0.08f)),
     ) {
