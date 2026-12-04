@@ -271,6 +271,8 @@ object ArtistListResolver {
         val raw = ArrayList<SpotifyTrack?>()
         var total = 0
         var albumName: String? = null
+        // Review fix: with no total reported, only an empty page ends the album (as [sourceComplete]) — not its first page.
+        var ended = false
         while (raw.size < SPOTIFY_RELEASE_MAX) {
             val offset = raw.size
             val album = spotifyRead(context, key, "release_tracks", offset) { Spotify.album(key.id, offset = offset, limit = ALBUM_PAGE) } ?: return null
@@ -279,9 +281,10 @@ object ArtistListResolver {
             albumName = album.name.takeIf { it.isNotBlank() }
             albumName?.let { releaseTitles[key.value] = it }
             page.mapTo(raw) { track -> track.takeIf { it.name.isNotBlank() && !it.isLocal }?.let { compact(it) } }
-            if (page.isEmpty() || raw.size >= total) break
+            ended = page.isEmpty() || (total > 0 && raw.size >= total)
+            if (ended) break
         }
-        val read = SpotifyReleaseRead(raw, albumName, complete = raw.size >= total)
+        val read = SpotifyReleaseRead(raw, albumName, complete = ended)
         if (raw.any { it != null }) spotifyReleases[key.value] = read
         return read
     }
