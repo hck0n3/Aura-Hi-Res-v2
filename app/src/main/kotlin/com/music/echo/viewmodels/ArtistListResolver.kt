@@ -164,6 +164,9 @@ object ArtistListResolver {
         /** Keys of the missing tracks a release's playlist fill looked at (answered, or it cannot run) and did not find. */
         var covered = HashSet<String>()
 
+        /** While a release's official pass runs ahead of its uploads pass: its end is not the list's (no LIST_DONE line). */
+        var holdDone = false
+
         /** When the source was last read whole (wall clock, 0: never); whether the disk copy was looked for; what was last written there. */
         var checkedAtMs = 0L
         var restoreTried = false
@@ -565,8 +568,16 @@ object ArtistListResolver {
         if (isRelease(key) && upTo == ALL && uploads && !lastResort) {
             // A track already settled that this opening looks for again (its mark expired: the daily re-check) gets users' uploads too.
             val rechecked = synchronized(entry) { entry.recheck.mapTo(HashSet()) { ListMatchCache.keyOf(entry.tracks[it]) } }
-            if (!withContext(iad1tya.echo.music.spotifyimport.UploadedVideoMatch.Allowed(false)) { searchAll() }) return
+            synchronized(entry) { entry.holdDone = true }
+            val official = try {
+                withContext(iad1tya.echo.music.spotifyimport.UploadedVideoMatch.Allowed(false)) { searchAll() }
+            } finally {
+                synchronized(entry) { entry.holdDone = false }
+            }
+            if (!official) return
             synchronized(entry) {
+                // The list's end is told once, after the uploads pass (or below, when there is none).
+                entry.state.value = entry.state.value.copy(done = false)
                 entry.results.forEachIndexed { index, row ->
                     val trackKey = ListMatchCache.keyOf(entry.tracks[index])
                     val again = trackKey in rechecked && !cache.isMissingThorough(trackKey, release = true)
@@ -577,10 +588,12 @@ object ArtistListResolver {
                         if (again) entry.searched.remove(trackKey)
                     }
                 }
-                if (entry.recheck.isNotEmpty()) entry.state.value = entry.state.value.copy(done = false)
             }
             // Rule 7: nothing for users' uploads (the fill did not answer, or found the rest): no second pass, no second fill request.
-            if (synchronized(entry) { entry.recheck.isEmpty() }) return
+            if (synchronized(entry) { entry.recheck.isEmpty() }) {
+                publish(key, entry, background)
+                return
+            }
         }
         searchAll()
     }
@@ -717,7 +730,7 @@ object ArtistListResolver {
             val wasDone = entry.state.value.done
             val settledMissing = settledIndexes(entry).mapTo(HashSet()) { entry.results[it]!!.id }
             State(rows = distinctRows(rows), total = total, done = done, running = true, settledMissing = settledMissing)
-                .also { entry.state.value = it }.takeIf { done && !wasDone }
+                .also { entry.state.value = it }.takeIf { done && !wasDone && !entry.holdDone }
         }
         if (finished != null) {
             val counts = arrayOf<Any?>(key.value, finished.rows.size, finished.songs.size, finished.rows.size - finished.songs.size)
