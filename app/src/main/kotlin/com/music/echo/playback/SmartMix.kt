@@ -15,7 +15,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * «Mezcla inteligente» — the player side. The order is made on the phone (LocalPlaylistViewModel + [SmartMixWeave]) and
- * played as it is: no MusicService change.
+ * played as it is; MusicService only leaves the suggestions out of the list's coverage and turns shuffle off for this queue
+ * ([iad1tya.echo.music.playback.queues.Queue.playsInOwnOrder]).
  */
 object SmartMix {
     /**
@@ -41,6 +42,14 @@ object SmartMix {
      * every PENDING suggestion but the playing one leaves the queue, from the end first. One the user already added with
      * «+» ([listSongIds] = the source list's songs now) is the list's own and stays. Null = the source list is not known
      * (another queue, or not loaded yet): nothing is removed. Main thread. Returns how many went.
+     *
+     * Cost (rule 7, fresh review 2026-12-04): the timeline is read once, then one `removeMediaItems` per contiguous range —
+     * with one suggestion in three that is one call per pending suggestion, at most [SmartMixWeave.MAX_SUGGESTIONS] (30), each
+     * a timeline change the player, the session and MusicService answer. It runs once per explicit tap («Quitar todas», turning
+     * shuffle on), never per frame or per song. Not replaced by one `replaceMediaItems` of the tail on purpose: when media3
+     * cannot update the sources in place it adds the new items and removes the old ones, i.e. every following song becomes a
+     * new source and the next song's prepared state is lost (not verified on a device) — a riskier cost, during playback and
+     * crossfade, than a short burst of removals.
      */
     fun removeSuggestions(player: Player, listSongIds: Set<String>?): Int {
         if (listSongIds == null) return 0
