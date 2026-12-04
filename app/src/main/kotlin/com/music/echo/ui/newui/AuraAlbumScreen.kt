@@ -1539,6 +1539,8 @@ internal fun openArtistDiscography(navController: NavController, link: iad1tya.e
         artistExtras = null,
         liveAlbumsTitle = "",
         onYtItemClick = { item -> if (item is AlbumItem) navController.navigateOnce("album/${item.id}") },
+        // The index is the album page's copy of the artist's sections, not the artist page's reordered one: its own key.
+        bufferKey = "album_${link.sectionIndex}",
     )
 }
 

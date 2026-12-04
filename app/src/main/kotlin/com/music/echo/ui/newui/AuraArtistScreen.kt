@@ -1661,6 +1661,8 @@ internal fun auraArtistOpenSectionAll(
     liveAlbumsTitle: String,
     onYtItemClick: (YTItem) -> Unit,
     compilationsTitle: String = "",
+    /** The buffered discography's cache key suffix; another page's shelves (the album page's) pass their own, so they never collide. */
+    bufferKey: String = sectionIndex.toString(),
 ) {
     // The «Álbumes en vivo» are left out of the «Ver todos» of the artist's own album / single shelves,
     // YouTube Music's list and its iTunes completion alike (owner 2026-12-03: «sin ponerlos repetidos»).
@@ -1698,7 +1700,7 @@ internal fun auraArtistOpenSectionAll(
         // the "Key by artist AND browse" comment in ArtistItemsViewModel.
         navController.navigate(
             "artist/$artistId/items" +
-                "?browseId=${ArtistSectionBuffer.DISCOGRAPHY_BUFFER_BROWSE_ID}_$sectionIndex",
+                "?browseId=${ArtistSectionBuffer.DISCOGRAPHY_BUFFER_BROWSE_ID}_$bufferKey",
         )
     } else {
         // The «This Is» tile only opens from the page; a shelf holding only it opens it.

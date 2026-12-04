@@ -104,7 +104,7 @@ constructor(
     // patrón que ArtistViewModel.pageCache: en memoria, por proceso, solo pinta instantáneo una
     // REVISITA dentro de la misma sesión — no acelera la primera vez que se ve un álbum nunca visto,
     // esa sigue siendo una espera de red real e irreducible.
-    /** The album artist ([artistId], [artistName]) and their discography shelf ([section] at [sectionIndex] of their page; null = none). */
+    /** The album artist ([artistId], [artistName]) and their discography shelf ([section], null = none, at [sectionIndex] of YouTube's sections). */
     data class MoreFromArtistLink(
         val artistId: String,
         val artistName: String,

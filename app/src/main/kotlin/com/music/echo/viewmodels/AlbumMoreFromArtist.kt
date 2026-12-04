@@ -46,7 +46,8 @@ object AlbumMoreFromArtist {
 
     /**
      * The shelf whose «Ver todos» is the artist's discography: the first one of the artist page made only of albums (YouTube lists the
-     * albums before the singles) that is not a guest shelf; null when the page has none. Its index is the one the artist page uses.
+     * albums before the singles) that is not a guest shelf; null when the page has none. Its index is in [sections] as YouTube gave
+     * them, NOT the artist page's reordered shelves, so it must never share that page's buffered-discography key.
      */
     fun discographySection(sections: List<ArtistSection>, isGuestSection: (String) -> Boolean): IndexedValue<ArtistSection>? =
         sections.withIndex().firstOrNull { (_, section) ->
