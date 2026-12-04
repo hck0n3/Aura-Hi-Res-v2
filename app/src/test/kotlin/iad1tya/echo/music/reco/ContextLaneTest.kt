@@ -448,14 +448,10 @@ class ContextLaneTest {
     }
 
     @Test
-    fun `last fm tags give a family and a spanish hint, never more`() {
-        val tags = listOf("christian hip hop" to 100, "reggaeton" to 70, "latin" to 40, "seen live" to 5)
-        assertEquals(MusicStyle.FAMILY_URBAN, ArtistTagStyles.familyFromTags(tags))
-        assertEquals("es", ArtistTagStyles.languageFromTags(tags))
-        assertNull(ArtistTagStyles.languageFromTags(listOf("rock" to 100, "latin" to 5)))
-        assertNull(ArtistTagStyles.familyFromTags(listOf("christian hip hop" to 50, "rock" to 50)))
-        val lane = ArtistTagStyles.TagLane("urbano", "es")
-        assertEquals(lane, ArtistTagStyles.decodeLane(ArtistTagStyles.encodeLane(lane)))
+    fun `the stored last fm lane hints are still read back`() {
+        assertEquals(ArtistTagStyles.TagLane("urbano", "es"), ArtistTagStyles.decodeLane("urbano|es"))
         assertEquals(ArtistTagStyles.TagLane(null, "es"), ArtistTagStyles.decodeLane("|es"))
+        assertEquals(ArtistTagStyles.TagLane("rock", null), ArtistTagStyles.decodeLane("rock|"))
+        assertEquals(ArtistTagStyles.TagLane(null, null), ArtistTagStyles.decodeLane("|"))
     }
 }

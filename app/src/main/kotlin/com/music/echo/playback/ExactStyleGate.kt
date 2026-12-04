@@ -35,7 +35,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
@@ -159,9 +158,6 @@ private const val LANE_FILL_SEED_ARTISTS = 2
 private const val LANE_FILL_RELATED_ARTISTS = 2
 private const val LANE_FILL_SONGS_PER_ARTIST = 6
 private const val LANE_FILL_TAKE = 14
-
-/** Last.fm lookups for this batch's artists may delay the batch by at most this much (silent: early seed). */
-private const val TAG_ENRICH_WAIT_MS = 1_500L
 
 /** Row 435: the longest the continuation gate waits for album years before judging a batch (bounded; the rest is unknown). */
 private const val ERA_PREFETCH_MS = 3_500L
@@ -345,21 +341,6 @@ internal suspend fun MusicService.exactStyleFilter(
     val poolTexts = pool.map { it.trackText() }
     learnFrom(poolTexts + items.map { it.trackText() })
 
-    // Fila 356, punto 1 — Last.fm tags for the artists that decide: the anchor's / the collection's most
-    // frequent ones first (their own failure budget), then this batch's. Bounded wait; the lookups that do
-    // not make it in time still land in the cache for the next batch.
-    val anchorArtists = if (collection) {
-        poolTexts.mapNotNull { it.primary }.groupingBy { it.trim().lowercase() }.eachCount()
-            .entries.sortedByDescending { it.value }.take(8).map { it.key }
-    } else {
-        listOfNotNull(anchor?.artists?.firstOrNull()?.name)
-    }
-    val batchArtists = items.mapNotNull { it.trackText().primary }
-    val tagJob = scope.launch(Dispatchers.IO + SilentHandler) {
-        runCatching { ArtistTagStyles.enrich(service, anchorArtists) }
-        runCatching { ArtistTagStyles.enrich(service, batchArtists) }
-    }
-    withTimeoutOrNull(TAG_ENRICH_WAIT_MS) { tagJob.join() }
     val tags = runCatching { ArtistTagStyles.snapshot(service) }.getOrDefault(emptyMap())
     val memory = runCatching { ArtistStyleMemory.snapshot(service) }.getOrDefault(emptyMap())
     // Row 459 — what else is known about the artists: the language they sing in (learned), the family / language

@@ -158,29 +158,6 @@ object EdgeClient {
         }
     }
 
-    /**
-     * Function 4: the style tags of one artist from the shared cache of the Worker, or null — no address, switched off, slow
-     * (1.5 s), not found, anything — and the caller then asks Last.fm directly, exactly as before. Only the artist NAME travels (the
-     * same thing the app already sends to Last.fm); it is never written to the log.
-     */
-    suspend fun artistTags(context: Context, artist: String): List<Pair<String, Int>>? = withContext(Dispatchers.IO) {
-        val s = settings(context)
-        if (!s.enabled || s.base.isBlank() || artist.isBlank()) return@withContext null
-        var conn: HttpURLConnection? = null
-        try {
-            conn = (URL("${s.base}/v1/tags?artist=" + java.net.URLEncoder.encode(artist.take(80), "UTF-8")).openConnection() as HttpURLConnection).apply {
-                connectTimeout = TAGS_TIMEOUT_MS
-                readTimeout = TAGS_TIMEOUT_MS
-            }
-            if (conn.responseCode != 200) return@withContext null
-            readCapped(conn, MAX_CONFIG_BYTES)?.let(EdgeTags::parse)
-        } catch (_: Exception) {
-            null
-        } finally {
-            conn?.disconnect()
-        }
-    }
-
     // ── Function 5: encrypted cloud backup ─────────────────────────────────────────────────────────────────────────────────────
 
     /** What the user's account of copies holds: how many, and when the newest was made (epoch ms). */

@@ -230,30 +230,6 @@ class ArtistStyleMemoryTest {
 class ExactStyleImprovementsTest {
 
     @Test
-    fun `Last_fm tags name the artist's style when they clearly agree`() {
-        assertEquals("cumbia", ArtistTagStyles.styleFromTags(listOf("cumbia" to 100, "christian" to 80, "latin" to 60)))
-        assertEquals("salsa", ArtistTagStyles.styleFromTags(listOf("salsa" to 100, "salsa romantica" to 40, "cumbia" to 10)))
-        assertEquals("rock", ArtistTagStyles.styleFromTags(listOf("rock en español" to 100, "seen live" to 50)))
-        assertNull(ArtistTagStyles.styleFromTags(listOf("cumbia" to 100, "salsa" to 90))) // no clear leader
-        assertNull(ArtistTagStyles.styleFromTags(listOf("christian" to 100, "latin" to 80))) // say no style
-        assertNull(ArtistTagStyles.styleFromTags(listOf("cumbia" to 3))) // one stray, weak tag
-        assertNull(ArtistTagStyles.styleFromTags(emptyList()))
-    }
-
-    @Test
-    fun `Last_fm tags tell a Christian artist apart from its style (fila 365)`() {
-        // Petra: the style is rock, and the tags also say it is Christian — both are kept.
-        val petra = listOf("christian rock" to 100, "rock" to 60, "ccm" to 40, "80s" to 20)
-        assertEquals("rock", ArtistTagStyles.styleFromTags(petra))
-        assertTrue(ArtistTagStyles.christianFromTags(petra))
-        assertTrue(ArtistTagStyles.christianFromTags(listOf("pop" to 100, "contemporary christian" to 30)))
-        assertTrue(ArtistTagStyles.christianFromTags(listOf("Alabanza" to 100)))
-        assertFalse(ArtistTagStyles.christianFromTags(listOf("rock" to 100, "80s" to 50)))
-        assertFalse(ArtistTagStyles.christianFromTags(listOf("rock" to 100, "christian" to 5))) // one stray tag
-        assertFalse(ArtistTagStyles.christianFromTags(emptyList()))
-    }
-
-    @Test
     fun `a quickly skipped artist is out for the rest of the queue`() {
         val target = StyleContinuity.Target(setOf("cumbia"), TitleLanguage.ES, christian = true)
         val skipped = StyleContinuity.Candidate(
