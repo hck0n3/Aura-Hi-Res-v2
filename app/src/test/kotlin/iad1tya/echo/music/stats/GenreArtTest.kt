@@ -59,7 +59,7 @@ class GenreArtTest {
     fun `Tu año en Aura draws each genre with the user's own covers, never an empty box`() {
         val stories = main("ui/newui/AuraWrappedStories.kt")
         val row = stories.substringAfter("private fun AuraWrappedStoryRow(").substringBefore("internal fun AuraWrappedStoryLabel(")
-        assertTrue(row.contains("AuraGenreArt(art = GenreArt.pick(genreCovers, null, entry.name), size = 44.dp, seed = entry.key)"))
+        assertTrue(row.contains("AuraGenreArt(art = GenreArt.pick(genreCovers, null, entry.name), size = 44.dp, seed = entry.key, decodeTo = 128)"))
         assertFalse("the empty coloured box is gone", row.contains(".background(AuraPalette.coverPlaceholder(entry.key))"))
         assertTrue(stories.contains("genreCovers = if (genres) summary.genreCovers[entry.key].orEmpty() else emptyList(),"))
         assertTrue("the shared genre card carries a cover", stories.contains("summary.genreCovers[it.key]?.firstOrNull()"))

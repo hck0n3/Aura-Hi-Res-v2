@@ -626,6 +626,7 @@ private fun AuraWrappedTile(
                         size = block,
                         seed = it.key,
                         shape = RectangleShape,
+                        decodeTo = 128,
                     )
                 }
                 WrappedHub.Tile.PERSONALITY -> AuraWrappedGlyphBlock(block) {

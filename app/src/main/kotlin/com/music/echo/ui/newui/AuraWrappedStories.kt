@@ -765,7 +765,7 @@ private fun AuraWrappedStoryRow(
         )
         if (genre) {
             // Owner 2026-12-04 («los géneros no tienen portadas y me aparecieron solo cuadros vacíos»): the user's own covers.
-            AuraGenreArt(art = GenreArt.pick(genreCovers, null, entry.name), size = 44.dp, seed = entry.key)
+            AuraGenreArt(art = GenreArt.pick(genreCovers, null, entry.name), size = 44.dp, seed = entry.key, decodeTo = 128)
         } else {
             AuraCover(thumbnailUrl = artUrl, size = 44.dp, seed = entry.id, shape = if (circle) CircleShape else AuraShapes.Artwork)
         }
