@@ -894,6 +894,11 @@ val AiPlaylistEnabledKey = booleanPreferencesKey("ai_playlist_enabled")
 // Opt-in (default false): daily worker that rebuilds the ONE persistent "Recomendado para ti (IA)"
 // playlist from the user's listening history (AutoRecoPlaylistWorker). Off = zero network/battery cost.
 val AiRecommendedPlaylistKey = booleanPreferencesKey("aiRecommendedPlaylist")
+// «Descubrimiento semanal» (WeeklyDiscoveryWorker), default ON — read as `!= false`. The ids of its last weeks
+// (WeeklyDiscoveryPlan.pushHistory) and when a non-forced run last tried, so a failing week does not retry on every start.
+val WeeklyDiscoveryKey = booleanPreferencesKey("weeklyDiscovery")
+val WeeklyDiscoveryHistoryKey = stringPreferencesKey("weeklyDiscoveryHistory")
+val WeeklyDiscoveryAttemptKey = longPreferencesKey("weeklyDiscoveryAttemptMs")
 val OpenRouterApiKey = stringPreferencesKey("openRouterApiKey")
 val AiProviderKey = stringPreferencesKey("aiProvider")
 val OpenRouterBaseUrlKey = stringPreferencesKey("openRouterBaseUrl")

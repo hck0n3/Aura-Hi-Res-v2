@@ -159,7 +159,9 @@ class AutoRecoPlaylistWorker(
         }.getOrDefault(emptyList())
         val previousIds = previousSongs.map { it.song.id }.toSet()
         val previousTitles = previousSongs.take(24).joinToString(", ") { it.song.title }
-        val excludeIds = knownIds + previousIds
+        // «Descubrimiento semanal» already offers its songs this week: the daily list does not repeat them.
+        val weeklyIds = runCatching { database.playlistSongs(WeeklyDiscoveryWorker.PLAYLIST_ID).first().map { it.song.id } }.getOrDefault(emptyList())
+        val excludeIds = knownIds + previousIds + weeklyIds
 
         val promptSeeds = RecoTasteSeeds.forPrompt(seeds)
         fun linesOf(vararg tiers: RecoTasteSeeds.Tier) = promptSeeds

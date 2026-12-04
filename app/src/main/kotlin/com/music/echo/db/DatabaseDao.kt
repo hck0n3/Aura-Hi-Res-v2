@@ -1577,6 +1577,20 @@ interface DatabaseDao {
     @Query("SELECT * FROM event ORDER BY rowId DESC LIMIT :limit")
     fun recentEventsWithSong(limit: Int): Flow<List<EventWithSong>>
 
+    /**
+     * «Descubrimiento semanal»: every song the user already has — liked, in the library, or in a saved playlist (the daily AI list
+     * included, the weekly list itself not). Id-only on purpose, read once per weekly run.
+     */
+    @Query(
+        """
+        SELECT id FROM song WHERE liked = 1 OR inLibrary IS NOT NULL
+        UNION
+        SELECT m.songId FROM playlist_song_map m JOIN playlist p ON p.id = m.playlistId
+        WHERE p.bookmarkedAt IS NOT NULL AND p.id != 'AURA_WEEKLY'
+        """,
+    )
+    suspend fun weeklyKnownSongIds(): List<String>
+
     /** Distinct song ids ever played, newest first. Id-only on purpose: no relations are materialised. */
     @Query("SELECT songId FROM event GROUP BY songId ORDER BY MAX(id) DESC LIMIT :limit")
     suspend fun recentPlayedSongIds(limit: Int): List<String>
@@ -2071,7 +2085,7 @@ interface DatabaseDao {
     @Query(
         """
         SELECT * FROM playlist
-        WHERE browseId IS NULL AND bookmarkedAt IS NOT NULL AND isLocal = 0
+        WHERE browseId IS NULL AND bookmarkedAt IS NOT NULL AND isLocal = 0 AND id != 'AURA_WEEKLY'
           AND isEditable = 1 AND id != 'AURA_AI_RECS' AND id != 'SPOTIFY_LIKED_SONGS'
           AND NOT (substr(id, 1, 8) = 'SPOTIFY_'
             AND NOT EXISTS (SELECT 1 FROM playlist_song_map WHERE playlist_song_map.playlistId = playlist.id))
@@ -2083,7 +2097,7 @@ interface DatabaseDao {
     @Query(
         """
         SELECT COUNT(*) FROM playlist
-        WHERE browseId IS NULL AND bookmarkedAt IS NOT NULL AND isLocal = 0
+        WHERE browseId IS NULL AND bookmarkedAt IS NOT NULL AND isLocal = 0 AND id != 'AURA_WEEKLY'
           AND isEditable = 1 AND id != 'AURA_AI_RECS' AND id != 'SPOTIFY_LIKED_SONGS'
           AND NOT (substr(id, 1, 8) = 'SPOTIFY_'
             AND NOT EXISTS (SELECT 1 FROM playlist_song_map WHERE playlist_song_map.playlistId = playlist.id))
@@ -2816,7 +2830,7 @@ interface DatabaseDao {
         """
         SELECT id, name, browseId FROM playlist
         WHERE bookmarkedAt IS NOT NULL AND isEditable = 1
-          AND id NOT IN ('LP_LIKED', 'LP_DOWNLOADED', 'AURA_AI_RECS')
+          AND id NOT IN ('LP_LIKED', 'LP_DOWNLOADED', 'AURA_AI_RECS', 'AURA_WEEKLY')
         """
     )
     suspend fun syncPlaylistRows(): List<SyncPlaylistRow>
@@ -2827,7 +2841,7 @@ interface DatabaseDao {
         JOIN playlist p ON p.id = m.playlistId
         JOIN song s ON s.id = m.songId
         WHERE p.bookmarkedAt IS NOT NULL AND p.isEditable = 1
-          AND p.id NOT IN ('LP_LIKED', 'LP_DOWNLOADED', 'AURA_AI_RECS')
+          AND p.id NOT IN ('LP_LIKED', 'LP_DOWNLOADED', 'AURA_AI_RECS', 'AURA_WEEKLY')
           AND s.isLocal = 0
         ORDER BY m.playlistId, m.position, m.id
         """
@@ -2939,7 +2953,7 @@ interface DatabaseDao {
                        JOIN playlist ON playlist.id = playlist_song_map.playlistId
                        WHERE playlist_song_map.songId = song.id
                          AND (playlist.bookmarkedAt IS NOT NULL OR playlist.browseId IS NULL OR playlist.isLocal = 1)
-                         AND playlist.id != 'AURA_AI_RECS'
+                         AND playlist.id != 'AURA_AI_RECS' AND playlist.id != 'AURA_WEEKLY'
                    ) THEN 1 ELSE 0 END) AS playlistSongs,
                SUM(CASE WHEN song.inLibrary IS NOT NULL THEN 1 ELSE 0 END) AS librarySongs,
                SUM((SELECT COUNT(*) FROM event WHERE event.songId = song.id)) AS plays

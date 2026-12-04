@@ -401,6 +401,14 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
                 iad1tya.echo.music.reco.AutoRecoPlaylistWorker.enqueueIfStale(this@App)
             }.onFailure { onScheduleFailed(it, "Failed to refresh stale AI recommended playlist") }
         }
+        // «Descubrimiento semanal»: daily check, a no-op until the list is from an earlier week; plus the same cold-start kick.
+        runCatching { iad1tya.echo.music.reco.WeeklyDiscoveryWorker.schedule(this) }
+            .onFailure { onScheduleFailed(it, "Failed to schedule weekly discovery worker") }
+        applicationScope.launch(Dispatchers.IO) {
+            runCatching {
+                iad1tya.echo.music.reco.WeeklyDiscoveryWorker.enqueueIfStale(this@App)
+            }.onFailure { onScheduleFailed(it, "Failed to refresh stale weekly discovery playlist") }
+        }
 
         // Schedule the weekly app-update check (notifies once per new version when one is found).
         runCatching { iad1tya.echo.music.echomusic.updater.UpdateCheckWorker.schedule(this) }

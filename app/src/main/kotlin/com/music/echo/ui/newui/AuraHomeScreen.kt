@@ -197,6 +197,7 @@ fun AuraHomeScreen(
     val timeOfDayMix by viewModel.timeOfDayMix.collectAsState()
     val aiRecommendedPlaylist by viewModel.aiRecommendedPlaylist.collectAsState()
     val aiRecommendedSongs by viewModel.aiRecommendedSongs.collectAsState()
+    val weeklyDiscoverySongs by viewModel.weeklyDiscoverySongs.collectAsState()
     val communityPlaylists by viewModel.communityPlaylists.collectAsState()
     val newFromArtists by viewModel.newFromArtists.collectAsState()
     val genreMix by viewModel.genreMix.collectAsState()
@@ -320,10 +321,12 @@ fun AuraHomeScreen(
     val (aiRecsEnabled) = rememberPreference(AiRecommendedPlaylistKey, false)
     val pins = if (showSpeedDial) speedDialItems else emptyList()
     val aiSongs = if (aiRecsEnabled) aiRecommendedSongs else null
+    val (weeklyEnabled) = rememberPreference(iad1tya.echo.music.constants.WeeklyDiscoveryKey, true)
+    val weeklySongs = if (weeklyEnabled) weeklyDiscoverySongs else null
     val homeSections = remember(
         randomizeHomeOrder, randomSeed, tasteOnlyHome, perfOn, ytmShelves, keepListening, newFromArtists, dailyMixes,
         genreMix, similarRecommendations, forgottenFavorites, monthTop, aiSongs, pinnedPodcasts, accountPlaylists,
-        communityPlaylists, homePage?.sections, explorePage?.moodAndGenres,
+        communityPlaylists, homePage?.sections, explorePage?.moodAndGenres, weeklySongs,
     ) {
         val used = ytmShelves?.usedSections.orEmpty()
         computeHomeSections(
@@ -343,6 +346,7 @@ fun AuraHomeScreen(
             hasCommunity = !communityPlaylists.isNullOrEmpty(),
             homePageSectionIndexes = homePage?.sections.orEmpty().indices.filter { it !in used },
             hasMoodAndGenres = explorePage?.moodAndGenres != null,
+            hasWeeklyDiscovery = !weeklySongs.isNullOrEmpty(),
         )
     }
 
@@ -352,7 +356,7 @@ fun AuraHomeScreen(
     val feed = remember(
         homeSections, pins, ytmShelves, quickPicks, timeOfDayMix, aiRecommendedSongs, aiSongs, recentlyPlayed,
         keepListening, newFromArtists, dailyMixes, genreMix, similarRecommendations, forgottenFavorites, monthTop,
-        accountPlaylists, communityPlaylists, homePage?.sections, perfOn,
+        accountPlaylists, communityPlaylists, homePage?.sections, perfOn, weeklySongs,
     ) {
         buildAuraHomeFeed(
             sections = homeSections,
@@ -374,6 +378,7 @@ fun AuraHomeScreen(
             community = communityPlaylists,
             homePageSections = homePage?.sections,
             perfOn = perfOn,
+            weeklySongs = weeklySongs,
         )
     }
     val heroCarouselSongs = feed.hero
@@ -1368,6 +1373,47 @@ fun AuraHomeScreen(
                             }
                         }
 
+                        // «Descubrimiento semanal»: a shelf; the header opens the whole list.
+                        HomeSection.WeeklyDiscovery -> {
+                            feed.weekly?.let { shown ->
+                                item(key = "aura_home_weekly", contentType = "aura_home_weekly") {
+                                    val weeklyTitle = stringResource(R.string.weekly_discovery_title)
+                                    val weeklyAll = weeklySongs.orEmpty()
+                                    Column(Modifier.animateItem()) {
+                                        AuraSectionHeader(
+                                            title = weeklyTitle,
+                                            label = stringResource(R.string.weekly_discovery_subtitle),
+                                            onClick = {
+                                                ActionLog.tap(ActionId.HOME_WEEKLY)
+                                                navController.navigate("local_playlist/${iad1tya.echo.music.reco.WeeklyDiscoveryWorker.PLAYLIST_ID}")
+                                            },
+                                        )
+                                        AuraShelf {
+                                            items(shown, key = { it.id }) { song ->
+                                                AuraSongShelfCard(
+                                                    song = song,
+                                                    cardScale = cardScale,
+                                                    isActive = song.id == mediaMetadata?.id,
+                                                    isPlaying = isPlaying,
+                                                    onClick = {
+                                                        ActionLog.tap(ActionId.HOME_WEEKLY_SONG)
+                                                        playerConnection.playQueue(
+                                                            ListQueue(
+                                                                title = weeklyTitle,
+                                                                items = weeklyAll.map { it.toMediaItem() },
+                                                                startIndex = weeklyAll.indexOfFirst { it.id == song.id }.coerceAtLeast(0),
+                                                            ),
+                                                        )
+                                                    },
+                                                    onLongClick = { songMenu(song) },
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         // Tus podcasts (fijados)
                         HomeSection.Podcasts -> {
                             if (pinnedPodcasts.isNotEmpty()) {
@@ -1712,6 +1758,8 @@ internal class AuraHomeFeed(
     val rawSections: Map<Int, List<YTItem>>,
     /** The quick access's pins, claimed first: kept so the discovery shelves do not repeat them either ([auraHomeFeedKeys]). */
     val pins: List<YTItem> = emptyList(),
+    /** «Descubrimiento semanal», after the «already shown» rule. */
+    val weekly: List<Song>? = null,
 )
 
 /** Local mixes «Tus mixes» shows at most (one in perf mode, as the old daily-mix cap). */
@@ -1720,6 +1768,9 @@ private const val AURA_LOCAL_MIXES_MAX = 3
 /** Rows «Lo más escuchado este mes» and the AI list show. */
 private const val AURA_MONTH_TOP_SHOWN = 12
 private const val AURA_AI_ROWS_SHOWN = 6
+
+/** Cards the «Descubrimiento semanal» shelf shows (the whole list is one tap away). */
+private const val AURA_WEEKLY_SHOWN = 12
 
 /**
  * «Reproducir todo» of an Inicio shelf of library [songs]: the shelf as its own queue, one row per song. Shared by the Aura
@@ -1766,6 +1817,7 @@ internal fun buildAuraHomeFeed(
     community: List<iad1tya.echo.music.viewmodels.CommunityPlaylistItem>?,
     homePageSections: List<com.music.innertube.pages.HomePage.Section>?,
     perfOn: Boolean,
+    weeklySongs: List<Song>? = null,
 ): AuraHomeFeed {
     val shown = iad1tya.echo.music.viewmodels.AuraHomeShown()
     shown.markAll(pins.map { it.id })
@@ -1789,6 +1841,7 @@ internal fun buildAuraHomeFeed(
     var forgottenShown: List<Song>? = null
     var monthTopShown: List<Song>? = null
     var aiShown: List<Song>? = null
+    var weeklyShown: List<Song>? = null
     var accountShown: List<PlaylistItem>? = null
     var communityShown: List<iad1tya.echo.music.viewmodels.CommunityPlaylistItem>? = null
     val raw = HashMap<Int, List<YTItem>>()
@@ -1828,6 +1881,7 @@ internal fun buildAuraHomeFeed(
             HomeSection.ForgottenFavorites -> forgottenShown = shown.claim(forgotten) { it.id }
             HomeSection.MonthTop -> monthTopShown = shown.claim(monthTop, limit = AURA_MONTH_TOP_SHOWN) { it.id }
             HomeSection.AiRecommended -> aiShown = shown.claim(aiSongs, limit = AURA_AI_ROWS_SHOWN) { it.id }
+            HomeSection.WeeklyDiscovery -> weeklyShown = shown.claim(weeklySongs, limit = AURA_WEEKLY_SHOWN) { it.id }
             HomeSection.Podcasts -> Unit
             HomeSection.AccountPlaylists -> accountShown = shown.claim(accountPlaylists, min = 1) { it.id }
             HomeSection.FromTheCommunity -> communityShown = shown.claim(community) { it.playlist.id }
@@ -1855,6 +1909,7 @@ internal fun buildAuraHomeFeed(
         community = communityShown,
         rawSections = raw,
         pins = pins,
+        weekly = weeklyShown,
     )
 }
 

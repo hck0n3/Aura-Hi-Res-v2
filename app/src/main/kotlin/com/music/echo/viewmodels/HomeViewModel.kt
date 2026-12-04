@@ -420,6 +420,16 @@ class HomeViewModel @Inject constructor(
             .map { playlistSongs -> playlistSongs.map { it.song } }
             .stateIn(viewModelScope, SharingStarted.Lazily, null)
 
+    // «Descubrimiento semanal» (WeeklyDiscoveryWorker): the same shape — DB flows only, no network from Inicio.
+    val weeklyDiscoveryPlaylist: StateFlow<Playlist?> =
+        database.playlist(iad1tya.echo.music.reco.WeeklyDiscoveryWorker.PLAYLIST_ID)
+            .stateIn(viewModelScope, SharingStarted.Lazily, null)
+
+    val weeklyDiscoverySongs: StateFlow<List<Song>?> =
+        database.playlistSongs(iad1tya.echo.music.reco.WeeklyDiscoveryWorker.PLAYLIST_ID)
+            .map { playlistSongs -> playlistSongs.map { it.song } }
+            .stateIn(viewModelScope, SharingStarted.Lazily, null)
+
     suspend fun getRandomItem(): YTItem? {
         try {
             isRandomizing.value = true

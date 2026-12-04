@@ -924,6 +924,8 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.HOME.COMMUNITY` | Abrir una lista de la comunidad |
 | `UI.HOME.ACCOUNT_PLAYLISTS` | «Sus listas de reproducción de YouTube» |
 | `UI.HOME.AI_RECS` | Abrir la lista «Recomendadas por IA» |
+| `UI.HOME.WEEKLY` | Abrir la lista «Descubrimiento semanal» (cabecera del estante de Inicio) |
+| `UI.HOME.WEEKLY_SONG` | Tocar una canción de «Descubrimiento semanal» (Inicio) |
 | `UI.HOME.VIDEO_SONG` | Tocar una canción (estante de vídeos) |
 | `UI.HOME.MOODS` | «Estado de ánimo y géneros» (ver todos) |
 | `UI.HOME.MOOD` | Tocar un ánimo o género (Inicio) |
@@ -1700,6 +1702,7 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.SETCONT.HOME_MODE_TASTE` | «Qué muestra el inicio»: elegir «Solo mi gusto» |
 | `UI.SETCONT.HOME_MODE_HYBRID` | «Qué muestra el inicio»: elegir «Híbrido: tu gusto + lo que suena» |
 | `UI.SETCONT.HOME_MODE_ALL` | «Qué muestra el inicio»: elegir «Todo» |
+| `UI.SETCONT.WEEKLY_REFRESH` | «Descubrimiento semanal» ▸ «Actualizar ahora» |
 
 ### Reporte de errores y sugerencias
 

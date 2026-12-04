@@ -271,6 +271,11 @@ fun ContentSettings(
         iad1tya.echo.music.constants.KeepGenreLaneKey,
         defaultValue = true
     )
+    // «Descubrimiento semanal», default ON (WeeklyDiscoveryWorker reads it as `!= false`).
+    val (weeklyDiscovery, onWeeklyDiscoveryChange) = rememberPreference(
+        iad1tya.echo.music.constants.WeeklyDiscoveryKey,
+        defaultValue = true
+    )
     // Default ON: WiFi-only genre learning made GenreCache dead in the car (mobile data), which is where
     // the infinite queue runs — so the genre steer had nothing to steer with. MUST stay in sync with the
     // read-time default in GenreCache.enrich, or the switch would draw OFF while the feature runs.
@@ -1580,6 +1585,50 @@ fun ContentSettings(
                         )
                     },
                     onClick = { onRandomizeHomeOrderChange(!randomizeHomeOrder) }
+                ),
+                // Owner 2026-12-03: «Descubrimiento semanal» — songs you do not know yet, new every Monday.
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.explore_outlined),
+                    title = { Text(stringResource(R.string.weekly_discovery_title)) },
+                    description = { Text(stringResource(R.string.weekly_discovery_setting_desc)) },
+                    trailingContent = {
+                        Switch(
+                            checked = weeklyDiscovery,
+                            onCheckedChange = { checked ->
+                                onWeeklyDiscoveryChange(checked)
+                                if (checked) iad1tya.echo.music.reco.WeeklyDiscoveryWorker.runNow(context, force = false)
+                            },
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (weeklyDiscovery) R.drawable.check else R.drawable.close
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                                )
+                            }
+                        )
+                    },
+                    onClick = {
+                        val checked = !weeklyDiscovery
+                        onWeeklyDiscoveryChange(checked)
+                        if (checked) iad1tya.echo.music.reco.WeeklyDiscoveryWorker.runNow(context, force = false)
+                    }
+                ),
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.refresh),
+                    title = { Text(stringResource(R.string.weekly_discovery_refresh)) },
+                    description = { Text(stringResource(R.string.weekly_discovery_refresh_desc)) },
+                    enabled = weeklyDiscovery,
+                    onClick = {
+                        ActionLog.tap(ActionId.SETCONT_WEEKLY_REFRESH)
+                        iad1tya.echo.music.reco.WeeklyDiscoveryWorker.runNow(context, force = true)
+                        android.widget.Toast.makeText(
+                            context,
+                            context.getString(R.string.weekly_discovery_refreshing),
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                    }
                 ),
                 // Registry 811 (owner H6a): everything hidden from recommendations, with an undo per row.
                 Material3SettingsItem(

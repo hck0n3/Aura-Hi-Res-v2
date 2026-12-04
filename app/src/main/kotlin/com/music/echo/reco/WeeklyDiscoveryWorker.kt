@@ -1,0 +1,330 @@
+package iad1tya.echo.music.reco
+
+import android.content.Context
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import com.music.innertube.YouTube
+import com.music.innertube.models.SongItem
+import com.music.innertube.models.WatchEndpoint
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
+import iad1tya.echo.music.R
+import iad1tya.echo.music.api.AiPlaylistService
+import iad1tya.echo.music.constants.AiProviderKey
+import iad1tya.echo.music.constants.AiRecommendedPlaylistKey
+import iad1tya.echo.music.constants.DefaultOpenRouterModel
+import iad1tya.echo.music.constants.OpenRouterApiKey
+import iad1tya.echo.music.constants.OpenRouterBaseUrlKey
+import iad1tya.echo.music.constants.OpenRouterModelKey
+import iad1tya.echo.music.constants.SongSortType
+import iad1tya.echo.music.constants.WeeklyDiscoveryAttemptKey
+import iad1tya.echo.music.constants.WeeklyDiscoveryHistoryKey
+import iad1tya.echo.music.constants.WeeklyDiscoveryKey
+import iad1tya.echo.music.db.MusicDatabase
+import iad1tya.echo.music.db.entities.PlaylistEntity
+import iad1tya.echo.music.db.entities.PlaylistSongMap
+import iad1tya.echo.music.dislike.DislikeMatch
+import iad1tya.echo.music.dislike.DislikeStore
+import iad1tya.echo.music.models.MediaMetadata
+import iad1tya.echo.music.models.toMediaMetadata
+import iad1tya.echo.music.playback.NoRepeatKey
+import iad1tya.echo.music.playlistimport.AiPlaylistGenerator
+import iad1tya.echo.music.playlistimport.MusicRequestFocusFilter
+import iad1tya.echo.music.playlistimport.SongResolver
+import iad1tya.echo.music.utils.dataStore
+import iad1tya.echo.music.utils.privacySafeSummary
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import timber.log.Timber
+import java.time.LocalDateTime
+import java.time.ZoneOffset
+import java.util.concurrent.TimeUnit
+
+/**
+ * «Descubrimiento semanal» (owner 2026-12-03): ~30 songs the user does not know yet, rebuilt once per ISO week ([WeekKey]) into ONE
+ * fixed-id, read-only playlist. Same shape as [AutoRecoPlaylistWorker]: the database from the Hilt singleton through an EntryPoint
+ * (never `newInstance`), found by id, `lastUpdateTime` and `bookmarkedAt` set in the transaction, the last good list kept when a run
+ * produces too little.
+ *
+ * Cost (rule 7): the periodic run is daily, but `doWork` is a DataStore read plus one row read unless the list is older than this
+ * week's Monday 00:00 local. A real run reads the «known» sets once, then asks the sources cheapest first and stops as soon as the
+ * week is full: YouTube's next + related for [RecoTasteSeeds.FALLBACK_SEEDS] taste seeds (2 requests each); only if that falls short,
+ * one hop deeper on YouTube — next + related of up to [SECOND_HOP_SEEDS] of the planned songs by artists the profile does not know;
+ * only if still short AND the user already accepted taste AI, one AI ask. No other host is asked (Spotify's anonymous read is not
+ * used for this, by the owner's decision). Last.fm `artist.getSimilar` / `track.getSimilar` are not used: Aura's key
+ * answers them with error 33 «Pro Required» (measured 2026-12-03). Only counts are logged (AGENTS rule 4).
+ */
+class WeeklyDiscoveryWorker(
+    private val context: Context,
+    workerParams: WorkerParameters,
+) : CoroutineWorker(context, workerParams) {
+
+    @EntryPoint
+    @InstallIn(SingletonComponent::class)
+    interface WeeklyDiscoveryEntryPoint {
+        fun database(): MusicDatabase
+        fun dislikeStore(): DislikeStore
+    }
+
+    private var requests = 0
+
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        try {
+            val prefs = applicationContext.dataStore.data.first()
+            if (prefs[WeeklyDiscoveryKey] == false) return@withContext Result.success()
+            val force = inputData.getBoolean(KEY_FORCE, false)
+            val entryPoint = EntryPointAccessors.fromApplication(context.applicationContext, WeeklyDiscoveryEntryPoint::class.java)
+            val database = entryPoint.database()
+            val now = LocalDateTime.now()
+            if (!force) {
+                val last = database.getPlaylistById(PLAYLIST_ID)?.playlist?.lastUpdateTime
+                if (!WeekKey.isStale(last, now)) return@withContext Result.success()
+                val attempt = prefs[WeeklyDiscoveryAttemptKey] ?: 0L
+                if (System.currentTimeMillis() - attempt < RETRY_GAP_MS) return@withContext Result.success()
+            }
+            applicationContext.dataStore.edit { it[WeeklyDiscoveryAttemptKey] = System.currentTimeMillis() }
+            val disliked = runCatching { entryPoint.dislikeStore().snapshot() }.getOrDefault(DislikeStore.Disliked())
+            refresh(database, prefs, disliked, now)
+            Result.success()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Best effort: never a crash or a retry storm, and the last good list stays (tomorrow's run tries again).
+            Timber.tag(TAG).w("WEEKLY refresh failed: %s", privacySafeSummary(e))
+            Result.success()
+        }
+    }
+
+    private suspend fun refresh(database: MusicDatabase, prefs: Preferences, disliked: DislikeStore.Disliked, now: LocalDateTime) {
+        fun isDisliked(song: iad1tya.echo.music.db.entities.Song) =
+            DislikeMatch.isDisliked(disliked, song.id, song.artists.map { it.id }, song.album?.id)
+
+        // 1. Taste seeds — the same windows as the daily AI list (RecoTasteSeeds).
+        suspend fun mostPlayedSince(from: LocalDateTime?) = runCatching {
+            database.mostPlayedSongs(
+                fromTimeStamp = from?.toInstant(ZoneOffset.UTC)?.toEpochMilli() ?: 0L,
+                limit = TASTE_SONGS_PER_SOURCE,
+            ).first()
+        }.getOrDefault(emptyList()).filterNot(::isDisliked)
+        val liked = runCatching {
+            database.likedSongs(SongSortType.CREATE_DATE, descending = true).first().take(TASTE_SONGS_PER_SOURCE)
+        }.getOrDefault(emptyList()).filterNot(::isDisliked)
+        val last2Days = mostPlayedSince(now.minusDays(2))
+        val last7Days = mostPlayedSince(now.minusDays(7))
+        val last30Days = mostPlayedSince(now.minusDays(30))
+        val allTime = mostPlayedSince(null)
+        val seeds = RecoTasteSeeds.select(last2Days, last7Days, last30Days, allTime, liked) { it.id }
+        if (seeds.isEmpty()) return // Nothing to learn from yet: no network.
+
+        // 2. What the user already knows — read ONCE per run: the whole history by id and by song identity, liked, library and
+        //    saved playlists (the daily AI list included), and the last weeks of this list.
+        val knownIds = HashSet<String>()
+        knownIds += runCatching { database.recentPlayedSongIds(Int.MAX_VALUE) }.getOrDefault(emptyList())
+        knownIds += runCatching { database.weeklyKnownSongIds() }.getOrDefault(emptyList())
+        knownIds += RecoTasteSeeds.knownIds(listOf(last2Days, last7Days, last30Days, allTime, liked)) { it.id }
+        knownIds += WeeklyDiscoveryPlan.historyIds(prefs[WeeklyDiscoveryHistoryKey])
+        val knownKeys = runCatching {
+            database.recentPlayedTitleArtists(Int.MAX_VALUE).mapTo(HashSet()) { NoRepeatKey.of(it.title, it.artist) }
+        }.getOrDefault(HashSet())
+        val taste = runCatching {
+            AffinityEngine.buildProfile(
+                database.recentEventsWithSong(TASTE_EVENTS).first(),
+                disliked,
+                artistGenres = GenreCache.snapshot(context),
+            )
+        }.getOrNull()
+        val isKnownArtist: (String) -> Boolean = { name ->
+            taste != null && MusicRequestFocusFilter.artistVariants(name).any { taste.isKnownArtist(it) }
+        }
+
+        val candidates = ArrayList<WeeklyDiscoveryPlan.Candidate>()
+        val metadata = HashMap<String, MediaMetadata>()
+        fun offer(meta: MediaMetadata) {
+            if (metadata.putIfAbsent(meta.id, meta) != null) return
+            candidates += WeeklyDiscoveryPlan.Candidate(
+                id = meta.id,
+                title = meta.title,
+                artistNames = meta.artists.map { it.name },
+                artistIds = meta.artists.map { it.id },
+                albumId = meta.album?.id,
+            )
+        }
+        fun plan() = WeeklyDiscoveryPlan.plan(
+            candidates,
+            knownIds,
+            knownKeys,
+            isKnownArtist,
+            isDisliked = { c -> DislikeMatch.isDisliked(disliked, c.id, c.artistIds, c.albumId) },
+        )
+
+        // 3a. YouTube: next + related of the taste seeds, round-robin so no seed owns the head of the list.
+        val perSeed = RecoTasteSeeds.fallbackSeeds(seeds).map { seed -> youTubeRelated(seed.id) }
+        val maxRow = perSeed.maxOfOrNull { it.size } ?: 0
+        for (j in 0 until maxRow) perSeed.forEach { list -> list.getOrNull(j)?.let { offer(it.toMediaMetadata()) } }
+        val fromYouTube = candidates.size
+        var planned = plan()
+
+        // 3b. One hop deeper on YouTube, only when the first hop did not fill the week: the related of the planned songs whose
+        //     artists the profile does not know yet (they lead further from the user's circle than the taste seeds do).
+        if (planned.size < WeeklyDiscoveryPlan.TARGET) {
+            val usedSeeds = seeds.mapTo(HashSet()) { it.item.id }
+            val hopSeeds = planned.asSequence()
+                .filter { c -> c.id !in usedSeeds && c.artistNames.none(isKnownArtist) }
+                .take(SECOND_HOP_SEEDS)
+                .toList()
+            val perHop = hopSeeds.map { c -> youTubeRelated(c.id) }
+            val maxHop = perHop.maxOfOrNull { it.size } ?: 0
+            for (j in 0 until maxHop) perHop.forEach { list -> list.getOrNull(j)?.let { offer(it.toMediaMetadata()) } }
+            planned = plan()
+        }
+        val fromSecondHop = candidates.size - fromYouTube
+
+        // 3c. AI, only if still short and the user already accepted sending taste to an AI.
+        val aiAllowed = TasteAiGate.accepted(prefs[TasteAiConsentKey]) || prefs[AiRecommendedPlaylistKey] == true
+        if (planned.size < WeeklyDiscoveryPlan.TARGET && aiAllowed) {
+            val anchors = RecoTasteSeeds.rankArtists(seeds, { song -> song.artists.map { it.name } }, take = 8)
+            for (meta in aiSuggestions(database, prefs, anchors, WeeklyDiscoveryPlan.TARGET - planned.size)) offer(meta)
+            planned = plan()
+        }
+        val fromAi = candidates.size - fromYouTube - fromSecondHop
+
+        val week = WeekKey.of(now.toLocalDate())
+        if (planned.size < MIN_SONGS) {
+            // Too little to call it this week's list: keep the last good one.
+            Timber.tag(TAG).i(
+                "WEEKLY kept_last week=%s planned=%d yt=%d yt_hop2=%d ai=%d requests=%d",
+                week, planned.size, fromYouTube, fromSecondHop, fromAi, requests,
+            )
+            return
+        }
+
+        // 4. Persist — one transaction, the fixed-id playlist found by id.
+        val name = context.getString(R.string.weekly_discovery_title)
+        val existing = database.getPlaylistById(PLAYLIST_ID)?.playlist
+        database.withTransaction {
+            if (existing == null) {
+                insert(PlaylistEntity(id = PLAYLIST_ID, name = name, lastUpdateTime = now, isEditable = false, bookmarkedAt = now))
+            } else {
+                update(existing.copy(name = name, lastUpdateTime = now, bookmarkedAt = existing.bookmarkedAt ?: now))
+            }
+            clearPlaylist(PLAYLIST_ID)
+            planned.forEachIndexed { index, c ->
+                insert(metadata.getValue(c.id))
+                insert(PlaylistSongMap(playlistId = PLAYLIST_ID, songId = c.id, position = index))
+            }
+        }
+        applicationContext.dataStore.edit {
+            it[WeeklyDiscoveryHistoryKey] = WeeklyDiscoveryPlan.pushHistory(it[WeeklyDiscoveryHistoryKey], planned.map { c -> c.id })
+        }
+        Timber.tag(TAG).i(
+            "WEEKLY refreshed week=%s songs=%d new_artists=%d yt=%d yt_hop2=%d ai=%d requests=%d",
+            week, planned.size, planned.count { c -> c.artistNames.none(isKnownArtist) }, fromYouTube, fromSecondHop, fromAi, requests,
+        )
+    }
+
+    /** YouTube's own relatedness for one seed: the watch queue (`next`) and the related shelf. Two requests at most. */
+    private suspend fun youTubeRelated(seedId: String): List<SongItem> {
+        requests++
+        val next = YouTube.next(WatchEndpoint(videoId = seedId)).getOrNull() ?: return emptyList()
+        val related = next.relatedEndpoint?.let { endpoint ->
+            requests++
+            YouTube.related(endpoint).getOrNull()?.songs
+        }.orEmpty()
+        return (next.items + related).filterNot { it.unavailable }.distinctBy { it.id }
+    }
+
+    /** One AI ask for songs by artists near [anchors] that the user does not know; bounded like the daily AI list. */
+    private suspend fun aiSuggestions(database: MusicDatabase, prefs: Preferences, anchors: List<String>, missing: Int): List<MediaMetadata> {
+        if (anchors.isEmpty() || missing <= 0) return emptyList()
+        val prompt = "Canciones de artistas que esta persona probablemente NO conoce, de la misma escena y estilo que: " +
+            anchors.joinToString(", ") + ". Nada de esos artistas ni de los más famosos del género; máximo 2 por artista; " +
+            "mismo idioma y energía."
+        requests++
+        val spec = withTimeoutOrNull(AiPlaylistGenerator.AI_BUDGET_MS) {
+            AiPlaylistService.generate(
+                prompt = prompt,
+                count = missing + AiPlaylistGenerator.PAD_OVER_TARGET,
+                provider = prefs[AiProviderKey] ?: "OpenRouter",
+                apiKey = prefs[OpenRouterApiKey] ?: "",
+                baseUrl = prefs[OpenRouterBaseUrlKey] ?: "",
+                model = prefs[OpenRouterModelKey] ?: DefaultOpenRouterModel,
+            ).getOrNull()
+        } ?: return emptyList()
+        return spec.tracks.mapNotNull { track ->
+            requests++
+            SongResolver.resolve(database, track.title, track.artist)
+        }
+    }
+
+    companion object {
+        private const val TAG = "WeeklyDiscoveryWorker"
+        private const val WORK_NAME = "weekly_discovery_daily"
+        private const val WORK_NAME_NOW = "weekly_discovery_now"
+        private const val KEY_FORCE = "force"
+
+        /** FIXED id of the single weekly playlist — always looked up by id, never by name. */
+        const val PLAYLIST_ID = "AURA_WEEKLY"
+
+        /** Fewer planned songs than this keep last week's list (chosen, not measured). */
+        private const val MIN_SONGS = 10
+
+        /** How many songs each taste query reads, as the daily AI list. */
+        private const val TASTE_SONGS_PER_SOURCE = 20
+
+        /** Events read for the taste profile — the same bound «Pedir música» uses (MusicRequestViewModel.TASTE_EVENTS). */
+        private const val TASTE_EVENTS = 600
+
+        /** Planned songs whose related a short week asks for (2 requests each). Chosen, not measured. */
+        private const val SECOND_HOP_SEEDS = 4
+
+        /** A non-forced run that already tried within this gap does nothing (a failing week is not retried on every start). */
+        private const val RETRY_GAP_MS = 20L * 60 * 60 * 1000
+
+        /** Daily check (network, battery not low); the run itself is a no-op until the list is from an earlier week. */
+        fun schedule(context: Context) {
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .setRequiresBatteryNotLow(true)
+                .build()
+            val request = PeriodicWorkRequestBuilder<WeeklyDiscoveryWorker>(1, TimeUnit.DAYS)
+                .setConstraints(constraints)
+                .build()
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
+        }
+
+        /** A one-time run now; [force] = «Actualizar ahora» (rebuilds even when this week's list exists). */
+        fun runNow(context: Context, force: Boolean) {
+            val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+            val request = OneTimeWorkRequestBuilder<WeeklyDiscoveryWorker>()
+                .setConstraints(constraints)
+                .setInputData(workDataOf(KEY_FORCE to force))
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME_NOW, ExistingWorkPolicy.REPLACE, request)
+        }
+
+        /** Cold-start kick when the setting is on and the list is from an earlier week (Doze can delay the periodic run). */
+        suspend fun enqueueIfStale(context: Context) {
+            if (context.dataStore.data.first()[WeeklyDiscoveryKey] == false) return
+            val database = EntryPointAccessors
+                .fromApplication(context.applicationContext, WeeklyDiscoveryEntryPoint::class.java)
+                .database()
+            val last = database.getPlaylistById(PLAYLIST_ID)?.playlist?.lastUpdateTime
+            if (WeekKey.isStale(last, LocalDateTime.now())) runNow(context, force = false)
+        }
+    }
+}

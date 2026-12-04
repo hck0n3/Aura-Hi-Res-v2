@@ -212,6 +212,8 @@ sealed class HomeSection(val id: String) {
     data object MonthTop : HomeSection("month_top")
     // "Recomendado para ti (IA)": the persistent daily AI playlist (AutoRecoPlaylistWorker).
     data object AiRecommended : HomeSection("ai_recommended")
+    // «Descubrimiento semanal»: songs the user does not know yet, renewed every Monday (WeeklyDiscoveryWorker).
+    data object WeeklyDiscovery : HomeSection("weekly_discovery")
     data object Podcasts : HomeSection("podcasts")
     data object AccountPlaylists : HomeSection("account_playlists")
     data object FromTheCommunity : HomeSection("from_the_community")
@@ -245,6 +247,7 @@ internal fun computeHomeSections(
     hasCommunity: Boolean,
     homePageSectionIndexes: List<Int>,
     hasMoodAndGenres: Boolean,
+    hasWeeklyDiscovery: Boolean = false,
 ): List<HomeSection> {
     // Perf mode (ULTRA): cap the home to the light shelves (the quick access and the hero above, and the first mix) so a
     // weak / TV / car GPU doesn't choke scrolling a long tail of carousels.
@@ -261,6 +264,7 @@ internal fun computeHomeSections(
         if (hasMonthTop) add(HomeSection.MonthTop)
         // Built from the user's own history: shown even in taste-only mode.
         if (hasAiRecommended) add(HomeSection.AiRecommended)
+        if (hasWeeklyDiscovery) add(HomeSection.WeeklyDiscovery)
         if (hasPodcasts) add(HomeSection.Podcasts)
         if (hasAccountPlaylists) add(HomeSection.AccountPlaylists)
     }
