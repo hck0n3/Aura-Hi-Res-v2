@@ -1452,14 +1452,20 @@ private fun AuraLocalPlaylistHeader(
                 AuraHeaderButton(
                     icon = AuraIcons.Shuffle,
                     label = stringResource(R.string.shuffle),
-                    onClick = { ActionLog.tap(ActionId.LPL_SHUFFLE); onShuffleClick() },
+                    // While the mix builds the button stays enabled and ignores taps: a disabled button loses the TV remote's
+                    // focus, which comes back here from the menu (row 897).
+                    onClick = {
+                        if (!smartMixBuilding) {
+                            ActionLog.tap(ActionId.LPL_SHUFFLE)
+                            onShuffleClick()
+                        }
+                    },
                     onLongClick = if (onSmartMix != null) {
-                        { ActionLog.tap(ActionId.LPL_SMART_MIX_MENU); smartMixMenu = true }
+                        { if (!smartMixBuilding) { ActionLog.tap(ActionId.LPL_SMART_MIX_MENU); smartMixMenu = true } }
                     } else null,
                     onLongClickLabel = stringResource(R.string.smart_mix),
                     accent = false,
                     modifier = Modifier.fillMaxWidth().tvFocusable(isTvOrCar, scaleFocused = 1f),
-                    enabled = !smartMixBuilding,
                     busy = smartMixBuilding,
                 )
                 AuraGlassMenu(expanded = smartMixMenu, onDismissRequest = { smartMixMenu = false }) {

@@ -86,6 +86,9 @@ class SmartMixQueueGuardTest {
         assertTrue(screen.contains("val generationAtTap = playerConnection.service.queueGeneration"))
         assertTrue(screen.contains("if (playerConnection.service.queueGeneration != generationAtTap) return@buildSmartMix"))
         assertTrue(screen.contains("busy = smartMixBuilding,"))
+        // Row 897: a disabled «Aleatorio» drops the TV remote's focus when it comes back from the menu; it ignores taps instead.
+        assertFalse(screen.contains("enabled = !smartMixBuilding"))
+        assertEquals(2, Regex("""if \(!smartMixBuilding\)""").findAll(screen).count())
     }
 
     @Test
