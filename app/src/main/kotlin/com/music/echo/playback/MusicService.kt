@@ -6137,15 +6137,6 @@ class MusicService :
                 .getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
             val genres = iad1tya.echo.music.reco.GenreCache.snapshot(this@MusicService)
             val onboarding = iad1tya.echo.music.reco.OnboardingGenres.itunesGenres(this@MusicService)
-            // SECONDARY, opt-in Last.fm taste seed. Gated: only when the toggle is ON AND a Last.fm username
-            // exists — otherwise emptyMap => zero behavior change. Reads the daily-worker cache only (no network).
-            // On IO: the DataStore gate reads + cache read use the runBlocking accessor, so keep them off Main.
-            val lastfm = withContext(Dispatchers.IO) {
-                if (
-                    dataStore.get(iad1tya.echo.music.constants.UseLastFmTasteKey, false) &&
-                    dataStore.get(iad1tya.echo.music.constants.LastFMUsernameKey, "").isNotBlank()
-                ) iad1tya.echo.music.reco.LastFmTasteSource.cached(this@MusicService) else emptyMap()
-            }
             val quickSkips = withContext(Dispatchers.IO) {
                 runCatching { iad1tya.echo.music.reco.QuickSkipLog.read(this@MusicService) }.getOrDefault(emptyList())
             }
@@ -6153,7 +6144,7 @@ class MusicService :
                 runCatching { disliked.songs.toList().chunked(900).flatMap { database.getSongsByIds(it) } }.getOrDefault(emptyList())
             }
             withContext(Dispatchers.Default) {
-                iad1tya.echo.music.reco.AffinityEngine.buildProfile(events, disliked, artistGenres = genres, onboardingGenres = onboarding, librarySongs = library, followedArtists = followed, externalArtistWeights = lastfm, quickSkips = quickSkips, dislikedSongs = dislikedSongs)
+                iad1tya.echo.music.reco.AffinityEngine.buildProfile(events, disliked, artistGenres = genres, onboardingGenres = onboarding, librarySongs = library, followedArtists = followed, quickSkips = quickSkips, dislikedSongs = dislikedSongs)
             }.also {
                 cachedTaste = it
                 cachedTasteAt = now

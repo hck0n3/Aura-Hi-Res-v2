@@ -3375,7 +3375,7 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/LastFMSettingsS
 | Botones del diálogo de acceso («Iniciando sesión…» / Cancelar) | Diálogo: Acceder a Last.fm | LastFMSettingsScreen.kt:219, 282 | acción primaria / secundaria | rara | ídem |
 | Habilitar scrobbling (grupo «Opciones») | Ajustes > Scrobbling | LastFMSettingsScreen.kt:368 | conmutador | rara | siempre |
 | Enviar Reproduciendo ahora | Ajustes > Scrobbling | LastFMSettingsScreen.kt:389 | conmutador | rara | siempre |
-| Mejorar recomendaciones con Last.fm (hardcoded) | Ajustes > Scrobbling | LastFMSettingsScreen.kt:410 | conmutador | rara | siempre |
+| ~~Mejorar recomendaciones con Last.fm (hardcoded)~~ **ELIMINADO (2026-12-04, orden del dueño: Last.fm fuera del código; ver el anexo de esa fecha)** | Ajustes > Scrobbling | LastFMSettingsScreen.kt | conmutador | rara | — |
 | Scrobble a canciones más largas que — desc. duración formateada (grupo «Configuración de scrobbling») | Ajustes > Scrobbling | LastFMSettingsScreen.kt:656 | navegación (diálogo con slider) | rara | siempre |
 | Porcentaje de retraso de Scrobble — desc. «%d%%» | Ajustes > Scrobbling | LastFMSettingsScreen.kt:662 | navegación (diálogo con slider) | rara | siempre |
 | Minutos de retraso de Scrobble — desc. duración formateada | Ajustes > Scrobbling | LastFMSettingsScreen.kt:668 | navegación (diálogo con slider) | rara | siempre |
@@ -5503,3 +5503,4 @@ traían nada.
 | Pantalla | Qué cambia |
 |---|---|
 | Artista ▸ «Acerca de» (móvil y TV) | Ya no se pide la biografía a Last.fm. El orden queda: YouTube Music, Wikipedia (idioma de la app), Apple Music (idioma de la app), Wikipedia en inglés y Spotify. Desaparece la línea «Fuente: Last.fm (CC BY-SA)», que ya no podía salir (Last.fm no contestaba). |
+| Ajustes ▸ Scrobbling ▸ «Mejorar recomendaciones con Last.fm» (y su resultado en la búsqueda de Ajustes) | **Se quita.** Pedía a Last.fm tus artistas más escuchados y tus «me gusta» (`user.getTopArtists` / `user.getLovedTracks`) y la clave de Aura recibe el error 33 en las dos, para cualquier usuario: el interruptor ya no podía sincronizar nada. Tampoco se sigue usando lo que se guardó la última vez que funcionó. Lo demás de la pantalla (cuenta de Last.fm, scrobbling, «Reproduciendo ahora», los tres ajustes de scrobbling, ListenBrainz y métricas a Google) no cambia. |

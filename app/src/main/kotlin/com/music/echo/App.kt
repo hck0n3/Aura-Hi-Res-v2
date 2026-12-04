@@ -385,10 +385,11 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         runCatching { iad1tya.echo.music.releaseradar.ReleaseRadarWorker.seedOnceIfNeeded(this) }
             .onFailure { onScheduleFailed(it, "Failed to seed Release Radar") }
 
-        // Schedule the daily Last.fm taste refresh (opt-in; the worker no-ops unless the toggle is ON and a
-        // Last.fm username exists). Idempotent unique periodic work with UPDATE policy — safe every start.
-        runCatching { iad1tya.echo.music.reco.LastFmTasteWorker.schedule(this) }
-            .onFailure { onScheduleFailed(it, "Failed to schedule Last.fm taste worker") }
+        // Owner 2026-12-04: Last.fm out of the code. The taste import's worker is gone: drop the work items older versions queued.
+        runCatching {
+            androidx.work.WorkManager.getInstance(this).cancelUniqueWork("lastfm_taste_daily")
+            androidx.work.WorkManager.getInstance(this).cancelUniqueWork("lastfm_taste_now")
+        }.onFailure { onScheduleFailed(it, "Failed to cancel the old Last.fm taste work") }
 
         // Schedule the daily "Recomendado para ti (IA)" playlist refresh (opt-in; the worker no-ops unless
         // its toggle is ON). Idempotent unique periodic work with UPDATE policy — safe every start.

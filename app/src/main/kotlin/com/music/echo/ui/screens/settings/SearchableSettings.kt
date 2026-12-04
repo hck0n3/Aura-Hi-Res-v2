@@ -686,7 +686,6 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple(stringResource(R.string.theme_custom_roles), "Tema", "settings/appearance/theme"),
             Triple(stringResource(R.string.theme_custom_roles_desc), "Tema", "settings/appearance/theme"),
             Triple("El cristal de Aura se ajusta solo", "Liquid Glass", "settings/appearance/liquidglass"),
-            Triple("Mejorar recomendaciones con Last.fm", "Scrobbling", "settings/lastfm"),
             Triple("Copia de seguridad local", "Copias de seguridad", "settings/backup_restore"),
             Triple("Guardar copia en la nube de Aura", "Copias de seguridad", "settings/backup_restore"),
             Triple("Restaurar desde la nube", "Copias de seguridad", "settings/backup_restore"),

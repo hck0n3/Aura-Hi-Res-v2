@@ -34,8 +34,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.collectAsState
-import android.text.format.DateUtils
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -61,8 +59,6 @@ import iad1tya.echo.music.constants.ListenBrainzTokenKey
 import iad1tya.echo.music.constants.ScrobbleDelayPercentKey
 import iad1tya.echo.music.constants.ScrobbleDelaySecondsKey
 import iad1tya.echo.music.constants.ScrobbleMinSongDurationKey
-import iad1tya.echo.music.constants.UseLastFmTasteKey
-import iad1tya.echo.music.reco.LastFmTasteWorker
 import iad1tya.echo.music.ui.component.DefaultDialog
 import iad1tya.echo.music.ui.component.IconButton
 import iad1tya.echo.music.ui.component.InfoLabel
@@ -105,16 +101,6 @@ fun LastFMSettingsScreen(
         key = EnableLastFMScrobblingKey,
         defaultValue = false
     )
-
-    // SECONDARY, opt-in taste import: feed Last.fm history into the on-device AffinityEngine. Default OFF.
-    val (useLastFmTaste, onUseLastFmTasteChange) = rememberPreference(
-        key = UseLastFmTasteKey,
-        defaultValue = false
-    )
-    // Live Last.fm taste-sync status for the indicator under the toggle: (fetchedAtMillis, artistCount).
-    // Emits on its own when the daily worker writes a fresh cache, so the user SEES it actually ran.
-    val lastFmTasteStatus by remember { iad1tya.echo.music.reco.LastFmTasteSource.statusFlow(context) }
-        .collectAsState(initial = 0L to 0)
 
     val (scrobbleDelayPercent, onScrobbleDelayPercentChange) = rememberPreference(
         ScrobbleDelayPercentKey,
@@ -242,9 +228,6 @@ fun LastFMSettingsScreen(
                                         lastfmUsername = auth.session.name
                                         lastfmSession = auth.session.key
                                         LastFM.sessionKey = auth.session.key
-
-                                        // If the taste toggle is already on, warm the Last.fm taste cache now.
-                                        if (useLastFmTaste) LastFmTasteWorker.runNow(context)
 
                                         coroutineScope.launch(Dispatchers.Main) {
                                             isLoggingIn = false
@@ -419,46 +402,6 @@ fun LastFMSettingsScreen(
                     },
                     enabled = isLoggedIn && lastfmScrobbling,
                     icon = painterResource(R.drawable.play)
-                ),
-                Material3SettingsItem(
-                    title = { Text("Mejorar recomendaciones con Last.fm") },
-                    description = {
-                        if (useLastFmTaste) {
-                            val (syncedAt, artistCount) = lastFmTasteStatus
-                            Text(
-                                if (syncedAt <= 0L)
-                                    "Aún no sincronizado — se hace al activarlo y una vez al día (necesita conexión)."
-                                else "✓ Última sincronización: " +
-                                    DateUtils.getRelativeTimeSpanString(
-                                        syncedAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS
-                                    ) + " · " + artistCount + " artistas de tu historial en uso"
-                            )
-                        } else {
-                            Text("Usa tu historial de Last.fm para afinar tus recomendaciones (tu escucha en Aura siempre manda)")
-                        }
-                    },
-                    trailingContent = {
-                        Switch(
-                            checked = useLastFmTaste,
-                            onCheckedChange = { checked ->
-                                onUseLastFmTasteChange(checked)
-                                // Warm the cache immediately when turned ON; the daily worker keeps it fresh after.
-                                if (checked) LastFmTasteWorker.runNow(context)
-                            },
-                            enabled = isLoggedIn,
-                            thumbContent = {
-                                Icon(
-                                    painter = painterResource(
-                                        id = if (useLastFmTaste) R.drawable.check else R.drawable.close
-                                    ),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SwitchDefaults.IconSize),
-                                )
-                            }
-                        )
-                    },
-                    enabled = isLoggedIn,
-                    icon = painterResource(R.drawable.queue_music)
                 ),
                 // SEND PLAYBACK METRICS TO GOOGLE (SimpMusic v2.0.0 sendBackToGoogle parity — lives
                 // in Scrobbling because it is the same class of feature: telling a remote service
