@@ -18,7 +18,10 @@ class LyricsNotFoundSearchGuardTest {
     @Test
     fun `the not-found state opens the lyrics menu straight on its search dialog`() {
         val view = main("ui/player/InlineLyricsView.kt")
-        val notFound = view.substringAfter("lyrics == LyricsEntity.LYRICS_NOT_FOUND -> {").substringBefore("else -> {")
+        val anchor = "lyrics == LyricsEntity.LYRICS_NOT_FOUND -> {"
+        // Without the anchor substringAfter returns the whole file and every check below would pass on anything.
+        assertTrue("the not-found branch is not where this test looks", view.contains(anchor))
+        val notFound = view.substringAfter(anchor).substringBefore("else -> {")
         assertTrue(notFound.contains("stringResource(R.string.lyrics_not_found)"))
         assertTrue(notFound.contains("Text(text = stringResource(R.string.search_lyrics))"))
         assertTrue(notFound.contains("startWithSearch = true,"))
