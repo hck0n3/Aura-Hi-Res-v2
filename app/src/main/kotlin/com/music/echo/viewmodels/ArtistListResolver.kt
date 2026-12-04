@@ -155,6 +155,12 @@ object ArtistListResolver {
         /** Keys ([ListMatchCache.keyOf]) of the tracks whose search settled as missing ([State.settledMissing]); «Reintentar» forgets them. */
         var settled = HashSet<String>()
 
+        /**
+         * Keys of the tracks found missing by a search with users' uploads allowed; a release's is [settled] once its playlist was
+         * looked at too ([fillFromPlaylist]).
+         */
+        var searched = HashSet<String>()
+
         /** When the source was last read whole (wall clock, 0: never); whether the disk copy was looked for; what was last written there. */
         var checkedAtMs = 0L
         var restoreTried = false
@@ -178,6 +184,7 @@ object ArtistListResolver {
             results = ArrayList()
             recheck = HashSet()
             settled = HashSet()
+            searched = HashSet()
             checkedAtMs = 0L
             restoreTried = false
         }
@@ -430,18 +437,21 @@ object ArtistListResolver {
         // Review fix: a release's last-resort run (users' uploads) looks again for every track shown as missing, its marks kept — see
         // [matchOne].
         val lastResort = lastResort()
+        val uploads = uploadsAllowed()
         if (recheck || force || lastResort) {
             val forgotten = synchronized(entry) {
                 entry.results.forEachIndexed { index, row ->
                     // An opening looks again only for the tracks whose «missing» mark expired; «Reintentar» ([force]) for all of them.
+                    // Owner 2026-12-04: and for those no search with users' uploads found missing yet (an official-only pass marked them).
+                    val trackKey = ListMatchCache.keyOf(entry.tracks[index])
                     if (row != null && isMissingRow(row) &&
-                        (force || lastResort || !cache.isMissing(ListMatchCache.keyOf(entry.tracks[index])))
+                        (force || lastResort || !cache.isMissing(trackKey) || (uploads && trackKey !in entry.searched && trackKey !in entry.settled))
                     ) {
                         entry.recheck.add(index)
                     }
                 }
                 if (entry.recheck.isNotEmpty()) entry.state.value = entry.state.value.copy(done = false)
-                if (force) entry.recheck.map { ListMatchCache.keyOf(entry.tracks[it]) }.also { entry.settled.removeAll(it.toSet()) } else emptyList()
+                if (force) entry.recheck.map { ListMatchCache.keyOf(entry.tracks[it]) }.also { entry.settled.removeAll(it.toSet()); entry.searched.removeAll(it.toSet()) } else emptyList()
             }
             cache.forgetMissing(forgotten)
         }
@@ -494,8 +504,13 @@ object ArtistListResolver {
                     coroutineScope {
                         window.map { index ->
                             async {
-                                val row = matchOne(context, repository, cache, key, entry.tracks[index], index, permits, { otherLengths(key, entry, index) }) {
-                                    synchronized(entry) { entry.settled.add(ListMatchCache.keyOf(entry.tracks[index])) }
+                                val trackKey = ListMatchCache.keyOf(entry.tracks[index])
+                                val searchedAll = synchronized(entry) { trackKey in entry.searched || trackKey in entry.settled }
+                                val row = matchOne(context, repository, cache, key, entry.tracks[index], index, permits, searchedAll, { otherLengths(key, entry, index) }) {
+                                    synchronized(entry) {
+                                        entry.searched.add(trackKey)
+                                        if (key.kind != ArtistLists.Kind.APPLE_RELEASE && key.kind != ArtistLists.Kind.SPOTIFY_RELEASE) entry.settled.add(trackKey)
+                                    }
                                 }
                                 if (row == null) {
                                     unanswered.set(true)
@@ -678,13 +693,12 @@ object ArtistListResolver {
     /**
      * Owner 2026-12-04: the last resort for a RELEASE list read whole with tracks still missing — a community / featured playlist that
      * is that release ([ReleasePlaylistFill]) gives the missing tracks it surely holds; each one found is kept in [ListMatchCache]. Once
-     * per list and process (again after «Reintentar»), and only for a list the user opened or is looking at (rule 7); a request that
+     * per list and process (again after «Reintentar», or for a missing track searched since), and only for a list the user opened or is looking at (rule 7); a request that
      * went unanswered leaves it for a later run.
      */
     private suspend fun fillFromPlaylist(key: ArtistLists.Key, entry: Entry, cache: ListMatchCache, permits: Semaphore, background: Boolean) {
         if (key.kind != ArtistLists.Kind.APPLE_RELEASE && key.kind != ArtistLists.Kind.SPOTIFY_RELEASE) return
         if (background && !entry.watched()) return
-        if (key.value in playlistFillTried) return
         val (tracks, missing, taken) = synchronized(entry) {
             Triple(
                 entry.tracks.toList(),
@@ -693,8 +707,20 @@ object ArtistListResolver {
             )
         }
         if (missing.isEmpty()) return
-        val title = releaseTitles[key.value] ?: titles[key.value] ?: return
-        val artist = tracks.firstNotNullOfOrNull { it.artists.firstOrNull()?.name?.takeIf(String::isNotBlank) } ?: return
+        // Owner 2026-12-04: looked at again only for a missing track its searches left waiting for this step (not settled yet).
+        val waiting = synchronized(entry) { missing.any { ListMatchCache.keyOf(tracks[it]).let { k -> k in entry.searched && k !in entry.settled } } }
+        if (key.value in playlistFillTried && !waiting) return
+        // A release with no title or artist to look its playlist up by has no such step: its searched tracks settle as they are.
+        val settleSearched = { filled: Map<Int, SongItem> ->
+            synchronized(entry) {
+                for (index in missing) {
+                    val trackKey = ListMatchCache.keyOf(tracks[index])
+                    if (index !in filled && trackKey in entry.searched) entry.settled.add(trackKey)
+                }
+            }
+        }
+        val title = releaseTitles[key.value] ?: titles[key.value] ?: return settleSearched(emptyMap())
+        val artist = tracks.firstNotNullOfOrNull { it.artists.firstOrNull()?.name?.takeIf(String::isNotBlank) } ?: return settleSearched(emptyMap())
         val (playlistId, songs) = ReleasePlaylistFill.playlistSongs(title, artist, tracks, permits) ?: run {
             Timber.tag("ArtistLists").w("LIST_PLAYLIST_FILL key=%s unanswered", key.value)
             return
@@ -702,6 +728,7 @@ object ArtistListResolver {
         playlistFillTried += key.value
         val filled = if (songs.isEmpty()) emptyMap() else ReleasePlaylistFill.assign(title, tracks, missing, songs, taken)
         synchronized(entry) { for ((index, song) in filled) entry.results[index] = song }
+        settleSearched(filled)
         for ((index, song) in filled) cache.put(ListMatchCache.keyOf(tracks[index]), song)
         val line = "LIST_PLAYLIST_FILL key=%s playlist=%s filled=%d missing=%d"
         val log = Timber.tag("ArtistLists")
@@ -726,6 +753,10 @@ object ArtistListResolver {
         entry.tracks.filterIndexed { i, track -> i != index && track.album?.name == album }.map { it.durationMs.toLong().takeIf { ms -> ms > 0 } }
     }
 
+    /** Whether this run's searches may take users' uploads ([SpotifyImportRepository.matchListTrack], [iad1tya.echo.music.spotifyimport.UploadedVideoMatch.Allowed]). */
+    private suspend fun uploadsAllowed(): Boolean =
+        kotlin.coroutines.coroutineContext[iad1tya.echo.music.spotifyimport.UploadedVideoMatch.Allowed]?.allowed != false
+
     /** Whether this run is a release's last resort ([iad1tya.echo.music.spotifyimport.UploadedVideoMatch.Allowed.lastResort]). */
     private suspend fun lastResort(): Boolean =
         kotlin.coroutines.coroutineContext[iad1tya.echo.music.spotifyimport.UploadedVideoMatch.Allowed]?.lastResort == true
@@ -739,22 +770,26 @@ object ArtistListResolver {
         track: SpotifyTrack,
         index: Int,
         permits: Semaphore,
+        searchedAll: Boolean,
         otherLengthsMs: () -> List<Long?>?,
-        onSettledMissing: () -> Unit,
+        onSearchedAll: () -> Unit,
     ): SongItem? {
         val cacheKey = ListMatchCache.keyOf(track)
         cache.get(cacheKey)?.let { return it }
         // Review fix: the last-resort run searches the tracks the official-only pass marked missing a moment ago (its list may have been
         // dropped from memory meanwhile: a new one starts with no rows, and only those marks).
         val marked = cache.isMissing(cacheKey)
-        if (marked && !lastResort()) return missingRow(key, track, index)
+        // Owner 2026-12-04: «por todos los medios posibles» — one the official-only pass marked is looked for with users' uploads too
+        // ([searchedAll]) before it can count as settled.
+        val uploads = uploadsAllowed()
+        if (marked && !lastResort() && (searchedAll || !uploads)) return missingRow(key, track, index)
         // Rule 7: a track the official-only pass found missing is looked for with the video searches only (its song searches answered).
         val others = otherLengthsMs()
         return when (val match = permits.withPermit { repository.matchListTrack(track, others, videosOnly = marked) }) {
             is SpotifyImportRepository.ListMatch.Found -> songOf(match.metadata).also { cache.put(cacheKey, it) }
             SpotifyImportRepository.ListMatch.Missing -> {
                 cache.markMissing(cacheKey)
-                onSettledMissing()
+                if (uploads) onSearchedAll()
                 missingRow(key, track, index)
             }
             SpotifyImportRepository.ListMatch.Retry -> null
