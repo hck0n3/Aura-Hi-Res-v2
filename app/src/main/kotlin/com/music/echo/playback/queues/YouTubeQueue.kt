@@ -37,6 +37,16 @@ class YouTubeQueue(
         suspend fun shapeNext(page: List<SongItem>, last: Boolean): List<SongItem>
         /** Songs still to come after YouTube's pages run out. */
         fun hasPending(): Boolean
+        /** What the smart queue counts as already heard (rows 645/650), read-only: such songs are not picked. */
+        fun useHeard(heard: (SongItem) -> Boolean)
+    }
+
+    /** True for a radio whose pages a [PageShaper] builds: the service keeps their order and adds no songs of its own. */
+    val isShaped: Boolean get() = shaper != null
+
+    /** See [PageShaper.useHeard]; no-op without a shaper. */
+    fun useHeard(heard: (SongItem) -> Boolean) {
+        shaper?.useHeard(heard)
     }
 
     /**

@@ -47,6 +47,7 @@ class ArtistRadioShaper(
     @Volatile private var pageDone = false
     private var ownAdded = false
     @Volatile private var pending = false
+    @Volatile private var heard: (SongItem) -> Boolean = { false }
 
     private val mix = ArtistRadioMix<SongItem>(
         idOf = { it.id },
@@ -59,6 +60,21 @@ class ArtistRadioShaper(
 
     private fun isArtist(id: String?, name: String): Boolean =
         id == artistId || ArtistRadioMix.artistKey(artistName)?.let { it == ArtistRadioMix.artistKey(name) } == true
+
+    override fun useHeard(heard: (SongItem) -> Boolean) {
+        this.heard = heard
+    }
+
+    /**
+     * A song the radio may pick: allowed ([allowed]) and never heard (rows 645/650). The service drops a heard song from every
+     * page after the first anyway; leaving it out here, before the pattern is fixed, keeps the 1-to-2 order intact.
+     */
+    private fun keep(song: SongItem, no: DislikeStore.Disliked): Boolean =
+        allowed(song, no) && !runCatching { heard(song) }.getOrDefault(false)
+
+    /** YouTube's radio rows that are songs: not a user upload ([MUSIC_VIDEO_TYPE_UGC]) nor a row with no music type. */
+    private fun radioSongs(page: List<SongItem>, no: DislikeStore.Disliked): List<SongItem> =
+        page.filter { it.musicVideoType != null && it.musicVideoType != MUSIC_VIDEO_TYPE_UGC && keep(it, no) }
 
     override suspend fun warmUp() = prepare(network = true)
 
@@ -83,7 +99,7 @@ class ArtistRadioShaper(
             }
             if (!needPage) pageDone = true
             if (!ownAdded && popular.isNotEmpty()) {
-                mix.addOwn(popular.filter { allowed(it, no) })
+                mix.addOwn(popular.filter { keep(it, no) })
                 ownAdded = true
             }
         }
@@ -139,7 +155,7 @@ class ArtistRadioShaper(
         }
         if (wanted.isEmpty()) return emptyList()
         val pages = coroutineScope { wanted.map { artist -> async { runCatching { loadArtist(artist.id) }.getOrNull() } }.awaitAll() }
-        return pages.mapNotNull { page -> page?.let { songsOf(it).filter { s -> allowed(s, no) }.take(ArtistRadioMix.PER_ARTIST) } }
+        return pages.mapNotNull { page -> page?.let { songsOf(it).filter { s -> keep(s, no) }.take(ArtistRadioMix.PER_ARTIST) } }
     }
 
     private fun log(page: String, input: Int, output: Int) {
@@ -182,9 +198,5 @@ class ArtistRadioShaper(
 
         private fun allowed(song: SongItem, no: DislikeStore.Disliked): Boolean =
             !song.unavailable && song.id !in no.songs && song.artists.none { it.id != null && it.id in no.artists }
-
-        /** YouTube's radio rows that are songs: not a user upload ([MUSIC_VIDEO_TYPE_UGC]) nor a row with no music type. */
-        private fun radioSongs(page: List<SongItem>, no: DislikeStore.Disliked): List<SongItem> =
-            page.filter { it.musicVideoType != null && it.musicVideoType != MUSIC_VIDEO_TYPE_UGC && allowed(it, no) }
     }
 }

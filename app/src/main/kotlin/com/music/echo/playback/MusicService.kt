@@ -5333,6 +5333,8 @@ class MusicService :
         initialLoadPendingGeneration = myGeneration
 
         currentQueue = queue
+        // Owner-approved «Radio de artista mejorada»: the artist radio picks among songs never heard (rows 645/650), read-only.
+        (queue as? YouTubeQueue)?.useHeard { song -> song.toMediaItem().isHeardForSmartQueue(null) }
         queueTitle = null
         // Arm the adoption latch: from here until the context is adopted below, the transition path must
         // not attribute this queue's opener to the PREVIOUS list.
@@ -6295,6 +6297,10 @@ class MusicService :
         strictNoRepeat: Boolean = false,
         // Ids / NoRepeatKeys of the live queue (see liveQueueSnapshot) — also off-limits when non-null.
         queued: LiveQueueSnapshot? = null,
+        // Owner-approved «Radio de artista mejorada»: true for a page already ordered by its queue (the artist radio's mix).
+        // The taste pull, the jitter and the context steer then stand down; the user's own signals (soft dislike, quick
+        // skips, re-uploads, sinks) still demote, and every filter and the no-repeat rule are the same.
+        keepOrder: Boolean = false,
     ): List<MediaItem> {
         // Row 651: a «Pedir música» list of ONE artist continues with that artist only; an explicit chip / mood steer stands it down.
         val artistLock = if (exactStyle.chipSteered || activeMoodParams != null) null
@@ -6450,7 +6456,8 @@ class MusicService :
                     (strictNoRepeat && dedupKey in playedKeyHistory) ||
                     (queued != null && (m.id in queued.ids || dedupKey in queued.keys))
             )
-            Triple(mi, key, heard)
+            val orderKey = if (keepOrder) index.toDouble() + soft + sunk + skipDemotion + versionDemotion else key
+            Triple(mi, orderKey, heard)
         }
         // Phase B #4 — exploration quota: reserve 1-in-15 slots for a FRESH artist (not yet in the taste profile)
         // so radio isn't pure exploit. Runs BEFORE spacing so the final spacedByArtist pass still guarantees no
@@ -8026,6 +8033,9 @@ class MusicService :
                 is LocalAlbumRadio, is YouTubeAlbumRadio -> true
                 else -> false
             }
+            // Owner-approved «Radio de artista mejorada»: a shaped page (the artist radio's 1-to-2 mix) keeps its order and gets no
+            // searched songs; every filter below still applies (dislikes, no-repeat, lane, exact style).
+            val shapedPage = (currentQueue as? YouTubeQueue)?.isShaped == true
             scope.launch(SilentHandler) {
                 val disliked = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
                 val mediaItems = withContext(Dispatchers.IO) {
@@ -8171,7 +8181,7 @@ class MusicService :
                             collection = styleCollection,
                             site = "pagination",
                             minMatches = 2,
-                            allowSearch = true,
+                            allowSearch = !shapedPage,
                         )?.let { next = it }
                     }
                     // Phase A #2 — route the steady-state continuation through orderedByTaste() too, so it is
@@ -8184,6 +8194,7 @@ class MusicService :
                     next = next.orderedByTaste(
                         strictNoRepeat = filterAutoNonMusic || styleGateQueue,
                         queued = queuedNow,
+                        keepOrder = shapedPage,
                     )
                     next
                 }
