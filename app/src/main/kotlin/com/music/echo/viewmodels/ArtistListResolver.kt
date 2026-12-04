@@ -86,11 +86,15 @@ object ArtistListResolver {
 
     /**
      * Whether the source has been read whole once [rawRead] entries came: an Apple source comes [whole]; a Spotify one is read to the end
-     * once a page came back empty or the [total] it reports was reached — and when it reports no total, once a page came back shorter
-     * than the [asked] size (never after a full first page: a list with an unreported total is not cut at its first 50 or 100).
+     * once a page came back empty or the [total] it reports was reached. Review fix: with no total reported, only an empty page ends it
+     * (a shorter page is no proof: Spotify drops unavailable items from a page), or [UNREPORTED_TOTAL_CAP] entries read — the guard
+     * against a server that ignores the offset and answers the same page forever.
      */
-    internal fun sourceComplete(whole: Boolean, pageRaw: Int, rawRead: Int, total: Int, asked: Int): Boolean =
-        whole || pageRaw == 0 || if (total > 0) rawRead >= total else pageRaw < asked
+    internal fun sourceComplete(whole: Boolean, pageRaw: Int, rawRead: Int, total: Int): Boolean =
+        whole || pageRaw == 0 || if (total > 0) rawRead >= total else rawRead >= UNREPORTED_TOTAL_CAP
+
+    /** See [sourceComplete]. */
+    internal const val UNREPORTED_TOTAL_CAP = 10_000
 
     /** Pauses after an unanswered search, in seconds; past the last one the list waits for the next opening. */
     private val PAUSES_S = longArrayOf(5, 15, 30, 60, 120, 240)
@@ -641,7 +645,7 @@ object ArtistListResolver {
             entry.rawRead += page.rawCount
             if (page.total > 0) entry.total = maxOf(page.total - (entry.rawRead - entry.tracks.size).coerceAtLeast(0), entry.tracks.size)
             val whole = key.kind == ArtistLists.Kind.APPLE_PLAYLIST || key.kind == ArtistLists.Kind.APPLE_RELEASE
-            entry.sourceRead = sourceComplete(whole, page.rawCount, entry.rawRead, page.total, if (key.kind == ArtistLists.Kind.SPOTIFY_RELEASE) ALBUM_PAGE else PAGE)
+            entry.sourceRead = sourceComplete(whole, page.rawCount, entry.rawRead, page.total)
             if (entry.sourceRead) entry.total = entry.tracks.size
         }
         return true
