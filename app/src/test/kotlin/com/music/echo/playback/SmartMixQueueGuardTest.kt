@@ -94,6 +94,23 @@ class SmartMixQueueGuardTest {
         assertTrue(add, afterAdd.trimStart().startsWith("service.countSmartMixAddInCoverage(source.playlistId, generation)"))
     }
 
+    /** With «Continuar» and 1-2 unheard songs K is 0: the toast must not say that no suggestion was found. */
+    @Test
+    fun `no slot for a suggestion is told apart from no suggestion found`() {
+        val screen = main("ui/newui/AuraLocalPlaylistScreen.kt")
+        val noSuggestion = screen.substringAfter("} else if (suggestions == 0) {").substringBefore("fallback()")
+        assertTrue(noSuggestion, noSuggestion.contains("if (SmartMixWeave.suggestionCount(items.size) == 0) {"))
+        assertTrue(noSuggestion, noSuggestion.contains("R.string.smart_mix_too_few"))
+        assertTrue(noSuggestion, noSuggestion.contains("R.string.smart_mix_none"))
+        // Then items are only the unheard own songs (weave adds nothing when K = 0), so K is read back from them.
+        assertEquals(listOf("a", "b"), SmartMixWeave.weave(listOf("a", "b"), listOf("s")))
+        assertEquals(0, SmartMixWeave.suggestionCount(2))
+        listOf("values", "values-es", "values-es-rUS").forEach {
+            val strings = File(root, "app/src/main/res/$it/strings.xml").readText()
+            assertTrue("$it lacks smart_mix_too_few", strings.contains("<string name=\"smart_mix_too_few\">"))
+        }
+    }
+
     @Test
     fun `a slow build is bounded, shown, and never replaces a queue started meanwhile`() {
         val vm = main("viewmodels/LocalPlaylistViewModel.kt")

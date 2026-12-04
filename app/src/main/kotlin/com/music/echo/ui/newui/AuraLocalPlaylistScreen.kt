@@ -112,6 +112,7 @@ import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.playback.ExoDownloadService
 import iad1tya.echo.music.playback.ShuffleContexts
 import iad1tya.echo.music.playback.SmartMix
+import iad1tya.echo.music.playback.SmartMixWeave
 import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.models.toMediaMetadata
 import iad1tya.echo.music.ui.component.DefaultDialog
@@ -728,7 +729,14 @@ fun AuraLocalPlaylistScreen(
                                                 // Every song of the list was heard in this lap: the ordinary shuffle decides.
                                                 fallback()
                                             } else if (suggestions == 0) {
-                                                Toast.makeText(context, R.string.smart_mix_none, Toast.LENGTH_SHORT).show()
+                                                // Then items = the unheard own songs: too few of them for one slot (K = 0, no
+                                                // suggestion was looked for), or none was found.
+                                                val reason = if (SmartMixWeave.suggestionCount(items.size) == 0) {
+                                                    R.string.smart_mix_too_few
+                                                } else {
+                                                    R.string.smart_mix_none
+                                                }
+                                                Toast.makeText(context, reason, Toast.LENGTH_SHORT).show()
                                                 fallback()
                                             } else {
                                                 // Plays in its own order: playQueue turns shuffle off for it (playsInOwnOrder),

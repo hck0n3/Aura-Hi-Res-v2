@@ -316,6 +316,7 @@
     <string name="smart_mix_remove">Quitar sugerencia</string>
     <string name="smart_mix_remove_all">Quitar todas las sugerencias</string>
     <string name="smart_mix_none">No hay sugerencias ahora mismo; se mezcla tu lista</string>
+    <string name="smart_mix_too_few">Quedan muy pocas canciones por escuchar para sugerir; se mezcla tu lista</string>
     <string name="weekly_discovery_title">Descubrimiento semanal</string>
     <string name="weekly_discovery_subtitle">Nueva cada lunes</string>
     <string name="weekly_discovery_setting_desc">Una lista en Inicio y en tu Biblioteca con unas 30 canciones que aún no conoces, renovada cada lunes. Necesita conexión; deja fuera lo que ya escuchaste, te gusta o guardaste.</string>

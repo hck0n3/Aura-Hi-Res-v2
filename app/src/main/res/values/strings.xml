@@ -1160,6 +1160,7 @@
     <string name="smart_mix_remove">Remove suggestion</string>
     <string name="smart_mix_remove_all">Remove all suggestions</string>
     <string name="smart_mix_none">No suggestions right now; shuffling your playlist</string>
+    <string name="smart_mix_too_few">Too few songs left to hear for suggestions; shuffling your playlist</string>
     <string name="weekly_discovery_title">Weekly discovery</string>
     <string name="weekly_discovery_subtitle">New every Monday</string>
     <string name="weekly_discovery_setting_desc">A list on Home and in your Library with about 30 songs you don\'t know yet, renewed every Monday. Needs a connection; it leaves out what you\'ve played, liked or saved.</string>
