@@ -96,6 +96,9 @@ object UploadedVideoMatch {
                 else -> null
             }
         }
-        return fits.minWithOrNull(compareBy({ it.second }, { it.third }))?.first
+        // Review fix: told by its length only, an upload titled as the release is taken only when it is the one that fits.
+        val byLength = fits.filter { (video, _, _) -> release.isNotEmpty() && ArtistDiscography.fold(video.title) == release }
+        val sure = if (byLength.size > 1) fits - byLength.toSet() else fits
+        return sure.minWithOrNull(compareBy({ it.second }, { it.third }))?.first
     }
 }

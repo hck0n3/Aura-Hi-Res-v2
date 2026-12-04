@@ -53,6 +53,13 @@ class UploadedVideoMatchTest {
         // «Manos en Alto» (211.6 s): no other track within 3 s — its upload titled as the album is it.
         val manos = video("Lenguaje de Amor", "Alex Campos", 212)
         assertEquals(manos, UploadedVideoMatch.pick("Manos en Alto", listOf("Alex Campos"), "Lenguaje de Amor", 211_640, listOf(manos), othersOf("Manos en Alto")))
+        // Two uploads titled as the album that both fit: which one is it is not sure.
+        assertNull(
+            UploadedVideoMatch.pick(
+                "Manos en Alto", listOf("Alex Campos"), "Lenguaje de Amor", 211_640,
+                listOf(manos, video("Lenguaje de Amor", "Alex Campos", 210)), othersOf("Manos en Alto"),
+            ),
+        )
     }
 
     @Test
