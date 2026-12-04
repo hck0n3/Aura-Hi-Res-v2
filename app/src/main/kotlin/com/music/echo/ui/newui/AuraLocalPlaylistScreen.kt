@@ -1066,7 +1066,12 @@ fun AuraLocalPlaylistScreen(
                         onAdd = {
                             ActionLog.tap(ActionId.LPL_ENHANCE_ADD)
                             enhanceGone += suggestion.id
-                            viewModel.addLocalSongs(listOf(suggestion.id))
+                            // The row leaves and the song lands at the end of the list, off screen: say it was added.
+                            viewModel.addLocalSongs(listOf(suggestion.id)) { added ->
+                                if (added > 0) {
+                                    iad1tya.echo.music.ui.menu.confirmAddedToPlaylist(context, playlist?.playlist?.name.orEmpty())
+                                }
+                            }
                         },
                         onHide = {
                             ActionLog.tap(ActionId.LPL_ENHANCE_HIDE)
