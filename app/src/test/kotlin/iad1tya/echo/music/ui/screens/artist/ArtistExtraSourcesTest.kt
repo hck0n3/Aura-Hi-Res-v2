@@ -1531,4 +1531,34 @@ class ArtistExtraSourcesTest {
         val added = ArtistExtraSources.withSpotifyReleases(alex, listOf(release("Te Necesito", 2025, "SINGLE")), "Alex Campos")
         assertEquals(listOf("Te Necesito"), added.singles.map { it.title })
     }
+
+    @Test
+    fun `a Spotify release another version, year or title tells apart from Apple's is added`() {
+        // Review fix: the cases the first merge dropped.
+        fun release(name: String, year: Int, kind: String) = SpotifyArtistInfo.Release(name, name, null, year, null, kind)
+        fun sections(vararg albums: AppleMusicArtistPage.Album) =
+            AppleMusicArtistPage.Sections(liveAlbums = emptyList(), appearsOn = emptyList(), similarArtists = emptyList(), studioAlbums = albums.toList())
+        val apple = sections(apple("Una Noche Contigo", "2018"), apple("Vida", "1995"), apple("Amor Eterno", "2020"))
+        val merged = ArtistExtraSources.withSpotifyReleases(
+            apple,
+            listOf(
+                release("Una Noche Contigo (Versión Cumbia)", 2018, "SINGLE"), // another version
+                release("Una Noche Contigo (Remix)", 2019, "SINGLE"),
+                release("Vida", 2024, "SINGLE"), // a plain title of another year: no reissue
+                release("Amor", 2020, "ALBUM"), // a shorter title, not an edition of «Amor Eterno»
+            ),
+            "Alex Campos",
+        )
+        assertEquals(listOf("Una Noche Contigo (Versión Cumbia)", "Una Noche Contigo (Remix)", "Vida"), merged.singles.map { it.title })
+        assertEquals(listOf("Una Noche Contigo", "Vida", "Amor Eterno", "Amor"), merged.studioAlbums.map { it.title })
+        // «with» in a title is no guest credit: John Denver's own «An Evening with John Denver».
+        val denver = ArtistExtraSources.withSpotifyReleases(sections(), listOf(release("An Evening with John Denver", 1975, "ALBUM")), "John Denver")
+        assertEquals(listOf("An Evening with John Denver"), denver.studioAlbums.map { it.title })
+        // The same mix written in the plural is the same release (Michael Jackson's «… Def Mixes) - EP» on Apple).
+        val mj = AppleMusicArtistPage.Sections(
+            liveAlbums = emptyList(), appearsOn = emptyList(), similarArtists = emptyList(),
+            singles = listOf(apple("Love Never Felt So Good (David Morales and Eric Kupper Def Mixes) - EP", "2014")),
+        )
+        assertSame(mj, ArtistExtraSources.withSpotifyReleases(mj, listOf(release("Love Never Felt So Good (David Morales and Eric Kupper Def Mix)", 2014, "SINGLE")), "Michael Jackson"))
+    }
 }
