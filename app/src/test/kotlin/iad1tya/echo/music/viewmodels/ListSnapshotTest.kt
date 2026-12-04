@@ -39,6 +39,19 @@ class ListSnapshotTest {
     }
 
     @Test
+    fun `the settled missing tracks are kept, and a copy written before them has none`() {
+        val snapshot = ListSnapshot(1L, listOf(track(1), track(2), track(3)), listOf(song(1), null, null), settled = listOf(2))
+        val text = ListSnapshot.encode("sp~-~abc", snapshot)
+        assertEquals(snapshot, ListSnapshot.decode("sp~-~abc", text))
+        val older = text.replace(",\"settled\":[2]", "")
+        check(older != text)
+        assertEquals(emptyList<Int>(), ListSnapshot.decode("sp~-~abc", older)!!.settled)
+        // An index that is no missing track is not read.
+        val wrong = ListSnapshot.encode("sp~-~abc", snapshot.copy(settled = listOf(0, 2, 9)))
+        assertEquals(listOf(2), ListSnapshot.decode("sp~-~abc", wrong)!!.settled)
+    }
+
+    @Test
     fun `another list, a cut text or an empty list is never read`() {
         val text = ListSnapshot.encode("sp~-~abc", ListSnapshot(1L, listOf(track(1)), listOf(song(1))))
         assertNull(ListSnapshot.decode("sp~-~other", text))

@@ -112,6 +112,7 @@ object ArtistListResolver {
      * ([SongItem.unavailable], id [isMissingRow]) when it is not there. [songs]: the songs found. [total]: tracks on the source, once
      * read. [done] once every track was looked for; [failed] when the source could not be read at all; [stalled] when the searches
      * stopped being answered (the next opening goes on). [running] while a run of the list holds it (reading or searching).
+     * [settledMissing]: the ids of the missing rows whose search settled ([shownRows]).
      */
     data class State(
         val rows: List<SongItem> = emptyList(),
@@ -120,6 +121,7 @@ object ArtistListResolver {
         val failed: Boolean = false,
         val stalled: Boolean = false,
         val running: Boolean = false,
+        val settledMissing: Set<String> = emptySet(),
     ) {
         val songs: List<SongItem> get() = rows.filterNot { isMissingRow(it) }
     }
@@ -128,12 +130,11 @@ object ArtistListResolver {
 
     /**
      * Owner 2026-12-04: «una vez que no se encontraron todos los resultados por todos los medios posibles, eliminas las que no están
-     * disponibles y solo dejas las que se puedan escuchar». The rows a list screen shows of [state]: once its matching settled (every
-     * track looked for, no run holding the list, not stalled nor failed) only the songs found, in the source's order; until then every
-     * row, a missing one dimmed (it may still be found). The rows kept on the phone are not changed.
+     * disponibles y solo dejas las que se puedan escuchar». The rows a list screen shows of [state], in the source's order: without the
+     * missing ones whose search settled ([State.settledMissing]) — also while the list is checked again, so nothing moves — and with a
+     * missing one still looked for dimmed (it may still be found). The rows kept on the phone are not changed.
      */
-    fun shownRows(state: State): List<SongItem> =
-        if (state.done && !state.running && !state.stalled && !state.failed) state.songs else state.rows
+    fun shownRows(state: State): List<SongItem> = state.rows.filterNot { it.id in state.settledMissing }
 
     private class Entry {
         val state = MutableStateFlow(State())
@@ -150,6 +151,9 @@ object ArtistListResolver {
 
         /** Indexes of [results] shown as missing that are looked for once more (the user opened the list again); the row stays meanwhile. */
         var recheck = HashSet<Int>()
+
+        /** Keys ([ListMatchCache.keyOf]) of the tracks whose search settled as missing ([State.settledMissing]); «Reintentar» forgets them. */
+        var settled = HashSet<String>()
 
         /** When the source was last read whole (wall clock, 0: never); whether the disk copy was looked for; what was last written there. */
         var checkedAtMs = 0L
@@ -173,6 +177,7 @@ object ArtistListResolver {
             sourceRead = false
             results = ArrayList()
             recheck = HashSet()
+            settled = HashSet()
             checkedAtMs = 0L
             restoreTried = false
         }
@@ -436,7 +441,7 @@ object ArtistListResolver {
                     }
                 }
                 if (entry.recheck.isNotEmpty()) entry.state.value = entry.state.value.copy(done = false)
-                if (force) entry.recheck.map { ListMatchCache.keyOf(entry.tracks[it]) } else emptyList()
+                if (force) entry.recheck.map { ListMatchCache.keyOf(entry.tracks[it]) }.also { entry.settled.removeAll(it.toSet()) } else emptyList()
             }
             cache.forgetMissing(forgotten)
         }
@@ -489,7 +494,9 @@ object ArtistListResolver {
                     coroutineScope {
                         window.map { index ->
                             async {
-                                val row = matchOne(context, repository, cache, key, entry.tracks[index], index, permits) { otherLengths(key, entry, index) }
+                                val row = matchOne(context, repository, cache, key, entry.tracks[index], index, permits, { otherLengths(key, entry, index) }) {
+                                    synchronized(entry) { entry.settled.add(ListMatchCache.keyOf(entry.tracks[index])) }
+                                }
                                 if (row == null) {
                                     unanswered.set(true)
                                     unansweredCount.incrementAndGet()
@@ -551,6 +558,7 @@ object ArtistListResolver {
             if (entry.tracks.isNotEmpty() || entry.rawRead != 0) return
             entry.tracks = ArrayList(snapshot.tracks)
             entry.results = snapshot.songs.mapIndexedTo(ArrayList()) { index, song -> song ?: missingRow(key, snapshot.tracks[index], index) }
+            snapshot.settled.mapTo(entry.settled) { ListMatchCache.keyOf(snapshot.tracks[it]) }
             entry.rawRead = snapshot.tracks.size
             entry.total = snapshot.tracks.size
             entry.sourceRead = true
@@ -611,7 +619,12 @@ object ArtistListResolver {
     }
 
     /** What the disk copy is compared by: a new one is written only when the rows or the check time changed. */
-    private fun signature(entry: Entry): Int = 31 * entry.checkedAtMs.hashCode() + entry.results.map { it?.id }.hashCode()
+    private fun signature(entry: Entry): Int =
+        31 * (31 * entry.checkedAtMs.hashCode() + entry.results.map { it?.id }.hashCode()) + settledIndexes(entry).hashCode()
+
+    /** Indexes of [Entry.results] whose row is missing and settled ([Entry.settled]); under the entry's lock. */
+    private fun settledIndexes(entry: Entry): List<Int> =
+        entry.results.indices.filter { i -> entry.results[i]?.let(::isMissingRow) == true && ListMatchCache.keyOf(entry.tracks[i]) in entry.settled }
 
     /** A list read whole and looked for to the end is written to the phone (in the background) when it changed since the last write. */
     private fun keep(context: Context, key: ArtistLists.Key, entry: Entry) {
@@ -629,6 +642,7 @@ object ArtistListResolver {
                         entry.checkedAtMs.takeIf { it > 0 } ?: System.currentTimeMillis(),
                         entry.tracks.toList(),
                         entry.results.map { row -> row?.takeUnless(::isMissingRow) },
+                        settledIndexes(entry),
                     )
                 }
                 if (!store(context).write(fileOf(key), ListSnapshot.encode(key.value, snapshot))) {
@@ -647,7 +661,9 @@ object ArtistListResolver {
             val total = entry.total ?: entry.tracks.size.takeIf { entry.sourceRead }
             val done = entry.sourceRead && entry.results.size == entry.tracks.size && entry.results.all { it != null } && entry.recheck.isEmpty()
             val wasDone = entry.state.value.done
-            State(rows = distinctRows(rows), total = total, done = done, running = true).also { entry.state.value = it }.takeIf { done && !wasDone }
+            val settledMissing = settledIndexes(entry).mapTo(HashSet()) { entry.results[it]!!.id }
+            State(rows = distinctRows(rows), total = total, done = done, running = true, settledMissing = settledMissing)
+                .also { entry.state.value = it }.takeIf { done && !wasDone }
         }
         if (finished != null) {
             val counts = arrayOf<Any?>(key.value, finished.rows.size, finished.songs.size, finished.rows.size - finished.songs.size)
@@ -724,6 +740,7 @@ object ArtistListResolver {
         index: Int,
         permits: Semaphore,
         otherLengthsMs: () -> List<Long?>?,
+        onSettledMissing: () -> Unit,
     ): SongItem? {
         val cacheKey = ListMatchCache.keyOf(track)
         cache.get(cacheKey)?.let { return it }
@@ -737,6 +754,7 @@ object ArtistListResolver {
             is SpotifyImportRepository.ListMatch.Found -> songOf(match.metadata).also { cache.put(cacheKey, it) }
             SpotifyImportRepository.ListMatch.Missing -> {
                 cache.markMissing(cacheKey)
+                onSettledMissing()
                 missingRow(key, track, index)
             }
             SpotifyImportRepository.ListMatch.Retry -> null
