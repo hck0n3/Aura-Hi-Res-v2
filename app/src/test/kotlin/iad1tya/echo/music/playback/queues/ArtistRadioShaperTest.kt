@@ -138,6 +138,21 @@ class ArtistRadioShaperTest {
         (first + next).forEachIndexed { i, s -> assertEquals("slot $i", i % 3 == 0, s.artists.first().name == "Seed") }
     }
 
+    @Test
+    fun `a failure once YouTube's pages ran out leaves nothing pending`() = runBlocking {
+        var fail = false
+        val shaper = ArtistRadioShaper(
+            "UCseed", "Seed", (1..30).map { song("seed$it", "Seed", "UCseed") }, emptyList(),
+            { if (fail) error("store unreadable") else DislikeStore.Disliked() }, { null },
+        )
+        shaper.warmUp()
+        shaper.shapeFirst((1..40).map { song("r$it", "Other$it", "UCo$it") })
+        assertTrue(shaper.hasPending())
+        fail = true
+        assertTrue(runCatching { shaper.shapeNext(emptyList(), last = true) }.isFailure)
+        assertFalse("hasNextPage is not stuck on true", shaper.hasPending())
+    }
+
     private companion object {
         const val ATV = "MUSIC_VIDEO_TYPE_ATV"
         const val UGC = "MUSIC_VIDEO_TYPE_UGC"

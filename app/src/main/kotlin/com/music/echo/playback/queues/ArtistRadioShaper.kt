@@ -119,6 +119,9 @@ class ArtistRadioShaper(
     }
 
     override suspend fun shapeNext(page: List<SongItem>, last: Boolean): List<SongItem> {
+        // Without YouTube's pages only this call can claim more: a failure below leaves «nothing pending», so the queue
+        // ends and the end-of-queue continuation takes over instead of hasNextPage staying true forever.
+        if (last) pending = false
         prepare(network = true)
         val no = disliked()
         var fresh = radioSongs(page, no)
