@@ -810,8 +810,10 @@ object ArtistListResolver {
         // Owner 2026-12-04: «por todos los medios posibles» — one the official-only pass marked is looked for with users' uploads too
         // ([searchedAll]) before it can count as settled.
         val uploads = uploadsAllowed()
-        if (marked && !lastResort() && (searchedAll || !uploads)) {
-            if (cache.isMissingThorough(cacheKey, isRelease(key))) onSearchedAll()
+        // Rule 7: also the last resort takes, without a search, one a search as wide as its own already found missing.
+        val thoroughMark = cache.isMissingThorough(cacheKey, isRelease(key))
+        if (marked && (thoroughMark || (!lastResort() && (searchedAll || !uploads)))) {
+            if (thoroughMark) onSearchedAll()
             return missingRow(key, track, index)
         }
         // Rule 7: a track the official-only pass found missing is looked for with the video searches only (its song searches answered).
