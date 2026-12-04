@@ -161,6 +161,9 @@ object ArtistListResolver {
          */
         var searched = HashSet<String>()
 
+        /** Keys of the missing tracks a release's playlist fill looked at (answered, or it cannot run) and did not find. */
+        var covered = HashSet<String>()
+
         /** When the source was last read whole (wall clock, 0: never); whether the disk copy was looked for; what was last written there. */
         var checkedAtMs = 0L
         var restoreTried = false
@@ -185,6 +188,7 @@ object ArtistListResolver {
             recheck = HashSet()
             settled = HashSet()
             searched = HashSet()
+            covered = HashSet()
             checkedAtMs = 0L
             restoreTried = false
         }
@@ -453,7 +457,7 @@ object ArtistListResolver {
                     }
                 }
                 if (entry.recheck.isNotEmpty()) entry.state.value = entry.state.value.copy(done = false)
-                if (force) entry.recheck.map { ListMatchCache.keyOf(entry.tracks[it]) }.also { entry.settled.removeAll(it.toSet()); entry.searched.removeAll(it.toSet()) } else emptyList()
+                if (force) entry.recheck.map { ListMatchCache.keyOf(entry.tracks[it]) }.also { entry.settled.removeAll(it.toSet()); entry.searched.removeAll(it.toSet()); entry.covered.removeAll(it.toSet()) } else emptyList()
             }
             cache.forgetMissing(forgotten)
         }
@@ -464,6 +468,17 @@ object ArtistListResolver {
             override suspend fun acquire() = line().acquire()
             override fun tryAcquire(): Boolean = line().tryAcquire()
             override fun release() = gate.foreground.release()
+        }
+        // Owner's order (official → community lists → users' uploads): a release's tracks only the official-only pass marked missing get
+        // its playlist fill before their uploads search; what it fills is not searched.
+        val officialOnly = isRelease(key) && upTo == ALL && entry.sourceRead && synchronized(entry) {
+            entry.recheck.any { index ->
+                ListMatchCache.keyOf(entry.tracks[index]).let { k -> k !in entry.searched && k !in entry.settled && cache.isMissing(k) }
+            }
+        }
+        if (officialOnly) {
+            fillFromPlaylist(key, entry, cache, permits, background)
+            synchronized(entry) { entry.recheck.removeAll { entry.results[it]?.let(::isMissingRow) != true } }
         }
         if (entry.state.value.done) {
             // Review fix: a release a preload finished (an EP read whole, the latest release preloaded to the end, nobody looking) gets
@@ -708,14 +723,16 @@ object ArtistListResolver {
         }
         if (missing.isEmpty()) return
         // Owner 2026-12-04: looked at again only for a missing track its searches left waiting for this step (not settled yet).
-        val waiting = synchronized(entry) { missing.any { ListMatchCache.keyOf(tracks[it]).let { k -> k in entry.searched && k !in entry.settled } } }
+        val waiting = synchronized(entry) { missing.any { ListMatchCache.keyOf(tracks[it]).let { k -> k !in entry.covered && k !in entry.settled } } }
         if (key.value in playlistFillTried && !waiting) return
-        // A release with no title or artist to look its playlist up by has no such step: its searched tracks settle as they are.
+        // A release with no title or artist to look its playlist up by has no such step: its tracks count as looked at.
         val settleSearched = { filled: Map<Int, SongItem> ->
             synchronized(entry) {
                 for (index in missing) {
                     val trackKey = ListMatchCache.keyOf(tracks[index])
-                    if (index !in filled && trackKey in entry.searched) entry.settled.add(trackKey)
+                    if (index in filled) continue
+                    entry.covered.add(trackKey)
+                    if (trackKey in entry.searched) entry.settled.add(trackKey)
                 }
             }
         }
@@ -756,11 +773,11 @@ object ArtistListResolver {
     private fun isRelease(key: ArtistLists.Key): Boolean =
         key.kind == ArtistLists.Kind.APPLE_RELEASE || key.kind == ArtistLists.Kind.SPOTIFY_RELEASE
 
-    /** [trackKey] was found missing by a search with users' uploads allowed: settled, or for a release waiting for its playlist fill. */
+    /** [trackKey] was found missing by a search with users' uploads allowed: settled, or for a release once its playlist fill looked. */
     private fun noteSearched(key: ArtistLists.Key, entry: Entry, trackKey: String) {
         synchronized(entry) {
             entry.searched.add(trackKey)
-            if (!isRelease(key)) entry.settled.add(trackKey)
+            if (!isRelease(key) || trackKey in entry.covered) entry.settled.add(trackKey)
         }
     }
 
