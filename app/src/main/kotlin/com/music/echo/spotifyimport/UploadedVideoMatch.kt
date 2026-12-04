@@ -1,5 +1,6 @@
 package iad1tya.echo.music.spotifyimport
 
+import com.aura.migration.resolver.RecordingMatcher
 import com.music.innertube.models.SongItem
 import iad1tya.echo.music.ui.screens.artist.ArtistDiscography
 import iad1tya.echo.music.ui.screens.artist.ArtistExtraSources
@@ -40,7 +41,13 @@ object UploadedVideoMatch {
         return p.isNotEmpty() && words(text).contains(" $p ")
     }
 
-    private val EXTRA_ALT = Regex("""\b(?:tutorial|reaccion|reaction|cover|como tocar|acordes|chords)\b""")
+    /** Whether the [guest] a video title credits is one of the track's own artists or guests ([credits], folded). */
+    private fun credited(guest: String, credits: List<String>): Boolean {
+        val name = ArtistDiscography.fold(guest)
+        return name.isEmpty() || credits.any { " $it ".contains(" $name ") || " $name ".contains(" $it ") }
+    }
+
+    private val EXTRA_ALT =Regex("""\b(?:tutorial|reaccion|reaction|cover|como tocar|acordes|chords)\b""")
 
     /**
      * The upload of the track [title] by [artists] (of the release [album], [durationMs] long) among [candidates]; null when none is
@@ -62,6 +69,7 @@ object UploadedVideoMatch {
         val live = ArtistExtraSources.isLive(title)
         val artistNames = artists.map(ArtistDiscography::fold).filter { it.isNotEmpty() }
         if (artistNames.isEmpty()) return null
+        val credits = (artists + RecordingMatcher.featuredArtists(title)).map(ArtistDiscography::fold).filter { it.isNotEmpty() }
         val fits = candidates.mapNotNull { video ->
             val seconds = video.duration ?: return@mapNotNull null
             val diff = abs(seconds * 1_000L - length)
@@ -70,6 +78,10 @@ object UploadedVideoMatch {
                 if (!ArtistExtraSources.isAltVersion(title)) return@mapNotNull null
             }
             if (ArtistExtraSources.isLive(video.title) && !live) return@mapNotNull null
+            // Review fix (row 843): never another recording — acoustic, remix, piano, orchestral, demo, «Versión X», mix / edit — nor
+            // one with a guest the track does not credit.
+            if (!RecordingMatcher.recordingVersionsCompatible(title, artists, video.title, video.artists.map { it.name })) return@mapNotNull null
+            if (RecordingMatcher.featuredArtists(video.title).any { guest -> !credited(guest, credits) }) return@mapNotNull null
             val byArtist = video.artists.any { uploader -> ArtistDiscography.fold(uploader.name) in artistNames }
             // Titled as the release (the title track's upload too): only its length tells which track it is.
             val titledAsRelease = release.isNotEmpty() && ArtistDiscography.fold(video.title) == release

@@ -203,7 +203,7 @@ object RecordingMatcher {
     }
 
     /** Explicit guest credits in a title: «Song (feat. A & B)» → [A, B]. */
-    internal fun featuredArtists(name: String): List<String> {
+    fun featuredArtists(name: String): List<String> {
         val credits = mutableListOf<String>()
         for (pattern in listOf(PAREN_FEAT, TRAILING_FEAT)) {
             for (match in pattern.findAll(name)) {
@@ -221,7 +221,12 @@ object RecordingMatcher {
     /** «A$AP» is «ASAP»: an internal dollar used as an S in a performer credit. */
     private fun creditSpelling(value: String): String = DOLLAR_AS_S.replace(value, "s")
 
-    private fun recordingVersionsCompatible(
+    /**
+     * Whether [candidateName] can be the same recording as [name] (row 843): the same version family and its details (live, acoustic,
+     * remix, piano, orchestral, demo, «Versión X», mix / edit…), and every guest [name] credits among the candidate's credits.
+     * Public for the artist-page lists' uploads (app module, `UploadedVideoMatch`).
+     */
+    fun recordingVersionsCompatible(
         name: String,
         artists: List<String>,
         candidateName: String,

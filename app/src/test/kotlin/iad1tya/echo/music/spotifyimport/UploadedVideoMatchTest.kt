@@ -81,4 +81,23 @@ class UploadedVideoMatchTest {
         }
         assertNull("no length, no match", UploadedVideoMatch.pick("Conocerte Más", listOf("Alex Campos"), "Lenguaje de Amor", 192_040, listOf(video("Alex Campos - Conocerte Más", "Someone", null))))
     }
+
+    @Test
+    fun `a named upload of another recording is never taken`() {
+        // Review fix (row 843): what the import's matching rejects as another recording is not taken from an upload either.
+        for (title in listOf(
+            "Alex Campos - Conocerte Más (Acústico)",
+            "Conocerte Más (Remix) - Alex Campos",
+            "Alex Campos - Conocerte Más (Piano Version)",
+            "Conocerte Más - Alex Campos (Versión Orquestal)",
+            "Alex Campos - Conocerte Más (Demo)",
+            "Alex Campos - Conocerte Más (Extended Mix)",
+            "Alex Campos - Conocerte Más (feat. Marcos Witt)",
+        )) {
+            assertNull(title, UploadedVideoMatch.pick("Conocerte Más", listOf("Alex Campos"), "Lenguaje de Amor", 192_040, listOf(video(title, "Someone", 193))))
+        }
+        // A guest the track credits is no other recording.
+        val withGuest = video("Alex Campos - Conocerte Más (feat. Marcos Witt)", "Someone", 193)
+        assertEquals(withGuest, UploadedVideoMatch.pick("Conocerte Más (feat. Marcos Witt)", listOf("Alex Campos", "Marcos Witt"), null, 192_040, listOf(withGuest)))
+    }
 }
