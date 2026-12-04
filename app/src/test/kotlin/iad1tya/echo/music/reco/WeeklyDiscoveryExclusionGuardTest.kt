@@ -54,5 +54,9 @@ class WeeklyDiscoveryExclusionGuardTest {
         assertTrue("never a second database instance", !w.contains(".newInstance("))
         assertTrue("no Spotify read for this list (owner decision)", !w.contains("import iad1tya.echo.music.spotify") && !w.contains("SpotifyArtistInfo"))
         assertEquals("one known-set read per run", 1, Regex("""weeklyKnownSongIds\(\)""").findAll(w).count())
+        val work = w.substringAfter("override suspend fun doWork()").substringBefore("private suspend fun stampAttempt()")
+        assertTrue("the attempt is stamped only after the run ended", work.indexOf("stampAttempt()") > work.indexOf("refresh(database, prefs, disliked, now)"))
+        assertTrue("nothing stamps before the run", !work.substringBefore("refresh(database, prefs, disliked, now)").contains("WeeklyDiscoveryAttemptKey] ="))
+        assertTrue("a forced run cannot be replaced by the cold-start kick", w.contains("enqueueUniqueWork(WORK_NAME_FORCE, ExistingWorkPolicy.REPLACE, request)"))
     }
 }

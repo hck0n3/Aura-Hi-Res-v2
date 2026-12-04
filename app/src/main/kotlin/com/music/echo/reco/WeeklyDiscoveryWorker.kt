@@ -97,16 +97,29 @@ class WeeklyDiscoveryWorker(
                 val attempt = prefs[WeeklyDiscoveryAttemptKey] ?: 0L
                 if (System.currentTimeMillis() - attempt < RETRY_GAP_MS) return@withContext Result.success()
             }
-            applicationContext.dataStore.edit { it[WeeklyDiscoveryAttemptKey] = System.currentTimeMillis() }
             val disliked = runCatching { entryPoint.dislikeStore().snapshot() }.getOrDefault(DislikeStore.Disliked())
             refresh(database, prefs, disliked, now)
+            // Stamped only once the run has really ended (saved, kept the last list, or had nothing to learn from): a run cut
+            // short (network lost, process killed, replaced) leaves no stamp, so the next one is not skipped by the gap.
+            stampAttempt()
             Result.success()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             // Best effort: never a crash or a retry storm, and the last good list stays (tomorrow's run tries again).
             Timber.tag(TAG).w("WEEKLY refresh failed: %s", privacySafeSummary(e))
+            stampAttempt()
             Result.success()
+        }
+    }
+
+    private suspend fun stampAttempt() {
+        try {
+            applicationContext.dataStore.edit { it[WeeklyDiscoveryAttemptKey] = System.currentTimeMillis() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Without the stamp the next non-forced run simply tries again.
         }
     }
 
@@ -274,6 +287,7 @@ class WeeklyDiscoveryWorker(
         private const val TAG = "WeeklyDiscoveryWorker"
         private const val WORK_NAME = "weekly_discovery_daily"
         private const val WORK_NAME_NOW = "weekly_discovery_now"
+        private const val WORK_NAME_FORCE = "weekly_discovery_force"
         private const val KEY_FORCE = "force"
 
         /** FIXED id of the single weekly playlist — always looked up by id, never by name. */
@@ -313,7 +327,13 @@ class WeeklyDiscoveryWorker(
                 .setConstraints(constraints)
                 .setInputData(workDataOf(KEY_FORCE to force))
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME_NOW, ExistingWorkPolicy.REPLACE, request)
+            // A forced run («Actualizar ahora») has its own unique name, so a later cold-start kick cannot replace it with a
+            // non-forced one that would no-op on this week's list. The kick keeps a pending one instead of restarting it.
+            if (force) {
+                WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME_FORCE, ExistingWorkPolicy.REPLACE, request)
+            } else {
+                WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME_NOW, ExistingWorkPolicy.KEEP, request)
+            }
         }
 
         /** Cold-start kick when the setting is on and the list is from an earlier week (Doze can delay the periodic run). */
