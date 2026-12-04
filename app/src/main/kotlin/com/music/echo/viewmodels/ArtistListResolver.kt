@@ -316,8 +316,9 @@ object ArtistListResolver {
      * same run is found when it comes back. [fresh] («Reintentar»): read again from the source, the misses looked for again (the
      * matches found stay in [ListMatchCache]). [recheck] (the screen opened): the tracks the list shows as missing whose mark expired
      * ([ListMatchCache.MISSING_FOR_MS]) are looked for once more, their rows kept meanwhile. [force] («Reintentar» at the end of a list
-     * with nothing running): every track without a match — shown as missing, or not answered yet — is looked for again; the rows found,
-     * their order and the source already read stay. Another call while a run is going on changes nothing, unless [fresh].
+     * with nothing running): every track without a match — shown as missing, or not answered yet — is looked for again, the rows found
+     * and their order staying; then (owner 2026-12-04) the source is read again and only its difference is applied ([refresh]). Another
+     * call while a run is going on changes nothing, unless [fresh].
      */
     fun open(context: Context, key: ArtistLists.Key, fresh: Boolean = false, recheck: Boolean = false, force: Boolean = false) {
         val entry = entry(key)
@@ -372,6 +373,11 @@ object ArtistListResolver {
             entry.state.value = entry.state.value.copy(running = true)
             try {
                 runLocked(context, key, upTo, background, fresh, recheck, force, entry, cache)
+                // Review fix: «Reintentar» looks for the missing tracks first; the source is read again after, and only what it changed
+                // is looked for.
+                if (force && upTo == ALL && refresh(context, key, entry, background)) {
+                    runLocked(context, key, upTo, background, false, false, false, entry, cache)
+                }
             } finally {
                 // Review fix: still running when the user's run waits for this one (a preload) to give the list up.
                 val me = kotlin.coroutines.coroutineContext[Job]
@@ -402,7 +408,7 @@ object ArtistListResolver {
             entry.state.value = State(running = true)
         }
         restore(context, key, entry, background)
-        if (upTo == ALL && (force || checkDue(entry))) refresh(context, key, entry, background)
+        if (upTo == ALL && !force && checkDue(entry)) refresh(context, key, entry, background)
         // «Reintentar»: the release's playlist is looked for once more too ([fillFromPlaylist]).
         if (force) playlistFillTried.remove(key.value)
         // Review fix: a release's last-resort run (users' uploads) looks again for every track shown as missing, its marks kept — see
@@ -524,13 +530,12 @@ object ArtistListResolver {
 
     /** A list with nothing read yet in this process takes its copy kept on the phone, once: shown at once, as read and looked for then. */
     private suspend fun restore(context: Context, key: ArtistLists.Key, entry: Entry, background: Boolean) {
-        val empty = synchronized(entry) {
-            val first = !entry.restoreTried
-            entry.restoreTried = true
-            first && entry.tracks.isEmpty() && entry.rawRead == 0
-        }
+        val empty = synchronized(entry) { !entry.restoreTried && entry.tracks.isEmpty() && entry.rawRead == 0 }
         if (!empty) return
-        val snapshot = withContext(Dispatchers.IO) { store(context).read(fileOf(key)) }?.let { ListSnapshot.decode(key.value, it) } ?: return
+        val text = withContext(Dispatchers.IO) { store(context).read(fileOf(key)) }
+        // Review fix: marked only once the read is done — a run cancelled during it leaves the next one to read it.
+        synchronized(entry) { entry.restoreTried = true }
+        val snapshot = text?.let { ListSnapshot.decode(key.value, it) } ?: return
         synchronized(entry) {
             if (entry.tracks.isNotEmpty() || entry.rawRead != 0) return
             entry.tracks = ArrayList(snapshot.tracks)
@@ -548,23 +553,26 @@ object ArtistListResolver {
 
     /** The source of a list read whole was last read [CHECK_EVERY_MS] ago or more. */
     private fun checkDue(entry: Entry): Boolean = synchronized(entry) {
-        entry.sourceRead && entry.checkedAtMs > 0 && System.currentTimeMillis() - entry.checkedAtMs >= CHECK_EVERY_MS
+        // A clock set back is no proof it was checked: due as well.
+        val age = System.currentTimeMillis() - entry.checkedAtMs
+        entry.sourceRead && entry.checkedAtMs > 0 && (age >= CHECK_EVERY_MS || age < 0)
     }
 
     /**
      * Owner 2026-12-04: «si algo se actualiza de esas listas solo pon la diferencia». The source of a list read whole is read again, whole:
      * a track it still has keeps its row (found or missing: no search), a new one is looked for in its place by the run that goes on, and
-     * one it no longer has goes. A source that does not answer, or answers with no tracks, changes nothing: the list kept stays.
+     * one it no longer has goes. A source that does not answer, or answers with no tracks, changes nothing: the list kept stays. True
+     * when it applied a difference.
      */
-    private suspend fun refresh(context: Context, key: ArtistLists.Key, entry: Entry, background: Boolean) {
-        if (!synchronized(entry) { entry.sourceRead && entry.tracks.isNotEmpty() }) return
+    private suspend fun refresh(context: Context, key: ArtistLists.Key, entry: Entry, background: Boolean): Boolean {
+        if (!synchronized(entry) { entry.sourceRead && entry.tracks.isNotEmpty() }) return false
         val read = Entry()
         while (!read.sourceRead) {
             if (!readMore(context, key, read, background)) break
         }
         if (!read.sourceRead || read.tracks.isEmpty()) {
             Timber.tag("ArtistLists").w("LIST_CHECK_KEPT key=%s read=%s tracks=%d", key.value, read.sourceRead, read.tracks.size)
-            return
+            return false
         }
         val (added, removed) = synchronized(entry) {
             val carried = ListSnapshot.carryOver(entry.tracks.map(ListMatchCache::keyOf), read.tracks.map(ListMatchCache::keyOf))
@@ -588,6 +596,7 @@ object ArtistListResolver {
         val log = Timber.tag("ArtistLists")
         if (background) log.d(line, key.value, read.tracks.size, added, removed) else log.i(line, key.value, read.tracks.size, added, removed)
         publish(key, entry, background)
+        return added > 0 || removed > 0
     }
 
     /** What the disk copy is compared by: a new one is written only when the rows or the check time changed. */
@@ -595,25 +604,30 @@ object ArtistListResolver {
 
     /** A list read whole and looked for to the end is written to the phone (in the background) when it changed since the last write. */
     private fun keep(context: Context, key: ArtistLists.Key, entry: Entry) {
-        val (signature, snapshot) = synchronized(entry) {
-            val complete = entry.state.value.done && entry.sourceRead && entry.tracks.isNotEmpty() &&
-                entry.results.size == entry.tracks.size && entry.results.all { it != null }
-            if (!complete) return
-            val signature = signature(entry)
-            if (signature == entry.savedSignature) return
-            entry.savedSignature = signature
-            signature to ListSnapshot(
-                entry.checkedAtMs.takeIf { it > 0 } ?: System.currentTimeMillis(),
-                entry.tracks.toList(),
-                entry.results.map { row -> row?.takeUnless(::isMissingRow) },
-            )
-        }
         scope.launch {
-            if (!store(context).write(fileOf(key), ListSnapshot.encode(key.value, snapshot))) {
-                synchronized(entry) { if (entry.savedSignature == signature) entry.savedSignature = 0 }
+            // Review fix: the list is read and written under one lock, so a later write never carries an older list than an earlier one.
+            synchronized(keepLock) {
+                val (signature, snapshot) = synchronized(entry) {
+                    val complete = entry.state.value.done && entry.sourceRead && entry.tracks.isNotEmpty() &&
+                        entry.results.size == entry.tracks.size && entry.results.all { it != null }
+                    if (!complete) return@launch
+                    val signature = signature(entry)
+                    if (signature == entry.savedSignature) return@launch
+                    entry.savedSignature = signature
+                    signature to ListSnapshot(
+                        entry.checkedAtMs.takeIf { it > 0 } ?: System.currentTimeMillis(),
+                        entry.tracks.toList(),
+                        entry.results.map { row -> row?.takeUnless(::isMissingRow) },
+                    )
+                }
+                if (!store(context).write(fileOf(key), ListSnapshot.encode(key.value, snapshot))) {
+                    synchronized(entry) { if (entry.savedSignature == signature) entry.savedSignature = 0 }
+                }
             }
         }
     }
+
+    private val keepLock = Any()
 
     /** [background]: a preload's list ends at DEBUG (not in the shared app.log); a list the user opened, at INFO. */
     private fun publish(key: ArtistLists.Key, entry: Entry, background: Boolean) {
