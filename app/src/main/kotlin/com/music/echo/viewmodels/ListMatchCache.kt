@@ -24,6 +24,9 @@ internal class ListMatchCache(private val file: File?, private val nowMs: () -> 
 
     /** Key → when it was found missing, oldest first. */
     private val missing = LinkedHashMap<String, Long>()
+
+    /** Keys of [missing] found missing by a search with users' uploads allowed ([isMissingThorough]). */
+    private val thorough = HashSet<String>()
     private var loaded = false
     private var dirty = false
 
@@ -32,6 +35,7 @@ internal class ListMatchCache(private val file: File?, private val nowMs: () -> 
     fun put(key: String, song: SongItem) = synchronized(lock) {
         matches[key] = song
         missing.remove(key)
+        thorough.remove(key)
         trim()
         dirty = true
     }
@@ -40,16 +44,31 @@ internal class ListMatchCache(private val file: File?, private val nowMs: () -> 
         val since = missing[key] ?: return false
         if (nowMs() - since < MISSING_FOR_MS) return true
         missing.remove(key)
+        thorough.remove(key)
         false
     }
 
-    fun markMissing(key: String) = synchronized(lock) {
-        missing.remove(key)
+    /** [isMissing], and one of its searches had users' uploads allowed (in any list). */
+    fun isMissingThorough(key: String): Boolean = synchronized(lock) { isMissing(key) && key in thorough }
+
+    /** [thorough]: the search had users' uploads allowed; a later search without them keeps that while the mark lasts. */
+    fun markMissing(key: String, thorough: Boolean = false) = synchronized(lock) {
+        val since = missing.remove(key)
+        if (since == null || nowMs() - since >= MISSING_FOR_MS) this.thorough.remove(key)
         missing[key] = nowMs()
-        while (missing.size > MAX_MISSING) missing.remove(missing.keys.first())
+        if (thorough) this.thorough.add(key)
+        while (missing.size > MAX_MISSING) {
+            val oldest = missing.keys.first()
+            missing.remove(oldest)
+            this.thorough.remove(oldest)
+        }
     }
 
-    fun forgetMissing(keys: Collection<String>) = synchronized(lock) { missing.keys.removeAll(keys.toSet()) }
+    fun forgetMissing(keys: Collection<String>) = synchronized(lock) {
+        val gone = keys.toSet()
+        missing.keys.removeAll(gone)
+        thorough.removeAll(gone)
+    }
 
     private fun trim() {
         val oldestFirst = matches.keys.iterator()

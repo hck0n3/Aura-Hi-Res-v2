@@ -152,6 +152,27 @@ class ListMatchCacheTest {
     }
 
     @Test
+    fun `a miss found with users' uploads is told apart, for every list, until it expires or is forgotten`() {
+        var now = 1_000L
+        val cache = ListMatchCache(null) { now }
+        cache.markMissing("official")
+        assertTrue(cache.isMissing("official"))
+        assertFalse(cache.isMissingThorough("official"))
+        cache.markMissing("all", thorough = true)
+        assertTrue(cache.isMissingThorough("all"))
+        // A later official-only search keeps it.
+        cache.markMissing("all")
+        assertTrue(cache.isMissingThorough("all"))
+        cache.forgetMissing(listOf("all"))
+        assertFalse(cache.isMissingThorough("all"))
+        cache.markMissing("all", thorough = true)
+        now += ListMatchCache.MISSING_FOR_MS
+        // An official-only mark after the old one expired is not thorough.
+        cache.markMissing("all")
+        assertFalse(cache.isMissingThorough("all"))
+    }
+
+    @Test
     fun `a full cache stays under 2 MB on disk`() {
         // A YouTube Music thumbnail URL is ~130 characters (lh3.googleusercontent.com, measured on real search answers).
         val typical = SongItem(

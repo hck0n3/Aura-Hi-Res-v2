@@ -444,6 +444,8 @@ object ArtistListResolver {
                     // An opening looks again only for the tracks whose «missing» mark expired; «Reintentar» ([force]) for all of them.
                     // Owner 2026-12-04: and for those no search with users' uploads found missing yet (an official-only pass marked them).
                     val trackKey = ListMatchCache.keyOf(entry.tracks[index])
+                    // Rule 7: one another list already looked for with users' uploads is not searched again.
+                    if (!force && row != null && isMissingRow(row) && cache.isMissingThorough(trackKey)) noteSearched(key, entry, trackKey)
                     if (row != null && isMissingRow(row) &&
                         (force || lastResort || !cache.isMissing(trackKey) || (uploads && trackKey !in entry.searched && trackKey !in entry.settled))
                     ) {
@@ -505,12 +507,10 @@ object ArtistListResolver {
                         window.map { index ->
                             async {
                                 val trackKey = ListMatchCache.keyOf(entry.tracks[index])
-                                val searchedAll = synchronized(entry) { trackKey in entry.searched || trackKey in entry.settled }
+                                val searchedAll = synchronized(entry) { trackKey in entry.searched || trackKey in entry.settled } ||
+                                    cache.isMissingThorough(trackKey)
                                 val row = matchOne(context, repository, cache, key, entry.tracks[index], index, permits, searchedAll, { otherLengths(key, entry, index) }) {
-                                    synchronized(entry) {
-                                        entry.searched.add(trackKey)
-                                        if (key.kind != ArtistLists.Kind.APPLE_RELEASE && key.kind != ArtistLists.Kind.SPOTIFY_RELEASE) entry.settled.add(trackKey)
-                                    }
+                                    noteSearched(key, entry, trackKey)
                                 }
                                 if (row == null) {
                                     unanswered.set(true)
@@ -753,6 +753,17 @@ object ArtistListResolver {
         entry.tracks.filterIndexed { i, track -> i != index && track.album?.name == album }.map { it.durationMs.toLong().takeIf { ms -> ms > 0 } }
     }
 
+    private fun isRelease(key: ArtistLists.Key): Boolean =
+        key.kind == ArtistLists.Kind.APPLE_RELEASE || key.kind == ArtistLists.Kind.SPOTIFY_RELEASE
+
+    /** [trackKey] was found missing by a search with users' uploads allowed: settled, or for a release waiting for its playlist fill. */
+    private fun noteSearched(key: ArtistLists.Key, entry: Entry, trackKey: String) {
+        synchronized(entry) {
+            entry.searched.add(trackKey)
+            if (!isRelease(key)) entry.settled.add(trackKey)
+        }
+    }
+
     /** Whether this run's searches may take users' uploads ([SpotifyImportRepository.matchListTrack], [iad1tya.echo.music.spotifyimport.UploadedVideoMatch.Allowed]). */
     private suspend fun uploadsAllowed(): Boolean =
         kotlin.coroutines.coroutineContext[iad1tya.echo.music.spotifyimport.UploadedVideoMatch.Allowed]?.allowed != false
@@ -782,13 +793,16 @@ object ArtistListResolver {
         // Owner 2026-12-04: «por todos los medios posibles» — one the official-only pass marked is looked for with users' uploads too
         // ([searchedAll]) before it can count as settled.
         val uploads = uploadsAllowed()
-        if (marked && !lastResort() && (searchedAll || !uploads)) return missingRow(key, track, index)
+        if (marked && !lastResort() && (searchedAll || !uploads)) {
+            if (cache.isMissingThorough(cacheKey)) onSearchedAll()
+            return missingRow(key, track, index)
+        }
         // Rule 7: a track the official-only pass found missing is looked for with the video searches only (its song searches answered).
         val others = otherLengthsMs()
         return when (val match = permits.withPermit { repository.matchListTrack(track, others, videosOnly = marked) }) {
             is SpotifyImportRepository.ListMatch.Found -> songOf(match.metadata).also { cache.put(cacheKey, it) }
             SpotifyImportRepository.ListMatch.Missing -> {
-                cache.markMissing(cacheKey)
+                cache.markMissing(cacheKey, thorough = uploads)
                 if (uploads) onSearchedAll()
                 missingRow(key, track, index)
             }
