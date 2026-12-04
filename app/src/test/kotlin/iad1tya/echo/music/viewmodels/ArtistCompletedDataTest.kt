@@ -48,6 +48,11 @@ class ArtistCompletedDataTest {
         ranking = ArtistCompletedData.Part(ArtistPopularOrder.Ranking(listOf("song"), mapOf("song" to song)), 3_000L),
         bio = ArtistCompletedData.Part(ArtistBioFallback.Bio("Texto", ArtistBioFallback.Source.WIKIPEDIA, "es"), 3_000L),
         memo = mapOf("us|release|123" to album),
+        appleBio = ArtistCompletedData.Part(
+            ArtistCompletedData.AppleBio("A", ArtistBioFallback.Bio("Bio de Apple", ArtistBioFallback.Source.APPLE_MUSIC, "es-MX")),
+            3_000L,
+        ),
+        language = "es-MX",
     )
 
     @Test

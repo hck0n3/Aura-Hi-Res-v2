@@ -121,6 +121,11 @@ class ArtistViewModel @Inject constructor(
             // Review fix: the TV «Información» panel and the player's card take the same Apple step from what is known.
             sections?.artistName?.let { iad1tya.echo.music.utils.ArtistBioFallback.rememberAppleBio(it, bio) }
         }
+        // Review fix (owner 2026-12-04 plan): the Apple page answered — its bio (or none) is kept on the phone with the shelves.
+        if (sections != null) {
+            appleBioAnswers[artistId] = ArtistCompletedData.AppleBio(sections.artistName, bio)
+            noteAnswer(PART_APPLE_BIO)
+        }
         appleBio.complete(bio ?: appleBioCache[artistId])
     }
 
@@ -129,6 +134,9 @@ class ArtistViewModel @Inject constructor(
     // (no request), an older one is only shown until its live answer comes. [keptExtras]: the Apple shelves kept, due for that check.
     private var completedRestored = false
     private var keptExtras: ArtistExtraSources.Extras? = null
+
+    /** Review fix: the similar artists painted from a copy due for its check; a complete pass drops those it no longer finds. */
+    private var keptSimilarIds: Set<String> = emptySet()
 
     private suspend fun restoreCompleted() {
         if (completedRestored) return
@@ -141,8 +149,19 @@ class ArtistViewModel @Inject constructor(
         val kept = read ?: return
         val now = System.currentTimeMillis()
         appleMatchMemo.restore(kept.memo)
-        // Apple's music videos are matched from the same Apple page read: the shelves are final only with them.
-        val appleFresh = kept.extras?.fresh(now) == true && kept.videos?.fresh(now) == true
+        // Review fix: the bios were read in the app's language of then; in another one they are due at once (and not shown).
+        val sameLanguage = kept.language == withContext(Dispatchers.IO) { iad1tya.echo.music.utils.resolveAppLanguageTag(context) }
+        val appleBioPart = kept.appleBio?.takeIf { sameLanguage && it.fresh(now) }
+        appleBioPart?.let { part ->
+            partTimes.putIfAbsent("$id|$PART_APPLE_BIO", part.at)
+            appleBioAnswers.putIfAbsent(id, part.value)
+            part.value.bio?.let { bio ->
+                appleBioCache.putIfAbsent(id, bio)
+                part.value.artistName?.let { iad1tya.echo.music.utils.ArtistBioFallback.rememberAppleBio(it, bio) }
+            }
+        }
+        // Apple's music videos and bio come from the same Apple page read: the shelves are final only with them.
+        val appleFresh = kept.extras?.fresh(now) == true && kept.videos?.fresh(now) == true && appleBioPart != null
         kept.extras?.let { part ->
             if (appleFresh) {
                 if (artistExtrasCache.putIfAbsent(id, part.value) == null) partTimes["$id|$PART_EXTRAS"] = part.at
@@ -178,14 +197,18 @@ class ArtistViewModel @Inject constructor(
             if (_spotifyLatest.value == null) _spotifyLatest.value = part.value
         }
         kept.similar?.let { part ->
-            if (part.fresh(now) && spotifySimilarCache.putIfAbsent(id, part.value) == null) partTimes["$id|$PART_SIMILAR"] = part.at
+            if (part.fresh(now)) {
+                if (spotifySimilarCache.putIfAbsent(id, part.value) == null) partTimes["$id|$PART_SIMILAR"] = part.at
+            } else {
+                keptSimilarIds = part.value.mapTo(HashSet()) { it.id }
+            }
             if (_spotifySimilar.value.isEmpty()) _spotifySimilar.value = part.value
         }
         kept.ranking?.let { part ->
             if (part.fresh(now) && popularRankingCache.putIfAbsent(id, part.value) == null) partTimes["$id|$PART_RANKING"] = part.at
             if (_popularRanking.value == null) _popularRanking.value = part.value
         }
-        kept.bio?.let { part ->
+        kept.bio?.takeIf { sameLanguage }?.let { part ->
             if (part.fresh(now) &&
                 fallbackBioCache.putIfAbsent(id, iad1tya.echo.music.utils.ArtistBioFallback.Outcome(part.value, failed = false)) == null
             ) {
@@ -220,19 +243,26 @@ class ArtistViewModel @Inject constructor(
         val similar = spotifySimilarCache[id]?.let { part(PART_SIMILAR, it, true) }
         val ranking = popularRankingCache[id]?.let { part(PART_RANKING, it, true) }
         val bio = fallbackBioCache[id].let { part(PART_BIO, it?.bio, it != null) }
+        val appleBio = appleBioAnswers[id]?.let { part(PART_APPLE_BIO, it, true) }
         val store = iad1tya.echo.music.utils.CompletedDataStore.shared(context.noBackupFilesDir)
         completedScope.launch {
+            val language = iad1tya.echo.music.utils.resolveAppLanguageTag(context)
             synchronized(completedLock) {
                 val kept = store.read(file)?.let { ArtistCompletedData.decode(id, it) }
+                // Review fix: bios kept in another app language are not carried over.
+                val sameLanguage = kept?.language == language
                 val merged = ArtistCompletedData(
                     artistId = id,
                     extras = ArtistCompletedData.next(extras, kept?.extras) { it.isEmpty },
                     videos = ArtistCompletedData.next(videos, kept?.videos) { it.isEmpty() },
                     spotify = ArtistCompletedData.next(spotify, kept?.spotify) { it == null },
-                    latest = ArtistCompletedData.next(latest, kept?.latest) { it == null },
+                    // Review fix: Spotify's answer that it has no (newer) latest release replaces the kept one.
+                    latest = ArtistCompletedData.next(latest, kept?.latest),
                     similar = ArtistCompletedData.next(similar, kept?.similar) { it.isEmpty() },
                     ranking = ArtistCompletedData.next(ranking, kept?.ranking) { it.keys.isEmpty() },
-                    bio = ArtistCompletedData.next(bio, kept?.bio) { it == null },
+                    bio = ArtistCompletedData.next(bio, kept?.bio?.takeIf { sameLanguage }) { it == null },
+                    appleBio = ArtistCompletedData.next(appleBio, kept?.appleBio?.takeIf { sameLanguage }),
+                    language = language,
                 )
                 if (merged.isEmpty) return@launch
                 val shown = merged.shownIds()
@@ -703,7 +733,15 @@ class ArtistViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             // No request of its own for the Spotify page: the one [loadSpotify] reads (or its session cache).
             spotifyJob?.join()
-            val release = spotifyInfoCache[artistId]?.info?.latestRelease ?: return@launch
+            // Review fix: Spotify answered with no latest release (or one not newer than Apple's): that is the answer — the copy kept on
+            // the phone stops showing it. Unanswered: the kept one stays.
+            fun settleNone() {
+                spotifyLatestCache[artistId] = ArtistExtraSources.LatestResolved(null, complete = true)
+                noteAnswer(PART_LATEST)
+                _spotifyLatest.value = null
+            }
+            val outcome = spotifyInfoCache[artistId] ?: return@launch
+            val release = outcome.info?.latestRelease ?: return@launch settleNone()
             val date = release.releaseDate ?: release.year?.toString()
             guestShelf.join()
             appleLatestReady.join()
@@ -714,7 +752,7 @@ class ArtistViewModel @Inject constructor(
                     iad1tya.echo.music.ui.newui.ArtistLatestRelease.Dated(apple.releaseDate, ArtistExtraSources.releaseYear(apple.item)),
                 )
             ) {
-                return@launch
+                return@launch settleNone()
             }
             val resolved = ArtistExtraSources.resolveLatest(
                 title = release.name,
@@ -820,7 +858,8 @@ class ArtistViewModel @Inject constructor(
             }.toMap()
             val ranking = ArtistPopularOrder.Ranking(ranked.map { ArtistPopularOrder.songKey(it.name) }.distinct(), extra)
             popularRankingCache[artistId] = ranking
-            noteAnswer(PART_RANKING)
+            // Review fix: kept on the phone only from a complete source — Spotify answered and Apple's shelves finished answering.
+            if (spotifyInfoCache[artistId] != null && appleShelvesDone.isCompleted && artistId !in artistExtrasRetryOwed) noteAnswer(PART_RANKING)
             _popularRanking.value = ranking
         }.invokeOnCompletion { popularOrderDone.complete() }
     }
@@ -863,7 +902,11 @@ class ArtistViewModel @Inject constructor(
                     // A resumed pass keeps what an earlier one showed, in Spotify's order (no artist vanishes and comes back).
                     onProgress = { found -> _spotifySimilar.update { ArtistExtraSources.keepingEarlier(order, it, found) } },
                 )
-                val artists = _spotifySimilar.updateAndGet { ArtistExtraSources.keepingEarlier(order, it, resolved.artists) }
+                // Review fix: a complete pass drops the artists painted from the kept copy that Spotify no longer relates.
+                val artists = _spotifySimilar.updateAndGet { current ->
+                    val earlier = if (resolved.complete) current.filter { it.id !in keptSimilarIds } else current
+                    ArtistExtraSources.keepingEarlier(order, earlier, resolved.artists)
+                }
                 if (resolved.complete) {
                     spotifySimilarCache[artistId] = artists
                     noteAnswer(PART_SIMILAR)
@@ -1205,6 +1248,8 @@ class ArtistViewModel @Inject constructor(
         private const val PART_SIMILAR = "similar"
         private const val PART_RANKING = "ranking"
         private const val PART_BIO = "bio"
+        private const val PART_APPLE_BIO = "appleBio"
+        private val appleBioAnswers = java.util.concurrent.ConcurrentHashMap<String, ArtistCompletedData.AppleBio>()
         private val partTimes = java.util.concurrent.ConcurrentHashMap<String, Long>()
         private val completedScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
         private val completedLock = Any()

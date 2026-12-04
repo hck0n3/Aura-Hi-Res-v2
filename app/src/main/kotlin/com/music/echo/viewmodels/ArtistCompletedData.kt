@@ -17,7 +17,9 @@ import kotlinx.serialization.json.Json
  * incluye en»; null value = Spotify has no such artist), Spotify's latest release ([latest]) and similar artists ([similar]), the popular
  * songs' order ([ranking]) and the web biography ([bio]). Each part is an answer that was complete, with the time it was read; a part
  * read less than [CHECK_EVERY_MS] ago is final for the session ([Part.fresh]), an older one is only shown until the live answer comes.
- * [memo]: the YouTube Music matches of the Apple items shown, so a later check searches only what is new. Pure, for JVM tests.
+ * [memo]: the YouTube Music matches of the Apple items shown, so a later check searches only what is new. Review fix: [appleBio], Apple's
+ * bio of the artist page (the web bio's Apple step; the shelves are final only with it), and [language], the app's language the bios
+ * were read in (another language makes them due at once). Pure, for JVM tests.
  */
 @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @Serializable
@@ -32,7 +34,13 @@ internal data class ArtistCompletedData(
     val ranking: Part<ArtistPopularOrder.Ranking>? = null,
     val bio: Part<ArtistBioFallback.Bio?>? = null,
     val memo: Map<String, YTItem> = emptyMap(),
+    val appleBio: Part<AppleBio>? = null,
+    val language: String? = null,
 ) {
+    /** Apple's bio of the artist page ([bio] null: Apple has none) and the artist's name there (what the TV panel and the player match). */
+    @Serializable
+    data class AppleBio(val artistName: String?, val bio: ArtistBioFallback.Bio?)
+
     @Serializable
     data class Part<T>(val value: T, val at: Long) {
         fun fresh(nowMs: Long): Boolean = nowMs - at in 0 until CHECK_EVERY_MS
@@ -53,7 +61,8 @@ internal data class ArtistCompletedData(
 
     /** No part kept: nothing to write. */
     val isEmpty: Boolean
-        get() = extras == null && videos == null && spotify == null && latest == null && similar == null && ranking == null && bio == null
+        get() = extras == null && videos == null && spotify == null && latest == null && similar == null && ranking == null && bio == null &&
+            appleBio == null
 
     companion object {
         const val VERSION = 1
