@@ -73,6 +73,7 @@ import iad1tya.echo.music.constants.WrappedHomeDismissedYearKey
 import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.playback.queues.ListQueue
+import iad1tya.echo.music.stats.GenreArt
 import iad1tya.echo.music.stats.ListeningStats
 import iad1tya.echo.music.stats.StatsFormat
 import iad1tya.echo.music.stats.WrappedBuilder
@@ -485,6 +486,7 @@ private fun AuraWrappedHub(
                             row.forEach { genre ->
                                 AuraGenreTile(
                                     label = genre.name,
+                                    covers = summary.genreCovers[genre.key].orEmpty(),
                                     onClick = {
                                         ActionLog.tap(ActionId.WRAPPED_GENRE)
                                         onStories(WrappedHub.storyIndex(cards, WrappedHub.Tile.TOP_GENRES))
@@ -616,8 +618,13 @@ private fun AuraWrappedTile(
                         overflow = AuraDefaultOverflow,
                     )
                 }
-                WrappedHub.Tile.TOP_GENRES -> AuraWrappedGlyphBlock(block) {
-                    Icon(painterResource(R.drawable.music_note), null, tint = AuraPalette.OnAccent, modifier = Modifier.size(AURA_QUICK_TILE_GLYPH))
+                WrappedHub.Tile.TOP_GENRES -> summary.topGenres.firstOrNull()?.let {
+                    AuraGenreArt(
+                        art = GenreArt.pick(summary.genreCovers[it.key].orEmpty(), null, it.name),
+                        size = block,
+                        seed = it.key,
+                        shape = RectangleShape,
+                    )
                 }
                 WrappedHub.Tile.PERSONALITY -> AuraWrappedGlyphBlock(block) {
                     Icon(painterResource(R.drawable.auto_awesome), null, tint = AuraPalette.OnAccent, modifier = Modifier.size(AURA_QUICK_TILE_GLYPH))

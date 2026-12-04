@@ -73,6 +73,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
+import iad1tya.echo.music.stats.GenreArt
 import iad1tya.echo.music.stats.ListeningStats
 import iad1tya.echo.music.stats.StatsFormat
 import iad1tya.echo.music.stats.WrappedBuilder
@@ -540,7 +541,12 @@ internal fun auraWrappedShareSpec(
     val list = auraWrappedListTitle(card)
     if (list != null) {
         val lines = list.second.mapIndexed { i, e -> "${i + 1}. ${e.name} · ${StatsFormat.hoursMinutes(e.playTimeMs)}" }
-        val listArt = art.takeUnless { card is WrappedBuilder.Card.TopGenres }
+        // A genre's picture is the cover of its most listened song (the story draws its mosaic).
+        val listArt = if (card is WrappedBuilder.Card.TopGenres) {
+            summary.topGenres.firstOrNull()?.let { summary.genreCovers[it.key]?.firstOrNull() }?.let { AuraWrappedArt(it, it, circle = false) }
+        } else {
+            art
+        }
         return AuraWrappedShareSpec(list.first, subtitle, lines, listArt?.coverUrl, listArt?.circle == true)
     }
     val texts = auraWrappedTexts(card, period)
@@ -601,7 +607,7 @@ private fun AuraWrappedStoryCard(
                 val (title, entries) = auraWrappedListTitle(card)!!
                 val circle = card is WrappedBuilder.Card.TopArtists
                 val genres = card is WrappedBuilder.Card.TopGenres
-                // Genres have no artwork of their own: the backdrop carries the #1 artist, the rows a colour each.
+                // Genres have no artwork of their own: the backdrop carries the #1 artist, the rows the user's own covers.
                 val art = if (genres) null else auraWrappedArt(card, summary, photos)
                 AuraWrappedIn(0, settled, reducedMotion) { AuraWrappedStoryLabel(title) }
                 if (art != null) {
@@ -645,6 +651,7 @@ private fun AuraWrappedStoryCard(
                             circle = circle,
                             genre = genres,
                             showSubtitle = card is WrappedBuilder.Card.TopSongs || card is WrappedBuilder.Card.TopAlbums,
+                            genreCovers = if (genres) summary.genreCovers[entry.key].orEmpty() else emptyList(),
                         )
                     }
                 }
@@ -741,6 +748,7 @@ private fun AuraWrappedStoryRow(
     circle: Boolean,
     genre: Boolean,
     showSubtitle: Boolean,
+    genreCovers: List<String> = emptyList(),
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -756,12 +764,8 @@ private fun AuraWrappedStoryRow(
             modifier = Modifier.width(28.dp),
         )
         if (genre) {
-            Box(
-                Modifier
-                    .size(44.dp)
-                    .clip(AuraShapes.Artwork)
-                    .background(AuraPalette.coverPlaceholder(entry.key)),
-            )
+            // Owner 2026-12-04 («los géneros no tienen portadas y me aparecieron solo cuadros vacíos»): the user's own covers.
+            AuraGenreArt(art = GenreArt.pick(genreCovers, null, entry.name), size = 44.dp, seed = entry.key)
         } else {
             AuraCover(thumbnailUrl = artUrl, size = 44.dp, seed = entry.id, shape = if (circle) CircleShape else AuraShapes.Artwork)
         }

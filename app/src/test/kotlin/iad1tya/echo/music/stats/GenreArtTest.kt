@@ -46,12 +46,25 @@ class GenreArtTest {
         val tabs = main("ui/newui/AuraSearchTabs.kt")
         val tile = tabs.substringAfter("internal fun AuraGenreTile(").substringBefore("// ── 2. Sugerencias")
         assertTrue("the tile always draws the cover", tile.contains("AuraGenreArt(art = art, size = 48.dp, seed = label, color = color, decodeTo = 128)"))
-        assertTrue(tile.contains("GenreArt.pick(emptyList(), imageUrl, label)"))
+        assertTrue(tile.contains("GenreArt.pick(covers, imageUrl, label)"))
         assertFalse("no text-only tile any more", tile.contains("if (imageUrl == null)"))
         // YouTube Music's genre buttons carry no artwork, only their colour: the designed cover takes it.
         assertTrue(tabs.contains("color = Color(entry.stripeColor),"))
         assertTrue(main("ui/newui/AuraHomeScreen.kt").contains("color = Color(it.stripeColor),"))
         assertTrue(main("ui/screens/MoodAndGenresScreen.kt").contains("color = Color(it.stripeColor),"))
         assertTrue("Spotify's categories keep their own artwork", main("ui/newui/AuraDiscoveryExplore.kt").contains("imageUrl = category.imageUrl,"))
+    }
+
+    @Test
+    fun `Tu año en Aura draws each genre with the user's own covers, never an empty box`() {
+        val stories = main("ui/newui/AuraWrappedStories.kt")
+        val row = stories.substringAfter("private fun AuraWrappedStoryRow(").substringBefore("internal fun AuraWrappedStoryLabel(")
+        assertTrue(row.contains("AuraGenreArt(art = GenreArt.pick(genreCovers, null, entry.name), size = 44.dp, seed = entry.key)"))
+        assertFalse("the empty coloured box is gone", row.contains(".background(AuraPalette.coverPlaceholder(entry.key))"))
+        assertTrue(stories.contains("genreCovers = if (genres) summary.genreCovers[entry.key].orEmpty() else emptyList(),"))
+        assertTrue("the shared genre card carries a cover", stories.contains("summary.genreCovers[it.key]?.firstOrNull()"))
+        val hub = main("ui/newui/AuraWrappedScreen.kt")
+        assertTrue(hub.contains("covers = summary.genreCovers[genre.key].orEmpty(),"))
+        assertTrue(hub.contains("art = GenreArt.pick(summary.genreCovers[it.key].orEmpty(), null, it.name),"))
     }
 }

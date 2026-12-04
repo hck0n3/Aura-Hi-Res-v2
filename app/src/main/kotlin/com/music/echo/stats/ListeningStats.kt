@@ -105,6 +105,11 @@ object ListeningStats {
         val currentStreak: Int,
         /** Artists first heard in this range (their first play ever falls inside it), most listened first. */
         val newArtists: List<Entry>,
+        /**
+         * Owner 2026-12-04 («los géneros no tienen portadas»): [Entry.key] of a genre -> the covers of its most listened songs
+         * in the range (as [topSongs] ranks them), each cover once, at most [COVERS_PER_ENTRY]. Covers only: nothing is fetched.
+         */
+        val genreCovers: Map<String, List<String>> = emptyMap(),
     ) {
         val minutes: Long get() = playTimeMs / 60_000L
     }
@@ -125,6 +130,17 @@ object ListeningStats {
     }
 
     private fun isChannelId(id: String) = id.startsWith("UC")
+
+    /** Covers kept per genre for its artwork (a 2×2 mosaic, [GenreArt.MOSAIC]). */
+    const val COVERS_PER_ENTRY = 4
+
+    /** The distinct covers of [groupIds] in [songAcc], most listened song first, at most [COVERS_PER_ENTRY]. */
+    private fun coversOf(groupIds: Collection<String>, songAcc: Map<String, Acc>): List<String> = groupIds
+        .mapNotNull { songAcc[it] }
+        .sortedWith(compareByDescending<Acc> { it.timeMs }.thenByDescending { it.count }.thenBy { it.key })
+        .mapNotNull { it.thumbnailUrl?.takeIf(String::isNotBlank) }
+        .distinct()
+        .take(COVERS_PER_ENTRY)
 
     /**
      * Everything the screens show for [range]. Plays outside [range] are ignored, so a caller may pass more.
@@ -162,6 +178,7 @@ object ListeningStats {
         val artistAcc = LinkedHashMap<String, Acc>()
         val albumAcc = LinkedHashMap<String, Acc>()
         val genreAcc = LinkedHashMap<String, Acc>()
+        val genreSongs = HashMap<String, MutableSet<String>>()
         val byHour = LongArray(24)
         val byDow = LongArray(7)
         val byDay = java.util.TreeMap<LocalDate, Long>()
@@ -208,6 +225,7 @@ object ListeningStats {
             val genre = song.artists.firstNotNullOfOrNull { genreByArtistName[it.name.lowercase()]?.takeIf(String::isNotBlank) }
             if (genre != null) {
                 genreAcc.getOrPut(genre.lowercase()) { Acc(genre.lowercase(), genre, genre, null, null) }.apply { timeMs += t; count++ }
+                genreSongs.getOrPut(genre.lowercase()) { HashSet() } += groupId
             }
         }
 
@@ -262,6 +280,7 @@ object ListeningStats {
             longestStreak = longest,
             currentStreak = current,
             newArtists = newArtists,
+            genreCovers = genreSongs.mapValues { (_, ids) -> coversOf(ids, songAcc) }.filterValues { it.isNotEmpty() },
         )
     }
 

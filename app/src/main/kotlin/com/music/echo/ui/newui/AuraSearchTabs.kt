@@ -332,6 +332,8 @@ internal fun AuraGenreTile(
     minHeight: Dp = 64.dp,
     /** Owner 2026-12-03 (Spotify's categories in Explorar): the category's own artwork at the tile's end. */
     imageUrl: String? = null,
+    /** Owner 2026-12-04 («los géneros no tienen portadas»): the user's own covers of this genre, first in [GenreArt.pick]. */
+    covers: List<String> = emptyList(),
     /** Owner 2026-12-04 («todos los géneros de Aura tengan portadas»): the genre's own colour (YouTube Music's stripe) for the
      *  designed cover ([GenreArt.pick]); null = an Aura accent. */
     color: Color? = null,
@@ -356,7 +358,7 @@ internal fun AuraGenreTile(
                 overflow = AuraDefaultOverflow,
                 modifier = Modifier.weight(1f),
             )
-            val art = remember(imageUrl, label) { GenreArt.pick(emptyList(), imageUrl, label) }
+            val art = remember(covers, imageUrl, label) { GenreArt.pick(covers, imageUrl, label) }
             AuraGenreArt(art = art, size = 48.dp, seed = label, color = color, decodeTo = 128)
         }
     }

@@ -245,4 +245,39 @@ class ListeningStatsTest {
         assertEquals(listOf(0f, 0f), StatsFormat.fractions(listOf(0L, 0L)))
         assertEquals(listOf(0.5f, 1f), StatsFormat.fractions(listOf(5L, 10L)))
     }
+    /** Owner 2026-12-04 («los géneros no tienen portadas y me aparecieron solo cuadros vacíos»). */
+    @Test
+    fun `a genre's covers are those of its own most listened songs, each once, at most four`() {
+        fun s(id: String, artist: String, cover: String?) =
+            SongInfo(id, "T$id", listOf(ArtistInfo("UC$artist", artist)), "MPREb$id", "A$id", 180 + id.length, cover)
+        val songs = mapOf(
+            "s1" to s("s1", "Rocker", "https://c/1"),
+            "s2" to s("s2", "Rocker", "https://c/2"),
+            "s3" to s("s3", "Rocker", "https://c/1"), // same album cover as s1: counted once
+            "s4" to s("s4", "Rocker", null), // no cover: skipped
+            "s5" to s("s5", "Rocker", "https://c/5"),
+            "s6" to s("s6", "Rocker", "https://c/6"),
+            "s7" to s("s7", "Rocker", "https://c/7"),
+            "p1" to s("p1", "Popper", "https://c/p"),
+            "x1" to s("x1", "Nobody", "https://c/x"),
+        )
+        val plays = listOf(
+            Play("s7", at(2026, 3, 1), 1 * min),
+            Play("s2", at(2026, 3, 1), 9 * min),
+            Play("s1", at(2026, 3, 1), 8 * min),
+            Play("s3", at(2026, 3, 1), 7 * min),
+            Play("s4", at(2026, 3, 1), 6 * min),
+            Play("s5", at(2026, 3, 1), 5 * min),
+            Play("s6", at(2026, 3, 1), 4 * min),
+            Play("p1", at(2026, 3, 1), 2 * min),
+            Play("x1", at(2026, 3, 1), 30 * min),
+        )
+        val summary = ListeningStats.summarize(
+            year2026, plays, songs, genreByArtistName = mapOf("rocker" to "Rock", "popper" to "Pop"),
+        )
+        assertEquals(listOf("rock", "pop"), summary.topGenres.map { it.key })
+        assertEquals(listOf("https://c/2", "https://c/1", "https://c/5", "https://c/6"), summary.genreCovers["rock"])
+        assertEquals(listOf("https://c/p"), summary.genreCovers["pop"])
+        assertEquals("a song with no known genre gives no cover", 2, summary.genreCovers.size)
+    }
 }
