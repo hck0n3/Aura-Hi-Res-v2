@@ -1456,6 +1456,7 @@ private fun AuraLocalPlaylistHeader(
                     onLongClick = if (onSmartMix != null) {
                         { ActionLog.tap(ActionId.LPL_SMART_MIX_MENU); smartMixMenu = true }
                     } else null,
+                    onLongClickLabel = stringResource(R.string.smart_mix),
                     accent = false,
                     modifier = Modifier.fillMaxWidth().tvFocusable(isTvOrCar, scaleFocused = 1f),
                     enabled = !smartMixBuilding,

@@ -118,6 +118,11 @@ internal fun AuraSmartMixNowPlaying(
     scope: CoroutineScope,
     tv: Boolean,
     modifier: Modifier = Modifier,
+    /**
+     * Runs before «Añadir» / «Quitar»: both make this row (and the control the remote is on) go away, so the TV hands the
+     * focus to a control that stays (row 897) first.
+     */
+    onBeforeLeave: () -> Unit = {},
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val database = LocalDatabase.current
@@ -126,10 +131,12 @@ internal fun AuraSmartMixNowPlaying(
     val removeLabel = stringResource(R.string.smart_mix_remove)
     val onAdd = {
         ActionLog.tap(ActionId.PLR_SMART_MIX_ADD)
+        onBeforeLeave()
         addSmartMixSuggestion(scope, context, database, source, meta)
     }
     val onRemove = {
         ActionLog.tap(ActionId.PLR_SMART_MIX_REMOVE)
+        onBeforeLeave()
         val player = playerConnection.player
         if (SmartMix.isSuggestion(player.currentMediaItem)) player.removeMediaItem(player.currentMediaItemIndex)
     }

@@ -98,6 +98,16 @@ class SmartMixQueueGuardTest {
         }
     }
 
+    /** TalkBack names the long press; on TV the remote leaves the suggestion row before it goes away (row 897). */
+    @Test
+    fun `the long press is named and the TV keeps its focus`() {
+        assertTrue(main("ui/newui/AuraCollectionScreens.kt").contains("onLongClickLabel = onLongClickLabel,"))
+        assertTrue(main("ui/newui/AuraLocalPlaylistScreen.kt").contains("onLongClickLabel = stringResource(R.string.smart_mix),"))
+        assertTrue(main("ui/tv/TvNowPlaying.kt").contains("onBeforeLeave = { tvRequestFocus(playerFocus) },"))
+        val row = main("ui/newui/AuraSmartMix.kt")
+        assertEquals(2, Regex("""onBeforeLeave\(\)""").findAll(row).count())
+    }
+
     /** A double tap on «+» must not add the song twice (to the list and to its YouTube copy). */
     @Test
     fun `adds to the source list run one at a time`() {

@@ -932,6 +932,8 @@ internal fun AuraHeaderButton(
     enabled: Boolean = true,
     /** Null (every caller but the own list's «Aleatorio», whose long press offers «Mezcla inteligente»): tap only, as before. */
     onLongClick: (() -> Unit)? = null,
+    /** What TalkBack says the long press does («Mezcla inteligente»). */
+    onLongClickLabel: String? = null,
     /** A spinner instead of the icon while the action prepares (the own list's «Mezcla inteligente»). */
     busy: Boolean = false,
 ) {
@@ -962,6 +964,7 @@ internal fun AuraHeaderButton(
                         enabled = enabled,
                         onClickLabel = label,
                         role = Role.Button,
+                        onLongClickLabel = onLongClickLabel,
                         onLongClick = onLongClick,
                         onClick = onClick,
                     )

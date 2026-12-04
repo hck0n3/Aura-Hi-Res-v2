@@ -395,6 +395,7 @@ private fun TvNowPlaying(
                             scope = scope,
                             tv = true,
                             modifier = Modifier.padding(top = 12.dp),
+                            onBeforeLeave = { tvRequestFocus(playerFocus) },
                         )
                     }
                 }
