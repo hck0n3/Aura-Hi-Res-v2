@@ -806,7 +806,7 @@ class SpotifyImportRepository @Inject constructor(
         index: Int,
         strict: Boolean = false,
         thorough: Boolean = false,
-        otherLengthsMs: List<Long?> = emptyList(),
+        otherLengthsMs: List<Long?>? = null,
     ): MatchResult {
         // Local Spotify files have no YouTube counterpart; skip without searching.
         if (track.isLocal) {
@@ -866,7 +866,7 @@ class SpotifyImportRepository @Inject constructor(
         strict: Boolean,
         thorough: Boolean,
         uploads: Boolean,
-        otherLengthsMs: List<Long?>,
+        otherLengthsMs: List<Long?>?,
     ): MatchResult? {
         val seen = ArrayList<SongItem>()
         val video = searchAndScore(track, index, primaryQuery, filter = YouTube.SearchFilter.FILTER_VIDEO, strict = strict, collect = seen)
@@ -880,10 +880,12 @@ class SpotifyImportRepository @Inject constructor(
         val upload = UploadedVideoMatch.pick(
             title = track.name,
             artists = track.artists.map { it.name },
-            album = track.album?.name,
+            // Review fix: only a release list (its other lengths given) has an album uploads may be titled as; a playlist track's album
+            // is no such guard.
+            album = track.album?.name?.takeIf { otherLengthsMs != null },
             durationMs = track.durationMs.takeIf { it > 0 }?.toLong(),
             candidates = seen.distinctBy { it.id },
-            otherLengthsMs = otherLengthsMs,
+            otherLengthsMs = otherLengthsMs.orEmpty(),
         ) ?: return null
         return MatchResult.Success(MatchedTrack(index = index, metadata = upload.toMediaMetadata()))
     }
@@ -910,7 +912,7 @@ class SpotifyImportRepository @Inject constructor(
      * fix, rule 7): a release's last resort — the song searches already answered «not there» in its official-only pass, so only the
      * video searches run, users' uploads allowed ([videoPasses]).
      */
-    suspend fun matchListTrack(track: SpotifyTrack, otherLengthsMs: List<Long?> = emptyList(), videosOnly: Boolean = false): ListMatch {
+    suspend fun matchListTrack(track: SpotifyTrack, otherLengthsMs: List<Long?>? = null, videosOnly: Boolean = false): ListMatch {
         if (track.isLocal || track.name.isBlank()) return ListMatch.Missing
         if (!videosOnly) libraryMatch(track)?.let { return ListMatch.Found(it) }
         val result = try {

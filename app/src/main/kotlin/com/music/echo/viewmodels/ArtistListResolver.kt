@@ -445,7 +445,7 @@ object ArtistListResolver {
                     coroutineScope {
                         window.map { index ->
                             async {
-                                val row = matchOne(context, repository, cache, key, entry.tracks[index], index, permits, otherLengths(entry, index))
+                                val row = matchOne(context, repository, cache, key, entry.tracks[index], index, permits) { otherLengths(key, entry, index) }
                                 if (row == null) {
                                     unanswered.set(true)
                                     unansweredCount.incrementAndGet()
@@ -555,9 +555,12 @@ object ArtistListResolver {
 
     /**
      * Review fix: the lengths of the tracks of [entry] on the same release as its [index]-th (not that one) — an upload titled as the
-     * release is told by its length only ([iad1tya.echo.music.spotifyimport.UploadedVideoMatch.pick]).
+     * release is told by its length only ([iad1tya.echo.music.spotifyimport.UploadedVideoMatch.pick]). Null for a list that is no
+     * release (a playlist: its tracks' albums are no guard, and no upload is taken there by the album's title). Asked only after a
+     * cache miss (review fix: not for every row of a 2 000-track list).
      */
-    private fun otherLengths(entry: Entry, index: Int): List<Long?> = synchronized(entry) {
+    private fun otherLengths(key: ArtistLists.Key, entry: Entry, index: Int): List<Long?>? = synchronized(entry) {
+        if (key.kind != ArtistLists.Kind.APPLE_RELEASE && key.kind != ArtistLists.Kind.SPOTIFY_RELEASE) return@synchronized null
         val album = entry.tracks[index].album?.name?.takeIf { it.isNotBlank() } ?: return@synchronized emptyList()
         entry.tracks.filterIndexed { i, track -> i != index && track.album?.name == album }.map { it.durationMs.toLong().takeIf { ms -> ms > 0 } }
     }
@@ -575,7 +578,7 @@ object ArtistListResolver {
         track: SpotifyTrack,
         index: Int,
         permits: Semaphore,
-        otherLengthsMs: List<Long?>,
+        otherLengthsMs: () -> List<Long?>?,
     ): SongItem? {
         val cacheKey = ListMatchCache.keyOf(track)
         cache.get(cacheKey)?.let { return it }
@@ -584,7 +587,8 @@ object ArtistListResolver {
         val marked = cache.isMissing(cacheKey)
         if (marked && !lastResort()) return missingRow(key, track, index)
         // Rule 7: a track the official-only pass found missing is looked for with the video searches only (its song searches answered).
-        return when (val match = permits.withPermit { repository.matchListTrack(track, otherLengthsMs, videosOnly = marked) }) {
+        val others = otherLengthsMs()
+        return when (val match = permits.withPermit { repository.matchListTrack(track, others, videosOnly = marked) }) {
             is SpotifyImportRepository.ListMatch.Found -> songOf(match.metadata).also { cache.put(cacheKey, it) }
             SpotifyImportRepository.ListMatch.Missing -> {
                 cache.markMissing(cacheKey)
