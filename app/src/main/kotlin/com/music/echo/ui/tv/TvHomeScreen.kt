@@ -23,7 +23,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.runtime.collectAsState
@@ -37,6 +36,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -229,6 +229,15 @@ internal fun TvHomeScreen(
     // two, never the whole screen.
     val focus = remember { mutableStateOf<TvTile?>(null) }
     val listState = rememberLazyListState()
+    // The hero folds by the FOCUS, never by the scroll: folding it by the list's own scroll resized the list, which scrolled it
+    // back, which unfolded it again — Inicio shook up and down while it loaded (owner 2026-12-04). Written by focus callbacks only.
+    var listFocused by remember { mutableStateOf(false) }
+    var focusedRow by remember { mutableStateOf<String?>(null) }
+    // Coming back to a list left down the page, the hero starts folded (read once, as the old fold did at its first frame).
+    var heroOpen by remember { mutableStateOf(listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) }
+    val heroRow: (String) -> Modifier = { key ->
+        Modifier.onFocusChanged { if (it.hasFocus) focusedRow = key else if (focusedRow == key) focusedRow = null }
+    }
     LaunchedEffect(Unit) {
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index to listState.layoutInfo.totalItemsCount }
             .collect { (last, total) ->
@@ -250,6 +259,12 @@ internal fun TvHomeScreen(
         selectedChip != null -> "tv_mood_" + homePage?.sections.orEmpty().indexOfFirst { it.items.isNotEmpty() }
         else -> "tv_home_quick"
     }
+    // Focus away from the list (top bar, a menu, the player) keeps the hero as it was.
+    LaunchedEffect(topKey) {
+        snapshotFlow { listFocused to focusedRow }.collect { (inList, row) ->
+            if (inList) heroOpen = row == "tv_home_wrapped" || row == topKey
+        }
+    }
     // «Reproducir todo» of a shelf: the Aura Inicio's own calls ([auraPlayAllSongs], [auraPlayAllYtSongs]).
     val playAllSongs: (String, List<Song>) -> () -> Unit = { title, songs ->
         { ActionLog.tap(ActionId.TV_HOME_PLAY_ALL); auraPlayAllSongs(playerConnection, title, songs) }
@@ -264,7 +279,7 @@ internal fun TvHomeScreen(
             TvShelf(
                 title = title,
                 onPlayAll = playAll,
-                modifier = Modifier.padding(bottom = TvSpacing.ShelfGap).tvTop(memory, key == topKey),
+                modifier = Modifier.padding(bottom = TvSpacing.ShelfGap).tvTop(memory, key == topKey).then(heroRow(key)),
             ) {
                 items(list, key = { it.id }) { yt ->
                     val tile = yt.toTvTile(kinds)
@@ -334,10 +349,9 @@ internal fun TvHomeScreen(
             .tvGround(),
     ) {
         TvHomeBackdrop(focus)
-        // Away from the top of the list the hero folds away (Android TV's immersive list): a 540 dp screen shows more shelves.
-        // «At the top» = nothing above to scroll back to (a first row that draws nothing, «Tu año en Aura» out of season, counts as top).
-        val atTop by remember { derivedStateOf { !listState.canScrollBackward } }
-        val heroHeight = animateDpAsState(if (atTop) TvHomeHeroHeight else 0.dp, tween(TV_FOCUS_ENTER_MS, easing = TvEase), label = "tvHeroHeight")
+        // Away from the first row the hero folds away (Android TV's immersive list): a 540 dp screen shows more shelves.
+        // Shown while the remote is on «Tu año en Aura» or on the first row ([topKey]).
+        val heroHeight = animateDpAsState(if (heroOpen) TvHomeHeroHeight else 0.dp, tween(TV_FOCUS_ENTER_MS, easing = TvEase), label = "tvHeroHeight")
         Column(Modifier.fillMaxSize()) {
             TvHomeHero(focus, Modifier.tvFoldedHeight(TvHomeHeroHeight) { heroHeight.value })
             LazyColumn(
@@ -345,6 +359,7 @@ internal fun TvHomeScreen(
                 contentPadding = PaddingValues(bottom = 48.dp),
                 modifier = Modifier
                     .fillMaxSize()
+                    .onFocusChanged { listFocused = it.hasFocus }
                     // First time on Inicio the remote lands on the first row; afterwards on the card it left.
                     .focusRequester(memory.fallback)
                     .focusRestorer(),
@@ -354,7 +369,7 @@ internal fun TvHomeScreen(
                 item(key = "tv_home_wrapped") {
                     Box(
                         contentAlignment = Alignment.TopCenter,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = TvSpacing.Edge),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = TvSpacing.Edge).then(heroRow("tv_home_wrapped")),
                     ) {
                         AuraTvFocusScope {
                             AuraWrappedHomeCard(
@@ -373,7 +388,7 @@ internal fun TvHomeScreen(
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             contentPadding = PaddingValues(horizontal = TvSpacing.Edge, vertical = 8.dp),
-                            modifier = Modifier.padding(bottom = 12.dp).focusRestorer().tvTop(memory, topKey == "tv_home_chips"),
+                            modifier = Modifier.padding(bottom = 12.dp).focusRestorer().tvTop(memory, topKey == "tv_home_chips").then(heroRow("tv_home_chips")),
                         ) {
                             items(chips, key = { it.title }) { chip ->
                                 TvChip(
@@ -432,6 +447,7 @@ internal fun TvHomeScreen(
                             .padding(start = TvSpacing.Edge, end = TvSpacing.Edge, top = 8.dp, bottom = TvSpacing.ShelfGap + 8.dp)
                             .focusRestorer()
                             .tvTop(memory, topKey == "tv_home_quick")
+                            .then(heroRow("tv_home_quick"))
                             // A plain Column is no focus group of its own: without one the restorer above restores nothing.
                             .focusGroup(),
                     ) {
