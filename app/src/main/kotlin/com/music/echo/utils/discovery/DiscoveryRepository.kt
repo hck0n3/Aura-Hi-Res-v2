@@ -438,6 +438,27 @@ object DiscoveryRepository {
     private var categoryArtMemory: AppleArtDay? = null
 
     /**
+     * An Apple room page: its HTML; "" when Apple has no such page in that store (HTTP 404: read, with no artwork, so the tiles
+     * may use their own pages); null when it was not read (no network, another HTTP error).
+     */
+    private fun appleRoomPage(url: String): String? = try {
+        val request = Request.Builder().url(url).header("User-Agent", DESKTOP_UA).build()
+        client.newCall(request).execute().use { response ->
+            when {
+                response.isSuccessful -> response.body?.string()
+                response.code == 404 -> ""
+                else -> {
+                    Timber.tag(TAG).w("GET %s -> HTTP %d", request.url.host, response.code)
+                    null
+                }
+            }
+        }
+    } catch (e: Exception) {
+        Timber.tag(TAG).w("GET %s failed: %s", runCatching { java.net.URI(url).host }.getOrNull(), e.javaClass.simpleName)
+        null
+    }
+
+    /**
      * The artwork of each of Apple Music's genre, decade and mood pages for [country]: three requests a day per country, kept on
      * disk (`category_art.json`) only when all three were read. A room Apple did not answer is asked again after
      * [APPLE_ART_RETRY_MS], and until then the day is not [AppleCategoryArt.complete].
@@ -458,7 +479,7 @@ object DiscoveryRepository {
                 val read = known?.roomsRead.orEmpty().toMutableSet()
                 for (room in APPLE_ART_ROOMS) {
                     if (room in read) continue
-                    val html = get("https://music.apple.com/$country/room/$room?l=en-US") ?: continue
+                    val html = appleRoomPage("https://music.apple.com/$country/room/$room?l=en-US") ?: continue
                     DiscoveryParsers.appleCuratorArt(html).forEach { (title, url) -> art.putIfAbsent(GenreTileArt.normalize(title), url) }
                     read += room
                 }
