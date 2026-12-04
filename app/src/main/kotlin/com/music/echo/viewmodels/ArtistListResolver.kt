@@ -375,7 +375,9 @@ object ArtistListResolver {
                 runLocked(context, key, upTo, background, fresh, recheck, force, entry, cache)
                 // Review fix: «Reintentar» looks for the missing tracks first; the source is read again after, and only what it changed
                 // is looked for.
-                if (force && upTo == ALL && refresh(context, key, entry, background)) {
+                // Review fix: not after a run that stalled or failed — its unanswered tracks would be saved as missing.
+                val settled = entry.state.value.let { !it.stalled && !it.failed && it.done }
+                if (force && upTo == ALL && settled && refresh(context, key, entry, background)) {
                     runLocked(context, key, upTo, background, false, false, false, entry, cache)
                 }
             } finally {
