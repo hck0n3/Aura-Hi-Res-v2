@@ -1045,8 +1045,8 @@ class ArtistExtraSourcesTest {
             },
         )
         assertEquals(
-            "the album's title alone first: one search for each found at once, three for «Derroche de Amor» (title, with the artist, featured)",
-            7, playlistSearches.size,
+            "the album's title alone first: one search for each found at once, two for «Derroche de Amor» (title, with the artist; review fix: no featured search when the community ones brought lists worth reading)",
+            6, playlistSearches.size,
         )
         assertTrue("the title alone", "Esencia" in playlistSearches)
         assertTrue("then with the artist", "Derroche de Amor Alex Campos" in playlistSearches)
@@ -1183,7 +1183,7 @@ class ArtistExtraSourcesTest {
                 studioAlbums = listOf(formula), store = "mx",
             ),
         )
-        assertEquals("the title alone, with the artist, then featured", listOf("Fórmula, Vol. 2", "Fórmula, Vol. 2 Alex Campos", "Fórmula, Vol. 2 Alex Campos"), searched)
+        assertEquals("the title alone, with the artist, then featured (the community ones brought no list worth reading)", listOf("Fórmula, Vol. 2", "Fórmula, Vol. 2 Alex Campos", "Fórmula, Vol. 2 Alex Campos"), searched)
     }
 
     @Test

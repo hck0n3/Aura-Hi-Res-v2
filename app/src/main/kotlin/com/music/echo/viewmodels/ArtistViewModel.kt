@@ -400,8 +400,8 @@ class ArtistViewModel @Inject constructor(
                     onProgress = { partial -> _artistExtras.value = base?.let { partial + it } ?: partial },
                     // Round 5 («si en YouTube un usuario normal lo subió como álbum o como playlist, agrégalo»): a release YouTube Music
                     // has no album for is looked for among the playlists (users' and YouTube Music's own), checked against Apple's songs.
-                    // One search a release (review fix, rule 7: the featured-playlists search is not asked as well).
-                    // Round 7: the community lists (as the owner searches them), then YouTube Music's featured ones.
+                    // Round 7: the community lists (as the owner searches them: by the album's title, then with the artist), then — only
+                    // when those brought no list worth reading (rule 7) — YouTube Music's featured ones.
                     searchPlaylists = { query, featured ->
                         val filter = if (featured) YouTube.SearchFilter.FILTER_FEATURED_PLAYLIST else YouTube.SearchFilter.FILTER_COMMUNITY_PLAYLIST
                         YouTube.search(query, filter).getOrNull()?.items?.filterIsInstance<com.music.innertube.models.PlaylistItem>()

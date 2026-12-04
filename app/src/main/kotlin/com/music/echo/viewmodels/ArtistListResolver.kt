@@ -547,8 +547,10 @@ object ArtistListResolver {
         cache.get(cacheKey)?.let { return it }
         // Review fix: the last-resort run searches the tracks the official-only pass marked missing a moment ago (its list may have been
         // dropped from memory meanwhile: a new one starts with no rows, and only those marks).
-        if (cache.isMissing(cacheKey) && !lastResort()) return missingRow(key, track, index)
-        return when (val match = permits.withPermit { repository.matchListTrack(track, otherLengthsMs) }) {
+        val marked = cache.isMissing(cacheKey)
+        if (marked && !lastResort()) return missingRow(key, track, index)
+        // Rule 7: a track the official-only pass found missing is looked for with the video searches only (its song searches answered).
+        return when (val match = permits.withPermit { repository.matchListTrack(track, otherLengthsMs, videosOnly = marked) }) {
             is SpotifyImportRepository.ListMatch.Found -> songOf(match.metadata).also { cache.put(cacheKey, it) }
             SpotifyImportRepository.ListMatch.Missing -> {
                 cache.markMissing(cacheKey)

@@ -448,10 +448,14 @@ object ArtistExtraSources {
                 val titles = tracks.map { it.title }
                 val lengths = tracks.map { it.durationMs }
                 val tried = HashSet<String>()
-                // The album's title alone first (a user's list often lacks the artist's name), then with the artist, then featured lists.
+                // The album's title alone first (a user's list often lacks the artist's name), then with the artist, then featured lists —
+                // review fix (rule 7): those only when the community searches brought no list worth reading.
+                var communityWorth = false
                 for ((query, featured) in listOf(title to false, "$title $artistName" to false, "$title $artistName" to true)) {
+                    if (featured && communityWorth) break
                     val found = run.search { searchPlaylists(query, featured) } ?: return null
                     val worth = found.filter { tried.add(it.id) && playlistMayBe(album.title, it) }.take(PLAYLIST_CANDIDATES)
+                    if (!featured && worth.isNotEmpty()) communityWorth = true
                     for (candidate in worth) {
                         // Null: the network failed (the next pass asks again); empty: a list that cannot be read (deleted, private).
                         val songs = run.search { playlistSongs(candidate.id) } ?: return null

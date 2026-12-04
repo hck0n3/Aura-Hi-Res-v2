@@ -906,13 +906,22 @@ class SpotifyImportRepository @Inject constructor(
     /**
      * Owner 2026-12-03: one song of an artist-page list ([iad1tya.echo.music.viewmodels.ArtistListResolver]) on YouTube Music, «a toda
      * costa»: first the user's own library (no request; same strict matching), then the searches of [matchTrack] with [thorough] on.
-     * The caller holds the search permit. Cancellation is passed on; nothing is logged (titles are user data).
+     * The caller holds the search permit. Cancellation is passed on; nothing is logged (titles are user data). [videosOnly] (review
+     * fix, rule 7): a release's last resort — the song searches already answered «not there» in its official-only pass, so only the
+     * video searches run, users' uploads allowed ([videoPasses]).
      */
-    suspend fun matchListTrack(track: SpotifyTrack, otherLengthsMs: List<Long?> = emptyList()): ListMatch {
+    suspend fun matchListTrack(track: SpotifyTrack, otherLengthsMs: List<Long?> = emptyList(), videosOnly: Boolean = false): ListMatch {
         if (track.isLocal || track.name.isBlank()) return ListMatch.Missing
-        libraryMatch(track)?.let { return ListMatch.Found(it) }
+        if (!videosOnly) libraryMatch(track)?.let { return ListMatch.Found(it) }
         val result = try {
-            matchTrack(track, 0, strict = true, thorough = true, otherLengthsMs = otherLengthsMs)
+            if (videosOnly) {
+                val primaryQuery = SpotifyMapper.buildSearchQuery(track)
+                val cleanedQuery = ListTrackQueries.cleanedQuery(track.name, track.artists.firstOrNull()?.name)?.takeIf { it != primaryQuery }
+                videoPasses(track, 0, primaryQuery, cleanedQuery, strict = true, thorough = true, uploads = true, otherLengthsMs = otherLengthsMs)
+                    ?: MatchResult.Failure(SpotifyImportFailureReason.LOW_SCORE)
+            } else {
+                matchTrack(track, 0, strict = true, thorough = true, otherLengthsMs = otherLengthsMs)
+            }
         } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
