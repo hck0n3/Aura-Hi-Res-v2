@@ -520,7 +520,7 @@ object ArtistListResolver {
                         window.map { index ->
                             async {
                                 val trackKey = ListMatchCache.keyOf(entry.tracks[index])
-                                val searchedAll = synchronized(entry) { trackKey in entry.searched || trackKey in entry.settled } ||
+                                val searchedAll = synchronized(entry) { trackKey in entry.searched } ||
                                     cache.isMissingThorough(trackKey, isRelease(key))
                                 val row = matchOne(context, repository, cache, key, entry.tracks[index], index, permits, searchedAll, { otherLengths(key, entry, index) }) {
                                     noteSearched(key, entry, trackKey)
@@ -563,12 +563,18 @@ object ArtistListResolver {
         // official songs only first (its playlist fill at the end of that pass), then with users' uploads for the tracks neither found
         // and the fill looked at. A fill that did not answer leaves them for a later run.
         if (isRelease(key) && upTo == ALL && uploads && !lastResort) {
+            // A track already settled that this opening looks for again (its mark expired: the daily re-check) gets users' uploads too.
+            val rechecked = synchronized(entry) { entry.recheck.mapTo(HashSet()) { ListMatchCache.keyOf(entry.tracks[it]) } }
             if (!withContext(iad1tya.echo.music.spotifyimport.UploadedVideoMatch.Allowed(false)) { searchAll() }) return
             synchronized(entry) {
                 entry.results.forEachIndexed { index, row ->
                     val trackKey = ListMatchCache.keyOf(entry.tracks[index])
-                    if (row != null && isMissingRow(row) && trackKey in entry.covered && trackKey !in entry.searched && trackKey !in entry.settled) {
+                    val again = trackKey in rechecked && !cache.isMissingThorough(trackKey, release = true)
+                    if (row != null && isMissingRow(row) && trackKey in entry.covered &&
+                        (again || (trackKey !in entry.searched && trackKey !in entry.settled))
+                    ) {
                         entry.recheck.add(index)
+                        if (again) entry.searched.remove(trackKey)
                     }
                 }
                 if (entry.recheck.isNotEmpty()) entry.state.value = entry.state.value.copy(done = false)
