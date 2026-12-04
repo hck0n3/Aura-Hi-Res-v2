@@ -232,16 +232,24 @@ class DiscoveryViewModel @Inject constructor(
 
     /**
      * Owner 2026-12-03 («Lanzamientos por género» in Novedades): Apple Music's genres for the content country (one request a day),
-     * the user's genres first, and the releases of the one that fits best (one request a day per genre). Idempotent.
+     * the user's genres first, and the releases of the one that fits best (one request a day per genre). Idempotent once it has
+     * answered; called again (Novedades' pull to refresh) after Apple failed, it asks again, and a chosen genre whose releases
+     * failed is asked again too.
      */
     fun loadGenres() {
-        if (genresStarted) return
+        if (genresStarted) {
+            _genre.value?.let(::selectGenre)
+            return
+        }
         genresStarted = true
         viewModelScope.launch {
             val (genres, top) = withContext(Dispatchers.IO) {
                 val country = DiscoveryRepository.contentCountry(context).also(::rememberCountry)
                 DiscoveryRepository.appleGenres(context, country)?.let { it to taste().topGenres }
-            } ?: return@launch
+            } ?: run {
+                genresStarted = false
+                return@launch
+            }
             _genres.value = DiscoveryRules.orderGenres(genres, top)
             // On the main thread, like a tap: [selectGenre] swaps [genreJob].
             DiscoveryRules.preferredGenre(genres, top)?.let(::selectGenre)

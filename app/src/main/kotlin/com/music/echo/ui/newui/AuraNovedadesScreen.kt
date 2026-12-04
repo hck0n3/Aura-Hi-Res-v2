@@ -322,6 +322,8 @@ fun AuraNovedadesScreen(
     val perfOn by rememberPreference(HighPerformanceModeKey, false)
     val genresOn = !perfOn && !rememberIsTvOrCar()
     LaunchedEffect(genresOn) { if (genresOn) discoveryViewModel.loadGenres() }
+    // A pull to refresh asks Apple again when it failed before (a no-op once the genres and their releases are there).
+    LaunchedEffect(isRefreshing) { if (genresOn && isRefreshing) discoveryViewModel.loadGenres() }
     val genres by discoveryViewModel.genres.collectAsState()
     val genre by discoveryViewModel.genre.collectAsState()
     val genreReleases by discoveryViewModel.genreReleases.collectAsState()
