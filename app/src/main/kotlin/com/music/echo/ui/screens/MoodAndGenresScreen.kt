@@ -5,7 +5,6 @@ package iad1tya.echo.music.ui.screens
 import android.content.res.Configuration.ORIENTATION_LANDSCAPE
 import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,6 +12,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -66,34 +66,38 @@ fun MoodAndGenresScreen(
             }
         }
 
+        // Review 2026-12-04: a header and then one item per row (as Buscar ▸ Explorar), so only the rows shown are composed and
+        // only their tiles ask for their artwork.
         moodAndGenresList?.forEachIndexed { index, moodAndGenres ->
             item(key = "mood_and_genres_section_$index") {
-                Column(modifier = Modifier.animateItem()) {
-                    AuraSectionHeader(title = moodAndGenres.title)
-                    moodAndGenres.items.chunked(itemsPerRow).forEach { row ->
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = AuraSpacing.Gutter, vertical = 5.dp),
-                        ) {
-                            row.forEach {
-                                AuraGenreTile(
-                                    label = it.title,
-                                    onClick = {
-                                        ActionLog.tap(ActionId.MOODS_ITEM)
-                                        navController.navigate("youtube_browse/${it.endpoint.browseId}?params=${it.endpoint.params}")
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                    imageUrl = rememberAuraGenreArtUrl(it),
-                                    color = Color(it.stripeColor),
-                                )
-                            }
+                AuraSectionHeader(title = moodAndGenres.title, modifier = Modifier.animateItem())
+            }
+            itemsIndexed(
+                items = moodAndGenres.items.chunked(itemsPerRow),
+                key = { rowIndex, _ -> "mood_and_genres_section_${index}_row_$rowIndex" },
+            ) { _, row ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .animateItem()
+                        .fillMaxWidth()
+                        .padding(horizontal = AuraSpacing.Gutter, vertical = 5.dp),
+                ) {
+                    row.forEach {
+                        AuraGenreTile(
+                            label = it.title,
+                            onClick = {
+                                ActionLog.tap(ActionId.MOODS_ITEM)
+                                navController.navigate("youtube_browse/${it.endpoint.browseId}?params=${it.endpoint.params}")
+                            },
+                            modifier = Modifier.weight(1f),
+                            imageUrl = rememberAuraGenreArtUrl(it),
+                            color = Color(it.stripeColor),
+                        )
+                    }
 
-                            repeat(itemsPerRow - row.size) {
-                                Spacer(Modifier.weight(1f))
-                            }
-                        }
+                    repeat(itemsPerRow - row.size) {
+                        Spacer(Modifier.weight(1f))
                     }
                 }
             }
