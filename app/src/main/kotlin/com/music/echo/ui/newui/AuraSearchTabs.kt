@@ -40,11 +40,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -349,17 +352,50 @@ internal fun AuraGenreTile(
             .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
-                text = label,
-                style = AuraType.Chip,
-                color = AuraPalette.OnGround,
-                maxLines = 2,
-                overflow = AuraDefaultOverflow,
-                modifier = Modifier.weight(1f),
-            )
-            val art = remember(covers, imageUrl, label) { GenreArt.pick(covers, imageUrl, label) }
-            AuraGenreArt(art = art, size = 48.dp, seed = label, color = color, decodeTo = 128)
+        val art = remember(covers, imageUrl, label) { GenreArt.pick(covers, imageUrl, label) }
+        // Review 2026-12-04: on a narrow tile (two columns on a small phone, Inicio's small grid) the cover beside the name
+        // shrinks, and when even then the name would be cut inside a word it goes behind the name instead.
+        val measurer = rememberTextMeasurer()
+        val density = LocalDensity.current
+        val longestWordDp = remember(label, measurer, density) {
+            val px = label.split(Regex("""\s+""")).filter { it.isNotEmpty() }
+                .maxOfOrNull { measurer.measure(it, AuraType.Chip, softWrap = false).size.width } ?: 0
+            with(density) { px.toDp().value }
+        }
+        BoxWithConstraints(contentAlignment = Alignment.CenterStart) {
+            val coverDp = if (constraints.hasBoundedWidth) GenreArt.tileCoverDp(maxWidth.value, longestWordDp) else GenreArt.TILE_COVER_DP
+            if (coverDp != null) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(GenreArt.TILE_GAP_DP.dp)) {
+                    Text(
+                        text = label,
+                        style = AuraType.Chip,
+                        color = AuraPalette.OnGround,
+                        maxLines = 2,
+                        overflow = AuraDefaultOverflow,
+                        modifier = Modifier.weight(1f),
+                    )
+                    AuraGenreArt(art = art, size = coverDp.dp, seed = label, color = color, decodeTo = 128)
+                }
+            } else {
+                AuraGenreArt(
+                    art = art,
+                    size = GenreArt.TILE_COVER_DP.dp,
+                    seed = label,
+                    color = color,
+                    decodeTo = 128,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .graphicsLayer { alpha = 0.35f },
+                )
+                Text(
+                    text = label,
+                    style = AuraType.Chip,
+                    color = AuraPalette.OnGround,
+                    maxLines = 2,
+                    overflow = AuraDefaultOverflow,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
     }
 }

@@ -36,6 +36,17 @@ class GenreArtTest {
         assertNull(GenreArt.initial(""))
     }
 
+    /** Review 2026-12-04: on a 360 dp phone two Explorar columns left ~68 dp beside a 48 dp cover and cut words in half. */
+    @Test
+    fun `a narrow tile shrinks the cover, then puts it behind the name, never cutting a word`() {
+        assertEquals(48, GenreArt.tileCoverDp(innerDp = 160f, longestWordDp = 80f))
+        assertEquals("narrow: the smaller cover", 40, GenreArt.tileCoverDp(innerDp = 142f, longestWordDp = 80f))
+        assertEquals("a long word needs its whole width", 40, GenreArt.tileCoverDp(innerDp = 160f, longestWordDp = 105f))
+        assertNull("two columns on a 360 dp phone (~126 dp inside)", GenreArt.tileCoverDp(innerDp = 126f, longestWordDp = 80f))
+        assertNull("Inicio's small grid", GenreArt.tileCoverDp(innerDp = 85f, longestWordDp = 60f))
+        assertNull(GenreArt.tileCoverDp(innerDp = 200f, longestWordDp = 160f))
+    }
+
     private val root: File = generateSequence(File("").absoluteFile) { it.parentFile }
         .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
     private fun main(path: String) =
@@ -45,7 +56,9 @@ class GenreArtTest {
     fun `every genre tile draws a cover - Inicio, Explorar and the genres screen`() {
         val tabs = main("ui/newui/AuraSearchTabs.kt")
         val tile = tabs.substringAfter("internal fun AuraGenreTile(").substringBefore("// ── 2. Sugerencias")
-        assertTrue("the tile always draws the cover", tile.contains("AuraGenreArt(art = art, size = 48.dp, seed = label, color = color, decodeTo = 128)"))
+        assertTrue("the tile always draws the cover", tile.contains("AuraGenreArt(art = art, size = coverDp.dp, seed = label, color = color, decodeTo = 128)"))
+        assertTrue("or behind the name on a narrow tile", tile.contains("size = GenreArt.TILE_COVER_DP.dp,"))
+        assertTrue("the size comes from the tile's width and its longest word", tile.contains("GenreArt.tileCoverDp(maxWidth.value, longestWordDp)"))
         assertTrue(tile.contains("GenreArt.pick(covers, imageUrl, label)"))
         assertFalse("no text-only tile any more", tile.contains("if (imageUrl == null)"))
         // YouTube Music's genre buttons carry no artwork, only their colour: the designed cover takes it.

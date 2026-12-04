@@ -13,6 +13,24 @@ object GenreArt {
     /** Covers of a mosaic (2×2). */
     const val MOSAIC = 4
 
+    /** The cover of a genre tile beside its name, the smaller one of a narrow tile, and the gap between them (dp). */
+    const val TILE_COVER_DP = 48
+    const val TILE_COVER_NARROW_DP = 40
+    const val TILE_GAP_DP = 10
+
+    /** Least width left to the name beside the cover (dp): chosen in review, not measured. */
+    const val TILE_MIN_TEXT_DP = 90
+
+    /**
+     * The cover size beside the name of a genre tile whose inside is [innerDp] wide, or null when even the narrow cover would
+     * leave the name less than [TILE_MIN_TEXT_DP] or less than its longest word ([longestWordDp]): the cover then goes
+     * behind the name, so no word is ever cut in the middle by the cover.
+     */
+    fun tileCoverDp(innerDp: Float, longestWordDp: Float): Int? {
+        val need = maxOf(TILE_MIN_TEXT_DP.toFloat(), longestWordDp)
+        return listOf(TILE_COVER_DP, TILE_COVER_NARROW_DP).firstOrNull { innerDp - it - TILE_GAP_DP >= need }
+    }
+
     sealed interface Art {
         data class Mosaic(val urls: List<String>) : Art
         data class Single(val url: String) : Art
