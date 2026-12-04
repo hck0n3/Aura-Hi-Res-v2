@@ -5199,6 +5199,10 @@ class MusicService :
         // another device's playback, which this player only shows.
         prepareRestore: Boolean = true,
     ) {
+        // Owner-approved «Radio de artista mejorada»: from its second page the artist radio picks among songs never heard
+        // (rows 645/650), read-only; its first page is not judged, as before. Set first, before the remote-control branch below
+        // can fetch the queue's (memoized) first page and then fall back to playing it here.
+        (queue as? YouTubeQueue)?.useHeard { song -> song.toMediaItem().isHeardForSmartQueue(null) }
         // Row 556 (owner 2026-10-31, as Spotify does it): while this device is only CONTROLLING another one, a queue the user starts
         // here plays THERE. Before, searching and playing a song on the phone while it controlled the tablet made the phone play it
         // and the tablet go quiet («ya no continuó esa canción en la tablet sino en mi cel»). If the order cannot be sent, play here.
@@ -5333,9 +5337,6 @@ class MusicService :
         initialLoadPendingGeneration = myGeneration
 
         currentQueue = queue
-        // Owner-approved «Radio de artista mejorada»: from its second page the artist radio picks among songs never heard
-        // (rows 645/650), read-only; its first page is not judged, as before.
-        (queue as? YouTubeQueue)?.useHeard { song -> song.toMediaItem().isHeardForSmartQueue(null) }
         queueTitle = null
         // Arm the adoption latch: from here until the context is adopted below, the transition path must
         // not attribute this queue's opener to the PREVIOUS list.
