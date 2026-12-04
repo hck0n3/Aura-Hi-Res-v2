@@ -1,4 +1,14 @@
-# Aura Hi-Res v2.0.69-beta42 — la TV ya no tiembla al cargar
+# Aura Hi-Res v2.0.69-beta43 — portadas reales en los géneros y listas solo con lo que suena
+
+Beta de prueba, sobre la beta 42 (que se incluye entera; sus notas siguen abajo).
+
+## Novedades
+
+- 1. **Géneros y estados de ánimo con portada real,** como en Apple Music, sin letras.
+- 2. **Listas de Apple Music y Spotify solo con canciones que se pueden escuchar:** las que no se encuentran se quitan al terminar de buscar; al final se indica cuántas faltan, con «Reintentar».
+- 3. **Discos más completos:** se buscan primero las canciones oficiales, luego listas de otros usuarios y por último vídeos subidos.
+
+---
 
 Beta de prueba, sobre la beta 41 (que se incluye entera; sus notas siguen abajo).
 
