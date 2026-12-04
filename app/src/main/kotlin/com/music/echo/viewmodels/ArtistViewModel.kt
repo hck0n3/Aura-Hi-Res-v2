@@ -357,11 +357,16 @@ class ArtistViewModel @Inject constructor(
             // completa»): Spotify's releases Apple lacks go through the same completion. Review fix: never waited for — Apple's shelves
             // show at once; a pass run before Spotify answered is not final ([pass]), so the next one takes them.
             var previous = cached
+            // What the last pass left: Apple and YouTube Music answered ([restComplete]); Spotify's read failed for this visit.
+            var restComplete = false
+            var spotifyFailed = false
             suspend fun pass(): Boolean {
                 val base = previous
                 // A pass run before Spotify answered is not the last one: the next takes its releases. Review fix: nor one after a read
                 // that failed (not cached: the next visit asks again) — only an answer, the artist found or not, counts.
                 val spotifyRead = spotifyInfoCache[artistId] != null
+                // Review fix: a read that failed this visit (its job over, nothing cached) cannot change before the next one.
+                spotifyFailed = !spotifyRead && spotifyJob?.isActive != true
                 val resolved = ArtistExtraSources.resolve(
                     apple = ArtistExtraSources.withSpotifyReleases(apple, spotifyInfoCache[artistId]?.info?.discography.orEmpty(), name),
                     artistName = name,
@@ -449,7 +454,8 @@ class ArtistViewModel @Inject constructor(
                 previous = extras
                 artistExtrasCache[artistId] = extras
                 _artistExtras.value = extras
-                return resolved.complete && completed.complete && spotifyRead
+                restComplete = resolved.complete && completed.complete
+                return restComplete && spotifyRead
             }
             var complete = pass()
             if (!complete) artistExtrasRetryOwed.add(artistId)
@@ -459,7 +465,8 @@ class ArtistViewModel @Inject constructor(
             // Round 4 («nunca te rindas»): what went unanswered (a 429, no network) is asked again after growing pauses while the page
             // is open — only that: [appleMatchMemo] keeps every answer. Still unanswered after the last one: asked again on the next visit.
             for (pause in APPLE_RESUME_DELAYS_MS) {
-                if (complete) break
+                // Review fix: only Spotify's failed read left — no pass can change it this visit; the debt stays for the next one.
+                if (complete || (restComplete && spotifyFailed)) break
                 kotlinx.coroutines.delay(pause)
                 awaitOnScreen()
                 if (!completed.complete) {
