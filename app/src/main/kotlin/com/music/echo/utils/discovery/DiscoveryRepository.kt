@@ -422,33 +422,56 @@ object DiscoveryRepository {
     /** YouTube category pages read at once for their first playlist's cover. */
     private const val YOUTUBE_ART_READS = 2
 
+    /** How long a room Apple did not answer waits before it is asked again the same day (chosen in review, not measured). */
+    private const val APPLE_ART_RETRY_MS = 15 * 60 * 1000L
+
     private val categoryArtMutex = Mutex()
 
-    /** Today's Apple artworks in memory, so a tile asks no disk; an empty value = the read failed, not asked again today. */
+    /** Apple's artworks by English name ([GenreTileArt.normalize]d); [complete] = every room was read today. */
+    data class AppleCategoryArt(val art: Map<String, String>, val complete: Boolean)
+
+    /** Today's reading of Apple's rooms for [country]: what [roomsRead] gave, and when the rooms not read may be asked again. */
+    private class AppleArtDay(val day: String, val country: String, val art: Map<String, String>, val roomsRead: Set<String>, val retryAtMs: Long)
+
+    /** Today's Apple artworks in memory, so a tile asks no disk. */
     @Volatile
-    private var categoryArtMemory: Daily<Map<String, String>>? = null
+    private var categoryArtMemory: AppleArtDay? = null
 
     /**
-     * The artwork of each of Apple Music's genre, decade and mood pages for [country], by English name ([GenreTileArt.normalize]d):
-     * three requests a day per country, on disk (`category_art.json`). Null = Apple could not be read today (not asked again today).
+     * The artwork of each of Apple Music's genre, decade and mood pages for [country]: three requests a day per country, kept on
+     * disk (`category_art.json`) only when all three were read. A room Apple did not answer is asked again after
+     * [APPLE_ART_RETRY_MS], and until then the day is not [AppleCategoryArt.complete].
      */
-    suspend fun appleCategoryArt(context: Context, country: String, today: LocalDate = LocalDate.now()): Map<String, String>? =
-        withContext(Dispatchers.IO) {
-            categoryArtMutex.withLock {
-                categoryArtMemory?.takeIf { it.day == today.toString() && it.key == country }?.let { return@withContext it.value.ifEmpty { null } }
-                val serializer = MapSerializer(String.serializer(), String.serializer())
-                val art = readDaily(context, "category_art.json", country, today, serializer) ?: run {
-                    val pages = APPLE_ART_ROOMS.mapNotNull { get("https://music.apple.com/$country/room/$it?l=en-US") }
-                    val read = LinkedHashMap<String, String>()
-                    pages.flatMap(DiscoveryParsers::appleCuratorArt).forEach { (title, url) -> read.putIfAbsent(GenreTileArt.normalize(title), url) }
-                    Timber.tag(TAG).i("CATEGORY_ART rooms=%d art=%d", pages.size, read.size)
-                    if (pages.size == APPLE_ART_ROOMS.size && read.isNotEmpty()) writeDaily(context, "category_art.json", country, today, serializer, read)
-                    read
+    suspend fun appleCategoryArt(
+        context: Context,
+        country: String,
+        today: LocalDate = LocalDate.now(),
+        nowMs: Long = System.currentTimeMillis(),
+    ): AppleCategoryArt = withContext(Dispatchers.IO) {
+        categoryArtMutex.withLock {
+            val day = today.toString()
+            val serializer = MapSerializer(String.serializer(), String.serializer())
+            val known = categoryArtMemory?.takeIf { it.day == day && it.country == country }
+                ?: readDaily(context, "category_art.json", country, today, serializer)?.let { AppleArtDay(day, country, it, APPLE_ART_ROOMS.toSet(), 0L) }
+            val state = if (known == null || (known.roomsRead.size < APPLE_ART_ROOMS.size && nowMs >= known.retryAtMs)) {
+                val art = LinkedHashMap(known?.art.orEmpty())
+                val read = known?.roomsRead.orEmpty().toMutableSet()
+                for (room in APPLE_ART_ROOMS) {
+                    if (room in read) continue
+                    val html = get("https://music.apple.com/$country/room/$room?l=en-US") ?: continue
+                    DiscoveryParsers.appleCuratorArt(html).forEach { (title, url) -> art.putIfAbsent(GenreTileArt.normalize(title), url) }
+                    read += room
                 }
-                categoryArtMemory = Daily(today.toString(), country, art)
-                art.ifEmpty { null }
+                Timber.tag(TAG).i("CATEGORY_ART rooms=%d/%d art=%d", read.size, APPLE_ART_ROOMS.size, art.size)
+                if (read.size == APPLE_ART_ROOMS.size) writeDaily(context, "category_art.json", country, today, serializer, art)
+                AppleArtDay(day, country, art, read, nowMs + APPLE_ART_RETRY_MS)
+            } else {
+                known
             }
+            categoryArtMemory = state
+            AppleCategoryArt(state.art, state.roomsRead.size == APPLE_ART_ROOMS.size)
         }
+    }
 
     private val youtubeArtMutex = Mutex()
     private val youtubeArtGate = Semaphore(YOUTUBE_ART_READS)
@@ -536,7 +559,7 @@ object DiscoveryRepository {
 
     /** What a genre / mood tile shows now from memory only (no disk, no network): its first frame, before [categoryTileArt]. */
     fun peekCategoryTileArt(label: String, browseId: String, params: String?, today: LocalDate = LocalDate.now()): String? {
-        categoryArtMemory?.takeIf { it.day == today.toString() }?.value?.let { GenreTileArt.appleMatch(label, it) }?.let { return it }
+        categoryArtMemory?.takeIf { it.day == today.toString() }?.art?.let { GenreTileArt.appleMatch(label, it) }?.let { return it }
         return youtubeArtMemory?.takeIf { it.day == today.toString() && it.key == appLanguage() }?.value?.get(youtubeArtKey(browseId, params))
             ?.ifEmpty { null }
     }
@@ -544,12 +567,13 @@ object DiscoveryRepository {
     /**
      * The artwork of the YouTube Music genre / mood tile [label] (its page: [browseId], [params]): Apple Music's own artwork for that
      * genre, mood or decade ([GenreTileArt.appleMatch]); else the cover of the first playlist of the tile's page. Asked by a tile when
-     * it is shown. Null = no artwork (and none when Apple could not be read today: no request per tile then).
+     * it is shown. The tile's own page is asked only once every Apple room was read today (Apple not answering = no request per
+     * tile). Null = no artwork.
      */
     suspend fun categoryTileArt(context: Context, label: String, browseId: String, params: String?, today: LocalDate = LocalDate.now()): String? =
         withContext(Dispatchers.IO) {
-            val apple = appleCategoryArt(context, contentCountry(context), today) ?: return@withContext null
-            GenreTileArt.appleMatch(label, apple) ?: youtubeCategoryArt(context, browseId, params, today)
+            val apple = appleCategoryArt(context, contentCountry(context), today)
+            GenreTileArt.appleMatch(label, apple.art) ?: if (apple.complete) youtubeCategoryArt(context, browseId, params, today) else null
         }
 
     // ── 3 and 5. Spotify categories and their playlists ────────────────────────────────────────────────────────────
