@@ -5,11 +5,18 @@ import androidx.datastore.preferences.core.edit
 import iad1tya.echo.music.BuildConfig
 import iad1tya.echo.music.constants.ListenBrainzTasteCacheKey
 import iad1tya.echo.music.constants.ListenBrainzTasteFetchedAtKey
+import iad1tya.echo.music.constants.ListenBrainzTokenKey
 import iad1tya.echo.music.constants.UseListenBrainzTasteKey
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.get
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
@@ -106,8 +113,8 @@ object ListenBrainzTasteSource {
         if (weights.isEmpty()) return // nothing usable (stats not calculated yet, offline, limit) — keep the cache
         val blob = runCatching { json.encodeToString(mapSerializer, weights) }.getOrNull() ?: return
         context.dataStore.edit { prefs ->
-            // The switch may have gone OFF while this run was on the network: never write after it cleared.
-            if (prefs[UseListenBrainzTasteKey] == true) {
+            // The switch may have gone OFF, or the token changed, while this run was on the network: never write then.
+            if (prefs[UseListenBrainzTasteKey] == true && prefs[ListenBrainzTokenKey] == token) {
                 prefs[ListenBrainzTasteCacheKey] = blob
                 prefs[ListenBrainzTasteFetchedAtKey] = System.currentTimeMillis()
                 Timber.tag(TAG).i("taste cached: %d artists", weights.size)
@@ -132,8 +139,72 @@ object ListenBrainzTasteSource {
         return runCatching { json.decodeFromString(mapSerializer, blob) }.getOrDefault(emptyMap())
     }
 
-    /** Switch turned ON: stores it before the caller queues the first run, so that run never reads it still OFF. */
-    suspend fun enable(context: Context) {
+    // Switch and token changes run one at a time, off the UI scope (leaving the screen must not drop a cancel).
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val mutex = Mutex()
+
+    @Volatile
+    private var wanted: Boolean? = null
+
+    /**
+     * The switch was flipped. Each request applies the LAST value asked for, under one lock: a quick ON then OFF can
+     * never leave a run queued with the switch OFF. ON: store it, then queue the daily and the immediate run. OFF:
+     * store it and clear the cache in one edit, then cancel both runs.
+     */
+    fun requestSwitch(context: Context, on: Boolean) {
+        val app = context.applicationContext
+        wanted = on
+        scope.launch {
+            runCatching {
+                mutex.withLock {
+                    if (wanted == true) {
+                        enable(app)
+                        ListenBrainzTasteWorker.schedule(app)
+                        ListenBrainzTasteWorker.runNow(app)
+                    } else {
+                        disableAndClear(app)
+                        ListenBrainzTasteWorker.cancel(app)
+                    }
+                }
+            }.onFailure { Timber.tag(TAG).w("switch change failed: %s", it.javaClass.simpleName) }
+        }
+    }
+
+    /**
+     * A different token was saved (it can be another account): the cached map is dropped in the same edit that stores
+     * the token, and with the switch ON both runs are queued again, the immediate one replacing any run in flight.
+     */
+    fun tokenChanged(context: Context, token: String) {
+        val app = context.applicationContext
+        scope.launch {
+            runCatching {
+                mutex.withLock {
+                    var on = false
+                    app.dataStore.edit { prefs ->
+                        prefs[ListenBrainzTokenKey] = token
+                        prefs.remove(ListenBrainzTasteCacheKey)
+                        prefs.remove(ListenBrainzTasteFetchedAtKey)
+                        on = prefs[UseListenBrainzTasteKey] == true
+                    }
+                    if (on && token.isNotBlank()) {
+                        ListenBrainzTasteWorker.schedule(app)
+                        ListenBrainzTasteWorker.runNow(app)
+                    }
+                }
+            }.onFailure { Timber.tag(TAG).w("token change failed: %s", it.javaClass.simpleName) }
+        }
+    }
+
+    /** Token gone with the switch ON: drop the cached map, keep the switch (the user's choice). */
+    suspend fun clearCache(context: Context) {
+        context.dataStore.edit { prefs ->
+            prefs.remove(ListenBrainzTasteCacheKey)
+            prefs.remove(ListenBrainzTasteFetchedAtKey)
+        }
+    }
+
+    /** Switch turned ON: stores it before the runs are queued, so the first run never reads it still OFF. */
+    private suspend fun enable(context: Context) {
         context.dataStore.edit { prefs -> prefs[UseListenBrainzTasteKey] = true }
     }
 
@@ -141,7 +212,7 @@ object ListenBrainzTasteSource {
      * Switch turned OFF: writes it OFF and removes the cached map and its fetch time in ONE edit, so a run still on
      * the network when the switch went OFF finds it OFF and writes nothing afterwards.
      */
-    suspend fun disableAndClear(context: Context) {
+    private suspend fun disableAndClear(context: Context) {
         context.dataStore.edit { prefs ->
             prefs[UseListenBrainzTasteKey] = false
             prefs.remove(ListenBrainzTasteCacheKey)

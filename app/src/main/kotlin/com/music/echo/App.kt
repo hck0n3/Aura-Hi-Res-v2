@@ -408,7 +408,11 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         // from a backup would otherwise never refresh). UPDATE policy: one item, safe every start.
         applicationScope.launch(Dispatchers.IO) {
             runCatching {
-                if (dataStore.data.first()[iad1tya.echo.music.constants.UseListenBrainzTasteKey] == true) {
+                val prefs = dataStore.data.first()
+                if (
+                    prefs[iad1tya.echo.music.constants.UseListenBrainzTasteKey] == true &&
+                    !prefs[iad1tya.echo.music.constants.ListenBrainzTokenKey].isNullOrBlank()
+                ) {
                     iad1tya.echo.music.reco.ListenBrainzTasteWorker.schedule(this@App)
                 }
             }.onFailure { onScheduleFailed(it, "Failed to schedule ListenBrainz taste worker") }

@@ -36,8 +36,10 @@ class ListenBrainzTasteWorker(
             val token = prefs[ListenBrainzTokenKey].orEmpty()
             if (enabled && token.isNotBlank()) {
                 ListenBrainzTasteSource.fetchAndCache(applicationContext, token)
-            } else if (!enabled) {
-                // Queued by an ON that raced a quick OFF: drop it instead of waking up daily for nothing.
+            } else {
+                // Switch OFF, or the token is gone (cleared, or unreadable after a Keystore reset): no stale map in use
+                // and no daily wake-up for nothing. A new token or the switch turned ON queues the runs again.
+                if (token.isBlank()) ListenBrainzTasteSource.clearCache(applicationContext)
                 cancel(applicationContext)
             }
             Result.success()
@@ -65,7 +67,7 @@ class ListenBrainzTasteWorker(
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
         }
 
-        /** One run as soon as there is network (switch turned ON, or a new token while it is ON). */
+        /** One run as soon as there is network (switch turned ON, or a new token while it is ON); replaces one in flight. */
         fun runNow(context: Context) {
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -73,7 +75,7 @@ class ListenBrainzTasteWorker(
             val request = OneTimeWorkRequestBuilder<ListenBrainzTasteWorker>()
                 .setConstraints(constraints)
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME_NOW, ExistingWorkPolicy.KEEP, request)
+            WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME_NOW, ExistingWorkPolicy.REPLACE, request)
         }
 
         /** Switch turned OFF: drop both the daily and any pending immediate run. */

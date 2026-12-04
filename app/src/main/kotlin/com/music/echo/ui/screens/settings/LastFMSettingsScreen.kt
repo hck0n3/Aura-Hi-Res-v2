@@ -63,7 +63,6 @@ import iad1tya.echo.music.constants.ScrobbleDelaySecondsKey
 import iad1tya.echo.music.constants.ScrobbleMinSongDurationKey
 import iad1tya.echo.music.constants.UseListenBrainzTasteKey
 import iad1tya.echo.music.reco.ListenBrainzTasteSource
-import iad1tya.echo.music.reco.ListenBrainzTasteWorker
 import iad1tya.echo.music.ui.component.DefaultDialog
 import iad1tya.echo.music.ui.component.IconButton
 import iad1tya.echo.music.ui.component.InfoLabel
@@ -301,10 +300,11 @@ fun LastFMSettingsScreen(
         TextFieldDialog(
             initialTextFieldValue = TextFieldValue(listenBrainzToken),
             onDone = { data ->
-                onListenBrainzTokenChange(data.trim())
+                val newToken = data.trim()
+                // A new token can be another account: drop its cached taste and refresh it if the import is ON.
+                if (newToken != listenBrainzToken) ListenBrainzTasteSource.tokenChanged(context, newToken)
+                onListenBrainzTokenChange(newToken)
                 showListenBrainzTokenEditor = false
-                // A new token can be another account: refresh the taste cache now if the import is ON.
-                if (useListenBrainzTaste) ListenBrainzTasteWorker.runNow(context)
             },
             onDismiss = { showListenBrainzTokenEditor = false },
             singleLine = true,
@@ -753,19 +753,10 @@ fun LastFMSettingsScreen(
                             checked = useListenBrainzTaste,
                             onCheckedChange = { checked ->
                                 onUseListenBrainzTasteChange(checked)
-                                if (checked) {
-                                    // Queue the runs only once ON is stored, or the first run could read it still OFF.
-                                    coroutineScope.launch(Dispatchers.IO) {
-                                        ListenBrainzTasteSource.enable(context)
-                                        ListenBrainzTasteWorker.schedule(context)
-                                        ListenBrainzTasteWorker.runNow(context)
-                                    }
-                                } else {
-                                    ListenBrainzTasteWorker.cancel(context)
-                                    coroutineScope.launch(Dispatchers.IO) { ListenBrainzTasteSource.disableAndClear(context) }
-                                }
+                                ListenBrainzTasteSource.requestSwitch(context, checked)
                             },
-                            enabled = listenBrainzToken.isNotBlank(),
+                            // Still switchable OFF when the token is gone while it is ON.
+                            enabled = listenBrainzToken.isNotBlank() || useListenBrainzTaste,
                             thumbContent = {
                                 Icon(
                                     painter = painterResource(
@@ -777,7 +768,7 @@ fun LastFMSettingsScreen(
                             }
                         )
                     },
-                    enabled = listenBrainzToken.isNotBlank(),
+                    enabled = listenBrainzToken.isNotBlank() || useListenBrainzTaste,
                     icon = painterResource(R.drawable.queue_music)
                 )
             )

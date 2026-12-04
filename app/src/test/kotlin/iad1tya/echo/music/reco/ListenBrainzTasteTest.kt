@@ -111,14 +111,37 @@ class ListenBrainzTasteTest {
     @Test
     fun `turning the switch off cancels the job and clears the cache`() {
         val screen = main("ui/screens/settings/LastFMSettingsScreen.kt")
-        val off = screen.substringAfter("onUseListenBrainzTasteChange(checked)").substringBefore("enabled = listenBrainzToken.isNotBlank()")
-        assertTrue(off.contains("ListenBrainzTasteWorker.cancel(context)"))
-        assertTrue(off.contains("ListenBrainzTasteSource.disableAndClear(context)"))
+        val toggle = screen.substringAfter("onUseListenBrainzTasteChange(checked)").substringBefore("thumbContent")
+        assertTrue(toggle.contains("ListenBrainzTasteSource.requestSwitch(context, checked)"))
+        assertTrue("switchable OFF with the token gone", toggle.contains("enabled = listenBrainzToken.isNotBlank() || useListenBrainzTaste"))
         val source = main("reco/ListenBrainzTasteSource.kt")
-        assertTrue("a run still on the network never writes after OFF", source.contains("if (prefs[UseListenBrainzTasteKey] == true)"))
+        // ON/OFF applied one at a time with the LAST value asked for; OFF = clear in the edit that stores it, then cancel.
+        val request = source.substringAfter("fun requestSwitch(").substringBefore("fun tokenChanged(")
+        assertTrue(request.contains("mutex.withLock"))
+        assertTrue(request.contains("if (wanted == true)"))
+        val off = request.substringAfter("} else {")
+        assertTrue(off.indexOf("disableAndClear(app)") in 0 until off.indexOf("ListenBrainzTasteWorker.cancel(app)"))
+        assertTrue(
+            "a run still on the network never writes after OFF or a token change",
+            source.contains("if (prefs[UseListenBrainzTasteKey] == true && prefs[ListenBrainzTokenKey] == token)"),
+        )
         val worker = main("reco/ListenBrainzTasteWorker.kt")
         assertTrue(worker.contains("PeriodicWorkRequestBuilder<ListenBrainzTasteWorker>(1, TimeUnit.DAYS)"))
         assertTrue(worker.contains("setRequiredNetworkType(NetworkType.CONNECTED)"))
         assertTrue(worker.contains("setRequiresBatteryNotLow(true)"))
+    }
+
+    @Test
+    fun `a new token drops the old account's taste and a missing token stops the job`() {
+        val screen = main("ui/screens/settings/LastFMSettingsScreen.kt")
+        assertTrue(screen.contains("if (newToken != listenBrainzToken) ListenBrainzTasteSource.tokenChanged(context, newToken)"))
+        val source = main("reco/ListenBrainzTasteSource.kt")
+        val token = source.substringAfter("fun tokenChanged(").substringBefore("suspend fun clearCache(")
+        assertTrue(token.contains("prefs.remove(ListenBrainzTasteCacheKey)"))
+        val worker = main("reco/ListenBrainzTasteWorker.kt")
+        assertTrue("a new token replaces a run in flight", worker.contains("ExistingWorkPolicy.REPLACE, request)"))
+        val idle = worker.substringAfter("ListenBrainzTasteSource.fetchAndCache(applicationContext, token)").substringBefore("Result.success()")
+        assertTrue(idle.contains("if (token.isBlank()) ListenBrainzTasteSource.clearCache(applicationContext)"))
+        assertTrue(idle.indexOf("clearCache") < idle.indexOf("cancel(applicationContext)"))
     }
 }
