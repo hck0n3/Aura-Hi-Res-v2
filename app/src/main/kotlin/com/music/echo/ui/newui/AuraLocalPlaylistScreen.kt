@@ -1299,7 +1299,7 @@ private fun AuraLocalPlaylistHeader(
     onEnhance: (() -> Unit)? = null,
     /** «Mezcla inteligente» (own lists only): build and play the mix from the lap's heard ids; `fallback` = ordinary shuffle. */
     onSmartMix: ((heardIds: Set<String>, fallback: () -> Unit) -> Unit)? = null,
-    /** The mix is being built: «Aleatorio» shows it and takes no tap until it is ready. */
+    /** The mix is being built: «Aleatorio» and the «Mezcla inteligente» button show it and take no tap until it is ready. */
     smartMixBuilding: Boolean = false,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
@@ -1484,6 +1484,8 @@ private fun AuraLocalPlaylistHeader(
                     onLongClickLabel = stringResource(R.string.smart_mix),
                     accent = false,
                     modifier = Modifier.fillMaxWidth().tvFocusable(isTvOrCar, scaleFocused = 1f),
+                    // The TV remote's focus comes back here from the long-press menu, so the wait shows here too.
+                    busy = smartMixBuilding,
                 )
                 AuraGlassMenu(expanded = smartMixMenu, onDismissRequest = { smartMixMenu = false }) {
                     DropdownMenuItem(

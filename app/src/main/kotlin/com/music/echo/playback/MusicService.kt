@@ -6904,7 +6904,7 @@ class MusicService :
      * «Mezcla inteligente»: the list's coverage left the suggestions out when the mix started (SmartMix), but one that is in
      * the list now — added with «+», with «Añadir a lista» or before a restore — is its own song on the timeline. So while
      * this queue and its coverage are live, every change of the list's songs sets the coverage to the own songs at adoption
-     * ([base]) + the suggestions on the timeline that are in the list ([SmartMixWeave.coverageWithAdded]): each id once, and
+     * ([base]) + the queue's suggestions as adopted that are in the list ([SmartMixWeave.coverageWithAdded]): each id once, and
      * one taken out of the list again stops counting (then «Quitar todas» / shuffle-on remove it from the queue). Else a
      * timeline holding added suggestions «covers» the list after the user swipes away as many unheard own songs and the lap
      * ends early (row 94(e)), or an over-count keeps the list from ever finishing. Main thread, like every coverage write;
