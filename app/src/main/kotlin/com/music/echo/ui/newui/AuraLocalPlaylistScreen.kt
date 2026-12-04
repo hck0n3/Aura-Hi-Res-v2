@@ -1055,10 +1055,13 @@ fun AuraLocalPlaylistScreen(
                     AuraEnhanceSuggestionRow(
                         song = suggestion,
                         showDivider = segment.end < rows.size,
+                        isActive = suggestion.id == mediaMetadata?.id,
+                        isPlaying = isPlaying,
+                        isTvOrCar = isTvOrCar,
                         onPlay = {
                             ActionLog.tap(ActionId.LPL_ENHANCE_PLAY)
                             previewController.stop()
-                            playerConnection.playQueue(
+                            if (suggestion.id == mediaMetadata?.id) playerConnection.togglePlayPause() else playerConnection.playQueue(
                                 iad1tya.echo.music.playback.queues.YouTubeQueue(
                                     com.music.innertube.models.WatchEndpoint(videoId = suggestion.id),
                                     suggestion.toMediaMetadata(),
@@ -1647,6 +1650,9 @@ private fun AuraAddMusicButton(
 private fun AuraEnhanceSuggestionRow(
     song: iad1tya.echo.music.db.entities.Song,
     showDivider: Boolean,
+    isActive: Boolean,
+    isPlaying: Boolean,
+    isTvOrCar: Boolean,
     onPlay: () -> Unit,
     onAdd: () -> Unit,
     onHide: () -> Unit,
@@ -1663,6 +1669,8 @@ private fun AuraEnhanceSuggestionRow(
                 subtitle = song.artists.joinToString { it.name },
                 thumbnailUrl = song.song.thumbnailUrl,
                 seed = song.id,
+                isActive = isActive,
+                isPlaying = isPlaying,
                 explicit = song.song.explicit,
                 artworkSize = 50.dp,
                 artworkRatio = 1f,
@@ -1671,7 +1679,7 @@ private fun AuraEnhanceSuggestionRow(
                 showQualityBadge = false,
                 appleLayout = true,
                 onClick = onPlay,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).tvFocusable(isTvOrCar, AuraShapes.Highlight, scaleFocused = 1f),
             )
             AuraIconButton(
                 icon = AuraIcons.Plus,
