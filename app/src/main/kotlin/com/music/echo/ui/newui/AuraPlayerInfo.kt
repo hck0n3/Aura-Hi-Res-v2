@@ -111,7 +111,7 @@ private fun AuraAboutArtistCard(meta: MediaMetadata, onOpenArtist: (String) -> U
     val showMonthlyListeners by rememberPreference(ShowMonthlyListenersKey, defaultValue = true)
     val webBio = rememberTvArtistWebBio(artistId, page, enabled = showDescription, languageTag = remember { resolveAppLanguageTag(context) })
     val about = if (page != null && showDescription) artistAbout(page, webBio) else null
-    val spotifyListeners = rememberPlayerArtistSpotify(artistId, page?.artist?.title, enabled = showMonthlyListeners)?.monthlyListeners
+    val spotifyListeners = rememberPlayerArtistListeners(artistId, page?.artist?.title, enabled = showMonthlyListeners)
     val monthly = when {
         !showMonthlyListeners -> null
         spotifyListeners != null -> stringResource(
@@ -185,25 +185,49 @@ private fun AuraAboutArtistCard(meta: MediaMetadata, onOpenArtist: (String) -> U
 private const val ABOUT_ARTIST_BIO_LINES = 3
 
 /**
- * The artist's Spotify page for the monthly listeners: the artist page's own read ([SpotifyArtistInfo.fetch]) and session cache
- * ([ArtistViewModel.spotifyInfoCache], keyed by the same YouTube Music id), so the card and the page ask Spotify once between
- * them. Asked with the name YouTube Music's page gives, as the artist page does; never while the owner hides the listeners.
+ * Spotify's monthly listeners of the artist: the artist page's own read ([SpotifyArtistInfo.fetch]), asked with the name YouTube
+ * Music's page gives, as the artist page does; never while the owner hides the listeners. An artist page already opened this session
+ * answers from its cache ([ArtistViewModel.spotifyInfoCache], read only: that cache stays the page's, filled only by the pages
+ * opened); what the card asks is kept in [PlayerArtistListeners], the count alone, for the last artists played.
  */
 @Composable
-private fun rememberPlayerArtistSpotify(artistId: String, pageName: String?, enabled: Boolean): SpotifyArtistInfo.Info? {
+private fun rememberPlayerArtistListeners(artistId: String, pageName: String?, enabled: Boolean): Long? {
     val context = LocalContext.current
-    var info by remember(artistId) { mutableStateOf(ArtistViewModel.spotifyInfoCache[artistId]?.info) }
+    var known by remember(artistId) { mutableStateOf(PlayerArtistListeners.known(artistId)) }
     val name = pageName?.trim().orEmpty()
     LaunchedEffect(artistId, name, enabled) {
-        if (!enabled || name.isEmpty() || info != null || ArtistViewModel.spotifyInfoCache.containsKey(artistId)) return@LaunchedEffect
+        if (!enabled || name.isEmpty() || known != null) return@LaunchedEffect
         val appContext = context.applicationContext
         val outcome = AuraPlayerInfoRequests.shared.once("spotify:$artistId", failed = { it.failed }) {
-            ArtistViewModel.spotifyInfoCache[artistId]
-                ?: SpotifyArtistInfo.fetch(appContext, name).also { if (!it.failed) ArtistViewModel.spotifyInfoCache[artistId] = it }
+            SpotifyArtistInfo.fetch(appContext, name)
         }
-        info = outcome.info
+        if (!outcome.failed) {
+            val answer = PlayerArtistListeners.Known(outcome.info?.monthlyListeners)
+            PlayerArtistListeners.put(artistId, answer)
+            known = answer
+        }
     }
-    return info
+    return known?.count
+}
+
+/** The monthly listeners the card asked Spotify for, the most recently played artists kept. */
+private object PlayerArtistListeners {
+    /** [count] null: Spotify answered it has no such artist, or no count. */
+    class Known(val count: Long?)
+
+    private const val CACHE_SIZE = 50
+    private val cache = object : LinkedHashMap<String, Known>(CACHE_SIZE, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Known>?): Boolean = size > CACHE_SIZE
+    }
+
+    /** This session's answer: the artist page's cache first (read only), then the card's own. Null when neither has asked. */
+    fun known(artistId: String): Known? =
+        ArtistViewModel.spotifyInfoCache[artistId]?.let { Known(it.info?.monthlyListeners) }
+            ?: synchronized(cache) { cache[artistId] }
+
+    fun put(artistId: String, known: Known) {
+        synchronized(cache) { cache[artistId] = known }
+    }
 }
 
 /**
