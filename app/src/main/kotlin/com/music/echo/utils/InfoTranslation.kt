@@ -92,14 +92,26 @@ object InfoSourceOrder {
  * the [language] it is written in (null: unknown), the app language it was looked up for ([checkedFor]) and whether it is Apple
  * Music's ([fromApple], for the «Fuente: Apple Music» line on a later visit).
  */
-data class AlbumDescriptionMemo(val language: String?, val checkedFor: String, val fromApple: Boolean) {
-    fun encode(): String = "${language.orEmpty()}|$checkedFor|${if (fromApple) "a" else ""}"
+data class AlbumDescriptionMemo(
+    val language: String?,
+    val checkedFor: String,
+    val fromApple: Boolean,
+    /** Review fix: the day (epoch days) of the lookup; 0 for a record written before it was kept. */
+    val checkedDay: Long = 0,
+) {
+    fun encode(): String = "${language.orEmpty()}|$checkedFor|${if (fromApple) "a" else ""}|$checkedDay"
 
     companion object {
+        /**
+         * Review fix (rule 7): an album no source has a text for (most singles and EPs) is looked up again only after this many
+         * days, not on every visit.
+         */
+        const val NOTHING_FOUND_RECHECK_DAYS = 30L
+
         fun decode(raw: String?): AlbumDescriptionMemo? {
             val parts = raw?.split('|') ?: return null
-            if (parts.size != 3 || parts[1].isEmpty()) return null
-            return AlbumDescriptionMemo(parts[0].ifEmpty { null }, parts[1], parts[2] == "a")
+            if (parts.size !in 3..4 || parts[1].isEmpty()) return null
+            return AlbumDescriptionMemo(parts[0].ifEmpty { null }, parts[1], parts[2] == "a", parts.getOrNull(3)?.toLongOrNull() ?: 0L)
         }
 
         /**
@@ -110,6 +122,17 @@ data class AlbumDescriptionMemo(val language: String?, val checkedFor: String, v
             if (memo == null) return true
             if (InfoLanguage.same(memo.language, appLanguageTag)) return false
             return memo.checkedFor != (InfoLanguage.base(appLanguageTag) ?: appLanguageTag)
+        }
+
+        /**
+         * Review fix: whether an album with NO saved description is looked up (YouTube Music sends none): always, unless every
+         * source answered «nothing» for the app's language less than [NOTHING_FOUND_RECHECK_DAYS] ago ([language] null, [today]
+         * in epoch days). A lookup that went unanswered records nothing, so it is asked again on the next visit.
+         */
+        fun lookUpMissing(memo: AlbumDescriptionMemo?, appLanguageTag: String, today: Long): Boolean {
+            if (memo == null || memo.language != null) return true
+            if (memo.checkedFor != (InfoLanguage.base(appLanguageTag) ?: appLanguageTag)) return true
+            return today - memo.checkedDay !in 0 until NOTHING_FOUND_RECHECK_DAYS
         }
     }
 }

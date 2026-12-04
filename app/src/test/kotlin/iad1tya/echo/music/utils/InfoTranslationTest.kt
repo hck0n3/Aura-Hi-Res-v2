@@ -93,6 +93,24 @@ class InfoTranslationTest {
         assertEquals(apple, AlbumDescriptionMemo.decode(apple.encode()))
         assertNull(AlbumDescriptionMemo.decode("garbage"))
         assertNull(AlbumDescriptionMemo.decode(null))
+        val dated = AlbumDescriptionMemo(null, "es", fromApple = false, checkedDay = 20_600L)
+        assertEquals(dated, AlbumDescriptionMemo.decode(dated.encode()))
+        assertEquals("a record from before the day was kept", AlbumDescriptionMemo("en", "es", false, 0L), AlbumDescriptionMemo.decode("en|es|"))
+    }
+
+    @Test
+    fun `an album no source has a text for is looked up again only after a month`() {
+        val today = 20_600L
+        assertTrue("never looked up", AlbumDescriptionMemo.lookUpMissing(null, "es-419", today))
+        val nothing = AlbumDescriptionMemo(null, "es", fromApple = false, checkedDay = today - 3)
+        assertFalse(AlbumDescriptionMemo.lookUpMissing(nothing, "es-MX", today))
+        assertTrue("another app language", AlbumDescriptionMemo.lookUpMissing(nothing, "en-US", today))
+        assertTrue("a month later", AlbumDescriptionMemo.lookUpMissing(nothing.copy(checkedDay = today - 30), "es", today))
+        assertTrue("an undated record", AlbumDescriptionMemo.lookUpMissing(nothing.copy(checkedDay = 0), "es", today))
+        assertTrue(
+            "a text was found but is not saved any more",
+            AlbumDescriptionMemo.lookUpMissing(AlbumDescriptionMemo("es", "es", false, today), "es", today),
+        )
     }
 
     @Test

@@ -36,48 +36,72 @@ object Wikipedia {
 
     // Owner 2026-12-03: the album is looked for in the app's Wikipedia edition first. English keeps its relative request exactly as
     // before; another edition is asked at its own host. A disambiguation page is never an album's text, in any language.
-    private suspend fun fetchPageSummary(title: String, edition: String = "en"): String? = runCatching {
-        val path = "page/summary/${title.replace(" ", "_").encodeURLQueryComponent()}"
-        val summary = client.get(if (edition == "en") path else "https://$edition.wikipedia.org/api/rest_v1/$path").body<WikiSummary>()
-        summary.extract?.takeUnless { summary.type == "disambiguation" }
-    }.onFailure {
-        if (it is ResponseException && it.response.status == HttpStatusCode.NotFound) {
-            Timber.d("No Wikipedia summary found for: $title")
-        } else if (it !is kotlin.coroutines.cancellation.CancellationException) {
-            // No title and no message: the request URL (in a ResponseException's message) is built
-            // from the album/artist name, and app.log is the file the user shares (AGENTS.md rule 4).
-            Timber.w("Failed to fetch Wikipedia summary: %s", privacySafeSummary(it))
-        }
-    }.getOrNull()
+    private suspend fun fetchPageSummary(title: String, edition: String = "en"): String? = pageSummary(title, edition).text
+
+    /**
+     * One page summary: its text when the page is an article ([PageLookup.text]), and whether Wikipedia answered at all
+     * ([PageLookup.answered]): a 404 or another 4xx is an answer («no such page»); no network, a 429 or a 5xx is not.
+     */
+    private class PageLookup(val text: String?, val answered: Boolean)
+
+    private suspend fun pageSummary(title: String, edition: String): PageLookup {
+        var answered = true
+        val text = runCatching {
+            val path = "page/summary/${title.replace(" ", "_").encodeURLQueryComponent()}"
+            val summary = client.get(if (edition == "en") path else "https://$edition.wikipedia.org/api/rest_v1/$path").body<WikiSummary>()
+            summary.extract?.takeUnless { summary.type == "disambiguation" }
+        }.onFailure {
+            if (it is ResponseException && it.response.status == HttpStatusCode.NotFound) {
+                Timber.d("No Wikipedia summary found for: $title")
+            } else if (it !is kotlin.coroutines.cancellation.CancellationException) {
+                // No title and no message: the request URL (in a ResponseException's message) is built
+                // from the album/artist name, and app.log is the file the user shares (AGENTS.md rule 4).
+                Timber.w("Failed to fetch Wikipedia summary: %s", privacySafeSummary(it))
+            }
+            answered = it is ResponseException && it.response.status.value in 400..499 && it.response.status.value != 429
+        }.getOrNull()
+        return PageLookup(text, answered)
+    }
 
     
-    suspend fun fetchAlbumInfo(albumTitle: String, artistName: String?, edition: String = "en"): String? {
+    suspend fun fetchAlbumInfo(albumTitle: String, artistName: String?, edition: String = "en"): String? =
+        albumInfo(albumTitle, artistName, edition).text
+
+    /** An album's text in one edition, and whether every page asked was answered (review fix: «nothing» vs «no answer»). */
+    class AlbumLookup(val text: String?, val answered: Boolean)
+
+    suspend fun albumInfo(albumTitle: String, artistName: String?, edition: String = "en"): AlbumLookup {
         val queries = InfoSourceOrder.wikipediaAlbumTitles(albumTitle, artistName, edition)
+        var answered = true
         if (artistName != null) {
             for (query in queries.precise) {
-                val summary = fetchPageSummary(query, edition)
+                val lookup = pageSummary(query, edition)
+                answered = answered && lookup.answered
+                val summary = lookup.text
                 if (summary != null && !summary.contains("may refer to", ignoreCase = true)) {
-                    return summary
+                    return AlbumLookup(summary, true)
                 }
             }
         }
 
         for (query in queries.generic) {
-            val summary = fetchPageSummary(query, edition)
+            val lookup = pageSummary(query, edition)
+            answered = answered && lookup.answered
+            val summary = lookup.text
             if (summary != null && !summary.contains("may refer to", ignoreCase = true)) {
                 
                 
                 if (artistName != null) {
                     if (summary.contains(artistName, ignoreCase = true)) {
-                        return summary
+                        return AlbumLookup(summary, true)
                     }
                 } else {
-                    return summary
+                    return AlbumLookup(summary, true)
                 }
             }
         }
 
-        return null
+        return AlbumLookup(null, answered)
     }
 
     suspend fun fetchPlaylistInfo(playlistTitle: String): String? = fetchPageSummary(playlistTitle)

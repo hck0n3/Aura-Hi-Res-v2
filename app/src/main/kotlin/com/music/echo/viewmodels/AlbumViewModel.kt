@@ -306,15 +306,20 @@ constructor(
                     // Owner 2026-12-03 (information in the app's language): a description an earlier visit saved is looked up again
                     // once for the app's language when it is not in it (or its language is unknown) and YouTube Music sends none.
                     val storedOnly = it.description == null && description.value != null
+                    // Review fix (rule 7): an album no source had a text for is not looked up again on every visit.
+                    val today = System.currentTimeMillis() / 86_400_000L
                     if (descriptionRuns.value == null &&
-                        (description.value == null || (storedOnly && AlbumDescriptionMemo.needsLookup(memo, resolveAppLanguageTag(context))))
+                        (
+                            (description.value == null && AlbumDescriptionMemo.lookUpMissing(memo, resolveAppLanguageTag(context), today)) ||
+                                (storedOnly && AlbumDescriptionMemo.needsLookup(memo, resolveAppLanguageTag(context)))
+                            )
                     ) {
                         viewModelScope.launch(Dispatchers.IO) {
                             val artistName = album?.artists?.firstOrNull()?.name 
                                 ?: database.albumWithSongs(albumId).first()?.artists?.firstOrNull()?.name
                             val appLanguage = resolveAppLanguageTag(context)
-                            val found = describeAlbum(it.album.title, artistName, apple, appLanguage)
-                            val appleAnswered = apple.await() != null
+                            val described = describeAlbum(it.album.title, artistName, apple, appLanguage)
+                            val found = described.found
                             if (found != null) {
                                 if (found.fromApple) appleDescriptionText.value = found.text
                                 description.value = found.text
@@ -326,16 +331,18 @@ constructor(
                                     }
                                 }
                             }
-                            // Remembered once Apple answered (a network that worked): a lookup that found nothing better keeps the
-                            // saved text and is not repeated for this app language.
-                            if (found != null || (storedOnly && appleAnswered)) {
+                            // Remembered when something was found, or when every source answered (review fix: a 404 or an album Apple
+                            // does not know is an answer; no network is not): a lookup that found nothing better keeps the saved text,
+                            // or the album without one, and is not repeated for this app language ([AlbumDescriptionMemo]).
+                            if (found != null || described.answered) {
                                 AlbumDescriptionMemoStore.put(
                                     context,
                                     albumId,
                                     AlbumDescriptionMemo(
-                                        language = found?.language ?: memo?.language,
+                                        language = found?.language ?: memo?.language?.takeIf { storedOnly },
                                         checkedFor = InfoLanguage.base(appLanguage) ?: appLanguage,
-                                        fromApple = found?.fromApple ?: (memo?.fromApple == true),
+                                        fromApple = found?.fromApple ?: (storedOnly && memo?.fromApple == true),
+                                        checkedDay = today,
                                     ),
                                 )
                             }
@@ -388,14 +395,18 @@ constructor(
         val artistName = page.album.artists?.firstOrNull()?.name ?: stored?.artists?.firstOrNull()?.name
         return viewModelScope.async(Dispatchers.IO) {
             // Owner 2026-12-03: the album page in the app's language (its notes when Apple has them in it).
+            // Review fix: the deferred keeps Apple's «no such album» (Info.NOT_FOUND) apart from no answer (null) for the description
+            // lookup; the page's own Apple data is only a found album, as before.
             AppleMusicAlbumPage.fetch(albumId, page.album.title, artistName, page.album.year, systemRegionCode(), resolveAppLanguageTag(context))
-                ?.takeIf { it.appleId.isNotEmpty() }
-                .also { appleInfo.value = it }
+                .also { info -> appleInfo.value = info?.takeIf { it.appleId.isNotEmpty() } }
         }.also { appleJob = it }
     }
 
     /** A description found for «Acerca de»: its [language] (null: unknown) and whether it is Apple Music's. */
     private class FoundDescription(val text: String, val language: String?, val fromApple: Boolean)
+
+    /** What [describeAlbum] found, and whether every source it asked answered (review fix: «nothing» is then worth remembering). */
+    private class Described(val found: FoundDescription?, val answered: Boolean)
 
     /**
      * Owner 2026-12-03: texts written by people in the app's language first — Wikipedia, then Apple's notes in it — then English
@@ -406,26 +417,41 @@ constructor(
         artistName: String?,
         apple: Deferred<AppleMusicAlbumPage.Info?>,
         appLanguage: String,
-    ): FoundDescription? {
+    ): Described {
+        var answered = true
         for (step in InfoSourceOrder.album(appLanguage)) {
             when (step) {
-                is InfoSourceOrder.Step.Wikipedia ->
-                    Wikipedia.fetchAlbumInfo(title, artistName, step.edition)?.let { return FoundDescription(it, step.edition, fromApple = false) }
+                is InfoSourceOrder.Step.Wikipedia -> {
+                    val lookup = Wikipedia.albumInfo(title, artistName, step.edition)
+                    lookup.text?.let { return Described(FoundDescription(it, step.edition, fromApple = false), true) }
+                    if (!lookup.answered) answered = false
+                }
                 is InfoSourceOrder.Step.Apple -> {
-                    val info = apple.await() ?: continue
+                    val info = apple.await()
+                    if (info == null) {
+                        answered = false
+                        continue
+                    }
+                    if (info.appleId.isEmpty()) continue
+                    // The English page is read only here, after the app-language steps found nothing (review fix 8: at most one
+                    // more album page, once per album and session — AppleMusicAlbumPage.notesIn keeps it).
                     val notes = if (InfoLanguage.same(info.notesLanguage, step.language)) {
                         info.notes?.let { it to info.notesLanguage }
                     } else if (step.language == "en") {
-                        AppleMusicAlbumPage.notesIn(info, "en-US")?.let { (text, language) -> text?.let { it to language } }
+                        val english = AppleMusicAlbumPage.notesIn(info, "en-US")
+                        if (english == null) answered = false
+                        english?.let { (text, language) -> text?.let { it to language } }
                     } else {
                         null
                     }
                     notes?.takeIf { (_, language) -> InfoLanguage.same(language, step.language) }
-                        ?.let { (text, language) -> return FoundDescription(text, language, fromApple = true) }
+                        ?.let { (text, language) -> return Described(FoundDescription(text, language, fromApple = true), true) }
                 }
             }
         }
-        return AppleMusicAboutAlbum.fetchAlbumDescription(title, artistName)?.let { FoundDescription(it, null, fromApple = true) }
+        // The token API cannot tell «nothing» from no answer: its silence counts as the former once every other source answered.
+        val token = AppleMusicAboutAlbum.fetchAlbumDescription(title, artistName)?.let { FoundDescription(it, null, fromApple = true) }
+        return Described(token, answered)
     }
 
     private fun isSimilarArtistSection(title: String): Boolean {
