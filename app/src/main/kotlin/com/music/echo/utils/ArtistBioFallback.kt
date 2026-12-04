@@ -153,6 +153,15 @@ object ArtistBioFallback {
      */
     data class Outcome(val bio: Bio?, val failed: Boolean)
 
+    /** Apple Music bios the artist pages read this session, by artist name ([SpotifyExactImportPolicy.matchKey]); bounded. */
+    private val knownAppleBios = BoundedLru<String, Bio>(64)
+
+    /** Review fix: an artist page's Apple bio, for the other places that show the same artist's bio ([fetch] without its own). */
+    fun rememberAppleBio(artistName: String, bio: Bio) {
+        val key = SpotifyExactImportPolicy.matchKey(artistName)
+        if (key.isNotEmpty()) knownAppleBios[key] = bio
+    }
+
     /** A request that got no answer; [fetch] stops at the first one. */
     private class Unanswered : Exception()
 
@@ -165,13 +174,15 @@ object ArtistBioFallback {
         val name = artistName.trim()
         if (name.isEmpty()) return Outcome(null, failed = false)
         val language = wikiLanguage(languageTag)
+        // Review fix: without its own Apple source (the TV panel, the player's card), the Apple bio an artist page read this session.
+        val apple = appleBio ?: { knownAppleBios[SpotifyExactImportPolicy.matchKey(name)] }
         try {
             for (step in InfoSourceOrder.artist(language)) {
                 when (step) {
                     is InfoSourceOrder.Step.Wikipedia ->
                         fromWikipedia(name, step.edition)?.let { return Outcome(Bio(it, Source.WIKIPEDIA, step.edition), failed = false) }
                     is InfoSourceOrder.Step.Apple ->
-                        appleBio?.invoke()?.takeIf { InfoLanguage.same(it.language, step.language) }?.let { return Outcome(it, failed = false) }
+                        apple()?.takeIf { InfoLanguage.same(it.language, step.language) }?.let { return Outcome(it, failed = false) }
                 }
             }
         } catch (e: Unanswered) {

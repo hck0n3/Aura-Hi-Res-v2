@@ -116,7 +116,11 @@ class ArtistViewModel @Inject constructor(
         val bio = sections?.bio?.let {
             iad1tya.echo.music.utils.ArtistBioFallback.Bio(it, iad1tya.echo.music.utils.ArtistBioFallback.Source.APPLE_MUSIC, sections.bioLanguage)
         }
-        if (bio != null) appleBioCache[artistId] = bio
+        if (bio != null) {
+            appleBioCache[artistId] = bio
+            // Review fix: the TV «Información» panel and the player's card take the same Apple step from what is known.
+            sections?.artistName?.let { iad1tya.echo.music.utils.ArtistBioFallback.rememberAppleBio(it, bio) }
+        }
         appleBio.complete(bio ?: appleBioCache[artistId])
     }
 
@@ -979,8 +983,9 @@ class ArtistViewModel @Inject constructor(
         private val appleBioCache =
             java.util.concurrent.ConcurrentHashMap<String, iad1tya.echo.music.utils.ArtistBioFallback.Bio>()
 
-        // How long the web bio waits for the Apple page the shelves ask for (its iTunes turn and its own request), at most.
-        private const val APPLE_BIO_WAIT_MS = 20_000L
+        // Review fix: how long the web bio waits for the Apple page the shelves ask for, at most — a short window, so «Acerca de»
+        // of an artist whose bio is only in English Wikipedia is not held back behind the iTunes turn.
+        private const val APPLE_BIO_WAIT_MS = 2_500L
 
         // Session cache of the Apple Music shelves matched on YouTube Music, keyed by the navigated artistId.
         private val artistExtrasCache =
