@@ -7,6 +7,8 @@ import iad1tya.echo.music.spotify.models.SpotifyTrack
 import iad1tya.echo.music.spotifyimport.UploadedVideoMatch
 import iad1tya.echo.music.ui.screens.artist.ArtistDiscography
 import iad1tya.echo.music.ui.screens.artist.ArtistExtraSources
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
@@ -34,11 +36,17 @@ internal object ReleasePlaylistFill {
         val tried = HashSet<String>()
         for ((query, featured) in listOf(title to false, "$title $artist" to false, "$title $artist" to true)) {
             val filter = if (featured) YouTube.SearchFilter.FILTER_FEATURED_PLAYLIST else YouTube.SearchFilter.FILTER_COMMUNITY_PLAYLIST
-            val found = permits.withPermit { YouTube.search(query, filter) }.getOrNull()?.items?.filterIsInstance<PlaylistItem>() ?: return null
+            val search = permits.withPermit { YouTube.search(query, filter) }
+            // Review fix: innertube's runCatching also catches a cancellation — never read as «no list» (nor marked tried for good).
+            currentCoroutineContext().ensureActive()
+            search.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it }
+            val found = search.getOrNull()?.items?.filterIsInstance<PlaylistItem>() ?: return null
             val worth = found.filter { tried.add(it.id) && ArtistExtraSources.playlistMayBe(releaseTitle, it) }.take(ArtistExtraSources.PLAYLIST_CANDIDATES)
             for (candidate in worth) {
                 val read = permits.withPermit { YouTube.playlist(candidate.id) }
+                currentCoroutineContext().ensureActive()
                 val error = read.exceptionOrNull()
+                if (error is kotlinx.coroutines.CancellationException) throw error
                 if (error != null) {
                     // A deleted or private list is «not this one»; a refused or failed request is no answer.
                     val status = (error as? io.ktor.client.plugins.ResponseException)?.response?.status?.value
