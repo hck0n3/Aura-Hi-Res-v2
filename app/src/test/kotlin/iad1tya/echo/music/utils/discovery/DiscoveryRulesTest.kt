@@ -131,4 +131,21 @@ class DiscoveryRulesTest {
         assertNull(DiscoveryRules.preferredGenre(apple, listOf("Classical")))
         assertEquals(apple, DiscoveryRules.orderGenres(apple, emptyList()))
     }
+
+    @Test
+    fun `genre releases keep only the followed artists, every credited artist counts`() {
+        // Credit lines as Apple's genre pages gave them on 2026-12-04 (one subtitle link: «A, B & C»).
+        val credited = listOf(
+            "Alan Jackson & George Strait", "Thelma & James", "Lainey Wilson", "Matt Maeson, Albert Hammond Jr & The Technicolors",
+            "Bad Bunny feat. Jhayco", "Beyoncé", "Various Artists",
+        )
+        val followed = setOf("George Strait", "Thelma & James", "Albert Hammond Jr", "JHAYCO", "Beyonce").mapTo(HashSet(), DiscoveryRules::fold)
+        assertEquals(
+            listOf("Alan Jackson & George Strait", "Thelma & James", "Matt Maeson, Albert Hammond Jr & The Technicolors", "Bad Bunny feat. Jhayco", "Beyoncé"),
+            DiscoveryRules.byFollowedArtists(credited, followed) { it },
+        )
+        assertEquals("following nobody shows nothing", emptyList<String>(), DiscoveryRules.byFollowedArtists(credited, emptySet()) { it })
+        // A followed name is never matched as part of a longer one.
+        assertEquals(emptyList<String>(), DiscoveryRules.byFollowedArtists(listOf("Alan Jackson Jr"), setOf(DiscoveryRules.fold("Alan Jackson"))) { it })
+    }
 }

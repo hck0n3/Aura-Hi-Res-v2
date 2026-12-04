@@ -22,6 +22,7 @@ import iad1tya.echo.music.utils.AppleMusicArtistPage
 import iad1tya.echo.music.utils.discovery.DiscoveryParsers
 import iad1tya.echo.music.utils.discovery.DiscoveryRepository
 import iad1tya.echo.music.utils.discovery.DiscoveryRules
+import iad1tya.echo.music.utils.subscribedArtistKeys
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -93,7 +94,7 @@ class DiscoveryViewModel @Inject constructor(
     private val _genre = MutableStateFlow<DiscoveryParsers.AppleGenre?>(null)
     val genre: StateFlow<DiscoveryParsers.AppleGenre?> = _genre.asStateFlow()
 
-    /** The releases of [genre]; null while they load or when Apple gave none. */
+    /** The releases of [genre] by artists the user follows; null while they load, when Apple gave none or none is theirs. */
     private val _genreReleases = MutableStateFlow<DiscoveryRepository.GenreReleases?>(null)
     val genreReleases: StateFlow<DiscoveryRepository.GenreReleases?> = _genreReleases.asStateFlow()
 
@@ -244,6 +245,8 @@ class DiscoveryViewModel @Inject constructor(
         genresStarted = true
         viewModelScope.launch {
             val (genres, top) = withContext(Dispatchers.IO) {
+                // Owner 2026-12-04: only the followed artists' releases are shown; with none followed, Apple is not asked.
+                if (followedArtistKeys().isEmpty()) return@withContext null
                 val country = DiscoveryRepository.contentCountry(context).also(::rememberCountry)
                 DiscoveryRepository.appleGenres(context, country)?.let { it to taste().topGenres }
             } ?: run {
@@ -263,9 +266,20 @@ class DiscoveryViewModel @Inject constructor(
         _genreReleases.value = null
         genreJob?.cancel()
         genreJob = viewModelScope.launch(Dispatchers.IO) {
-            _genreReleases.value = DiscoveryRepository.genreReleases(context, country, genre.curatorId)
+            _genreReleases.value = DiscoveryRepository.genreReleases(context, country, genre.curatorId)?.let { all ->
+                val followed = followedArtistKeys()
+                DiscoveryRepository.GenreReleases(
+                    albums = DiscoveryRules.byFollowedArtists(all.albums, followed) { it.artist },
+                    songs = DiscoveryRules.byFollowedArtists(all.songs, followed) { it.artist },
+                ).takeIf { it.albums.isNotEmpty() || it.songs.isNotEmpty() }
+            }
         }
     }
+
+    /** The artists subscribed in Aura (row 366's local source of «followed»), [DiscoveryRules.fold]ed. */
+    private suspend fun followedArtistKeys(): Set<String> =
+        runCatching { database.subscribedArtistKeys().namesLower }.getOrDefault(emptySet())
+            .mapTo(HashSet(), DiscoveryRules::fold).apply { remove("") }
 
     // ── Buscar ─────────────────────────────────────────────────────────────────────────────────────────────────────
 

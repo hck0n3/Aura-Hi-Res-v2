@@ -27,9 +27,11 @@ object DiscoveryRules {
             .replace(NON_WORD, " ")
             .trim()
 
+    private val CREDIT_SEPARATOR = Regex("""\s*(?:,|&| x | y |\bfeat\.?|\bft\.?|\bfeaturing)\s*""", RegexOption.IGNORE_CASE)
+
     /** The lead credited artist: «A & B», «A, B», «A feat. B» and «A x B» all lead with A. */
     fun leadArtist(credited: String): String =
-        credited.split(Regex("""\s*(?:,|&| x | y |\bfeat\.?|\bft\.?|\bfeaturing)\s*""", RegexOption.IGNORE_CASE))
+        credited.split(CREDIT_SEPARATOR)
             .firstOrNull { it.isNotBlank() }?.trim() ?: credited.trim()
 
     /** «The same song» on Inicio: the folded title and the folded lead artist. */
@@ -137,6 +139,19 @@ object DiscoveryRules {
     /** The genre opened first: the best fit of the user's genres; null when none fits (nothing is asked until a chip is tapped). */
     fun preferredGenre(genres: List<DiscoveryParsers.AppleGenre>, topGenres: List<String>): DiscoveryParsers.AppleGenre? =
         orderGenres(genres, topGenres).firstOrNull()?.takeIf { genreFit(it.title, topGenres) > 0 }
+
+    /**
+     * Owner 2026-12-04 («en las novedades solo quiero contenido de artista que sigo»): the [items] credited to an artist the user
+     * follows ([followed]: [fold]ed names), in their order. Apple's line «A, B & C» / «A feat. B» counts for each of A, B and C,
+     * and as a whole too, so a duo whose own name has «&» («Thelma & James») still matches.
+     */
+    fun <T> byFollowedArtists(items: List<T>, followed: Set<String>, artistOf: (T) -> String): List<T> {
+        if (followed.isEmpty()) return emptyList()
+        return items.filter { item ->
+            val credited = artistOf(item)
+            fold(credited) in followed || credited.split(CREDIT_SEPARATOR).any { it.isNotBlank() && fold(it) in followed }
+        }
+    }
 
     // ── Spotify categories ─────────────────────────────────────────────────────────────────────────────────────────
 
