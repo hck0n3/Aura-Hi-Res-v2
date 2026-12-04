@@ -171,7 +171,7 @@ object ArtistListResolver {
     /** A release list's title as its source gives it ([ReleasePlaylistFill]); and the release lists already completed from a playlist. */
     private val releaseTitles = ConcurrentHashMap<String, String>()
     private val playlistFillTried: MutableSet<String> = ConcurrentHashMap.newKeySet()
-    private val spotifyReleases = ConcurrentHashMap<String, List<AppleMusicArtistPage.Track>>()
+    private val spotifyReleases = ConcurrentHashMap<String, SpotifyReleaseRead>()
     private const val SPOTIFY_RELEASE_MAX = 100
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -248,23 +248,41 @@ object ArtistListResolver {
     /**
      * Owner 2026-12-03, round 7: the songs of the Spotify release [key] (a [ArtistLists.Kind.SPOTIFY_RELEASE]: one only Spotify lists),
      * as an Apple release's read — what a playlist of it is compared with. Kept for the session once it answered with songs; null when
-     * Spotify did not answer. At most [SPOTIFY_RELEASE_MAX] songs (two reads).
+     * Spotify did not answer. At most [SPOTIFY_RELEASE_MAX] songs (two reads); the list's own first read takes them from here
+     * ([readMore]: review fix, one album read, not two).
      */
     suspend fun spotifyRelease(context: Context, key: ArtistLists.Key): List<AppleMusicArtistPage.Track>? {
-        spotifyReleases[key.value]?.let { return it }
-        val out = ArrayList<AppleMusicArtistPage.Track>()
-        while (out.size < SPOTIFY_RELEASE_MAX) {
-            val album = spotifyRead(context, key, "release_tracks", out.size) { Spotify.album(key.id, offset = out.size) } ?: return null
-            val page = album.tracks?.items.orEmpty()
-            for (track in page) {
-                if (track.name.isBlank() || track.isLocal) continue
-                out += AppleMusicArtistPage.Track(track.name, track.artists.map { it.name }, album.name, track.durationMs.toLong().takeIf { it > 0 })
-            }
-            if (page.isEmpty() || out.size >= (album.tracks?.total ?: 0)) break
+        val read = readSpotifyRelease(context, key) ?: return null
+        return read.tracks.filterNotNull().map { track ->
+            AppleMusicArtistPage.Track(track.name, track.artists.map { it.name }, read.albumName, track.durationMs.toLong().takeIf { it > 0 })
         }
-        if (out.isNotEmpty()) spotifyReleases[key.value] = out
-        return out
     }
+
+    /**
+     * [key]'s Spotify album read whole: every item, a blank or local one as null (review fix: paged by the RAW count Spotify gave, not by
+     * the songs kept — the next page was asked from the wrong place), [SpotifyReleaseRead.complete] when no page is left.
+     */
+    private suspend fun readSpotifyRelease(context: Context, key: ArtistLists.Key): SpotifyReleaseRead? {
+        spotifyReleases[key.value]?.let { return it }
+        val raw = ArrayList<SpotifyTrack?>()
+        var total = 0
+        var albumName: String? = null
+        while (raw.size < SPOTIFY_RELEASE_MAX) {
+            val offset = raw.size
+            val album = spotifyRead(context, key, "release_tracks", offset) { Spotify.album(key.id, offset = offset, limit = ALBUM_PAGE) } ?: return null
+            val page = album.tracks?.items.orEmpty()
+            total = album.tracks?.total ?: 0
+            albumName = album.name.takeIf { it.isNotBlank() }
+            albumName?.let { releaseTitles[key.value] = it }
+            page.mapTo(raw) { track -> track.takeIf { it.name.isNotBlank() && !it.isLocal }?.let { compact(it) } }
+            if (page.isEmpty() || raw.size >= total) break
+        }
+        val read = SpotifyReleaseRead(raw, albumName, complete = raw.size >= total)
+        if (raw.any { it != null }) spotifyReleases[key.value] = read
+        return read
+    }
+
+    private class SpotifyReleaseRead(val tracks: List<SpotifyTrack?>, val albumName: String?, val complete: Boolean)
 
     /**
      * The user opened [key]: the whole list is read and matched in this object's scope, so it goes on while the screen is away and the
@@ -578,11 +596,14 @@ object ArtistListResolver {
         val page: SourcePage = when (key.kind) {
             ArtistLists.Kind.SPOTIFY_PLAYLIST -> spotifyRead(context, key, "playlist", offset) { Spotify.playlistTracks(key.id, limit = PAGE, offset = offset) }
                 ?.let { paging -> SourcePage(paging.items.map { it.track }, paging.rawCount, paging.total) }
-            ArtistLists.Kind.SPOTIFY_RELEASE -> spotifyRead(context, key, "album", offset) { Spotify.album(key.id, offset = offset, limit = ALBUM_PAGE) }
-                ?.let { album ->
-                    if (album.name.isNotBlank()) releaseTitles[key.value] = album.name
-                    SourcePage(album.tracks?.items.orEmpty(), album.tracks?.items?.size ?: 0, album.tracks?.total ?: 0)
-                }
+            // Review fix: the album the artist page already read whole ([spotifyRelease]) is not read again.
+            ArtistLists.Kind.SPOTIFY_RELEASE -> spotifyReleases[key.value]?.takeIf { offset == 0 && it.complete }
+                ?.let { read -> SourcePage(read.tracks, read.tracks.size, read.tracks.size) }
+                ?: spotifyRead(context, key, "album", offset) { Spotify.album(key.id, offset = offset, limit = ALBUM_PAGE) }
+                    ?.let { album ->
+                        if (album.name.isNotBlank()) releaseTitles[key.value] = album.name
+                        SourcePage(album.tracks?.items.orEmpty(), album.tracks?.items?.size ?: 0, album.tracks?.total ?: 0)
+                    }
             ArtistLists.Kind.APPLE_PLAYLIST -> {
                 val url = pageUrls[key.value] ?: "https://music.apple.com/${key.store}/playlist/${key.id}"
                 AppleMusicArtistPage.fetchPlaylistTracks(url)?.map { it.toSpotifyTrack() }?.let { SourcePage(it, it.size, it.size) }
