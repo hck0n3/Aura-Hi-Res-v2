@@ -153,6 +153,10 @@ Antes de una versión estable, comprueba:
    release y de la línea 3 en adelante es el cuerpo.
 3. El CI genera `changelog.json` recogiendo **solo los títulos `##` y las viñetas `-`**. La prosa suelta no
    llega a la pantalla de novedades de la app: lo importante va en viñetas.
+   **ORDEN DEL DUEÑO (2026-12-04), para toda actualización (beta o estable):** las notas van **lo más
+   resumidas posible, en palabras que entienda cualquier usuario y con todas las novedades enumeradas**
+   (`- 1. **Nombre:** una línea.`), agrupadas bajo títulos `##`. Nada de detalles técnicos. Modelo: la
+   sección de la 2.0.69-beta41.
 4. El registro de regresiones (regla 1).
 5. Ejecutar `.\scripts\pre-publish-check.ps1 -Build` (Windows) o `./scripts/pre-publish-check.sh --build`
    (Linux/CI). Debe terminar en **READY**; cualquier **FAIL** bloquea la publicación (secretos GitHub,
