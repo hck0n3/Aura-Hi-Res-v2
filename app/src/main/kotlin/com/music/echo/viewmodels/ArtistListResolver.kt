@@ -573,6 +573,8 @@ object ArtistListResolver {
                 }
                 if (entry.recheck.isNotEmpty()) entry.state.value = entry.state.value.copy(done = false)
             }
+            // Rule 7: nothing for users' uploads (the fill did not answer, or found the rest): no second pass, no second fill request.
+            if (synchronized(entry) { entry.recheck.isEmpty() }) return
         }
         searchAll()
     }
