@@ -18,14 +18,17 @@ object SmartMixWeave {
     fun suggestionCount(ownCount: Int): Int = minOf(MAX_SUGGESTIONS, ownCount / PERIOD).coerceAtLeast(0)
 
     /**
-     * The list's own songs in the order its «Aleatorio» button plays them — never heard in this lap first, then the heard
-     * ones, each half shuffled — plus the artist spacing the player applies to a shuffle ([ShuffleOrdering.spaceArtists]),
-     * which a smart mix does not get from the player because it plays with shuffle off. Spacing never moves a song across
-     * the heard/unheard boundary.
+     * The list's own songs still to hear in this lap, shuffled, with the artist spacing the player applies to a shuffle
+     * ([ShuffleOrdering.spaceArtists]), which a smart mix does not get from the player because it plays with shuffle off.
+     *
+     * The [heard] ones are LEFT OUT, not put at the end: a smart mix plays in timeline order with shuffle off, and the early
+     * radio handoff that stops a shuffled list before its heard tail (MusicService, «EARLY radio handoff») only runs with
+     * shuffle on — a heard tail here would simply play again (rows 87/92/322). The mix therefore ends with its last unheard
+     * song and continues into the radio like any finished queue. Empty = nothing left in this lap: the caller plays the
+     * ordinary shuffle instead. Start over passes no heard ids, so the whole list comes back.
      */
     fun <T> orderOwn(songs: List<T>, heard: (T) -> Boolean, artistOf: (T) -> String?, random: Random): List<T> {
-        val (unheard, played) = songs.partition { !heard(it) }
-        val base = unheard.shuffled(random) + played.shuffled(random)
+        val base = songs.filterNot(heard).shuffled(random)
         val n = base.size
         if (n < 3) return base
         val keys = HashMap<String, Int>()
@@ -33,10 +36,9 @@ object SmartMixWeave {
             artistOf(base[i])?.takeIf { it.isNotBlank() }?.let { keys.getOrPut(it) { keys.size + 1 } }
                 ?: ShuffleOrdering.ARTIST_UNKNOWN
         }
-        val groupKey = IntArray(n) { i -> if (i < unheard.size) 0 else 1 }
         val counts = artistKey.filter { it != ShuffleOrdering.ARTIST_UNKNOWN }.groupingBy { it }.eachCount()
         val window = ShuffleOrdering.artistWindowFor(counts.size, n, counts.values.maxOrNull() ?: 0)
-        val order = ShuffleOrdering.spaceArtists(IntArray(n) { it }, artistKey, groupKey, window)
+        val order = ShuffleOrdering.spaceArtists(IntArray(n) { it }, artistKey, IntArray(n), window)
         return order.map { base[it] }
     }
 

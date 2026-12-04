@@ -859,10 +859,11 @@ constructor(
     }
 
     /**
-     * «Mezcla inteligente» (owner-approved, like Spotify's Smart Shuffle): [songs] in the order of the list's «Aleatorio»
-     * ([heardIds] = the lap's memory, empty to start over) with K new songs woven in at positions 3, 6, 9… — see
-     * [iad1tya.echo.music.playback.SmartMixWeave]. Built here so the player only has to play it in order. [onReady] gets the
-     * queue and how many of it are suggestions (0 = none right now; the caller falls back to the ordinary shuffle).
+     * «Mezcla inteligente» (owner-approved, like Spotify's Smart Shuffle): the [songs] not yet heard in this lap ([heardIds] =
+     * the lap's memory, empty to start over), shuffled, with K (computed on them) new songs woven in at positions 3, 6, 9… —
+     * see [iad1tya.echo.music.playback.SmartMixWeave]. Built here so the player only has to play it in order. [onReady] gets
+     * the queue and how many of it are suggestions: an empty queue (nothing left in the lap) or 0 suggestions both mean
+     * the caller plays the ordinary shuffle instead.
      */
     fun buildSmartMix(
         songs: List<PlaylistSong>,

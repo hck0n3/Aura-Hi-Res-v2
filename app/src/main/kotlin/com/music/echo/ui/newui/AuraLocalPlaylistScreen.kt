@@ -720,7 +720,10 @@ fun AuraLocalPlaylistScreen(
                                 onSmartMix = if (editable) {
                                     { heardIds, fallback ->
                                         viewModel.buildSmartMix(songs, heardIds) { items, suggestions ->
-                                            if (suggestions == 0) {
+                                            if (items.isEmpty()) {
+                                                // Every song of the list was heard in this lap: the ordinary shuffle decides.
+                                                fallback()
+                                            } else if (suggestions == 0) {
                                                 Toast.makeText(context, R.string.smart_mix_none, Toast.LENGTH_SHORT).show()
                                                 fallback()
                                             } else {
@@ -1424,8 +1427,8 @@ private fun AuraLocalPlaylistHeader(
                 totalCount = songs.size,
                 onShuffle = startShuffle,
             )
-            // «Mezcla inteligente»: the same lap question, then the same unheard-first order with new songs woven in; with no
-            // suggestion to weave it is the ordinary shuffle above.
+            // «Mezcla inteligente»: the same lap question, then the lap's unheard songs shuffled with new songs woven in; with
+            // nothing left to hear or no suggestion to weave it is the ordinary shuffle above.
             val onSmartMixClick = rememberShuffleMemoryPrompt(
                 contextId = contextId,
                 playedCount = songs.count { it.song.id in playedForStart },

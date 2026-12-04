@@ -18,9 +18,9 @@ import kotlinx.coroutines.withContext
 object SmartMix {
     /**
      * The queue of a smart mix. Shuffle stays OFF on purpose — a deliberate exception to row 92's lesson («the Shuffle
-     * buttons must turn shuffle mode on»): the order is already the shuffle's (memory-aware, artist-spaced) with the
-     * suggestions at fixed places, and turning the mode on would let the player respread them and count them as the
-     * list's own. The `PL:` context stays, so the no-repeat memory still records what is heard (MusicService records it
+     * buttons must turn shuffle mode on»): the order is already made — only this lap's unheard songs, shuffled and
+     * artist-spaced, with the suggestions at fixed places — and turning the mode on would let the player respread them
+     * and count them as the list's own. Because it holds no heard song, there is no heard tail to replay. The `PL:` context stays, so the no-repeat memory still records what is heard (MusicService records it
      * whatever the shuffle mode).
      */
     fun queue(title: String?, items: List<MediaItem>, playlistId: String): ListQueue =

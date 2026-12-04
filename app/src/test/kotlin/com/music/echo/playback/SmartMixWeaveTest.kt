@@ -70,17 +70,20 @@ class SmartMixWeaveTest {
     }
 
     @Test
-    fun `own songs - unheard first, every song once, no needless same-artist pairs`() {
+    fun `own songs - only this lap's unheard ones, each once, no needless same-artist pairs`() {
         val songs = (1..30).map { it to "artist-${it % 6}" }
         val heard = setOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)
         repeat(20) { seed ->
             val ordered = SmartMixWeave.orderOwn(songs, { it.first in heard }, { it.second }, Random(seed))
-            assertEquals(songs.toSet(), ordered.toSet())
-            assertEquals(songs.size, ordered.size)
-            assertTrue("heard songs come after the unheard", ordered.drop(20).all { it.first in heard })
+            // The heard tail is left out: with shuffle off nothing would stop it from playing again (rows 87/92/322).
+            assertEquals(songs.filter { it.first !in heard }.toSet(), ordered.toSet())
+            assertEquals(20, ordered.size)
             val pairs = ordered.zipWithNext().count { (a, b) -> a.second == b.second }
             assertEquals("seed $seed: back-to-back same artist", 0, pairs)
         }
+        // Start over (nothing heard): the whole list. Everything heard: nothing — the caller plays the ordinary shuffle.
+        assertEquals(30, SmartMixWeave.orderOwn(songs, { false }, { it.second }, Random(1)).size)
+        assertTrue(SmartMixWeave.orderOwn(songs, { true }, { it.second }, Random(1)).isEmpty())
     }
 
     @Test
