@@ -122,7 +122,7 @@ constructor(
     companion object {
         private val albumPageCache = java.util.concurrent.ConcurrentHashMap<String, AlbumPage>()
         private val relatedArtistCache = java.util.concurrent.ConcurrentHashMap<String, RelatedArtistData>()
-        /** The album artist's page read by an album visit this session, by artist id: another album of theirs asks for nothing. */
+        /** The album artist's page read LIVE from YouTube by an album visit this session, by artist id: another album of theirs asks for nothing. */
         private val artistPageCache = java.util.concurrent.ConcurrentHashMap<String, com.music.innertube.pages.ArtistPage>()
     }
 
@@ -215,22 +215,14 @@ constructor(
                     val firstArtistId = albumArtists?.firstOrNull()?.id
                     val singleArtist = albumArtists?.size == 1
                     if (firstArtistId != null) {
+                        val thisAlbum = it.album
                         viewModelScope.launch(Dispatchers.IO) {
-                            // Owner 2026-12-03: the artist's page this session, else the one the artist page kept on disk
-                            // (ArtistPageCache), cost no request; only without either is it read from YouTube, once.
-                            val known = artistPageCache[firstArtistId] ?: ArtistPageCache.load(context, firstArtistId)
-                            val page = if (known != null) {
-                                Result.success(known)
-                            } else {
-                                YouTube.artist(firstArtistId)
-                            }
-                            page.onSuccess { artistPage ->
-                                artistPageCache[firstArtistId] = artistPage
+                            fun show(artistPage: com.music.innertube.pages.ArtistPage) {
                                 moreFromArtist.value = AlbumMoreFromArtist.releases(
                                     sections = artistPage.sections,
                                     artistId = firstArtistId,
                                     currentId = albumId,
-                                    current = it.album,
+                                    current = thisAlbum,
                                     isGuestSection = ::isArtistGuestSectionTitle,
                                 )
                                 val discography = AlbumMoreFromArtist.discographySection(artistPage.sections, ::isArtistGuestSectionTitle)
@@ -276,6 +268,19 @@ constructor(
                                     appearsOn = appearsOn.value,
                                     youMightAlsoLike = youMightAlsoLike.value,
                                 )
+                            }
+                            // Owner 2026-12-03: a page read live this session costs no request. Otherwise the copy the artist
+                            // page kept on disk (ArtistPageCache, up to 30 days old) only paints at once, and the live page is
+                            // read from YouTube, once per artist and session, and replaces it.
+                            val live = artistPageCache[firstArtistId]
+                            if (live != null) {
+                                show(live)
+                            } else {
+                                ArtistPageCache.load(context, firstArtistId)?.let { show(it) }
+                                YouTube.artist(firstArtistId).onSuccess { artistPage ->
+                                    artistPageCache[firstArtistId] = artistPage
+                                    show(artistPage)
+                                }
                             }
                         }
                     }
