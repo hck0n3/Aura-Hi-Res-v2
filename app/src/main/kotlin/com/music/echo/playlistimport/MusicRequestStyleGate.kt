@@ -104,12 +104,11 @@ internal object MusicRequestStyleGate {
     /** A request result this small counts as "found": below it the check relaxes (see [judgeWithFallback]). */
     const val MIN_RESULT = 5
 
-    /** Looks up what is missing about [artists] (Last.fm listeners, iTunes genre), waiting at most [waitMs]. */
+    /** Looks up what is missing about [artists] (iTunes genre), waiting at most [waitMs]. */
     suspend fun learn(context: Context, artists: List<String>, waitMs: Long): Knowledge {
         val names = artists.filter { it.isNotBlank() }.distinctBy { it.trim().lowercase() }
         if (names.isNotEmpty()) {
             val jobs = listOf(
-                scope.launch { runCatching { ArtistPopularity.enrich(context, names) } },
                 scope.launch { runCatching { GenreCache.enrich(context, names, onlyWifi = true) } },
             )
             withTimeoutOrNull(waitMs) { jobs.joinAll() }
