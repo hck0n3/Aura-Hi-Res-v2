@@ -324,9 +324,10 @@ fun AuraNovedadesScreen(
     LaunchedEffect(genresOn) { if (genresOn) discoveryViewModel.loadGenres() }
     // A pull to refresh asks Apple again when it failed before (a no-op once the genres and their releases are there).
     LaunchedEffect(isRefreshing) { if (genresOn && isRefreshing) discoveryViewModel.loadGenres() }
-    val genres by discoveryViewModel.genres.collectAsState()
+    // Only collected while the section can show: these flows watch the followed artists in the database (rule 7).
+    val genres = if (genresOn) discoveryViewModel.genres.collectAsState().value else null
     val genre by discoveryViewModel.genre.collectAsState()
-    val genreReleases by discoveryViewModel.genreReleases.collectAsState()
+    val genreReleases = if (genresOn) discoveryViewModel.genreReleases.collectAsState().value else null
     val discoveryWorking by discoveryViewModel.working.collectAsState()
     val genreCountry = discoveryViewModel.countryName.collectAsState().value.orEmpty()
     val openGenreAlbum: (DiscoveryRepository.GenreItem) -> Unit = { item ->

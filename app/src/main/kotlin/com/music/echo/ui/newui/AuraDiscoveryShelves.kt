@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -413,7 +414,12 @@ internal fun LazyListScope.auraGenreReleasesItems(
             }
             // Owner 2026-12-04: Apple has releases for this genre, but none by an artist the user follows.
             if (releases != null && releases.albums.isEmpty() && releases.songs.isEmpty()) {
-                AuraEmpty(text = stringResource(R.string.discovery_genre_releases_none))
+                Text(
+                    text = stringResource(R.string.discovery_genre_releases_none),
+                    style = AuraType.RowSubtitle,
+                    color = AuraPalette.OnGroundMuted,
+                    modifier = Modifier.padding(start = AuraSpacing.Gutter, end = AuraSpacing.Gutter, top = 12.dp),
+                )
             }
             releases?.albums?.takeIf { it.isNotEmpty() }?.let { albums ->
                 AuraShelf {
