@@ -4,6 +4,11 @@ import com.music.innertube.models.Artist
 import com.music.innertube.models.SongItem
 import com.music.innertube.pages.ArtistSection
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -21,6 +26,19 @@ class ArtistMusicVideosTest {
 
     private fun fixture(name: String): String =
         requireNotNull(javaClass.getResource("/apple_music/$name")) { "missing fixture $name" }.readText()
+
+    /**
+     * The items of each shelf of a real Apple page whose marker is [marker], through [ArtistMusicVideos.videoOf] — what
+     * `AppleMusicArtistPage.parse` does with the «MusicVideos» one (that pass itself: `ArtistMusicVideosApplePageTest`).
+     */
+    private fun appleItems(html: String, marker: String): List<ArtistMusicVideos.AppleVideo?> {
+        val raw = Regex("""<script[^>]*id="serialized-server-data"[^>]*>(.*?)</script>""", RegexOption.DOT_MATCHES_ALL)
+            .find(html)!!.groupValues[1]
+        val sections = Json.parseToJsonElement(raw).jsonObject["data"]!!.jsonArray[0].jsonObject["data"]!!.jsonObject["sections"]!!.jsonArray
+        return sections.map { it.jsonObject }
+            .filter { it["id"]!!.jsonPrimitive.content.substringAfter(".marker.").substringBefore('-') == marker }
+            .flatMap { section -> section["items"]!!.jsonArray.map { ArtistMusicVideos.videoOf(it as JsonObject) } }
+    }
 
     private fun video(id: String, title: String, type: String, vararg artists: String) = SongItem(
         id = id,
@@ -67,23 +85,16 @@ class ArtistMusicVideosTest {
     )
 
     @Test
-    fun `the Music Videos shelf of a real Apple page is read in Apple's order, and nothing else`() {
-        val videos = ArtistMusicVideos.parseApple(fixture("artist_coldplay_us_music_videos.html"))
+    fun `an item of a real Apple Music Videos shelf is read, anything else is not`() {
+        val videos = appleItems(fixture("artist_coldplay_us_music_videos.html"), "MusicVideos")
         assertEquals(12, videos.size)
         assertEquals(ArtistMusicVideos.AppleVideo("1786345535", "ALL MY LOVE (PNAU x Coldplay)", 2024), videos.first())
-        assertEquals("ALL MY LOVE", videos[1].title)
-        assertEquals("1758704343", videos.last().appleId)
-        assertTrue("«More To See» (a film, an upload) is another shelf", videos.none { it.appleId == "1587289810" || it.appleId == "1498865484" })
-        val juanes = ArtistMusicVideos.parseApple(fixture("artist_juanes_mx_shelves.html"))
-        assertEquals(listOf("6825733535", "6778616725"), juanes.map { it.appleId })
-        assertEquals(listOf(2026, 2026), juanes.map { it.year })
-    }
-
-    @Test
-    fun `a page without the shelf or of another shape gives no videos`() {
-        assertEquals(emptyList<ArtistMusicVideos.AppleVideo>(), ArtistMusicVideos.parseApple(fixture("artist_marcos_witt_us.html")))
-        assertEquals(emptyList<ArtistMusicVideos.AppleVideo>(), ArtistMusicVideos.parseApple("<html>no data</html>"))
-        assertEquals(emptyList<ArtistMusicVideos.AppleVideo>(), ArtistMusicVideos.parseApple("""<script id="serialized-server-data">{oops</script>"""))
+        assertEquals("ALL MY LOVE", videos[1]?.title)
+        assertEquals("1758704343", videos.last()?.appleId)
+        assertEquals("«More To See» holds a film and an upload, no music video", listOf(null, null), appleItems(fixture("artist_coldplay_us_music_videos.html"), "MoreToSee"))
+        val juanes = appleItems(fixture("artist_juanes_mx_shelves.html"), "MusicVideos")
+        assertEquals(listOf("6825733535", "6778616725"), juanes.map { it?.appleId })
+        assertEquals(listOf(2026, 2026), juanes.map { it?.year })
     }
 
     @Test
@@ -159,6 +170,15 @@ class ArtistMusicVideosTest {
     }
 
     @Test
+    fun `a video on any of the page's music videos shelves is not added again`() {
+        val official = ArtistSection(title = "Videos oficiales", items = listOf(omv("pSeaHfkd3M8", "ALL MY LOVE")), moreEndpoint = null)
+        val apple = listOf(omv("pSeaHfkd3M8", "ALL MY LOVE"), omv("4NKhYkFAmUw", "ALL MY LOVE"), omv("VlSEIa1zubs", "WE PRAY (TINI Version)"))
+        val merged = ArtistMusicVideos.withAppleVideos(listOf(ytShelf, official), apple, "Coldplay", "Videos musicales")
+        assertEquals(listOf("V3IVdLo-2NM", "yKNxeF4KMsY", "VlSEIa1zubs"), merged[0].items.map { it.id })
+        assertSame(official, merged[1])
+    }
+
+    @Test
     fun `with no videos shelf on the page Apple's ones make a new one, and nothing to add changes nothing`() {
         val apple = listOf(omv("pSeaHfkd3M8", "ALL MY LOVE"))
         val merged = ArtistMusicVideos.withAppleVideos(listOf(live), apple, "Coldplay", "Videos musicales")
@@ -171,7 +191,7 @@ class ArtistMusicVideosTest {
 
     @Test
     fun `matching searches once per new title, skips what the shelf shows and reports an unanswered search`() = runBlocking {
-        val apple = ArtistMusicVideos.parseApple(fixture("artist_coldplay_us_music_videos.html"))
+        val apple = appleItems(fixture("artist_coldplay_us_music_videos.html"), "MusicVideos").filterNotNull()
         val asked = ArrayList<String>()
         val answers = mapOf(
             "Coldplay ALL MY LOVE" to allMyLove,
@@ -194,5 +214,27 @@ class ArtistMusicVideosTest {
         assertTrue("the shelf already shows it", asked.none { it == "Coldplay WE PRAY (Elyanna Version)" })
         assertEquals("one search per Apple title", asked.size, asked.toSet().size)
         assertEquals(apple.map { ArtistMusicVideos.titleKey(it.title, "Coldplay") }.toSet().size - 1, asked.size)
+    }
+
+    @Test
+    fun `a later run asks only what went unanswered, and keeps what was found`() = runBlocking {
+        val apple = appleItems(fixture("artist_coldplay_us_music_videos.html"), "MusicVideos").filterNotNull()
+        val answered = HashMap<String, SongItem?>()
+        val answers = mapOf("Coldplay ALL MY LOVE" to allMyLove, "Coldplay WE PRAY (TINI Version)" to wePrayTini)
+        val first = ArtistMusicVideos.resolve(
+            apple, "Coldplay", null, emptySet(),
+            search = { query -> if (query.contains("Karate")) null else answers[query] ?: emptyList() },
+            answered = answered,
+        )
+        assertFalse(first.complete)
+        val asked = ArrayList<String>()
+        val second = ArtistMusicVideos.resolve(
+            apple, "Coldplay", null, emptySet(),
+            search = { query -> asked.add(query); listOf(omv("8vCD_lK_B1w", "The Karate Kid")) },
+            answered = answered,
+        )
+        assertEquals(listOf("Coldplay The Karate Kid"), asked)
+        assertTrue(second.complete)
+        assertEquals(listOf("pSeaHfkd3M8", "8vCD_lK_B1w", "VlSEIa1zubs"), second.videos.map { it.id })
     }
 }

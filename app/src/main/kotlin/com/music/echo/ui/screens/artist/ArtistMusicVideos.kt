@@ -5,7 +5,6 @@ import com.music.innertube.models.WatchEndpoint.WatchEndpointMusicSupportedConfi
 import com.music.innertube.pages.ArtistSection
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -28,30 +27,16 @@ object ArtistMusicVideos {
     /** What [resolve] found, and whether every search answered (a partial result is asked again on a later visit). */
     data class Resolved(val videos: List<SongItem>, val complete: Boolean)
 
-    private val SERVER_DATA =
-        Regex("""<script[^>]*id="serialized-server-data"[^>]*>(.*?)</script>""", RegexOption.DOT_MATCHES_ALL)
-
-    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
-
     private fun JsonElement?.obj(): JsonObject? = this as? JsonObject
     private fun JsonElement?.arr(): JsonArray? = this as? JsonArray
     private fun JsonElement?.str(): String? = (this as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
 
     /**
-     * The «Music Videos» shelf (`.marker.MusicVideos-`) of an Apple Music artist page's HTML, in Apple's order (measured 2026-12-03: 12
-     * `musicVideo` items, the title in `titleLinks`, the year as the subtitle). Empty when the page has no such shelf or another shape.
+     * One item of the «Music Videos» shelf (`.marker.MusicVideos-`) of an Apple Music artist page, read by
+     * [iad1tya.echo.music.utils.AppleMusicArtistPage.parse] in its one pass over the page (measured 2026-12-03: 12 `musicVideo` items,
+     * the title in `titleLinks`, the year as the subtitle). Null for anything that is not a music video.
      */
-    internal fun parseApple(html: String): List<AppleVideo> = runCatching {
-        val raw = SERVER_DATA.find(html)?.groupValues?.get(1) ?: return@runCatching emptyList()
-        val sections = json.parseToJsonElement(raw).obj()?.get("data").arr()?.firstOrNull().obj()?.get("data").obj()?.get("sections").arr()
-            ?: return@runCatching emptyList()
-        sections.mapNotNull { it.obj() }
-            .filter { it["id"].str()?.substringAfter(".marker.", "")?.substringBefore('-') == "MusicVideos" }
-            .flatMap { it["items"].arr().orEmpty().mapNotNull { item -> item.obj()?.let(::videoOf) } }
-            .distinctBy { it.appleId }
-    }.getOrDefault(emptyList())
-
-    private fun videoOf(item: JsonObject): AppleVideo? {
+    internal fun videoOf(item: JsonObject): AppleVideo? {
         val descriptor = item["contentDescriptor"].obj() ?: return null
         if (descriptor["kind"].str() != "musicVideo") return null
         val id = descriptor["identifiers"].obj()?.get("storeAdamID").str() ?: item["id"].str() ?: return null
@@ -111,29 +96,34 @@ object ArtistMusicVideos {
     }
 
     /**
-     * [sections] with the Apple videos matched on YouTube ([apple]) joined in: after the videos of the page's music videos shelf, which
-     * keeps its title and its «ver todos»; a shelf named [newShelfTitle] when the page has none. A video already on that shelf (the same
-     * id or the same [titleKey]) is not added again. [sections] itself when nothing is added.
+     * [sections] with the Apple videos matched on YouTube ([apple]) joined in: after the videos of the page's first music videos shelf,
+     * which keeps its title and its «ver todos»; a shelf named [newShelfTitle] when the page has none. A video already on ANY music videos
+     * shelf of the page (the same id or the same [titleKey]) is not added again. [sections] itself when nothing is added.
      */
     fun withAppleVideos(sections: List<ArtistSection>, apple: List<SongItem>, artistName: String, newShelfTitle: String): List<ArtistSection> {
         if (apple.isEmpty()) return sections
-        val at = sections.indexOfFirst(::isMusicVideosShelf)
-        val shelf = sections.getOrNull(at)
-        val ids = shelf?.items.orEmpty().mapTo(HashSet()) { it.id }
-        val keys = shelf?.items.orEmpty().mapTo(HashSet()) { titleKey(it.title, artistName) }
+        val shelves = sections.filter(::isMusicVideosShelf)
+        val ids = shelves.flatMap { it.items }.mapTo(HashSet()) { it.id }
+        val keys = shownTitleKeys(shelves, artistName)
         val added = apple.filter { video ->
             val key = titleKey(video.title, artistName)
             ids.add(video.id) && (key.isEmpty() || keys.add(key))
         }
         if (added.isEmpty()) return sections
-        if (shelf == null) return sections + ArtistSection(title = newShelfTitle, items = added, moreEndpoint = null)
-        return sections.toMutableList().also { it[at] = shelf.copy(items = shelf.items + added) }
+        val at = sections.indexOfFirst(::isMusicVideosShelf)
+        if (at < 0) return sections + ArtistSection(title = newShelfTitle, items = added, moreEndpoint = null)
+        return sections.toMutableList().also { it[at] = it[at].copy(items = it[at].items + added) }
     }
 
+    /** The [titleKey]s of the videos on [shelves] (the page's music videos shelves). */
+    private fun shownTitleKeys(shelves: List<ArtistSection>, artistName: String): HashSet<String> =
+        shelves.flatMap { it.items }.mapTo(HashSet()) { titleKey(it.title, artistName) }
+
     /**
-     * Matches [apple] on YouTube, one [search] at a time (`<artist> <title>`): an Apple video whose title the page's shelf already shows
-     * ([shownTitleKeys]) or that an earlier one of the same title asked for costs no search. [onFound] gets the videos found so far, in
-     * Apple's order, after each new one. A null answer is a search that went unanswered (the result is then not [Resolved.complete]).
+     * Matches [apple] on YouTube, one [search] at a time (`<artist> <title>`): an Apple video whose title the page's shelves already show
+     * ([shownTitleKeys]), that an earlier one of the same title asked for, or that an earlier run already had answered ([answered]: its
+     * match, or null for none) costs no search. Every answer is written to [answered]. [onFound] gets the videos found so far, in Apple's
+     * order, after each new one. A null answer is a search that went unanswered (the result is then not [Resolved.complete]).
      */
     suspend fun resolve(
         apple: List<AppleVideo>,
@@ -141,6 +131,7 @@ object ArtistMusicVideos {
         artistChannelId: String?,
         shownTitleKeys: Set<String>,
         search: suspend (String) -> List<SongItem>?,
+        answered: MutableMap<String, SongItem?> = HashMap(),
         onFound: (List<SongItem>) -> Unit = {},
     ): Resolved {
         val found = ArrayList<SongItem>()
@@ -149,12 +140,16 @@ object ArtistMusicVideos {
         for (video in apple) {
             val key = titleKey(video.title, artistName)
             if (key.isEmpty() || key in shownTitleKeys || !asked.add(key)) continue
-            val candidates = search("$artistName ${video.title}")
-            if (candidates == null) {
-                complete = false
-                continue
-            }
-            val match = pickMatch(video, candidates, artistName, artistChannelId) ?: continue
+            val match = if (answered.containsKey(key)) {
+                answered[key]
+            } else {
+                val candidates = search("$artistName ${video.title}")
+                if (candidates == null) {
+                    complete = false
+                    continue
+                }
+                pickMatch(video, candidates, artistName, artistChannelId).also { answered[key] = it }
+            } ?: continue
             if (found.none { it.id == match.id }) {
                 found.add(match)
                 onFound(found.toList())
@@ -163,41 +158,60 @@ object ArtistMusicVideos {
         return Resolved(found, complete)
     }
 
-    /** At most this many artists' matched videos are kept for the session. */
+    /** At most this many artists are kept for the session. */
     private const val MAX_ARTISTS = 100
 
-    private val states = object : LinkedHashMap<String, MutableStateFlow<List<SongItem>>>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MutableStateFlow<List<SongItem>>>?) =
-            (size > MAX_ARTISTS).also { evict -> if (evict && eldest != null) done.remove(eldest.key) }
+    /** One artist's session state: its Apple shelf once read, the searches answered, whether it is matched or being matched. */
+    private class Entry {
+        val videos = MutableStateFlow<List<SongItem>>(emptyList())
+        @Volatile var apple: List<AppleVideo>? = null
+        val answered = HashMap<String, SongItem?>()
+        @Volatile var done = false
+        @Volatile var running = false
     }
-    private val done = HashSet<String>()
 
-    private fun flowOf(artistId: String): MutableStateFlow<List<SongItem>> =
-        synchronized(states) { states.getOrPut(artistId) { MutableStateFlow(emptyList()) } }
+    private val entries = object : LinkedHashMap<String, Entry>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Entry>?) = size > MAX_ARTISTS
+    }
+
+    private fun entryOf(artistId: String): Entry = synchronized(entries) { entries.getOrPut(artistId) { Entry() } }
 
     /** The Apple videos of the artist [artistId] matched on YouTube this session (none until [load] finds them). */
-    fun state(artistId: String): StateFlow<List<SongItem>> = flowOf(artistId)
+    fun state(artistId: String): StateFlow<List<SongItem>> = entryOf(artistId).videos
+
+    /** Keeps the artist's Apple «Music Videos» shelf for the session, so a later visit can go on matching it without Apple. */
+    fun keep(artistId: String, apple: List<AppleVideo>) {
+        entryOf(artistId).apple = apple
+    }
+
+    /** Whether the artist has Apple videos still to match ([keep] read some, and no run answered them all yet). */
+    fun pending(artistId: String): Boolean = entryOf(artistId).let { !it.done && !it.apple.isNullOrEmpty() }
 
     /**
-     * Matches the artist's Apple videos once a session ([resolve]); a run that went partly unanswered keeps what it found and is run
-     * again on the next call. [sections] are the artist page's shelves (its music videos shelf's titles cost no search).
+     * Matches the artist's kept Apple videos ([keep]) once a session ([resolve]), one run at a time. A run stopped midway (the page left,
+     * a search unanswered) keeps what it found and its answers: the next one asks only the rest. [sections] are the artist page's shelves.
      */
     suspend fun load(
         artistId: String,
-        apple: List<AppleVideo>,
         artistName: String,
         artistChannelId: String?,
         sections: List<ArtistSection>,
         search: suspend (String) -> List<SongItem>?,
     ) {
-        if (apple.isEmpty() || synchronized(states) { artistId in done }) return
-        val flow = flowOf(artistId)
-        val shown = sections.firstOrNull(::isMusicVideosShelf)?.items.orEmpty().mapTo(HashSet()) { titleKey(it.title, artistName) }
-        val earlier = flow.value
-        val resolved = resolve(apple, artistName, artistChannelId, shown, search) { partial ->
-            flow.value = (partial + earlier).distinctBy { it.id }
+        val entry = entryOf(artistId)
+        val apple = entry.apple
+        if (apple.isNullOrEmpty() || entry.done) return
+        synchronized(entry) {
+            if (entry.running) return
+            entry.running = true
         }
-        flow.value = (resolved.videos + earlier).distinctBy { it.id }
-        if (resolved.complete) synchronized(states) { done.add(artistId) }
+        try {
+            val shown = shownTitleKeys(sections.filter(::isMusicVideosShelf), artistName)
+            val resolved = resolve(apple, artistName, artistChannelId, shown, search, entry.answered) { partial -> entry.videos.value = partial }
+            entry.videos.value = resolved.videos
+            if (resolved.complete) entry.done = true
+        } finally {
+            entry.running = false
+        }
     }
 }

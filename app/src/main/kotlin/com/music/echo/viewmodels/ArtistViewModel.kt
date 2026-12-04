@@ -230,6 +230,29 @@ class ArtistViewModel @Inject constructor(
         )
     }
 
+    @Volatile private var musicVideosStarted = false
+
+    /**
+     * Owner-approved «Videos musicales»: the artist's Apple «Music Videos» ([iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.keep])
+     * matched on YouTube, after Apple's shelves, under the page's searches; a run left midway goes on at the next visit. Rule 7: no
+     * search while «Ocultar vídeos» is on (nothing found would be shown) — it starts if that is turned off while the page is open.
+     */
+    private fun loadMusicVideos(page: ArtistPage) {
+        if (musicVideosStarted || !iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.pending(artistId)) return
+        musicVideosStarted = true
+        viewModelScope.launch(Dispatchers.IO) {
+            appleShelvesDone.join()
+            context.dataStore.data.first { it[HideVideoSongsKey] != true }
+            iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.load(
+                artistId, page.artist.title.trim(), page.artist.id, artistPage?.sections ?: page.sections,
+            ) { query ->
+                pageSearches.withPermit {
+                    YouTube.search(query, YouTube.SearchFilter.FILTER_VIDEO).getOrNull()?.items?.filterIsInstance<SongItem>()
+                }
+            }
+        }
+    }
+
     private fun loadArtistExtras(page: ArtistPage, guestShelf: Job) {
         if (artistExtrasRequested) return
         val cached = artistExtrasCache[artistId]
@@ -237,6 +260,7 @@ class ArtistViewModel @Inject constructor(
         if (cached != null && !artistExtrasRetryOwed.remove(artistId)) {
             appleShelvesDone.complete()
             appleLatestReady.complete()
+            loadMusicVideos(page)
             return
         }
         val name = page.artist.title.trim()
@@ -260,18 +284,8 @@ class ArtistViewModel @Inject constructor(
                 firstPage = iad1tya.echo.music.utils.AppleMusicArtistPage.fetch(name, iad1tya.echo.music.utils.systemRegionCode())
             }
             var apple = firstPage ?: return@launch
-            // Owner-approved «Videos musicales»: Apple's «Music Videos» matched on YouTube, after Apple's shelves, under the page's searches.
-            val appleVideos = apple.musicVideos
-            launch {
-                appleShelvesDone.join()
-                iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.load(
-                    artistId, appleVideos, name, page.artist.id, artistPage?.sections ?: page.sections,
-                ) { query ->
-                    pageSearches.withPermit {
-                        YouTube.search(query, YouTube.SearchFilter.FILTER_VIDEO).getOrNull()?.items?.filterIsInstance<SongItem>()
-                    }
-                }
-            }
+            iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.keep(artistId, apple.musicVideos)
+            loadMusicVideos(page)
             // Round 2 («Esenciales de Apple»): where each editorial playlist's songs are read from once it is opened. Round 4 («quiero
             // todas las playlists de Apple Music»): every one of them is a tile at once — they need no matching to be shown.
             fun showPlaylists() {

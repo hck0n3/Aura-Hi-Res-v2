@@ -230,6 +230,7 @@ object AppleMusicArtistPage {
         var latest: Album? = null
         val topSongs = ArrayList<String>()
         val seeAll = HashSet<Shelf>()
+        val musicVideos = ArrayList<iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.AppleVideo>()
         for (section in sections) {
             val obj = section.obj() ?: continue
             val marker = obj["id"].str()?.substringAfter(".marker.", "")?.substringBefore('-').orEmpty()
@@ -244,6 +245,7 @@ object AppleMusicArtistPage {
                 "ArtistSingles" -> items.mapNotNullTo(singles, ::albumOf)
                 "CompilationAlbums" -> items.mapNotNullTo(compilations, ::albumOf)
                 "ArtistPlaylists" -> items.mapNotNullTo(playlists, ::playlistOf)
+                "MusicVideos" -> items.mapNotNullTo(musicVideos, iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos::videoOf)
             }
             // «Latest Release» and «Top Songs» share one shelf group (`shelfgroup.FeaturedContent.TopSongs`).
             if (marker.startsWith("shelfgroup.")) {
@@ -270,6 +272,7 @@ object AppleMusicArtistPage {
             },
             topSongs = topSongs.distinct(),
             seeAll = seeAll,
+            musicVideos = musicVideos.distinctBy { it.appleId },
         )
     }.getOrNull()
 
@@ -622,12 +625,7 @@ object AppleMusicArtistPage {
             val page = runCatching { client.get(url) }.getOrNull() ?: return null
             if (!page.status.isSuccess()) return if (page.status.value == 404) lookupOnly(url, name) else null
             val html = runCatching { page.bodyAsText() }.getOrNull() ?: return null
-            return parse(html)?.copy(
-                store = storeOf(url),
-                pageUrl = url,
-                artistName = name,
-                musicVideos = iad1tya.echo.music.ui.screens.artist.ArtistMusicVideos.parseApple(html),
-            ) ?: lookupOnly(url, name)
+            return parse(html)?.copy(store = storeOf(url), pageUrl = url, artistName = name) ?: lookupOnly(url, name)
         }
         return Sections.EMPTY
     }
