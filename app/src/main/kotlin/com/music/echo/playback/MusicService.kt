@@ -6894,6 +6894,19 @@ class MusicService :
         scheduleCrossfade()
     }
 
+    /**
+     * «Mezcla inteligente»: a suggestion the user just added with «+» to [playlistId] is now one of that list's songs, and it
+     * is already on the timeline. The list's coverage left it out when the mix started (SmartMix), so it grows by one here,
+     * as [extendQueueForContext] does — else a timeline holding added suggestions «covers» the list after the user swipes
+     * away as many unheard own songs, and the lap ends early into the radio (row 94(e)). Only for the queue the add was
+     * tapped on ([generation]) and only while the coverage is that list's and known. Main thread.
+     */
+    fun countSmartMixAddInCoverage(playlistId: String, generation: Int) {
+        if (queueGeneration != generation || contextCoverageSize <= 0) return
+        if (contextCoverageId != ShuffleContexts.playlist(playlistId)) return
+        contextCoverageSize += 1
+    }
+
     fun toggleLibrary() {
         scope.launch {
             val songToToggle = currentSong.first()

@@ -26,6 +26,7 @@ import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.models.MediaMetadata
+import iad1tya.echo.music.playback.MusicService
 import iad1tya.echo.music.playback.SmartMix
 import iad1tya.echo.music.playback.SmartMixWeave
 import iad1tya.echo.music.ui.tv.TvCircleButton
@@ -71,16 +72,22 @@ internal fun rememberSmartMixSource(queueWindows: List<Timeline.Window>): SmartM
     return source
 }
 
-/** The suggestion's «+»: into [source]'s list ([SmartMix.addToSourcePlaylist]), then «Añadida a <lista>». */
+/**
+ * The suggestion's «+»: into [source]'s list ([SmartMix.addToSourcePlaylist]), then «Añadida a <lista>»; from then on the
+ * list's coverage counts it ([MusicService.countSmartMixAddInCoverage]).
+ */
 internal fun addSmartMixSuggestion(
     scope: CoroutineScope,
     context: android.content.Context,
     database: MusicDatabase,
+    service: MusicService,
     source: SmartMixSource,
     meta: MediaMetadata,
 ) {
+    val generation = service.queueGeneration
     scope.launch {
         if (SmartMix.addToSourcePlaylist(database, source.playlistId, meta)) {
+            service.countSmartMixAddInCoverage(source.playlistId, generation)
             Toast.makeText(context, context.getString(R.string.smart_mix_added, source.name), Toast.LENGTH_SHORT).show()
         }
     }
@@ -132,7 +139,7 @@ internal fun AuraSmartMixNowPlaying(
     val onAdd = {
         ActionLog.tap(ActionId.PLR_SMART_MIX_ADD)
         onBeforeLeave()
-        addSmartMixSuggestion(scope, context, database, source, meta)
+        addSmartMixSuggestion(scope, context, database, playerConnection.service, source, meta)
     }
     val onRemove = {
         ActionLog.tap(ActionId.PLR_SMART_MIX_REMOVE)

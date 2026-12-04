@@ -77,6 +77,23 @@ class SmartMixQueueGuardTest {
         )
     }
 
+    /**
+     * Row 94(e): a suggestion added with «+» stays on the timeline and is the list's own, so the coverage grows with it (as
+     * extendQueueForContext does). Else the timeline «covers» the list after the user swipes away as many unheard own songs.
+     */
+    @Test
+    fun `a suggestion added with plus counts in the list's coverage`() {
+        val helper = main("playback/MusicService.kt")
+            .substringAfter("fun countSmartMixAddInCoverage(playlistId: String, generation: Int) {").substringBefore("\n    }\n")
+        assertTrue(helper, helper.contains("if (queueGeneration != generation || contextCoverageSize <= 0) return"))
+        assertTrue(helper, helper.contains("if (contextCoverageId != ShuffleContexts.playlist(playlistId)) return"))
+        assertTrue(helper, helper.contains("contextCoverageSize += 1"))
+        val add = main("ui/newui/AuraSmartMix.kt").substringAfter("internal fun addSmartMixSuggestion(").substringBefore("\n}\n")
+        assertTrue(add, add.contains("val generation = service.queueGeneration"))
+        val afterAdd = add.substringAfter("if (SmartMix.addToSourcePlaylist(database, source.playlistId, meta)) {")
+        assertTrue(add, afterAdd.trimStart().startsWith("service.countSmartMixAddInCoverage(source.playlistId, generation)"))
+    }
+
     @Test
     fun `a slow build is bounded, shown, and never replaces a queue started meanwhile`() {
         val vm = main("viewmodels/LocalPlaylistViewModel.kt")
