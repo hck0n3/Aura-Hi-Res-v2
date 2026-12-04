@@ -297,6 +297,9 @@ internal suspend fun MusicService.exactStyleFilter(
     minMatches: Int,
     allowSearch: Boolean,
     languageOnly: Boolean = false,
+    // The caller is a strict smart-queue one: what its no-repeat drops afterwards does not count (row 655). The searching
+    // callers are; the artist radio's pages are strict without searching (owner-approved «Radio de artista mejorada»).
+    excludeHeard: Boolean = allowSearch,
 ): List<MediaItem>? = withContext(Dispatchers.IO) {
     if (!keepGenreLaneHint || exactStyle.chipSteered) return@withContext null
     val service = this@exactStyleFilter
@@ -691,7 +694,7 @@ internal suspend fun MusicService.exactStyleFilter(
     // is eligible but does not stop the lane fill: it is what an English song with a bare title looks like too.
     // Row 650: a song the smart queue's no-repeat drops afterwards (orderedByTaste strict) must not stop the fill.
     val heardInBatch: Set<String> =
-        if (allowSearch) items.filter { it.isHeardForSmartQueue(null) }.mapTo(HashSet<String>()) { it.mediaId } else emptySet()
+        if (excludeHeard) items.filter { it.isHeardForSmartQueue(null) }.mapTo(HashSet<String>()) { it.mediaId } else emptySet()
     fun exactCount(): Int = judged.indices.count { i -> all[i].mediaId !in heardInBatch && ContextLane.tier(lane, judged[i].candidate) == 0 }
     // Row 503: a Christian context may still SEARCH at the relaxed levels (it asks for Christian songs, never for
     // anything else), so the faith gate never starves the queue.

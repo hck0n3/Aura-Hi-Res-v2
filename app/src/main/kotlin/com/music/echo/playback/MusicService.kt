@@ -8184,6 +8184,8 @@ class MusicService :
                             site = "pagination",
                             minMatches = 2,
                             allowSearch = !shapedPage,
+                            // These pages are strict (strictNoRepeat below is true whenever styleGateQueue is).
+                            excludeHeard = true,
                         )?.let { next = it }
                     }
                     // Phase A #2 — route the steady-state continuation through orderedByTaste() too, so it is
