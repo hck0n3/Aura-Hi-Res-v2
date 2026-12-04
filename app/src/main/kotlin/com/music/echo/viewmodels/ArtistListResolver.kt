@@ -308,7 +308,8 @@ object ArtistListResolver {
                 now.rows.size, now.done, now.failed, now.stalled, entry.mutex.isLocked,
             )
             // A preload that failed or stalled is not this run's verdict: no «Reintentar» while it is trying.
-            entry.state.value = entry.state.value.copy(failed = false, stalled = false)
+            // Review fix: running at once — no «Reintentar» / error flash while this run waits for another to give the list up.
+            entry.state.value = entry.state.value.copy(failed = false, stalled = false, running = true)
             val previous = entry.userJob
             entry.userJob = scope.launch {
                 previous?.cancelAndJoin()
@@ -348,7 +349,10 @@ object ArtistListResolver {
             try {
                 runLocked(context, key, upTo, background, fresh, recheck, force, entry, cache)
             } finally {
-                entry.state.value = entry.state.value.copy(running = false)
+                // Review fix: still running when the user's run waits for this one (a preload) to give the list up.
+                val me = kotlin.coroutines.coroutineContext[Job]
+                val waiting = entry.userJob?.let { it.isActive && it !== me } == true
+                entry.state.value = entry.state.value.copy(running = waiting)
                 saveLater(cache)
             }
         }
