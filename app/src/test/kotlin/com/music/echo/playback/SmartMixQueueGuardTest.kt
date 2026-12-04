@@ -98,6 +98,13 @@ class SmartMixQueueGuardTest {
         }
     }
 
+    /** A double tap on «+» must not add the song twice (to the list and to its YouTube copy). */
+    @Test
+    fun `adds to the source list run one at a time`() {
+        val add = main("playback/SmartMix.kt").substringAfter("suspend fun addToSourcePlaylist(").substringBefore("private val addLock")
+        assertTrue(add.contains("addLock.withLock {"))
+    }
+
     /** A suggestion the user added with «+» is the list's own: «Quitar todas» and shuffle-on leave it, and the chip goes. */
     @Test
     fun `only pending suggestions are removed, and the chip counts only those`() {

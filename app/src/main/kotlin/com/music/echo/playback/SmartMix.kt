@@ -9,6 +9,8 @@ import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.utils.RemotePlaylistEdits
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -54,9 +56,17 @@ object SmartMix {
     /**
      * The suggestion's «+»: into the list the mix came from, by the same road as the list's own «+» (its song row first, so
      * the list shows its real title, then the YouTube copy of a synced list through [RemotePlaylistEdits.addInBackground],
-     * row 343). False when the list is gone or already has the song.
+     * row 343). False when the list is gone or already has the song. One add at a time ([addLock]): a double tap used to
+     * pass the duplicate check twice and put the song in the list — and on YouTube — twice.
      */
     suspend fun addToSourcePlaylist(database: MusicDatabase, playlistId: String, song: MediaMetadata): Boolean =
+        addLock.withLock {
+            addToSourcePlaylistLocked(database, playlistId, song)
+        }
+
+    private val addLock = Mutex()
+
+    private suspend fun addToSourcePlaylistLocked(database: MusicDatabase, playlistId: String, song: MediaMetadata): Boolean =
         withContext(Dispatchers.IO) {
             val playlist = database.playlist(playlistId).first() ?: return@withContext false
             if (database.playlistDuplicates(playlist.id, listOf(song.id)).isNotEmpty()) return@withContext false
