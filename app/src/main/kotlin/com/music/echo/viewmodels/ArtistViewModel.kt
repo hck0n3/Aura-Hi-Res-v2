@@ -359,8 +359,9 @@ class ArtistViewModel @Inject constructor(
             var previous = cached
             suspend fun pass(): Boolean {
                 val base = previous
-                // A pass run before Spotify answered is not the last one: the next takes its releases.
-                val spotifyRead = spotifyJob?.isCompleted ?: true
+                // A pass run before Spotify answered is not the last one: the next takes its releases. Review fix: nor one after a read
+                // that failed (not cached: the next visit asks again) — only an answer, the artist found or not, counts.
+                val spotifyRead = spotifyInfoCache[artistId] != null
                 val resolved = ArtistExtraSources.resolve(
                     apple = ArtistExtraSources.withSpotifyReleases(apple, spotifyInfoCache[artistId]?.info?.discography.orEmpty(), name),
                     artistName = name,
