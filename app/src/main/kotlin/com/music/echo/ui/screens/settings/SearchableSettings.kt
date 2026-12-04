@@ -97,6 +97,7 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple(stringResource(R.string.scrobble_delay_minutes), "Scrobbling", "settings/lastfm"),
             Triple(stringResource(R.string.listenbrainz_scrobbling), "Scrobbling", "settings/lastfm"),
             Triple(stringResource(R.string.set_listenbrainz_token), "Scrobbling", "settings/lastfm"),
+            Triple(stringResource(R.string.listenbrainz_taste), "Scrobbling", "settings/lastfm"),
             // --- Sonido / Rendimiento extras (these screens use hardcoded Spanish titles) ---
             Triple("Auto-EQ (por auricular)", "Ecualizador", "settings/sound/autoeq"),
             Triple(stringResource(R.string.sound_safe_volume_title), "Sonido y ecualización", "settings/sound"),

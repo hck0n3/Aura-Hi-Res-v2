@@ -693,6 +693,10 @@
     <string name="listenbrainz_scrobbling_description">Submit your listens to ListenBrainz. Requires a user token from your ListenBrainz profile.</string>
     <string name="set_listenbrainz_token">Set ListenBrainz token</string>
     <string name="listenbrainz_token_set">ListenBrainz token set</string>
+    <string name="listenbrainz_taste">Improve recommendations with ListenBrainz</string>
+    <string name="listenbrainz_taste_description">Uses your ListenBrainz top artists and loved songs to fine-tune your recommendations (your listening in Aura always comes first)</string>
+    <string name="listenbrainz_taste_not_synced">Not synced yet — it syncs when you turn it on and once a day (needs a connection). On a new account, ListenBrainz may take a while to calculate your statistics.</string>
+    <string name="listenbrainz_taste_synced">✓ Last sync: %1$s · %2$d artists from your history in use</string>
 
     <!-- Restore robustness -->
     <string name="restore_failed_incompatible">This backup is from a newer version of the app and can\'t be restored. Update the app first, then try again.</string>

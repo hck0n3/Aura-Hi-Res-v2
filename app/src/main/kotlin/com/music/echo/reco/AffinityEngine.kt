@@ -85,8 +85,8 @@ object AffinityEngine {
         // The user's followed/subscribed artists (followedByUserAt != null). Seeded as a real taste signal even
         // for artists with no plays and no saved songs, so following an artist actually drives recommendations.
         followedArtists: List<ArtistEntity> = emptyList(),
-        // External per-artist weights keyed by LOWERCASED artist NAME (it was the Last.fm taste import, removed
-        // 2026-12-04; no caller passes it now). Merged into byName ONLY and capped, so it can never outrank real
+        // External per-artist weights keyed by LOWERCASED artist NAME (the opt-in ListenBrainz taste import,
+        // [ListenBrainzTasteSource]; it was Last.fm's until 2026-12-04). Merged into byName ONLY and capped, so it can never outrank real
         // local plays. Empty by default => zero behavior change.
         externalArtistWeights: Map<String, Double> = emptyMap(),
         // Row 720: the quick skips the history never recorded ([QuickSkipLog]). Empty => zero behavior change.

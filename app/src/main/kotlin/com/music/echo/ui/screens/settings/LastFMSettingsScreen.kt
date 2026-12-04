@@ -34,11 +34,14 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.collectAsState
+import android.text.format.DateUtils
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -58,6 +61,9 @@ import iad1tya.echo.music.constants.ListenBrainzTokenKey
 import iad1tya.echo.music.constants.ScrobbleDelayPercentKey
 import iad1tya.echo.music.constants.ScrobbleDelaySecondsKey
 import iad1tya.echo.music.constants.ScrobbleMinSongDurationKey
+import iad1tya.echo.music.constants.UseListenBrainzTasteKey
+import iad1tya.echo.music.reco.ListenBrainzTasteSource
+import iad1tya.echo.music.reco.ListenBrainzTasteWorker
 import iad1tya.echo.music.ui.component.DefaultDialog
 import iad1tya.echo.music.ui.component.IconButton
 import iad1tya.echo.music.ui.component.InfoLabel
@@ -133,6 +139,12 @@ fun LastFMSettingsScreen(
         false,
     )
     var showListenBrainzTokenEditor by rememberSaveable { mutableStateOf(false) }
+    // SECONDARY, opt-in taste import from ListenBrainz (top artists + loved recordings). Default OFF.
+    val context = LocalContext.current
+    val (useListenBrainzTaste, onUseListenBrainzTasteChange) = rememberPreference(UseListenBrainzTasteKey, false)
+    // (fetchedAtMillis, artistCount); emits on its own when the worker writes a fresh cache.
+    val listenBrainzTasteStatus by remember { ListenBrainzTasteSource.statusFlow(context) }
+        .collectAsState(initial = 0L to 0)
 
     var showLoginDialog by rememberSaveable { mutableStateOf(false) }
     var isLoggingIn by rememberSaveable { mutableStateOf(false) }
@@ -291,6 +303,8 @@ fun LastFMSettingsScreen(
             onDone = { data ->
                 onListenBrainzTokenChange(data.trim())
                 showListenBrainzTokenEditor = false
+                // A new token can be another account: refresh the taste cache now if the import is ON.
+                if (useListenBrainzTaste) ListenBrainzTasteWorker.runNow(context)
             },
             onDismiss = { showListenBrainzTokenEditor = false },
             singleLine = true,
@@ -711,6 +725,60 @@ fun LastFMSettingsScreen(
                     },
                     onClick = { ActionLog.tap(ActionId.LASTFM_LISTENBRAINZ_TOKEN); showListenBrainzTokenEditor = true },
                     icon = painterResource(R.drawable.edit)
+                ),
+                Material3SettingsItem(
+                    title = { Text(stringResource(R.string.listenbrainz_taste)) },
+                    description = {
+                        if (useListenBrainzTaste) {
+                            val (syncedAt, artistCount) = listenBrainzTasteStatus
+                            Text(
+                                if (syncedAt <= 0L) {
+                                    stringResource(R.string.listenbrainz_taste_not_synced)
+                                } else {
+                                    stringResource(
+                                        R.string.listenbrainz_taste_synced,
+                                        DateUtils.getRelativeTimeSpanString(
+                                            syncedAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS
+                                        ).toString(),
+                                        artistCount,
+                                    )
+                                }
+                            )
+                        } else {
+                            Text(stringResource(R.string.listenbrainz_taste_description))
+                        }
+                    },
+                    trailingContent = {
+                        Switch(
+                            checked = useListenBrainzTaste,
+                            onCheckedChange = { checked ->
+                                onUseListenBrainzTasteChange(checked)
+                                if (checked) {
+                                    // Queue the runs only once ON is stored, or the first run could read it still OFF.
+                                    coroutineScope.launch(Dispatchers.IO) {
+                                        ListenBrainzTasteSource.enable(context)
+                                        ListenBrainzTasteWorker.schedule(context)
+                                        ListenBrainzTasteWorker.runNow(context)
+                                    }
+                                } else {
+                                    ListenBrainzTasteWorker.cancel(context)
+                                    coroutineScope.launch(Dispatchers.IO) { ListenBrainzTasteSource.disableAndClear(context) }
+                                }
+                            },
+                            enabled = listenBrainzToken.isNotBlank(),
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (useListenBrainzTaste) R.drawable.check else R.drawable.close
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize),
+                                )
+                            }
+                        )
+                    },
+                    enabled = listenBrainzToken.isNotBlank(),
+                    icon = painterResource(R.drawable.queue_music)
                 )
             )
         )

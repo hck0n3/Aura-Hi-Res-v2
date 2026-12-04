@@ -3405,6 +3405,7 @@ Archivo: `app/src/main/kotlin/com/music/echo/ui/screens/settings/LastFMSettingsS
 | Botones de los tres diálogos de slider (Restablecer / Cancelar / OK) | Diálogos de scrobbling | LastFMSettingsScreen.kt:467, 477, 485 · 532, 542, 550 · 597, 607, 615 | acción secundaria / primaria | rara | solo con el diálogo abierto |
 | ListenBrainz — desc. «Envía tus reproducciones a ListenBrainz. Requiere un token de usuario…» (grupo «ListenBrainz») | Ajustes > Scrobbling | LastFMSettingsScreen.kt:683 | conmutador | rara | siempre |
 | Configurar token de ListenBrainz / «Token de ListenBrainz configurado» | Ajustes > Scrobbling | LastFMSettingsScreen.kt:713 | navegación (diálogo con campo de texto) | rara | siempre |
+| Mejorar recomendaciones con ListenBrainz — desc. «Usa tus artistas más escuchados…» / «Aún no sincronizado…» / «✓ Última sincronización: …» (grupo «ListenBrainz»; también en la búsqueda de Ajustes) | Ajustes > Scrobbling | LastFMSettingsScreen.kt:730 | conmutador | rara | activo solo con token de ListenBrainz |
 | Atrás (tap) / Ir al inicio (mantener) | Ajustes > Scrobbling | LastFMSettingsScreen.kt:735 (`onLongClick` 737) | navegación | constante | siempre |
 
 `ListenBrainzManager.kt` no declara pantalla propia: aporta la lógica del token que consume esta pantalla.
@@ -5527,3 +5528,12 @@ traían nada.
 |---|---|
 | Artista ▸ «Acerca de» (móvil y TV) | Ya no se pide la biografía a Last.fm. El orden queda: YouTube Music, Wikipedia (idioma de la app), Apple Music (idioma de la app), Wikipedia en inglés y Spotify. Desaparece la línea «Fuente: Last.fm (CC BY-SA)», que ya no podía salir (Last.fm no contestaba). |
 | Ajustes ▸ Scrobbling ▸ «Mejorar recomendaciones con Last.fm» (y su resultado en la búsqueda de Ajustes) | **Se quita.** Pedía a Last.fm tus artistas más escuchados y tus «me gusta» (`user.getTopArtists` / `user.getLovedTracks`) y la clave de Aura recibe el error 33 en las dos, para cualquier usuario: el interruptor ya no podía sincronizar nada. Lo que se guardó la última vez que funcionó (tu lista de artistas de Last.fm y su fecha) ya no se usa y se borra del aparato al abrir la app. Lo demás de la pantalla (cuenta de Last.fm, scrobbling, «Reproduciendo ahora», los tres ajustes de scrobbling, ListenBrainz y métricas a Google) no cambia. |
+
+## Anexo 2026-12-04: importación de gustos desde ListenBrainz — orden del dueño
+
+Dueño (2026-12-04): «Quiero importar desde ListenBrainz». Ocupa el sitio de la importación de Last.fm quitada el mismo día. Es
+**añadido**: nada de la pantalla desaparece ni se oculta.
+
+| Pantalla | Qué cambia |
+|---|---|
+| Ajustes ▸ Scrobbling ▸ grupo «ListenBrainz» ▸ **«Mejorar recomendaciones con ListenBrainz»** (y su resultado en la búsqueda de Ajustes) | **Nuevo interruptor**, apagado por defecto y activo solo con un token de ListenBrainz. Encendido, pide una vez al activarlo y luego como mucho una vez al día (con conexión y sin batería baja) tus artistas más escuchados y tus canciones favoritas de ListenBrainz, y los usa como señal secundaria para las recomendaciones. Debajo dice cuándo se sincronizó y cuántos artistas usa. Al apagarlo se cancela la tarea y se borra lo guardado. |

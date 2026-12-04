@@ -404,6 +404,15 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
                 }
             }.onFailure { onScheduleFailed(it, "Failed to clear the old Last.fm taste cache") }
         }
+        // ListenBrainz taste import (opt-in): keep its daily work queued only while the switch is ON (a switch restored ON
+        // from a backup would otherwise never refresh). UPDATE policy: one item, safe every start.
+        applicationScope.launch(Dispatchers.IO) {
+            runCatching {
+                if (dataStore.data.first()[iad1tya.echo.music.constants.UseListenBrainzTasteKey] == true) {
+                    iad1tya.echo.music.reco.ListenBrainzTasteWorker.schedule(this@App)
+                }
+            }.onFailure { onScheduleFailed(it, "Failed to schedule ListenBrainz taste worker") }
+        }
 
         // Schedule the daily "Recomendado para ti (IA)" playlist refresh (opt-in; the worker no-ops unless
         // its toggle is ON). Idempotent unique periodic work with UPDATE policy — safe every start.

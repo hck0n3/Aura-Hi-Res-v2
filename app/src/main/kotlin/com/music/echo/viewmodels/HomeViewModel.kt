@@ -258,6 +258,12 @@ class HomeViewModel @Inject constructor(
         runCatching {
             val genres = iad1tya.echo.music.reco.GenreCache.snapshot(context)
             val onboarding = iad1tya.echo.music.reco.OnboardingGenres.itunesGenres(context)
+            // SECONDARY, opt-in ListenBrainz taste seed. Only when the switch is ON and a token is set, otherwise
+            // emptyMap => zero change. Reads the daily worker's cache only (no network).
+            val listenBrainz = if (
+                context.dataStore.get(iad1tya.echo.music.constants.UseListenBrainzTasteKey, false) &&
+                context.dataStore.get(iad1tya.echo.music.constants.ListenBrainzTokenKey, "").isNotBlank()
+            ) iad1tya.echo.music.reco.ListenBrainzTasteSource.cached(context) else emptyMap()
             val quickSkips = runCatching { iad1tya.echo.music.reco.QuickSkipLog.read(context) }.getOrDefault(emptyList())
             val dislikedSongs = runCatching {
                 disliked.songs.toList().chunked(900).flatMap { database.getSongsByIds(it) }
@@ -265,7 +271,7 @@ class HomeViewModel @Inject constructor(
             // buildProfile is CPU-bound (genre/lane scans over events + library) — run it on Default (not the
             // IO dispatcher this is called on) to free IO threads, matching MusicService.tasteProfile().
             tasteProfile = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                iad1tya.echo.music.reco.AffinityEngine.buildProfile(events, disliked, artistGenres = genres, onboardingGenres = onboarding, librarySongs = library, followedArtists = followed, quickSkips = quickSkips, dislikedSongs = dislikedSongs)
+                iad1tya.echo.music.reco.AffinityEngine.buildProfile(events, disliked, artistGenres = genres, onboardingGenres = onboarding, librarySongs = library, followedArtists = followed, externalArtistWeights = listenBrainz, quickSkips = quickSkips, dislikedSongs = dislikedSongs)
             }
         }
         // Learn the real genres of your FOLLOWED artists too (not just played ones), so a followed artist's

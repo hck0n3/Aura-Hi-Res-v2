@@ -620,6 +620,10 @@
     <string name="listenbrainz_scrobbling_description">Envía tus reproducciones a ListenBrainz. Requiere un token de usuario de tu perfil de ListenBrainz.</string>
     <string name="set_listenbrainz_token">Configurar token de ListenBrainz</string>
     <string name="listenbrainz_token_set">Token de ListenBrainz configurado</string>
+    <string name="listenbrainz_taste">Mejorar recomendaciones con ListenBrainz</string>
+    <string name="listenbrainz_taste_description">Usa tus artistas más escuchados y tus canciones favoritas de ListenBrainz para afinar tus recomendaciones (tu escucha en Aura siempre manda)</string>
+    <string name="listenbrainz_taste_not_synced">Aún no sincronizado — se hace al activarlo y una vez al día (necesita conexión). Con una cuenta nueva, ListenBrainz puede tardar en calcular tus estadísticas.</string>
+    <string name="listenbrainz_taste_synced">✓ Última sincronización: %1$s · %2$d artistas de tu historial en uso</string>
 
     <!-- Restore robustness -->
     <string name="restore_failed_incompatible">Esta copia de seguridad es de una versión más reciente de la app y no se puede restaurar. Actualiza la app e inténtalo de nuevo.</string>

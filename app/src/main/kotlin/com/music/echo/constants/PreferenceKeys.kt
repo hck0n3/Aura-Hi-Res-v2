@@ -628,6 +628,13 @@ val ScrobbleDelaySecondsKey = intPreferencesKey("scrobbleDelaySeconds")
 val ListenBrainzEnabledKey = booleanPreferencesKey("listenBrainzEnabled")
 val ListenBrainzTokenKey = stringPreferencesKey("listenBrainzToken")
 
+// ListenBrainz taste import (opt-in, SECONDARY signal; takes the place of the removed Last.fm import). When ON with a
+// token, a daily worker caches the user's ListenBrainz top artists + loved recordings as a name -> weight map that
+// AffinityEngine folds into per-NAME affinity only, capped. Default OFF => zero change.
+val UseListenBrainzTasteKey = booleanPreferencesKey("listenBrainzTasteEnabled")
+val ListenBrainzTasteCacheKey = stringPreferencesKey("listenBrainzTasteCache")
+val ListenBrainzTasteFetchedAtKey = longPreferencesKey("listenBrainzTasteFetchedAt")
+
 val ChipSortTypeKey = stringPreferencesKey("chipSortType")
 val SongSortTypeKey = stringPreferencesKey("songSortType")
 val SongSortDescendingKey = booleanPreferencesKey("songSortDescending")

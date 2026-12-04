@@ -6143,6 +6143,14 @@ class MusicService :
                 .getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
             val genres = iad1tya.echo.music.reco.GenreCache.snapshot(this@MusicService)
             val onboarding = iad1tya.echo.music.reco.OnboardingGenres.itunesGenres(this@MusicService)
+            // SECONDARY, opt-in ListenBrainz taste seed. Only when the switch is ON and a token is set, otherwise
+            // emptyMap => zero change. Reads the daily worker's cache only (no network); on IO (blocking reads).
+            val listenBrainz = withContext(Dispatchers.IO) {
+                if (
+                    dataStore.get(iad1tya.echo.music.constants.UseListenBrainzTasteKey, false) &&
+                    dataStore.get(iad1tya.echo.music.constants.ListenBrainzTokenKey, "").isNotBlank()
+                ) iad1tya.echo.music.reco.ListenBrainzTasteSource.cached(this@MusicService) else emptyMap()
+            }
             val quickSkips = withContext(Dispatchers.IO) {
                 runCatching { iad1tya.echo.music.reco.QuickSkipLog.read(this@MusicService) }.getOrDefault(emptyList())
             }
@@ -6150,7 +6158,7 @@ class MusicService :
                 runCatching { disliked.songs.toList().chunked(900).flatMap { database.getSongsByIds(it) } }.getOrDefault(emptyList())
             }
             withContext(Dispatchers.Default) {
-                iad1tya.echo.music.reco.AffinityEngine.buildProfile(events, disliked, artistGenres = genres, onboardingGenres = onboarding, librarySongs = library, followedArtists = followed, quickSkips = quickSkips, dislikedSongs = dislikedSongs)
+                iad1tya.echo.music.reco.AffinityEngine.buildProfile(events, disliked, artistGenres = genres, onboardingGenres = onboarding, librarySongs = library, followedArtists = followed, externalArtistWeights = listenBrainz, quickSkips = quickSkips, dislikedSongs = dislikedSongs)
             }.also {
                 cachedTaste = it
                 cachedTasteAt = now
