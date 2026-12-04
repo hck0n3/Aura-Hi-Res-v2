@@ -598,6 +598,10 @@
     <string name="open_links_prompt_later">Later</string>
     <string name="external_link_searching">Finding it in Aura\'s catalog…</string>
     <string name="external_link_not_found">Could not find it in Aura\'s catalog</string>
+    <plurals name="n_songs_unavailable">
+        <item quantity="one">%d song not available</item>
+        <item quantity="other">%d songs not available</item>
+    </plurals>
 
     <!-- AI text-to-playlist -->
     <string name="ai_playlist_title">AI Playlist</string>

@@ -360,6 +360,8 @@ constructor(
     // An artist-page list that stopped with rows on screen and some tracks still missing or unanswered: «Reintentar» at its end looks
     // for them again ([retryList]).
     val listCanRetry = MutableStateFlow(false)
+    // Tracks of an artist-page list left out of it once its matching settled ([ArtistListResolver.shownRows]): counted at its end.
+    val listUnavailable = MutableStateFlow(0)
 
     // The artist-page list's last state said its source could not be read at all (its «Reintentar» reads it again).
     private var listSourceFailed = false
@@ -464,7 +466,9 @@ constructor(
                     // Finished (done or stalled) only once no run holds the list: while one runs it is still filling, never «Reintentar».
                     val stopped = (state.done || state.stalled) && !state.running
                     if (state.rows.isNotEmpty()) {
-                        itemsPage.value = ItemsPage(items = state.rows, continuation = LIST_FILLING.takeUnless { stopped })
+                        val shown = ArtistListResolver.shownRows(state)
+                        listUnavailable.value = state.rows.size - shown.size
+                        itemsPage.value = ItemsPage(items = shown, continuation = LIST_FILLING.takeUnless { stopped })
                     }
                     listSourceFailed = state.failed
                     hasFailed.value = state.songs.isEmpty() && !state.running && (state.failed || stopped)

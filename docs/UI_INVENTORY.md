@@ -5537,3 +5537,16 @@ Dueño (2026-12-04): «Quiero importar desde ListenBrainz». Ocupa el sitio de l
 | Pantalla | Qué cambia |
 |---|---|
 | Ajustes ▸ Scrobbling ▸ grupo «ListenBrainz» ▸ **«Mejorar recomendaciones con ListenBrainz»** (y su resultado en la búsqueda de Ajustes) | **Nuevo interruptor**, apagado por defecto y activo solo con un token de ListenBrainz. Encendido, pide una vez al activarlo y luego como mucho una vez al día (con conexión y sin batería baja) tus artistas más escuchados y tus canciones favoritas de ListenBrainz, y los usa como señal secundaria para las recomendaciones. Debajo dice cuándo se sincronizó y cuántos artistas usa. Al apagarlo se cancela la tarea y se borra lo guardado. |
+
+## Anexo 2026-12-04: listas de otras apps sin las canciones que no se encontraron — orden del dueño
+
+Dueño (2026-12-04): «Dentro de las listas que vienen de otras apps, una vez que no se encontraron todos los resultados por todos los
+medios posibles, eliminas las que no están disponibles y solo dejas las que se puedan escuchar». **Quita filas a propósito**; lo
+quitado queda contado al final de la lista. Pantalla: la lista de canciones de las baldosas de Apple Music y Spotify (This Is, Se
+incluye en, Esenciales, lanzamientos armados, listas de Inicio y Explorar) — `ui/newui/AuraArtistItemsScreen.kt`, la misma en la TV.
+
+| Pantalla | Antes | Ahora |
+|---|---|---|
+| Lista de otra app ▸ canción que no está en YouTube Music | Fila atenuada en su sitio («… · No se encontró en el catálogo de Aura»), sin acciones | **Mientras la lista se busca, o si la búsqueda se paró sin red: igual que antes.** Cuando la búsqueda terminó del todo (todos los pasos, sin pararse ni fallar), la fila **desaparece** y las demás quedan en su orden. La copia guardada en el móvil las conserva, para que la revisión diaria o «Reintentar» las vuelvan a buscar |
+| Lista de otra app ▸ final de la lista | «Reintentar» (si faltaban canciones o la búsqueda se paró) | **Nueva línea «N canciones no disponibles»** encima del mismo «Reintentar», solo si se quitaron filas. Si «Reintentar» encuentra alguna, aparece en su sitio |
+| Lista de otra app ▸ número bajo el título | Todas las filas, también las atenuadas | Solo las canciones que se pueden escuchar |

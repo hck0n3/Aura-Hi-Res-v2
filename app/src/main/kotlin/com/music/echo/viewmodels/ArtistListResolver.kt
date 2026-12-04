@@ -126,6 +126,15 @@ object ArtistListResolver {
 
     fun isMissingRow(item: SongItem): Boolean = item.unavailable && item.id.startsWith(MISSING_PREFIX)
 
+    /**
+     * Owner 2026-12-04: «una vez que no se encontraron todos los resultados por todos los medios posibles, eliminas las que no están
+     * disponibles y solo dejas las que se puedan escuchar». The rows a list screen shows of [state]: once its matching settled (every
+     * track looked for, no run holding the list, not stalled nor failed) only the songs found, in the source's order; until then every
+     * row, a missing one dimmed (it may still be found). The rows kept on the phone are not changed.
+     */
+    fun shownRows(state: State): List<SongItem> =
+        if (state.done && !state.running && !state.stalled && !state.failed) state.songs else state.rows
+
     private class Entry {
         val state = MutableStateFlow(State())
         val mutex = Mutex()

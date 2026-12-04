@@ -530,6 +530,11 @@
     <string name="open_links_prompt_later">Más tarde</string>
     <string name="external_link_searching">Buscándolo en el catálogo de Aura…</string>
     <string name="external_link_not_found">No se encontró en el catálogo de Aura</string>
+    <plurals name="n_songs_unavailable">
+        <item quantity="one">%d canción no disponible</item>
+        <item quantity="many">%d de canciones no disponibles</item>
+        <item quantity="other">%d canciones no disponibles</item>
+    </plurals>
 
     <!-- Lista AI por texto -->
     <string name="ai_playlist_title">Lista AI</string>

@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -107,6 +108,7 @@ fun AuraArtistItemsScreen(
     val itemsPage by viewModel.itemsPage.collectAsState()
     val hasFailed by viewModel.hasFailed.collectAsState()
     val listCanRetry by viewModel.listCanRetry.collectAsState()
+    val listUnavailable by viewModel.listUnavailable.collectAsState()
     // Between this destination's ON_START and ON_STOP (not while another screen covers it in the back stack): an artist-page list
     // searches at the front only while it is seen.
     val listVisible = iad1tya.echo.music.ui.utils.rememberIsAppInForeground()
@@ -116,6 +118,7 @@ fun AuraArtistItemsScreen(
     }
     val bloom = rememberAuraBloom(mediaMetadata?.id)
     val pageItems = itemsPage?.items.orEmpty().distinctBy { it.id }
+    val playableCount = pageItems.count { !(it is SongItem && ArtistListResolver.isMissingRow(it)) }
     val asSongList = viewModel.isSongPlaylist || (pageItems.firstOrNull() is SongItem &&
         pageItems.filterIsInstance<SongItem>().none { it.isVideoSong })
 
@@ -229,7 +232,7 @@ fun AuraArtistItemsScreen(
                     item(key = "aura_artist_items_header", contentType = "aura_artist_items_header") {
                         AuraSectionGridHeader(
                             title = title.ifBlank { stringResource(R.string.songs) },
-                            countLabel = "${pageItems.size}",
+                            countLabel = "$playableCount",
                             onBack = navController::navigateUp,
                         )
                     }
@@ -343,7 +346,15 @@ fun AuraArtistItemsScreen(
                     }
                     if (listCanRetry && itemsPage?.continuation == null) {
                         item(key = "aura_list_retry", contentType = "aura_list_retry") {
-                            Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
+                            Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                if (listUnavailable > 0) {
+                                    Text(
+                                        text = pluralStringResource(R.plurals.n_songs_unavailable, listUnavailable, listUnavailable),
+                                        style = AuraType.RowSubtitle,
+                                        color = AuraPalette.OnGroundMuted,
+                                        modifier = Modifier.padding(start = AuraSpacing.Gutter, end = AuraSpacing.Gutter, bottom = 8.dp),
+                                    )
+                                }
                                 AuraHeaderButton(
                                     icon = AuraIcons.Radio,
                                     label = stringResource(R.string.retry),
