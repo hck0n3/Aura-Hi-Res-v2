@@ -62,6 +62,7 @@ import iad1tya.echo.music.ui.newui.artistSectionKeys
 import iad1tya.echo.music.ui.newui.auraArtistOnlineSections
 import iad1tya.echo.music.ui.newui.auraArtistOpenSectionAll
 import iad1tya.echo.music.ui.newui.auraArtistOpenThisIs
+import iad1tya.echo.music.ui.newui.playArtistMusicVideo
 import iad1tya.echo.music.ui.newui.auraArtistRadioQueue
 import iad1tya.echo.music.ui.newui.rememberArtistAppleMusicVideos
 import iad1tya.echo.music.ui.screens.artist.ArtistDiscography
@@ -403,10 +404,11 @@ internal fun TvArtistScreen(
                                             active = yt.id == mediaMetadata?.id || yt.id == mediaMetadata?.album?.id,
                                             onClick = {
                                                 ActionLog.tap(ActionId.TV_ART_ITEM)
-                                                openItem(yt)
                                                 // Owner-approved «Videos musicales»: a music video plays in video mode.
                                                 if (yt is SongItem && ArtistMusicVideos.isMusicVideosShelf(section)) {
-                                                    playerConnection.enterVideoModeIfNeeded(forceFromUserTap = true)
+                                                    playArtistMusicVideo(scope, playerConnection, yt.id) { openItem(yt) }
+                                                } else {
+                                                    openItem(yt)
                                                 }
                                             },
                                             onLongClick = {

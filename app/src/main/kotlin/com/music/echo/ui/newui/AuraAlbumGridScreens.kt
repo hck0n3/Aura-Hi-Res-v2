@@ -170,6 +170,7 @@ internal class AuraArtistSectionGridState : ViewModel() {
     val items = mutableStateOf(ArtistSectionBuffer.items)
     val continuation = mutableStateOf(ArtistSectionBuffer.continuation)
     val artistNameFilter: String? = ArtistSectionBuffer.artistNameFilter
+    val musicVideos: Boolean = ArtistSectionBuffer.musicVideos
 }
 
 /**
@@ -289,12 +290,18 @@ fun AuraArtistSectionGridScreen(
                                     ActionLog.tap(ActionId.ALBGRID_SECTION_ITEM)
                                     // A list of the artist page (Spotify's or Apple's) opens its list, without playing.
                                     if (!auraArtistOpenThisIs(navController, ArtistSectionBuffer.liveAlbumsArtistId ?: "aura", item)) when (item) {
-                                        is SongItem -> playerConnection.playQueue(
-                                            YouTubeQueue(
-                                                item.endpoint ?: WatchEndpoint(videoId = item.id),
-                                                item.toMediaMetadata(),
-                                            ),
-                                        )
+                                        is SongItem -> {
+                                            val play = {
+                                                playerConnection.playQueue(
+                                                    YouTubeQueue(
+                                                        item.endpoint ?: WatchEndpoint(videoId = item.id),
+                                                        item.toMediaMetadata(),
+                                                    ),
+                                                )
+                                            }
+                                            // Owner-approved «Videos musicales»: a music video plays in video mode.
+                                            if (section.musicVideos) playArtistMusicVideo(coroutineScope, playerConnection, item.id, play) else play()
+                                        }
                                         is AlbumItem -> navController.navigateOnce("album/${item.id}")
                                         is ArtistItem -> navController.navigateOnce("artist/${item.id}")
                                         is PlaylistItem -> navController.navigateOnce("online_playlist/${item.id}")

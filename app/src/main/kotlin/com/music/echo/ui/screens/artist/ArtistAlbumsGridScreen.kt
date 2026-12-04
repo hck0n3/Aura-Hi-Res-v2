@@ -85,9 +85,13 @@ object ArtistSectionBuffer {
      */
     var appleAdditions: List<YTItem> = emptyList()
 
-    fun open(title: String, items: List<YTItem>) {
+    /** Owner-approved «Videos musicales»: the grid shows the artist page's music videos shelf — a tap plays in video mode. */
+    var musicVideos: Boolean = false
+
+    fun open(title: String, items: List<YTItem>, musicVideos: Boolean = false) {
         this.title = title
         this.items = items
+        this.musicVideos = musicVideos
         val officialVideos = title.equals("Videos oficiales", ignoreCase = true)
         if (officialVideos) {
             continuation = videoSearchContinuation

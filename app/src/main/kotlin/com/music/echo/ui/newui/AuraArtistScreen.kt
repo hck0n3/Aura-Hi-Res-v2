@@ -1004,7 +1004,19 @@ fun AuraArtistScreen(
                                                 isPlaying = isPlaying,
                                                 onClick = {
                                                     ActionLog.tap(ActionId.ART_SECTION_ITEM)
-                                                    if (item is SongItem && sectionItems.all { it is SongItem }) {
+                                                    if (item is SongItem && ArtistMusicVideos.isMusicVideosShelf(section)) {
+                                                        // Owner-approved «Videos musicales»: a music video plays in video mode.
+                                                        val videos = sectionItems.filterIsInstance<SongItem>()
+                                                        playArtistMusicVideo(coroutineScope, playerConnection, item.id) {
+                                                            playerConnection.playQueue(
+                                                                ListQueue(
+                                                                    title = section.title,
+                                                                    items = videos.map { it.toMediaItem() },
+                                                                    startIndex = videos.indexOfFirst { it.id == item.id }.coerceAtLeast(0),
+                                                                ),
+                                                            )
+                                                        }
+                                                    } else if (item is SongItem && sectionItems.all { it is SongItem }) {
                                                         if (item.id == mediaMetadata?.id) {
                                                             playerConnection.togglePlayPause()
                                                         } else {
@@ -1018,10 +1030,6 @@ fun AuraArtistScreen(
                                                                         .coerceAtLeast(0),
                                                                 ),
                                                             )
-                                                        }
-                                                        // Owner-approved «Videos musicales»: a music video plays in video mode.
-                                                        if (ArtistMusicVideos.isMusicVideosShelf(section)) {
-                                                            playerConnection.enterVideoModeIfNeeded(forceFromUserTap = true)
                                                         }
                                                     } else {
                                                         onYtItemClick(item)
@@ -1698,7 +1706,7 @@ internal fun auraArtistOpenSectionAll(
         if (gridItems.isEmpty()) {
             sectionItems.firstOrNull()?.let(onYtItemClick)
         } else {
-            ArtistSectionBuffer.open(section.title, gridItems)
+            ArtistSectionBuffer.open(section.title, gridItems, musicVideos = ArtistMusicVideos.isMusicVideosShelf(section))
             navController.navigate("artist_section_buffer")
         }
     }
