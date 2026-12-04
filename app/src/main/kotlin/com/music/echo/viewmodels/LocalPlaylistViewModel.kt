@@ -180,6 +180,14 @@ constructor(
      *  shimmer placeholders instead of a long blank on first open. */
     val suggestionsLoaded: StateFlow<Boolean> = _suggestionsLoaded
 
+    /** «Mejorar»'s «✕»: suggestions the user dismissed this session. Each one is left out and its place refilled from the same
+     *  ranked pool by an ordinary (non-refresh) recompute, so dismissing never empties the view. */
+    private val dismissedSuggestions = MutableStateFlow<Set<String>>(emptySet())
+
+    fun dismissSuggestion(songId: String) {
+        dismissedSuggestions.value = dismissedSuggestions.value + songId
+    }
+
     fun refreshSuggestions() {
         val now = System.currentTimeMillis()
         // Small debounce: reject only a rapid double-fire; a single tap swaps the list instantly.
@@ -212,7 +220,7 @@ constructor(
     /** Larger suggested list (~20) for the Add-Music sheet; the footer's 5 are derived from this so the
      *  (network-touching) computation runs ONCE, not twice. */
     val sheetSuggestedSongs: StateFlow<List<Song>> =
-        combine(playlistSongIds, suggestionsRefresh) { ids, nonce -> ids to nonce }
+        combine(playlistSongIds, suggestionsRefresh, dismissedSuggestions) { ids, nonce, _ -> ids to nonce }
             .flatMapLatest { (ids, nonce) ->
                 flow {
                     // NULL = the DB hasn't answered yet (the ids flow's start sentinel). Emit nothing and
@@ -523,7 +531,7 @@ constructor(
         // Explicit refresh (nonce bumped) vs. id-set recompute (a song was added): only a refresh may
         // rotate the batch; per-add recomputes stay deterministic so the visible list is stable.
         val isRefresh = seed > lastAppliedNonce
-        val excluded = songIds.toHashSet() + sessionAddedIds
+        val excluded = songIds.toHashSet() + sessionAddedIds + dismissedSuggestions.value
         // «No me gusta»: one snapshot per computation; a disliked song, artist or album is never suggested (any layer).
         val disliked = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
         fun isDisliked(song: Song) = iad1tya.echo.music.dislike.DislikeMatch.isDisliked(disliked, song)

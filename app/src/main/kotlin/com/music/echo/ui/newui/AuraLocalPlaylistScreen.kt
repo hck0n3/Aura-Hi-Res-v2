@@ -274,10 +274,15 @@ fun AuraLocalPlaylistScreen(
     val editable: Boolean = playlist?.playlist?.isEditable == true
 
     // «Mejorar» (owner 2026-12-03): a VIEW of an own playlist with one suggestion every 5 songs, like Spotify's Enhance. Nothing
-    // is saved until «+» (the footer's own add path); «✕» only hides it here. The suggestions are the footer's batch
+    // is saved until «+» (the footer's own add path); «✕» leaves it out for the session and the ViewModel refills its place. The suggestions are the footer's batch
     // (sheetSuggestedSongs), read only while the view is on, so a playlist that is never enhanced computes nothing new.
     var enhanced by rememberSaveable { mutableStateOf(false) }
-    val enhanceGone = remember { mutableStateListOf<String>() }
+    val enhanceGone = rememberSaveable(
+        saver = listSaver<MutableList<String>, String>(
+            save = { it.toList() },
+            restore = { it.toMutableStateList() },
+        ),
+    ) { mutableStateListOf<String>() }
     val enhancedNow = enhanced && editable && !isSearching && !inSelectMode
     val enhanceSuggestions = if (enhancedNow) viewModel.sheetSuggestedSongs.collectAsState().value else emptyList()
 
@@ -1081,6 +1086,8 @@ fun AuraLocalPlaylistScreen(
                         onHide = {
                             ActionLog.tap(ActionId.LPL_ENHANCE_HIDE)
                             enhanceGone += suggestion.id
+                            // Left out for the session and its place refilled from the same pool (no refresh needed).
+                            viewModel.dismissSuggestion(suggestion.id)
                         },
                         modifier = Modifier.animateItem(),
                     )
