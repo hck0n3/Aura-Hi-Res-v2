@@ -1,0 +1,592 @@
+{
+ "data": {
+  "artistUnion": {
+   "discography": {
+    "albums": {
+     "items": [
+      {
+       "releases": {
+        "items": [
+         {
+          "uri": "spotify:album:0kb4kXcdvie8iLvwCECifU",
+          "name": "Michael: Songs From The Motion Picture",
+          "type": "ALBUM",
+          "date": {
+           "year": 2026
+          },
+          "coverArt": {
+           "sources": [
+            {
+             "height": 640,
+             "url": "https://i.scdn.co/image/ab67616d0000b273e33bf4a404a7a27a8aa4d727",
+             "width": 640
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "releases": {
+        "items": [
+         {
+          "uri": "spotify:album:57TzZhbqvYoUBzJSVKFVlG",
+          "name": "Thriller 40",
+          "type": "ALBUM",
+          "date": {
+           "year": 2022
+          },
+          "coverArt": {
+           "sources": [
+            {
+             "height": 640,
+             "url": "https://i.scdn.co/image/ab67616d0000b2734cd83028e3741cda57d0c4bc",
+             "width": 640
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "releases": {
+        "items": [
+         {
+          "uri": "spotify:album:7pomP86PUhoJpY3fsC0WDQ",
+          "name": "XSCAPE",
+          "type": "ALBUM",
+          "date": {
+           "year": 2014
+          },
+          "coverArt": {
+           "sources": [
+            {
+             "height": 640,
+             "url": "https://i.scdn.co/image/ab67616d0000b27335f36cb686b0d5a12ab3a9f0",
+             "width": 640
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "releases": {
+        "items": [
+         {
+          "uri": "spotify:album:54WFfZzds26NrwcmStfamd",
+          "name": "XSCAPE - Track by Track Commentary",
+          "type": "ALBUM",
+          "date": {
+           "year": 2014
+          },
+          "coverArt": {
+           "sources": [
+            {
+             "height": 640,
+             "url": "https://i.scdn.co/image/ab67616d0000b273b0d94b7836b13bae6bbf36ba",
+             "width": 640
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "releases": {
+        "items": [
+         {
+          "uri": "spotify:album:24TAupSNVWSAHL0R7n71vm",
+          "name": "Bad 25th Anniversary",
+          "type": "ALBUM",
+          "date": {
+           "year": 2012
+          },
+          "coverArt": {
+           "sources": [
+            {
+             "height": 640,
+             "url": "https://i.scdn.co/image/ab67616d0000b273605223665713cdf285ee0c81",
+             "width": 640
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "releases": {
+        "items": [
+         {
+          "uri": "spotify:album:5S7ySBYbWKsZdVYQrNtrWf",
+          "name": "Michael",
+          "type": "ALBUM",
+          "date": {
+           "year": 2010
+          },
+          "coverArt": {
+           "sources": [
+            {
+             "height": 640,
+             "url": "https://i.scdn.co/image/ab67616d0000b273a7ef06d1e0bad6fe2ff028f6",
+             "width": 640
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "releases": {
+        "items": [
+         {
+          "uri": "spotify:album:1C2h7mLntPSeVYciMRTF4a",
+          "name": "Thriller 25 Super Deluxe Edition",
+          "type": "ALBUM",
+          "date": {
+           "year": 2008
+          },
+          "coverArt": {
+           "sources": [
+            {
+             "height": 640,
+             "url": "https://i.scdn.co/image/ab67616d0000b2734121faee8df82c526cbab2be",
+             "width": 640
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "releases": {
+        "items": [
+         {
+          "uri": "spotify:album:52E4RP7XDzalpIrOgSTgiQ",
+          "name": "Invincible",
+          "type": "ALBUM",
+          "date": {
+           "year": 2001
+          },
+          "coverArt": {
+           "sources": [
+            {
+             "height": 640,
+             "url": "https://i.scdn.co/image/ab67616d0000b27376bfd700e0c47fae7f2c7b75",
+             "width": 640
+            }
+           ]
+          }
+         }
+        ]
+       }
+      }
+     ]
+    },
+    "singles": {
+     "items": [
+      {
+       "releases": {
+        "items": [
+         {
+          "uri": "spotify:album:6ST7naJFCe9iBeOleU5Ccu",
+          "name": "Michael Jackson x Mark Ronson: Diamonds are Invincible",
+          "type": "SINGLE",
+          "date": {
+           "year": 2018
+          },
+          "coverArt": {
+           "sources": [
+            {
+             "height": 640,
+             "url": "https://i.scdn.co/image/ab67616d0000b2739e9ceac980e4b6b59a766f8b",
+             "width": 640
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "releases": {
+        "items": [
+         {
+          "uri": "spotify:album:2op4ptUiy3MgFkEUgSWzO2",
+          "name": "Thriller (Steve Aoki Midnight Hour Remix)",
+          "type": "SINGLE",
+          "date": {
+           "year": 2017
+          },
+          "coverArt": {
+           "sources": [
+            {
+             "height": 640,
+             "url": "https://i.scdn.co/image/ab67616d0000b2734a221e7dfda3194945f6b29c",
+             "width": 640
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "releases": {
+        "items": [
+         {
+          "uri": "spotify:album:64pX2ZupRbnsRz1cnox0ss",
+          "name": "Slave to the Rhythm (Audien Remix Radio Edit)",
+          "type": "SINGLE",
+          "date": {
+           "year": 2014
+          },
+          "coverArt": {
+           "sources": [
+            {
+             "height": 640,
+             "url": "https://i.scdn.co/image/ab67616d0000b27323a87d14354ae1bc4ea33bcf",
+             "width": 640
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "releases": {
+        "items": [
+         {
+          "uri": "spotify:album:3dfI9hHNfOeLKtYbk6HIXR",
+          "name": "Love Never Felt So Good (David Morales and Eric Kupper Def Mix)",
+          "type": "SINGLE",
+          "date": {
+           "year": 2014
+          },
+          "coverArt": {
+           "sources": [
+            {
+             "height": 640,
+             "url": "https://i.scdn.co/image/ab67616d0000b2735d549b0e8e8ece503a2d5053",
+             "width": 640
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "releases": {
+        "items": [
+         {
+          "uri": "spotify:album:6JXkWyhiS8cLHvXeF8kjtd",
+          "name": "Love Never Felt So Good (Fedde Le Grand Remix Radio Edit)",
+          "type": "SINGLE",
+          "date": {
+           "year": 2014
+          },
+          "coverArt": {
+           "sources": [
+            {
+             "height": 640,
+             "url": "https://i.scdn.co/image/ab67616d0000b273f9095c4ddead12021e66e14d",
+             "width": 640
+            }
+           ]
+          }
+         }
+        ]
+       }
+      }
+     ]
+    },
+    "compilations": {
+     "items": [
+      {
+       "releases": {
+        "items": [
+         {
+          "uri": "spotify:album:2szWV7BeyCp4xysY4Iv5NM",
+          "name": "Michael: The Birth of A Superstar",
+          "type": "COMPILATION",
+          "date": {
+           "year": 2026
+          },
+          "coverArt": {
+           "sources": [
+            {
+             "height": 640,
+             "url": "https://i.scdn.co/image/ab67616d0000b273fb2ff060e114592108b4e432",
+             "width": 640
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "releases": {
+        "items": [
+         {
+          "uri": "spotify:album:2X8UOIkZQdcz2Hi5Ynt2uk",
+          "name": "Scream",
+          "type": "COMPILATION",
+          "date": {
+           "year": 2017
+          },
+          "coverArt": {
+           "sources": [
+            {
+             "height": 640,
+             "url": "https://i.scdn.co/image/ab67616d0000b2735466c65c2134b833df466076",
+             "width": 640
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "releases": {
+        "items": [
+         {
+          "uri": "spotify:album:5ReKddpdZKgpVlecQhLnEH",
+          "name": "Immortal",
+          "type": "COMPILATION",
+          "date": {
+           "year": 2011
+          },
+          "coverArt": {
+           "sources": [
+            {
+             "height": 640,
+             "url": "https://i.scdn.co/image/ab67616d0000b27342d5a048a254a1ca50e85715",
+             "width": 640
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "releases": {
+        "items": [
+         {
+          "uri": "spotify:album:7pMVCMwGykuEu9rzTHxLCm",
+          "name": "Michael Jackson's This Is It",
+          "type": "COMPILATION",
+          "date": {
+           "year": 2009
+          },
+          "coverArt": {
+           "sources": [
+            {
+             "height": 640,
+             "url": "https://i.scdn.co/image/ab67616d0000b27379b8d5f5821bddae3bc5e6a9",
+             "width": 640
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "releases": {
+        "items": [
+         {
+          "uri": "spotify:album:5GhKGrFaw4V1oSvnkHmn2s",
+          "name": "Michael Jackson: The Complete Remix Suite",
+          "type": "COMPILATION",
+          "date": {
+           "year": 2009
+          },
+          "coverArt": {
+           "sources": [
+            {
+             "height": 640,
+             "url": "https://i.scdn.co/image/ab67616d0000b2732b8fee819de404fc4dfa6066",
+             "width": 640
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "releases": {
+        "items": [
+         {
+          "uri": "spotify:album:2JTn8KdFeeS4nVz4TTfUpS",
+          "name": "Hello World - The Motown Solo Collection",
+          "type": "COMPILATION",
+          "date": {
+           "year": 2009
+          },
+          "coverArt": {
+           "sources": [
+            {
+             "height": 640,
+             "url": "https://i.scdn.co/image/ab67616d0000b27383689a21d287e85b3852de06",
+             "width": 640
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "releases": {
+        "items": [
+         {
+          "uri": "spotify:album:2MKcGeGM92x4d5lwpfjiPa",
+          "name": "The Stripped Mixes",
+          "type": "COMPILATION",
+          "date": {
+           "year": 2009
+          },
+          "coverArt": {
+           "sources": [
+            {
+             "height": 640,
+             "url": "https://i.scdn.co/image/ab67616d0000b2736e49a9620f817abd170dab6d",
+             "width": 640
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "releases": {
+        "items": [
+         {
+          "uri": "spotify:album:1taiwc7i9KsE0GklRJ42HS",
+          "name": "The Definitive Collection",
+          "type": "COMPILATION",
+          "date": {
+           "year": 2009
+          },
+          "coverArt": {
+           "sources": [
+            {
+             "height": 640,
+             "url": "https://i.scdn.co/image/ab67616d0000b2738c4693bcc43c775189d447ec",
+             "width": 640
+            }
+           ]
+          }
+         }
+        ]
+       }
+      }
+     ]
+    },
+    "popularReleasesAlbums": {
+     "items": [
+      {
+       "uri": "spotify:album:2ANVost0y2y52ema1E9xAZ",
+       "name": "Thriller",
+       "type": "ALBUM",
+       "date": {
+        "year": 1982
+       },
+       "coverArt": {
+        "sources": [
+         {
+          "height": 640,
+          "url": "https://i.scdn.co/image/ab67616d0000b27332a7d87248d1b75463483df5",
+          "width": 640
+         }
+        ]
+       }
+      },
+      {
+       "uri": "spotify:album:3Us57CjssWnHjTUIXBuIeH",
+       "name": "Bad (Remastered)",
+       "type": "ALBUM",
+       "date": {
+        "year": 1987
+       },
+       "coverArt": {
+        "sources": [
+         {
+          "height": 640,
+          "url": "https://i.scdn.co/image/ab67616d0000b273eb2087dcd1eb61f833bdedff",
+          "width": 640
+         }
+        ]
+       }
+      },
+      {
+       "uri": "spotify:album:2ZytN2cY4Zjrr9ukb2rqTP",
+       "name": "Off the Wall",
+       "type": "ALBUM",
+       "date": {
+        "year": 1979
+       },
+       "coverArt": {
+        "sources": [
+         {
+          "height": 640,
+          "url": "https://i.scdn.co/image/ab67616d0000b2732b74bf21c7e4f56758610949",
+          "width": 640
+         }
+        ]
+       }
+      },
+      {
+       "uri": "spotify:album:7pomP86PUhoJpY3fsC0WDQ",
+       "name": "XSCAPE",
+       "type": "ALBUM",
+       "date": {
+        "year": 2014
+       },
+       "coverArt": {
+        "sources": [
+         {
+          "height": 640,
+          "url": "https://i.scdn.co/image/ab67616d0000b27335f36cb686b0d5a12ab3a9f0",
+          "width": 640
+         }
+        ]
+       }
+      },
+      {
+       "uri": "spotify:album:3OBhnTLrvkoEEETjFA3Qfk",
+       "name": "HIStory - PAST, PRESENT AND FUTURE - BOOK I",
+       "type": "ALBUM",
+       "date": {
+        "year": 1995
+       },
+       "coverArt": {
+        "sources": [
+         {
+          "height": 640,
+          "url": "https://i.scdn.co/image/ab67616d0000b273b4a878f008a0eda552446701",
+          "width": 640
+         }
+        ]
+       }
+      }
+     ]
+    }
+   }
+  }
+ }
+}

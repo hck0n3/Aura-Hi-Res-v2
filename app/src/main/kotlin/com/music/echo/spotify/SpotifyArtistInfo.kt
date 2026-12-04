@@ -41,10 +41,24 @@ object SpotifyArtistInfo {
         val latestRelease: Release? = null,
         /** Owner 2026-12-03 (round 4): Spotify's «Fans also like», in its order — joined into «A los fans también les podría interesar». */
         val relatedArtists: List<iad1tya.echo.music.utils.discovery.DiscoveryParsers.RelatedArtist> = emptyList(),
+        /**
+         * Owner 2026-12-03, round 7 («la combinación de los resultados de Spotify, Apple Music y YouTube Music… su discografía completa»):
+         * the artist's own releases the Spotify page lists (albums, singles and EPs, compilations — the newest of each group: the
+         * overview carries no more), newest first, each once ([discographyOf]).
+         */
+        val discography: List<Release> = emptyList(),
     )
 
     /** One release of the artist's Spotify discography: [releaseDate] is `yyyy-MM-dd` when Spotify knows the day, else null. */
-    data class Release(val id: String, val name: String, val releaseDate: String?, val year: Int?, val artwork: String?)
+    data class Release(
+        val id: String,
+        val name: String,
+        val releaseDate: String?,
+        val year: Int?,
+        val artwork: String?,
+        /** Round 7: Spotify's type of it (`ALBUM`, `SINGLE`, `EP`, `COMPILATION`), when it says. */
+        val kind: String? = null,
+    )
 
     /** [info] when Spotify has the artist; without it, [failed] tells a request that went unanswered from «Spotify has no such artist». */
     data class Outcome(val info: Info?, val failed: Boolean)
@@ -121,7 +135,23 @@ object SpotifyArtistInfo {
         }
         val artwork = node["coverArt"].obj()?.get("sources").arr().orEmpty().mapNotNull { it.obj() }
             .maxByOrNull { it["width"].str()?.toIntOrNull() ?: 0 }?.get("url").str()
-        return Release(id, name, releaseDate, year, artwork)
+        return Release(id, name, releaseDate, year, artwork, node["type"].str())
+    }
+
+    /**
+     * Round 7: every release of `discography`'s `albums`, `singles`, `compilations` and `popularReleasesAlbums` groups (each item, or its
+     * `releases.items[]`), each once by id, newest first. A group's `COMPILATION` type comes from the group when the node says none.
+     */
+    internal fun discographyOf(discography: JsonObject?): List<Release> {
+        discography ?: return emptyList()
+        val out = ArrayList<Release>()
+        for ((group, kind) in listOf("albums" to "ALBUM", "singles" to "SINGLE", "compilations" to "COMPILATION", "popularReleasesAlbums" to null)) {
+            for (item in discography[group].obj()?.get("items").arr().orEmpty()) {
+                val nodes = item.obj()?.get("releases").obj()?.get("items").arr() ?: listOf(item)
+                nodes.mapNotNull(::releaseOf).mapTo(out) { release -> if (release.kind == null && kind != null) release.copy(kind = kind) else release }
+            }
+        }
+        return out.distinctBy { it.id }.sortedByDescending { it.releaseDate ?: it.year?.toString().orEmpty() }
     }
 
     /**
@@ -154,6 +184,7 @@ object SpotifyArtistInfo {
             includedIn = playlists.filter { it.id != thisIs?.id && it.name.isNotBlank() }.take(MAX_INCLUDED_IN),
             latestRelease = latestReleaseOf(artistUnion["discography"].obj()),
             relatedArtists = iad1tya.echo.music.utils.discovery.DiscoveryParsers.spotifyRelatedArtists(artistUnion),
+            discography = discographyOf(artistUnion["discography"].obj()),
         )
     }.getOrNull()
 

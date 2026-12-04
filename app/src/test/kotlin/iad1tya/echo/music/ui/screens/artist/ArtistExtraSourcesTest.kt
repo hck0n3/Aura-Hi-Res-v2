@@ -1417,4 +1417,76 @@ class ArtistExtraSourcesTest {
         assertEquals(listOf("Lenguaje de Amor"), resolved.extras.albums.map { it.title })
         assertEquals(2010, resolved.extras.years[resolved.extras.albums.single().id])
     }
+
+    // ── Round 7 («la combinación de los resultados de Spotify, Apple Music y YouTube Music… su discografía completa») ──
+
+    private fun appleFixture(name: String) = requireNotNull(javaClass.getResource("/apple_music/$name")) { "missing fixture $name" }.readText()
+
+    @Test
+    fun `Spotify's releases join Apple's shelves only when Apple has none of them`() {
+        // REAL data of 2026-12-03: Michael Jackson's Apple shelves read in full (us page, both See All pages, the iTunes lookup) and the
+        // 25 releases of his Spotify overview.
+        val onPage = requireNotNull(AppleMusicArtistPage.parse(appleFixture("artist_michael_jackson_us.html")))
+        val seen = onPage.copy(
+            studioAlbums = AppleMusicArtistPage.withSeeAll(
+                onPage.studioAlbums,
+                requireNotNull(AppleMusicArtistPage.parseSeeAll(appleFixture("see_all_albums_michael_jackson_us.html"))).albums,
+            ) { it.appleId },
+            compilations = AppleMusicArtistPage.withSeeAll(
+                onPage.compilations,
+                requireNotNull(AppleMusicArtistPage.parseSeeAll(appleFixture("see_all_compilations_michael_jackson_us.html"))).albums,
+            ) { it.appleId },
+        )
+        val apple = AppleMusicArtistPage.completeFromLookup(
+            seen, setOf(AppleMusicArtistPage.Shelf.COMPILATIONS), "32940", appleFixture("itunes_lookup_albums_michael_jackson_us.json"),
+        )
+        val text = requireNotNull(javaClass.getResource("/spotify/artist_discography_michael_jackson.json")).readText()
+        val discography = Json.parseToJsonElement(text).jsonObject["data"]!!.jsonObject["artistUnion"]!!.jsonObject["discography"]!!.jsonObject
+        val merged = ArtistExtraSources.withSpotifyReleases(apple, SpotifyArtistInfo.discographyOf(discography), "Michael Jackson")
+        // Only the two releases Apple lacks. Apple's own: «Bad 25th Anniversary» (Apple dates it 1987, Spotify 2012), «Michael Jackson:
+        // The Complete Remix Suite» (Apple: «The Complete Remix Suite»), «The Definitive Collection» («…: Michael Jackson»), «Immortal»
+        // («Immortal (Music from the Cirque du Soleil Show)»), «Hello World - The Motown Solo Collection» («Hello World: …»).
+        assertEquals(
+            listOf("XSCAPE - Track by Track Commentary", "Thriller 25 Super Deluxe Edition"),
+            merged.studioAlbums.drop(apple.studioAlbums.size).map { it.title },
+        )
+        assertEquals(apple.studioAlbums, merged.studioAlbums.take(apple.studioAlbums.size))
+        assertEquals(apple.singles, merged.singles)
+        assertEquals(apple.compilations, merged.compilations)
+        assertEquals(apple.liveAlbums, merged.liveAlbums)
+        val added = merged.studioAlbums.last()
+        assertEquals(ArtistExtraSources.SPOTIFY_ID_PREFIX + "1C2h7mLntPSeVYciMRTF4a", added.appleId)
+        assertEquals(2008, added.year)
+        assertEquals("Spotify's own cover, as it is", added.artwork, AppleMusicArtistPage.artworkUrl(added.artwork))
+        assertSame("no Spotify read: Apple's shelves as they were", apple, ArtistExtraSources.withSpotifyReleases(apple, emptyList(), "Michael Jackson"))
+    }
+
+    @Test
+    fun `a Spotify-only release goes to the shelf its type says`() {
+        fun release(id: String, name: String, year: Int, kind: String?) = SpotifyArtistInfo.Release(id, name, null, year, null, kind)
+        val apple = AppleMusicArtistPage.Sections(
+            liveAlbums = emptyList(),
+            appearsOn = emptyList(),
+            similarArtists = emptyList(),
+            studioAlbums = listOf(apple("Vida", "2003"), apple("Vida", "2019")),
+        )
+        val merged = ArtistExtraSources.withSpotifyReleases(
+            apple,
+            listOf(
+                release("1", "Al Taller del Maestro", 2004, "SINGLE"),
+                release("2", "Mis Favoritas", 2015, "COMPILATION"),
+                release("3", "Regreso a Casa (En Vivo)", 2012, "ALBUM"),
+                release("4", "Derroche de Amor", 2014, "ALBUM"),
+                release("5", "Vida", 2019, "ALBUM"), // Apple's second «Vida»
+                release("6", "Vida", 2011, "ALBUM"), // a third one, of another year: two of that title at Apple, neither of 2010–2012
+                release("7", "Bendito Sea", 2020, "EP"),
+            ),
+            "Alex Campos",
+        )
+        assertEquals(listOf("Al Taller del Maestro", "Bendito Sea"), merged.singles.map { it.title })
+        assertEquals(listOf("Mis Favoritas"), merged.compilations.map { it.title })
+        assertEquals(listOf("Regreso a Casa (En Vivo)"), merged.liveAlbums.map { it.title })
+        assertEquals(listOf("Vida", "Vida", "Derroche de Amor", "Vida"), merged.studioAlbums.map { it.title })
+        assertEquals("sp:6", merged.studioAlbums.last().appleId)
+    }
 }

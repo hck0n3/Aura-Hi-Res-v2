@@ -842,6 +842,59 @@ object ArtistExtraSources {
         return byArtist * 2 > songs.size || timed * 10 >= n * 7
     }
 
+    /** The id prefix of a Spotify release among the Apple ones ([withSpotifyReleases]): `sp:<Spotify album id>`. */
+    const val SPOTIFY_ID_PREFIX = "sp:"
+
+    /**
+     * Owner 2026-12-03, round 7 («la combinación de los resultados de Spotify, Apple Music y YouTube Music… su discografía completa»):
+     * [apple] with the artist's Spotify releases ([spotify]) that none of its shelves has — not the same title (edition words and the
+     * artist's own name as a prefix or suffix aside: «Michael Jackson: The Complete Remix Suite» is Apple's «The Complete Remix Suite»)
+     * and liveness, within a year or the only one Apple has by that title (Apple dates a reissue by the original: «Bad 25th
+     * Anniversary» 1987 there, 2012 on Spotify) — added as Apple-like entries (id [SPOTIFY_ID_PREFIX] + Spotify's), after Apple's in
+     * Spotify's order, on the shelf their type says: a single or an EP to the singles, a compilation to the compilations, a live album
+     * to the live albums, any other to the albums. [resolve] then gives them the same chain (YouTube Music album, built from songs, a
+     * playlist, uploads); one release in two or three stores shows once (YouTube Music's album, else Apple's, else Spotify's).
+     */
+    fun withSpotifyReleases(
+        apple: AppleMusicArtistPage.Sections,
+        spotify: List<iad1tya.echo.music.spotify.SpotifyArtistInfo.Release>,
+        artistName: String,
+    ): AppleMusicArtistPage.Sections {
+        if (spotify.isEmpty()) return apple
+        val known = apple.studioAlbums + apple.singles + apple.liveAlbums + apple.compilations
+        val artist = albumKey(artistName)
+        fun key(title: String): String {
+            val full = albumKey(displayTitle(title))
+            if (artist.isEmpty()) return full
+            val bare = full.removePrefix("$artist s ").removePrefix("$artist ").removeSuffix(" $artist").trim()
+            return bare.ifEmpty { full } + if (isLive(title)) "|live" else ""
+        }
+        val byKey = known.groupBy { key(it.title) }
+        fun known(release: iad1tya.echo.music.spotify.SpotifyArtistInfo.Release): Boolean {
+            val same = byKey[key(release.name)] ?: return false
+            if (same.size == 1) return true
+            val year = release.year ?: return true
+            return same.any { album -> album.year.let { it == null || abs(it - year) <= 1 } }
+        }
+        val added = spotify.filter { release -> albumKey(release.name).isNotEmpty() && !known(release) }
+            .distinctBy { key(it.name) + "|" + it.year }
+            .map { release ->
+                release to AppleMusicArtistPage.Album(SPOTIFY_ID_PREFIX + release.id, release.name, release.year?.toString(), release.artwork)
+            }
+        if (added.isEmpty()) return apple
+        fun of(predicate: (iad1tya.echo.music.spotify.SpotifyArtistInfo.Release) -> Boolean) = added.filter { predicate(it.first) }.map { it.second }
+        val singles = of { it.kind == "SINGLE" || it.kind == "EP" }
+        val compilations = of { it.kind == "COMPILATION" }
+        val live = of { it.kind != "SINGLE" && it.kind != "EP" && it.kind != "COMPILATION" && isLive(it.name) }
+        val albums = of { it.kind != "SINGLE" && it.kind != "EP" && it.kind != "COMPILATION" && !isLive(it.name) }
+        return apple.copy(
+            studioAlbums = apple.studioAlbums + albums,
+            singles = apple.singles + singles,
+            liveAlbums = apple.liveAlbums + live,
+            compilations = apple.compilations + compilations,
+        )
+    }
+
     /** The YouTube Music album of one of the artist's own Apple releases: the same release, credited to this artist. */
     internal fun pickReleaseMatch(
         apple: AppleMusicArtistPage.Album,

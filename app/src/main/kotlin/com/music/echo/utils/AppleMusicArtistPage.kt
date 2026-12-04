@@ -534,6 +534,8 @@ object AppleMusicArtistPage {
 
     /** A store artwork URL template (`…/{w}x{h}{c}.{f}`) at [size] px; null for anything that is not one. */
     fun artworkUrl(template: String?, size: Int = 600): String? {
+        // Round 7: a Spotify release among Apple's carries Spotify's own (fixed-size) cover.
+        if (template != null && template.startsWith("https://i.scdn.co/")) return template
         if (template.isNullOrBlank() || !template.startsWith("https://") || "{w}" !in template) return null
         return template.replace("{w}", size.toString()).replace("{h}", size.toString()).replace("{c}", "bb").replace("{f}", "jpg")
     }

@@ -123,4 +123,22 @@ class SpotifyArtistInfoTest {
         assertEquals("1mcTU81TzQhprhouKaTkpq", info.relatedArtists.first().spotifyId)
         assertTrue("an answer without them has none", SpotifyArtistInfo.parseOverview(overview(), "x", "Miel San Marcos")!!.relatedArtists.isEmpty())
     }
+
+    @Test
+    fun `the Spotify discography is every release of its albums, singles, compilations and popular groups, each once`() {
+        // Round 7 («la combinación de los resultados de Spotify, Apple Music y YouTube Music… su discografía completa»): Michael Jackson's
+        // REAL anonymous overview of 2026-12-03, trimmed to `discography`: 8 albums, 5 singles, 8 compilations and 5 popular releases, one
+        // of them (XSCAPE) also among the albums.
+        val discography = SpotifyArtistInfo.discographyOf(overviewOf("artist_discography_michael_jackson.json")["discography"]!!.jsonObject)
+        assertEquals(25, discography.size)
+        assertEquals(discography.size, discography.distinctBy { it.id }.size)
+        assertEquals("Michael: Songs From The Motion Picture", discography.first().name)
+        val byName = discography.associateBy { it.name }
+        assertEquals("COMPILATION", byName["Scream"]?.kind)
+        assertEquals("SINGLE", byName["Thriller (Steve Aoki Midnight Hour Remix)"]?.kind)
+        assertEquals("ALBUM", byName["Thriller"]?.kind)
+        assertEquals(1982, byName["Thriller"]?.year)
+        assertTrue(byName.values.all { it.artwork?.startsWith("https://i.scdn.co/image/") == true })
+        assertTrue(SpotifyArtistInfo.discographyOf(null).isEmpty())
+    }
 }
