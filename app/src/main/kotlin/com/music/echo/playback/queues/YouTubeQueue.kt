@@ -60,7 +60,16 @@ class YouTubeQueue(
     private var continuation: String? = null
     private val maxRetries = 3
 
-    override suspend fun getInitialStatus(): Queue.Status {
+    /**
+     * The first page, once: asked twice (the remote-control fallback of `MusicService.playQueue` sends the queue to the other
+     * device, then plays it here), the second call used to fetch page two and, with a shaper, warm it up again.
+     */
+    @Volatile private var initialStatus: Queue.Status? = null
+
+    override suspend fun getInitialStatus(): Queue.Status =
+        initialStatus ?: loadInitialStatus().also { initialStatus = it }
+
+    private suspend fun loadInitialStatus(): Queue.Status {
         return withContext(IO) {
             var lastException: Throwable? = null
             val warm = shaper?.let { s -> async { runCatching { s.warmUp() } } }
