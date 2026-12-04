@@ -159,4 +159,16 @@ class DiscoveryRulesTest {
         val followed = setOf(DiscoveryRules.fold("B"))
         assertEquals(listOf("A featuring B"), DiscoveryRules.byFollowedArtists(listOf("A featuring B", "A featuringB"), followed) { it })
     }
+
+    @Test
+    fun `a followed name with its own separator matches next to other credits`() {
+        val followed = setOf("Thelma & James", "Tyler, The Creator", "Earth, Wind & Fire", "Lil Nas X").mapTo(HashSet(), DiscoveryRules::fold)
+        val credited = listOf(
+            "Thelma & James, Other", "Tyler, The Creator & Kali Uchis", "Earth, Wind & Fire feat. X", "Lil Nas X & Billy",
+            "Earth, Wind & Water", "Tyler & Kali Uchis",
+        )
+        assertEquals(credited.take(4), DiscoveryRules.byFollowedArtists(credited, followed) { it })
+        // Known and kept (review of 39f91e96): one half of a duo counts as that artist.
+        assertEquals(listOf("Thelma & James"), DiscoveryRules.byFollowedArtists(listOf("Thelma & James"), setOf("james")) { it })
+    }
 }

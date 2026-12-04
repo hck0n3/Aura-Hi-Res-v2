@@ -143,14 +143,32 @@ object DiscoveryRules {
     /**
      * Owner 2026-12-04 («en las novedades solo quiero contenido de artista que sigo»): the [items] credited to an artist the user
      * follows ([followed]: [fold]ed names), in their order. Apple's line «A, B & C» / «A feat. B» counts for each of A, B and C,
-     * and as a whole too, so a duo whose own name has «&» («Thelma & James») still matches.
+     * and for every run of them read back with its own separators, so a name that has «&», «,» or « x » itself («Thelma & James»,
+     * «Tyler, The Creator», «Lil Nas X») still matches next to other credits. One half of a duo matches too («James»).
      */
     fun <T> byFollowedArtists(items: List<T>, followed: Set<String>, artistOf: (T) -> String): List<T> {
         if (followed.isEmpty()) return emptyList()
-        return items.filter { item ->
-            val credited = artistOf(item)
-            fold(credited) in followed || credited.split(CREDIT_SEPARATOR).any { it.isNotBlank() && fold(it) in followed }
+        return items.filter { item -> creditsFollowed(artistOf(item), followed) }
+    }
+
+    private fun creditsFollowed(credited: String, followed: Set<String>): Boolean {
+        val starts = ArrayList<Int>()
+        val ends = ArrayList<Int>()
+        var start = 0
+        for (separator in CREDIT_SEPARATOR.findAll(credited)) {
+            starts += start
+            ends += separator.range.first
+            start = separator.range.last + 1
         }
+        starts += start
+        ends += credited.length
+        for (i in starts.indices) {
+            for (j in i until ends.size) {
+                val key = fold(credited.substring(starts[i], ends[j]))
+                if (key.isNotEmpty() && key in followed) return true
+            }
+        }
+        return false
     }
 
     // ── Spotify categories ─────────────────────────────────────────────────────────────────────────────────────────
