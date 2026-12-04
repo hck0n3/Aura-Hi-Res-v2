@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -46,6 +47,7 @@ import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.utils.resolveAppLanguageTag
 import iad1tya.echo.music.utils.systemRegionCode
 import iad1tya.echo.music.viewmodels.ArtistViewModel
+import kotlinx.coroutines.delay
 
 /**
  * Owner 2026-12-03 («como Spotify»): what the phone, foldable and tablet player show under the lyrics, in Spotify's order —
@@ -59,16 +61,32 @@ internal fun AuraLyricsFooter(onOpenArtist: (String) -> Unit) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val meta by playerConnection.lyricsMediaMetadata.collectAsState()
     val song = meta ?: return
+    // Review fix (rule 7): the cards (and every request they make) only once this item has been ON SCREEN for a moment — a list
+    // prefetches the item after the last visible line without placing it, and a fling or the auto-scroll passing by places it
+    // for a few frames only. Scrolled away, the item leaves composition and both flags start over.
+    var placed by remember { mutableStateOf(false) }
+    var settled by remember { mutableStateOf(false) }
+    LaunchedEffect(placed) {
+        if (!placed) return@LaunchedEffect
+        delay(LYRICS_FOOTER_SETTLE_MS)
+        settled = true
+    }
     Column(
         verticalArrangement = Arrangement.spacedBy(16.dp),
         modifier = Modifier
             .fillMaxWidth()
+            .onPlaced { if (!placed) placed = true }
             .padding(top = 32.dp, bottom = 16.dp),
     ) {
-        AuraAboutArtistCard(song, onOpenArtist)
-        AuraSongCreditsCards(song)
+        if (settled) {
+            AuraAboutArtistCard(song, onOpenArtist)
+            AuraSongCreditsCards(song)
+        }
     }
 }
+
+/** How long the footer stays on screen before its cards ask anything (chosen, not measured: longer than a fling passing by). */
+private const val LYRICS_FOOTER_SETTLE_MS = 400L
 
 /** The cards' surface: the player's own card shape, a faint fill and the hairline. */
 private fun Modifier.auraInfoCard(): Modifier = fillMaxWidth()
