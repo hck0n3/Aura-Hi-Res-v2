@@ -25,8 +25,11 @@ internal class ListMatchCache(private val file: File?, private val nowMs: () -> 
     /** Key → when it was found missing, oldest first. */
     private val missing = LinkedHashMap<String, Long>()
 
-    /** Keys of [missing] found missing by a search with users' uploads allowed ([isMissingThorough]). */
-    private val thorough = HashSet<String>()
+    /**
+     * Keys of [missing] found missing by a search with users' uploads allowed ([isMissingThorough]) → whether one was a release's (its
+     * uploads may be titled as the album: a wider search than a playlist's).
+     */
+    private val thorough = HashMap<String, Boolean>()
     private var loaded = false
     private var dirty = false
 
@@ -48,15 +51,20 @@ internal class ListMatchCache(private val file: File?, private val nowMs: () -> 
         false
     }
 
-    /** [isMissing], and one of its searches had users' uploads allowed (in any list). */
-    fun isMissingThorough(key: String): Boolean = synchronized(lock) { isMissing(key) && key in thorough }
+    /** [isMissing], and one of its searches had users' uploads allowed (in any list; for a [release], in a release). */
+    fun isMissingThorough(key: String, release: Boolean): Boolean = synchronized(lock) {
+        isMissing(key) && thorough[key].let { if (release) it == true else it != null }
+    }
 
-    /** [thorough]: the search had users' uploads allowed; a later search without them keeps that while the mark lasts. */
-    fun markMissing(key: String, thorough: Boolean = false) = synchronized(lock) {
+    /**
+     * [thorough]: the search had users' uploads allowed, in a [release] or not; a later search without them keeps that while the mark
+     * lasts.
+     */
+    fun markMissing(key: String, thorough: Boolean = false, release: Boolean = false) = synchronized(lock) {
         val since = missing.remove(key)
         if (since == null || nowMs() - since >= MISSING_FOR_MS) this.thorough.remove(key)
         missing[key] = nowMs()
-        if (thorough) this.thorough.add(key)
+        if (thorough) this.thorough[key] = this.thorough[key] == true || release
         while (missing.size > MAX_MISSING) {
             val oldest = missing.keys.first()
             missing.remove(oldest)
@@ -67,7 +75,7 @@ internal class ListMatchCache(private val file: File?, private val nowMs: () -> 
     fun forgetMissing(keys: Collection<String>) = synchronized(lock) {
         val gone = keys.toSet()
         missing.keys.removeAll(gone)
-        thorough.removeAll(gone)
+        thorough.keys.removeAll(gone)
     }
 
     private fun trim() {

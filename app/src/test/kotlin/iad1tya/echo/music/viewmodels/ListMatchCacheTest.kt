@@ -157,19 +157,27 @@ class ListMatchCacheTest {
         val cache = ListMatchCache(null) { now }
         cache.markMissing("official")
         assertTrue(cache.isMissing("official"))
-        assertFalse(cache.isMissingThorough("official"))
+        assertFalse(cache.isMissingThorough("official", release = false))
         cache.markMissing("all", thorough = true)
-        assertTrue(cache.isMissingThorough("all"))
+        assertTrue(cache.isMissingThorough("all", release = false))
         // A later official-only search keeps it.
         cache.markMissing("all")
-        assertTrue(cache.isMissingThorough("all"))
+        assertTrue(cache.isMissingThorough("all", release = false))
         cache.forgetMissing(listOf("all"))
-        assertFalse(cache.isMissingThorough("all"))
+        assertFalse(cache.isMissingThorough("all", release = false))
         cache.markMissing("all", thorough = true)
         now += ListMatchCache.MISSING_FOR_MS
         // An official-only mark after the old one expired is not thorough.
         cache.markMissing("all")
-        assertFalse(cache.isMissingThorough("all"))
+        assertFalse(cache.isMissingThorough("all", release = false))
+        // A playlist's search (no uploads titled as the album) does not count for a release; a release's counts for both.
+        cache.markMissing("song", thorough = true)
+        assertFalse(cache.isMissingThorough("song", release = true))
+        cache.markMissing("song", thorough = true, release = true)
+        assertTrue(cache.isMissingThorough("song", release = true))
+        cache.markMissing("song", thorough = true)
+        assertTrue(cache.isMissingThorough("song", release = true))
+        assertTrue(cache.isMissingThorough("song", release = false))
     }
 
     @Test

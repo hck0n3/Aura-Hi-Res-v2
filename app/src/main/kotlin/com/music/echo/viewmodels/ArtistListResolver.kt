@@ -449,7 +449,7 @@ object ArtistListResolver {
                     // Owner 2026-12-04: and for those no search with users' uploads found missing yet (an official-only pass marked them).
                     val trackKey = ListMatchCache.keyOf(entry.tracks[index])
                     // Rule 7: one another list already looked for with users' uploads is not searched again.
-                    if (!force && row != null && isMissingRow(row) && cache.isMissingThorough(trackKey)) noteSearched(key, entry, trackKey)
+                    if (!force && row != null && isMissingRow(row) && cache.isMissingThorough(trackKey, isRelease(key))) noteSearched(key, entry, trackKey)
                     if (row != null && isMissingRow(row) &&
                         (force || lastResort || !cache.isMissing(trackKey) || (uploads && trackKey !in entry.searched && trackKey !in entry.settled))
                     ) {
@@ -523,7 +523,7 @@ object ArtistListResolver {
                             async {
                                 val trackKey = ListMatchCache.keyOf(entry.tracks[index])
                                 val searchedAll = synchronized(entry) { trackKey in entry.searched || trackKey in entry.settled } ||
-                                    cache.isMissingThorough(trackKey)
+                                    cache.isMissingThorough(trackKey, isRelease(key))
                                 val row = matchOne(context, repository, cache, key, entry.tracks[index], index, permits, searchedAll, { otherLengths(key, entry, index) }) {
                                     noteSearched(key, entry, trackKey)
                                 }
@@ -811,7 +811,7 @@ object ArtistListResolver {
         // ([searchedAll]) before it can count as settled.
         val uploads = uploadsAllowed()
         if (marked && !lastResort() && (searchedAll || !uploads)) {
-            if (cache.isMissingThorough(cacheKey)) onSearchedAll()
+            if (cache.isMissingThorough(cacheKey, isRelease(key))) onSearchedAll()
             return missingRow(key, track, index)
         }
         // Rule 7: a track the official-only pass found missing is looked for with the video searches only (its song searches answered).
@@ -819,7 +819,7 @@ object ArtistListResolver {
         return when (val match = permits.withPermit { repository.matchListTrack(track, others, videosOnly = marked) }) {
             is SpotifyImportRepository.ListMatch.Found -> songOf(match.metadata).also { cache.put(cacheKey, it) }
             SpotifyImportRepository.ListMatch.Missing -> {
-                cache.markMissing(cacheKey, thorough = uploads)
+                cache.markMissing(cacheKey, thorough = uploads, release = isRelease(key))
                 if (uploads) onSearchedAll()
                 missingRow(key, track, index)
             }
