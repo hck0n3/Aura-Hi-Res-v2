@@ -162,6 +162,10 @@ object AppleMusicSongCredits {
         if (kept != null && kept.fresh(System.currentTimeMillis())) return kept.value.also { synchronized(cache) { cache[videoId] = it } }
         val live = fetchLive(videoId, title, artist, durationSec, country, language)
         live?.let { AppleInfoDisk.write(disk, file, Credits.serializer(), it, kept) { credits -> credits.isEmpty } }
+        // Review fix: an answer with no credits never replaces the ones kept — for the session too (the cards stay on a reopening).
+        if (live != null && live.isEmpty && kept != null && !kept.value.isEmpty) {
+            return kept.value.also { synchronized(cache) { cache[videoId] = it } }
+        }
         return live
     }
 

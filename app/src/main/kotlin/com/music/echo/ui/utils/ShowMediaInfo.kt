@@ -94,12 +94,14 @@ fun ShowMediaInfo(videoId: String) {
     LaunchedEffect(videoId, creditsTitle, creditsArtist) {
         if (creditsTitle.isNullOrBlank() || creditsArtist.isNullOrBlank()) return@LaunchedEffect
         val duration = song?.song?.duration
-        credits = withContext(Dispatchers.IO) {
-            AppleMusicSongCredits.fetch(
-                videoId, creditsTitle, creditsArtist, duration, systemRegionCode(), iad1tya.echo.music.utils.resolveAppLanguageTag(context),
-                iad1tya.echo.music.utils.CompletedDataStore.shared(context.noBackupFilesDir),
-            )
+        // Review fix (owner 2026-12-04): the credits kept on the phone paint at once; only a live answer with credits replaces them.
+        val language = withContext(Dispatchers.IO) { iad1tya.echo.music.utils.resolveAppLanguageTag(context) }
+        val disk = withContext(Dispatchers.IO) { iad1tya.echo.music.utils.CompletedDataStore.shared(context.noBackupFilesDir) }
+        withContext(Dispatchers.IO) { AppleMusicSongCredits.kept(disk, videoId, language) }?.let { credits = it }
+        val live = withContext(Dispatchers.IO) {
+            AppleMusicSongCredits.fetch(videoId, creditsTitle, creditsArtist, duration, systemRegionCode(), language, disk)
         }
+        if (live != null && !(live.isEmpty && credits?.isEmpty == false)) credits = live
     }
 
     

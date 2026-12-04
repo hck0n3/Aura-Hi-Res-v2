@@ -424,8 +424,10 @@ private object AppleAlbumNotes {
             } else {
                 "" to nativeLanguage
             }
-        synchronized(cache) { cache[albumUrl] = notes }
-        return notes
+        // Review fix: an answer with no notes never replaces the notes kept — for the session too (the card stays on a reopening).
+        val answer = notes.takeIf { it.first.isNotEmpty() } ?: kept(albumUrl, language, disk) ?: notes
+        synchronized(cache) { cache[albumUrl] = answer }
+        return answer
     }
 
     /** Owner 2026-12-04: the notes kept on the phone for the album at [albumUrl] (fresh or not; the app's language first), only to paint. */
