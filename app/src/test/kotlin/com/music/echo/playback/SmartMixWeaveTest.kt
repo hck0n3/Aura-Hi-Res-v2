@@ -160,6 +160,21 @@ class SmartMixWeaveTest {
         assertEquals(listOf(0, 1, 3, 4, 6), queue)
     }
 
+    /** Row 94(e): the list's coverage follows which suggestions on the timeline are in the list now, each once. */
+    @Test
+    fun `coverage counts the suggestions in the list, added or taken out by any road`() {
+        val queued = listOf("sug-1", "sug-2", "sug-3")
+        assertEquals(40, SmartMixWeave.coverageWithAdded(40, queued, listOf("own-1", "own-2")))
+        // «+» on sug-1, then «Añadir a lista» on sug-2: both count.
+        assertEquals(42, SmartMixWeave.coverageWithAdded(40, queued, listOf("own-1", "sug-1", "sug-2")))
+        // sug-1 taken out of the list again: it stops counting (shuffle-on then removes it from the queue).
+        assertEquals(41, SmartMixWeave.coverageWithAdded(40, queued, listOf("own-1", "sug-2")))
+        // In the list twice, or twice on the timeline: once.
+        assertEquals(41, SmartMixWeave.coverageWithAdded(40, queued + "sug-2", listOf("sug-2", "sug-2")))
+        // A song of the list that is not a suggestion on the timeline is already in the base.
+        assertEquals(40, SmartMixWeave.coverageWithAdded(40, emptyList(), listOf("sug-9")))
+    }
+
     @Test
     fun `the source playlist is read only from an own playlist's context`() {
         assertEquals("p1", SmartMixWeave.sourcePlaylistId("PL:p1"))

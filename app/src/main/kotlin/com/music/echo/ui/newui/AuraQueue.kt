@@ -1079,7 +1079,7 @@ fun AuraQueue(
                                                                         tint = AuraPalette.Teal,
                                                                         onClick = {
                                                                             ActionLog.tap(ActionId.QUEUE_SMART_MIX_ADD)
-                                                                            addSmartMixSuggestion(coroutineScope, context, database, playerConnection.service, source, suggestion)
+                                                                            addSmartMixSuggestion(coroutineScope, context, database, source, suggestion)
                                                                         },
                                                                     )
                                                                 }

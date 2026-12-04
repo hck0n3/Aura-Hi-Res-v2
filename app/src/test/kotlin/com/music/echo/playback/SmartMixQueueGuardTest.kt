@@ -78,20 +78,30 @@ class SmartMixQueueGuardTest {
     }
 
     /**
-     * Row 94(e): a suggestion added with «+» stays on the timeline and is the list's own, so the coverage grows with it (as
-     * extendQueueForContext does). Else the timeline «covers» the list after the user swipes away as many unheard own songs.
+     * Row 94(e): a suggestion that is in the list now (by «+», «Añadir a lista» or before a restore) stays on the timeline and is
+     * the list's own, so the coverage counts it — from the list's ids, not from one button: taken out of the list again it
+     * stops counting, and twice in the list is still once. Every other coverage writer stops the watch, so its base is never
+     * stale.
      */
     @Test
-    fun `a suggestion added with plus counts in the list's coverage`() {
-        val helper = main("playback/MusicService.kt")
-            .substringAfter("fun countSmartMixAddInCoverage(playlistId: String, generation: Int) {").substringBefore("\n    }\n")
-        assertTrue(helper, helper.contains("if (queueGeneration != generation || contextCoverageSize <= 0) return"))
-        assertTrue(helper, helper.contains("if (contextCoverageId != ShuffleContexts.playlist(playlistId)) return"))
-        assertTrue(helper, helper.contains("contextCoverageSize += 1"))
-        val add = main("ui/newui/AuraSmartMix.kt").substringAfter("internal fun addSmartMixSuggestion(").substringBefore("\n}\n")
-        assertTrue(add, add.contains("val generation = service.queueGeneration"))
-        val afterAdd = add.substringAfter("if (SmartMix.addToSourcePlaylist(database, source.playlistId, meta)) {")
-        assertTrue(add, afterAdd.trimStart().startsWith("service.countSmartMixAddInCoverage(source.playlistId, generation)"))
+    fun `suggestions in the list count in its coverage, whichever way they got there`() {
+        val service = main("playback/MusicService.kt")
+        assertFalse(service.contains("countSmartMixAddInCoverage"))
+        assertTrue(
+            service.contains(
+                "initialStatus.items.count { it.metadata?.smartMixSuggestion != true } else 0\n" +
+                    "                watchSmartMixCoverage(queue, initialStatus.items)\n",
+            ),
+        )
+        val watch = service.substringAfter("private fun watchSmartMixCoverage(queue: Queue, items: List<MediaItem>) {")
+            .substringBefore("\n    }\n")
+        assertTrue(watch, watch.contains("val base = contextCoverageSize"))
+        assertTrue(watch, watch.contains("database.playlistSongIdsFlow(playlistId)"))
+        assertTrue(watch, watch.contains(".takeWhile { currentQueue === queue && contextCoverageId == contextId }"))
+        assertTrue(watch, watch.contains("contextCoverageSize = SmartMixWeave.coverageWithAdded(base, suggestionIds, listIds)"))
+        assertTrue(service.contains("smartMixCoverageJob?.cancel()\n        contextCoverageSize += items.size"))
+        assertTrue(service.contains("smartMixCoverageJob?.cancel()\n        contextCoverageSize = 0"))
+        assertFalse(main("ui/newui/AuraSmartMix.kt").contains("Coverage"))
     }
 
     /**

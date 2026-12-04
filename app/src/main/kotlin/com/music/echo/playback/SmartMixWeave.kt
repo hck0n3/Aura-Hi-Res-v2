@@ -127,6 +127,16 @@ object SmartMixWeave {
         return ranges
     }
 
+    /**
+     * The coverage of a smart mix's list: its own songs when the mix started ([base]) plus each suggestion on the timeline
+     * ([suggestionIdsInQueue]) that is in the list now ([listIds]), whichever road put it there; one taken out of the list
+     * again counts no more. Each id once, so adding the same song twice never counts it twice.
+     */
+    fun coverageWithAdded(base: Int, suggestionIdsInQueue: Collection<String>, listIds: Collection<String>): Int {
+        val inList = listIds.toHashSet()
+        return base + suggestionIdsInQueue.toHashSet().count { it in inList }
+    }
+
     /** The own playlist a queue's shuffle context names (`PL:<local id>`, [ShuffleContexts.playlist]); null for any other. */
     fun sourcePlaylistId(contextId: String?): String? {
         val prefix = ShuffleContexts.playlist("")

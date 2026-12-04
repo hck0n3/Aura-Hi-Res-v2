@@ -241,6 +241,7 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -1242,6 +1243,9 @@ class MusicService :
      */
     @Volatile private var contextCoverageId: String? = null
     @Volatile private var contextCoverageSize: Int = 0
+
+    /** «Mezcla inteligente»: what keeps [contextCoverageSize] in step with the suggestions added to the list ([watchSmartMixCoverage]). */
+    private var smartMixCoverageJob: Job? = null
 
     /**
      * When [adoptExternalQueue] armed a coverage fill, so [onTimelineChanged] — the first instant the
@@ -5730,6 +5734,7 @@ class MusicService :
                 contextCoverageId = queue.contextId
                 // A smart mix's suggestions are not the list's (SmartMix): once removed, the timeline must still cover it.
                 contextCoverageSize = if (queue.contextId != null) initialStatus.items.count { it.metadata?.smartMixSuggestion != true } else 0
+                watchSmartMixCoverage(queue, initialStatus.items)
                 externalCoverageArmedAt = 0L // an in-app queue landed: nothing external left to measure
 
                 // THE OPENER — the song the user actually tapped to start this list.
@@ -6880,6 +6885,7 @@ class MusicService :
             val existingIds = radioSeedPool.mapTo(HashSet()) { it.id }
             radioSeedPool = radioSeedPool + items.mapNotNull { it.metadata }.filter { it.id !in existingIds }
         }
+        smartMixCoverageJob?.cancel()
         contextCoverageSize += items.size
         sessionPlayedIds.addAll(items.mapNotNull { it.mediaId })
         sessionPlayedDedupKeys.addAll(items.mapNotNull { it.dedupKeyOrNull() })
@@ -6895,16 +6901,33 @@ class MusicService :
     }
 
     /**
-     * «Mezcla inteligente»: a suggestion the user just added with «+» to [playlistId] is now one of that list's songs, and it
-     * is already on the timeline. The list's coverage left it out when the mix started (SmartMix), so it grows by one here,
-     * as [extendQueueForContext] does — else a timeline holding added suggestions «covers» the list after the user swipes
-     * away as many unheard own songs, and the lap ends early into the radio (row 94(e)). Only for the queue the add was
-     * tapped on ([generation]) and only while the coverage is that list's and known. Main thread.
+     * «Mezcla inteligente»: the list's coverage left the suggestions out when the mix started (SmartMix), but one that is in
+     * the list now — added with «+», with «Añadir a lista» or before a restore — is its own song on the timeline. So while
+     * this queue and its coverage are live, every change of the list's songs sets the coverage to the own songs at adoption
+     * ([base]) + the suggestions on the timeline that are in the list ([SmartMixWeave.coverageWithAdded]): each id once, and
+     * one taken out of the list again stops counting (then «Quitar todas» / shuffle-on remove it from the queue). Else a
+     * timeline holding added suggestions «covers» the list after the user swipes away as many unheard own songs and the lap
+     * ends early (row 94(e)), or an over-count keeps the list from ever finishing. Main thread, like every coverage write;
+     * the other writers ([extendQueueForContext], [adoptExternalQueue]) and the next adoption cancel it, so [base] never goes
+     * stale. Room re-reads the ids only when playlist_song_map changes (rule 7).
      */
-    fun countSmartMixAddInCoverage(playlistId: String, generation: Int) {
-        if (queueGeneration != generation || contextCoverageSize <= 0) return
-        if (contextCoverageId != ShuffleContexts.playlist(playlistId)) return
-        contextCoverageSize += 1
+    private fun watchSmartMixCoverage(queue: Queue, items: List<MediaItem>) {
+        smartMixCoverageJob?.cancel()
+        smartMixCoverageJob = null
+        val playlistId = SmartMixWeave.sourcePlaylistId(queue.contextId) ?: return
+        val base = contextCoverageSize
+        if (base <= 0 || items.none { SmartMix.isSuggestion(it) }) return
+        val contextId = queue.contextId
+        smartMixCoverageJob = scope.launch {
+            database.playlistSongIdsFlow(playlistId)
+                .takeWhile { currentQueue === queue && contextCoverageId == contextId }
+                .collect { listIds ->
+                    val suggestionIds = (0 until player.mediaItemCount).mapNotNull { i ->
+                        player.getMediaItemAt(i).takeIf { SmartMix.isSuggestion(it) }?.mediaId
+                    }
+                    contextCoverageSize = SmartMixWeave.coverageWithAdded(base, suggestionIds, listIds)
+                }
+        }
     }
 
     fun toggleLibrary() {
@@ -7456,6 +7479,7 @@ class MusicService :
         // infinite radio never fired and the queue just re-shuffled what was already heard.
         // Zero = unknown until the items land; onTimelineChanged fills it in.
         contextCoverageId = contextId
+        smartMixCoverageJob?.cancel()
         contextCoverageSize = 0
         // Armed even for a NULL context (search, a loose song): the arm is what rebuilds the radio seed
         // pool from the landed items, and a null-context queue needs that just as much — without it the
