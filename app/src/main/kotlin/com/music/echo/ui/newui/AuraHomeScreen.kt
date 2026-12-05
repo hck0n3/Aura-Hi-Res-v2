@@ -1878,7 +1878,7 @@ internal fun buildAuraHomeFeed(
  * never share one DoubleRow grid — mixed cell heights left huge empty gaps between cards.
  */
 @Composable
-private fun AuraGroupedYtItemShelves(
+internal fun AuraGroupedYtItemShelves(
     items: List<YTItem>,
     cardScale: Float,
     isPlaying: Boolean,
@@ -1887,6 +1887,8 @@ private fun AuraGroupedYtItemShelves(
     onClick: (YTItem) -> Unit,
     onLongClick: (YTItem) -> Unit,
     modifier: Modifier = Modifier,
+    /** Row 348: the ▶ on an album's cover (see [AuraCoverCard.onPlay]). Null = none, as Inicio. */
+    onPlay: ((AlbumItem) -> Unit)? = null,
 ) {
     val groups = remember(items) { items.groupedByAuraKind { auraContentKind(it) } }
     val showGroupLabels = groups.size > 1
@@ -1942,6 +1944,7 @@ private fun AuraGroupedYtItemShelves(
                                     imageModifier = if (item is AlbumItem) {
                                         Modifier.auraSharedAlbumCoverElement(item.id)
                                     } else Modifier,
+                                    onPlay = if (item is AlbumItem && onPlay != null) ({ onPlay(item) }) else null,
                                 )
                             }
                         }
@@ -1958,6 +1961,7 @@ private fun AuraGroupedYtItemShelves(
                                     imageModifier = if (item is AlbumItem) {
                                         Modifier.auraSharedAlbumCoverElement(item.id)
                                     } else Modifier,
+                                    onPlay = if (item is AlbumItem && onPlay != null) ({ onPlay(item) }) else null,
                                 )
                             }
                         }
@@ -2402,6 +2406,8 @@ internal fun AuraTypedYtCoverCard(
     imageModifier: Modifier = Modifier,
     /** Localized text for the type pill; when set it is shown for every kind (Novedades). Null = unchanged. */
     typeLabel: String? = null,
+    /** See [AuraCoverCard.onPlay] (row 348): the ▶ on the cover. Null = none. */
+    onPlay: (() -> Unit)? = null,
 ) {
     // Premium identity from [auraTypeVisual]: Apple release sizes + YTM 16:9 videos / soft playlists.
     val visual = auraTypeVisual(item)
@@ -2427,6 +2433,7 @@ internal fun AuraTypedYtCoverCard(
         imageModifier = imageModifier,
         fillBleed = fillBleed,
         decodeTo = decodeTo,
+        onPlay = onPlay,
         badge = {
             badge?.invoke(this)
             // Hybrid badge: videos/EP/Single show a YTM text pill; albums/playlists/artists

@@ -1409,6 +1409,7 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.YTBROWSE.ITEM` | Tocar un elemento (página de YouTube) |
 | `UI.YTBROWSE.ITEM_MENU` | Pulsación larga en un elemento (página de YouTube): menú |
 | `UI.YTBROWSE.BACK` | Atrás (página de YouTube) |
+| `UI.YTBROWSE.RETRY` | «Reintentar» (página de YouTube) |
 
 ### Artista: todas las canciones
 

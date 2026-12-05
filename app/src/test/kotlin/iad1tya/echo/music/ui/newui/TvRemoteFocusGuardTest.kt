@@ -77,6 +77,7 @@ class TvRemoteFocusGuardTest {
         "ui/newui/AuraOfflinePlaybackNotice.kt",
         "ui/screens/ListenTogetherScreen.kt",
         "ui/screens/MoodAndGenresScreen.kt",
+        "ui/screens/YouTubeBrowseScreen.kt",
     )
 
     /** Files of the Aura UI with no focus mark of their own, and why that is right. */

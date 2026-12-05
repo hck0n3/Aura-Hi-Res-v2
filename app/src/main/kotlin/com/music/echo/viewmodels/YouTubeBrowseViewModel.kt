@@ -27,13 +27,17 @@ constructor(
     @ApplicationContext val context: Context,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
-    private val browseId = savedStateHandle.get<String>("browseId")!!
-    private val params = savedStateHandle.get<String>("params")
+    val browseId = savedStateHandle.get<String>("browseId")!!
+    val params = savedStateHandle.get<String>("params")
 
     val result = MutableStateFlow<BrowseResult?>(null)
 
-    init {
+    /** The last load failed and nothing is shown: the page offers «Reintentar» instead of loading for ever. */
+    val failed = MutableStateFlow(false)
+
+    private fun load() {
         viewModelScope.launch {
+            failed.value = false
             val hideExplicit = context.dataStore.get(HideExplicitKey, false)
             val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
             val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, false)
@@ -46,7 +50,14 @@ constructor(
                         .filterYoutubeShorts(hideYoutubeShorts)
                 }.onFailure {
                     reportException(it)
+                    failed.value = true
                 }
         }
+    }
+
+    fun retry() = load()
+
+    init {
+        load()
     }
 }

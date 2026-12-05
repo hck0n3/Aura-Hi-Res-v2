@@ -1087,6 +1087,7 @@ enum class ActionId(val code: String) {
     YTBROWSE_ITEM("UI.YTBROWSE.ITEM"),
     YTBROWSE_ITEM_MENU("UI.YTBROWSE.ITEM_MENU"),
     YTBROWSE_BACK("UI.YTBROWSE.BACK"),
+    YTBROWSE_RETRY("UI.YTBROWSE.RETRY"),
 
     // ── Artist: all songs ──
     ARTSONGS_SONG("UI.ARTSONGS.SONG"),

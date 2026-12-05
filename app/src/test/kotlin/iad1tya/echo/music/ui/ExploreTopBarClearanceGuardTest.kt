@@ -1,6 +1,7 @@
 package iad1tya.echo.music.ui
 
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -16,7 +17,7 @@ class ExploreTopBarClearanceGuardTest {
 
     @Test
     fun `every Explorar destination that overlays its own bar reserves the bar's height`() {
-        for (name in listOf("YouTubeBrowseScreen", "NewReleaseScreen", "BrowseScreen")) {
+        for (name in listOf("NewReleaseScreen", "BrowseScreen")) {
             val s = File(root, "app/src/main/kotlin/com/music/echo/ui/screens/$name.kt").readText()
             assertTrue("$name dibuja su barra encima", s.contains("AuraTopAppBar("))
             assertTrue(
@@ -43,5 +44,27 @@ class ExploreTopBarClearanceGuardTest {
             Regex("""item\(key = "mood_and_genres_header"[^\n]*\{\s*AuraDetailHeader\(""").containsMatchIn(moods),
         )
         assertTrue("la lista empieza bajo la barra de estado", moods.contains("top = auraStatusBarPadding(),"))
+    }
+
+    /**
+     * Owner 2026-12-05 («pareciera que no estoy en Aura»): the page of a mood / genre has no bar either. Only «Atrás» floats
+     * over it, under the status bar and on the page's image, as on the album and playlist pages; its title is part of the
+     * list, and the three states with no image (loading, failed, a page without one) start below that button.
+     */
+    @Test
+    fun `the page of a mood or genre keeps only a floating back button over its image`() {
+        val page = File(root, "app/src/main/kotlin/com/music/echo/ui/screens/YouTubeBrowseScreen.kt").readText()
+        assertFalse("YouTubeBrowseScreen ya no dibuja una barra encima", page.contains("AuraTopAppBar("))
+        assertTrue(
+            "solo el Atrás flota, bajo la barra de estado",
+            page.contains("AuraDetailBackButton(") &&
+                page.contains(".windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))"),
+        )
+        assertTrue("el título va en la lista", page.contains("item(key = \"ytbrowse_hero\", contentType = \"ytbrowse_hero\") {"))
+        assertEquals(
+            "cargando, error y página sin imagen empiezan por debajo del Atrás",
+            3,
+            Regex("""Spacer\(Modifier\.height\(auraStatusBarPadding\(\) \+ \d+\.dp\)\)""").findAll(page).count(),
+        )
     }
 }

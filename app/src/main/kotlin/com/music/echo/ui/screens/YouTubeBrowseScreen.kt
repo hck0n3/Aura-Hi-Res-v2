@@ -3,25 +3,38 @@
 package iad1tya.echo.music.ui.screens
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
@@ -29,23 +42,45 @@ import com.music.innertube.models.AlbumItem
 import com.music.innertube.models.ArtistItem
 import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.SongItem
+import com.music.innertube.models.YTItem
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.GridItemSize
 import iad1tya.echo.music.constants.GridItemsSizeKey
 import iad1tya.echo.music.constants.GridThumbnailHeight
+import iad1tya.echo.music.constants.SmallGridThumbnailHeight
 import iad1tya.echo.music.models.toMediaMetadata
 import iad1tya.echo.music.playback.queues.YouTubeQueue
-import iad1tya.echo.music.ui.component.IconButton
 import iad1tya.echo.music.ui.component.LocalMenuState
-import iad1tya.echo.music.ui.component.YouTubeGridItem
+import iad1tya.echo.music.ui.component.shimmer.ShimmerHost
 import iad1tya.echo.music.ui.menu.YouTubeAlbumMenu
 import iad1tya.echo.music.ui.menu.YouTubeArtistMenu
 import iad1tya.echo.music.ui.menu.YouTubePlaylistMenu
 import iad1tya.echo.music.ui.menu.YouTubeSongMenu
-import iad1tya.echo.music.ui.newui.AuraLoadingLine
+import iad1tya.echo.music.ui.newui.AURA_WIDE_HERO_MIN_WIDTH
+import iad1tya.echo.music.ui.newui.AuraAlbumHero
+import iad1tya.echo.music.ui.newui.AuraCoverFocusEffect
+import iad1tya.echo.music.ui.newui.AuraDefaultOverflow
+import iad1tya.echo.music.ui.newui.AuraDetailBackButton
+import iad1tya.echo.music.ui.newui.AuraEmpty
+import iad1tya.echo.music.ui.newui.AuraGroupedYtItemShelves
+import iad1tya.echo.music.ui.newui.AuraHomeShelfSkeleton
+import iad1tya.echo.music.ui.newui.AuraPalette
+import iad1tya.echo.music.ui.newui.AuraSectionHeader
+import iad1tya.echo.music.ui.newui.AuraType
+import iad1tya.echo.music.ui.newui.AuraWideTop
+import iad1tya.echo.music.ui.newui.ScrollStateBusReporter
+import iad1tya.echo.music.ui.newui.auraGenreArtLarge
+import iad1tya.echo.music.ui.newui.auraScreenBackground
+import iad1tya.echo.music.ui.newui.auraStatusBarPadding
+import iad1tya.echo.music.ui.newui.novedadesPlayRelease
+import iad1tya.echo.music.ui.newui.rememberAuraBloomForCover
+import iad1tya.echo.music.ui.utils.AuraTvFocusScope
+import iad1tya.echo.music.ui.utils.tvFocusRestorer
+import iad1tya.echo.music.utils.discovery.DiscoveryRepository
 import iad1tya.echo.music.utils.rememberEnumPreference
+import iad1tya.echo.music.utils.rememberLeanMode
 import iad1tya.echo.music.viewmodels.YouTubeBrowseViewModel
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
@@ -63,107 +98,204 @@ fun YouTubeBrowseScreen(
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
 
     val browseResult by viewModel.result.collectAsState()
+    val failed by viewModel.failed.collectAsState()
 
     val coroutineScope = rememberCoroutineScope()
+    val context = LocalContext.current
     val gridItemSize by rememberEnumPreference(GridItemsSizeKey, GridItemSize.BIG)
+    // «Tamaño de la cuadrícula» still acts here: the ratio the classic grid shrank by.
+    val cardScale = if (gridItemSize == GridItemSize.BIG) 1f else SmallGridThumbnailHeight / GridThumbnailHeight
 
-    val allItems = browseResult?.items?.flatMap { it.items } ?: emptyList()
+    val listState = rememberLazyListState()
+    // Registry row 196: freeze the shell chrome's haze sampling while any list is mid-gesture/fling.
+    ScrollStateBusReporter { listState.isScrollInProgress }
 
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = GridThumbnailHeight + if (gridItemSize == GridItemSize.BIG) 24.dp else (-24).dp),
-        contentPadding = LocalPlayerAwareWindowInsets.current
-            .add(androidx.compose.foundation.layout.WindowInsets(top = iad1tya.echo.music.constants.AppBarHeight))
-            .asPaddingValues(),
-    ) {
-        if (browseResult == null) {
-            // The Aura loading line (Buscar ▸ Explorar, Estado de ánimo y géneros) instead of the classic grey tiles.
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                AuraLoadingLine()
-            }
+    val result = browseResult
+    // A section's shelves key their cards by id, and YouTube can send one item twice in a section.
+    val sections = remember(result) {
+        result?.items.orEmpty().map { it.title to it.items.distinctBy { item -> item.id } }.filter { it.second.isNotEmpty() }
+    }
+    // The page's image is the one its tile showed: the genre's own artwork, else the cover of the page's first playlist.
+    val heroUrl = remember(result) {
+        result?.let { page ->
+            auraGenreArtLarge(page.title?.let { DiscoveryRepository.peekCategoryTileArt(it, viewModel.browseId, viewModel.params) })
+                ?: page.items.asSequence().flatMap { it.items }.filterIsInstance<PlaylistItem>().firstNotNullOfOrNull { it.thumbnail }
         }
+    }
+    // Row 360: the page wears its own image's colours (not the song playing) while it is shown.
+    AuraCoverFocusEffect(heroUrl)
+    val bloom = rememberAuraBloomForCover(heroUrl, mediaMetadata?.id)
 
-        items(
-            items = allItems.distinctBy { it.id },
-            key = { it.id }
-        ) { item ->
-            YouTubeGridItem(
-                item = item,
-                isActive = when (item) {
-                    is SongItem -> mediaMetadata?.id == item.id
-                    is AlbumItem -> mediaMetadata?.album?.id == item.id
-                    else -> false
-                },
-                isPlaying = isPlaying,
-                fillMaxWidth = true,
-                coroutineScope = coroutineScope,
-                modifier = Modifier
-                    .combinedClickable(
-                        onClick = {
-                            ActionLog.tap(ActionId.YTBROWSE_ITEM)
-                            when (item) {
-                                is SongItem -> {
-                                    if (item.id == mediaMetadata?.id) {
-                                        playerConnection.togglePlayPause()
-                                    } else {
-                                        playerConnection.playQueue(
-                                            YouTubeQueue.radio(item.toMediaMetadata())
-                                        )
-                                    }
-                                }
-                                is AlbumItem -> navController.navigate("album/${item.id}")
-                                is ArtistItem -> navController.navigate("artist/${item.id}")
-                                is PlaylistItem -> navController.navigate("online_playlist/${item.id}")
-                            }
-                        },
-                        onLongClick = {
-                            ActionLog.tap(ActionId.YTBROWSE_ITEM_MENU)
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            menuState.show {
-                                when (item) {
-                                    is SongItem ->
-                                        YouTubeSongMenu(
-                                            song = item,
-                                            navController = navController,
-                                            onDismiss = menuState::dismiss,
-                                        )
-                                    is AlbumItem ->
-                                        YouTubeAlbumMenu(
-                                            albumItem = item,
-                                            navController = navController,
-                                            onDismiss = menuState::dismiss,
-                                        )
-                                    is ArtistItem ->
-                                        YouTubeArtistMenu(
-                                            artist = item,
-                                            onDismiss = menuState::dismiss,
-                                        )
-                                    is PlaylistItem ->
-                                        YouTubePlaylistMenu(
-                                            playlist = item,
-                                            coroutineScope = coroutineScope,
-                                            onDismiss = menuState::dismiss,
-                                        )
-                                }
-                            }
-                        }
+    val insets = LocalPlayerAwareWindowInsets.current
+    val bottomPad = insets.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding() + 24.dp
+
+    val openItem: (YTItem) -> Unit = { item ->
+        ActionLog.tap(ActionId.YTBROWSE_ITEM)
+        when (item) {
+            is SongItem -> {
+                if (item.id == mediaMetadata?.id) {
+                    playerConnection.togglePlayPause()
+                } else {
+                    playerConnection.playQueue(
+                        YouTubeQueue.radio(item.toMediaMetadata())
                     )
-                    .animateItem()
-            )
+                }
+            }
+            is AlbumItem -> navController.navigate("album/${item.id}")
+            is ArtistItem -> navController.navigate("artist/${item.id}")
+            is PlaylistItem -> navController.navigate("online_playlist/${item.id}")
+        }
+    }
+    val openItemMenu: (YTItem) -> Unit = { item ->
+        ActionLog.tap(ActionId.YTBROWSE_ITEM_MENU)
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        menuState.show {
+            when (item) {
+                is SongItem ->
+                    YouTubeSongMenu(
+                        song = item,
+                        navController = navController,
+                        onDismiss = menuState::dismiss,
+                    )
+                is AlbumItem ->
+                    YouTubeAlbumMenu(
+                        albumItem = item,
+                        navController = navController,
+                        onDismiss = menuState::dismiss,
+                    )
+                is ArtistItem ->
+                    YouTubeArtistMenu(
+                        artist = item,
+                        onDismiss = menuState::dismiss,
+                    )
+                is PlaylistItem ->
+                    YouTubePlaylistMenu(
+                        playlist = item,
+                        coroutineScope = coroutineScope,
+                        onDismiss = menuState::dismiss,
+                    )
+            }
         }
     }
 
-    iad1tya.echo.music.ui.component.AuraTopAppBar(
-        title = { Text(browseResult?.title.orEmpty()) },
-        navigationIcon = {
-            IconButton(
-                onClick = { ActionLog.tap(ActionId.YTBROWSE_BACK); navController.navigateUp() },
-                onLongClick = null
+    AuraTvFocusScope {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .auraScreenBackground(bloom, intensity = 0.40f),
+        ) {
+            LazyColumn(
+                state = listState,
+                contentPadding = PaddingValues(bottom = bottomPad),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(insets.only(WindowInsetsSides.Horizontal))
+                    .tvFocusRestorer(),
             ) {
-                Icon(
-                    painterResource(R.drawable.arrow_back),
-                    contentDescription = null
-                )
+                if (result == null && failed) {
+                    item(key = "ytbrowse_failed", contentType = "ytbrowse_failed") {
+                        Column {
+                            Spacer(Modifier.height(auraStatusBarPadding() + 72.dp))
+                            AuraEmpty(
+                                text = stringResource(R.string.aura_pane_load_failed),
+                                actionLabel = stringResource(R.string.retry),
+                                onAction = { ActionLog.tap(ActionId.YTBROWSE_RETRY); viewModel.retry() },
+                            )
+                        }
+                    }
+                } else if (result == null) {
+                    item(key = "ytbrowse_skeleton", contentType = "ytbrowse_skeleton") {
+                        Column {
+                            Spacer(Modifier.height(auraStatusBarPadding() + 56.dp))
+                            ShimmerHost {
+                                AuraHomeShelfSkeleton(cardScale = cardScale)
+                                AuraHomeShelfSkeleton(cardScale = cardScale)
+                            }
+                        }
+                    }
+                } else {
+                    item(key = "ytbrowse_hero", contentType = "ytbrowse_hero") {
+                        val pageTitle: @Composable (Dp) -> Unit = { sidePad ->
+                            val title = result.title
+                            if (!title.isNullOrBlank()) {
+                                Text(
+                                    text = title,
+                                    style = AuraType.ScreenTitle,
+                                    color = AuraPalette.OnGround,
+                                    maxLines = 2,
+                                    overflow = AuraDefaultOverflow,
+                                    modifier = Modifier.padding(horizontal = sidePad),
+                                )
+                            }
+                        }
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            if (heroUrl == null) {
+                                // No image: the title alone, below the floating back button.
+                                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Spacer(Modifier.height(auraStatusBarPadding() + 56.dp))
+                                    pageTitle(32.dp)
+                                }
+                            } else if (maxWidth >= AURA_WIDE_HERO_MIN_WIDTH) {
+                                AuraWideTop(
+                                    thumbnailUrl = heroUrl,
+                                    seed = heroUrl,
+                                    lean = rememberLeanMode(),
+                                    modifier = Modifier.padding(bottom = 8.dp),
+                                    info = { pageTitle(0.dp) },
+                                )
+                            } else {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = 8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    AuraAlbumHero(
+                                        thumbnailUrl = heroUrl,
+                                        albumId = null,
+                                        canvasPrimaryUrl = null,
+                                        canvasFallbackUrl = null,
+                                        canvasEnabled = false,
+                                        isPlaying = false,
+                                        listState = listState,
+                                        seed = heroUrl,
+                                    )
+                                    pageTitle(32.dp)
+                                }
+                            }
+                        }
+                    }
+
+                    sections.forEachIndexed { index, (title, sectionItems) ->
+                        item(key = "ytbrowse_section_$index", contentType = "ytbrowse_section") {
+                            Column(Modifier.animateItem()) {
+                                if (!title.isNullOrBlank()) AuraSectionHeader(title = title)
+                                AuraGroupedYtItemShelves(
+                                    items = sectionItems,
+                                    cardScale = cardScale,
+                                    isPlaying = isPlaying,
+                                    activeId = mediaMetadata?.id,
+                                    activeAlbumId = mediaMetadata?.album?.id,
+                                    onClick = openItem,
+                                    onLongClick = openItemMenu,
+                                    onPlay = { album ->
+                                        ActionLog.tap(ActionId.ITEM_YT_ALBUM_PLAY)
+                                        novedadesPlayRelease(album, coroutineScope, context, playerConnection)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
             }
+
+            // Back only, floating over the image, as the playlist pages: no bar over the list (row 518).
+            AuraDetailBackButton(
+                onClick = { ActionLog.tap(ActionId.YTBROWSE_BACK); navController.navigateUp() },
+                modifier = Modifier
+                    .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+            )
         }
-    )
+    }
 }
