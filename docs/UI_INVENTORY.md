@@ -5562,3 +5562,9 @@ tocarlas; solo cambia la portada.
 | Buscar ▸ Explorar (géneros y estados de ánimo de YouTube Music), Inicio ▸ «Estado de ánimo y géneros» y la pantalla «Estado de ánimo y géneros» | La portada de cada tarjeta es la imagen de Apple Music de ese género, estado de ánimo o década (sus salas «Browse by Genre», «Decades» y «Moods and Activities» del país de contenido, leídas una vez al día); si Apple no tiene ese género, la portada de la primera lista de la página de YouTube Music que abre la tarjeta (una vez al día por tarjeta, solo las que se ven). Mientras carga, o si no hay imagen, la portada es solo el color del género, **sin letra** (dueño: «sin letras»); «Tu año en Aura» conserva la inicial. |
 | TV ▸ Buscar ▸ Explorar y TV ▸ «Estado de ánimo y géneros» | La tarjeta de la TV (placa gris con la franja de color y el nombre) lleva además esa imagen en su extremo derecho cuando existe; sin imagen queda como antes. |
 | Buscar ▸ Explorar ▸ categorías de Spotify, «Tu año en Aura» ▸ géneros | Sin cambios: las de Spotify siguen con su propia imagen y «Tu año en Aura» con tus propias portadas. |
+
+## Anexo 2026-12-05: Inicio del teléfono sin «Tus listas de la nube» — orden del dueño
+
+| Pantalla | Qué cambia |
+|---|---|
+| Inicio (teléfono, tableta y plegable) ▸ estante «Tus listas de la nube» (filas de las listas de la cuenta: cabecera con avatar y nombre → `account`, tarjetas → `online_playlist/{id}`) | **Quitado de Inicio** (dueño: «en el apartado de Inicio no quiero el que dice Tus listas en nube»). Las listas de la cuenta siguen en Biblioteca ▸ Listas (sincronización de la cuenta) y la TV conserva su estante con «Ver todo» → `account`. La pantalla `account` (chips Listas / Álbumes / Artistas) queda sin puerta en el teléfono: su única entrada era la cabecera de ese estante. |

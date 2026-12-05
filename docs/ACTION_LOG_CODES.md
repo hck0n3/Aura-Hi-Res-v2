@@ -922,7 +922,7 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.HOME.MOMENT_SONG` | *(retirado 2026-12-02: Inicio ya no tiene «Canciones del momento»)* Tocar una canción del estante del momento |
 | `UI.HOME.MONTH_TOP_SONG` | Tocar una canción de «Lo más escuchado este mes» (Inicio) |
 | `UI.HOME.COMMUNITY` | Abrir una lista de la comunidad |
-| `UI.HOME.ACCOUNT_PLAYLISTS` | «Sus listas de reproducción de YouTube» |
+| `UI.HOME.ACCOUNT_PLAYLISTS` | *(retirado 2026-12-05: Inicio del teléfono ya no tiene «Tus listas de la nube»; siguen en Biblioteca ▸ Listas)* «Sus listas de reproducción de YouTube» |
 | `UI.HOME.AI_RECS` | Abrir la lista «Recomendadas por IA» |
 | `UI.HOME.WEEKLY` | Abrir la lista «Descubrimiento semanal» (cabecera del estante de Inicio) |
 | `UI.HOME.WEEKLY_SONG` | Tocar una canción de «Descubrimiento semanal» (Inicio) |

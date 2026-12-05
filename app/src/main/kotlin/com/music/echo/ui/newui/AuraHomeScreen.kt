@@ -207,7 +207,6 @@ fun AuraHomeScreen(
     val isChipLoading by viewModel.isChipLoading.collectAsState()
     val chipError by viewModel.chipError.collectAsState()
     val accountName by viewModel.accountName.collectAsState()
-    val accountAvatarUrl by viewModel.accountImageUrl.collectAsState()
 
     val isLoading by viewModel.isLoading.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
@@ -342,7 +341,7 @@ fun AuraHomeScreen(
             hasMonthTop = monthTop.isNotEmpty(),
             hasAiRecommended = !aiSongs.isNullOrEmpty(),
             hasPodcasts = pinnedPodcasts.isNotEmpty(),
-            hasAccountPlaylists = !accountPlaylists.isNullOrEmpty(),
+            hasAccountPlaylists = false,
             hasCommunity = !communityPlaylists.isNullOrEmpty(),
             homePageSectionIndexes = homePage?.sections.orEmpty().indices.filter { it !in used },
             hasMoodAndGenres = explorePage?.moodAndGenres != null,
@@ -1445,48 +1444,7 @@ fun AuraHomeScreen(
                             }
                         }
 
-                        HomeSection.AccountPlaylists -> {
-                            feed.accountPlaylists?.let { playlists ->
-                                item(key = "aura_account_playlists", contentType = "aura_account_playlists") {
-                                    Column(Modifier.animateItem()) {
-                                        AuraSectionHeader(
-                                            title = stringResource(R.string.your_youtube_playlists),
-                                            label = accountName,
-                                            onClick = { ActionLog.tap(ActionId.HOME_ACCOUNT_PLAYLISTS); navController.navigate("account") },
-                                            // Row 349 (C2 decision 5): the account avatar next to its name,
-                                            // as on the classic Home.
-                                            leading = accountAvatarUrl?.let { url ->
-                                                {
-                                                    coil3.compose.AsyncImage(
-                                                        model = url,
-                                                        contentDescription = null,
-                                                        modifier = Modifier
-                                                            .size(32.dp)
-                                                            .clip(CircleShape),
-                                                    )
-                                                }
-                                            },
-                                        )
-                                        val playlistW = auraTypeVisual(AuraContentKind.Playlist).shelfWidth * cardScale
-                                        val uniquePlaylists = remember(playlists) { playlists.distinctBy { it.id } }
-                                        AuraDoubleRowShelf(
-                                            rowHeight = auraShelfCardStackHeight(playlistW),
-                                            itemCount = uniquePlaylists.size,
-                                            cardWidth = playlistW,
-                                        ) {
-                                            lazyGridItems(uniquePlaylists, key = { it.id }) { item ->
-                                                AuraTypedYtCoverCard(
-                                                    item = item,
-                                                    cardScale = cardScale,
-                                                    onClick = { openYtItem(item) },
-                                                    onLongClick = { ytItemMenu(item) },
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        HomeSection.AccountPlaylists -> Unit
 
                         HomeSection.FromTheCommunity -> {
                             feed.community?.let { playlists ->
