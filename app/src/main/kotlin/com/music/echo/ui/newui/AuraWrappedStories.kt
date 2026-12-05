@@ -403,7 +403,11 @@ internal fun AuraWrappedStories(
                                     // pager, so a swipe made from that hold turns the card.
                                     held = true
                                     val up = try {
-                                        waitForUpOrCancellation()
+                                        val lifted = waitForUpOrCancellation()
+                                        // A press another handler takes over (the card's own scroll, the pager's swipe)
+                                        // still holds the clock while a finger is down.
+                                        if (lifted == null) while (currentEvent.changes.any { it.pressed }) awaitPointerEvent()
+                                        lifted
                                     } finally {
                                         held = false
                                     }
