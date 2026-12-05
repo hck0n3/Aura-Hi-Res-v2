@@ -86,6 +86,7 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple("Last.fm", "Cuentas", "settings/accounts"),
             Triple("ListenBrainz", "Cuentas", "settings/accounts"),
             Triple("Scrobbling", "Cuentas", "settings/accounts"),
+            Triple(stringResource(R.string.your_youtube_playlists), "Cuentas", "settings/accounts"),
             Triple("Importar de Spotify", "Cuentas", "settings/spotify_import"),
             // --- Scrobbling (settings/lastfm) ---
             Triple(stringResource(R.string.lastfm_integration), "Scrobbling", "settings/lastfm"),

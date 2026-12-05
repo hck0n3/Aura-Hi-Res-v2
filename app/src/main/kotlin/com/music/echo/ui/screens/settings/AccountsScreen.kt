@@ -205,6 +205,15 @@ fun AccountsScreen(
                             else navController.navigate("login")
                         }
                     ),
+                    if (ytLoggedIn && !isTvShell) {
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.queue_music),
+                            title = { Text(stringResource(R.string.your_youtube_playlists)) },
+                            onClick = { navController.navigate("account") },
+                        )
+                    } else {
+                        null
+                    },
                     // Registry row 813: review and remove subscriptions the user never made (signed in only).
                     if (ytLoggedIn) {
                         Material3SettingsItem(
