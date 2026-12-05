@@ -222,14 +222,16 @@ internal fun AuraWrappedStories(
     val clock = remember { Animatable(0f) }
     var clockPage by remember { mutableIntStateOf(-1) }
     var held by remember { mutableStateOf(false) }
-    LaunchedEffect(timed, settledPage, held, away) {
+    val turning = timed && pagerState.isScrollInProgress
+    LaunchedEffect(timed, settledPage, held, away, turning) {
         if (!timed) return@LaunchedEffect
         if (clockPage != settledPage) {
             clockPage = settledPage
             clock.snapTo(0f)
         }
-        if (held || away) return@LaunchedEffect
+        if (held || away || turning) return@LaunchedEffect
         val left = ((1f - clock.value) * AURA_WRAPPED_STORY_MILLIS).toInt()
+        if (left <= 0) return@LaunchedEffect
         clock.animateTo(1f, tween(durationMillis = left, easing = LinearEasing))
         // The last card stays: the summary is the one the user shares.
         if (settledPage < cards.size - 1) go(1)
@@ -658,7 +660,7 @@ private fun auraWrappedTexts(card: WrappedBuilder.Card, period: WrappedBuilder.P
     is WrappedBuilder.Card.TopWeekday -> {
         val locale = Locale.getDefault()
         val day = remember(card.day, locale) {
-            card.day.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, locale).replaceFirstChar { it.titlecase(locale) }
+            card.day.getDisplayName(java.time.format.TextStyle.FULL, locale).replaceFirstChar { it.titlecase(locale) }
         }
         AuraWrappedTexts(
             stringResource(R.string.wrapped_weekday_title),
