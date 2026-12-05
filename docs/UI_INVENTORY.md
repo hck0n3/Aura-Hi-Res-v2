@@ -5629,3 +5629,11 @@ error repáralo».
 | Inicio ▸ «Favoritos olvidados» (y la bolsa de «Para ti») | Incluye también las canciones que llevan más de 30 días sin sonar, las más escuchadas primero. |
 | Inicio ▸ estantes que cargan al bajar y páginas de un chip de ánimo | Dejan fuera lo marcado «No me gusta», como la primera carga. |
 | Novedades ▸ «Todo» | Con exactamente 9 o 10 estrenos, el 9.º y el 10.º se muestran junto a los primeros (antes no se dibujaban). |
+
+## Anexo 2026-12-05 (h): gama baja — orden del dueño («lo más optimizada posible para… gama baja sin dar problemas»)
+
+No se añade, quita ni mueve ningún botón.
+
+| Pantalla | Qué cambia |
+|---|---|
+| Reproductor ▸ portada | Fuera de «Ahorro de datos» y del «Modo rendimiento», la portada se pide a 1200 px (misma calidad JPEG 95) cuando el lado menor de la ventana no pasa de 1200 px, y a 2048 px por encima; un plegable conserva siempre 2048 px. Nunca tiene menos píxeles de los que la ventana puede dibujar. La portada de la canción siguiente se descarga ya en ese mismo archivo, así está lista al empezar. «Ahorro de datos» (544 px) y «Modo rendimiento» (800 px) piden lo mismo que antes. |

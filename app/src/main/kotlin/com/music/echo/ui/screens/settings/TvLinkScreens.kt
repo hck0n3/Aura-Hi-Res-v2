@@ -354,7 +354,7 @@ fun TvFirstRunSetupGate(content: @Composable () -> Unit) {
  * A hinge-angle sensor (Android 11+), declared as a feature or listed by the sensor service: the hardware of a foldable,
  * known from the first frame whether it is open or closed. Only a lookup; no listener is registered.
  */
-private fun hasHingeSensor(context: Context): Boolean {
+internal fun hasHingeSensor(context: Context): Boolean {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
     if (context.packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE)) return true
     val sensors = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
