@@ -1203,8 +1203,8 @@ class HomeViewModel @Inject constructor(
         cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) == false
     }.getOrDefault(false)
 
-    private fun feedLacksInternet(): Boolean =
-        feedLackedInternetEpoch.value != null || iad1tya.echo.music.utils.NetworkState.lackedInternetEpoch.value != null
+    private fun feedLacksInternet(): Boolean = feedLackedInternetEpoch.value != null ||
+        iad1tya.echo.music.utils.NetworkState.lackedInternetEpoch.value == iad1tya.echo.music.utils.NetworkState.epoch.value
 
     /**
      * The home feed (personalised when the account cookie is set). Kept as [homePage] (chips, the raw shelves) — or as the
