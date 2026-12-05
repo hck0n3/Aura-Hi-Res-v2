@@ -724,6 +724,11 @@ internal fun TvLocalPlaylistScreen(
         val stored = withContext(Dispatchers.IO) { database.playlist(viewModel.playlistId).first() }
         if (stored == null) navController.navigateUp()
     }
+    val saved = current?.playlist?.bookmarkedAt != null
+    var seenSaved by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(current != null, saved) {
+        if (saved) seenSaved = true else if (current != null && seenSaved) navController.navigateUp()
+    }
     if (current == null) {
         Box(Modifier.fillMaxSize().tvGround(), contentAlignment = Alignment.Center) {
             TvMessage(stringResource(R.string.tv_loading))
