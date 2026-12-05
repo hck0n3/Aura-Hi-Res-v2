@@ -274,6 +274,13 @@ internal fun MusicService.radioSeedStyleTitle(): String? =
             iad1tya.echo.music.playlistimport.MusicRequestIntent.parse(it).excludedStyles.isEmpty()
     }
 
+/** Whether the queue's title names the Christian lane; for a title that rules a style out («… sin gospel»), by what is left of it. */
+internal fun MusicService.radioSeedTitleIsChristian(): Boolean {
+    val title = radioSeedTitle ?: return false
+    val intent = iad1tya.echo.music.playlistimport.MusicRequestIntent.parse(title)
+    return if (intent.excludedStyles.isEmpty()) GenreLane.laneOf(title) == GenreLane.CHRISTIAN else intent.christian
+}
+
 /**
  * Filters [items] to the continuation's exact style and language. [anchor] is the song the continuation
  * comes from (single-song case); [collection] says the continuation is a finished album/playlist's
@@ -414,7 +421,7 @@ internal suspend fun MusicService.exactStyleFilter(
         detected = StyleContinuity.Target(
             styles = StyleContinuity.collectionStyles(trackStyles, nameStyle) ?: ContextLane.fewKnownStyles(trackStyles),
             language = titleLanguage ?: contextLanguage.code,
-            christian = christianTracks * 2 >= pool.size || GenreLane.laneOf(radioSeedTitle) == GenreLane.CHRISTIAN,
+            christian = christianTracks * 2 >= pool.size || radioSeedTitleIsChristian(),
         )
         laneMixed = titleLanguage == null && contextLanguage.mixed
         trackFamilies = poolTexts.mapIndexed { i, t -> familyFor(t, trackStyles[i]) }
