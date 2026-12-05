@@ -198,7 +198,9 @@ fun AuraNovedadesScreen(
             }
         }
     }
-    val heroRaw = radarAlbums.distinctBy { it.id }.take(8)
+    // One or two releases past the first 8 would be a shelf too short to be drawn: they stay with the first ones.
+    val heroRaw = radarAlbums.distinctBy { it.id }
+        .let { all -> if (all.size - 8 in 1 until NovedadesShelves.MIN_SHELF_ITEMS) all else all.take(8) }
     // First-seen id wins across every shelf so the same album/song never repeats in Novedades.
     val unique = remember(
         heroRaw, radarAlbums, upcoming,
