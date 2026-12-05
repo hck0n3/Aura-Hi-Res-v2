@@ -6,11 +6,13 @@ import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import iad1tya.echo.music.constants.PlayerBackgroundStyle
 import iad1tya.echo.music.models.MediaMetadata
 import iad1tya.echo.music.ui.component.BottomSheetState
 import iad1tya.echo.music.ui.utils.AuraTvFocusScope
+import iad1tya.echo.music.viewmodels.TopPlaylistViewModel
 
 /**
  * # The hosts of the Aura screens
@@ -302,7 +304,8 @@ fun ArtistScreenHost(
  * four separate classic screens with four separate ViewModels — unlike the six auto-playlists above,
  * which really are one parameterised screen.
  *
- * Same `viewModel`-stays-defaulted rule as section 11.
+ * Same `viewModel`-stays-defaulted rule as section 11. [TopPlaylistScreenHost] takes one only for the TV's
+ * «Gestionar» route, which hands it the instance of the TV page it was opened from.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -319,9 +322,10 @@ fun CachePlaylistScreenHost(
 fun TopPlaylistScreenHost(
     navController: NavController,
     scrollBehavior: TopAppBarScrollBehavior,
+    viewModel: TopPlaylistViewModel = hiltViewModel(),
 ) {
     AuraPaletteSync()
-    AuraTopPlaylistScreen(navController, scrollBehavior)
+    AuraTopPlaylistScreen(navController, scrollBehavior, viewModel)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

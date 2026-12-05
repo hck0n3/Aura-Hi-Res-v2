@@ -15,6 +15,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -463,7 +464,9 @@ fun NavGraphBuilder.navigationBuilder(
             },
         ),
     ) {
-        TopPlaylistScreenHost(navController, scrollBehavior)
+        // The TV page below is the same list: both read one view model, so the period chosen here is the TV page's too.
+        val tvPage = remember(it) { navController.previousBackStackEntry?.takeIf { below -> below.destination.route == "top_playlist/{top}" } }
+        if (tvPage != null) TopPlaylistScreenHost(navController, scrollBehavior, hiltViewModel(tvPage)) else TopPlaylistScreenHost(navController, scrollBehavior)
     }
 
     composable(
