@@ -920,9 +920,11 @@ class HomeViewModel @Inject constructor(
             .take(15)
         if (newRecentlyPlayed.isNotEmpty() || recentlyPlayed.value == null) recentlyPlayed.value = newRecentlyPlayed
 
-        val newForgotten = database.forgottenFavorites().first()
+        val forgottenRead = database.forgottenFavorites().first()
+        val newForgotten = forgottenRead
             .filterVideoSongs(hideVideoSongs).withoutDisliked().rankedByTaste().take(20)
-        if (newForgotten.isNotEmpty() || forgottenFavorites.value == null) forgottenFavorites.value = newForgotten
+        // Same guard, on the read itself: a list its filters emptied (every song «No me gusta») is published.
+        if (forgottenRead.isNotEmpty() || forgottenFavorites.value == null) forgottenFavorites.value = newForgotten
 
         val fromTimeStamp = System.currentTimeMillis() - 86400000L * 7 * 2
         val keepListeningSongs = database.mostPlayedSongs(fromTimeStamp, limit = 15, offset = 5).first()
