@@ -126,6 +126,7 @@ object ArtistListResolver {
      * read. [done] once every track was looked for; [failed] when the source could not be read at all; [stalled] when the searches
      * stopped being answered (the next opening goes on). [running] while a run of the list holds it (reading or searching).
      * [settledMissing]: the ids of the missing rows whose search settled ([shownRows]). [pending]: a track of the source has no row yet.
+     * [retrying]: the run's last read or search went unanswered and it waits to ask again ([pause]), until its next answer.
      */
     data class State(
         val rows: List<SongItem> = emptyList(),
@@ -136,6 +137,7 @@ object ArtistListResolver {
         val running: Boolean = false,
         val settledMissing: Set<String> = emptySet(),
         val pending: Boolean = false,
+        val retrying: Boolean = false,
     ) {
         val songs: List<SongItem> get() = rows.filterNot { isMissingRow(it) }
     }
@@ -458,7 +460,7 @@ object ArtistListResolver {
                 val me = kotlin.coroutines.coroutineContext[Job]
                 val waiting = entry.userJob?.let { it.isActive && it !== me } == true
                 unsettle(key, entry, cache)
-                entry.state.value = entry.state.value.copy(running = waiting)
+                entry.state.value = entry.state.value.copy(running = waiting, retrying = false)
                 saveLater(cache)
                 keep(context, key, entry)
             }
@@ -653,6 +655,7 @@ object ArtistListResolver {
             Timber.tag("ArtistLists").w("LIST_STALLED key=%s rows=%d total=%s", key.value, entry.state.value.rows.size, entry.total)
             return false
         }
+        entry.state.value = entry.state.value.copy(retrying = true)
         delay(PAUSES_S[pauses] * 1_000L)
         return true
     }

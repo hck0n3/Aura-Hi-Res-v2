@@ -366,7 +366,8 @@ constructor(
     val listCanRetry = MutableStateFlow(false)
     // Tracks of an artist-page list left out of it once its matching settled ([ArtistListResolver.shownRows]): counted at its end.
     val listUnavailable = MutableStateFlow(0)
-    // An artist-page list whose run still has tracks of the source without a row: its header's actions wait for them.
+    // An artist-page list whose run still has tracks of the source without a row: its header's actions wait for them — not while
+    // that run only waits to ask again after an unanswered search ([ArtistListResolver.State.retrying]).
     val listFilling = MutableStateFlow(false)
 
     // The artist-page list's last state said its source could not be read at all (its «Reintentar» reads it again).
@@ -479,7 +480,7 @@ constructor(
                     listSourceFailed = state.failed
                     hasFailed.value = state.songs.isEmpty() && !state.running && (state.failed || stopped)
                     listCanRetry.value = state.rows.isNotEmpty() && stopped && (state.stalled || state.songs.size < state.rows.size)
-                    listFilling.value = state.running && state.pending
+                    listFilling.value = state.running && state.pending && !state.retrying
                 }
             }
             return
