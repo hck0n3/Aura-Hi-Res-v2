@@ -5033,13 +5033,24 @@ class MusicService :
         }
     }
 
+    /** Main thread. The current song has been READY since it became the current one: it holds audio already loaded. */
+    private var currentSongWasReady = false
+
+    /** Main thread. A seek inside a song that had been READY: see [maybeEndOfflineSessionOnReady]. */
+    private var readyFollowsSeekInSong = false
+
     /**
      * Main thread, on STATE_READY. A NETWORK item that plays (a probe, a cached URL, a song resolved before the session)
      * proves the internet works: the session ends, and failures still counting toward one are cleared even with no session.
      * An item that plays offline proves nothing and keeps them. O(1) when there is nothing to clear; the cache lookups run
-     * on IO.
+     * on IO. The READY that follows a seek inside a song that had already been READY is the audio it had loaded (media3 goes
+     * through BUFFERING on every seek), whatever the network: no proof either.
      */
     private fun maybeEndOfflineSessionOnReady() {
+        val afterSeek = readyFollowsSeekInSong
+        readyFollowsSeekInSong = false
+        currentSongWasReady = true
+        if (afterSeek) return
         if (!PlaybackOfflineSession.hasEvidence()) return
         val mediaId = player.currentMediaItem?.mediaId ?: return
         scope.launch {
@@ -7656,6 +7667,8 @@ class MusicService :
         val previousMediaId = currentPlayingMediaId
         currentPlayingMediaId = mediaItem?.mediaId
         val trackChanged = previousMediaId != mediaItem?.mediaId
+        currentSongWasReady = player.playbackState == Player.STATE_READY
+        readyFollowsSeekInSong = false
         if (trackChanged) streamTierOpens.trackChanged(mediaItem?.mediaId)
         // Owner 2026-12-01: a trial that ends during a listening session stops at the next song.
         if (trackChanged && player.playWhenReady) refuseUnlicensedPlayback()
@@ -8655,6 +8668,10 @@ class MusicService :
         // on genuine engagement (real playback via EVENT_IS_PLAYING_CHANGED, a genuine playQueue/widget play,
         // or the app coming to the foreground).
         if (playbackState != Player.STATE_IDLE) mirrorUnprepared = false
+        if (playbackState == Player.STATE_IDLE) {
+            currentSongWasReady = false
+            readyFollowsSeekInSong = false
+        }
         // Review C1: the play-when-ready guard in onPlayWhenReadyChanged never sees a player that was ENDED (or IDLE) with
         // play-when-ready still true and is moved by a seek or a radio append: it starts to sound with no transition. Caught here.
         if (!remoteRedirectBypass && !inListenRoom &&
@@ -12627,6 +12644,7 @@ class MusicService :
         if (reason == Player.DISCONTINUITY_REASON_SEEK) {
             scheduleCrossfade()
             recordQuickSkip(oldPosition, newPosition)
+            if (currentSongWasReady && oldPosition.mediaItemIndex == newPosition.mediaItemIndex) readyFollowsSeekInSong = true
         }
     }
 
