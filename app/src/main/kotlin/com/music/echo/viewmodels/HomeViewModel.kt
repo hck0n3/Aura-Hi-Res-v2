@@ -1219,6 +1219,8 @@ class HomeViewModel @Inject constructor(
             feedLackedInternetEpoch.value =
                 if (noInternet && unvalidatedMeansNoInternet()) iad1tya.echo.music.utils.NetworkState.epoch.value else null
             if (noInternet) iad1tya.echo.music.playback.PlaybackOfflineSession.noteScreenConnectivityFailure()
+            // Asked outside this load's 25 s ceiling too: a failure that is slow to arrive still gets its second look.
+            if (noInternet) iad1tya.echo.music.utils.NetworkState.checkInternet()
         }.getOrNull() ?: run {
             val epoch = feedLackedInternetEpoch.value ?: return
             delay(iad1tya.echo.music.utils.AutoOfflinePolicy.OFFLINE_DEBOUNCE_MS)
@@ -1401,6 +1403,8 @@ class HomeViewModel @Inject constructor(
      * one check per return, no timer.
      */
     fun reloadFeedIfStale() {
+        // Also with the Performance mode on, a loaded feed or no play history: none of them loads the feed here.
+        iad1tya.echo.music.utils.NetworkState.checkInternet()
         if (feedLacksInternet() && !iad1tya.echo.music.utils.NetworkState.validated.value) {
             refresh()
             return

@@ -5,6 +5,11 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import androidx.core.content.getSystemService
+import com.music.innertube.YouTube
+import iad1tya.echo.music.constants.AutoOfflineModeKey
+import iad1tya.echo.music.constants.OfflineModeKey
+import iad1tya.echo.music.playback.PlaybackErrorClassifier
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -15,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.IOException
 
 /**
  * 🔴 ¿HAY RED AHORA MISMO? — una sola respuesta para todo el proceso, observable desde Compose.
@@ -66,11 +72,48 @@ object NetworkState {
 
     private val _lackedInternetEpoch = MutableStateFlow<Long?>(null)
 
-    /** The [epoch] on which Inicio's feed failed twice in a row for lack of internet; null once it loads. Screens only. */
+    /**
+     * The [epoch] on which the internet did not answer twice in a row (Inicio's feed, or [checkInternet]); null once it does
+     * (the feed loads, the check is answered). Screens only.
+     */
     val lackedInternetEpoch: StateFlow<Long?> = _lackedInternetEpoch.asStateFlow()
 
     fun noteLackedInternet(epoch: Long?) {
         _lackedInternetEpoch.value = epoch
+    }
+
+    private var internetCheck: Job? = null
+
+    /**
+     * The screens' own question on a default network Android has not validated (never on a VPN, nor with the automatic mode off
+     * or the manual switch on): does the internet answer? Two failures for lack of internet [AutoOfflinePolicy.OFFLINE_DEBOUNCE_MS]
+     * apart on the same network set [lackedInternetEpoch]; an answer clears it. One check at a time, asked by an event (Inicio
+     * seen, its feed failing, the network losing its validation): never a timer.
+     */
+    @Synchronized
+    fun checkInternet() {
+        if (internetCheck?.isActive == true) return
+        if (PrefsBridge.peek(AutoOfflineModeKey) == false || PrefsBridge.peek(OfflineModeKey) == true) return
+        if (!unvalidatedOffVpn()) return
+        val asked = _epoch.value
+        internetCheck = scope.launch {
+            repeat(2) { attempt ->
+                if (attempt > 0) delay(AutoOfflinePolicy.OFFLINE_DEBOUNCE_MS)
+                val failure = YouTube.visitorData().exceptionOrNull()
+                if (_epoch.value != asked) return@launch
+                // An answer, also one that cannot be read, clears it; a timeout or a cancelled request proves nothing.
+                if (failure !is IOException && failure !is CancellationException) _lackedInternetEpoch.compareAndSet(asked, null)
+                if (failure == null || !PlaybackErrorClassifier.isConnectivityCause(failure) || !unvalidatedOffVpn()) return@launch
+            }
+            _lackedInternetEpoch.value = asked
+        }
+    }
+
+    /** The default network is one Android has not validated, off a VPN: only there may «no answer» be read as «no internet». */
+    private fun unvalidatedOffVpn(): Boolean {
+        val cm = connectivityManager ?: return false
+        val caps = runCatching { cm.getNetworkCapabilities(cm.activeNetwork) }.getOrNull() ?: return false
+        return !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) && !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 
     private var connectivityManager: ConnectivityManager? = null
@@ -117,7 +160,9 @@ object NetworkState {
     private fun updateValidation(cm: ConnectivityManager) {
         val validated = runCatching { cm.getNetworkCapabilities(cm.activeNetwork) }.getOrNull()
             ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+        val lost = _validated.value && !validated
         _validated.value = validated
+        if (lost) checkInternet()
     }
 
     /** One re-read of the system's state. Also called by the activity when it returns to the foreground: one thread at a time. */
