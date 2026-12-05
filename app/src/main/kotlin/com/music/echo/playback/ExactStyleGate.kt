@@ -781,7 +781,7 @@ internal suspend fun MusicService.exactStyleFilter(
             // KNOWN and fits the lane (relatedOk alone answers yes for an unknown artist); the rest leave — but only when enough
             // songs stay, so the queue never runs dry. Steps 0-1 (style proven) are untouched, as the AI never removed them either.
             val enoughLocal = minOf(minMatches, StyleContinuity.ENOUGH_TO_DROP_UNKNOWN)
-            val localDrop = doubtful.filter { i ->
+            val weak = doubtful.filter { i ->
                 val step = ContextLane.tier(lane, judged[i].candidate) ?: return@filter false
                 if (step < 2) return@filter false
                 val t = all[i].trackText()
@@ -789,6 +789,16 @@ internal suspend fun MusicService.exactStyleFilter(
                 val knownFit = artistStyle(t.primary) != null && relatedOk(t.primary.orEmpty())
                 !ownContext && !knownFit
             }
+            // Owner 2026-12-05 («… sin IA, quiero que actúe como si estuviera activa la IA»): graded, no longer all or nothing —
+            // see [ContextLane.weakestToDrop]. A candidate whose known genre family is the lane's stays before a total unknown.
+            val localDrop = ContextLane.weakestToDrop(
+                steps = weak.map { i -> ContextLane.tier(lane, judged[i].candidate) ?: ContextLane.MAX_TIER },
+                familyFit = weak.map { i -> judged[i].candidate.family?.let { it in lane.families } == true },
+                staying = judged.indices.count { i ->
+                    i !in weak && all[i].mediaId !in heardInBatch && ContextLane.tier(lane, judged[i].candidate) != null
+                },
+                enough = enoughLocal,
+            ).map { weak[it] }
             val remaining = judged.indices.count { i ->
                 i !in localDrop && all[i].mediaId !in heardInBatch && ContextLane.tier(lane, judged[i].candidate) != null
             }

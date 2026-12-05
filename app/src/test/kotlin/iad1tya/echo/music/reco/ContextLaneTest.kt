@@ -454,4 +454,51 @@ class ContextLaneTest {
         assertEquals(ArtistTagStyles.TagLane("rock", null), ArtistTagStyles.decodeLane("rock|"))
         assertEquals(ArtistTagStyles.TagLane(null, null), ArtistTagStyles.decodeLane("|"))
     }
+
+    // ── The queue without the AI judge: the local second opinion (owner 2026-12-05) ─────────────────────────────
+
+    @Test
+    fun `the local second opinion still removes every unproven stranger when enough songs stay without them`() {
+        assertEquals(setOf(0, 1, 2), ContextLane.weakestToDrop(listOf(2, 3, 2), listOf(false, false, false), staying = 2, enough = 2))
+        // A known family is no reason to stay either once enough songs do: unproven songs are only ever the filler (row 588).
+        assertEquals(setOf(0, 1, 2), ContextLane.weakestToDrop(listOf(2, 3, 2), listOf(true, false, false), staying = 5, enough = 2))
+    }
+
+    @Test
+    fun `the local second opinion is graded and never leaves fewer than enough`() {
+        val strangers = listOf(false, false, false, false)
+        // Nothing else stays: the two best strangers are the filler (best step first, then the caller's order); the rest leave.
+        assertEquals(setOf(0, 3), ContextLane.weakestToDrop(listOf(3, 2, 2, 2), strangers, staying = 0, enough = 2))
+        // One song stays whatever happens: ONE stranger fills, where none of them used to leave.
+        assertEquals(setOf(1, 2), ContextLane.weakestToDrop(listOf(2, 2, 3), strangers.take(3), staying = 1, enough = 2))
+        // Too few to choose from: nobody leaves merely for being unknown (rows 39, 41, 588).
+        assertEquals(emptySet<Int>(), ContextLane.weakestToDrop(listOf(3, 2), strangers.take(2), staying = 0, enough = 2))
+        assertEquals(emptySet<Int>(), ContextLane.weakestToDrop(listOf(3), strangers.take(1), staying = 1, enough = 2))
+        assertEquals(emptySet<Int>(), ContextLane.weakestToDrop(emptyList(), emptyList(), staying = 0, enough = 2))
+    }
+
+    @Test
+    fun `inside a step a song of the lane's known family stays before a stranger`() {
+        // Three songs at the same step, the last one of the lane's family: it is the filler, not whatever came first.
+        assertEquals(setOf(0, 1), ContextLane.weakestToDrop(listOf(2, 2, 2), listOf(false, false, true), staying = 1, enough = 2))
+        assertEquals(setOf(1), ContextLane.weakestToDrop(listOf(2, 2, 2), listOf(false, false, true), staying = 0, enough = 2))
+        // The step still leads (row 459, the language first): a known family with the language unproven does not pass a proven language.
+        assertEquals(setOf(0), ContextLane.weakestToDrop(listOf(3, 2), listOf(true, false), staying = 1, enough = 2))
+    }
+
+    @Test
+    fun `the context's own artist one step below is the filler instead of a second stranger`() {
+        // Nothing proven: the context's own artist at step 3 (never removed, so it «stays») and three strangers at step 2. All or
+        // nothing removed none of them (only one song would have been left) and the widening then took two STRANGERS.
+        val items = listOf("stranger-1", "stranger-2", "stranger-3", "own")
+        val before = listOf<Int?>(2, 2, 2, 3)
+        val drop = ContextLane.weakestToDrop(listOf(2, 2, 2), listOf(false, false, false), staying = 1, enough = 2)
+        val after = before.mapIndexed { i, t -> if (i in drop) null else t }
+        fun played(tiers: List<Int?>): List<String> {
+            val tierBy = items.zip(tiers).toMap()
+            return ContextLane.capUnproven(ContextLane.choose(items, tiers, List(4) { false }, enough = 2), { tierBy[it] }, enough = 2)
+        }
+        assertEquals(listOf("stranger-1", "stranger-2"), played(before))
+        assertEquals(listOf("stranger-1", "own"), played(after))
+    }
 }
