@@ -263,6 +263,10 @@ internal class FillCursor {
 /** One judged candidate: the style verdict and everything the lane ([ContextLane]) needs to rank it. */
 private class Judged(val verdict: StyleContinuity.Verdict, val candidate: ContextLane.Candidate)
 
+/** The queue's title for the readers that take a STYLE from its words: none for a request that rules styles out («… sin reggaetón»), whose title names what is not wanted. */
+internal fun MusicService.radioSeedStyleTitle(): String? =
+    radioSeedTitle?.takeIf { iad1tya.echo.music.reco.RequestStyleTargets.get(radioOriginContextId)?.excluded.isNullOrEmpty() }
+
 /**
  * Filters [items] to the continuation's exact style and language. [anchor] is the song the continuation
  * comes from (single-song case); [collection] says the continuation is a finished album/playlist's
@@ -385,7 +389,7 @@ internal suspend fun MusicService.exactStyleFilter(
     val seedArtists: List<Pair<String, String?>>
     var laneMixed = false
     if (collection && pool.isNotEmpty()) {
-        val nameStyle = MusicStyle.fromText(radioSeedTitle)
+        val nameStyle = MusicStyle.fromText(radioSeedStyleTitle())
         // Row 554: the faith of the context also counts what is KNOWN of the artist (Last.fm tags learned before), not only the words
         // of the title/album. A Christian rapper whose song titles say nothing about it made the target «not Christian», and the
         // queue drifted to secular rap (owner log 2026-10-30).

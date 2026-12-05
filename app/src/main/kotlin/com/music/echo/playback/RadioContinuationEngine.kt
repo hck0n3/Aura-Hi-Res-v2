@@ -709,7 +709,7 @@ fun MusicService.startRadioSeamlessly(
                             styleGenres, mm.artists.firstOrNull()?.name, mm.title, mm.album?.title,
                         )
                     },
-                    titleStyle = radioSeedTitle?.let {
+                    titleStyle = radioSeedStyleTitle()?.let {
                         iad1tya.echo.music.reco.GenreLane.styleOfTrack(emptyMap(), null, it)
                     },
                 )
