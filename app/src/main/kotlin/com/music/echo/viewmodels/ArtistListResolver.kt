@@ -1,11 +1,7 @@
 package iad1tya.echo.music.viewmodels
 
 import android.content.Context
-import androidx.media3.common.MediaItem
 import com.music.innertube.models.SongItem
-import iad1tya.echo.music.extensions.toMediaItem
-import iad1tya.echo.music.models.toMediaMetadata
-import iad1tya.echo.music.playback.queues.Queue
 import iad1tya.echo.music.spotify.Spotify
 import iad1tya.echo.music.spotify.models.SpotifySimpleAlbum
 import iad1tya.echo.music.spotify.models.SpotifySimpleArtist
@@ -26,7 +22,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
@@ -324,27 +319,6 @@ object ArtistListResolver {
     fun coverOf(key: ArtistLists.Key): String? = covers[key.value]
 
     fun state(key: ArtistLists.Key): StateFlow<State> = entry(key).state
-
-    /**
-     * A row tapped while the list [key] still fills: [song] plays at once ([Queue.preloadItem]) and the list lands around it once the
-     * run that fills it ends. With the songs found until then when that run only waits to ask again ([State.retrying]), or when
-     * [song] is about to end first: what follows it must be there by then.
-     */
-    fun queueFrom(key: ArtistLists.Key, title: String?, song: SongItem): Queue = object : Queue {
-        override val preloadItem = song.toMediaMetadata()
-
-        override suspend fun getInitialStatus(): Queue.Status {
-            val whole = suspend { state(key).first { !it.running || it.retrying } }
-            val length = song.duration?.times(1_000L)
-            val songs = (if (length == null) whole() else withTimeoutOrNull(length) { whole() } ?: state(key).value).songs
-            val index = songs.indexOfFirst { it.id == song.id }
-            return Queue.Status(title, (if (index >= 0) songs else listOf(song) + songs).map { it.toMediaItem() }, index.coerceAtLeast(0))
-        }
-
-        override fun hasNextPage(): Boolean = false
-
-        override suspend fun nextPage(): List<MediaItem> = throw UnsupportedOperationException()
-    }
 
     /**
      * A list screen showing [key] became visible ([shown], its ON_START) or stopped being so (ON_STOP, or it went away): only a list

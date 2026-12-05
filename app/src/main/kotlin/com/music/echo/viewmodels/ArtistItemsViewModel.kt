@@ -332,7 +332,7 @@ constructor(
 
     // Owner 2026-12-03, round 2: the artist-page list in [params] («This Is», «Se incluye en», Apple's playlists, an Apple release) —
     // shown as its songs are matched, never played on opening.
-    val listKey = if (isSongPlaylist) iad1tya.echo.music.ui.screens.artist.ArtistLists.parseKey(params) else null
+    private val listKey = if (isSongPlaylist) iad1tya.echo.music.ui.screens.artist.ArtistLists.parseKey(params) else null
     private var listJob: kotlinx.coroutines.Job? = null
 
     /** The artist-page list's own image as its opener gave it ([ArtistListResolver.registerCover]; null = none) and where its songs come from. */

@@ -191,19 +191,12 @@ internal fun AuraExternalListScreen(
         if (song.id == mediaMetadata?.id) {
             playerConnection.togglePlayPause()
         } else {
-            val key = viewModel.listKey
             playerConnection.playQueue(
-                // While the list fills, the whole list lands around the tapped song once it is complete (here; a controlled device
-                // is sent the queue as it is).
-                if (listFilling && key != null && !iad1tya.echo.music.devicesync.RemotePlayback.active) {
-                    ArtistListResolver.queueFrom(key, title, song)
-                } else {
-                    ListQueue(
-                        title = title,
-                        items = songs.map { it.toMediaItem() },
-                        startIndex = songs.indexOfFirst { it.id == song.id }.coerceAtLeast(0),
-                    )
-                },
+                ListQueue(
+                    title = title,
+                    items = songs.map { it.toMediaItem() },
+                    startIndex = songs.indexOfFirst { it.id == song.id }.coerceAtLeast(0),
+                ),
             )
         }
     }
