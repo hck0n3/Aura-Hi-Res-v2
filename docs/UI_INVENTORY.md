@@ -5672,3 +5672,13 @@ No se añade ni se quita ningún botón: cambia lo que el motor de estas listas 
 |---|---|
 | Inicio ▸ tarjeta «Tu año en Aura» ▸ «¡Vamos allá!» (también la de la TV) | Abre directamente las historias (antes abría el centro de «Tu año en Aura»); al cerrarlas quedas en el centro. Los chips de Estadísticas, el chip de Inicio y el «¡Vamos allá!» del propio centro no cambian. |
 | Tu año en Aura ▸ historias ▸ sonido | Bajo cada historia suenan, una tras otra (hasta 5), las canciones del número uno de esa historia: artistas, álbumes, géneros y descubrimientos → las de su nº 1; día top y racha → las de esos días; minutos y personalidad → las más repetidas; apertura, «Tus canciones» y resumen → tu top. Antes sonaba una sola canción por historia. Una canción que termina o no puede sonar da paso a la siguiente; las canciones del teléfono ahora también suenan (las de la nube no). Silenciar, cerrar y salir de la app se comportan igual. |
+
+## Anexo 2026-12-05 (m): «Tu año en Aura» — colores de la portada, cifras grandes, historias que avanzan solas y cuatro historias nuevas — orden del dueño
+
+| Pantalla | Qué cambia |
+|---|---|
+| Tu año en Aura ▸ historias ▸ aspecto | Cada historia toma sus colores de su propia portada (los tres acentos de Aura mientras no los tenga). Las historias que no son una lista van centradas y su cifra se escribe en grande (minutos, días seguidos, descubrimientos, porcentaje, hora, repeticiones); las listas siguen leyéndose desde el borde. |
+| Tu año en Aura ▸ historias ▸ avance | En el teléfono, el segmento de la historia se llena en 10 segundos y pasa sola a la siguiente (la última, el resumen, se queda). Un dedo apoyado la detiene y salir de la app también. Con «menos movimiento», ahorro de batería o mando (TV) no hay reloj: segmentos fijos y avance a mano, como antes. Tocar los tercios, deslizar y el mando no cambian. |
+| Tu año en Aura ▸ historias ▸ canción que suena | Bajo la historia se nombra la canción que está sonando (título · artista); nada mientras está silenciado. |
+| Tu año en Aura ▸ historias nuevas | Cuatro más, con datos que ya se calculaban: «Tu día de la semana», «Tu hora», «Tu número uno» (qué porcentaje de tu tiempo se llevó tu artista nº 1) y «Tu canción más repetida» (solo si alguna sonó 2 veces o más). Ninguna sale sin datos. 8 textos y 1 plural nuevos en `values` y `values-es`. |
+| Tu año en Aura ▸ centro ▸ cabecera | Toma los colores de la portada de la primera historia y su título es más grande. La tarjeta de Inicio y la de la TV conservan su degradado fijo. |

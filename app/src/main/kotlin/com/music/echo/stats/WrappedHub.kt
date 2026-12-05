@@ -55,7 +55,8 @@ object WrappedHub {
      * Owner 2026-12-05 («que salgan las canciones del artista que está posicionado como de primero en cada sección»): the
      * songs that sound under each story, in order (empty = nothing to preview). The opening, «Tus canciones» and the summary
      * play the top songs from the #1; the artists, albums, genres and discoveries cards the songs of THAT card's #1; the top
-     * day and the streak the songs of those days; the minutes and the personality the most repeated songs. Those other cards
+     * day and the streak the songs of those days; the minutes, the weekday, the hour and the personality the most repeated
+     * songs; the #1 artist's share that artist's songs, and the most repeated song itself first. Those other cards
      * start at the first of their songs that has not opened an earlier card, so two stories do not open with the same song
      * while there is another one to play. Every list then goes on with the top songs (and is them when the card has no song
      * of its own that can be previewed). Only songs [canPreview] accepts, each once, at most [PREVIEW_QUEUE].
@@ -65,10 +66,12 @@ object WrappedHub {
         val repeated = summary.topSongsByPlays.map { it.id }
         val opened = HashSet<String>()
         return cards.map { card ->
-            val fromFirst = card == Card.Intro || card is Card.TopSongs || card is Card.Final
+            val fromFirst = card == Card.Intro || card is Card.TopSongs || card is Card.MostRepeated || card is Card.Final
             val own = when (card) {
                 Card.Intro, is Card.TopSongs, is Card.Final -> top
-                is Card.Minutes, is Card.PersonalityLine -> repeated
+                is Card.Minutes, is Card.TopWeekday, is Card.TopHour, is Card.PersonalityLine -> repeated
+                is Card.MostRepeated -> listOf(card.song.id) + repeated
+                is Card.ArtistShare -> summary.artistSongs[card.artist.key].orEmpty()
                 is Card.TopArtists -> card.entries.firstOrNull()?.let { summary.artistSongs[it.key] }.orEmpty()
                 is Card.TopAlbums -> card.entries.firstOrNull()?.let { summary.albumSongs[it.key] }.orEmpty()
                 is Card.TopGenres -> card.entries.firstOrNull()?.let { summary.genreSongs[it.key] }.orEmpty()
@@ -81,6 +84,14 @@ object WrappedHub {
             queue.firstOrNull()?.let { opened += it }
             queue
         }
+    }
+
+    /** The song [id] by name and artist, when it is one the stories play: a top song or one of the first of a card's list. */
+    fun songNamed(summary: ListeningStats.Summary, id: String?): ListeningStats.Entry? {
+        if (id == null) return null
+        return summary.listedSongs[id]
+            ?: summary.topSongs.firstOrNull { it.id == id }
+            ?: summary.topSongsByPlays.firstOrNull { it.id == id }
     }
 
     /**

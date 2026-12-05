@@ -99,16 +99,25 @@ class WrappedHubTest {
         assertEquals("the opening plays the top songs from the #1", top, of { it is Card.Intro })
         assertEquals("«Tus canciones» too", top, of { it is Card.TopSongs })
         assertEquals("and the summary", top, of { it is Card.Final })
-        // b2 opened the stories and b1 the minutes: the #1 artist (b2, a1, a2) starts at a1 and comes round to b2.
-        assertEquals("the #1 artist's songs, a featuring included, then the top songs", listOf("a1", "a2", "b2", "b1", "c1"), of { it is Card.TopArtists })
-        assertEquals("the #1 album's songs, from its first when each has opened a card", listOf("b2", "b1", "a1", "a2", "c1"), of { it is Card.TopAlbums })
-        assertEquals("the #1 genre's songs", listOf("c1", "b2", "a1", "b1", "a2"), of { it is Card.TopGenres })
-        assertEquals("the top day's songs, from the one that has not opened a card", listOf("a2", "b1", "b2", "a1", "c1"), of { it is Card.TopDay })
-        assertEquals("the streak's songs", top, of { it is Card.LongestStreak })
-        assertEquals("the discovered artist's songs", listOf("c1", "b2", "a1", "b1", "a2"), of { it is Card.NewArtists })
         val repeated = listOf("b1", "b2", "a1", "a2", "c1")
         assertEquals("the minutes play the most repeated songs", repeated, of { it is Card.Minutes })
-        assertEquals("and the personality", repeated, of { it is Card.PersonalityLine })
+        // b2 opened the stories and b1 the minutes: the weekday goes on from a1 and the hour from a2, coming round.
+        assertEquals("the weekday too, from the first that has not opened a card", listOf("a1", "a2", "c1", "b1", "b2"), of { it is Card.TopWeekday })
+        assertEquals("and the hour", listOf("a2", "c1", "b1", "b2", "a1"), of { it is Card.TopHour })
+        val ofAri = listOf("b2", "a1", "a2", "b1", "c1")
+        assertEquals("the #1 artist's songs, a featuring included, then the top songs", ofAri, of { it is Card.TopArtists })
+        assertEquals("the #1 artist's share plays that artist too", ofAri, of { it is Card.ArtistShare })
+        assertEquals("the most repeated song itself, then the others", repeated, of { it is Card.MostRepeated })
+        assertEquals("the #1 album's songs", listOf("b2", "b1", "a1", "a2", "c1"), of { it is Card.TopAlbums })
+        assertEquals("the #1 genre's songs", listOf("c1", "b2", "a1", "b1", "a2"), of { it is Card.TopGenres })
+        assertEquals("the top day's songs, by that day's time", listOf("b1", "a2", "b2", "a1", "c1"), of { it is Card.TopDay })
+        assertEquals("the streak's songs", top, of { it is Card.LongestStreak })
+        assertEquals("the discovered artist's songs", listOf("c1", "b2", "a1", "b1", "a2"), of { it is Card.NewArtists })
+        assertEquals("and the personality the most repeated", repeated, of { it is Card.PersonalityLine })
+        assertEquals("a queued song can be named", "Three", WrappedHub.songNamed(summary, "b1")?.name)
+        assertEquals("with its artist", "Coco", WrappedHub.songNamed(summary, "c1")?.subtitle)
+        assertNull(WrappedHub.songNamed(summary, null))
+        assertNull(WrappedHub.songNamed(summary, "nope"))
         assertTrue("a song the preview player cannot read is never queued", queues.none { "CLOUD_x" in it })
         assertTrue("nothing to preview: silence", WrappedHub.previewQueues(cards, summary) { false }.all { it.isEmpty() })
 
@@ -118,8 +127,8 @@ class WrappedHubTest {
         val manyCards = (WrappedBuilder.build(manySummary) as Story.Ready).cards
         val capped = WrappedHub.previewQueues(manyCards, manySummary) { true }
         assertTrue("at most PREVIEW_QUEUE songs under a card, each once", capped.all { it.size == WrappedHub.PREVIEW_QUEUE && it.distinct() == it })
-        // m12 opened the stories and m11 the minutes: the only artist's songs go on from m10, most listened first.
-        assertEquals("most listened first, from the first that has not opened a card", listOf("m10", "m9", "m8", "m7", "m6"), capped[manyCards.indexOfFirst { it is Card.TopArtists }])
+        // m12 opened the stories, m11 the minutes, m10 the weekday and m9 the hour: the only artist's songs go on from m8.
+        assertEquals("most listened first, from the first that has not opened a card", listOf("m8", "m7", "m6", "m5", "m4"), capped[manyCards.indexOfFirst { it is Card.TopArtists }])
         val openers = manyCards.indices.filter { manyCards[it] != Card.Intro && manyCards[it] !is Card.TopSongs && manyCards[it] !is Card.Final }.map { capped[it].first() }
         assertEquals("with songs to spare no two of those stories open with the same one", openers.distinct(), openers)
         assertFalse("nor with the one that opens the stories", "m12" in openers)

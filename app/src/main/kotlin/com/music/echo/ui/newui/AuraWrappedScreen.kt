@@ -5,6 +5,9 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -46,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -54,6 +58,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -89,6 +94,7 @@ import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.WrappedImage
 import iad1tya.echo.music.utils.rememberPreference
+import iad1tya.echo.music.utils.rememberReducedMotion
 import iad1tya.echo.music.viewmodels.WrappedViewModel
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -335,6 +341,9 @@ private fun AuraWrappedHub(
                 onStories(0)
             },
             modifier = modifier,
+            // The same picture as the first story: one extraction for both.
+            artUrl = summary.topArtists.firstOrNull()?.let { photos[it.id] } ?: summary.topSongs.firstOrNull()?.thumbnailUrl,
+            titleStyle = AuraWrappedBig,
         )
     }
     val tileGrid: @Composable (Modifier) -> Unit = { modifier ->
@@ -524,7 +533,11 @@ private fun AuraWrappedShelf(content: LazyListScope.() -> Unit) {
     )
 }
 
-/** The hero: the top artists' faces, «Tu año en Aura 2026», one line, and «¡Vamos allá!». A fixed gradient, no motion. */
+/**
+ * The hero: the top artists' faces, «Tu año en Aura 2026», one line, and «¡Vamos allá!». A fixed gradient, no motion: the
+ * three Aura accents on Inicio, and in the hub (owner 2026-12-05: «no lo siento pro») the colours of [artUrl]'s artwork
+ * over that artwork's own dark ground, once they are in, with a larger [titleStyle].
+ */
 @Composable
 private fun AuraWrappedHero(
     title: String,
@@ -534,25 +547,27 @@ private fun AuraWrappedHero(
     photos: Map<String, String>,
     onStart: () -> Unit,
     modifier: Modifier = Modifier,
+    artUrl: String? = null,
+    titleStyle: TextStyle = AuraType.ScreenTitle,
 ) {
     val isTvOrCar = rememberIsTvOrCar()
+    val brand = listOf(AuraPalette.Violet, AuraPalette.Blue.copy(alpha = 0.85f), AuraPalette.Teal.copy(alpha = 0.70f))
+    // Inicio (no artwork) keeps the fixed gradient and nothing else runs there.
+    val (ground, wash) = if (artUrl == null) Color.Transparent to brand else auraWrappedHeroColors(artUrl, brand)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier
             .clip(AuraShapes.Card)
-            .background(
-                Brush.linearGradient(
-                    listOf(AuraPalette.Violet, AuraPalette.Blue.copy(alpha = 0.85f), AuraPalette.Teal.copy(alpha = 0.70f)),
-                ),
-            )
+            .then(if (artUrl == null) Modifier else Modifier.background(ground))
+            .background(Brush.linearGradient(wash))
             .border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Card)
             .padding(horizontal = 20.dp, vertical = 24.dp),
     ) {
         if (artists.isNotEmpty()) AuraWrappedFaces(artists, photos, size = 60.dp)
         Text(
             text = "$title $label",
-            style = AuraType.ScreenTitle,
+            style = titleStyle,
             color = AuraPalette.OnGround,
             textAlign = TextAlign.Center,
         )
@@ -576,6 +591,29 @@ private fun AuraWrappedHero(
             )
         }
     }
+}
+
+/**
+ * The hub hero's colours once [artUrl]'s are in ([brand] until then): the artwork's own dark ground, and over it its
+ * colours, soft enough for the title to read on any cover. One short fade when they arrive; none with reduced motion.
+ */
+@Composable
+private fun auraWrappedHeroColors(artUrl: String, brand: List<Color>): Pair<Color, List<Color>> {
+    val colors = rememberAuraWrappedColors(artUrl)
+    val fade = if (rememberReducedMotion()) snap<Color>() else tween(durationMillis = 600)
+    val ground by animateColorAsState(colors?.let { it.ground ?: AuraPalette.Ground } ?: Color.Transparent, fade, label = "wrappedHeroGround")
+    val first by animateColorAsState(colors?.accentSeed?.copy(alpha = 0.55f) ?: brand[0], fade, label = "wrappedHeroFirst")
+    val second by animateColorAsState(
+        colors?.let { (it.coverSecondary ?: it.accentSeed).copy(alpha = 0.40f) } ?: brand[1],
+        fade,
+        label = "wrappedHeroSecond",
+    )
+    val third by animateColorAsState(
+        colors?.let { (it.coverTertiary ?: it.accentSeed).copy(alpha = 0.25f) } ?: brand[2],
+        fade,
+        label = "wrappedHeroThird",
+    )
+    return ground to listOf(first, second, third)
 }
 
 /** A shortcut tile: the artwork block on the left (a cover, a photo or an Aura gradient) and its name. */

@@ -242,6 +242,14 @@ class ListeningStatsTest {
         assertEquals("45m", StatsFormat.hoursMinutes(45 * min))
         assertEquals("3h", StatsFormat.hoursMinutes(180 * min))
         assertEquals("3h 20m", StatsFormat.hoursMinutes(200 * min))
+        assertEquals("the figure of a headline, grouped by the caller", "12.345" to "minutos", StatsFormat.figure("12345 minutos") { "12.345" })
+        assertEquals("23 %" to "", StatsFormat.figure("23 %"))
+        assertEquals("23%" to "", StatsFormat.figure(" 23% "))
+        assertEquals("22:00" to "", StatsFormat.figure("22:00"))
+        assertEquals("10:00" to "PM", StatsFormat.figure("10:00 PM"))
+        assertEquals("5" to "días seguidos", StatsFormat.figure("5 días seguidos"))
+        assertNull("a headline that opens with a word is drawn whole", StatsFormat.figure("Lunes"))
+        assertNull(StatsFormat.figure(""))
         assertEquals(listOf(0f, 0f), StatsFormat.fractions(listOf(0L, 0L)))
         assertEquals(listOf(0.5f, 1f), StatsFormat.fractions(listOf(5L, 10L)))
     }
@@ -324,5 +332,7 @@ class ListeningStatsTest {
             limit = 1,
         )
         assertEquals("the top artist and the first discovery", setOf(rock.key, pop.key), newcomer.artistSongs.keys)
+        assertEquals("every listed song can be named", setOf("r1", "r2", "p1", "pr", "unknown"), summary.listedSongs.keys)
+        assertEquals("r2", summary.listedSongs.getValue("r2").id)
     }
 }

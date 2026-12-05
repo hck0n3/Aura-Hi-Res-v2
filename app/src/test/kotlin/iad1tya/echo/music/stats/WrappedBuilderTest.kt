@@ -52,6 +52,22 @@ class WrappedBuilderTest {
         assertEquals("Final", kinds.last())
         assertTrue(kinds.containsAll(listOf("Minutes", "TopArtists", "TopSongs", "TopAlbums", "TopDay", "LongestStreak", "PersonalityLine")))
         assertFalse("no genre known: no genre card", kinds.contains("TopGenres"))
+        // Owner 2026-12-05 («está muy básico»): the weekday, the hour, the #1 artist's share and the most repeated song.
+        assertEquals(
+            listOf("Intro", "Minutes", "TopWeekday", "TopHour", "TopArtists", "ArtistShare", "TopSongs", "MostRepeated", "TopAlbums"),
+            kinds.take(9),
+        )
+        assertEquals("every listen was at 15:00", Card.TopHour(15, 160 * min), story.cards.filterIsInstance<Card.TopHour>().single())
+        val weekday = story.cards.filterIsInstance<Card.TopWeekday>().single()
+        assertEquals("March 1, 8, 15 and 22 were Sundays: seven of the listens", java.time.DayOfWeek.SUNDAY, weekday.day)
+        assertEquals(7 * 4 * min, weekday.playTimeMs)
+        val share = story.cards.filterIsInstance<Card.ArtistShare>().single()
+        assertEquals("seven of the forty listens are the #1 artist's", 17, share.percent)
+        assertEquals(story.cards.filterIsInstance<Card.TopArtists>().single().entries.first(), share.artist)
+        assertEquals(7, story.cards.filterIsInstance<Card.MostRepeated>().single().song.plays)
+        val once = WrappedBuilder.build(summary((1..12).map { Play("s$it", LocalDateTime.of(2026, 3, it, 9, 0), 5 * min) }, songCount = 12)) as Story.Ready
+        assertTrue("no song heard twice: no «most repeated» story", once.cards.none { it is Card.MostRepeated })
+        assertEquals("one artist in twelve, a twelfth of the time", 8, once.cards.filterIsInstance<Card.ArtistShare>().single().percent)
         val minutes = story.cards.filterIsInstance<Card.Minutes>().single()
         assertEquals(160L, minutes.minutes)
         assertEquals(40, minutes.plays)

@@ -124,6 +124,8 @@ object ListeningStats {
         /** The songs heard on [topDay] / on the days of [longestStreak], the most listened on those days first. */
         val topDaySongs: List<String> = emptyList(),
         val longestStreakSongs: List<String> = emptyList(),
+        /** The first [NAMED_PER_LIST] songs of each list above, by id: what a screen needs to name the one that is sounding. */
+        val listedSongs: Map<String, Entry> = emptyMap(),
     ) {
         val minutes: Long get() = playTimeMs / 60_000L
     }
@@ -147,6 +149,9 @@ object ListeningStats {
 
     /** Covers kept per genre for its artwork (a 2×2 mosaic, [GenreArt.MOSAIC]). */
     const val COVERS_PER_ENTRY = 4
+
+    /** How many songs of each kept list [Summary.listedSongs] can name. */
+    const val NAMED_PER_LIST = 30
 
     /** The distinct covers of [groupIds] in [songAcc], most listened song first, at most [COVERS_PER_ENTRY]. */
     private fun coversOf(groupIds: Collection<String>, songAcc: Map<String, Acc>): List<String> = groupIds
@@ -304,6 +309,12 @@ object ListeningStats {
             }
         }
 
+        val artistLists = songsOf(artistSongs, topArtists + newArtists.take(1))
+        val albumLists = songsOf(albumSongs, topAlbums)
+        val genreLists = songsOf(genreSongs, topGenres)
+        val topDayList = topDay?.let { rankedByTime(daySongs[it.day].orEmpty()) }.orEmpty()
+        val streakList = rankedByTime(streakSongs)
+
         return Summary(
             range = range,
             playTimeMs = total,
@@ -327,11 +338,16 @@ object ListeningStats {
             newArtists = newArtists,
             genreCovers = genreSongs.mapValues { (_, ids) -> coversOf(ids, songAcc) }.filterValues { it.isNotEmpty() },
             artistCovers = artistSongs.mapNotNull { (key, ids) -> coversOf(ids, songAcc).firstOrNull()?.let { key to it } }.toMap(),
-            artistSongs = songsOf(artistSongs, topArtists + newArtists.take(1)),
-            albumSongs = songsOf(albumSongs, topAlbums),
-            genreSongs = songsOf(genreSongs, topGenres),
-            topDaySongs = topDay?.let { rankedByTime(daySongs[it.day].orEmpty()) }.orEmpty(),
-            longestStreakSongs = rankedByTime(streakSongs),
+            artistSongs = artistLists,
+            albumSongs = albumLists,
+            genreSongs = genreLists,
+            topDaySongs = topDayList,
+            longestStreakSongs = streakList,
+            listedSongs = (artistLists.values + albumLists.values + genreLists.values + listOf(topDayList, streakList))
+                .flatMap { it.take(NAMED_PER_LIST) }
+                .distinct()
+                .mapNotNull { songAcc[it] }
+                .associate { it.id to it.entry() },
         )
     }
 
