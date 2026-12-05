@@ -5588,3 +5588,15 @@ tocarlas; solo cambia la portada.
 |---|---|
 | Buscar ▸ panel de sugerencias mientras se escribe ▸ «Sugerencias», y la búsqueda rápida del reproductor ▸ «Sugerencias» | Cada sugerencia lleva delante la **portada** de lo que nombra (dueño: «cuando busco algo y sale la sugerencia quiero que también salga la portada, sea de canción, cantante, disco o playlist»): redonda si es un artista, cuadrada si es canción, disco o lista. Aparece al dejar de escribir un instante; mientras no se conoce (o si ese texto no nombra nada con portada) queda la lupa de siempre en el mismo hueco, así que el texto no se mueve. Tocar la fila sigue buscando ese texto y ↖ lo sigue copiando al campo. |
 | Buscar ▸ «Historial» y «Mejor resultado» | Sin cambios: el historial conserva su reloj, su ✕ y su ↖; «Mejor resultado» ya mostraba su portada. |
+
+## Anexo 2026-12-05 (e): página de artista sin repetidos y discografía sin álbumes ajenos — orden del dueño
+
+Orden: «no quiero nada repetido cuando entro a la página de un artista» y «en las discografías de los cantantes, no en todos pero
+en algunos, mete álbumes que nada que ver con el artista».
+
+| Pantalla | Qué cambia |
+|---|---|
+| Página de artista (móvil y TV), estantes | Un estante ya no dibuja lo que un estante anterior ya muestra: el «Último lanzamiento» fijado no se repite en su estante («Álbumes» / «Sencillos y EP») y un mismo elemento no sale en dos estantes. **No se pierde nada:** el «Ver todos» de cada estante conserva la lista completa, y un estante que se quedaría vacío conserva sus elementos para que su «Ver todos» siga a mano. |
+| Página de artista, «Álbumes» y «Sencillos y EP» | Un lanzamiento que Apple Music lista como álbum y como sencillo entra en un solo estante. El mismo lanzamiento que llega con dos ids (el de la página, sin artista en sus datos, y el encontrado por búsqueda) se muestra una vez. |
+| «Ver todos» de la discografía, fechas de «Último lanzamiento» y radar de Novedades por iTunes | Un lanzamiento de iTunes, o un álbum de YouTube Music que la discografía completa acepta, solo se atribuye al artista si el nombre es el mismo (número final aparte: «Juan Luis Guerra 4.40») o si encabeza un crédito conjunto («Bob Marley & The Wailers»). Un nombre más largo que solo empieza igual es otro artista («Selena Gomez» no es «Selena»). |
+| «Tu biblioteca» frente a «Canciones populares» | Sin cambios: una canción tuya que además es popular puede salir en los dos (son estantes de naturaleza distinta). |

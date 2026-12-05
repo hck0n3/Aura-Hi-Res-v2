@@ -651,11 +651,7 @@ constructor(
         fun credited(a: AlbumItem): Boolean {
             val arts = a.artists
             if (arts.isNullOrEmpty()) return true
-            return arts.any {
-                it.id == artistId ||
-                    it.name.contains(artistName, ignoreCase = true) ||
-                    artistName.contains(it.name, ignoreCase = true)
-            }
+            return arts.any { it.id == artistId || iTunesDiscography.creditedTo(it.name, artistName) }
         }
         // titleMatch is now a top-level helper (see above): the community-playlist materialization must
         // apply the SAME title relation as the album search, and a local function is invisible to it.
