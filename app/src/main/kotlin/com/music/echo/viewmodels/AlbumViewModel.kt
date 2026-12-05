@@ -140,6 +140,13 @@ constructor(
         private val relatedArtistCache = java.util.concurrent.ConcurrentHashMap<String, RelatedArtistData>()
         /** The album artist's page read LIVE from YouTube by an album visit this session, by artist id: another album of theirs asks for nothing. */
         private val artistPageCache = java.util.concurrent.ConcurrentHashMap<String, com.music.innertube.pages.ArtistPage>()
+
+        /** Memory pressure (`App.onTrimMemory`): the three only speed up the next visit; an open album keeps what it already shows. */
+        fun trimMemory() {
+            albumPageCache.clear()
+            relatedArtistCache.clear()
+            artistPageCache.clear()
+        }
     }
 
     init {

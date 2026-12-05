@@ -106,6 +106,11 @@ class OnlinePlaylistViewModel @Inject constructor(
         // network calls. Mirrors ArtistItemsViewModel.completedCache. In-memory only (no Room migration).
         private val completedCache =
             java.util.concurrent.ConcurrentHashMap<String, List<SongItem>>()
+
+        /** Memory pressure (`App.onTrimMemory`): an open playlist keeps its own list; the next visit loads and repairs it again. */
+        fun trimMemory() {
+            completedCache.clear()
+        }
     }
 
     init {

@@ -1295,6 +1295,15 @@ class ArtistViewModel @Inject constructor(
         private val partTimes = java.util.concurrent.ConcurrentHashMap<String, Long>()
         private val completedScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
         private val completedLock = Any()
+
+        /**
+         * Memory pressure (`App.onTrimMemory`): ONLY the two caches that just repaint the next visit sooner (the page kept on disk still
+         * paints at once). The others are answers a running page reads back or keeps on the phone ([keepCompleted]): they stay.
+         */
+        fun trimMemory() {
+            pageCache.clear()
+            popularSongsCache.clear()
+        }
     }
 
     init {
