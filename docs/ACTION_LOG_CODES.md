@@ -1243,6 +1243,7 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 |---|---|
 | `UI.MOODS.ITEM` | Tocar un ánimo o género |
 | `UI.MOODS.BACK` | Atrás (Ánimos y géneros) |
+| `UI.MOODS.RETRY` | «Reintentar» (Ánimos y géneros) |
 
 ### Lanzamientos nuevos
 

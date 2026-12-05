@@ -1577,25 +1577,17 @@ fun AuraHomeScreen(
                                             title = stringResource(R.string.mood_and_genres),
                                             onClick = { ActionLog.tap(ActionId.HOME_MOODS); navController.navigate("mood_and_genres") },
                                         )
-                                        LazyRow(
-                                            contentPadding = PaddingValues(horizontal = AuraSpacing.Gutter),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            modifier = Modifier
-                                                .padding(top = AuraSpacing.SectionGap)
-                                                .tvFocusRestorer(),
-                                        ) {
+                                        AuraShelf {
                                             items(moodAndGenres, key = { it.title }) {
-                                                // Owner 2026-12-02 («ese estilo de las tarjetas no tiene nada que ver con el
-                                                // diseño del app»): the same Aura tile as Buscar ▸ Explorar.
-                                                AuraGenreTile(
+                                                AuraGenreCoverCard(
                                                     label = it.title,
+                                                    width = AuraAlbumShelfWidth * cardScale,
                                                     onClick = {
                                                         ActionLog.tap(ActionId.HOME_MOOD)
                                                         navController.navigate(
                                                             "youtube_browse/${it.endpoint.browseId}?params=${it.endpoint.params}",
                                                         )
                                                     },
-                                                    modifier = Modifier.width(180.dp * cardScale),
                                                     imageUrl = rememberAuraGenreArtUrl(it),
                                                     color = Color(it.stripeColor),
                                                 )

@@ -76,6 +76,7 @@ class TvRemoteFocusGuardTest {
         "ui/newui/AuraSleepTimer.kt",
         "ui/newui/AuraOfflinePlaybackNotice.kt",
         "ui/screens/ListenTogetherScreen.kt",
+        "ui/screens/MoodAndGenresScreen.kt",
     )
 
     /** Files of the Aura UI with no focus mark of their own, and why that is right. */

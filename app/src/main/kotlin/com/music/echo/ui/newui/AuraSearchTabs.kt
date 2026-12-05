@@ -178,7 +178,7 @@ private fun AuraRankBadge(rank: Int, modifier: Modifier = Modifier) {
  * (wide but short) on its phone layout; the pane test keeps a screen squeezed by the split player on it too.
  */
 @Composable
-private fun rememberAuraWideTabs(): Boolean {
+internal fun rememberAuraWideTabs(): Boolean {
     val paneWide = rememberIsWideLayout()
     val windowWide = rememberIsWideShell()
     return paneWide && windowWide

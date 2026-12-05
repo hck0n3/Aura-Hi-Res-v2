@@ -5682,3 +5682,10 @@ No se añade ni se quita ningún botón: cambia lo que el motor de estas listas 
 | Tu año en Aura ▸ historias ▸ canción que suena | Bajo la historia se nombra la canción que está sonando (título · artista); nada mientras está silenciado. |
 | Tu año en Aura ▸ historias nuevas | Cuatro más, con datos que ya se calculaban: «Tu día de la semana», «Tu hora», «Tu número uno» (qué porcentaje de tu tiempo se llevó tu artista nº 1) y «Tu canción más repetida» (solo si alguna sonó 2 veces o más). Ninguna sale sin datos. 8 textos y 1 plural nuevos en `values` y `values-es`. |
 | Tu año en Aura ▸ centro ▸ cabecera | Toma los colores de la portada de la primera historia y su título es más grande. La tarjeta de Inicio y la de la TV conservan su degradado fijo. |
+
+## Anexo 2026-12-05 (n): «Estado de ánimo y géneros» con la apariencia de Aura — orden del dueño
+
+| Pantalla | Qué cambia |
+|---|---|
+| Inicio ▸ estante «Estado de ánimo y géneros» | Cada estado de ánimo o género es una tarjeta de portada con su imagen, del ancho de las tarjetas de álbum y con el nombre debajo (antes, la ficha ancha de Buscar ▸ Explorar). Sin imagen: color liso, nunca una letra. El toque y la cabecera con su acceso a la pantalla completa no cambian. |
+| «Estado de ánimo y géneros» (`mood_and_genres`) | Fondo Aura que sigue a la canción que suena. Cabecera Aura con «Atrás» como primer elemento de la lista; ya no hay barra encima (fila 518: nada tapa las filas). Columnas según el ancho del panel (2 en teléfono, 3 en horizontal, 3 a 5 en pantallas anchas). Esqueleto mientras carga. Si falla: «No se pudieron cargar las recomendaciones. Revisa tu conexión.» con «Reintentar» (`UI.MOODS.RETRY`); antes se quedaba en la línea de carga. Se conservan los títulos de sección, todas las fichas y su destino. |

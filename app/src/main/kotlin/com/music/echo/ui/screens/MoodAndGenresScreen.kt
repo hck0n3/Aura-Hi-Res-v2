@@ -3,40 +3,61 @@
 package iad1tya.echo.music.ui.screens
 
 import android.content.res.Configuration.ORIENTATION_LANDSCAPE
-import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
+import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
-import iad1tya.echo.music.ui.component.IconButton
+import iad1tya.echo.music.ui.component.shimmer.ShimmerHost
+import iad1tya.echo.music.ui.newui.AuraDetailHeader
+import iad1tya.echo.music.ui.newui.AuraEmpty
 import iad1tya.echo.music.ui.newui.AuraGenreTile
-import iad1tya.echo.music.ui.newui.AuraLoadingLine
+import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.AuraSectionHeader
+import iad1tya.echo.music.ui.newui.AuraShapes
 import iad1tya.echo.music.ui.newui.AuraSpacing
+import iad1tya.echo.music.ui.newui.ScrollStateBusReporter
+import iad1tya.echo.music.ui.newui.auraExploreColumns
+import iad1tya.echo.music.ui.newui.auraScreenBackground
+import iad1tya.echo.music.ui.newui.auraStatusBarPadding
+import iad1tya.echo.music.ui.newui.rememberAuraBloom
 import iad1tya.echo.music.ui.newui.rememberAuraGenreArtUrl
+import iad1tya.echo.music.ui.newui.rememberAuraWideTabs
+import iad1tya.echo.music.ui.utils.AuraTvFocusScope
+import iad1tya.echo.music.ui.utils.tvFocusRestorer
 import iad1tya.echo.music.viewmodels.MoodAndGenresViewModel
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
@@ -52,70 +73,139 @@ fun MoodAndGenresScreen(
     val itemsPerRow = if (localConfiguration.orientation == ORIENTATION_LANDSCAPE) 3 else 2
 
     val moodAndGenresList by viewModel.moodAndGenres.collectAsState()
+    val isLoading by viewModel.isLoading.collectAsState()
+    val wideTabs = rememberAuraWideTabs()
+
+    val playerConnection = LocalPlayerConnection.current
+    val mediaMetadata by playerConnection?.mediaMetadata?.collectAsState()
+        ?: remember { mutableStateOf(null) }
+    val bloom = rememberAuraBloom(mediaMetadata?.id)
+
+    val listState = rememberLazyListState()
+    // Registry row 196: freeze the shell chrome's haze sampling while any list is mid-gesture/fling.
+    ScrollStateBusReporter { listState.isScrollInProgress }
+
+    val insets = LocalPlayerAwareWindowInsets.current
+    val bottomPad = insets.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding() + 24.dp
 
     // Owner 2026-12-02 («todo en esta app tiene que seguir con el mismo diseño… lo más premium posible»): the same Aura
     // layout as Buscar ▸ Explorar — section headers, the Aura tile, the gutter — instead of the classic Material buttons.
-    LazyColumn(
-        contentPadding = LocalPlayerAwareWindowInsets.current
-            .add(androidx.compose.foundation.layout.WindowInsets(top = iad1tya.echo.music.constants.AppBarHeight))
-            .asPaddingValues(),
-    ) {
-        if (moodAndGenresList == null) {
-            item(key = "mood_and_genres_loading") {
-                AuraLoadingLine(Modifier.animateItem())
-            }
-        }
-
-        // Review 2026-12-04: a header and then one item per row (as Buscar ▸ Explorar), so only the rows shown are composed and
-        // only their tiles ask for their artwork.
-        moodAndGenresList?.forEachIndexed { index, moodAndGenres ->
-            item(key = "mood_and_genres_section_$index") {
-                AuraSectionHeader(title = moodAndGenres.title, modifier = Modifier.animateItem())
-            }
-            itemsIndexed(
-                items = moodAndGenres.items.chunked(itemsPerRow),
-                key = { rowIndex, _ -> "mood_and_genres_section_${index}_row_$rowIndex" },
-            ) { _, row ->
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+    AuraTvFocusScope {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .auraScreenBackground(bloom, intensity = 0.42f),
+        ) {
+            BoxWithConstraints(
+                Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(insets.only(WindowInsetsSides.Horizontal)),
+            ) {
+                // Never fewer than before (two, three with the phone on its side); a wide pane gets Explorar's three to five.
+                val columns = maxOf(itemsPerRow, auraExploreColumns(maxWidth, wideTabs))
+                val tileMinHeight = if (wideTabs) 84.dp else 64.dp
+                LazyColumn(
+                    state = listState,
+                    // Row 518: the status bar only — this screen draws no bar over the list, its header is the first item.
+                    contentPadding = PaddingValues(
+                        top = auraStatusBarPadding(),
+                        bottom = bottomPad,
+                    ),
                     modifier = Modifier
-                        .animateItem()
-                        .fillMaxWidth()
-                        .padding(horizontal = AuraSpacing.Gutter, vertical = 5.dp),
+                        .fillMaxSize()
+                        .tvFocusRestorer(),
                 ) {
-                    row.forEach {
-                        AuraGenreTile(
-                            label = it.title,
-                            onClick = {
-                                ActionLog.tap(ActionId.MOODS_ITEM)
-                                navController.navigate("youtube_browse/${it.endpoint.browseId}?params=${it.endpoint.params}")
-                            },
-                            modifier = Modifier.weight(1f),
-                            imageUrl = rememberAuraGenreArtUrl(it),
-                            color = Color(it.stripeColor),
+                    item(key = "mood_and_genres_header", contentType = "mood_and_genres_header") {
+                        AuraDetailHeader(
+                            title = stringResource(R.string.mood_and_genres),
+                            onBack = { ActionLog.tap(ActionId.MOODS_BACK); navController.navigateUp() },
+                            modifier = Modifier.animateItem(),
                         )
                     }
 
-                    repeat(itemsPerRow - row.size) {
-                        Spacer(Modifier.weight(1f))
+                    if (moodAndGenresList == null && isLoading) {
+                        item(key = "mood_and_genres_loading", contentType = "mood_and_genres_loading") {
+                            ShimmerHost(modifier = Modifier.animateItem()) {
+                                Spacer(
+                                    Modifier
+                                        .padding(start = AuraSpacing.Gutter, top = AuraSpacing.SectionTop)
+                                        .width(160.dp)
+                                        .height(22.dp)
+                                        .clip(AuraShapes.Pill)
+                                        .background(AuraPalette.SurfaceFill),
+                                )
+                                repeat(8) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = AuraSpacing.Gutter, vertical = 5.dp),
+                                    ) {
+                                        repeat(columns) {
+                                            Spacer(
+                                                Modifier
+                                                    .weight(1f)
+                                                    .height(tileMinHeight)
+                                                    .clip(AuraShapes.Card)
+                                                    .background(AuraPalette.SurfaceFill),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (moodAndGenresList == null && !isLoading) {
+                        item(key = "mood_and_genres_failed", contentType = "mood_and_genres_failed") {
+                            AuraEmpty(
+                                text = stringResource(R.string.couldnt_load_recommendations),
+                                modifier = Modifier.animateItem(),
+                                actionLabel = stringResource(R.string.retry),
+                                onAction = { ActionLog.tap(ActionId.MOODS_RETRY); viewModel.retry() },
+                            )
+                        }
+                    }
+
+                    // Review 2026-12-04: a header and then one item per row (as Buscar ▸ Explorar), so only the rows shown are
+                    // composed and only their tiles ask for their artwork.
+                    moodAndGenresList?.forEachIndexed { index, moodAndGenres ->
+                        item(key = "mood_and_genres_section_$index") {
+                            AuraSectionHeader(title = moodAndGenres.title, modifier = Modifier.animateItem())
+                        }
+                        itemsIndexed(
+                            items = moodAndGenres.items.chunked(columns),
+                            key = { rowIndex, _ -> "mood_and_genres_section_${index}_row_$rowIndex" },
+                        ) { _, row ->
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier
+                                    .animateItem()
+                                    .fillMaxWidth()
+                                    .padding(horizontal = AuraSpacing.Gutter, vertical = 5.dp),
+                            ) {
+                                row.forEach {
+                                    AuraGenreTile(
+                                        label = it.title,
+                                        onClick = {
+                                            ActionLog.tap(ActionId.MOODS_ITEM)
+                                            navController.navigate("youtube_browse/${it.endpoint.browseId}?params=${it.endpoint.params}")
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                        minHeight = tileMinHeight,
+                                        imageUrl = rememberAuraGenreArtUrl(it),
+                                        color = Color(it.stripeColor),
+                                    )
+                                }
+
+                                repeat(columns - row.size) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
     }
-
-    iad1tya.echo.music.ui.component.AuraTopAppBar(
-        title = { Text(stringResource(R.string.mood_and_genres)) },
-        navigationIcon = {
-            IconButton(
-                onClick = { ActionLog.tap(ActionId.MOODS_BACK); navController.navigateUp() },
-                onLongClick = null,
-            ) {
-                Icon(
-                    painterResource(R.drawable.arrow_back),
-                    contentDescription = null,
-                )
-            }
-        },
-    )
 }

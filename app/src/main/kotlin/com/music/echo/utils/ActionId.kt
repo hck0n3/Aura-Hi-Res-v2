@@ -961,6 +961,7 @@ enum class ActionId(val code: String) {
     // ── Moods and genres ──
     MOODS_ITEM("UI.MOODS.ITEM"),
     MOODS_BACK("UI.MOODS.BACK"),
+    MOODS_RETRY("UI.MOODS.RETRY"),
 
     // ── New releases ──
     NEWREL_ITEM("UI.NEWREL.ITEM"),
