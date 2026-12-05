@@ -196,7 +196,9 @@ fun NavGraphBuilder.navigationBuilder(
     }
 
     composable("account") {
-        AccountScreen(navController, scrollBehavior)
+        AuraSettingsPaneFrame(navController, it) {
+            AccountScreen(navController, scrollBehavior)
+        }
     }
 
     composable("new_release") {

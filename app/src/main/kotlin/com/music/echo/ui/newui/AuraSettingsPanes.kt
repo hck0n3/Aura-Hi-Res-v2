@@ -77,6 +77,7 @@ val AURA_SETTINGS_PANE_FROM_SETTINGS: Map<String, String> = mapOf(
     "settings/terms" to "settings/about",
     "settings/privacy_policy" to "settings/about",
     "settings/spotify_import" to "settings/accounts",
+    "account" to "settings/accounts",
     "migration" to "settings/backup_restore",
     "migration/tidal" to "settings/backup_restore",
     "migration/apple" to "settings/backup_restore",
