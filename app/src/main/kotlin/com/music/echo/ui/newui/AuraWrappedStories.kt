@@ -1,5 +1,7 @@
 package iad1tya.echo.music.ui.newui
 
+import android.app.Activity
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -222,19 +224,33 @@ internal fun AuraWrappedStories(
     val clock = remember { Animatable(0f) }
     var clockPage by remember { mutableIntStateOf(-1) }
     var held by remember { mutableStateOf(false) }
+    var clockDone by remember { mutableStateOf(false) }
     val turning = timed && pagerState.isScrollInProgress
     LaunchedEffect(timed, settledPage, held, away, turning) {
         if (!timed) return@LaunchedEffect
         if (clockPage != settledPage) {
             clockPage = settledPage
             clock.snapTo(0f)
+            clockDone = false
         }
         if (held || away || turning) return@LaunchedEffect
         val left = ((1f - clock.value) * AURA_WRAPPED_STORY_MILLIS).toInt()
-        if (left <= 0) return@LaunchedEffect
+        if (left <= 0) {
+            clockDone = true
+            return@LaunchedEffect
+        }
         clock.animateTo(1f, tween(durationMillis = left, easing = LinearEasing))
         // The last card stays: the summary is the one the user shares.
-        if (settledPage < cards.size - 1) go(1)
+        if (settledPage < cards.size - 1) go(1) else clockDone = true
+    }
+    // The cards turn by themselves, so the screen must not sleep on them: kept on while a card's clock has time left, and
+    // let go once the last one is full. Set again at every card, because the player's own effect clears the same flag.
+    val context = LocalContext.current
+    val awake = timed && !away && !clockDone
+    DisposableEffect(awake, settledPage) {
+        val window = (context as? Activity)?.window
+        if (awake) window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
     }
     // Without a clock a long press still turns the card when the finger lifts, as it always did.
     val swallowLongPress: (Offset) -> Unit = {}
