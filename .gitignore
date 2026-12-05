@@ -280,3 +280,37 @@ __pycache__/
 
 # rclone executables built by scripts/build-rclone-android.sh (row 886): built from source, never committed
 tools/rclone-android/out/
+
+# Kept on the owner's PC only: not app code, must not be on the public repo
+app/reply_next.json
+app/yt_video_next.json
+app/server.json
+/fase19-*.ps1
+/fase20-*.ps1
+/jar-diff.ps1
+/osv-query.ps1
+/old-newpipe-team.kt
+/icono que quiero.jpeg
+/.auto_config_enabled
+/.mcp.json
+/.aura-mockup/
+/Screenshots/
+/assets/*
+!/assets/download.png
+/memoria-proyecto/
+/MEMORIA.md
+/PROJECT_MEMORY.md
+/PLAN.md
+/PLAN RONDA*.md
+/SUPER AUDITORIA*.md
+/.cursor/
+/docs/superpowers/
+/docs/audit/
+/docs/plan/
+/docs/legal/
+/docs/C2_AUDITORIA_UNA_SOLA_INTERFAZ.md
+/docs/CHANGELOG_0.6.*.md
+/docs/CRASH_REPORTS.md
+/docs/DRIVE_BACKUP_PLAN.md
+/docs/INVESTIGACION_*.md
+/docs/PLAN_*.md
