@@ -85,6 +85,7 @@ constructor(
         val isPlayed: (MediaMetadata) -> Boolean,
         val familiarity: (MediaMetadata) -> Double,
         val total: Int,
+        val discoverSeed: String?,
     )
 
     private var alternateArgs: AlternateArgs? = null
@@ -144,6 +145,7 @@ constructor(
                         model = args.model,
                         taste = args.taste,
                         lockedArtist = iad1tya.echo.music.playlistimport.RequestArtistTargets.get(args.contextId)?.name,
+                        discoverSeed = args.discoverSeed,
                     )
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
@@ -411,7 +413,7 @@ constructor(
             val fillWillRun = firstSongs.size < requestedTotal && !closedKaraoke
             alternateArgs = AlternateArgs(
                 contextId, prompt, provider, apiKey, baseUrl, model, focus, taste,
-                isFamiliar, isPlayed, familiarity, requestedTotal,
+                isFamiliar, isPlayed, familiarity, requestedTotal, produced.discoverSeed,
             )
             _last.value = LastMusicRequest(
                 produced.name, firstSongs, contextId, fillRunning = fillWillRun,
@@ -432,7 +434,7 @@ constructor(
                     try {
                         fillInBackground(
                             contextId, prompt, requestedTotal, provider, apiKey, baseUrl, model, taste, firstSongs,
-                            focus, isFamiliar, isPlayed, familiarity,
+                            focus, isFamiliar, isPlayed, familiarity, produced.discoverSeed,
                         )
                     } finally {
                         _last.update { current ->
@@ -464,6 +466,7 @@ constructor(
         isFamiliar: (MediaMetadata) -> Boolean,
         isPlayed: (MediaMetadata) -> Boolean,
         familiarity: (MediaMetadata) -> Double,
+        discoverSeed: String?,
     ) {
         val fuller = runCatching {
             AiPlaylistGenerator.produce(
@@ -479,6 +482,7 @@ constructor(
                 taste = taste,
                 context = context,
                 lockedArtist = iad1tya.echo.music.playlistimport.RequestArtistTargets.get(contextId)?.name,
+                discoverSeed = discoverSeed,
             )
         }.getOrNull()
         if (fuller == null || fuller.songs.isEmpty()) return

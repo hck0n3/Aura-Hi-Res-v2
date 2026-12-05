@@ -195,6 +195,8 @@ object AiPlaylistGenerator {
         /** Row 651: the ONE artist the request named (and their channel, when known), for the queue that continues it. */
         val lockedArtist: String? = null,
         val lockedArtistId: String? = null,
+        /** «Algo diferente»: the most played artist this request drew ([personalFromHistory]), for its later passes. */
+        val discoverSeed: String? = null,
     )
 
     /**
@@ -243,6 +245,8 @@ object AiPlaylistGenerator {
         context: android.content.Context? = null,
         /** Row 651: the artist an earlier pass of THIS request confirmed (top-up, second option) — held even if the search fails. */
         lockedArtist: String? = null,
+        /** [Produced.discoverSeed] of an earlier pass of THIS request (top-up, second option): the list stays next to one artist. */
+        discoverSeed: String? = null,
     ): Produced? {
         // Fila 361: what was really asked (styles, faith, language, year, count, "sin…", "parecido a…").
         val intent = MusicRequestIntent.parse(prompt)
@@ -274,7 +278,7 @@ object AiPlaylistGenerator {
         }
         val soloArtist = AiPlaylistConstraints.extractSoloArtist(intent.cleanPrompt) ?: lockedArtist
         val startedAt = System.currentTimeMillis()
-        val racedRaw = personalFromHistory(database, prompt, count, taste, context, intent) ?: produceRacing(
+        val racedRaw = personalFromHistory(database, prompt, count, taste, context, intent, discoverSeed) ?: produceRacing(
             database, prompt, count, soloArtist, provider, apiKey, baseUrl, model, onResolveProgress, taste,
             context, intent,
         )
@@ -593,7 +597,7 @@ object AiPlaylistGenerator {
     /**
      * Requests about the LISTENER ([MusicRequestPersonal]) are answered from the phone's own play history, before the AI is asked
      * (key or no key). The history never leaves the phone; «algo diferente» only searches YouTube Music for ONE of the most played
-     * artists by name, as opening that artist's radio does. Null = not such a request, or no history yet: the usual ladder answers.
+     * artists by name, as opening that artist's radio does (the same one in every pass of a request: [discoverSeed]). Null = not such a request, or no history yet: the usual ladder answers.
      *  · «lo que más escucho» — the most played songs, most played first; what was served a moment ago is left out, so the
      *    background top-up and a repeated request go on down the list.
      *  · «algo diferente» — music next to what is played most («parecido a» one of the most played artists); the caller keeps
@@ -606,7 +610,9 @@ object AiPlaylistGenerator {
         taste: iad1tya.echo.music.reco.TasteProfile?,
         context: android.content.Context?,
         intent: MusicRequestIntent.Intent,
+        discoverSeed: String?,
     ): Produced? {
+        var drawn: String? = null
         val songs = when (MusicRequestPersonal.parse(prompt)) {
             MusicRequestPersonal.Kind.MOST_PLAYED -> {
                 val top = runCatching { database.mostPlayedSongs(0L, limit = POOL_TARGET + count).first() }.getOrNull().orEmpty()
@@ -615,9 +621,10 @@ object AiPlaylistGenerator {
                     .also { served -> MusicRequestRecents.markServed(served.map { it.id }) }
             }
             MusicRequestPersonal.Kind.DISCOVER -> {
-                val seed = runCatching { database.mostPlayedArtists(0L).first() }.getOrNull().orEmpty()
+                val seed = discoverSeed ?: runCatching { database.mostPlayedArtists(0L).first() }.getOrNull().orEmpty()
                     .map { it.artist.name }.filter { it.isNotBlank() }.randomOrNull()
                     ?: return null
+                drawn = seed
                 val outcome = try {
                     withTimeoutOrNull(MUSIC_REQUEST_SEARCH_BUDGET_MS) {
                         searchFallbackPlaylist(prompt, null, count, taste, context, intent.copy(likeArtist = seed, cleanPrompt = ""))
@@ -631,7 +638,9 @@ object AiPlaylistGenerator {
             }
             null -> return null
         }
-        return songs.takeIf { it.isNotEmpty() }?.let { Produced(name = prompt.trim().take(MAX_NAME_LENGTH), songs = it, fromAi = false) }
+        return songs.takeIf { it.isNotEmpty() }?.let {
+            Produced(name = prompt.trim().take(MAX_NAME_LENGTH), songs = it, fromAi = false, discoverSeed = drawn)
+        }
     }
 
     suspend fun generate(
