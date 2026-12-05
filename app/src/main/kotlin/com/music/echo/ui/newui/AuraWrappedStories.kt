@@ -261,8 +261,8 @@ internal fun AuraWrappedStories(
             .background(AuraPalette.Ground),
     ) {
         // A view of the stories' own holds the screen on, never the window's flag: the lyrics, Modo Ambiente and the player's
-        // own switch share that one and would lose their hold with it.
-        AndroidView(factory = { View(it) }, update = { it.keepScreenOn = awake }, modifier = Modifier.size(0.dp))
+        // own switch share that one and would lose their hold with it. Only where the cards have a clock: never on a TV.
+        if (timed) AndroidView(factory = { View(it) }, update = { it.keepScreenOn = awake }, modifier = Modifier.size(0.dp))
         // The wide shell's own rule: never a phone on its side, which keeps the whole width and a smaller artwork instead.
         val window = auraWindowInfo()
         val wide = isWideLayoutWindow(window.widthDp, window.heightDp) && maxWidth >= AURA_MEDIUM_MIN_WIDTH_DP.dp
