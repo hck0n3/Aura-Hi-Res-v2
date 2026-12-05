@@ -14,7 +14,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -252,8 +254,6 @@ internal fun AuraWrappedStories(
         if (awake) window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
     }
-    // Without a clock a long press still turns the card when the finger lifts, as it always did.
-    val swallowLongPress: (Offset) -> Unit = {}
 
     // The D-pad lands here, so left / right turn the cards from the first press. Once, at entry.
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
@@ -395,24 +395,32 @@ internal fun AuraWrappedStories(
                         modifier = Modifier
                             .fillMaxSize()
                             .pointerInput(cards.size, timed) {
-                                detectTapGestures(
-                                    // A finger resting on the card holds its clock; lifted after a long hold, it turns nothing.
-                                    onPress = {
-                                        held = true
-                                        tryAwaitRelease()
+                                awaitEachGesture {
+                                    val down = awaitFirstDown()
+                                    down.consume()
+                                    // A finger resting on the card holds its clock; lifted after a long hold, it turns nothing
+                                    // (without a clock it still turns the card, as it always did). The moves stay with the
+                                    // pager, so a swipe made from that hold turns the card.
+                                    held = true
+                                    val up = try {
+                                        waitForUpOrCancellation()
+                                    } finally {
                                         held = false
-                                    },
-                                    onLongPress = swallowLongPress.takeIf { timed },
-                                    onTap = { offset ->
-                                        if (offset.x < size.width / 3f) {
-                                            ActionLog.tap(ActionId.WRAPPED_PREVIOUS)
-                                            go(-1)
-                                        } else {
-                                            ActionLog.tap(ActionId.WRAPPED_NEXT)
-                                            go(1)
-                                        }
-                                    },
-                                )
+                                    }
+                                    if (up == null) return@awaitEachGesture
+                                    up.consume()
+                                    if (timed && up.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis) {
+                                        return@awaitEachGesture
+                                    }
+                                    val offset = up.position
+                                    if (offset.x < size.width / 3f) {
+                                        ActionLog.tap(ActionId.WRAPPED_PREVIOUS)
+                                        go(-1)
+                                    } else {
+                                        ActionLog.tap(ActionId.WRAPPED_NEXT)
+                                        go(1)
+                                    }
+                                }
                             }
                             .semantics { contentDescription = nextLabel },
                     ) {
