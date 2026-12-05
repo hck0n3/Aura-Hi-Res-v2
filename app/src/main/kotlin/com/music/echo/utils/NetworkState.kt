@@ -64,6 +64,15 @@ object NetworkState {
     /** Bumped on every `onCapabilitiesChanged`, AFTER [validated] was re-read for it. */
     val capsEpoch: StateFlow<Long> = _capsEpoch.asStateFlow()
 
+    private val _lackedInternetEpoch = MutableStateFlow<Long?>(null)
+
+    /** The [epoch] on which Inicio's feed failed twice in a row for lack of internet; null once it loads. Screens only. */
+    val lackedInternetEpoch: StateFlow<Long?> = _lackedInternetEpoch.asStateFlow()
+
+    fun noteLackedInternet(epoch: Long?) {
+        _lackedInternetEpoch.value = epoch
+    }
+
     private var connectivityManager: ConnectivityManager? = null
     private var pendingOffline: Job? = null
     private var started = false

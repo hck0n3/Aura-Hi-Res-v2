@@ -1201,6 +1201,9 @@ class HomeViewModel @Inject constructor(
         cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) == false
     }.getOrDefault(false)
 
+    private fun feedLacksInternet(): Boolean =
+        feedLackedInternetEpoch.value != null || iad1tya.echo.music.utils.NetworkState.lackedInternetEpoch.value != null
+
     /**
      * The home feed (personalised when the account cookie is set). Kept as [homePage] (chips, the raw shelves) — or as the
      * page a mood chip goes back to when one is open — and, signed in, split by role into [ytmShelves].
@@ -1216,8 +1219,19 @@ class HomeViewModel @Inject constructor(
             feedLackedInternetEpoch.value =
                 if (noInternet && unvalidatedMeansNoInternet()) iad1tya.echo.music.utils.NetworkState.epoch.value else null
             if (noInternet) iad1tya.echo.music.playback.PlaybackOfflineSession.noteScreenConnectivityFailure()
-        }.getOrNull() ?: return
+        }.getOrNull() ?: run {
+            val epoch = feedLackedInternetEpoch.value ?: return
+            delay(iad1tya.echo.music.utils.AutoOfflinePolicy.OFFLINE_DEBOUNCE_MS)
+            YouTube.home().onFailure {
+                if (iad1tya.echo.music.playback.PlaybackErrorClassifier.isConnectivityCause(it) && unvalidatedMeansNoInternet() &&
+                    epoch == iad1tya.echo.music.utils.NetworkState.epoch.value
+                ) {
+                    iad1tya.echo.music.utils.NetworkState.noteLackedInternet(epoch)
+                }
+            }.getOrNull() ?: return
+        }
         feedLackedInternetEpoch.value = null
+        iad1tya.echo.music.utils.NetworkState.noteLackedInternet(null)
         val filtered = page.copy(
             sections = page.sections.mapNotNull { section ->
                 val filteredItems = section.items
@@ -1387,6 +1401,10 @@ class HomeViewModel @Inject constructor(
      * one check per return, no timer.
      */
     fun reloadFeedIfStale() {
+        if (feedLacksInternet() && !iad1tya.echo.music.utils.NetworkState.validated.value) {
+            refresh()
+            return
+        }
         val now = System.currentTimeMillis()
         if (!auraHomeFeedIsStale(feedLoadedAtMs, now)) return
         if (feedReloading || isLoading.value || isRefreshing.value || !hasPlayHistory.value) return
@@ -1747,6 +1765,11 @@ class HomeViewModel @Inject constructor(
             syncUtils.tryAutoSync()
         }
 
+        viewModelScope.launch {
+            iad1tya.echo.music.utils.NetworkState.validated.drop(1).collect { validated ->
+                if (validated && feedLacksInternet()) refresh()
+            }
+        }
 
         viewModelScope.launch(Dispatchers.IO) {
             context.dataStore.data

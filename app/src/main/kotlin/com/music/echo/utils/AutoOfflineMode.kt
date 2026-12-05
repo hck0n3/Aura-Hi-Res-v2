@@ -32,9 +32,13 @@ fun rememberOfflineState(): OfflineState {
     val auto by rememberPreference(AutoOfflineModeKey, true)
     val online by NetworkState.online.collectAsState()
     val playbackOffline by iad1tya.echo.music.playback.PlaybackOfflineSession.active.collectAsState()
+    val lackedInternetEpoch by NetworkState.lackedInternetEpoch.collectAsState()
+    val epoch by NetworkState.epoch.collectAsState()
+    val validated by NetworkState.validated.collectAsState()
+    val reachable = online && !(lackedInternetEpoch == epoch && !validated)
     return OfflineState(
-        offline = AutoOfflinePolicy.offline(manual = manual, auto = auto, online = online, playbackOffline = playbackOffline),
+        offline = AutoOfflinePolicy.offline(manual = manual, auto = auto, online = reachable, playbackOffline = playbackOffline),
         manual = manual,
-        automatic = AutoOfflinePolicy.automatic(manual = manual, auto = auto, online = online, playbackOffline = playbackOffline),
+        automatic = AutoOfflinePolicy.automatic(manual = manual, auto = auto, online = reachable, playbackOffline = playbackOffline),
     )
 }
