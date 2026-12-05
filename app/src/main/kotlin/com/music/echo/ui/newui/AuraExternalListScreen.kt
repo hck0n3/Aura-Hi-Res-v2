@@ -186,17 +186,45 @@ internal fun AuraExternalListScreen(
         else -> null
     }
 
+    val queueContextId = viewModel.listContextId
+    var queuedIds by rememberSaveable { mutableStateOf<Set<String>?>(null) }
+    val startQueue: (List<SongItem>, Int, Boolean) -> Unit = { items, startIndex, shuffled ->
+        queuedIds = items.mapTo(HashSet()) { it.id }
+        playerConnection.playQueue(
+            ListQueue(
+                title = title,
+                items = items.map { it.toMediaItem() },
+                startIndex = startIndex,
+                contextId = queueContextId,
+                startShuffled = shuffled,
+            ),
+        )
+    }
+    LaunchedEffect(songs) {
+        if (queueContextId == null) return@LaunchedEffect
+        playerConnection.queueWindows.collect { windows ->
+            val queued = queuedIds ?: return@collect
+            val service = playerConnection.service
+            if (service.initialLoadPendingGeneration == service.queueGeneration ||
+                playerConnection.shuffleContextId != queueContextId
+            ) {
+                return@collect
+            }
+            val unhandled = songs.filter { it.id !in queued }
+            if (unhandled.isEmpty()) return@collect
+            queuedIds = queued + unhandled.map { it.id }
+            val inQueue = windows.mapTo(HashSet()) { it.mediaItem.mediaId }
+            val matchedLater = unhandled.filter { it.id !in inQueue }
+            if (matchedLater.isEmpty()) return@collect
+            runCatching { playerConnection.extendQueueForContext(queueContextId, matchedLater.map { it.toMediaItem() }) }
+        }
+    }
+
     val playFrom: (SongItem) -> Unit = { song ->
         if (song.id == mediaMetadata?.id) {
             playerConnection.togglePlayPause()
         } else {
-            playerConnection.playQueue(
-                ListQueue(
-                    title = title,
-                    items = songs.map { it.toMediaItem() },
-                    startIndex = songs.indexOfFirst { it.id == song.id }.coerceAtLeast(0),
-                ),
-            )
+            startQueue(songs, songs.indexOfFirst { it.id == song.id }.coerceAtLeast(0), false)
         }
     }
 
@@ -268,20 +296,8 @@ internal fun AuraExternalListScreen(
                                     songs = songs,
                                     downloadState = downloadState,
                                     listState = heroListState,
-                                    onPlay = {
-                                        playerConnection.playQueue(
-                                            ListQueue(title = title, items = songs.map { it.toMediaItem() }),
-                                        )
-                                    },
-                                    onShuffle = {
-                                        playerConnection.playQueue(
-                                            ListQueue(
-                                                title = title,
-                                                items = songs.shuffled().map { it.toMediaItem() },
-                                                startShuffled = true,
-                                            ),
-                                        )
-                                    },
+                                    onPlay = { startQueue(songs, 0, false) },
+                                    onShuffle = { startQueue(songs.shuffled(), 0, true) },
                                     onSearch = { isSearching = true },
                                     onMenu = {
                                         menuState.show {

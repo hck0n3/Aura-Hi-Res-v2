@@ -21,6 +21,8 @@ object ShuffleContexts {
 
     fun album(albumId: String): String = "AL:$albumId"
 
+    fun externalList(key: String): String = "XL:$key"
+
     /**
      * Owned / created lists keep `PL:<local id>` so existing memory is not orphaned.
      * Followed YouTube lists share `OL:<browseId>` whether opened from Biblioteca (local row) or

@@ -338,6 +338,7 @@ constructor(
     /** The artist-page list's own image as its opener gave it ([ArtistListResolver.registerCover]; null = none) and where its songs come from. */
     val listCover: String? = listKey?.let { ArtistListResolver.coverOf(it) }
     val listKind: iad1tya.echo.music.ui.screens.artist.ArtistLists.Kind? = listKey?.kind
+    val listContextId: String? = listKey?.let { iad1tya.echo.music.playback.ShuffleContexts.externalList(it.value) }
 
     // The «Álbumes en vivo» of the artist page this list was opened from: shown there, so never repeated here — neither from YouTube
     // Music's list nor from the iTunes completion (owner 2026-12-03). Empty for any other list.

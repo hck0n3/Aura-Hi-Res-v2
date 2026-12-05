@@ -5700,3 +5700,9 @@ No se añade ni se quita ningún botón: cambia lo que el motor de estas listas 
 | Pedir música (sin IA) ▸ cómo lee el pedido | «Lo nuevo de X» fija al artista y ordena por lo más reciente; «30 minutos de…» o «2 horas de…» se convierten en número de canciones (una por cada tres minutos); «salsa para bailar» prioriza las listas que prueban el estilo y el momento; «sin reguetón» descarta las listas cuyo título nombra ese estilo; una palabra de relleno («que», «más») ya no fija una canción. |
 | Cola inteligente tras un pedido | Recuerda «sin X»: no entra una canción cuyo estilo conocido sea el excluido (nunca por familia, nunca una desconocida). Un pedido que solo excluye no cambia el carril que la cola detecta. |
 | Cola inteligente sin IA ▸ relleno | Cuando casi nada del lote está comprobado, la segunda opinión local ya no es todo o nada: solo se quedan las canciones sin comprobar que hacen falta para que queden dos, y entre ellas van primero las del artista del contexto y las del género de la misma familia antes que una desconocida. Sin cambios visibles; con el juez de IA encendido no cambia nada. |
+
+## Anexo 2026-12-05 (p): arreglos de la revisión con ojos frescos antes de la beta 2.0.70-beta1
+
+| Pantalla | Qué cambia |
+|---|---|
+| Lista traída de otra plataforma ▸ «Reproducir», «Aleatorio» o tocar una fila mientras la lista aún se completa | La cola ya no se queda en las canciones encontradas hasta ese momento: las que se encuentran después se añaden al final de esa misma cola mientras la página siga abierta (también debajo del reproductor y al volver a ella). Nunca entran en otra cola ni se repite una que ya esté. La lista pasa a tener memoria de «Aleatorio mejorado», como las demás listas. «Descargar» y «Más» siguen actuando sobre lo encontrado hasta ese momento. Ningún elemento nuevo, movido ni oculto. |
