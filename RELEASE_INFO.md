@@ -16,13 +16,13 @@ Beta de prueba sobre la 2.0.69. Conserva tus datos y tu sesión; llega por el ac
 ## Tu año en Aura
 
 - 6. **«¡Vamos allá!» con música:** abre las historias y en cada una suenan las canciones de su número uno.
-- 7. **Historias que avanzan solas:** como en Spotify; deja el dedo encima para detenerlas.
+- 7. **Historias que avanzan solas:** como en Spotify; la pantalla no se apaga y con el dedo encima se detienen.
 - 8. **Más vistoso:** cada historia toma los colores de su portada y las cifras salen en grande.
 - 9. **Cuatro historias nuevas:** tu día de la semana, tu hora, cuánto escuchaste a tu número uno y tu canción más repetida.
 
 ## Inicio y Buscar
 
-- 10. **Inicio más limpio:** se quitó «Tus listas de la nube».
+- 10. **Inicio más limpio:** se quitó «Tus listas de la nube»; ahora se abre desde Ajustes ▸ Cuentas.
 - 11. **Sugerencias con portada:** al buscar, cada sugerencia muestra su portada (canción, artista, disco o lista).
 - 12. **«Estado de ánimo y géneros» con el estilo de Aura:** tarjetas con imagen en Inicio y pantalla nueva al entrar.
 - 13. **Dentro de cada estado de ánimo o género:** imagen y título grandes, fondo con sus colores y las listas en estantes.
@@ -45,12 +45,12 @@ Beta de prueba sobre la 2.0.69. Conserva tus datos y tu sesión; llega por el ac
 ## Sin conexión
 
 - 23. **Wi-Fi o datos sin internet:** Aura lo comprueba con otra canción y pasa sola a tu música descargada.
-- 24. **Inicio sin internet:** aparece el aviso con «Continuar sin conexión» aunque el Wi-Fi siga conectado.
+- 24. **Pantallas sin internet:** aunque el Wi-Fi siga conectado, Inicio, Biblioteca, Buscar y Novedades pasan solas a tu música descargada; con el modo automático apagado sale «Continuar sin conexión».
 
 ## Modo TV
 
 - 25. **Fondos con color:** cada pantalla toma el color de la portada del disco, lista o artista que abres, o de lo que suena.
-- 26. **Tus listas como en Spotify:** al abrir una lista tuya ves su página de TV con portada, número de canciones, reproducir y aleatorio.
+- 26. **Tus listas como en Spotify:** todas, también Me gusta, Mi top, Descargado y En caché, abren su página de TV con portada, número de canciones, reproducir y aleatorio.
 - 27. **«Gestionar»:** un botón abre todas las opciones de la lista (ordenar, buscar, descargar, añadir música).
 - 28. **Tu biblioteca:** en «Listas» también salen Me gusta, Descargado y Mi top, y se traen las listas de tu cuenta que faltaban.
 
