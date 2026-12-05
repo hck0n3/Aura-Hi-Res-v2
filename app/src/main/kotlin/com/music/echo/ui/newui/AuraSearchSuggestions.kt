@@ -1,6 +1,7 @@
 package iad1tya.echo.music.ui.newui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,10 +12,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -35,6 +38,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
@@ -134,7 +138,7 @@ fun AuraOnlineSearchSuggestions(
     // New suggestions must start from the top — otherwise typing leaves the list mid-scroll and
     // history/suggestions appear to "rise from the bottom".
     val resetGate = rememberAuraScrollResetGate()
-    LaunchedEffect(query, viewState) {
+    LaunchedEffect(query, viewState.copy(suggestionArt = emptyMap())) {
         if (!resetGate.shouldReset(query)) return@LaunchedEffect
         if (!lazyListState.isScrollInProgress) {
             lazyListState.scrollToItem(0)
@@ -244,6 +248,7 @@ fun AuraOnlineSearchSuggestions(
                     onQueryChange(TextFieldValue(suggestion, TextRange(suggestion.length)))
                 },
                 modifier = Modifier,
+                art = viewState.suggestionArt[suggestion],
             )
         }
 
@@ -364,6 +369,7 @@ internal fun AuraQueryRow(
     modifier: Modifier = Modifier,
     first: Boolean = true,
     last: Boolean = true,
+    art: YTItem? = null,
 ) {
     // Fila 498 (dueño 2026-10-21: «el historial de Buscar con el estilo de las opciones del menú ⋯»): las filas del historial
     // (y las sugerencias) son una losa de cristal continua — el mismo material, el texto grande y los separadores finos del
@@ -373,9 +379,10 @@ internal fun AuraQueryRow(
         onClick = onClick,
         icon = if (fromHistory) R.drawable.history else R.drawable.search,
         iconTint = AuraPalette.OnGroundMuted,
+        leading = if (fromHistory) null else { { AuraSuggestionArt(art) } },
         modifier = modifier
             .padding(horizontal = AuraSpacing.Gutter)
-            .auraGlassSegment(first = first, last = last, dividerInset = 56.dp),
+            .auraGlassSegment(first = first, last = last, dividerInset = if (fromHistory) 56.dp else 32.dp + AuraSuggestionArtSize),
         trailing = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -404,6 +411,31 @@ internal fun AuraQueryRow(
             }
         },
     )
+}
+
+private val AuraSuggestionArtSize = 38.dp
+
+/** What a suggestion row leads with: the cover of what its text names once known, the search glyph until then. */
+@Composable
+private fun AuraSuggestionArt(art: YTItem?) {
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(AuraSuggestionArtSize)) {
+        if (art != null) {
+            AuraCover(
+                thumbnailUrl = art.thumbnail,
+                size = AuraSuggestionArtSize,
+                seed = art.id,
+                shape = auraTypeVisual(art).shape,
+                decodeTo = 128,
+            )
+        } else {
+            Icon(
+                painter = painterResource(R.drawable.search),
+                contentDescription = null,
+                tint = AuraPalette.OnGroundMuted,
+                modifier = Modifier.size(24.dp),
+            )
+        }
+    }
 }
 
 /** A YouTube search result as an Aura row: typed thumb (circle / 16:9 / release), title, subtitle. */
