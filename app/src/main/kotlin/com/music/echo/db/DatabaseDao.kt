@@ -120,17 +120,10 @@ interface DatabaseDao {
                 collator.strength = Collator.PRIMARY
                 songs
                     .sortedWith(
-                        compareBy(collator) { song ->
+                        compareBy<Song, String>(collator) { song ->
                             song.artists.joinToString("") { it.name }
-                        },
-                    ).groupBy { it.album?.title }
-                    .flatMap { (_, songsByAlbum) ->
-                        songsByAlbum.sortedBy { album ->
-                            album.artists.joinToString(
-                                "",
-                            ) { it.name }
-                        }
-                    }
+                        }.thenBy(collator) { it.album?.title.orEmpty() },
+                    )
             }
 
         SongSortType.PLAY_TIME -> songsByPlayTimeAsc()
@@ -170,17 +163,10 @@ interface DatabaseDao {
                 collator.strength = Collator.PRIMARY
                 songs
                     .sortedWith(
-                        compareBy(collator) { song ->
+                        compareBy<Song, String>(collator) { song ->
                             song.artists.joinToString("") { it.name }
-                        },
-                    ).groupBy { it.album?.title }
-                    .flatMap { (_, songsByAlbum) ->
-                        songsByAlbum.sortedBy { album ->
-                            album.artists.joinToString(
-                                "",
-                            ) { it.name }
-                        }
-                    }
+                        }.thenBy(collator) { it.album?.title.orEmpty() },
+                    )
             }
 
         SongSortType.PLAY_TIME -> likedSongsByPlayTimeAsc()
@@ -1520,17 +1506,10 @@ interface DatabaseDao {
                 collator.strength = Collator.PRIMARY
                 songs
                     .sortedWith(
-                        compareBy(collator) { song ->
+                        compareBy<Song, String>(collator) { song ->
                             song.artists.joinToString("") { it.name }
-                        },
-                    ).groupBy { it.album?.title }
-                    .flatMap { (_, songsByAlbum) ->
-                        songsByAlbum.sortedBy { album ->
-                            album.artists.joinToString(
-                                "",
-                            ) { it.name }
-                        }
-                    }
+                        }.thenBy(collator) { it.album?.title.orEmpty() },
+                    )
             }
 
         SongSortType.PLAY_TIME -> uploadedSongsByPlayTimeAsc()
