@@ -313,6 +313,15 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    private suspend fun List<Song>.withoutDisliked(): List<Song> {
+        val disliked = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
+        return filter { s ->
+            s.id !in disliked.songs &&
+                (s.song.albumId == null || s.song.albumId !in disliked.albums) &&
+                s.artists.none { it.id in disliked.artists }
+        }
+    }
+
     /** Rank songs by taste, with a little jitter so refreshes vary instead of being identical. */
     private fun List<Song>.rankedByTaste(): List<Song> {
         val p = tasteProfile ?: return shuffled()
@@ -727,7 +736,7 @@ class HomeViewModel @Inject constructor(
         when (quickPicksEnum.first()) {
             QuickPicks.QUICK_PICKS -> {
                 val relatedSongs = database.quickPicks().first().filterVideoSongs(hideVideoSongs)
-                val forgotten = database.forgottenFavorites().first().filterVideoSongs(hideVideoSongs).take(8)
+                val forgotten = database.forgottenFavorites().first().filterVideoSongs(hideVideoSongs).withoutDisliked().take(8)
 
                 // Paint quick picks from LOCAL data immediately so the home appears fast — don't block the
                 // first paint on a YouTube "related" network call. Guard against blanking a populated
@@ -912,7 +921,7 @@ class HomeViewModel @Inject constructor(
         if (newRecentlyPlayed.isNotEmpty() || recentlyPlayed.value == null) recentlyPlayed.value = newRecentlyPlayed
 
         val newForgotten = database.forgottenFavorites().first()
-            .filterVideoSongs(hideVideoSongs).rankedByTaste().take(20)
+            .filterVideoSongs(hideVideoSongs).withoutDisliked().rankedByTaste().take(20)
         if (newForgotten.isNotEmpty() || forgottenFavorites.value == null) forgottenFavorites.value = newForgotten
 
         val fromTimeStamp = System.currentTimeMillis() - 86400000L * 7 * 2
