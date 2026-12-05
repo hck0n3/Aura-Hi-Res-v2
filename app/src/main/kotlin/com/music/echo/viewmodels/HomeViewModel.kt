@@ -1498,11 +1498,12 @@ class HomeViewModel @Inject constructor(
                 val nextSections = YouTube.home(continuation).getOrNull() ?: return@launch
                 if (homePage.value?.continuation != continuation) return@launch
 
+                val published = homePage.value?.sections.orEmpty()
                 homePage.value = nextSections.copy(
                     chips = homePage.value?.chips,
-                    sections = (homePage.value?.sections.orEmpty() + nextSections.sections).mapNotNull { section ->
+                    sections = (published + nextSections.sections).mapIndexedNotNull { index, section ->
                         val filteredItems = section.items.filterExplicit(hideExplicit).filterVideoSongs(hideVideoSongs).filterYoutubeShorts(hideYoutubeShorts)
-                            .filterDisliked(dislikedNow)
+                            .let { if (index < published.size) it else it.filterDisliked(dislikedNow) }
                         if (filteredItems.isEmpty()) null else section.copy(items = filteredItems)
                     }
                 )
