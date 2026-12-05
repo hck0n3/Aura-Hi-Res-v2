@@ -12,7 +12,7 @@ Beta de prueba sobre la 2.0.69. Conserva tus datos y tu sesión; llega por el ac
 - 3. **Misma pantalla que tus listas:** portada grande, botones y buscador, como cualquier otra lista.
 - 4. **«This Is…» ya no sale vacía:** si una vía no la carga se lee por otra, y siempre ves la lista con «Reintentar».
 - 5. **Más canciones encontradas:** las que faltan se buscan también entre las canciones del artista, su álbum y listas parecidas.
-- 6. **Botones que esperan:** mientras la lista se completa, Reproducir, Aleatorio y Descargar esperan a tener todas las canciones; tocar una canción suena al instante.
+- 6. **Botones que esperan:** mientras la lista se completa, Reproducir, Aleatorio y Descargar esperan a que cada canción tenga su resultado; si tocas una canción suena al instante y la lista entera llega a la cola al completarse.
 
 ## Tu año en Aura
 
