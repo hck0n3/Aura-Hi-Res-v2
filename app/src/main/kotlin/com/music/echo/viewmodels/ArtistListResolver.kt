@@ -183,6 +183,9 @@ object ArtistListResolver {
         /** Songs [moreWays] found, by way: the artist's songs, a source album, a playlist, one more search (LIST_DONE's counts). */
         var ways = IntArray(4)
 
+        /** The tracks came from the playlist's public embed page ([embedPage]), not from Spotify's own answer. */
+        var fromEmbed = false
+
         /** When the source was last read whole (wall clock, 0: never); whether the disk copy was looked for; what was last written there. */
         var checkedAtMs = 0L
         var restoreTried = false
@@ -209,6 +212,7 @@ object ArtistListResolver {
             searched = HashSet()
             covered = HashSet()
             ways = IntArray(4)
+            fromEmbed = false
             checkedAtMs = 0L
             restoreTried = false
         }
@@ -665,6 +669,7 @@ object ArtistListResolver {
             entry.rawRead = snapshot.tracks.size
             entry.total = snapshot.tracks.size
             entry.sourceRead = true
+            entry.fromEmbed = snapshot.fromEmbed
             entry.checkedAtMs = snapshot.checkedAtMs
             entry.savedSignature = signature(entry)
         }
@@ -688,9 +693,10 @@ object ArtistListResolver {
      */
     private suspend fun refresh(context: Context, key: ArtistLists.Key, entry: Entry, background: Boolean): Boolean {
         if (!synchronized(entry) { entry.sourceRead && entry.tracks.isNotEmpty() }) return false
+        val fromEmbed = synchronized(entry) { entry.fromEmbed }
         val read = Entry()
         while (!read.sourceRead) {
-            if (!readMore(context, key, read, background, secondSource = false)) break
+            if (!readMore(context, key, read, background, secondSource = fromEmbed)) break
         }
         if (!read.sourceRead || read.tracks.isEmpty()) {
             Timber.tag("ArtistLists").w("LIST_CHECK_KEPT key=%s read=%s tracks=%d", key.value, read.sourceRead, read.tracks.size)
@@ -712,6 +718,7 @@ object ArtistListResolver {
             entry.total = read.total
             entry.sourceRead = true
             entry.recheck = HashSet()
+            entry.fromEmbed = read.fromEmbed
             entry.checkedAtMs = read.checkedAtMs
             counts
         }
@@ -766,6 +773,7 @@ object ArtistListResolver {
                         entry.tracks.toList(),
                         entry.results.map { row -> row?.takeUnless(::isMissingRow) },
                         settledIndexes(entry),
+                        entry.fromEmbed,
                     )
                 }
                 if (!store(context).write(fileOf(key), ListSnapshot.encode(key.value, snapshot))) {
@@ -1058,6 +1066,7 @@ object ArtistListResolver {
                 entry.total = null
                 return false
             }
+            if (offset == 0) entry.fromEmbed = page.embed
             for (track in page.tracks) {
                 val usable = track?.takeIf { it.name.isNotBlank() && !it.isLocal } ?: continue
                 entry.tracks.add(compact(usable))
@@ -1074,16 +1083,17 @@ object ArtistListResolver {
         return true
     }
 
-    private class SourcePage(val tracks: List<SpotifyTrack?>, val rawCount: Int, val total: Int)
+    private class SourcePage(val tracks: List<SpotifyTrack?>, val rawCount: Int, val total: Int, val embed: Boolean = false)
 
     /**
      * Owner 2026-12-05: «busques todas las maneras posibles de completarlas». The second source of a Spotify playlist: the songs of its
-     * public embed page (no token), taken as the whole list; null when it gives none. Never used to check a list already kept ([refresh]).
+     * public embed page (no token), taken as the whole list; null when it gives none. A list already kept is checked against it only
+     * when its tracks came from it ([Entry.fromEmbed]): one read from Spotify's own answer never is ([refresh]).
      */
     private suspend fun embedPage(key: ArtistLists.Key): SourcePage? =
         iad1tya.echo.music.utils.discovery.DiscoveryRepository.embedPlaylist(key.id)?.tracks
             ?.map { SpotifyTrack(id = it.id, name = it.title, artists = it.artists.map { name -> SpotifySimpleArtist(name = name) }, durationMs = it.durationMs) }
-            ?.let { SourcePage(it, it.size, it.size) }
+            ?.let { SourcePage(it, it.size, it.size, embed = true) }
 
     /**
      * A public Spotify read: with the session or anonymous token ([iad1tya.echo.music.spotify.SpotifyArtistInfo.withReadToken]), and
