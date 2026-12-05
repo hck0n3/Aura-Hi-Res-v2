@@ -1,9 +1,13 @@
 package iad1tya.echo.music.viewmodels
 
 import com.music.innertube.YouTube
+import com.music.innertube.models.AlbumItem
+import com.music.innertube.models.ArtistItem
 import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.SongItem
 import iad1tya.echo.music.spotify.models.SpotifyTrack
+import iad1tya.echo.music.spotifyimport.SpotifyExactImportPolicy
+import iad1tya.echo.music.spotifyimport.SpotifyTrackMatcher
 import iad1tya.echo.music.spotifyimport.UploadedVideoMatch
 import iad1tya.echo.music.ui.screens.artist.ArtistExtraSources
 import kotlinx.coroutines.currentCoroutineContext
@@ -83,5 +87,94 @@ internal object ReleasePlaylistFill {
             left.remove(song)
         }
         return out
+    }
+
+    /**
+     * Owner 2026-12-05 («las playlist que vienen de otra plataforma quiero que busques todas las maneras posibles de completarlas»):
+     * for each of the [missing] indexes of [tracks], the song of [songs] — the artist's own songs, a source album's, a playlist's —
+     * that the strict matching of the searches takes for it ([SpotifyTrackMatcher.pick]: rows 832/842/843, nothing looser). A song is
+     * given to one track at most, never one already in the list ([taken]) nor one YouTube Music marks unavailable. [official]: the
+     * songs come from an album's own page (songs, not videos); else a song is one that is no video and names its album.
+     */
+    fun assignStrict(tracks: List<SpotifyTrack>, missing: List<Int>, songs: List<SongItem>, taken: Set<String>, official: Boolean = false): Map<Int, SongItem> {
+        val left = songs.filterNot { it.id in taken || it.unavailable }.distinctBy { it.id }.toMutableList()
+        val out = LinkedHashMap<Int, SongItem>()
+        for (index in missing) {
+            val track = tracks.getOrNull(index) ?: continue
+            val song = SpotifyTrackMatcher.pick(
+                com.aura.migration.model.SourceTrack(
+                    title = track.name,
+                    artists = track.artists.map { it.name },
+                    album = track.album?.name?.takeIf { it.isNotBlank() },
+                    durationMs = track.durationMs.takeIf { it > 0 }?.toLong(),
+                ),
+                left.map { candidate ->
+                    candidate to com.aura.migration.model.YtmCandidate(
+                        videoId = candidate.id,
+                        title = candidate.title,
+                        artists = candidate.artists.map { it.name },
+                        album = candidate.album?.name,
+                        durationMs = candidate.duration?.let { it * 1_000L },
+                        isSong = official || (!candidate.isVideoSong && candidate.album != null),
+                    )
+                },
+            ) ?: continue
+            out[index] = song
+            left.remove(song)
+        }
+        return out
+    }
+
+    /** The [max] values of [names] that come most often, the most frequent first (the artists or albums with most missing tracks). */
+    fun <T> mostMissing(names: List<T>, max: Int): List<T> =
+        names.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(max).map { it.key }
+
+    /** Pages of «show all» read of an artist's songs ([artistSongs]). */
+    private const val ARTIST_PAGES = 3
+
+    /** A request's answer behind the list's search line; null when it went unanswered. Cancellation is passed on. */
+    private suspend fun <T> ask(permits: Semaphore, request: suspend () -> Result<T>): T? {
+        val result = permits.withPermit { request() }
+        currentCoroutineContext().ensureActive()
+        result.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it }
+        return result.getOrNull()
+    }
+
+    /**
+     * The songs YouTube Music lists for [artist] itself: the artist with that very name ([knownId]: its id when a song already found in
+     * the list credits it; else the first artist result named so), its songs shelf and up to [ARTIST_PAGES] pages of its «show all».
+     * Empty when there is no such artist or shelf; null when a request went unanswered.
+     */
+    suspend fun artistSongs(artist: String, knownId: String?, permits: Semaphore): List<SongItem>? {
+        val wanted = SpotifyExactImportPolicy.matchKey(artist)
+        val id = knownId ?: (ask(permits) { YouTube.search(artist, YouTube.SearchFilter.FILTER_ARTIST) } ?: return null)
+            .items.filterIsInstance<ArtistItem>().firstOrNull { SpotifyExactImportPolicy.matchKey(it.title) == wanted }?.id
+            ?: return emptyList()
+        val page = ask(permits) { YouTube.artist(id) } ?: return null
+        val shelf = page.sections.firstOrNull { section -> section.items.isNotEmpty() && section.items.all { it is SongItem } } ?: return emptyList()
+        val songs = ArrayList(shelf.items.filterIsInstance<SongItem>())
+        val endpoint = shelf.moreEndpoint ?: return songs
+        val all = ask(permits) { YouTube.artistItems(endpoint) } ?: return null
+        songs += all.items.filterIsInstance<SongItem>()
+        var continuation = all.continuation
+        repeat(ARTIST_PAGES) {
+            val token = continuation ?: return songs
+            val next = ask(permits) { YouTube.artistItemsContinuation(token) } ?: return null
+            songs += next.items.filterIsInstance<SongItem>()
+            continuation = next.continuation
+        }
+        return songs
+    }
+
+    /**
+     * The songs of the YouTube Music album that is [album] by [artist]: title and artist the same
+     * ([SpotifyExactImportPolicy.isSameAlbum], row 830's rule). Empty when there is none; null when a request went unanswered.
+     */
+    suspend fun albumSongs(album: String, artist: String, permits: Semaphore): List<SongItem>? {
+        val found = (ask(permits) { YouTube.search("$album $artist", YouTube.SearchFilter.FILTER_ALBUM) } ?: return null)
+            .items.filterIsInstance<AlbumItem>()
+            .firstOrNull { SpotifyExactImportPolicy.isSameAlbum(album, listOf(artist), it.title, it.artists.orEmpty().map { credit -> credit.name }) }
+            ?: return emptyList()
+        return (ask(permits) { YouTube.album(found.browseId) } ?: return null).songs
     }
 }

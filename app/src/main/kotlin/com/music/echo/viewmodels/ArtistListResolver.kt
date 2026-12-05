@@ -180,6 +180,9 @@ object ArtistListResolver {
         /** While a release's official pass runs ahead of its uploads pass: its end is not the list's (no LIST_DONE line). */
         var holdDone = false
 
+        /** Songs [moreWays] found, by way: the artist's songs, a source album, a playlist, one more search (LIST_DONE's counts). */
+        var ways = IntArray(4)
+
         /** When the source was last read whole (wall clock, 0: never); whether the disk copy was looked for; what was last written there. */
         var checkedAtMs = 0L
         var restoreTried = false
@@ -205,6 +208,7 @@ object ArtistListResolver {
             settled = HashSet()
             searched = HashSet()
             covered = HashSet()
+            ways = IntArray(4)
             checkedAtMs = 0L
             restoreTried = false
         }
@@ -225,6 +229,12 @@ object ArtistListResolver {
     /** A release list's title as its source gives it ([ReleasePlaylistFill]); and the release lists already completed from a playlist. */
     private val releaseTitles = ConcurrentHashMap<String, String>()
     private val playlistFillTried: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** The lists [moreWays] already ran for in this process; and how many artists, source albums and tracks it asks for per list (rule 7). */
+    private val moreWaysTried: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private const val WAYS_ARTISTS = 2
+    private const val WAYS_ALBUMS = 6
+    private const val WAYS_TRACKS = 30
     private val spotifyReleases = ConcurrentHashMap<String, SpotifyReleaseRead>()
     private const val SPOTIFY_RELEASE_MAX = 100
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -469,6 +479,7 @@ object ArtistListResolver {
         if (upTo == ALL && !force && checkDue(entry)) refresh(context, key, entry, background)
         // «Reintentar»: the release's playlist is looked for once more too ([fillFromPlaylist]).
         if (force) playlistFillTried.remove(key.value)
+        if (force) moreWaysTried.remove(key.value)
         // Review fix: a release's last-resort run (users' uploads) looks again for every track shown as missing, its marks kept — see
         // [matchOne].
         val lastResort = lastResort()
@@ -504,6 +515,7 @@ object ArtistListResolver {
             // Review fix: a release a preload finished (an EP read whole, the latest release preloaded to the end, nobody looking) gets
             // its playlist fill when the user opens it — once ([fillFromPlaylist] checks the rest).
             if (upTo == ALL && entry.sourceRead) {
+                moreWays(context, key, entry, cache, permits, background)
                 fillFromPlaylist(key, entry, cache, permits, background)
                 publish(key, entry, background)
             }
@@ -521,6 +533,7 @@ object ArtistListResolver {
                 val pending = synchronized(entry) { (0 until target).filter { entry.results[it] == null || it in entry.recheck } }
                 if (pending.isEmpty()) {
                     if (entry.tracks.size >= upTo || entry.sourceRead) {
+                        if (upTo == ALL && entry.sourceRead) moreWays(context, key, entry, cache, permits, background)
                         if (upTo == ALL && entry.sourceRead) fillFromPlaylist(key, entry, cache, permits, background)
                         publish(key, entry, background)
                         return true
@@ -731,6 +744,7 @@ object ArtistListResolver {
             }
         }
         playlistFillTried.remove(key.value)
+        moreWaysTried.remove(key.value)
         cache.forgetMissing(forgotten)
     }
 
@@ -774,13 +788,93 @@ object ArtistListResolver {
                 .also { entry.state.value = it }.takeIf { done && !wasDone && !entry.holdDone }
         }
         if (finished != null) {
-            val counts = arrayOf<Any?>(key.value, finished.rows.size, finished.songs.size, finished.rows.size - finished.songs.size)
+            val ways = synchronized(entry) { entry.ways.clone() }
+            val counts = arrayOf<Any?>(key.value, finished.rows.size, finished.songs.size, finished.rows.size - finished.songs.size, ways[0], ways[1], ways[2], ways[3])
             if (background) {
-                Timber.tag("ArtistLists").d("LIST_DONE key=%s rows=%d found=%d missing=%d", *counts)
+                Timber.tag("ArtistLists").d("LIST_DONE key=%s rows=%d found=%d missing=%d artist=%d album=%d playlist=%d search=%d", *counts)
             } else {
-                Timber.tag("ArtistLists").i("LIST_DONE key=%s rows=%d found=%d missing=%d", *counts)
+                Timber.tag("ArtistLists").i("LIST_DONE key=%s rows=%d found=%d missing=%d artist=%d album=%d playlist=%d search=%d", *counts)
             }
         }
+    }
+
+    /**
+     * Owner 2026-12-05: «las playlist que vienen de otra plataforma quiero que busques todas las maneras posibles de completarlas». The
+     * tracks of a list read whole that its searches left missing are looked for in more ways, every candidate still decided by the
+     * strict matching of the searches ([ReleasePlaylistFill.assignStrict], [SpotifyImportRepository.matchListTrackMore]; rows
+     * 832/842/843): the artist's own songs (the [WAYS_ARTISTS] artists with most missing tracks, one read each), the source albums
+     * ([WAYS_ALBUMS]), for a playlist a community playlist that is that list (a release has [fillFromPlaylist]), and for
+     * [WAYS_TRACKS] tracks the second page of their search and the search «title album». Once per list and process (again after
+     * «Reintentar», or when a request went unanswered), only for a list the user opened or is looking at, one request at a time
+     * behind the same search line (rule 7). What each way found is counted in LIST_DONE, told again when one found a song.
+     */
+    private suspend fun moreWays(context: Context, key: ArtistLists.Key, entry: Entry, cache: ListMatchCache, permits: Semaphore, background: Boolean) {
+        if (background && !entry.watched()) return
+        fun missingNow(): List<Pair<Int, SpotifyTrack>> = synchronized(entry) {
+            entry.results.indices.filter { entry.results[it]?.let(::isMissingRow) == true }.map { it to entry.tracks[it] }
+        }
+        if (missingNow().isEmpty() || !moreWaysTried.add(key.value)) return
+        var answered = true
+        var found = false
+        fun give(way: Int, songs: List<SongItem>?, official: Boolean, only: (SpotifyTrack) -> Boolean) {
+            if (songs == null) {
+                answered = false
+                return
+            }
+            val (tracks, taken) = synchronized(entry) { entry.tracks.toList() to entry.results.filterNotNull().filterNot(::isMissingRow).mapTo(HashSet()) { it.id } }
+            val filled = ReleasePlaylistFill.assignStrict(tracks, missingNow().filter { only(it.second) }.map { it.first }, songs, taken, official)
+            synchronized(entry) {
+                for ((index, song) in filled) {
+                    entry.results[index] = song
+                    entry.ways[way]++
+                }
+            }
+            for ((index, song) in filled) cache.put(ListMatchCache.keyOf(tracks[index]), song)
+            if (filled.isNotEmpty()) found = true
+        }
+        for (artist in ReleasePlaylistFill.mostMissing(missingNow().mapNotNull { it.second.artists.firstOrNull()?.name?.takeIf(String::isNotBlank) }, WAYS_ARTISTS)) {
+            val wanted = iad1tya.echo.music.spotifyimport.SpotifyExactImportPolicy.matchKey(artist)
+            val knownId = synchronized(entry) {
+                entry.results.asSequence().filterNotNull().filterNot(::isMissingRow).flatMap { it.artists.asSequence() }
+                    .firstOrNull { it.id != null && iad1tya.echo.music.spotifyimport.SpotifyExactImportPolicy.matchKey(it.name) == wanted }?.id
+            }
+            give(0, ReleasePlaylistFill.artistSongs(artist, knownId, permits), official = false) { it.artists.firstOrNull()?.name == artist }
+        }
+        val albums = missingNow().mapNotNull { (_, track) ->
+            val album = track.album?.name?.takeIf(String::isNotBlank)
+            val artist = track.artists.firstOrNull()?.name?.takeIf(String::isNotBlank)
+            if (album == null || artist == null) null else album to artist
+        }
+        for ((album, artist) in ReleasePlaylistFill.mostMissing(albums, WAYS_ALBUMS)) {
+            give(1, ReleasePlaylistFill.albumSongs(album, artist, permits), official = true) { it.album?.name == album }
+        }
+        if (!isRelease(key) && missingNow().isNotEmpty()) {
+            val tracks = synchronized(entry) { entry.tracks.toList() }
+            val title = titles[key.value]
+            val artist = tracks.firstNotNullOfOrNull { it.artists.firstOrNull()?.name?.takeIf(String::isNotBlank) }
+            if (title != null && artist != null) {
+                val read = ReleasePlaylistFill.playlistSongs(title, artist, tracks, permits)
+                give(2, read?.second, official = false) { true }
+            }
+        }
+        val repository = SpotifyImportRepository.get(context)
+        for ((index, track) in missingNow().take(WAYS_TRACKS)) {
+            val match = permits.withPermit { repository.matchListTrackMore(track) }
+            if (match is SpotifyImportRepository.ListMatch.Found) {
+                val song = songOf(match.metadata)
+                synchronized(entry) {
+                    entry.results[index] = song
+                    entry.ways[3]++
+                }
+                cache.put(ListMatchCache.keyOf(track), song)
+                found = true
+            } else if (match == SpotifyImportRepository.ListMatch.Retry) {
+                answered = false
+                break
+            }
+        }
+        if (!answered) moreWaysTried.remove(key.value)
+        if (found) synchronized(entry) { entry.state.value = entry.state.value.copy(done = false) }
     }
 
     /**

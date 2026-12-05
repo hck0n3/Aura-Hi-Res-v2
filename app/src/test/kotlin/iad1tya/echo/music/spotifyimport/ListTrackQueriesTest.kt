@@ -38,4 +38,12 @@ class ListTrackQueriesTest {
         assertEquals("Smooth Criminal", ListTrackQueries.cleanedQuery("Smooth Criminal - 2012 Remaster", null))
         assertNull(ListTrackQueries.cleanedQuery("Billie Jean", "Michael Jackson"))
     }
+
+    @Test
+    fun `the album query needs an album that is not the title itself`() {
+        assertEquals("Human Nature Thriller", ListTrackQueries.albumQuery("Human Nature", " Thriller "))
+        assertNull(ListTrackQueries.albumQuery("Thriller", "thriller"))
+        assertNull(ListTrackQueries.albumQuery("Human Nature", null))
+        assertNull(ListTrackQueries.albumQuery("Human Nature", "  "))
+    }
 }

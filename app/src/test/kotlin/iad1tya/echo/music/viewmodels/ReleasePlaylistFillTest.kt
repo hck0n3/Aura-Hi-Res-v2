@@ -70,4 +70,30 @@ class ReleasePlaylistFillTest {
         val filled = ReleasePlaylistFill.assign("Lenguaje de Amor", tracks, listOf(1, 2), songs, setOf("bbbbbbbbbb1"))
         assertEquals(emptyMap<Int, SongItem>(), filled)
     }
+
+    /**
+     * Owner 2026-12-05 («todas las maneras posibles de completarlas»): the artist's own songs, a source album or a playlist give a
+     * missing track only the song the strict matching of the searches takes (rows 832/842/843) — a new way to find, nothing looser.
+     */
+    @Test
+    fun `a song found another way is taken only by the strict matching, once`() {
+        val pool = listOf(
+            song("dddddddddd1", "Sueño de Morir", "Alex Campos", 300),
+            // Another song of the artist as long as a track, a track's title by someone else, a take a minute longer.
+            song("dddddddddd2", "Como un Niño", "Alex Campos", 250),
+            song("dddddddddd3", "Tu Amor por Mi", "Otro Artista", 260),
+            song("dddddddddd4", "Al Taller del Maestro (En Vivo)", "Alex Campos", 345),
+        )
+        val filled = ReleasePlaylistFill.assignStrict(tracks, listOf(0, 1, 2, 3), pool, emptySet(), official = true)
+        assertEquals(mapOf(1 to "dddddddddd1"), filled.mapValues { it.value.id })
+        // Never a song the list already has.
+        assertEquals(emptyMap<Int, SongItem>(), ReleasePlaylistFill.assignStrict(tracks, listOf(1), pool, setOf("dddddddddd1"), official = true))
+    }
+
+    @Test
+    fun `the artists and albums with most missing tracks are asked first`() {
+        assertEquals(listOf("b", "a"), ReleasePlaylistFill.mostMissing(listOf("a", "b", "c", "b", "a", "b"), 2))
+        assertEquals(listOf("a", "b"), ReleasePlaylistFill.mostMissing(listOf("a", "b"), 6))
+        assertEquals(emptyList<String>(), ReleasePlaylistFill.mostMissing(emptyList<String>(), 2))
+    }
 }

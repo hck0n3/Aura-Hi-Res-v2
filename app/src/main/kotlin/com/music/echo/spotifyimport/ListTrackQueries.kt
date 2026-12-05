@@ -39,4 +39,11 @@ object ListTrackQueries {
         val artist = firstArtist?.trim().orEmpty()
         return if (artist.isEmpty()) cleaned else "$artist $cleaned"
     }
+
+    /** «title album» (owner 2026-12-05, one more way to find a list's track); null with no album, or one titled as the track. */
+    fun albumQuery(title: String, album: String?): String? {
+        val name = album?.trim().orEmpty()
+        if (name.isEmpty() || name.equals(title.trim(), ignoreCase = true)) return null
+        return "${title.trim()} $name"
+    }
 }
