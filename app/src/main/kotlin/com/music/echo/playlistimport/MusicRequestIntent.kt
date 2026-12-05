@@ -256,9 +256,18 @@ object MusicRequestIntent {
                 // 2000-2010 pon 30» dejaba «pon 30» pegado a la búsqueda.
                 val afterVerb = prev in REQUEST_VERBS
                 // «pon 30 minutos de salsa», «2 horas de rock»: a length of time is a number of songs, not «30 canciones» plus
-                // the word «minutos» left in the search. Under ten minutes it stays as written («5 Minutos» is a song).
+                // the word «minutos» left in the search. Under ten minutes it stays as written («5 Minutos» is a song), and so
+                // it does beside a name («20 Min» of Lil Uzi Vert): a length only after a request verb, when «de» / «of»
+                // follows it, or when the request names nothing else but styles and moments.
                 val minutes = if (next in MINUTE_NOUNS) n else if (next in HOUR_NOUNS) n * 60 else null
-                if (minutes != null && minutes in 10..600) {
+                if (minutes != null && minutes in 10..600 && (
+                        afterVerb || next2 == "de" || next2 == "of" || !MusicRequestQuery.hasSubstance(
+                            MusicRequestQuery.residualBeyondCategory(
+                                folded.filterIndexed { j, _ -> !drop[j] && j != k && j != k + 1 }.joinToString(" "),
+                            ),
+                        )
+                    )
+                ) {
                     count = (minutes + MINUTES_PER_SONG - 1) / MINUTES_PER_SONG
                     drop[k] = true
                     drop[k + 1] = true
