@@ -433,6 +433,22 @@ class ArtistExtraSourcesTest {
         assertEquals(listOf("Recopilaciones", "Álbumes", "Sencillos y EP"), bare.map { it.title })
     }
 
+    @Test
+    fun `merge adds a release Apple lists as an album and as a single to one shelf only`() {
+        val both = album("MPREb_x", "Equis", 2020)
+        val extras = ArtistExtraSources.Extras(
+            liveAlbums = emptyList(),
+            appearsOn = emptyList(),
+            similarArtists = emptyList(),
+            albums = listOf(both),
+            singles = listOf(both, album("MPREb_s", "Ese", 2021)),
+        )
+        val merged = ArtistExtraSources.merge(emptyList(), extras, "L", "A", "F", albumsTitle = "Álbumes", singlesTitle = "Sencillos y EP")
+        val byTitle = merged.associate { it.title to it.items.map { item -> item.id } }
+        assertEquals(listOf("MPREb_x"), byTitle["Álbumes"])
+        assertEquals(listOf("MPREb_s"), byTitle["Sencillos y EP"])
+    }
+
     private fun juanesShelves() = requireNotNull(
         AppleMusicArtistPage.parse(
             requireNotNull(javaClass.getResource("/apple_music/artist_juanes_mx_shelves.html")) { "missing fixture" }.readText(),

@@ -1048,8 +1048,8 @@ object ArtistExtraSources {
         // Round 2 («toda su discografía sea la de YouTube más la de Apple Music»): Apple's albums and singles the page lacks join its own
         // albums and singles shelves at their year (new [albumsTitle] / [singlesTitle] shelves when the page has none).
         val shown = out.flatMapTo(HashSet()) { section -> section.items.map { it.id } }
-        out = intoReleaseShelf(out, extras.albums.filter { it.id !in shown }, albumsTitle, ALBUMS_RANK, extras.years)
-        out = intoReleaseShelf(out, extras.singles.filter { it.id !in shown }, singlesTitle, SINGLES_RANK, extras.years)
+        out = intoReleaseShelf(out, extras.albums.filter { shown.add(it.id) }, albumsTitle, ALBUMS_RANK, extras.years)
+        out = intoReleaseShelf(out, extras.singles.filter { shown.add(it.id) }, singlesTitle, SINGLES_RANK, extras.years)
         // Review fix: a release the artist's own shelves show (a co-primary single Apple files as his: «Te Boté (Remix)») leaves the
         // guest shelves — YouTube Music's «Aparece en» and its «feat.» songs — and Apple's «Aparece en»: the own copy stays.
         // The same release: the same title and its lead artist among the own copy's (Kygo's «Say Say Say» is not Michael Jackson's own).

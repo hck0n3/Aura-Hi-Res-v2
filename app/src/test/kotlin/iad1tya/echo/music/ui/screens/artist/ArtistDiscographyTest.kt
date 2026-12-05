@@ -42,6 +42,35 @@ class ArtistDiscographyTest {
     }
 
     @Test
+    fun anAlbumThatNamesNoArtistIsTheSameReleaseAsOneThatDoes() {
+        // The artist page lists its own albums without artists; the same release found by a search carries them.
+        val page = AlbumItem(browseId = "A", playlistId = "OLAK_A", title = "Romances", artists = null, year = 1997, thumbnail = "")
+        val out = ArtistDiscography.dedupe(listOf(page, album("B", "Romances", 1997), album("C", "Aries", 1993)))
+        assertEquals(listOf("A", "C"), out.map { it.id })
+        assertEquals(listOf("B"), ArtistDiscography.dedupe(listOf(album("B", "Romances", 1997), page)).map { it.id })
+    }
+
+    @Test
+    fun aShelfDoesNotDrawWhatAnEarlierShelfShows() {
+        val latest = album("L", "Nuevo", 2026)
+        val out = ArtistDiscography.shelves(
+            listOf(
+                listOf(latest),
+                listOf(latest, album("A", "Romances", 1997)),
+                listOf(album("A", "Romances", 1997), album("S", "Sencillo", 2020)),
+            ),
+        )
+        assertEquals(listOf(listOf("L"), listOf("A"), listOf("S")), out.map { shelf -> shelf.map { it.id } })
+    }
+
+    @Test
+    fun aShelfLeftWithNothingKeepsItsItems() {
+        val only = album("L", "Nuevo", 2026)
+        val out = ArtistDiscography.shelves(listOf(listOf(only), listOf(only), emptyList()))
+        assertEquals(listOf(listOf("L"), listOf("L"), emptyList()), out.map { shelf -> shelf.map { it.id } })
+    }
+
+    @Test
     fun theSameIdIsStillRemoved() {
         assertEquals(1, ArtistDiscography.dedupe(listOf(album("A", "X", 1), album("A", "X", 1))).size)
     }

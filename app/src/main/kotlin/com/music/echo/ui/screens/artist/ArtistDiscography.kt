@@ -48,10 +48,28 @@ object ArtistDiscography {
      */
     fun dedupe(items: List<YTItem>): List<YTItem> {
         val seenIds = HashSet<String>()
-        val seenReleases = HashSet<String>()
+        // An album that names no artist (the artist page lists its own albums so) is the same release as any of that title and year.
+        val seenReleases = HashMap<String, HashSet<String>>()
         return items.filter { item ->
             if (!seenIds.add(item.id)) return@filter false
-            if (item is AlbumItem) seenReleases.add(keyOf(item)) else true
+            if (item !is AlbumItem) return@filter true
+            val artist = fold(item.artists?.firstOrNull()?.name.orEmpty())
+            val artists = seenReleases.getOrPut("${fold(item.title)}|${item.year ?: 0}") { HashSet() }
+            val repeated = artists.isNotEmpty() && (artist.isEmpty() || "" in artists || artist in artists)
+            artists.add(artist)
+            !repeated
+        }
+    }
+
+    /**
+     * What each shelf of the artist page draws ([shelves]: their items, in the order the page draws them): its [dedupe]d items without
+     * those an earlier shelf already shows, by id. A shelf left with nothing keeps its items, so its «Ver todos» stays reachable.
+     */
+    fun shelves(shelves: List<List<YTItem>>): List<List<YTItem>> {
+        val shown = HashSet<String>()
+        return shelves.map { items ->
+            val own = dedupe(items)
+            own.filter { shown.add(it.id) }.ifEmpty { own }
         }
     }
 }
