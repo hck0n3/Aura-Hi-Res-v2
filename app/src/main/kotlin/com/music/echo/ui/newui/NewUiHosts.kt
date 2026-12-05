@@ -73,6 +73,7 @@ fun PlayerMenuHost(
     onShowDetailsDialog: () -> Unit,
     onDismiss: () -> Unit,
     followDoor: PlayerFollowDoor? = null,
+    fromPlayer: Boolean = false,
 ) {
     AuraPaletteSync()
     // Row 897: the menu's own rows draw the TV remote's focus ring (nothing on touch).
@@ -84,6 +85,7 @@ fun PlayerMenuHost(
             onShowDetailsDialog = onShowDetailsDialog,
             onDismiss = onDismiss,
             followDoor = followDoor,
+            fromPlayer = fromPlayer,
         )
     }
 }

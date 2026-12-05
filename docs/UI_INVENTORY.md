@@ -5574,3 +5574,10 @@ tocarlas; solo cambia la portada.
 | Pantalla | Qué cambia |
 |---|---|
 | Lista propia ▸ pie ▸ «Canciones sugeridas» | Mismo contenido y mismos gestos, dibujados con las piezas de Aura (dueño: «nada que ver con la apariencia de Aura»): título como el de las demás secciones, botón de actualizar, y cada canción en el renglón de las listas de Aura (portada, título, artista, línea fina entre renglones). Tocar la **portada** sigue siendo la vista previa, tocar el **renglón** la reproduce, y el «+» de la derecha la añade y pasa a ✓. El esqueleto de carga y el plegado cuando no hay sugerencias no cambian. |
+
+## Anexo 2026-12-05 (c): menú ⋮ del reproductor sin lo que el reproductor ya muestra — orden del dueño
+
+| Pantalla | Qué cambia |
+|---|---|
+| Reproductor a pantalla completa (teléfono, tableta, plegable) ▸ barra inferior ▸ ⋮ | El menú deja fuera las filas de los controles que ese mismo reproductor ya tiene a la vista (dueño: «no quiero nada que esté repetido en ese menú si son cosas que ya están visibles en el reproductor en pantalla completa»): «Ir al artista» y «Suscribirme» (chips bajo el título y la línea del artista), «Ver álbum» (chip, cuando la canción trae su álbum), «Aleatorio» y «Repetir» (botones del transporte), «Añadir a lista de reproducción», «Exportar MP3 o vídeo» y «Compartir» (fila de accesos rápidos: lista, descarga y compartir), «Vídeo» (chip Vídeo/Canción) y «Dispositivos de audio» (botón de salida de la misma barra). **Siguen en el menú:** volumen, temporizador, Ecualizador, Sonido, Detalles, Ajustes, Iniciar radio, Avanzado, Cargar de nuevo, biblioteca, tono de llamada, podcast, Escuchar juntos, Re sincronizar y Modo Ambiente. «Aleatorio» se conserva mientras se controla otro dispositivo (es su único mando remoto), «Ver álbum» cuando el álbum solo lo conoce la biblioteca, y «Vídeo» para un vídeo exportado que el chip no ofrece. |
+| Cola desplegada ▸ ⋮ y TV ▸ «Más opciones» | Sin cambios: ahí esos controles no están a la vista, así que el menú conserva todas sus filas. |
