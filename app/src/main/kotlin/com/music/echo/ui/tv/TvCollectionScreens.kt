@@ -728,7 +728,12 @@ internal fun TvLocalPlaylistScreen(
     val saved = current?.playlist?.bookmarkedAt != null
     var seenSaved by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(current != null, saved) {
-        if (saved) seenSaved = true else if (current != null && seenSaved) navController.navigateUp()
+        if (saved) {
+            seenSaved = true
+        } else if (current != null && seenSaved) {
+            menuState.dismiss()
+            navController.navigateUp()
+        }
     }
     if (current == null) {
         Box(Modifier.fillMaxSize().tvGround(), contentAlignment = Alignment.Center) {
