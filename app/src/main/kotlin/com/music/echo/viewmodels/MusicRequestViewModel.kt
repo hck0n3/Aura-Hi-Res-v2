@@ -295,6 +295,12 @@ constructor(
         if (prompt.isBlank()) return
         job = viewModelScope.launch(Dispatchers.IO) {
             _state.value = MusicRequestUiState.Working(0, 0)
+            // «Algo diferente / que no haya escuchado» IS the Discover filter and «lo que más escucho» is none, whatever the chip says.
+            val focus = when (iad1tya.echo.music.playlistimport.MusicRequestPersonal.parse(prompt)) {
+                iad1tya.echo.music.playlistimport.MusicRequestPersonal.Kind.DISCOVER -> MusicRequestFocus.Discover
+                iad1tya.echo.music.playlistimport.MusicRequestPersonal.Kind.MOST_PLAYED -> MusicRequestFocus.All
+                null -> focus
+            }
             // 🔴 SU GUSTO, CONSTRUIDO EN PARALELO (dueño, 2026-09-17: *"haz lo mejor de esa
             // recomendación"*).
             //
@@ -378,7 +384,7 @@ constructor(
             // sonar, el relleno no se mete ahí.
             val contextId = "MR:" + UUID.randomUUID()
             // Fila 361: the smart queue that continues this request keeps exactly what was asked.
-            if (intent.styles.isNotEmpty() || intent.language != null || intent.eraRange != null) {
+            if (intent.styles.isNotEmpty() || intent.language != null || intent.eraRange != null || intent.excludedStyles.isNotEmpty()) {
                 iad1tya.echo.music.reco.RequestStyleTargets.put(
                     contextId,
                     iad1tya.echo.music.reco.StyleContinuity.Target(
@@ -387,6 +393,7 @@ constructor(
                         christian = intent.christian,
                         // Row 435: the queue that continues the request keeps the YEARS too (it used to drift to any year).
                         era = intent.eraRange,
+                        excluded = intent.excludedStyles,
                     ),
                 )
             }

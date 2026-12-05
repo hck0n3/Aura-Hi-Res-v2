@@ -430,7 +430,9 @@ internal suspend fun MusicService.exactStyleFilter(
         return@withContext null
     }
     // Fila 361: a "Pedir música" queue continues what was ASKED (styles, language, faith), not a guess.
-    val requested = iad1tya.echo.music.reco.RequestStyleTargets.get(radioOriginContextId)
+    val requestTarget = iad1tya.echo.music.reco.RequestStyleTargets.get(radioOriginContextId)
+    // «… sin reggaetón» alone names nothing to follow: the queue keeps its own lane and only the exclusion travels (see `rejected`).
+    val requested = requestTarget?.takeIf { !it.styles.isNullOrEmpty() || it.language != null || it.era != null }
     // Row 605: a context that is itself children's music (a third of its songs say so, or the song it continues, or the user asked for it)
     // keeps taking children's songs; any other context leaves them out.
     val contextKids = "infantil" in (requested?.styles.orEmpty()) || (
@@ -449,7 +451,8 @@ internal suspend fun MusicService.exactStyleFilter(
         heardToTheEnd = st.confirmedStyles.toSet(),
     )
     if (stable != null && st.lockedStyles == null) st.lockedStyles = stable
-    val base = requested ?: if (stable != null) detected.copy(styles = stable) else detected
+    val base = requested
+        ?: (if (stable != null) detected.copy(styles = stable) else detected).copy(excluded = requestTarget?.excluded.orEmpty())
     val override = st.override
     val target = StyleContinuity.applyOverride(base, override)
     st.follow.value = StyleContinuity.Follow(
@@ -604,6 +607,8 @@ internal suspend fun MusicService.exactStyleFilter(
                 !t.artists.any { it.trim().lowercase() in ownArtists }) ||
             (!languageOnly && known != null && known !in target.styles.orEmpty() && known !in st.confirmedStyles &&
                 (st.skippedStyles[known] ?: 0) >= STYLE_SKIPS_TO_REJECT) ||
+            // «Sin reggaetón»: what is KNOWN to be a style the request ruled out; an unknown one says nothing, and never by family.
+            (known != null && known in target.excluded) ||
             (secularContext && provenChristian(t) && !t.artists.any { it.trim().lowercase() in ownArtists })
         val evidence = languageEvidence(t)
         val verdict = when {

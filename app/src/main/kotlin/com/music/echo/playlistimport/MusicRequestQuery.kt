@@ -107,6 +107,7 @@ object MusicRequestQuery {
     private val ERA_PHRASES = listOf(
         "de todos los tiempos", "of all time", "de la historia", "de siempre", "del momento", "en la actualidad", "hoy en dia",
         "de hoy", "de ahora", "de antes", "del recuerdo", "vieja escuela", "old school", "lo mas nuevo", "lo ultimo",
+        "lo nuevo", "lo mas reciente", "latest releases", "new releases",
     )
 
     /**
@@ -430,8 +431,12 @@ object MusicRequestQuery {
     /** Conectores del español que no significan nada en una consulta en inglés. */
     private val SPANISH_CONNECTORS = setOf("para", "de", "del", "la", "el", "los", "las", "un", "una", "con", "por", "en", "y", "al")
 
+    /** «canciones tristes en inglés» searched «canciones sad english»: beside other words, the Spanish for «songs» is only noise. */
+    private val SPANISH_FRAMING = setOf("musica", "canciones", "cancion")
+
     internal fun toEnglishTerms(text: String): String =
         text.split(Regex("\\s+")).filter { it.isNotBlank() && it !in SPANISH_CONNECTORS }
+            .let { words -> words.filterNot { it in SPANISH_FRAMING }.ifEmpty { words } }
             .map { TO_ENGLISH[it] ?: it }
             .distinct()
             .joinToString(" ")

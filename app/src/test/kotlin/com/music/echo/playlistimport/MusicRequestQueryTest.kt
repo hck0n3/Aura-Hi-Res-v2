@@ -197,6 +197,20 @@ class MusicRequestQueryTest {
         assertEquals("bachata en espanol", p.query)
     }
 
+    /** Owner (2026-12-05, «pedir música sin IA»): «canciones tristes en inglés» searched «canciones sad english». */
+    @Test
+    fun `the spanish word for songs does not stay in an english query`() {
+        assertEquals("sad english", MusicRequestQuery.build("canciones tristes en inglés").query)
+    }
+
+    @Test
+    fun `lo nuevo de an artist leaves only the artist to confirm`() {
+        assertEquals("karol g", MusicRequestQuery.residualBeyondCategory("lo nuevo de Karol G"))
+        // The app's own chip names nothing: it is not a song to look for.
+        assertEquals("", MusicRequestQuery.residualBeyondCategory("Lo más nuevo"))
+        assertEquals("", MusicRequestQuery.residualBeyondCategory("The latest releases"))
+    }
+
     @Test
     fun `the query never exceeds the practical search length`() {
         val long = "quiero música de los 80s en inglés " + "muy larga ".repeat(20)

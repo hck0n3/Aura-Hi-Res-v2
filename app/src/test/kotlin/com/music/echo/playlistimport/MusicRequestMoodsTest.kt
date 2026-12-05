@@ -152,6 +152,19 @@ class MusicRequestMoodsTest {
         assertFalse(MusicRequestMoods.looksChristian("Reggae Romantico"))
     }
 
+    /** Owner (2026-12-05, «pedir música sin IA»): «salsa para bailar» answered plain salsa; the moment has to be proven too. */
+    @Test
+    fun `the moment named beside a style gives the words a list title can prove it with`() {
+        val words = MusicRequestMoods.momentWords("salsa para bailar")
+        assertEquals("bailar", words.first())
+        assertTrue(words.containsAll(listOf("baile", "fiesta", "party", "dance")))
+        fun proves(title: String) = MusicRequestIntent.playlistMatches(title, "salsa", christian = false, qualifierGroups = listOf(words))
+        assertTrue(proves("Salsa Para Bailar 2024"))
+        assertTrue(proves("Salsa Party Mix"))
+        assertFalse(proves("Salsa Romántica"))
+        assertTrue(MusicRequestMoods.momentWords("salsa").isEmpty())
+    }
+
     @Test
     fun `english catalogue names work too`() {
         val english = listOf("80s", "Focus", "Workout", "Party", "Sleep")

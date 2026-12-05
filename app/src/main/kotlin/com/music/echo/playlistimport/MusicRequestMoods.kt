@@ -107,6 +107,21 @@ object MusicRequestMoods {
         FAMILIES.flatMap { it.first }.filter { it.contains(' ') }.map { fold(it) }.distinct().sortedByDescending { it.length }
     }
 
+    /**
+     * Every word with which a list title can prove the moment [text] names («salsa para bailar» ⇒ bailar, baile, fiesta,
+     * party…; the word as it was said first), or empty when it names none. For a list that must prove a style AND a moment.
+     */
+    fun momentWords(text: String): List<String> {
+        val folded = fold(text)
+        val tokens = tokensOf(folded)
+        return FAMILIES.filter { (triggers, _) -> triggers.any { triggerHits(folded, tokens, it) } }
+            .flatMap { (triggers, concepts) ->
+                tokens.filter { token -> triggers.any { !it.contains(' ') && stemMatches(token, it) } } + triggers + concepts
+            }
+            .map { fold(it) }
+            .distinct()
+    }
+
     /** true cuando la palabra suelta [word] (ya normalizada) es parte del vocabulario de momentos. */
     fun isMomentWord(word: String): Boolean =
         FAMILIES.any { (triggers, _) -> triggers.any { !it.contains(' ') && stemMatches(word, it) } }

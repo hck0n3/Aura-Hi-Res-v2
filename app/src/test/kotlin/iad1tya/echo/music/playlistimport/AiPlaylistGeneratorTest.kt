@@ -133,6 +133,21 @@ class AiPlaylistGeneratorTest {
         assertNull(AiPlaylistGenerator.bestSpecificMatch("redimi2", candidates))
     }
 
+    /**
+     * Owner (2026-12-05, «pedir música sin IA»): «pon lo que más escucho» pinned a song whose title only held «que» and «más».
+     * A filler word in a title proves nothing; a title made of the very words asked still pins.
+     */
+    @Test
+    fun `a filler word in the title does not pin a song`() {
+        val candidates = listOf(
+            song("1", "Lo Que Más Quiero", "Artista Random"),
+            song("2", "Más Que Nada", "Otro Artista"),
+        )
+        assertNull(AiPlaylistGenerator.bestSpecificMatch("que mas escucho", candidates))
+        assertEquals("3", AiPlaylistGenerator.bestSpecificMatch("como flor", listOf(song("3", "Como La Flor", "Selena")))?.id)
+        assertEquals("4", AiPlaylistGenerator.bestSpecificMatch("algo mas", listOf(song("4", "Algo Más", "La Quinta Estación")))?.id)
+    }
+
     @Test
     fun `asking for the remix picks the remix`() {
         val candidates = listOf(song("1", "Flipando", "Redimi2"), song("2", "Flipando (Remix)", "Redimi2"))

@@ -194,4 +194,27 @@ class MusicRequestStyleGateTest {
         assertEquals(listOf("3", "4"), o.keptIds.sorted())
         assertEquals(2, o.excluded)
     }
+
+    /** Owner (2026-12-05): without AI a request is read as the AI would read it. A length of time is a number of songs. */
+    @Test
+    fun `minutes and hours of music are a number of songs`() {
+        val i = MusicRequestIntent.parse("pon 30 minutos de salsa")
+        assertEquals(10, i.count)
+        assertEquals(setOf("salsa"), i.styles)
+        assertFalse(i.cleanPrompt.contains("30"))
+        assertFalse(i.cleanPrompt.contains("minutos"))
+        assertEquals(40, MusicRequestIntent.parse("2 horas de rock").count)
+        assertEquals(15, MusicRequestIntent.parse("45 minutos de música para correr").count)
+        // Under ten minutes it is not the length of a list («5 Minutos» is a song title).
+        val short = MusicRequestIntent.parse("5 minutos")
+        assertNull(short.count)
+        assertEquals("5 minutos", short.cleanPrompt)
+    }
+
+    @Test
+    fun `lo nuevo de an artist asks for the newest`() {
+        assertEquals(MusicRequestIntent.Era.NEW, MusicRequestIntent.parse("lo nuevo de Karol G").era)
+        assertEquals(MusicRequestIntent.Era.NEW, MusicRequestIntent.parse("lo más reciente de Juanes").era)
+        assertNull(MusicRequestIntent.parse("salsa para bailar").era)
+    }
 }
