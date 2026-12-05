@@ -1648,6 +1648,7 @@ internal fun auraArtistOnlineSections(
 internal fun auraArtistOpenThisIs(navController: NavController, artistId: String, item: YTItem): Boolean {
     val key = ArtistLists.keyOf(item) ?: return false
     iad1tya.echo.music.viewmodels.ArtistListResolver.register(key, item.title)
+    iad1tya.echo.music.viewmodels.ArtistListResolver.registerCover(key, item.thumbnail)
     navController.navigate(
         "artist/$artistId/items?browseId=${ArtistSectionBuffer.PLAYLIST_BUFFER_BROWSE_ID}&params=${key.value}",
     )

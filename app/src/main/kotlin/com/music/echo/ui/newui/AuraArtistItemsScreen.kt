@@ -91,6 +91,11 @@ fun AuraArtistItemsScreen(
     navController: NavController,
     viewModel: ArtistItemsViewModel = hiltViewModel(),
 ) {
+    // Owner 2026-12-05: a list brought from another platform wears the playlist page (AuraExternalListScreen.kt).
+    if (viewModel.isSongPlaylist) {
+        AuraExternalListScreen(navController, viewModel)
+        return
+    }
     val context = LocalContext.current
     val menuState = LocalMenuState.current
     val database = LocalDatabase.current

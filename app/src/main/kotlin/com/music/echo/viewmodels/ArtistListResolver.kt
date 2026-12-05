@@ -275,6 +275,15 @@ object ArtistListResolver {
 
     fun titleOf(key: ArtistLists.Key): String? = titles[key.value]
 
+    private val covers = ConcurrentHashMap<String, String>()
+
+    /** Remembers the image the list was opened from (its tile or shelf card), for its screen's cover; a blank one is not kept. */
+    fun registerCover(key: ArtistLists.Key, cover: String?) {
+        if (!cover.isNullOrBlank()) covers[key.value] = cover
+    }
+
+    fun coverOf(key: ArtistLists.Key): String? = covers[key.value]
+
     fun state(key: ArtistLists.Key): StateFlow<State> = entry(key).state
 
     /**

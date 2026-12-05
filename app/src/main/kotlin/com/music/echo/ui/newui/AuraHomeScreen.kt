@@ -430,7 +430,7 @@ fun AuraHomeScreen(
             discoveryViewModel.findAlbum(
                 AuraDiscoveryTapKeys.chartAlbum(album), album.title, album.artist, appleReleaseId = null,
                 onAlbum = { navController.navigateOnce("album/$it") },
-                onReleaseList = { key -> auraOpenDiscoveryList(navController, key, album.title) },
+                onReleaseList = { key -> auraOpenDiscoveryList(navController, key, album.title, album.artworkUrl) },
             )
         },
         openRelease = { entry ->
@@ -438,7 +438,7 @@ fun AuraHomeScreen(
                 discoveryViewModel.findAlbum(
                     AuraDiscoveryTapKeys.release(entry), entry.title, entry.artist, appleReleaseId = entry.appleId,
                     onAlbum = { navController.navigateOnce("album/$it") },
-                    onReleaseList = { key -> auraOpenDiscoveryList(navController, key, entry.title) },
+                    onReleaseList = { key -> auraOpenDiscoveryList(navController, key, entry.title, entry.artworkUrl) },
                 )
             } else {
                 discoveryViewModel.findSong(AuraDiscoveryTapKeys.release(entry), entry.title, entry.artist, entry.durationMs) {

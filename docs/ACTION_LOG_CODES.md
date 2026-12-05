@@ -847,6 +847,11 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.ARTITEMS.SONG_MENU` | Pulsación larga en una canción (lista de un artista): menú |
 | `UI.ARTITEMS.ITEM` | Tocar un elemento (cuadrícula de un artista) |
 | `UI.ARTITEMS.ITEM_MENU` | Pulsación larga en un elemento (cuadrícula de un artista): menú |
+| `UI.ARTITEMS.LIST_SHUFFLE` | Lista de otra plataforma: aleatorio |
+| `UI.ARTITEMS.LIST_PLAY` | Lista de otra plataforma: reproducir |
+| `UI.ARTITEMS.LIST_DOWNLOAD` | Lista de otra plataforma: descargar o exportar |
+| `UI.ARTITEMS.LIST_SEARCH` | «Buscar» en la lista de otra plataforma |
+| `UI.ARTITEMS.LIST_MENU` | «Más opciones» de la lista de otra plataforma |
 
 ### Listas Top y En caché
 

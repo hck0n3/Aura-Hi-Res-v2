@@ -5600,3 +5600,16 @@ en algunos, mete álbumes que nada que ver con el artista».
 | Página de artista, «Álbumes» y «Sencillos y EP» | Un lanzamiento que Apple Music lista como álbum y como sencillo entra en un solo estante. El mismo lanzamiento que llega con dos ids (el de la página, sin artista en sus datos, y el encontrado por búsqueda) se muestra una vez. |
 | «Ver todos» de la discografía, fechas de «Último lanzamiento» y radar de Novedades por iTunes | Un lanzamiento de iTunes, o un álbum de YouTube Music que la discografía completa acepta, solo se atribuye al artista si el nombre es el mismo (número final aparte: «Juan Luis Guerra 4.40») o si encabeza un crédito conjunto («Bob Marley & The Wailers»). Un nombre más largo que solo empieza igual es otro artista («Selena Gomez» no es «Selena»). |
 | «Tu biblioteca» frente a «Canciones populares» | Sin cambios: una canción tuya que además es popular puede salir en los dos (son estantes de naturaleza distinta). |
+
+## Anexo 2026-12-05 (f): las listas de otras plataformas se abren con la página de playlist — orden del dueño
+
+Orden: «en las playlist que trae de otras plataformas, cuando entre a ellas tiene que ser la misma interfaz de las otras playlist,
+porque se ven muy básico».
+
+| Pantalla | Qué cambia |
+|---|---|
+| Lista traída de otra plataforma (Spotify / Apple Music): se abre desde la página del artista, desde las tarjetas de listas de Spotify y desde los lanzamientos de Inicio y Novedades | Deja de ser la lista plana de «ver todos» y pasa a la página de playlist (`AuraExternalListScreen.kt`): portada (la de la tarjeta desde la que se abrió; si no hay, mosaico 2×2 de las primeras carátulas encontradas), título, «Fuente: Spotify» / «Fuente: Apple Music», línea «N canciones • duración • Explícito» (solo las encontradas), botones «Aleatorio» y «Reproducir», y fila «Descargar o exportar» · «Buscar» · «Más opciones». Filas con el estilo de las playlists: carátula, corazón, marca de descarga, duración y ⋯ (columna de género en pantalla ancha). |
+| Ídem — lo nuevo | «Aleatorio» y «Reproducir» sobre las canciones encontradas; «Descargar o exportar» (hoja de descarga); «Buscar» dentro de la lista (campo en línea, «No se han encontrado resultados» si no hay coincidencias); «Más opciones» (menú de selección sobre las canciones encontradas, donde está «añadir a una lista»). |
+| Ídem — lo que se conserva | Abrir no reproduce. Orden de la plataforma de origen; las filas se van rellenando; fila atenuada e inerte «No se encontró…» mientras se busca; al terminar, «N canciones no disponibles» + «Reintentar»; carga «Por favor, espera»; fallo → «Reintentar». Tocar = reproducir desde esa canción (o pausar si es la que suena); pulsación larga y ⋯ = menú de la canción; deslizar = me gusta / añadir a una lista; foco de mando en TV. Las no encontradas no se reproducen, mezclan, descargan ni cuentan. |
+| Ídem — lo que NO tiene (decisión) | Sin «Guardar» ni «Compartir» (una lista externa no tiene fila de biblioteca ni enlace propio). Sin modo selección: la pulsación larga sigue abriendo el menú de la canción. |
+| Listas «ver todos» genéricas del artista (álbumes, sencillos, vídeos, canciones) | Sin cambios. |

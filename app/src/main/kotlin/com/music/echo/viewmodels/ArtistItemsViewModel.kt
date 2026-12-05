@@ -335,6 +335,10 @@ constructor(
     private val listKey = if (isSongPlaylist) iad1tya.echo.music.ui.screens.artist.ArtistLists.parseKey(params) else null
     private var listJob: kotlinx.coroutines.Job? = null
 
+    /** The artist-page list's own image as its opener gave it ([ArtistListResolver.registerCover]; null = none) and where its songs come from. */
+    val listCover: String? = listKey?.let { ArtistListResolver.coverOf(it) }
+    val listKind: iad1tya.echo.music.ui.screens.artist.ArtistLists.Kind? = listKey?.kind
+
     // The «Álbumes en vivo» of the artist page this list was opened from: shown there, so never repeated here — neither from YouTube
     // Music's list nor from the iTunes completion (owner 2026-12-03). Empty for any other list.
     private val liveAlbumsShown: List<AlbumItem> =

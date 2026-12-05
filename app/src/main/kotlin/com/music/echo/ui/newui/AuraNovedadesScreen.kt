@@ -336,7 +336,7 @@ fun AuraNovedadesScreen(
         discoveryViewModel.findAlbum(
             AuraDiscoveryTapKeys.genreAlbum(item), item.title, item.artist, appleReleaseId = item.appleId,
             onAlbum = { navController.navigateOnce("album/$it") },
-            onReleaseList = { key -> auraOpenDiscoveryList(navController, key, item.title) },
+            onReleaseList = { key -> auraOpenDiscoveryList(navController, key, item.title, item.artworkUrl) },
         )
     }
     val playGenreSong: (DiscoveryRepository.GenreItem) -> Unit = { item ->
