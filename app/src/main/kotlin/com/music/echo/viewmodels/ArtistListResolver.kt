@@ -694,6 +694,7 @@ object ArtistListResolver {
         }
         if (!read.sourceRead || read.tracks.isEmpty()) {
             Timber.tag("ArtistLists").w("LIST_CHECK_KEPT key=%s read=%s tracks=%d", key.value, read.sourceRead, read.tracks.size)
+            synchronized(entry) { entry.checkedAtMs = System.currentTimeMillis() }
             return false
         }
         val (added, removed) = synchronized(entry) {
