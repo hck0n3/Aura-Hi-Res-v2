@@ -1844,7 +1844,7 @@ private fun AuraEnhanceSuggestionRow(
 
 /** [AuraIconButton] for a glyph that only exists as a drawable (the padlock). */
 @Composable
-private fun AuraDrawableIconButton(
+internal fun AuraDrawableIconButton(
     painterId: Int,
     contentDescription: String,
     onClick: () -> Unit,

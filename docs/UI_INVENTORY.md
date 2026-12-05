@@ -5568,3 +5568,9 @@ tocarlas; solo cambia la portada.
 | Pantalla | Qué cambia |
 |---|---|
 | Inicio (teléfono, tableta y plegable) ▸ estante «Tus listas de la nube» (filas de las listas de la cuenta: cabecera con avatar y nombre → `account`, tarjetas → `online_playlist/{id}`) | **Quitado de Inicio** (dueño: «en el apartado de Inicio no quiero el que dice Tus listas en nube»). Las listas de la cuenta siguen en Biblioteca ▸ Listas (sincronización de la cuenta) y la TV conserva su estante con «Ver todo» → `account`. La pantalla `account` (chips Listas / Álbumes / Artistas) queda sin puerta en el teléfono: su única entrada era la cabecera de ese estante. |
+
+## Anexo 2026-12-05 (b): «Canciones sugeridas» con la apariencia de Aura — orden del dueño (no se quitó ni se ocultó nada)
+
+| Pantalla | Qué cambia |
+|---|---|
+| Lista propia ▸ pie ▸ «Canciones sugeridas» | Mismo contenido y mismos gestos, dibujados con las piezas de Aura (dueño: «nada que ver con la apariencia de Aura»): título como el de las demás secciones, botón de actualizar, y cada canción en el renglón de las listas de Aura (portada, título, artista, línea fina entre renglones). Tocar la **portada** sigue siendo la vista previa, tocar el **renglón** la reproduce, y el «+» de la derecha la añade y pasa a ✓. El esqueleto de carga y el plegado cuando no hay sugerencias no cambian. |
