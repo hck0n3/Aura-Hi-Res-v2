@@ -276,10 +276,14 @@ internal fun MusicService.radioSeedStyleTitle(): String? =
                 runCatching { iad1tya.echo.music.playlistimport.MusicRequestIntent.parse(it).excludedStyles.isEmpty() }.getOrDefault(true))
     }
 
-/** [title] is read as a request: the request's own queue, or a name that rules a style or the faith out (a request saved as a list). */
+/**
+ * [title] is read as a request: the request's own queue, or one of the user's own lists ([ShuffleContexts.playlist], where a request
+ * saved as a list lives) whose name rules a style or the faith out. Albums, followed lists and radios are read as they are.
+ */
 private fun MusicService.radioSeedTitleIsRequest(title: String): Boolean =
     iad1tya.echo.music.reco.QuickSkipLog.isMusicRequestContext(radioOriginContextId) ||
-        runCatching { iad1tya.echo.music.playlistimport.MusicRequestIntent.namesAnExclusion(title) }.getOrDefault(false)
+        (radioOriginContextId?.startsWith(ShuffleContexts.playlist("")) == true &&
+            runCatching { iad1tya.echo.music.playlistimport.MusicRequestIntent.namesAnExclusion(title) }.getOrDefault(false))
 
 /**
  * Whether the queue's title names the Christian lane; for a request that rules a style or the faith itself out («… sin gospel», «… sin

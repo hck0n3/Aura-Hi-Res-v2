@@ -133,13 +133,16 @@ object MusicRequestIntent {
     /**
      * A name that is no typed request (a request saved as a list) rules something out only when a style or the faith comes right
      * after its negation, articles and framing words aside: «Pop sin reggaetón», «pop que no sea cristiano», «música tranquila sin
-     * música cristiana». «Mix sin pausa de cumbias», «Rock sin fronteras» and «Sin Bandera» rule nothing out.
+     * música cristiana». «Mix sin pausa de cumbias», «Rock sin fronteras», «Sin Bandera» and the sayings «Sin salsa no hay paraíso» /
+     * «No hay fiesta sin reggaetón» rule nothing out.
      */
     fun namesAnExclusion(name: String): Boolean {
         val folded = MusicRequestEra.normalize(name).trim().split(Regex("\\s+")).filter { it.isNotBlank() }.map { fold(it) }
         for (i in folded.indices) {
             val pair = NEGATION_PAIRS.firstOrNull { p -> p.split(' ').withIndex().all { (k, w) -> folded.getOrNull(i + k) == w } }
             var j = i + (pair?.split(' ')?.size ?: if (folded[i] in NEGATIONS || folded[i] in NEGATIONS_EXTRA) 1 else continue)
+            // «No hay fiesta sin reggaetón»: a «no» before the negation makes it the saying, not an exclusion.
+            if ("no" in folded.subList(0, i)) continue
             while (folded.getOrNull(j).let { it in FRAMING || it in ITEM_LEAD }) j++
             val one = folded.getOrNull(j) ?: continue
             val next = folded.getOrNull(j + 1)
