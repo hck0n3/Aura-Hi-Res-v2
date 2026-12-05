@@ -5656,3 +5656,10 @@ No se añade ni se quita ningún botón: cambia lo que el motor de estas listas 
 | Inicio | La tarjeta «Parece que no tienes conexión a internet. / Continuar sin conexión» sale también con Wi-Fi o datos conectados cuando el feed de Inicio no pudo cargar por falta de internet y Android marca esa red como sin internet (no validada). Nunca con VPN, y deja de valer al cambiar de red. Antes solo salía sin ninguna red. Mismos textos, mismo botón, misma acción. Mientras se ve, tapa el encabezado y los estantes locales de Inicio (igual que ya hacía sin ninguna red). |
 | Inicio / Biblioteca / Buscar | El cuerpo sin conexión automático entra también con red conectada sin internet cuando hay una cola con canciones de red: tras un primer fallo por falta de internet (una canción o el feed de Inicio) se comprueba en segundo plano otra canción de la cola y, si también falla, empieza la sesión sin conexión del reproductor. |
 | Reproductor / cola | Con red conectada sin internet la cola pasa a la música disponible sin conexión tras el fallo confirmado, en vez de reintentar la misma canción y pararse. Sin ninguna red, «Conexión recuperada» ya no aparece cuando la canción ya cargada vuelve a estar lista. |
+
+## Anexo 2026-12-05 (k): modo TV — fondos con el color de la portada y tus listas con página de TV — orden del dueño
+
+| Pantalla | Qué cambia |
+|---|---|
+| TV ▸ álbum, lista en línea y artista | Sobre el fondo #121212 se pinta un lavado estático con el color principal de su propia portada, más fuerte bajo la barra superior y desvanecido hacia abajo. Sin capas, sin desenfoque y sin animación continua; el color cambia con un fundido. |
+| TV ▸ Tu biblioteca, Buscar, resultados, géneros, Inicio y Novedades | El mismo lavado con el color de la portada de lo que está sonando; sin nada sonando, el fondo liso de antes. |

@@ -166,12 +166,14 @@ internal fun TvMoodAndGenresScreen(
     val isLoading by viewModel.isLoading.collectAsState()
     val memory = rememberTvFocusMemory()
     memory.RestoreFocus(ready = sections != null || !isLoading)
+    val wash = rememberTvPlayingTint()
     LazyColumn(
         state = rememberLazyListState(),
         contentPadding = PaddingValues(bottom = 48.dp),
         modifier = Modifier
             .fillMaxSize()
             .tvGround()
+            .tvCoverWash(wash)
             .focusRequester(memory.fallback)
             .focusRestorer(),
     ) {
@@ -228,12 +230,14 @@ internal fun TvBrowseScreen(
     val memory = rememberTvFocusMemory()
     val result = browseResult
     memory.RestoreFocus(ready = result != null)
+    val wash = rememberTvPlayingTint()
     LazyColumn(
         state = rememberLazyListState(),
         contentPadding = PaddingValues(bottom = 48.dp),
         modifier = Modifier
             .fillMaxSize()
             .tvGround()
+            .tvCoverWash(wash)
             .focusRequester(memory.fallback)
             .focusRestorer(),
     ) {

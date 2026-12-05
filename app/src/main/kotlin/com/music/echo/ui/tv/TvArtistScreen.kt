@@ -197,6 +197,7 @@ internal fun TvArtistScreen(
     // The chips jump to their shelf, as Spotify's do (Todo = the top): one list, never a filter that hides the rest.
     val shelvesState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    val wash = rememberTvCoverTint(portrait)
 
     Box(
         modifier = Modifier
@@ -212,7 +213,7 @@ internal fun TvArtistScreen(
             fromStart = true,
             modifier = Modifier.tvBleedUnderTopBar(),
         )
-        Row(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxSize().tvCoverWash(wash)) {
             // ── LEFT: who it is and what to do ──
             Column(
                 horizontalAlignment = Alignment.Start,

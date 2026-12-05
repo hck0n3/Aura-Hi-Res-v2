@@ -142,11 +142,13 @@ internal fun TvSearchScreen(navController: NavController) {
     memory.RestoreFocus(ready = historyOrNull != null)
     // The tab pressed again: back to the top, the remote on the first row under the field.
     memory.ScrollToTopOnReselect(navController) { listState.animateScrollToItem(0) }
+    val wash = rememberTvPlayingTint()
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .tvGround(),
+            .tvGround()
+            .tvCoverWash(wash),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -384,11 +386,13 @@ internal fun TvSearchResultScreen(
     val summary = viewModel.summaryPage
     val itemsPage = searchFilter?.let { viewModel.viewStateMap[it.value] }
     memory.RestoreFocus(ready = summary != null || itemsPage != null || viewModel.hasFailed)
+    val wash = rememberTvPlayingTint()
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .tvGround(),
+            .tvGround()
+            .tvCoverWash(wash),
     ) {
         Text(
             text = viewModel.query,

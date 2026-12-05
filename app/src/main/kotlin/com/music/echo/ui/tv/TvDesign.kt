@@ -1,5 +1,6 @@
 package iad1tya.echo.music.ui.tv
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.lerp
@@ -8,12 +9,17 @@ import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
@@ -23,13 +29,17 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.license.LicenseLogic
+import iad1tya.echo.music.ui.newui.AuraBloomCache
+import iad1tya.echo.music.ui.newui.AuraCoverFocus
 import iad1tya.echo.music.ui.screens.Screens
 import iad1tya.echo.music.ui.theme.AppFontFamily
 
@@ -347,6 +357,53 @@ internal fun Modifier.tvBleedUnderTopBar(): Modifier = this.layout { measurable,
 internal fun Modifier.tvGround(): Modifier = this.drawBehind {
     val bar = TvTopBarHeight.toPx()
     drawRect(color = TvColors.Ground, topLeft = Offset(0f, -bar), size = Size(size.width, size.height + bar))
+}
+
+/** Share of the cover's top bloom lobe a TV page's wash takes (the Aura album page's): never lighter than [TvColors.GroundRaised]. */
+internal const val TV_COVER_WASH_STRENGTH = 0.45f
+
+/** The wash colour of a page with its own cover (album, list, artist): that cover's main colour, extracted once per cover. */
+@Composable
+internal fun rememberTvCoverTint(coverUrl: String?): State<Color> =
+    rememberTvTint(if (coverUrl.isNullOrBlank()) null else AuraCoverFocus.keyOf(coverUrl), coverUrl)
+
+/** The wash colour of a page without a cover of its own: what is playing (the top bar chip's own extraction), or none. */
+@Composable
+internal fun rememberTvPlayingTint(): State<Color> {
+    val metadata = LocalPlayerConnection.current?.mediaMetadata?.collectAsState()?.value
+    return rememberTvTint(metadata?.id, metadata?.thumbnailUrl)
+}
+
+@Composable
+private fun rememberTvTint(key: String?, url: String?): State<Color> {
+    val context = LocalContext.current
+    val lobe = AuraBloomCache.entry(key)?.colors?.topLeft
+    // Keyed on the missing entry too: the shared cache drops its oldest covers, and the top bar chip reads the same entry.
+    LaunchedEffect(key, url, lobe == null) {
+        if (lobe == null && !key.isNullOrEmpty() && !url.isNullOrEmpty()) AuraBloomCache.ensure(context, key, url)
+    }
+    return animateColorAsState(
+        targetValue = lobe?.let { it.copy(alpha = it.alpha * TV_COVER_WASH_STRENGTH) } ?: TvGroundClear,
+        animationSpec = tween(TV_BACKDROP_FADE_MS),
+        label = "tvCoverTint",
+    )
+}
+
+/**
+ * The cover's colour over the ground, from the top of the screen down to nothing at the bottom: one cached gradient, drawn
+ * behind the content (and over a page's faded artwork, so it never shows a seam). [tint] is read in the draw phase only.
+ */
+internal fun Modifier.tvCoverWash(tint: State<Color>): Modifier = this.drawWithCache {
+    val color = tint.value
+    val bar = TvTopBarHeight.toPx()
+    val wash = Brush.verticalGradient(
+        *tvEasedStops(0f, 1f, color, color.copy(alpha = 0f)).toTypedArray(),
+        startY = -bar,
+        endY = size.height,
+    )
+    onDrawBehind {
+        if (color.alpha > 0f) drawRect(brush = wash, topLeft = Offset(0f, -bar), size = Size(size.width, size.height + bar))
+    }
 }
 
 /**

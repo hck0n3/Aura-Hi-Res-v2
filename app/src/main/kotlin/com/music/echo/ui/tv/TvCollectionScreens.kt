@@ -127,13 +127,14 @@ private fun TvCollectionLayout(
             }.collect { if (it) onNearEnd() }
         }
     }
+    val wash = rememberTvCoverTint(coverUrl)
     Box(
         modifier = Modifier
             .fillMaxSize()
             .tvGround(),
     ) {
         TvBackdrop(url = backdropUrl, widthFraction = 0.6f, heightFraction = 0.85f, modifier = Modifier.tvBleedUnderTopBar())
-        Row(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxSize().tvCoverWash(wash)) {
             // Spotify's album page (photo 7a284efa): the left column is 0.36 of the screen, the list starts right after it.
             Column(
                 verticalArrangement = Arrangement.Center,

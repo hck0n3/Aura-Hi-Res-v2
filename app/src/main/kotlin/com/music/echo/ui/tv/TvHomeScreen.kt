@@ -345,6 +345,7 @@ internal fun TvHomeScreen(
         else stringResource(R.string.home_genre_mix, mix.genre?.genre.orEmpty())
     }
     val topSubtitle = pluralStringResource(R.plurals.n_song, topSize.toIntOrNull() ?: 50, topSize.toIntOrNull() ?: 50)
+    val wash = rememberTvPlayingTint()
 
     Box(
         modifier = Modifier
@@ -355,7 +356,7 @@ internal fun TvHomeScreen(
         // Away from the first row the hero folds away (Android TV's immersive list): a 540 dp screen shows more shelves.
         // Shown while the remote is on «Tu año en Aura» or on the first row ([topKey]).
         val heroHeight = animateDpAsState(if (heroOpen) TvHomeHeroHeight else 0.dp, tween(TV_FOCUS_ENTER_MS, easing = TvEase), label = "tvHeroHeight")
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().tvCoverWash(wash)) {
             TvHomeHero(focus, Modifier.tvFoldedHeight(TvHomeHeroHeight) { heroHeight.value })
             LazyColumn(
                 state = listState,

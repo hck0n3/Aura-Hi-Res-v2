@@ -163,10 +163,12 @@ internal fun TvLibraryScreen(
         stringResource(R.string.filter_albums),
         stringResource(R.string.filter_artists),
     )
+    val wash = rememberTvPlayingTint()
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .tvGround(),
+            .tvGround()
+            .tvCoverWash(wash),
     ) {
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
