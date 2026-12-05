@@ -192,6 +192,9 @@ object ArtistListResolver {
         var restoreTried = false
         var savedSignature = 0
 
+        /** When a check of the source last went unanswered (wall clock, 0: never): counted by [checkDue], never kept on the phone. */
+        var checkFailedAtMs = 0L
+
         @Volatile var userJob: Job? = null
 
         /** List screens showing this list now ([setShown]); one kept in the back stack still collects [state] but is not counted. */
@@ -679,10 +682,10 @@ object ArtistListResolver {
         publish(key, entry, background)
     }
 
-    /** The source of a list read whole was last read [CHECK_EVERY_MS] ago or more. */
+    /** The source of a list read whole was last read, or asked without an answer, [CHECK_EVERY_MS] ago or more. */
     private fun checkDue(entry: Entry): Boolean = synchronized(entry) {
         // A clock set back is no proof it was checked: due as well.
-        val age = System.currentTimeMillis() - entry.checkedAtMs
+        val age = System.currentTimeMillis() - maxOf(entry.checkedAtMs, entry.checkFailedAtMs)
         entry.sourceRead && entry.checkedAtMs > 0 && (age >= CHECK_EVERY_MS || age < 0)
     }
 
@@ -701,7 +704,7 @@ object ArtistListResolver {
         }
         if (!read.sourceRead || read.tracks.isEmpty()) {
             Timber.tag("ArtistLists").w("LIST_CHECK_KEPT key=%s read=%s tracks=%d", key.value, read.sourceRead, read.tracks.size)
-            synchronized(entry) { entry.checkedAtMs = System.currentTimeMillis() }
+            synchronized(entry) { entry.checkFailedAtMs = System.currentTimeMillis() }
             return false
         }
         val (added, removed) = synchronized(entry) {
