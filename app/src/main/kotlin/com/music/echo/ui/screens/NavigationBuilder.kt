@@ -465,7 +465,11 @@ fun NavGraphBuilder.navigationBuilder(
         ),
     ) {
         // The TV page below is the same list: both read one view model, so the period chosen here is the TV page's too.
-        val tvPage = remember(it) { navController.previousBackStackEntry?.takeIf { below -> below.destination.route == "top_playlist/{top}" } }
+        // The entry right below this one, not below the top of the stack: a page may still be above this one when it is drawn again.
+        val tvPage = remember(it) {
+            val stack = navController.currentBackStack.value
+            stack.getOrNull(stack.indexOfFirst { entry -> entry.id == it.id } - 1)?.takeIf { below -> below.destination.route == "top_playlist/{top}" }
+        }
         if (tvPage != null) TopPlaylistScreenHost(navController, scrollBehavior, hiltViewModel(tvPage)) else TopPlaylistScreenHost(navController, scrollBehavior)
     }
 
