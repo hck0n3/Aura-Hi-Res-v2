@@ -23,6 +23,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -711,11 +712,17 @@ object ArtistListResolver {
         publish(key, entry, background)
     }
 
-    /** The source of a list read whole was last read, or asked without an answer, [CHECK_EVERY_MS] ago or more. */
+    /**
+     * The source of a list read whole was last read [CHECK_EVERY_MS] ago or more, and not asked without an answer since the longest
+     * pause of [PAUSES_S] ago.
+     */
     private fun checkDue(entry: Entry): Boolean = synchronized(entry) {
-        // A clock set back is no proof it was checked: due as well.
-        val age = System.currentTimeMillis() - maxOf(entry.checkedAtMs, entry.checkFailedAtMs)
-        entry.sourceRead && entry.checkedAtMs > 0 && (age >= CHECK_EVERY_MS || age < 0)
+        // A clock set back is no proof it was checked, or asked: due as well.
+        val now = System.currentTimeMillis()
+        val age = now - entry.checkedAtMs
+        val sinceFailed = now - entry.checkFailedAtMs
+        entry.sourceRead && entry.checkedAtMs > 0 && (age >= CHECK_EVERY_MS || age < 0) &&
+            (sinceFailed >= PAUSES_S.last() * 1_000L || sinceFailed < 0)
     }
 
     /**
@@ -732,6 +739,8 @@ object ArtistListResolver {
             if (!readMore(context, key, read, background, secondSource = fromEmbed)) break
         }
         if (!read.sourceRead || read.tracks.isEmpty()) {
+            // A read cut short by a cancellation is no answer: passed on, never counted.
+            kotlin.coroutines.coroutineContext.ensureActive()
             Timber.tag("ArtistLists").w("LIST_CHECK_KEPT key=%s read=%s tracks=%d", key.value, read.sourceRead, read.tracks.size)
             synchronized(entry) { entry.checkFailedAtMs = System.currentTimeMillis() }
             return false
