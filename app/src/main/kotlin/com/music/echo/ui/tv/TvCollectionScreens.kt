@@ -736,6 +736,16 @@ internal fun TvLocalPlaylistScreen(
         return
     }
 
+    val downloadUtil = iad1tya.echo.music.LocalDownloadUtil.current
+    LaunchedEffect(songs, current.playlist.autoDownload) {
+        if (current.playlist.autoDownload) {
+            iad1tya.echo.music.playback.PlaylistAutoDownload.reconcile(
+                context = context,
+                database = database,
+                stateById = downloadUtil.downloads.value.mapValues { it.value.state },
+            )
+        }
+    }
     // The Aura list page's own context, queue and lap question: one shuffle memory and one queue in both interfaces.
     val contextId = ShuffleContexts.forPlaylist(current.playlist.isEditable, current.playlist.id, current.playlist.browseId)
     val shufflePlayedSet = rememberPlayedShuffleSet(contextId)
