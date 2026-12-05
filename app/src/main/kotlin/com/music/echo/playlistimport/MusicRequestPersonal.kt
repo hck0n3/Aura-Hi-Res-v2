@@ -8,8 +8,9 @@ package iad1tya.echo.music.playlistimport
  * knew what the listener plays: the phrase was searched as if it were a song title. Only the phone has the answer (its own play
  * history), so these are answered there; the history is never sent (see `AiPlaylistGenerator.personalFromHistory`).
  *
- * Recognised only when the request asks for nothing else (no style, artist, language, years or exclusion): «mis favoritas de
- * salsa» stays a salsa request. Pure, no network. Tested in `MusicRequestPersonalTest`.
+ * Recognised only when the request asks for nothing else (no style, artist, language, years, exclusion or moment): «mis
+ * favoritas de salsa» stays a salsa request and «algo diferente para estudiar» a study one. Pure, no network. Tested in
+ * `MusicRequestPersonalTest`.
  */
 object MusicRequestPersonal {
 
@@ -54,6 +55,7 @@ object MusicRequestPersonal {
         val text = " ${MusicRequestIntent.fold(intent.cleanPrompt)} "
         val (phrase, kind) = PHRASES.firstOrNull { text.contains(" ${it.first} ") } ?: return null
         val rest = text.replace(" $phrase ", " ").split(' ').filter { it.isNotBlank() && it !in LISTENING_WORDS }.joinToString(" ")
+        if (MusicRequestMoods.hasMoment(rest)) return null
         return kind.takeIf { !MusicRequestQuery.hasSubstance(MusicRequestQuery.residualBeyondCategory(rest)) }
     }
 }
