@@ -7,6 +7,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavController
 import com.music.innertube.models.AlbumItem
@@ -48,6 +49,8 @@ internal data class TvKinds(
     val album: String,
     val playlist: String,
     val artist: String,
+    /** «N canciones», under a library list's card as on the Aura library. */
+    val songCount: (Int) -> String,
 )
 
 @Composable
@@ -57,7 +60,10 @@ internal fun rememberTvKinds(): TvKinds {
     val album = stringResource(R.string.album_text)
     val playlist = stringResource(R.string.tv_kind_playlist)
     val artist = stringResource(R.string.tv_kind_artist)
-    return remember(song, video, album, playlist, artist) { TvKinds(song, video, album, playlist, artist) }
+    val context = LocalContext.current
+    return remember(song, video, album, playlist, artist, context) {
+        TvKinds(song, video, album, playlist, artist) { count -> context.resources.getQuantityString(R.plurals.n_song, count, count) }
+    }
 }
 
 /** «Kind • detail», or just the kind when there is no detail (the reference's «Playlist • Spotify»). Pure, for test. */
@@ -108,7 +114,7 @@ internal fun LocalItem.toTvTile(kinds: TvKinds): TvTile = when (this) {
     is Playlist -> TvTile(
         key = id,
         title = playlist.name,
-        subtitle = tvSubtitle(kinds.playlist, null),
+        subtitle = tvSubtitle(kinds.playlist, kinds.songCount(tvPlaylistSongCount(songCount, playlist.remoteSongCount))),
         // `Playlist.thumbnailUrl` is always null: the cover is the list's own one or its first song's, as the Aura library
         // grid shows it (`playlist.thumbnails.firstOrNull()`).
         artworkUrl = tvPlaylistCover(playlist.thumbnailUrl, songCovers),
@@ -117,6 +123,10 @@ internal fun LocalItem.toTvTile(kinds: TvKinds): TvTile = when (this) {
 
 /** A local list's cover: its own, else its first song's ([Playlist.thumbnails]' rule). Pure, for test. */
 internal fun tvPlaylistCover(ownCover: String?, songCovers: List<String>): String? = ownCover ?: songCovers.firstOrNull()
+
+/** Songs of a library list as the Aura library counts them: YouTube's own count while its songs were never fetched. Pure. */
+internal fun tvPlaylistSongCount(songCount: Int, remoteSongCount: Int?): Int =
+    if (songCount == 0 && remoteSongCount != null) remoteSongCount else songCount
 
 /**
  * Open / menu for any card of the TV screens: the SAME calls the Aura screens make (Inicio's `openYtItem` / `ytItemMenu`,

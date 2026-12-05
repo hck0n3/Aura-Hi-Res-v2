@@ -2334,6 +2334,7 @@ aparece un botón nuevo sin código o si una exención ya no hace falta.
 | `UI.TV.ART_SHUFFLE` | Artista de la TV ▸ aleatorio |
 | `UI.TV.COL_ABOUT` | Álbum de la TV ▸ «Acerca de este álbum» (desplegar o plegar) |
 | `UI.TV.COL_ARTIST` | Álbum / lista de la TV: el artista o autor (abre su página) |
+| `UI.TV.COL_MANAGE` | Lista propia de la TV ▸ «Gestionar» (la página completa de la lista) |
 | `UI.TV.COL_MENU` | Álbum / lista de la TV ▸ «Más opciones» |
 | `UI.TV.COL_PLAY` | Álbum / lista de la TV ▸ reproducir / pausar |
 | `UI.TV.COL_QUEUE` | Álbum / lista de la TV ▸ «Añadir a la cola» |

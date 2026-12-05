@@ -74,11 +74,13 @@ import iad1tya.echo.music.ui.newui.StatsScreenHost
 import iad1tya.echo.music.ui.newui.SettingsScreenHost
 import iad1tya.echo.music.ui.newui.TopPlaylistScreenHost
 import iad1tya.echo.music.ui.tv.TV_LIBRARY_MANAGE_ROUTE
+import iad1tya.echo.music.ui.tv.TV_PLAYLIST_MANAGE_ROUTE
 import iad1tya.echo.music.ui.tv.TvAlbumScreen
 import iad1tya.echo.music.ui.tv.TvArtistScreen
 import iad1tya.echo.music.ui.tv.TvBrowseScreen
 import iad1tya.echo.music.ui.tv.TvHomeScreen
 import iad1tya.echo.music.ui.tv.TvLibraryScreen
+import iad1tya.echo.music.ui.tv.TvLocalPlaylistScreen
 import iad1tya.echo.music.ui.tv.TvMoodAndGenresScreen
 import iad1tya.echo.music.ui.tv.TvNovedadesScreen
 import iad1tya.echo.music.ui.tv.TvOnlinePlaylistScreen
@@ -368,6 +370,18 @@ fun NavGraphBuilder.navigationBuilder(
 
     composable(
         route = "local_playlist/{playlistId}",
+        arguments = listOf(
+            navArgument("playlistId") {
+                type = NavType.StringType
+            },
+        ),
+    ) {
+        if (rememberIsTvShell()) TvScaled { TvLocalPlaylistScreen(navController) } else LocalPlaylistScreenHost(navController, scrollBehavior)
+    }
+
+    // TV shell: «Gestionar» of a list opens its full page (reorder, search, sort, the cover, «Mejorar», download, «Añadir música»).
+    composable(
+        route = "$TV_PLAYLIST_MANAGE_ROUTE/{playlistId}",
         arguments = listOf(
             navArgument("playlistId") {
                 type = NavType.StringType

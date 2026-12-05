@@ -67,12 +67,15 @@ import iad1tya.echo.music.db.entities.Album
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.models.toMediaMetadata
 import iad1tya.echo.music.playback.ShuffleContexts
+import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.playback.queues.LocalAlbumRadio
 import iad1tya.echo.music.playback.queues.YouTubePlaylistQueue
 import iad1tya.echo.music.ui.component.LocalMenuState
 import iad1tya.echo.music.ui.component.rememberHeardSongIds
 import iad1tya.echo.music.ui.component.rememberPlayedShuffleSet
+import iad1tya.echo.music.ui.component.rememberShuffleMemoryPrompt
 import iad1tya.echo.music.ui.menu.AlbumMenu
+import iad1tya.echo.music.ui.menu.PlaylistMenu
 import iad1tya.echo.music.ui.menu.SongMenu
 import iad1tya.echo.music.ui.menu.YouTubePlaylistMenu
 import iad1tya.echo.music.ui.menu.YouTubeSongMenu
@@ -83,6 +86,7 @@ import iad1tya.echo.music.ui.newui.albumReleaseType
 import iad1tya.echo.music.ui.newui.appleAudioLabel
 import iad1tya.echo.music.ui.newui.appleReleaseDateText
 import iad1tya.echo.music.ui.newui.albumStaticDescription
+import iad1tya.echo.music.ui.newui.auraStartLocalPlaylistShuffle
 import iad1tya.echo.music.ui.newui.auraToggleAlbumSaved
 import iad1tya.echo.music.ui.newui.auraToggleOnlinePlaylistSaved
 import iad1tya.echo.music.ui.newui.navigateOnce
@@ -91,9 +95,14 @@ import iad1tya.echo.music.ui.newui.rememberAuraAlbumShuffle
 import iad1tya.echo.music.ui.newui.rememberAuraOnlinePlaylistShuffle
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.utils.rememberOfflineState
 import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.viewmodels.AlbumViewModel
+import iad1tya.echo.music.viewmodels.LocalPlaylistViewModel
 import iad1tya.echo.music.viewmodels.OnlinePlaylistViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 
 /**
  * The album / playlist page of the TV (the reference's album): on the LEFT the cover, the big title, the artist with a small
@@ -676,6 +685,153 @@ internal fun TvOnlinePlaylistScreen(
                         ActionLog.tap(ActionId.TV_COL_SONG_MENU)
                         memory.key = rowKey
                         menuState.show { YouTubeSongMenu(song = song, navController = navController, onDismiss = menuState::dismiss) }
+                    },
+                )
+            }
+            tvRelatedShelf("related", context.getString(R.string.tv_related), relatedItems, kinds, memory, actions)
+        },
+    )
+}
+
+/** The route of a list's full Aura page (reorder, search, sort, the cover, «Mejorar», download…): the TV page's «Gestionar». */
+internal const val TV_PLAYLIST_MANAGE_ROUTE = "tv_playlist_manage"
+
+@Composable
+internal fun TvLocalPlaylistScreen(
+    navController: NavController,
+    viewModel: LocalPlaylistViewModel = hiltViewModel(),
+) {
+    val playerConnection = LocalPlayerConnection.current ?: return
+    val context = LocalContext.current
+    val database = LocalDatabase.current
+    val menuState = LocalMenuState.current
+    val scope = rememberCoroutineScope()
+    val actions = rememberTvItemActions(navController)
+    val kinds = rememberTvKinds()
+    val memory = rememberTvFocusMemory()
+
+    val isPlaying by playerConnection.isEffectivelyPlaying.collectAsState(initial = false)
+    val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
+    val playlist by viewModel.playlist.collectAsState()
+    val songs by viewModel.playlistSongs.collectAsState()
+    val relatedItems by viewModel.relatedItems.collectAsState()
+
+    val current = playlist
+    memory.RestoreFocus(ready = current != null)
+    // A list deleted from its menu (here, or on the Aura page behind «Gestionar») has no page left: back, never «Cargando…» for good.
+    LaunchedEffect(current == null) {
+        if (current != null) return@LaunchedEffect
+        val stored = withContext(Dispatchers.IO) { database.playlist(viewModel.playlistId).first() }
+        if (stored == null) navController.navigateUp()
+    }
+    if (current == null) {
+        Box(Modifier.fillMaxSize().tvGround(), contentAlignment = Alignment.Center) {
+            TvMessage(stringResource(R.string.tv_loading))
+        }
+        return
+    }
+
+    // The Aura list page's own context, queue and lap question: one shuffle memory and one queue in both interfaces.
+    val contextId = ShuffleContexts.forPlaylist(current.playlist.isEditable, current.playlist.id, current.playlist.browseId)
+    val shufflePlayedSet = rememberPlayedShuffleSet(contextId)
+    val onShuffle = rememberShuffleMemoryPrompt(
+        contextId = contextId,
+        playedCount = songs.count { it.song.id in shufflePlayedSet },
+        totalCount = songs.size,
+    ) { resetMemory ->
+        auraStartLocalPlaylistShuffle(playerConnection, current, songs, contextId, shufflePlayedSet, resetMemory)
+    }
+    // Row 427: «Relacionado» only under a list the user follows, never offline (the Aura page's rule).
+    val followedBrowseId = if (current.playlist.isEditable) null else current.playlist.browseId
+    val offline = rememberOfflineState().offline
+    LaunchedEffect(followedBrowseId, offline) {
+        if (followedBrowseId != null && !offline) viewModel.loadRelated(followedBrowseId)
+    }
+    val cover = tvPlaylistCover(current.playlist.thumbnailUrl, current.songCovers)
+    val songCount = tvPlaylistSongCount(current.songCount, current.playlist.remoteSongCount)
+    val meta = listOfNotNull(kinds.playlist, pluralStringResource(R.plurals.n_song, songCount, songCount)).joinToString(" • ")
+    // The live queue is this list's (its context id), read again on every track or play-state change.
+    val playingThis = isPlaying && mediaMetadata != null && playerConnection.shuffleContextId == contextId
+    val playFrom: (Int) -> Unit = { index ->
+        playerConnection.playQueue(
+            ListQueue(
+                title = current.playlist.name,
+                items = songs.map { it.song.toMediaItem() },
+                startIndex = index,
+                contextId = contextId,
+            ),
+        )
+    }
+
+    TvCollectionLayout(
+        coverUrl = cover,
+        seed = current.id,
+        title = current.playlist.name,
+        artistName = null,
+        artistAvatar = null,
+        onArtistClick = null,
+        meta = meta,
+        backdropUrl = cover,
+        memory = memory,
+        actions = {
+            TvPlayButton(
+                playing = playingThis,
+                contentDescription = stringResource(if (playingThis) R.string.pause else R.string.play),
+                playIcon = AuraIcons.Play,
+                pauseIcon = AuraIcons.Pause,
+                modifier = Modifier.focusRequester(memory.fallback),
+                onClick = {
+                    ActionLog.tap(ActionId.TV_COL_PLAY)
+                    if (playingThis) playerConnection.togglePlayPause() else if (songs.isNotEmpty()) playFrom(0)
+                },
+            )
+            TvCircleButton(
+                icon = AuraIcons.Shuffle,
+                contentDescription = stringResource(R.string.shuffle),
+                enabled = songs.isNotEmpty(),
+                onClick = { ActionLog.tap(ActionId.TV_COL_SHUFFLE); onShuffle() },
+            )
+            TvCircleButton(
+                icon = AuraIcons.More,
+                contentDescription = stringResource(R.string.more_options),
+                onClick = {
+                    ActionLog.tap(ActionId.TV_COL_MENU)
+                    menuState.show { PlaylistMenu(playlist = current, coroutineScope = scope, onDismiss = menuState::dismiss) }
+                },
+            )
+            TvPillButton(
+                text = stringResource(R.string.tv_library_manage),
+                onClick = { ActionLog.tap(ActionId.TV_COL_MANAGE); navController.navigateOnce("$TV_PLAYLIST_MANAGE_ROUTE/${current.id}") },
+            )
+        },
+        content = {
+            itemsIndexed(songs, key = { _, song -> song.map.id.toString() }) { index, song ->
+                val rowKey = song.map.id.toString()
+                TvTrackRow(
+                    title = song.song.song.title,
+                    subtitle = song.song.artists.joinToString { it.name },
+                    thumbnailUrl = song.song.song.thumbnailUrl,
+                    seed = song.song.id,
+                    saved = song.song.song.liked,
+                    active = song.song.id == mediaMetadata?.id,
+                    modifier = Modifier.tvRemembered(memory, rowKey),
+                    onClick = {
+                        ActionLog.tap(ActionId.TV_COL_SONG)
+                        memory.key = rowKey
+                        if (song.song.id == mediaMetadata?.id) playerConnection.togglePlayPause() else playFrom(index)
+                    },
+                    onLongClick = {
+                        ActionLog.tap(ActionId.TV_COL_SONG_MENU)
+                        memory.key = rowKey
+                        menuState.show {
+                            SongMenu(
+                                originalSong = song.song,
+                                playlistSong = song,
+                                playlistBrowseId = current.playlist.browseId,
+                                navController = navController,
+                                onDismiss = menuState::dismiss,
+                            )
+                        }
                     },
                 )
             }

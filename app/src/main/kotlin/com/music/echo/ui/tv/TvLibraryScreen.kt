@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -27,6 +28,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
+import iad1tya.echo.music.LocalSyncUtils
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.ShowCachedPlaylistKey
 import iad1tya.echo.music.constants.ShowDownloadedPlaylistKey
@@ -35,6 +37,7 @@ import iad1tya.echo.music.constants.ShowExportedVideosPlaylistKey
 import iad1tya.echo.music.constants.ShowLikedPlaylistKey
 import iad1tya.echo.music.constants.ShowTopPlaylistKey
 import iad1tya.echo.music.constants.TopSize
+import iad1tya.echo.music.constants.YtmSyncKey
 import iad1tya.echo.music.db.entities.LocalItem
 import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.utils.ActionId
@@ -83,6 +86,10 @@ internal fun tvLibraryShortcuts(
     door("stats", "stats")
 }
 
+/** The doors that are lists of songs (Me gusta, Exportado, Mi top, Descargado, En caché): under «Listas» too. Pure. */
+internal fun tvLibrarySongListDoors(shortcuts: List<TvLibraryShortcut>): List<TvLibraryShortcut> =
+    shortcuts.filter { it.route.substringBefore('/').endsWith("_playlist") }
+
 /** The glyph of a library door: the one the Aura library's shortcut tile draws for the same place (AuraLibraryTabs.kt). */
 internal fun tvLibraryDoorIcon(key: String): ImageVector = when (key) {
     "liked" -> AuraIcons.HeartFilled
@@ -127,6 +134,12 @@ internal fun TvLibraryScreen(
     val (showTop) = rememberPreference(ShowTopPlaylistKey, true)
     val (showDownloaded) = rememberPreference(ShowDownloadedPlaylistKey, true)
     val (showCached) = rememberPreference(ShowCachedPlaylistKey, true)
+    // The account's lists not pulled yet arrive on open, as on the Aura library's tabs (its own cadence and cooldown).
+    val (ytmSync) = rememberPreference(YtmSyncKey, true)
+    val syncUtils = LocalSyncUtils.current
+    LaunchedEffect(Unit) {
+        if (ytmSync) syncUtils.tryAutoSync()
+    }
     val labels = mapOf(
         "liked" to stringResource(R.string.liked),
         "exported" to stringResource(R.string.action_exported),
@@ -151,6 +164,7 @@ internal fun TvLibraryScreen(
     }
     val doors = when (filter) {
         TvLibraryFilter.ALL -> shortcuts
+        TvLibraryFilter.PLAYLISTS -> tvLibrarySongListDoors(shortcuts)
         TvLibraryFilter.PODCASTS -> shortcuts.filter { it.key == "podcasts" }
         else -> emptyList()
     }
