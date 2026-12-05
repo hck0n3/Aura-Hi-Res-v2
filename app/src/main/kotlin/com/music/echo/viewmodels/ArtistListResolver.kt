@@ -837,7 +837,7 @@ object ArtistListResolver {
             val wanted = iad1tya.echo.music.spotifyimport.SpotifyExactImportPolicy.matchKey(artist)
             val knownId = synchronized(entry) {
                 entry.results.asSequence().filterNotNull().filterNot(::isMissingRow).flatMap { it.artists.asSequence() }
-                    .firstOrNull { it.id != null && iad1tya.echo.music.spotifyimport.SpotifyExactImportPolicy.matchKey(it.name) == wanted }?.id
+                    .firstOrNull { it.id?.startsWith("UC") == true && iad1tya.echo.music.spotifyimport.SpotifyExactImportPolicy.matchKey(it.name) == wanted }?.id
             }
             give(0, ReleasePlaylistFill.artistSongs(artist, knownId, permits), official = false) { it.artists.firstOrNull()?.name == artist }
         }
