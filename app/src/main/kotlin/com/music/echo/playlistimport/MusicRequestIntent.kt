@@ -143,10 +143,15 @@ object MusicRequestIntent {
             while (folded.getOrNull(j).let { it in FRAMING || it in ITEM_LEAD }) j++
             val one = folded.getOrNull(j) ?: continue
             val next = folded.getOrNull(j + 1)
-            // The style starts at that word: «hip hop» does, «letra lofi» does not (lofi starts at the next one).
-            val opensStyle = MusicStyle.stylesIn(one).isNotEmpty() ||
-                (next != null && (MusicStyle.stylesIn("$one $next") - MusicStyle.stylesIn(next)).isNotEmpty())
-            if (opensStyle || one in CHRISTIAN_WORDS) return true
+            // The style starts at that word: «hip hop» and «hard rock» do, «letra lofi» does not (lofi starts at the next one).
+            val words = when {
+                MusicStyle.stylesIn(one).isNotEmpty() || one in CHRISTIAN_WORDS -> 1
+                next != null && MusicStyle.phrasesIn("$one $next").any { it.first.startsWith("$one ") } -> 2
+                else -> continue
+            }
+            // «Sin salsa no hay paraíso» is a saying, not an exclusion.
+            if (folded.getOrNull(j + words) == "no") continue
+            return true
         }
         return false
     }
