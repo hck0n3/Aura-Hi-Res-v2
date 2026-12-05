@@ -83,19 +83,23 @@ object NetworkState {
     }
 
     private var internetCheck: Job? = null
+    private var internetCheckEpoch = 0L
 
     /**
      * The screens' own question on a default network Android has not validated (never on a VPN, nor with the automatic mode off
      * or the manual switch on): does the internet answer? Two failures for lack of internet [AutoOfflinePolicy.OFFLINE_DEBOUNCE_MS]
-     * apart on the same network set [lackedInternetEpoch]; an answer clears it. One check at a time, asked by an event (Inicio
-     * seen, its feed failing, the network losing its validation, «Reintentar en línea»): never a timer.
+     * apart on the same network set [lackedInternetEpoch]; an answer clears it. One check at a time (one for a newer network
+     * replaces the one still asking the old), asked by an event (the app or Inicio seen, its feed failing, a network arriving
+     * without validation while the app is seen or losing it, «Reintentar en línea»): never a timer.
      */
     @Synchronized
     fun checkInternet() {
-        if (internetCheck?.isActive == true) return
+        val asked = _epoch.value
+        if (internetCheck?.isActive == true && internetCheckEpoch == asked) return
         if (PrefsBridge.peek(AutoOfflineModeKey) == false || PrefsBridge.peek(OfflineModeKey) == true) return
         if (!unvalidatedOffVpn()) return
-        val asked = _epoch.value
+        internetCheck?.cancel()
+        internetCheckEpoch = asked
         internetCheck = scope.launch {
             repeat(2) { attempt ->
                 if (attempt > 0) delay(AutoOfflinePolicy.OFFLINE_DEBOUNCE_MS)
@@ -142,6 +146,7 @@ object NetworkState {
             override fun onAvailable(network: Network) {
                 _epoch.update { it + 1 }
                 refresh()
+                if (AppForeground.visible.value) checkInternet()
             }
             override fun onLost(network: Network) = refresh()
             override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
@@ -153,6 +158,7 @@ object NetworkState {
             override fun onBlockedStatusChanged(network: Network, blocked: Boolean) {
                 if (!blocked) _epoch.update { it + 1 }
                 refresh()
+                if (!blocked && AppForeground.visible.value) checkInternet()
             }
         }
         runCatching { cm.registerDefaultNetworkCallback(callback) }

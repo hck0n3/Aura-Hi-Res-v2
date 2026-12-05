@@ -447,6 +447,8 @@ class MainActivity : ComponentActivity() {
         iad1tya.echo.music.utils.AppForeground.set(true)
         // A network change the callback did not deliver while the app was off screen is read once on return (no polling).
         iad1tya.echo.music.utils.NetworkState.refresh()
+        // On any tab: a network that arrived without validation while the app was off screen (or before it started) is asked.
+        iad1tya.echo.music.utils.NetworkState.checkInternet()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
