@@ -314,3 +314,7 @@ app/server.json
 /docs/DRIVE_BACKUP_PLAN.md
 /docs/INVESTIGACION_*.md
 /docs/PLAN_*.md
+
+# Superpowered SDK 2.8.1: fetched and verified by the fetchSuperpoweredSdk task (app/build.gradle.kts)
+/app/src/main/cpp/superpowered/include/
+/app/src/main/cpp/superpowered/lib/

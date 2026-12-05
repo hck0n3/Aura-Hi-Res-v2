@@ -543,6 +543,93 @@ ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
 
+// Superpowered SDK 2.8.1 is not stored in this repo: it is fetched from Superpowered's own public
+// repository, pinned to one commit, and every file must match its git blob SHA-1 before CMake runs.
+// Files already on disk (the owner's PC) are only verified, never downloaded again.
+val superpoweredSdkRepo =
+    "superpoweredSDK/Low-Latency-Android-iOS-Linux-Windows-tvOS-macOS-Interactive-Audio-Platform"
+val superpoweredSdkCommit = "8a715343fb003bce574eefe45774cd2f855e96c4"
+val superpoweredSdkFiles: Map<String, Pair<String, String>> = buildMap {
+    put("include/Superpowered.h", "Superpowered/Superpowered.h" to "8600b53020590855b47ebf8a31551fee251f198c")
+    put("include/Superpowered3BandEQ.h", "Superpowered/Superpowered3BandEQ.h" to "c82de66c37df21b13af7097d3b9ce3939211f10b")
+    put("include/SuperpoweredAEC.h", "Superpowered/SuperpoweredAEC.h" to "c8622d516a654d03d3e76719b1481e0b51aa69d2")
+    put("include/SuperpoweredAES.h", "Superpowered/SuperpoweredAES.h" to "9ef3eef5b5339965b80323fbf170b78834953d4c")
+    put("include/SuperpoweredAdvancedAudioPlayer.h", "Superpowered/SuperpoweredAdvancedAudioPlayer.h" to "2f6ee8421eb2f707fb6fb8baa1aa4e93801f2e6d")
+    put("include/SuperpoweredAnalyzer.h", "Superpowered/SuperpoweredAnalyzer.h" to "6b2d659b869f83a6d44d31b6f26cfd7c22004d66")
+    put("include/SuperpoweredAndroidUSB.h", "Superpowered/SuperpoweredAndroidUSB.h" to "38bd795c4ae7269b9aa1178bd3c302d6c3cb21fa")
+    put("include/SuperpoweredAudioBuffers.h", "Superpowered/SuperpoweredAudioBuffers.h" to "a5037b4924459b615303c7aee69f2f72253d4f85")
+    put("include/SuperpoweredAutomaticVocalPitchCorrection.h", "Superpowered/SuperpoweredAutomaticVocalPitchCorrection.h" to "cb7e5666b535516ec32b02a6a40fa9c0161c841e")
+    put("include/SuperpoweredBandpassFilterbank.h", "Superpowered/SuperpoweredBandpassFilterbank.h" to "6c3dff08074ebdb8a782df9e8ee8b2e94d88aa37")
+    put("include/SuperpoweredBitcrusher.h", "Superpowered/SuperpoweredBitcrusher.h" to "97c1213a0afe115e6007305dda992038d3bce3a4")
+    put("include/SuperpoweredCPU.h", "Superpowered/SuperpoweredCPU.h" to "9847a99e5ed79b36dafebcda2efeed44af752cb0")
+    put("include/SuperpoweredClipper.h", "Superpowered/SuperpoweredClipper.h" to "9c1448883ade2bb3722e3259db9757388ec05dac")
+    put("include/SuperpoweredCompressor.h", "Superpowered/SuperpoweredCompressor.h" to "74784c9a0637861fb7398f6ad336bb94b9c81451")
+    put("include/SuperpoweredDecoder.h", "Superpowered/SuperpoweredDecoder.h" to "8496e7a99ad6f0fcbf7290bad9ce284f83115cb8")
+    put("include/SuperpoweredDelay.h", "Superpowered/SuperpoweredDelay.h" to "c48aae3da01a674bf5e41ec6630c1ef08590efe2")
+    put("include/SuperpoweredEcho.h", "Superpowered/SuperpoweredEcho.h" to "1fcab341ad0848ae164c38d7e7b57ae887c50c94")
+    put("include/SuperpoweredFFT.h", "Superpowered/SuperpoweredFFT.h" to "1eb326f57143597903e07369930677ab6f03fd32")
+    put("include/SuperpoweredFX.h", "Superpowered/SuperpoweredFX.h" to "23b5b3dbdb1b16e7e026906dc9375a980b85e694")
+    put("include/SuperpoweredFilter.h", "Superpowered/SuperpoweredFilter.h" to "5e1a8b72b49a4f553aa5db72183b9f683ef486e4")
+    put("include/SuperpoweredFlanger.h", "Superpowered/SuperpoweredFlanger.h" to "030263808d346379a4dd3dead7d0ff5653c997a0")
+    put("include/SuperpoweredFrequencyDomain.h", "Superpowered/SuperpoweredFrequencyDomain.h" to "deb23476fab123cba80cbce25e375376b4598cf4")
+    put("include/SuperpoweredGate.h", "Superpowered/SuperpoweredGate.h" to "3e8ce057c3dd34bfd5f67c88e33406f06fb00c5f")
+    put("include/SuperpoweredGenerator.h", "Superpowered/SuperpoweredGenerator.h" to "c92c732b0379d985eb00e5b63d158172b8a24f96")
+    put("include/SuperpoweredGuitarDistortion.h", "Superpowered/SuperpoweredGuitarDistortion.h" to "489d4875b780edc94b304daf29a8594503bc8467")
+    put("include/SuperpoweredHTTP.h", "Superpowered/SuperpoweredHTTP.h" to "66558af976107f1b74018b05383e16b115c9b885")
+    put("include/SuperpoweredHash.h", "Superpowered/SuperpoweredHash.h" to "b5356ddf3556c55fd27e6a58f97a09c4877fc8fc")
+    put("include/SuperpoweredJSON.h", "Superpowered/SuperpoweredJSON.h" to "64f4cf6968b4ead1332966bf7e281c24957c5774")
+    put("include/SuperpoweredLimiter.h", "Superpowered/SuperpoweredLimiter.h" to "3e884992bb5a02673ee055dd0aef04a0fc49f388")
+    put("include/SuperpoweredMixer.h", "Superpowered/SuperpoweredMixer.h" to "e8cddd159b8a2a4e4f840edb20c0ff1e688103fa")
+    put("include/SuperpoweredRSA.h", "Superpowered/SuperpoweredRSA.h" to "d373e9ee347bb6dbd2d5263ac370b63900a51f17")
+    put("include/SuperpoweredRecorder.h", "Superpowered/SuperpoweredRecorder.h" to "4d7807c0c14e89cb4c21fdb24ca8402aa5104c48")
+    put("include/SuperpoweredResampler.h", "Superpowered/SuperpoweredResampler.h" to "da615d2e971b1c179076a810f2b4dfd3d907ccaa")
+    put("include/SuperpoweredReverb.h", "Superpowered/SuperpoweredReverb.h" to "6e7234bf2f966c77d34cba4a7328350064dcba3c")
+    put("include/SuperpoweredRoll.h", "Superpowered/SuperpoweredRoll.h" to "b5ab2accba0258b7a7461bdde9b2a7741a3cae6c")
+    put("include/SuperpoweredSimple.h", "Superpowered/SuperpoweredSimple.h" to "19145cb49893e55e998b243cacd069be742d3423")
+    put("include/SuperpoweredSpatializer.h", "Superpowered/SuperpoweredSpatializer.h" to "5b0ab5913190c71dc9e5b2f1b7c54ca6b3158b04")
+    put("include/SuperpoweredTimeStretching.h", "Superpowered/SuperpoweredTimeStretching.h" to "10efa55edb1ffaaeb8a003e97d65a7be0f985fa2")
+    put("include/SuperpoweredWhoosh.h", "Superpowered/SuperpoweredWhoosh.h" to "895ff38c14c6fa9e1798e0fbc89abe7dbceecc6c")
+    put("lib/arm64-v8a/libSuperpoweredAndroid.a", "Superpowered/libSuperpoweredAndroidarm64-v8a.a" to "488e22ab33f5fe89cd37bce95f7c80212d6e1eeb")
+    put("lib/armeabi-v7a/libSuperpoweredAndroid.a", "Superpowered/libSuperpoweredAndroidarmeabi-v7a.a" to "93eed87ed109cb54fad56e65e284a6f05fa3dc31")
+    put("lib/x86/libSuperpoweredAndroid.a", "Superpowered/libSuperpoweredAndroidx86.a" to "a44a775f6f592fec52daf3033890102419435acd")
+    put("lib/x86_64/libSuperpoweredAndroid.a", "Superpowered/libSuperpoweredAndroidx86_64.a" to "c083264b68a1a7cf79fa8cc513dd8a55dbf82c2c")
+}
+
+fun gitBlobSha1(bytes: ByteArray): String {
+    val md = MessageDigest.getInstance("SHA-1")
+    md.update("blob ${bytes.size}\u0000".toByteArray(Charsets.US_ASCII))
+    md.update(bytes)
+    return md.digest().joinToString("") { "%02x".format(it) }
+}
+
+val fetchSuperpoweredSdk = tasks.register("fetchSuperpoweredSdk") {
+    val sdkDir = file("src/main/cpp/superpowered")
+    outputs.upToDateWhen { false }
+    doLast {
+        superpoweredSdkFiles.forEach { (local, remote) ->
+            val (remotePath, expectedSha) = remote
+            val target = File(sdkDir, local)
+            if (target.isFile && gitBlobSha1(target.readBytes()) == expectedSha) return@forEach
+            val url = "https://raw.githubusercontent.com/$superpoweredSdkRepo/$superpoweredSdkCommit/$remotePath"
+            val bytes = URL(url).openStream().use { it.readBytes() }
+            val actualSha = gitBlobSha1(bytes)
+            if (actualSha != expectedSha) {
+                throw GradleException("Superpowered SDK: $remotePath has blob $actualSha, expected $expectedSha")
+            }
+            target.parentFile.mkdirs()
+            target.writeBytes(bytes)
+        }
+    }
+}
+
+tasks.configureEach {
+    if (name.startsWith("configureCMake") || name.startsWith("buildCMake") ||
+        name.startsWith("generateJsonModel") || name.startsWith("externalNativeBuild")
+    ) {
+        dependsOn(fetchSuperpoweredSdk)
+    }
+}
+
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
     compilerOptions {
         freeCompilerArgs.addAll(
