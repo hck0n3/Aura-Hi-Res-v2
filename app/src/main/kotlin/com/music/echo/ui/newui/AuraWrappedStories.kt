@@ -1,7 +1,6 @@
 package iad1tya.echo.music.ui.newui
 
-import android.app.Activity
-import android.view.WindowManager
+import android.view.View
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -84,6 +83,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -249,14 +249,8 @@ internal fun AuraWrappedStories(
         if (settledPage < cards.size - 1) go(1) else clockDone = true
     }
     // The cards turn by themselves, so the screen must not sleep on them: kept on while a card's clock has time left, and
-    // let go once the last one is full. Set again at every card, because the player's own effect clears the same flag.
-    val context = LocalContext.current
+    // let go once the last one is full.
     val awake = timed && !away && !clockDone
-    DisposableEffect(awake, settledPage) {
-        val window = (context as? Activity)?.window
-        if (awake) window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
-    }
 
     // The D-pad lands here, so left / right turn the cards from the first press. Once, at entry.
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
@@ -266,6 +260,9 @@ internal fun AuraWrappedStories(
             .fillMaxSize()
             .background(AuraPalette.Ground),
     ) {
+        // A view of the stories' own holds the screen on, never the window's flag: the lyrics, Modo Ambiente and the player's
+        // own switch share that one and would lose their hold with it.
+        AndroidView(factory = { View(it) }, update = { it.keepScreenOn = awake }, modifier = Modifier.size(0.dp))
         // The wide shell's own rule: never a phone on its side, which keeps the whole width and a smaller artwork instead.
         val window = auraWindowInfo()
         val wide = isWideLayoutWindow(window.widthDp, window.heightDp) && maxWidth >= AURA_MEDIUM_MIN_WIDTH_DP.dp
