@@ -94,6 +94,7 @@ import iad1tya.echo.music.constants.SongSortTypeKey
 import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.playback.ExoDownloadService
+import iad1tya.echo.music.playback.PlayerConnection
 import iad1tya.echo.music.playback.ShuffleContexts
 import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.ui.component.DefaultDialog
@@ -615,6 +616,41 @@ internal fun AuraSongCollectionScaffold(
 // ── Cabecera de la colección ──────────────────────────────────────────────────────────────────────
 
 /**
+ * «Aleatorio» of an automatic list, once its lap question is answered: the songs not heard in this lap first, as one
+ * shuffled queue on the list's shuffle context. Shared by the header below and the TV page of these lists (ui/tv).
+ */
+internal fun auraStartSongCollectionShuffle(
+    playerConnection: PlayerConnection,
+    queueTitle: String,
+    songs: List<Song>,
+    contextId: String?,
+    shufflePlayed: Set<String>,
+    resetMemory: Boolean,
+) {
+    val seedIds = ShuffleContexts.seedPlayedIds(
+        resetMemory = resetMemory,
+        songIds = songs.map { it.id },
+        shufflePlayed = shufflePlayed,
+        playTimeMs = { id -> songs.firstOrNull { it.id == id }?.song?.totalPlayTime ?: 0L },
+    )
+    val ordered = if (resetMemory) {
+        songs.shuffled()
+    } else {
+        val (unheard, heard) = songs.partition { it.id !in seedIds }
+        unheard.shuffled() + heard.shuffled()
+    }
+    playerConnection.playQueue(
+        ListQueue(
+            title = queueTitle,
+            items = ordered.map { it.toMediaItem() },
+            contextId = contextId,
+            startShuffled = true,
+            seedPlayedIds = seedIds,
+        ),
+    )
+}
+
+/**
  * Cover, title, Aleatorio / Reproducir / ⋯, the count line, the "Aleatorio mejorado" pill and the
  * "Acerca de" block — the classic headers' contents, in the new language.
  *
@@ -749,27 +785,7 @@ internal fun AuraCollectionHeader(
                 playedCount = songs.count { it.id in playedForStart },
                 totalCount = songs.size,
             ) { resetMemory ->
-                val seedIds = ShuffleContexts.seedPlayedIds(
-                    resetMemory = resetMemory,
-                    songIds = songs.map { it.id },
-                    shufflePlayed = playedForStart,
-                    playTimeMs = { id -> songs.firstOrNull { it.id == id }?.song?.totalPlayTime ?: 0L },
-                )
-                val ordered = if (resetMemory) {
-                    songs.shuffled()
-                } else {
-                    val (unheard, heard) = songs.partition { it.id !in seedIds }
-                    unheard.shuffled() + heard.shuffled()
-                }
-                playerConnection.playQueue(
-                    ListQueue(
-                        title = queueTitle,
-                        items = ordered.map { it.toMediaItem() },
-                        contextId = contextId,
-                        startShuffled = true,
-                        seedPlayedIds = seedIds,
-                    ),
-                )
+                auraStartSongCollectionShuffle(playerConnection, queueTitle, songs, contextId, playedForStart, resetMemory)
             }
 
             AuraHeaderButton(
@@ -1209,6 +1225,19 @@ internal fun AuraSongCountLabel(count: Int, useVideoCount: Boolean = false) {
 
 // ── En caché ──────────────────────────────────────────────────────────────────────────────────────
 
+/** «En caché» in the classic screen's ordering, term for term. Shared by the page below and its TV page (ui/tv). */
+internal fun auraSortedCachedSongs(cachedSongs: List<Song>, sortType: SongSortType, sortDescending: Boolean): List<Song> {
+    val sorted = when (sortType) {
+        SongSortType.CREATE_DATE -> cachedSongs.sortedBy { it.song.dateDownload ?: LocalDateTime.MIN }
+        SongSortType.NAME -> cachedSongs.sortedBy { it.song.title }
+        SongSortType.ARTIST -> cachedSongs.sortedBy { song ->
+            song.artists.joinToString(separator = "") { it.name }
+        }
+        SongSortType.PLAY_TIME -> cachedSongs.sortedBy { it.song.totalPlayTime }
+    }
+    return if (sortDescending) sorted.reversed() else sorted
+}
+
 /**
  * The redesigned `CachePlaylistScreen` (route `cache_playlist/{playlist}`).
  *
@@ -1237,18 +1266,7 @@ fun AuraCachePlaylistScreen(
     val (sortType, onSortTypeChange) = rememberEnumPreference(SongSortTypeKey, SongSortType.CREATE_DATE)
     val (sortDescending, onSortDescendingChange) = rememberPreference(SongSortDescendingKey, true)
 
-    // The classic screen's ordering, term for term.
-    val sortedSongs = remember(cachedSongs, sortType, sortDescending) {
-        val sorted = when (sortType) {
-            SongSortType.CREATE_DATE -> cachedSongs.sortedBy { it.song.dateDownload ?: LocalDateTime.MIN }
-            SongSortType.NAME -> cachedSongs.sortedBy { it.song.title }
-            SongSortType.ARTIST -> cachedSongs.sortedBy { song ->
-                song.artists.joinToString(separator = "") { it.name }
-            }
-            SongSortType.PLAY_TIME -> cachedSongs.sortedBy { it.song.totalPlayTime }
-        }
-        if (sortDescending) sorted.reversed() else sorted
-    }
+    val sortedSongs = remember(cachedSongs, sortType, sortDescending) { auraSortedCachedSongs(cachedSongs, sortType, sortDescending) }
 
     AuraSongCollectionScaffold(
         title = name,

@@ -64,7 +64,12 @@ import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.DataSaverEnabledKey
 import iad1tya.echo.music.constants.HideExplicitKey
 import iad1tya.echo.music.constants.HideVideoSongsKey
+import iad1tya.echo.music.constants.SongSortDescendingKey
+import iad1tya.echo.music.constants.SongSortType
+import iad1tya.echo.music.constants.SongSortTypeKey
+import iad1tya.echo.music.constants.YtmSyncKey
 import iad1tya.echo.music.db.entities.Album
+import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.models.toMediaMetadata
 import iad1tya.echo.music.playback.ShuffleContexts
@@ -87,7 +92,10 @@ import iad1tya.echo.music.ui.newui.albumReleaseType
 import iad1tya.echo.music.ui.newui.appleAudioLabel
 import iad1tya.echo.music.ui.newui.appleReleaseDateText
 import iad1tya.echo.music.ui.newui.albumStaticDescription
+import iad1tya.echo.music.ui.newui.auraAutoPlaylistTitle
+import iad1tya.echo.music.ui.newui.auraSortedCachedSongs
 import iad1tya.echo.music.ui.newui.auraStartLocalPlaylistShuffle
+import iad1tya.echo.music.ui.newui.auraStartSongCollectionShuffle
 import iad1tya.echo.music.ui.newui.auraToggleAlbumSaved
 import iad1tya.echo.music.ui.newui.auraToggleOnlinePlaylistSaved
 import iad1tya.echo.music.ui.newui.navigateOnce
@@ -97,10 +105,14 @@ import iad1tya.echo.music.ui.newui.rememberAuraOnlinePlaylistShuffle
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.rememberOfflineState
+import iad1tya.echo.music.utils.rememberEnumPreference
 import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.viewmodels.AlbumViewModel
+import iad1tya.echo.music.viewmodels.AutoPlaylistViewModel
+import iad1tya.echo.music.viewmodels.CachePlaylistViewModel
 import iad1tya.echo.music.viewmodels.LocalPlaylistViewModel
 import iad1tya.echo.music.viewmodels.OnlinePlaylistViewModel
+import iad1tya.echo.music.viewmodels.TopPlaylistViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -864,6 +876,224 @@ internal fun TvLocalPlaylistScreen(
                 )
             }
             tvRelatedShelf("related", context.getString(R.string.tv_related), relatedItems, kinds, memory, actions)
+        },
+    )
+}
+
+/** The routes of the automatic lists' full Aura pages (sort, search, selection, the list's menu, «Mi top»'s period): their «Gestionar». */
+internal const val TV_AUTO_PLAYLIST_MANAGE_ROUTE = "tv_auto_playlist_manage"
+internal const val TV_CACHE_PLAYLIST_MANAGE_ROUTE = "tv_cache_playlist_manage"
+internal const val TV_TOP_PLAYLIST_MANAGE_ROUTE = "tv_top_playlist_manage"
+
+/**
+ * The TV page of an automatic list (Me gusta, Exportado, Vídeos exportados, Mi top, Descargado, En caché): the list page's
+ * layout with the Aura page's own queue, shuffle memory and song menu. [songs] null = still loading.
+ */
+@Composable
+private fun TvSongListPage(
+    navController: NavController,
+    title: String,
+    songs: List<Song>?,
+    contextId: String,
+    manageRoute: String,
+    emptyText: String,
+    onSongMenu: (Song) -> Unit,
+    videos: Boolean = false,
+) {
+    val playerConnection = LocalPlayerConnection.current ?: return
+    val kinds = rememberTvKinds()
+    val memory = rememberTvFocusMemory()
+
+    val isPlaying by playerConnection.isEffectivelyPlaying.collectAsState(initial = false)
+    val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
+
+    memory.RestoreFocus(ready = songs != null)
+    val list = songs.orEmpty()
+    val shufflePlayedSet = rememberPlayedShuffleSet(contextId)
+    val onShuffle = rememberShuffleMemoryPrompt(
+        contextId = contextId,
+        playedCount = list.count { it.id in shufflePlayedSet },
+        totalCount = list.size,
+    ) { resetMemory ->
+        auraStartSongCollectionShuffle(playerConnection, title, list, contextId, shufflePlayedSet, resetMemory)
+    }
+    val cover = list.firstOrNull()?.song?.thumbnailUrl
+    val meta = listOfNotNull(
+        kinds.playlist,
+        pluralStringResource(if (videos) R.plurals.n_video else R.plurals.n_song, list.size, list.size),
+    ).joinToString(" • ")
+    val queueIsThis = mediaMetadata != null && playerConnection.shuffleContextId == contextId
+    val playingThis = isPlaying && queueIsThis
+    val playFrom: (Int) -> Unit = { index ->
+        playerConnection.playQueue(
+            ListQueue(
+                title = title,
+                items = list.map { it.toMediaItem() },
+                startIndex = index,
+                contextId = contextId,
+            ),
+        )
+    }
+
+    TvCollectionLayout(
+        coverUrl = cover,
+        seed = contextId,
+        title = title,
+        artistName = null,
+        artistAvatar = null,
+        onArtistClick = null,
+        meta = meta,
+        backdropUrl = cover,
+        memory = memory,
+        actions = {
+            TvPlayButton(
+                playing = playingThis,
+                contentDescription = stringResource(if (playingThis) R.string.pause else R.string.play),
+                playIcon = AuraIcons.Play,
+                pauseIcon = AuraIcons.Pause,
+                modifier = Modifier.focusRequester(memory.fallback),
+                onClick = {
+                    ActionLog.tap(ActionId.TV_COL_PLAY)
+                    when {
+                        playingThis -> playerConnection.togglePlayPause()
+                        queueIsThis && playerConnection.player.playbackState != Player.STATE_ENDED -> playerConnection.play()
+                        list.isNotEmpty() -> playFrom(0)
+                    }
+                },
+            )
+            TvCircleButton(
+                icon = AuraIcons.Shuffle,
+                contentDescription = stringResource(R.string.shuffle),
+                enabled = list.isNotEmpty(),
+                onClick = { ActionLog.tap(ActionId.TV_COL_SHUFFLE); onShuffle() },
+            )
+            TvPillButton(
+                text = stringResource(R.string.tv_library_manage),
+                onClick = { ActionLog.tap(ActionId.TV_COL_MANAGE); navController.navigateOnce(manageRoute) },
+            )
+        },
+        content = {
+            if (songs?.isEmpty() == true) {
+                item(key = "tv_song_list_empty") { TvMessage(emptyText, Modifier.animateItem()) }
+            }
+            items(list, key = { it.id }) { song ->
+                TvTrackRow(
+                    title = song.song.title,
+                    subtitle = song.artists.joinToString { it.name },
+                    thumbnailUrl = song.song.thumbnailUrl,
+                    seed = song.id,
+                    saved = song.song.liked,
+                    active = song.id == mediaMetadata?.id,
+                    modifier = Modifier.tvRemembered(memory, song.id),
+                    onClick = {
+                        ActionLog.tap(ActionId.TV_COL_SONG)
+                        memory.key = song.id
+                        if (song.id == mediaMetadata?.id) playerConnection.togglePlayPause() else playFrom(list.indexOfFirst { it.id == song.id })
+                        // The Aura page's rule for exported videos: a row always opens in video mode.
+                        if (videos) playerConnection.enterVideoModeIfNeeded(forceFromUserTap = true)
+                    },
+                    onLongClick = {
+                        ActionLog.tap(ActionId.TV_COL_SONG_MENU)
+                        memory.key = song.id
+                        onSongMenu(song)
+                    },
+                )
+            }
+        },
+    )
+}
+
+/** «Me gusta», «Exportado», «Vídeos exportados» and «Descargado» on the TV (route `auto_playlist/{playlist}`). */
+@Composable
+internal fun TvAutoPlaylistScreen(
+    navController: NavController,
+    viewModel: AutoPlaylistViewModel = hiltViewModel(),
+) {
+    val menuState = LocalMenuState.current
+    val playlistId = viewModel.playlist
+    val songs by viewModel.likedSongs.collectAsState(null)
+    // The Aura page's own sync of «Me gusta» on opening, behind the same setting.
+    val (ytmSync) = rememberPreference(YtmSyncKey, true)
+    LaunchedEffect(Unit) {
+        if (ytmSync && playlistId == "liked") viewModel.syncLikedSongs()
+    }
+    val videos = playlistId == "exported_videos"
+    TvSongListPage(
+        navController = navController,
+        title = auraAutoPlaylistTitle(playlistId),
+        songs = songs,
+        contextId = "AP:$playlistId",
+        manageRoute = "$TV_AUTO_PLAYLIST_MANAGE_ROUTE/$playlistId",
+        emptyText = stringResource(if (videos) R.string.exported_videos_empty else R.string.playlist_is_empty),
+        onSongMenu = { song ->
+            menuState.show {
+                SongMenu(
+                    originalSong = song,
+                    navController = navController,
+                    onDismiss = menuState::dismiss,
+                    exportedVideoActionsOnly = videos,
+                )
+            }
+        },
+        videos = videos,
+    )
+}
+
+/** «En caché» on the TV (route `cache_playlist/{playlist}`), in the order of the Aura page's sort setting. */
+@Composable
+internal fun TvCachePlaylistScreen(
+    navController: NavController,
+    viewModel: CachePlaylistViewModel = hiltViewModel(),
+) {
+    val menuState = LocalMenuState.current
+    val cachedSongs by viewModel.cachedSongs.collectAsState()
+    val (sortType) = rememberEnumPreference(SongSortTypeKey, SongSortType.CREATE_DATE)
+    val (sortDescending) = rememberPreference(SongSortDescendingKey, true)
+    val songs = remember(cachedSongs, sortType, sortDescending) { auraSortedCachedSongs(cachedSongs, sortType, sortDescending) }
+    TvSongListPage(
+        navController = navController,
+        title = stringResource(R.string.cached_playlist),
+        songs = songs,
+        contextId = "AP:cached",
+        manageRoute = "$TV_CACHE_PLAYLIST_MANAGE_ROUTE/cached",
+        emptyText = stringResource(R.string.playlist_is_empty),
+        onSongMenu = { song ->
+            menuState.show {
+                SongMenu(
+                    originalSong = song,
+                    navController = navController,
+                    onDismiss = menuState::dismiss,
+                    isFromCache = true,
+                )
+            }
+        },
+    )
+}
+
+/** «Mi top» on the TV (route `top_playlist/{top}`); the period is chosen on the Aura page behind «Gestionar». */
+@Composable
+internal fun TvTopPlaylistScreen(
+    navController: NavController,
+    viewModel: TopPlaylistViewModel = hiltViewModel(),
+) {
+    val menuState = LocalMenuState.current
+    val songs by viewModel.topSongs.collectAsState(initial = null)
+    val period by viewModel.topPeriod.collectAsState()
+    TvSongListPage(
+        navController = navController,
+        title = stringResource(R.string.my_top) + " ${viewModel.top}",
+        songs = songs,
+        contextId = "AP:top:" + period.name,
+        manageRoute = "$TV_TOP_PLAYLIST_MANAGE_ROUTE/${viewModel.top}",
+        emptyText = stringResource(R.string.playlist_is_empty),
+        onSongMenu = { song ->
+            menuState.show {
+                SongMenu(
+                    originalSong = song,
+                    navController = navController,
+                    onDismiss = menuState::dismiss,
+                )
+            }
         },
     )
 }

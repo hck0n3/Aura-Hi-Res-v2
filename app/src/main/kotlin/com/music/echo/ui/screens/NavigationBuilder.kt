@@ -73,11 +73,16 @@ import iad1tya.echo.music.ui.newui.SearchScreenHost
 import iad1tya.echo.music.ui.newui.StatsScreenHost
 import iad1tya.echo.music.ui.newui.SettingsScreenHost
 import iad1tya.echo.music.ui.newui.TopPlaylistScreenHost
+import iad1tya.echo.music.ui.tv.TV_AUTO_PLAYLIST_MANAGE_ROUTE
+import iad1tya.echo.music.ui.tv.TV_CACHE_PLAYLIST_MANAGE_ROUTE
 import iad1tya.echo.music.ui.tv.TV_LIBRARY_MANAGE_ROUTE
 import iad1tya.echo.music.ui.tv.TV_PLAYLIST_MANAGE_ROUTE
+import iad1tya.echo.music.ui.tv.TV_TOP_PLAYLIST_MANAGE_ROUTE
 import iad1tya.echo.music.ui.tv.TvAlbumScreen
 import iad1tya.echo.music.ui.tv.TvArtistScreen
+import iad1tya.echo.music.ui.tv.TvAutoPlaylistScreen
 import iad1tya.echo.music.ui.tv.TvBrowseScreen
+import iad1tya.echo.music.ui.tv.TvCachePlaylistScreen
 import iad1tya.echo.music.ui.tv.TvHomeScreen
 import iad1tya.echo.music.ui.tv.TvLibraryScreen
 import iad1tya.echo.music.ui.tv.TvLocalPlaylistScreen
@@ -87,6 +92,7 @@ import iad1tya.echo.music.ui.tv.TvOnlinePlaylistScreen
 import iad1tya.echo.music.ui.tv.TvSearchResultScreen
 import iad1tya.echo.music.ui.tv.TvScaled
 import iad1tya.echo.music.ui.tv.TvSearchScreen
+import iad1tya.echo.music.ui.tv.TvTopPlaylistScreen
 import iad1tya.echo.music.ui.utils.rememberIsTvShell
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
@@ -399,7 +405,7 @@ fun NavGraphBuilder.navigationBuilder(
             },
         ),
     ) {
-        AutoPlaylistScreenHost(navController, scrollBehavior)
+        if (rememberIsTvShell()) TvScaled { TvAutoPlaylistScreen(navController) } else AutoPlaylistScreenHost(navController, scrollBehavior)
     }
 
     composable(
@@ -410,11 +416,45 @@ fun NavGraphBuilder.navigationBuilder(
             },
         ),
     ) {
-        CachePlaylistScreenHost(navController, scrollBehavior)
+        if (rememberIsTvShell()) TvScaled { TvCachePlaylistScreen(navController) } else CachePlaylistScreenHost(navController, scrollBehavior)
     }
 
     composable(
         route = "top_playlist/{top}",
+        arguments = listOf(
+            navArgument("top") {
+                type = NavType.StringType
+            },
+        ),
+    ) {
+        if (rememberIsTvShell()) TvScaled { TvTopPlaylistScreen(navController) } else TopPlaylistScreenHost(navController, scrollBehavior)
+    }
+
+    // TV shell: «Gestionar» of an automatic list opens its full page (sort, search, selection, the list's menu, the period of «Mi top»).
+    composable(
+        route = "$TV_AUTO_PLAYLIST_MANAGE_ROUTE/{playlist}",
+        arguments = listOf(
+            navArgument("playlist") {
+                type = NavType.StringType
+            },
+        ),
+    ) {
+        AutoPlaylistScreenHost(navController, scrollBehavior)
+    }
+
+    composable(
+        route = "$TV_CACHE_PLAYLIST_MANAGE_ROUTE/{playlist}",
+        arguments = listOf(
+            navArgument("playlist") {
+                type = NavType.StringType
+            },
+        ),
+    ) {
+        CachePlaylistScreenHost(navController, scrollBehavior)
+    }
+
+    composable(
+        route = "$TV_TOP_PLAYLIST_MANAGE_ROUTE/{top}",
         arguments = listOf(
             navArgument("top") {
                 type = NavType.StringType

@@ -75,6 +75,15 @@ import iad1tya.echo.music.ui.utils.tvFocusable
 import iad1tya.echo.music.ui.utils.rememberAuraTvFocus
 import androidx.compose.foundation.shape.CircleShape
 
+/** The title of an automatic list by its route id, the classic screen's mapping. Shared by the page below and its TV page (ui/tv). */
+@Composable
+internal fun auraAutoPlaylistTitle(playlistId: String): String = when (playlistId) {
+    "liked" -> stringResource(R.string.liked)
+    "exported" -> stringResource(R.string.action_exported)
+    "exported_videos" -> stringResource(R.string.exported_videos_playlist)
+    else -> stringResource(R.string.offline)
+}
+
 /**
  * # Descargado / auto-listas — "Interfaz nueva"
  *
@@ -127,13 +136,7 @@ fun AuraAutoPlaylistScreen(
     val playerConnection = LocalPlayerConnection.current ?: return
     val downloadUtil = LocalDownloadUtil.current
 
-    // Same title mapping as the classic screen (AutoPlaylistScreen.kt:139-145).
-    val playlist = when (viewModel.playlist) {
-        "liked" -> stringResource(R.string.liked)
-        "exported" -> stringResource(R.string.action_exported)
-        "exported_videos" -> stringResource(R.string.exported_videos_playlist)
-        else -> stringResource(R.string.offline)
-    }
+    val playlist = auraAutoPlaylistTitle(viewModel.playlist)
     val playlistId = viewModel.playlist
     val playlistType = when (playlistId) {
         "liked" -> PlaylistType.LIKE
