@@ -265,20 +265,29 @@ private class Judged(val verdict: StyleContinuity.Verdict, val candidate: Contex
 
 /**
  * The queue's title for the readers that take a STYLE from its words: none for a request that rules styles out («… sin reggaetón»), whose
- * title names what is not wanted. The title's own words say so too: the request's target is only kept in memory, and a list saved from
- * the request carries its text as its name.
+ * title names what is not wanted. The request's own words say so too (its queue keeps its id and its text as its title; its target is
+ * only kept in memory). Any other list's name is read as it is: «mix sin pausa de cumbias» rules nothing out.
  */
 internal fun MusicService.radioSeedStyleTitle(): String? =
     radioSeedTitle?.takeIf {
         iad1tya.echo.music.reco.RequestStyleTargets.get(radioOriginContextId)?.excluded.isNullOrEmpty() &&
-            runCatching { iad1tya.echo.music.playlistimport.MusicRequestIntent.parse(it).excludedStyles.isEmpty() }.getOrDefault(true)
+            (!iad1tya.echo.music.reco.QuickSkipLog.isMusicRequestContext(radioOriginContextId) ||
+                runCatching { iad1tya.echo.music.playlistimport.MusicRequestIntent.parse(it).excludedStyles.isEmpty() }.getOrDefault(true))
     }
 
-/** Whether the queue's title names the Christian lane; for a title that rules a style out («… sin gospel»), by what is left of it. */
+/** Whether the queue's title names the Christian lane; for a request that rules a style out («… sin gospel»), by what is left of it. */
 internal fun MusicService.radioSeedTitleIsChristian(): Boolean {
     val title = radioSeedTitle ?: return false
-    val intent = runCatching { iad1tya.echo.music.playlistimport.MusicRequestIntent.parse(title) }.getOrNull()
-    return if (intent == null || intent.excludedStyles.isEmpty()) GenreLane.laneOf(title) == GenreLane.CHRISTIAN else intent.christian
+    val intent = if (!iad1tya.echo.music.reco.QuickSkipLog.isMusicRequestContext(radioOriginContextId)) {
+        null
+    } else {
+        runCatching { iad1tya.echo.music.playlistimport.MusicRequestIntent.parse(title) }.getOrNull()
+    }
+    return if (intent == null || intent.excludedStyles.isEmpty()) {
+        GenreLane.laneOf(title) == GenreLane.CHRISTIAN
+    } else {
+        intent.christian
+    }
 }
 
 /**
