@@ -609,13 +609,34 @@ val fetchSuperpoweredSdk = tasks.register("fetchSuperpoweredSdk") {
         superpoweredSdkFiles.forEach { (local, remote) ->
             val (remotePath, expectedSha) = remote
             val target = File(sdkDir, local)
-            if (target.isFile && gitBlobSha1(target.readBytes()) == expectedSha) return@forEach
+            // Headers checked out on Windows with core.autocrlf=true carry CRLF; the blob SHA is of the LF text.
+            val onDisk = if (target.isFile) target.readBytes() else null
+            val onDiskLf = if (onDisk != null && local.endsWith(".h")) {
+                String(onDisk, Charsets.ISO_8859_1).replace("\r\n", "\n").toByteArray(Charsets.ISO_8859_1)
+            } else onDisk
+            if (onDiskLf != null && gitBlobSha1(onDiskLf) == expectedSha) return@forEach
             val url = "https://raw.githubusercontent.com/$superpoweredSdkRepo/$superpoweredSdkCommit/$remotePath"
-            val bytes = URL(url).openStream().use { it.readBytes() }
-            val actualSha = gitBlobSha1(bytes)
-            if (actualSha != expectedSha) {
-                throw GradleException("Superpowered SDK: $remotePath has blob $actualSha, expected $expectedSha")
+            var bytes: ByteArray? = null
+            var lastError: Exception? = null
+            for (attempt in 1..3) {
+                try {
+                    val conn = URL(url).openConnection().apply {
+                        connectTimeout = 15_000
+                        readTimeout = 60_000
+                    }
+                    val candidate = conn.getInputStream().use { it.readBytes() }
+                    val actualSha = gitBlobSha1(candidate)
+                    if (actualSha != expectedSha) {
+                        throw GradleException("Superpowered SDK: $remotePath has blob $actualSha, expected $expectedSha")
+                    }
+                    bytes = candidate
+                    break
+                } catch (e: java.io.IOException) {
+                    lastError = e
+                    if (attempt < 3) Thread.sleep(2_000L * attempt)
+                }
             }
+            if (bytes == null) throw GradleException("Superpowered SDK: could not download $remotePath", lastError)
             target.parentFile.mkdirs()
             target.writeBytes(bytes)
         }
@@ -624,7 +645,8 @@ val fetchSuperpoweredSdk = tasks.register("fetchSuperpoweredSdk") {
 
 tasks.configureEach {
     if (name.startsWith("configureCMake") || name.startsWith("buildCMake") ||
-        name.startsWith("generateJsonModel") || name.startsWith("externalNativeBuild")
+        name.startsWith("generateJsonModel") ||
+        (name.startsWith("externalNativeBuild") && !name.startsWith("externalNativeBuildClean"))
     ) {
         dependsOn(fetchSuperpoweredSdk)
     }

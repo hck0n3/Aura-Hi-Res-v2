@@ -13,7 +13,9 @@ the repository's GPL-3.0 `LICENSE` file, together with the attribution their lic
 
 ## Superpowered Audio SDK — proprietary, NOT GPL-3.0
 
-**Files in this repository:**
+**Files used by the build** (not stored in this repository: the `fetchSuperpoweredSdk` task in
+`app/build.gradle.kts` downloads them from Superpowered's official public repository, release 2.8.1,
+pinned to one commit and verified by checksum):
 
 | Path | Contents |
 | --- | --- |

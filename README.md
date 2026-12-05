@@ -182,8 +182,10 @@ The app is developed with the help of AI tools under the developer's direction. 
 Aura's own source code is licensed under **[GPL-3.0](LICENSE)**.
 
 **This does not cover everything in this repository.** The real-time equalizer and Safe Volume stages
-are built on the **Superpowered Audio SDK**, whose proprietary static libraries and headers live in
-`app/src/main/cpp/superpowered/`. Those files belong to Superpowered Inc., are **not** GPL-3.0, and are
+are built on the **Superpowered Audio SDK**, whose proprietary static libraries and headers are **not**
+stored in this repository: the build downloads them into `app/src/main/cpp/superpowered/` from
+Superpowered's official public repository (release 2.8.1, pinned and checksum-verified by the
+`fetchSuperpoweredSdk` task in `app/build.gradle.kts`). Those files belong to Superpowered Inc., are **not** GPL-3.0, and are
 licensed to this project under the [SUPERPOWERED SDKS MASTER LICENSE AGREEMENT](docs/licenses/SUPERPOWERED_SDKS_MASTER_LICENSE_AGREEMENT_2019-10-16.pdf)
 (effective 16 October 2019), a copy of which is included in this repository.
 
