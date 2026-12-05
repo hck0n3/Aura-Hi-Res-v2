@@ -1470,6 +1470,7 @@ class HomeViewModel @Inject constructor(
                 val hideExplicit = context.dataStore.get(HideExplicitKey, false)
                 val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
                 val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, false)
+                val dislikedNow = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
                 val nextSections = YouTube.home(continuation).getOrNull() ?: return@launch
                 if (homePage.value?.continuation != continuation) return@launch
 
@@ -1477,6 +1478,7 @@ class HomeViewModel @Inject constructor(
                     chips = homePage.value?.chips,
                     sections = (homePage.value?.sections.orEmpty() + nextSections.sections).mapNotNull { section ->
                         val filteredItems = section.items.filterExplicit(hideExplicit).filterVideoSongs(hideVideoSongs).filterYoutubeShorts(hideYoutubeShorts)
+                            .filterDisliked(dislikedNow)
                         if (filteredItems.isEmpty()) null else section.copy(items = filteredItems)
                     }
                 )
@@ -1508,6 +1510,7 @@ class HomeViewModel @Inject constructor(
                 val hideExplicit = context.dataStore.get(HideExplicitKey, false)
                 val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
                 val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, false)
+                val dislikedNow = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
                 val result = YouTube.home(params = chip.endpoint?.params)
                 val nextSections = result.getOrNull()
                 if (nextSections == null) {
@@ -1519,7 +1522,10 @@ class HomeViewModel @Inject constructor(
                 val chipPage = nextSections.copy(
                     chips = (previousHomePage.value ?: homePage.value)?.chips,
                     sections = nextSections.sections.map { section ->
-                        section.copy(items = section.items.filterExplicit(hideExplicit).filterVideoSongs(hideVideoSongs).filterYoutubeShorts(hideYoutubeShorts))
+                        section.copy(
+                            items = section.items.filterExplicit(hideExplicit).filterVideoSongs(hideVideoSongs).filterYoutubeShorts(hideYoutubeShorts)
+                                .filterDisliked(dislikedNow),
+                        )
                     }
                 )
                 // The chip first, then its page: the screen never draws a mood page as the feed.
