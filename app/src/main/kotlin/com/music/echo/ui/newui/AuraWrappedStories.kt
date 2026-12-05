@@ -54,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
@@ -241,7 +242,9 @@ internal fun AuraWrappedStories(
             clockDone = true
             return@LaunchedEffect
         }
-        clock.animateTo(1f, tween(durationMillis = left, easing = LinearEasing))
+        // Compose runs an animation at the system's «Animator duration scale»: undone here, so a card lasts the same at any.
+        val scale = coroutineContext[MotionDurationScale]?.scaleFactor?.takeIf { it > 0f } ?: 1f
+        clock.animateTo(1f, tween(durationMillis = (left / scale).toInt(), easing = LinearEasing))
         // The last card stays: the summary is the one the user shares.
         if (settledPage < cards.size - 1) go(1) else clockDone = true
     }
