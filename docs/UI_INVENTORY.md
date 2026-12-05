@@ -5613,3 +5613,19 @@ porque se ven muy básico».
 | Ídem — lo que se conserva | Abrir no reproduce. Orden de la plataforma de origen; las filas se van rellenando; fila atenuada e inerte «No se encontró…» mientras se busca; al terminar, «N canciones no disponibles» + «Reintentar»; carga «Por favor, espera»; fallo → «Reintentar». Tocar = reproducir desde esa canción (o pausar si es la que suena); pulsación larga y ⋯ = menú de la canción; deslizar = me gusta / añadir a una lista; foco de mando en TV. Las no encontradas no se reproducen, mezclan, descargan ni cuentan. |
 | Ídem — lo que NO tiene (decisión) | Sin «Guardar» ni «Compartir» (una lista externa no tiene fila de biblioteca ni enlace propio). Sin modo selección: la pulsación larga sigue abriendo el menú de la canción. |
 | Listas «ver todos» genéricas del artista (álbumes, sencillos, vídeos, canciones) | Sin cambios. |
+
+## Anexo 2026-12-05 (g): errores encontrados al revisar botones, puertas y algoritmos sin IA — orden del dueño
+
+Orden: «revisa cada función, botón y característica y todos sus algoritmos sin IA y cómo ordena y obtiene su contenido… y cualquier
+error repáralo».
+
+| Pantalla | Qué cambia |
+|---|---|
+| Enlaces `vnd.youtube:<id>` y `spotify:track:<id>` abiertos con Aura | Se abren (reproducen / buscan la canción) en vez de cerrar la app. |
+| Ajustes ▸ búsqueda | Dejan de ofrecerse «Calidad de sonido» y «Calidad de descarga»: esos controles ya no existían en Reproductor (los sustituyen «Calidad con Wi-Fi» y «Calidad con datos móviles», que siguen en la búsqueda). |
+| Biblioteca ▸ Canciones, «Me gusta», subidas y canciones exportadas — orden «Artista» | Ordena de verdad por artista y, dentro de cada artista, por álbum (antes reagrupaba por título de álbum). |
+| Biblioteca ▸ Artistas — orden «Nombre» | Usa el alfabeto del idioma: los nombres en minúscula o con acento ya no quedan después de la «Z». |
+| Biblioteca ▸ búsqueda | También encuentra los álbumes guardados con el corazón y los artistas seguidos sin canciones guardadas. |
+| Inicio ▸ «Favoritos olvidados» (y la bolsa de «Para ti») | Incluye también las canciones que llevan más de 30 días sin sonar, las más escuchadas primero. |
+| Inicio ▸ estantes que cargan al bajar y páginas de un chip de ánimo | Dejan fuera lo marcado «No me gusta», como la primera carga. |
+| Novedades ▸ «Todo» | Con exactamente 9 o 10 estrenos, el 9.º y el 10.º se muestran junto a los primeros (antes no se dibujaban). |
