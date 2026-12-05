@@ -3347,7 +3347,8 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        val listenCode = uri.getQueryParameter("code")
+        // vnd.youtube:<id> and spotify:track:<id> are opaque: reading a query parameter of one throws.
+        val listenCode = if (!uri.isHierarchical) null else uri.getQueryParameter("code")
             ?: uri.getQueryParameter("room")
             ?: uri.pathSegments.getOrNull(1)
         val isListenLink = uri.pathSegments.firstOrNull() == "listen" || uri.host?.equals("listen", ignoreCase = true) == true
@@ -3366,7 +3367,7 @@ class MainActivity : ComponentActivity() {
                 ssp.startsWith("//") -> ssp.removePrefix("//").substringAfterLast('/').substringBefore('?').substringBefore('&')
                 else -> ssp.substringBefore('?').substringBefore('&')
             }.trim()
-            if (videoId.isNotBlank()) playVideo(videoId, uri.getQueryParameter("list"))
+            if (videoId.isNotBlank()) playVideo(videoId, if (uri.isHierarchical) uri.getQueryParameter("list") else null)
             return
         }
 
