@@ -241,7 +241,7 @@ object DiscoveryParsers {
     /** A playlist read from its embed page: its name, cover and songs (title, credited artists, length). */
     data class SpotifyEmbedPlaylist(val name: String, val imageUrl: String?, val tracks: List<EmbedTrack>)
 
-    data class EmbedTrack(val title: String, val artists: List<String>, val durationMs: Int)
+    data class EmbedTrack(val title: String, val artists: List<String>, val durationMs: Int, val id: String = "")
 
     private val EMBED_ARTIST_SEPARATOR = Regex(""",[\s ]*""")
 
@@ -258,7 +258,7 @@ object DiscoveryParsers {
             val title = t["title"].str()?.trim() ?: return@mapNotNull null
             // The embed credits every artist in one line, «A, B, C» (a no-break space after each comma in the real answer).
             val artists = t["subtitle"].str().orEmpty().split(EMBED_ARTIST_SEPARATOR).map { it.trim() }.filter { it.isNotEmpty() }
-            EmbedTrack(title, artists, t["duration"].long()?.toInt()?.takeIf { it > 0 } ?: 0)
+            EmbedTrack(title, artists, t["duration"].long()?.toInt()?.takeIf { it > 0 } ?: 0, t["uri"].str()?.substringAfter("spotify:track:", "").orEmpty())
         }
         SpotifyEmbedPlaylist(
             name = (entity["name"].str() ?: entity["title"].str()).orEmpty().trim(),

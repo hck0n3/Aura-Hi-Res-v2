@@ -229,14 +229,21 @@ object YouTube {
 
     suspend fun search(query: String, filter: SearchFilter): Result<SearchResult> = runCatching {
         val response = innerTube.search(WEB_REMIX, query, filter.value).body<SearchResponse>()
-        val musicShelfRenderer = response.contents?.tabbedSearchResultsRenderer?.tabs?.firstOrNull()
+        val sections = response.contents?.tabbedSearchResultsRenderer?.tabs?.firstOrNull()
             ?.tabRenderer?.content?.sectionListRenderer?.contents
+        val musicShelfRenderer = sections
             ?.mapNotNull { it.musicShelfRenderer }
             ?.firstOrNull()
         SearchResult(
             items = musicShelfRenderer?.contents?.getItems()?.mapNotNull {
                 SearchPage.toYTItem(it)
-            }.orEmpty(),
+            }
+                // No shelf: the flat layout [searchSummary] reads (the results straight in an item section).
+                ?: sections.orEmpty()
+                    .mapNotNull { it.itemSectionRenderer }
+                    .flatMap { it.contents.orEmpty() }
+                    .mapNotNull { it.musicResponsiveListItemRenderer }
+                    .mapNotNull { SearchPage.toYTItem(it) },
             continuation = musicShelfRenderer?.continuations?.getContinuation()
         )
     }

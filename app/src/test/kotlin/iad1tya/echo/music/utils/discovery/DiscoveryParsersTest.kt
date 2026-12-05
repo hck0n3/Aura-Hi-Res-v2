@@ -93,6 +93,7 @@ class DiscoveryParsersTest {
         assertEquals("Bichote", playlist.tracks[0].title)
         assertEquals(listOf("Anuel AA"), playlist.tracks[0].artists)
         assertEquals(200_869, playlist.tracks[0].durationMs)
+        assertEquals("6S1w1u1J8fldyPXuje4AGw", playlist.tracks[0].id)
         assertEquals(listOf("Fuerza Regida", "Grand Theft Auto VI"), playlist.tracks[1].artists)
         assertNull(DiscoveryParsers.spotifyEmbedPlaylist("<html></html>"))
     }

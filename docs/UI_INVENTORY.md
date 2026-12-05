@@ -5638,3 +5638,12 @@ No se añade, quita ni mueve ningún botón.
 |---|---|
 | Reproductor ▸ portada | Fuera de «Ahorro de datos» y del «Modo rendimiento», la portada se pide a 1200 px (misma calidad JPEG 95) cuando el lado menor de la ventana no pasa de 1200 px, y a 2048 px por encima; un plegable conserva siempre 2048 px. Nunca tiene menos píxeles de los que la ventana puede dibujar. La portada de la canción siguiente se descarga ya en ese mismo archivo, así está lista al empezar. «Ahorro de datos» (544 px) y «Modo rendimiento» (800 px) piden lo mismo que antes. |
 | Álbum, artista y lista en línea | Cuando Android avisa de que falta memoria, se sueltan las copias de la sesión que solo aceleran la siguiente visita (la página del álbum y sus estantes, la página del artista y sus populares ampliados, la lista ya reparada). Lo que está en pantalla no cambia; la siguiente visita vuelve a cargarlo (la página del artista guardada en el teléfono se sigue pintando al instante). |
+
+## Anexo 2026-12-05 (i): listas de otras plataformas — nunca vacías y más maneras de completarlas — orden del dueño
+
+No se añade ni se quita ningún botón: cambia lo que el motor de estas listas hace por dentro.
+
+| Pantalla | Qué cambia |
+|---|---|
+| Lista de otra plataforma (página de artista ▸ «This Is…», listas y lanzamientos de Spotify / Apple) | Una lista ya no queda vacía para siempre: si la plataforma responde sin canciones se vuelve a leer (reintentos y «Reintentar»), y una lista de Spotify que no se puede leer se toma de su página pública. |
+| Lista de otra plataforma | Mientras no se haya encontrado ninguna canción, no se oculta ninguna: se ven todas atenuadas como «No encontrada» con «Reintentar» al final; al volver a entrar o al tocar «Reintentar» se buscan todas otra vez. Con al menos una encontrada, la regla del 2026-12-04 (ocultar las no disponibles y mostrar «N canciones no disponibles») sigue igual. |
