@@ -127,7 +127,7 @@ import kotlinx.coroutines.launch
  * BATTERY. Animations are short tweens started when a card settles (none with reduced motion); nothing loops, the
  * backdrops are static images under a fixed gradient (no blur). The card's clock is ONE finite linear animation per
  * settled card, read only where its 3 dp segment is drawn; it does not exist with reduced motion or a remote, and it
- * stands still under a finger and while the app is not on screen.
+ * stands still under a finger and while the app is not in front.
  */
 @Composable
 internal fun AuraWrappedStories(
@@ -164,7 +164,7 @@ internal fun AuraWrappedStories(
     val hasPreview = remember(previewQueues) { previewQueues.any { it.isNotEmpty() } }
     var muted by rememberSaveable { mutableStateOf(false) }
     var requested by remember { mutableStateOf<String?>(null) }
-    // The app is not on screen (ON_STOP … ON_START): the card's clock stands still.
+    // The app is not in front (ON_PAUSE … ON_RESUME: off screen, or under the share sheet): the card's clock stands still.
     var away by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
     // Done in the callback itself, not through a state read by an effect, so it happens as the app leaves.
@@ -175,7 +175,7 @@ internal fun AuraWrappedStories(
                 muted = true
                 preview.stop()
             }
-            if (event == Lifecycle.Event.ON_STOP) away = true else if (event == Lifecycle.Event.ON_START) away = false
+            if (event == Lifecycle.Event.ON_PAUSE) away = true else if (event == Lifecycle.Event.ON_RESUME) away = false
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
