@@ -445,6 +445,8 @@ class MainActivity : ComponentActivity() {
         iad1tya.echo.music.ui.newui.AuraVisualizerHub.setAppVisible(true)
         // Battery/heat (audit 2026-10-20): UI-feeding loops without a frame clock (see AppForeground) park while off screen.
         iad1tya.echo.music.utils.AppForeground.set(true)
+        // A network change the callback did not deliver while the app was off screen is read once on return (no polling).
+        iad1tya.echo.music.utils.NetworkState.refresh()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {

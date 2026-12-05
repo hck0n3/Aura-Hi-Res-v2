@@ -195,6 +195,8 @@ class HomeViewModel @Inject constructor(
     val similarRecommendations = MutableStateFlow<List<SimilarRecommendation>?>(null)
     val accountPlaylists = MutableStateFlow<List<PlaylistItem>?>(null)
     val homePage = MutableStateFlow<HomePage?>(null)
+    /** NetworkState.epoch when the last feed load failed for lack of internet (a connectivity cause, never a timeout, off a VPN). */
+    val feedLackedInternetEpoch = MutableStateFlow<Long?>(null)
     val explorePage = MutableStateFlow<ExplorePage?>(null)
     val communityPlaylists = MutableStateFlow<List<CommunityPlaylistItem>?>(null)
     // "Novedades de tus artistas": new releases from followed/most-played artists, surfaced from the
@@ -1184,6 +1186,12 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    /** Whether "not VALIDATED" may be read as "no internet" on the active network: never on a VPN (see NetworkState), nor unread. */
+    private fun unvalidatedMeansNoInternet(): Boolean = runCatching {
+        val cm = context.getSystemService(android.net.ConnectivityManager::class.java) ?: return@runCatching false
+        cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) == false
+    }.getOrDefault(false)
+
     /**
      * The home feed (personalised when the account cookie is set). Kept as [homePage] (chips, the raw shelves) — or as the
      * page a mood chip goes back to when one is open — and, signed in, split by role into [ytmShelves].
@@ -1193,7 +1201,14 @@ class HomeViewModel @Inject constructor(
         val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
         val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, false)
         val dislikedNow = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
-        val page = YouTube.home().onFailure { reportException(it) }.getOrNull() ?: return
+        val page = YouTube.home().onFailure {
+            reportException(it)
+            val noInternet = iad1tya.echo.music.playback.PlaybackErrorClassifier.isConnectivityCause(it)
+            feedLackedInternetEpoch.value =
+                if (noInternet && unvalidatedMeansNoInternet()) iad1tya.echo.music.utils.NetworkState.epoch.value else null
+            if (noInternet) iad1tya.echo.music.playback.PlaybackOfflineSession.noteScreenConnectivityFailure()
+        }.getOrNull() ?: return
+        feedLackedInternetEpoch.value = null
         val filtered = page.copy(
             sections = page.sections.mapNotNull { section ->
                 val filteredItems = section.items

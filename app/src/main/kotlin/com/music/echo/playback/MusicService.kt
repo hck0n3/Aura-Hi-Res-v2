@@ -2921,6 +2921,12 @@ class MusicService :
         scope.launch {
             PlaybackOfflineSession.userRetries.collect { onOfflineSessionExited("user_retry") }
         }
+        // Inicio's feed failed for lack of internet with a network present: ONE connectivity failure, like a song's (row 690).
+        scope.launch {
+            PlaybackOfflineSession.screenFailures.collect {
+                if (hasLiveInternetConnection()) noteOfflineConnectivityFailure(PlaybackOfflineSession.SCREEN_ITEM_ID)
+            }
+        }
         // Row 795: the players' «Sin conexión» sign follows the session, its parked queue and the manual switch as they change.
         // Row 853: and the device's own network state, so it is on as soon as the network is gone (event-driven, NetworkState).
         scope.launch {
@@ -4955,7 +4961,45 @@ class MusicService :
             ),
         )
         armOfflineSessionExpiry()
+        askOfflineSecondOpinion(mediaId)
         return PlaybackOfflineSession.isActive
+    }
+
+    private var offlineSecondOpinionJob: Job? = null
+
+    /** Main thread. After a lone failure, ONE background resolve of another network song of the queue is the second one (row 690). */
+    private fun askOfflineSecondOpinion(failedId: String?) {
+        if (failedId == null || offlineSecondOpinionJob?.isActive == true) return
+        if (!offlineQueueEditable() || dataStore.get(OfflineModeKey, false)) return
+        if (!PlaybackOfflineSession.shouldAskSecondOpinion(hasLiveInternetConnection())) return
+        val others = (listOfNotNull(player.currentMediaItem?.mediaId) +
+            indicesInPlayOrder(forward = true).orEmpty().map { player.getMediaItemAt(it).mediaId })
+            .filter { it != failedId && !it.isLocalMediaId() && !it.startsWith("http", ignoreCase = true) }
+        offlineSecondOpinionJob = scope.launch {
+            val probeId = withContext(Dispatchers.IO) {
+                runCatching {
+                    val playable = offlinePlayableMemo()
+                    others.firstOrNull { !playable(it) }
+                }.getOrNull()
+            } ?: return@launch
+            val outcome = withContext(Dispatchers.IO) {
+                runCatching {
+                    YTPlayerUtils.playerResponseForPlayback(
+                        videoId = probeId,
+                        audioQuality = audioQuality,
+                        connectivityManager = connectivityManager,
+                        context = this@MusicService,
+                    )
+                }.getOrElse { Result.failure(it) }
+            }
+            val error = outcome.exceptionOrNull()
+            if (error == null) {
+                noteNetworkResolveSucceeded()
+            } else if (PlaybackOfflineSession.hasEvidence() && PlaybackErrorClassifier.isConnectivityCause(error)) {
+                // Only while the failure that asked still stands: a network change or a song that played voids both.
+                noteOfflineConnectivityFailure(probeId)
+            }
+        }
     }
 
     /** Main thread. Only call it right after checking, live, that the system has no network at all. */
@@ -5004,6 +5048,8 @@ class MusicService :
             }.getOrDefault(true)
             if (player.currentMediaItem?.mediaId != mediaId || player.playbackState != Player.STATE_READY) return@launch
             if (playsOffline) return@launch
+            // With no network at all, READY is the audio already loaded (a seek inside it): no proof the internet works.
+            if (!hasLiveInternetConnection()) return@launch
             if (PlaybackOfflineSession.onNetworkWorked()) onOfflineSessionExited("network_item_ready")
             else leaveParkedOfflineQueue("network_item_ready")
         }

@@ -111,7 +111,9 @@ object NetworkState {
         _validated.value = validated
     }
 
-    private fun refresh() {
+    /** One re-read of the system's state. Also called by the activity when it returns to the foreground: one thread at a time. */
+    @Synchronized
+    fun refresh() {
         val cm = connectivityManager ?: return
         updateValidation(cm)
         if (readNow(cm)) {

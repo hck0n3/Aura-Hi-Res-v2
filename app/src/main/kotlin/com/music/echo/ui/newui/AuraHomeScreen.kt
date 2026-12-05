@@ -211,6 +211,10 @@ fun AuraHomeScreen(
     val isLoading by viewModel.isLoading.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     val hasPlayHistory by viewModel.hasPlayHistory.collectAsState()
+    // The feed's failure for lack of internet is evidence only on the network it happened on, and until that one is VALIDATED.
+    val feedLackedInternetEpoch by viewModel.feedLackedInternetEpoch.collectAsState()
+    val networkEpoch by iad1tya.echo.music.utils.NetworkState.epoch.collectAsState()
+    val networkValidated by iad1tya.echo.music.utils.NetworkState.validated.collectAsState()
 
     val perfOn by rememberPreference(HighPerformanceModeKey, false)
     // 🔴 SIN CONEXIÓN = el interruptor manual **o** el automático cuando no hay red (punto 4 del
@@ -1636,7 +1640,9 @@ fun AuraHomeScreen(
         }
 
         // No internet + the network home never loaded: offer to continue offline (downloads only).
-        if (!isLoading && homePage == null && !isInternetAvailable(context)) {
+        if (!isLoading && homePage == null &&
+            (!isInternetAvailable(context) || (feedLackedInternetEpoch == networkEpoch && !networkValidated))
+        ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
