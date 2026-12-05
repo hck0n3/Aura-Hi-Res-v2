@@ -275,7 +275,10 @@ internal fun MusicService.radioSeedStyleTitle(): String? =
                 runCatching { iad1tya.echo.music.playlistimport.MusicRequestIntent.parse(it).excludedStyles.isEmpty() }.getOrDefault(true))
     }
 
-/** Whether the queue's title names the Christian lane; for a request that rules a style out («… sin gospel»), by what is left of it. */
+/**
+ * Whether the queue's title names the Christian lane; for a request that rules a style or the faith itself out («… sin gospel», «… sin
+ * música cristiana»), by what is left of it.
+ */
 internal fun MusicService.radioSeedTitleIsChristian(): Boolean {
     val title = radioSeedTitle ?: return false
     val intent = if (!iad1tya.echo.music.reco.QuickSkipLog.isMusicRequestContext(radioOriginContextId)) {
@@ -283,7 +286,7 @@ internal fun MusicService.radioSeedTitleIsChristian(): Boolean {
     } else {
         runCatching { iad1tya.echo.music.playlistimport.MusicRequestIntent.parse(title) }.getOrNull()
     }
-    return if (intent == null || intent.excludedStyles.isEmpty()) {
+    return if (intent == null || (intent.excludedStyles.isEmpty() && intent.excludedTerms.none { GenreLane.laneOf(it) == GenreLane.CHRISTIAN })) {
         GenreLane.laneOf(title) == GenreLane.CHRISTIAN
     } else {
         intent.christian
