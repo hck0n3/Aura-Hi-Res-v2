@@ -173,8 +173,6 @@ object NetworkState {
         val validated = runCatching { cm.getNetworkCapabilities(cm.activeNetwork) }.getOrNull()
             ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
         val lost = _validated.value && !validated
-        // A «no internet» left from an earlier loss on this network proves nothing about this one: the check decides again.
-        if (lost) _lackedInternetEpoch.compareAndSet(_epoch.value, null)
         _validated.value = validated
         if (lost) checkInternet()
     }
