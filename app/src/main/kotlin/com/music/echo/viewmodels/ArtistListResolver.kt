@@ -814,7 +814,7 @@ object ArtistListResolver {
         fun missingNow(): List<Pair<Int, SpotifyTrack>> = synchronized(entry) {
             entry.results.indices.filter { entry.results[it]?.let(::isMissingRow) == true }.map { it to entry.tracks[it] }
         }
-        if (missingNow().isEmpty() || !moreWaysTried.add(key.value)) return
+        if (missingNow().isEmpty() || key.value in moreWaysTried) return
         var answered = true
         var found = false
         fun give(way: Int, songs: List<SongItem>?, official: Boolean, only: (SpotifyTrack) -> Boolean) {
@@ -874,7 +874,7 @@ object ArtistListResolver {
                 break
             }
         }
-        if (!answered) moreWaysTried.remove(key.value)
+        if (answered) moreWaysTried += key.value
         if (found) synchronized(entry) { entry.state.value = entry.state.value.copy(done = false) }
     }
 
