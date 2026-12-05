@@ -125,8 +125,11 @@ fun AuraWrappedScreen(
     val savedPlaylistId by viewModel.savedPlaylistId.collectAsState()
     val isTvOrCar = rememberIsTvOrCar()
     val background = Brush.verticalGradient(listOf(AuraPalette.Violet.copy(alpha = 0.55f), AuraPalette.Ground))
-    // -1 = the hub; otherwise the story the stories opened at.
-    var storyStart by rememberSaveable { mutableIntStateOf(-1) }
+    // -1 = the hub; otherwise the story the stories opened at. The Home card's «¡Vamos allá!» asks for the stories at once.
+    var storyStart by rememberSaveable {
+        val stories = navController.previousBackStackEntry?.savedStateHandle?.remove<Boolean>(AURA_WRAPPED_OPEN_STORIES) == true
+        mutableIntStateOf(if (stories) 0 else -1)
+    }
     var showList by rememberSaveable { mutableStateOf(false) }
     // Kept here so the hub comes back where it was after the stories or the list.
     val hubListState = rememberLazyListState()
@@ -199,7 +202,7 @@ fun AuraWrappedScreen(
                 }
             }
 
-            if (storyStart < 0 && !(showList && ready != null)) {
+            if ((storyStart < 0 || ready == null || summary == null) && !(showList && ready != null)) {
                 AuraIconButton(
                     icon = Icons.Rounded.Close,
                     contentDescription = stringResource(R.string.close),
@@ -216,9 +219,9 @@ fun AuraWrappedScreen(
             }
 
             if (done != null && ready != null && summary != null && storyStart >= 0) {
-                val previewIds = remember(ready.cards, summary) {
-                    WrappedHub.previewSongs(ready.cards, summary.topSongs) { id ->
-                        BestSourcePolicy.sourceOf(id) == BestSourcePolicy.Source.ONLINE
+                val previewQueues = remember(ready.cards, summary) {
+                    WrappedHub.previewQueues(ready.cards, summary) { id ->
+                        BestSourcePolicy.sourceOf(id) != BestSourcePolicy.Source.CLOUD
                     }
                 }
                 AuraWrappedStories(
@@ -226,7 +229,7 @@ fun AuraWrappedScreen(
                     cards = ready.cards,
                     summary = summary,
                     photos = artistArt,
-                    previewIds = previewIds,
+                    previewQueues = previewQueues,
                     startIndex = storyStart,
                     onClose = { storyStart = -1 },
                 )
@@ -262,6 +265,9 @@ private fun AuraWrappedTooLittle(plays: Int, minutes: Long) {
 }
 
 internal val AuraWrappedBig = AuraType.ScreenTitle.copy(fontSize = 40.sp, lineHeight = 46.sp)
+
+/** Set on Inicio's back-stack entry by the Home card's «¡Vamos allá!»: the screen opens on the stories, once. */
+private const val AURA_WRAPPED_OPEN_STORIES = "wrapped_open_stories"
 
 @Composable
 internal fun auraWrappedPeriodLabel(period: WrappedBuilder.Period): String {
@@ -930,6 +936,7 @@ internal fun AuraWrappedHomeCard(navController: NavController, modifier: Modifie
             photos = emptyMap(),
             onStart = {
                 ActionLog.tap(ActionId.HOME_WRAPPED_OPEN)
+                navController.currentBackStackEntry?.savedStateHandle?.set(AURA_WRAPPED_OPEN_STORIES, true)
                 navController.navigateOnce("wrapped/$yearText")
             },
             modifier = Modifier.fillMaxWidth(),

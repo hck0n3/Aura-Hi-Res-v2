@@ -97,8 +97,8 @@ import kotlinx.coroutines.launch
  * and close buttons. Every card carries real artwork (the #1 artist's photo, the covers, the discovered artist) and moves
  * in when it settles; on a wide window the story keeps a phone-like column in the middle and the artwork fills the sides.
  *
- * SOUND. Under each card a preview of one of the user's own top songs plays ([previewIds], chosen by `WrappedHub`) through
- * the separate preview player of «Añadir música» ([rememberSongPreviewController]): opening the stories pauses what was
+ * SOUND. Under each card the songs of that card's #1 play, one after another ([previewQueues], chosen by `WrappedHub`),
+ * through the separate preview player of «Añadir música» ([rememberSongPreviewController]): opening the stories pauses what was
  * playing, the mute button silences the preview without handing the music back, and closing the stories (or leaving the
  * screen) releases the preview player and resumes the user's music. Leaving the app (ON_STOP) stops the preview and hands
  * the music back as closing does; back in the app the stories stay muted until the user unmutes.
@@ -112,7 +112,7 @@ internal fun AuraWrappedStories(
     cards: List<WrappedBuilder.Card>,
     summary: ListeningStats.Summary,
     photos: Map<String, String>,
-    previewIds: List<String?>,
+    previewQueues: List<List<String>>,
     startIndex: Int,
     onClose: () -> Unit,
 ) {
@@ -138,7 +138,7 @@ internal fun AuraWrappedStories(
 
     // ── Preview sound ────────────────────────────────────────────────────────────────────────────────────────────────
     val preview = rememberSongPreviewController()
-    val hasPreview = remember(previewIds) { previewIds.any { it != null } }
+    val hasPreview = remember(previewQueues) { previewQueues.any { it.isNotEmpty() } }
     var muted by rememberSaveable { mutableStateOf(false) }
     var requested by remember { mutableStateOf<String?>(null) }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -154,8 +154,9 @@ internal fun AuraWrappedStories(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    // The preview player clears its id when a song ends or cannot be played (it then resumes the main player itself and
-    // says so): the stories show that as muted instead of trying the next card's song again (no retry loop offline).
+    // The preview player clears its id when the last song of a card's list ends or none of them can be played (it then
+    // resumes the main player itself and says so): the stories show that as muted instead of trying the next card's songs
+    // again (no retry loop offline). One song that fails only gives way to the next of the list.
     LaunchedEffect(preview) {
         snapshotFlow { preview.currentPreviewId }.collect { current ->
             if (current == null && requested != null) {
@@ -181,13 +182,13 @@ internal fun AuraWrappedStories(
     }
     val settledPage = pagerState.settledPage
     LaunchedEffect(settledPage, muted) {
-        val id = previewIds.getOrNull(settledPage)
+        val ids = previewQueues.getOrNull(settledPage).orEmpty()
         if (muted) {
             requested = null
             preview.silence()
-        } else if (id != null && preview.currentPreviewId != id) {
-            requested = id
-            preview.toggle(id)
+        } else if (ids.isNotEmpty()) {
+            requested = ids.first()
+            preview.playList(ids)
         }
     }
 

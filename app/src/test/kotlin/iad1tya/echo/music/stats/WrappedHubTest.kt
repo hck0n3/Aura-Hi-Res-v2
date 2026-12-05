@@ -9,12 +9,13 @@ import iad1tya.echo.music.stats.WrappedBuilder.Story
 import iad1tya.echo.music.stats.WrappedHub.Tile
 import java.time.LocalDateTime
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Owner 2026-12-03 — «Tu año en Aura» as a hub page plus stories: the tiles and the story each opens, the song previewed
+ * Owner 2026-12-03 — «Tu año en Aura» as a hub page plus stories: the tiles and the story each opens, the songs that sound
  * under each story, the albums that can be opened, the artists whose photo is fetched, and the longer top list.
  */
 class WrappedHubTest {
@@ -60,36 +61,68 @@ class WrappedHubTest {
         assertEquals("no songs, no list tile", false, Tile.TOP_SONGS in WrappedHub.tiles(cards, emptyList()))
     }
 
+    /** Owner 2026-12-05: «que salgan las canciones del artista que está posicionado como de primero en cada sección». */
     @Test
-    fun `the stories walk down the user's own top songs, the artists card plays that artist`() {
-        val top = listOf(
-            entry("aaaaaaaaaa1", "One", "Mc Ari"),
-            entry("LOCAL_x", "Local", "Mc Ari"),
-            entry("aaaaaaaaaa2", "Two", "Aisha Ruah"),
-            entry("aaaaaaaaaa3", "Three", "Mc Ari"),
-            entry("aaaaaaaaaa4", "Four", "El Combo"),
+    fun `each story plays the songs of its own number one, then the user's top songs`() {
+        fun song(id: String, title: String, artists: List<ArtistInfo>, album: String?, seconds: Int) =
+            SongInfo(id, title, artists, album?.let { "MPREb_$it" }, album, seconds, null)
+        val ari = ArtistInfo("UC1", "Ari")
+        val bea = ArtistInfo("UC2", "Bea")
+        val coco = ArtistInfo("UC3", "Coco")
+        val songs = mapOf(
+            "a1" to song("a1", "One", listOf(ari), "Amanecer", 201),
+            "a2" to song("a2", "Two", listOf(ari), "Amanecer", 202),
+            "b1" to song("b1", "Three", listOf(bea), "Bahia", 203),
+            "b2" to song("b2", "Four", listOf(bea, ari), "Bahia", 204),
+            "CLOUD_x" to song("CLOUD_x", "Five", listOf(bea), "Bahia", 205),
+            "c1" to song("c1", "Six", listOf(coco), null, 206),
         )
-        val cards = listOf(
-            Card.Intro,
-            Card.Minutes(100, 40, 10, 20, 5),
-            Card.TopArtists(listOf(entry("UC2", "Aisha Ruah"))),
-            Card.TopSongs(top),
-            Card.TopDay(ListeningStats.DayTotal(java.time.LocalDate.of(2026, 3, 3), 30 * min)),
-            Card.NewArtists(1, entry("UC4", "El Combo")),
-            Card.PersonalityLine(WrappedBuilder.Personality.EXPLORER),
-            Card.Final(100, "Mc Ari", "One", null, WrappedBuilder.Personality.EXPLORER),
+        fun listens(id: String, day: Int, times: Int, minutesEach: Long) =
+            (0 until times).map { Play(id, LocalDateTime.of(2026, 3, day, 12, it), minutesEach * min) }
+        // Listened time: b2 27, a1 24, CLOUD_x 20, b1 16, a2 14, c1 6. Ari 65 (with the featuring), Bea 63. «Bahia» 63.
+        // March 2 is the top day (CLOUD_x 20, b1 16, a2 14). Most repeated: b1 ×4, b2 ×3, a1 ×2.
+        val plays = listens("a1", 1, 2, 12) + listens("a2", 2, 1, 14) + listens("b1", 2, 4, 4) + listens("CLOUD_x", 2, 1, 20) +
+            listens("b2", 3, 3, 9) + listens("c1", 3, 1, 6)
+        val summary = ListeningStats.summarize(
+            ListeningStats.year(2026),
+            plays,
+            songs,
+            genreByArtistName = mapOf("coco" to "Jazz"),
+            artistFirstPlayed = ListeningStats.artistFirstPlays(listOf(Triple("UC3", "Coco", LocalDateTime.of(2026, 3, 3, 12, 0)))),
+            limit = WrappedHub.LIST_LIMIT,
         )
-        val ids = WrappedHub.previewSongs(cards, top) { !it.startsWith("LOCAL_") }
-        assertEquals(cards.size, ids.size)
-        assertEquals("the opening plays the #1", "aaaaaaaaaa1", ids[0])
-        assertEquals("the artists card plays the #1 artist's best song", "aaaaaaaaaa2", ids[2])
-        assertEquals("«Tus canciones» plays the #1", "aaaaaaaaaa1", ids[3])
-        assertEquals("the discovered artist's song", "aaaaaaaaaa4", ids[5])
-        assertEquals("the summary plays the #1 again", "aaaaaaaaaa1", ids[7])
-        assertEquals("the other cards take the next unused song", "aaaaaaaaaa3", ids[1])
-        assertEquals("then the #1 again once the list runs out", "aaaaaaaaaa1", ids[4])
-        assertTrue("a phone song is never previewed (the preview player streams online songs)", "LOCAL_x" !in ids)
-        assertEquals("nothing online: silence", listOf<String?>(null, null), WrappedHub.previewSongs(listOf(Card.Intro, Card.TopSongs(top)), top) { false })
+        val cards = (WrappedBuilder.build(summary) as Story.Ready).cards
+        val queues = WrappedHub.previewQueues(cards, summary) { !it.startsWith("CLOUD_") }
+        assertEquals(cards.size, queues.size)
+        fun of(pick: (Card) -> Boolean) = queues[cards.indexOfFirst(pick)]
+        val top = listOf("b2", "a1", "b1", "a2", "c1")
+        assertEquals("the opening plays the top songs from the #1", top, of { it is Card.Intro })
+        assertEquals("«Tus canciones» too", top, of { it is Card.TopSongs })
+        assertEquals("and the summary", top, of { it is Card.Final })
+        // b2 opened the stories and b1 the minutes: the #1 artist (b2, a1, a2) starts at a1 and comes round to b2.
+        assertEquals("the #1 artist's songs, a featuring included, then the top songs", listOf("a1", "a2", "b2", "b1", "c1"), of { it is Card.TopArtists })
+        assertEquals("the #1 album's songs, from its first when each has opened a card", listOf("b2", "b1", "a1", "a2", "c1"), of { it is Card.TopAlbums })
+        assertEquals("the #1 genre's songs", listOf("c1", "b2", "a1", "b1", "a2"), of { it is Card.TopGenres })
+        assertEquals("the top day's songs, from the one that has not opened a card", listOf("a2", "b1", "b2", "a1", "c1"), of { it is Card.TopDay })
+        assertEquals("the streak's songs", top, of { it is Card.LongestStreak })
+        assertEquals("the discovered artist's songs", listOf("c1", "b2", "a1", "b1", "a2"), of { it is Card.NewArtists })
+        val repeated = listOf("b1", "b2", "a1", "a2", "c1")
+        assertEquals("the minutes play the most repeated songs", repeated, of { it is Card.Minutes })
+        assertEquals("and the personality", repeated, of { it is Card.PersonalityLine })
+        assertTrue("a song the preview player cannot read is never queued", queues.none { "CLOUD_x" in it })
+        assertTrue("nothing to preview: silence", WrappedHub.previewQueues(cards, summary) { false }.all { it.isEmpty() })
+
+        val many = (1..12).associate { i -> "m$i" to SongInfo("m$i", "Many $i", listOf(ArtistInfo("UC9", "Solo")), null, null, 300 + i, null) }
+        val manyPlays = (1..12).map { i -> Play("m$i", LocalDateTime.of(2026, 5, 1, 10, i), i * 5 * min) }
+        val manySummary = ListeningStats.summarize(ListeningStats.year(2026), manyPlays, many, limit = WrappedHub.LIST_LIMIT)
+        val manyCards = (WrappedBuilder.build(manySummary) as Story.Ready).cards
+        val capped = WrappedHub.previewQueues(manyCards, manySummary) { true }
+        assertTrue("at most PREVIEW_QUEUE songs under a card, each once", capped.all { it.size == WrappedHub.PREVIEW_QUEUE && it.distinct() == it })
+        // m12 opened the stories and m11 the minutes: the only artist's songs go on from m10, most listened first.
+        assertEquals("most listened first, from the first that has not opened a card", listOf("m10", "m9", "m8", "m7", "m6"), capped[manyCards.indexOfFirst { it is Card.TopArtists }])
+        val openers = manyCards.indices.filter { manyCards[it] != Card.Intro && manyCards[it] !is Card.TopSongs && manyCards[it] !is Card.Final }.map { capped[it].first() }
+        assertEquals("with songs to spare no two of those stories open with the same one", openers.distinct(), openers)
+        assertFalse("nor with the one that opens the stories", "m12" in openers)
     }
 
     @Test

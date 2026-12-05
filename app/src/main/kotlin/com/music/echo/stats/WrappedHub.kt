@@ -4,7 +4,7 @@ import iad1tya.echo.music.stats.WrappedBuilder.Card
 
 /**
  * «Tu año en Aura» as a hub page plus stories (owner 2026-12-03: «algo así como lo que ofrece Spotify»). The pure part:
- * which story a hub tile opens, which song sounds under each story, which album can be opened, which artists still need
+ * which story a hub tile opens, which songs sound under each story, which album can be opened, which artists still need
  * a photo. Tested on the JVM; the numbers themselves stay those of [WrappedBuilder] and [ListeningStats].
  */
 object WrappedHub {
@@ -19,6 +19,9 @@ object WrappedHub {
 
     /** At most this many artist pages are asked for a missing photo each time the hub opens; never repeated, never polled. */
     const val PHOTO_FETCH_CAP = 10
+
+    /** Songs queued under one story: as many as a story card lists. One that ends or cannot play gives way to the next. */
+    const val PREVIEW_QUEUE = WrappedBuilder.CARD_TOP
 
     /** The shortcut tiles of the hub. [TOP_SONGS] opens the playable list; the others open the stories at their card. */
     enum class Tile { TOP_SONGS, TOP_ARTISTS, TOP_GENRES, MINUTES, TOP_ALBUMS, PERSONALITY }
@@ -49,41 +52,35 @@ object WrappedHub {
     }
 
     /**
-     * The song previewed under each story (null = nothing to preview). Only songs [canPreview] accepts (the preview player
-     * streams online songs only). The opening, «Tus canciones» and the summary play the #1; the artists card plays the best
-     * song of the #1 artist and the discoveries card one of the discovered artist; every other card the next song of the
-     * top list not used yet, so the stories walk down the user's own ranking (the #1 again once the list runs out).
+     * Owner 2026-12-05 («que salgan las canciones del artista que está posicionado como de primero en cada sección»): the
+     * songs that sound under each story, in order (empty = nothing to preview). The opening, «Tus canciones» and the summary
+     * play the top songs from the #1; the artists, albums, genres and discoveries cards the songs of THAT card's #1; the top
+     * day and the streak the songs of those days; the minutes and the personality the most repeated songs. Those other cards
+     * start at the first of their songs that has not opened an earlier card, so two stories do not open with the same song
+     * while there is another one to play. Every list then goes on with the top songs (and is them when the card has no song
+     * of its own that can be previewed). Only songs [canPreview] accepts, each once, at most [PREVIEW_QUEUE].
      */
-    fun previewSongs(cards: List<Card>, topSongs: List<ListeningStats.Entry>, canPreview: (String) -> Boolean): List<String?> {
-        val candidates = topSongs.filter { canPreview(it.id) }
-        if (candidates.isEmpty()) return cards.map { null }
-        val first = candidates.first().id
-
-        fun byArtist(name: String?): String? {
-            val key = name?.let { StatsDedupe.artistKey("", it) }?.takeUnless { it.startsWith("id:") } ?: return null
-            return candidates.firstOrNull { song -> song.subtitle?.let { StatsDedupe.artistKey("", it) } == key }?.id
+    fun previewQueues(cards: List<Card>, summary: ListeningStats.Summary, canPreview: (String) -> Boolean): List<List<String>> {
+        val top = summary.topSongs.map { it.id }.filter(canPreview)
+        val repeated = summary.topSongsByPlays.map { it.id }
+        val opened = HashSet<String>()
+        return cards.map { card ->
+            val fromFirst = card == Card.Intro || card is Card.TopSongs || card is Card.Final
+            val own = when (card) {
+                Card.Intro, is Card.TopSongs, is Card.Final -> top
+                is Card.Minutes, is Card.PersonalityLine -> repeated
+                is Card.TopArtists -> card.entries.firstOrNull()?.let { summary.artistSongs[it.key] }.orEmpty()
+                is Card.TopAlbums -> card.entries.firstOrNull()?.let { summary.albumSongs[it.key] }.orEmpty()
+                is Card.TopGenres -> card.entries.firstOrNull()?.let { summary.genreSongs[it.key] }.orEmpty()
+                is Card.NewArtists -> summary.artistSongs[card.first.key].orEmpty()
+                is Card.TopDay -> summary.topDaySongs
+                is Card.LongestStreak -> summary.longestStreakSongs
+            }.filter(canPreview).ifEmpty { top }
+            val start = if (fromFirst) 0 else own.indexOfFirst { it !in opened }.coerceAtLeast(0)
+            val queue = (own.drop(start) + own.take(start) + top).distinct().take(PREVIEW_QUEUE)
+            queue.firstOrNull()?.let { opened += it }
+            queue
         }
-
-        val out = arrayOfNulls<String>(cards.size)
-        val used = mutableSetOf(first)
-        cards.forEachIndexed { i, card ->
-            out[i] = when (card) {
-                Card.Intro, is Card.TopSongs, is Card.Final -> first
-                is Card.TopArtists -> byArtist(card.entries.firstOrNull()?.name)
-                is Card.NewArtists -> byArtist(card.first.name)
-                else -> null
-            }?.also { used += it }
-        }
-        val rest = candidates.map { it.id }.iterator()
-        fun next(): String {
-            while (rest.hasNext()) {
-                val id = rest.next()
-                if (used.add(id)) return id
-            }
-            return first
-        }
-        for (i in cards.indices) if (out[i] == null) out[i] = next()
-        return out.toList()
     }
 
     /**

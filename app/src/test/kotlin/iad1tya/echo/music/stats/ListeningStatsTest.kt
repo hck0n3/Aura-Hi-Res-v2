@@ -280,4 +280,49 @@ class ListeningStatsTest {
         assertEquals(listOf("https://c/p"), summary.genreCovers["pop"])
         assertEquals("a song with no known genre gives no cover", 2, summary.genreCovers.size)
     }
+
+    /** Owner 2026-12-05 («que salgan las canciones del artista que está de primero en cada sección»). */
+    @Test
+    fun `the songs of each top artist, album, genre, the top day and the longest streak, most listened first`() {
+        fun s(id: String, title: String, artists: List<ArtistInfo>, album: String?) =
+            SongInfo(id, title, artists, album?.let { "MPREb_$it" }, album, 200 + id.length, null)
+        val rocker = ArtistInfo("UCr", "Rocker")
+        val popper = ArtistInfo("UCp", "Popper")
+        val songs = mapOf(
+            "r1" to s("r1", "Uno", listOf(rocker), "Piedra"),
+            "r2" to s("r2", "Dos", listOf(rocker), "Piedra"),
+            "p1" to s("p1", "Tres", listOf(popper), "Burbuja"),
+            "pr" to s("pr", "Cuatro", listOf(popper, rocker), "Burbuja"),
+        )
+        val plays = listOf(
+            Play("r1", at(2026, 3, 1), 10 * min),
+            Play("r2", at(2026, 3, 2), 3 * min),
+            Play("p1", at(2026, 3, 2), 4 * min),
+            Play("pr", at(2026, 3, 3), 6 * min),
+            Play("r2", at(2026, 3, 10), 30 * min),
+            Play("unknown", at(2026, 3, 10), 1 * min),
+        )
+        val summary = ListeningStats.summarize(year2026, plays, songs, genreByArtistName = mapOf("rocker" to "Rock"))
+        val rock = summary.topArtists.first { it.id == "UCr" }
+        val pop = summary.topArtists.first { it.id == "UCp" }
+        assertEquals("a featuring counts for both artists", listOf("r2", "r1", "pr"), summary.artistSongs[rock.key])
+        assertEquals(listOf("pr", "p1"), summary.artistSongs[pop.key])
+        assertEquals(listOf("r2", "r1"), summary.albumSongs[summary.topAlbums.first { it.name == "Piedra" }.key])
+        assertEquals(listOf("pr", "p1"), summary.albumSongs[summary.topAlbums.first { it.name == "Burbuja" }.key])
+        assertEquals("the genre of the first artist with one", listOf("r2", "r1", "pr"), summary.genreSongs["rock"])
+        assertEquals(LocalDate.of(2026, 3, 10), summary.topDay!!.day)
+        assertEquals("by that day's time, a song with no row included", listOf("r2", "unknown"), summary.topDaySongs)
+        assertEquals(3, summary.longestStreak!!.days)
+        assertEquals("only the days of the streak, by their time", listOf("r1", "pr", "p1", "r2"), summary.longestStreakSongs)
+        assertEquals("kept for the top rows only", summary.topArtists.map { it.key }.toSet(), summary.artistSongs.keys)
+
+        val newcomer = ListeningStats.summarize(
+            year2026,
+            plays,
+            songs,
+            artistFirstPlayed = ListeningStats.artistFirstPlays(listOf(Triple("UCp", "Popper", at(2026, 3, 2)))),
+            limit = 1,
+        )
+        assertEquals("the top artist and the first discovery", setOf(rock.key, pop.key), newcomer.artistSongs.keys)
+    }
 }

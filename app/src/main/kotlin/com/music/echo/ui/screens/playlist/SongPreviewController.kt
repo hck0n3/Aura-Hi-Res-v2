@@ -26,6 +26,7 @@ import com.music.innertube.YouTube
 import com.music.innertube.models.YouTubeClient
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
+import iad1tya.echo.music.cloud.BestSourcePolicy
 import iad1tya.echo.music.constants.AudioQuality
 import iad1tya.echo.music.utils.YTPlayerUtils
 import kotlinx.coroutines.CoroutineScope
@@ -63,6 +64,13 @@ class SongPreviewController(
     private var exoPlayer: ExoPlayer? = null
     private var resolveJob: Job? = null
     private var mainWasPlaying = false
+
+    /**
+     * List mode ([playList], the year recap): the songs still to play after the one sounding (null outside list mode, so
+     * [toggle] works as it always did), and the ones that could not play, which no later list tries again.
+     */
+    private var queue: List<String>? = null
+    private val unplayable = HashSet<String>()
 
     /** One-shot guard so [maybePrewarm] warms the session exactly once per controller. */
     private var prewarmed = false
@@ -112,6 +120,45 @@ class SongPreviewController(
         } else {
             start(videoId)
         }
+    }
+
+    /**
+     * Plays [videoIds] in order: a song that ends or cannot play gives way to the next one, and only when none is left does
+     * the preview stop as a single one does. The first song is not restarted when it is the one already sounding.
+     */
+    fun playList(videoIds: List<String>) {
+        val ids = videoIds.filterNot { it in unplayable }.ifEmpty { videoIds }
+        val first = ids.firstOrNull() ?: return
+        if (currentPreviewId != first) startListed(first)
+        queue = ids.drop(1)
+    }
+
+    /**
+     * List mode: the song sounding ended, or [failed] could not play (it is not tried again): the next song of the list
+     * starts. False outside list mode and when no song is left: the caller then stops as it always did.
+     */
+    private fun playNext(failed: String? = null): Boolean {
+        val rest = queue ?: return false
+        if (failed != null) unplayable += failed
+        val next = rest.firstOrNull() ?: return false
+        startListed(next)
+        queue = rest.drop(1)
+        return true
+    }
+
+    /**
+     * List mode: a song on the phone plays straight from its URI (the id IS the URI; [DefaultDataSource] reads it, as the
+     * main player's does); any other song starts as a single preview does.
+     */
+    private fun startListed(id: String) {
+        if (BestSourcePolicy.sourceOf(id) != BestSourcePolicy.Source.PHONE) {
+            start(id)
+            return
+        }
+        teardown(resumeMain = false)
+        currentPreviewId = id
+        mainWasPlaying = onRequestMainPause() || mainWasPlaying
+        playUrl(id)
     }
 
     private fun start(videoId: String) {
@@ -173,6 +220,7 @@ class SongPreviewController(
             val resolved = data
             val url = resolved?.streamUrl
             if (url.isNullOrBlank()) {
+                if (playNext(failed = videoId)) return@launch
                 // Both attempts failed (YouTube rotated its player / throttle / region- or age-restriction):
                 // tell the user so a failed preview isn't a silent dead tap, then resume the main player.
                 notifyUnavailable()
@@ -215,6 +263,7 @@ class SongPreviewController(
     }
 
     private fun teardown(resumeMain: Boolean) {
+        queue = null
         resolveJob?.cancel()
         resolveJob = null
         currentPreviewId = null
@@ -326,13 +375,14 @@ class SongPreviewController(
                 // nor resume the main player.
                 addListener(object : Player.Listener {
                     override fun onPlaybackStateChanged(playbackState: Int) {
-                        if (playbackState == Player.STATE_ENDED) this@SongPreviewController.stop()
+                        if (playbackState == Player.STATE_ENDED && !this@SongPreviewController.playNext()) this@SongPreviewController.stop()
                     }
 
                     override fun onPlayerError(error: PlaybackException) {
                         // Evict the failed entry (e.g. a cached URL that started 403ing) BEFORE stop()
                         // clears currentPreviewId, so a re-tap re-resolves instead of replaying it.
                         currentPreviewId?.let { urlCache.remove(it) }
+                        if (this@SongPreviewController.playNext(failed = currentPreviewId)) return
                         notifyUnavailable()
                         this@SongPreviewController.stop()
                     }
