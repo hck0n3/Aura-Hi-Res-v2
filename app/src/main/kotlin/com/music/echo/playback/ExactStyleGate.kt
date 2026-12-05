@@ -263,9 +263,16 @@ internal class FillCursor {
 /** One judged candidate: the style verdict and everything the lane ([ContextLane]) needs to rank it. */
 private class Judged(val verdict: StyleContinuity.Verdict, val candidate: ContextLane.Candidate)
 
-/** The queue's title for the readers that take a STYLE from its words: none for a request that rules styles out («… sin reggaetón»), whose title names what is not wanted. */
+/**
+ * The queue's title for the readers that take a STYLE from its words: none for a request that rules styles out («… sin reggaetón»), whose
+ * title names what is not wanted. The title's own words say so too: the request's target is only kept in memory, and a list saved from
+ * the request carries its text as its name.
+ */
 internal fun MusicService.radioSeedStyleTitle(): String? =
-    radioSeedTitle?.takeIf { iad1tya.echo.music.reco.RequestStyleTargets.get(radioOriginContextId)?.excluded.isNullOrEmpty() }
+    radioSeedTitle?.takeIf {
+        iad1tya.echo.music.reco.RequestStyleTargets.get(radioOriginContextId)?.excluded.isNullOrEmpty() &&
+            iad1tya.echo.music.playlistimport.MusicRequestIntent.parse(it).excludedStyles.isEmpty()
+    }
 
 /**
  * Filters [items] to the continuation's exact style and language. [anchor] is the song the continuation
