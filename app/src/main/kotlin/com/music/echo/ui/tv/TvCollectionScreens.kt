@@ -750,6 +750,8 @@ internal fun TvLocalPlaylistScreen(
     val cover = tvPlaylistCover(current.playlist.thumbnailUrl, current.songCovers)
     val songCount = tvPlaylistSongCount(current.songCount, current.playlist.remoteSongCount)
     val meta = listOfNotNull(kinds.playlist, pluralStringResource(R.plurals.n_song, songCount, songCount)).joinToString(" • ")
+    val hiddenSongIds by iad1tya.echo.music.utils.UnavailableSongs.ids.collectAsState()
+    val rows = iad1tya.echo.music.utils.UnavailableSongs.hideUnavailableBy(songs, hiddenSongIds) { it.song }
     // The live queue is this list's (its context id), read again on every track or play-state change.
     val playingThis = isPlaying && mediaMetadata != null && playerConnection.shuffleContextId == contextId
     val playFrom: (Int) -> Unit = { index ->
@@ -805,7 +807,7 @@ internal fun TvLocalPlaylistScreen(
             )
         },
         content = {
-            itemsIndexed(songs, key = { _, song -> song.map.id.toString() }) { index, song ->
+            itemsIndexed(rows, key = { _, song -> song.map.id.toString() }) { _, song ->
                 val rowKey = song.map.id.toString()
                 TvTrackRow(
                     title = song.song.song.title,
@@ -818,7 +820,7 @@ internal fun TvLocalPlaylistScreen(
                     onClick = {
                         ActionLog.tap(ActionId.TV_COL_SONG)
                         memory.key = rowKey
-                        if (song.song.id == mediaMetadata?.id) playerConnection.togglePlayPause() else playFrom(index)
+                        if (song.song.id == mediaMetadata?.id) playerConnection.togglePlayPause() else playFrom(songs.indexOfFirst { it.map.id == song.map.id })
                     },
                     onLongClick = {
                         ActionLog.tap(ActionId.TV_COL_SONG_MENU)
