@@ -125,7 +125,7 @@ object ArtistListResolver {
      * ([SongItem.unavailable], id [isMissingRow]) when it is not there. [songs]: the songs found. [total]: tracks on the source, once
      * read. [done] once every track was looked for; [failed] when the source could not be read at all; [stalled] when the searches
      * stopped being answered (the next opening goes on). [running] while a run of the list holds it (reading or searching).
-     * [settledMissing]: the ids of the missing rows whose search settled ([shownRows]).
+     * [settledMissing]: the ids of the missing rows whose search settled ([shownRows]). [pending]: a track of the source has no row yet.
      */
     data class State(
         val rows: List<SongItem> = emptyList(),
@@ -135,6 +135,7 @@ object ArtistListResolver {
         val stalled: Boolean = false,
         val running: Boolean = false,
         val settledMissing: Set<String> = emptySet(),
+        val pending: Boolean = false,
     ) {
         val songs: List<SongItem> get() = rows.filterNot { isMissingRow(it) }
     }
@@ -793,7 +794,8 @@ object ArtistListResolver {
             val done = entry.sourceRead && entry.results.size == entry.tracks.size && entry.results.all { it != null } && entry.recheck.isEmpty()
             val wasDone = entry.state.value.done
             val settledMissing = settledIndexes(entry).mapTo(HashSet()) { entry.results[it]!!.id }
-            State(rows = distinctRows(rows), total = total, done = done, running = true, settledMissing = settledMissing)
+            val pending = !entry.sourceRead || entry.results.any { it == null }
+            State(rows = distinctRows(rows), total = total, done = done, running = true, settledMissing = settledMissing, pending = pending)
                 .also { entry.state.value = it }.takeIf { done && !wasDone && !entry.holdDone }
         }
         if (finished != null) {

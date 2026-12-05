@@ -103,6 +103,7 @@ internal fun AuraExternalListScreen(
     val hasFailed by viewModel.hasFailed.collectAsState()
     val listCanRetry by viewModel.listCanRetry.collectAsState()
     val listUnavailable by viewModel.listUnavailable.collectAsState()
+    val listFilling by viewModel.listFilling.collectAsState()
     // Between this destination's ON_START and ON_STOP: the list searches at the front only while it is seen.
     val listVisible = rememberIsAppInForeground()
     DisposableEffect(listVisible) {
@@ -186,45 +187,17 @@ internal fun AuraExternalListScreen(
         else -> null
     }
 
-    val queueContextId = viewModel.listContextId
-    var queuedIds by rememberSaveable { mutableStateOf<Set<String>?>(null) }
-    val startQueue: (List<SongItem>, Int, Boolean) -> Unit = { items, startIndex, shuffled ->
-        queuedIds = items.mapTo(HashSet()) { it.id }
-        playerConnection.playQueue(
-            ListQueue(
-                title = title,
-                items = items.map { it.toMediaItem() },
-                startIndex = startIndex,
-                contextId = queueContextId,
-                startShuffled = shuffled,
-            ),
-        )
-    }
-    LaunchedEffect(songs) {
-        if (queueContextId == null) return@LaunchedEffect
-        playerConnection.queueWindows.collect { windows ->
-            val queued = queuedIds ?: return@collect
-            val service = playerConnection.service
-            if (service.initialLoadPendingGeneration == service.queueGeneration ||
-                playerConnection.shuffleContextId != queueContextId
-            ) {
-                return@collect
-            }
-            val unhandled = songs.filter { it.id !in queued }
-            if (unhandled.isEmpty()) return@collect
-            queuedIds = queued + unhandled.map { it.id }
-            val inQueue = windows.mapTo(HashSet()) { it.mediaItem.mediaId }
-            val matchedLater = unhandled.filter { it.id !in inQueue }
-            if (matchedLater.isEmpty()) return@collect
-            runCatching { playerConnection.extendQueueForContext(queueContextId, matchedLater.map { it.toMediaItem() }) }
-        }
-    }
-
     val playFrom: (SongItem) -> Unit = { song ->
         if (song.id == mediaMetadata?.id) {
             playerConnection.togglePlayPause()
         } else {
-            startQueue(songs, songs.indexOfFirst { it.id == song.id }.coerceAtLeast(0), false)
+            playerConnection.playQueue(
+                ListQueue(
+                    title = title,
+                    items = songs.map { it.toMediaItem() },
+                    startIndex = songs.indexOfFirst { it.id == song.id }.coerceAtLeast(0),
+                ),
+            )
         }
     }
 
@@ -294,10 +267,23 @@ internal fun AuraExternalListScreen(
                                     origin = origin,
                                     coverUrl = viewModel.listCover,
                                     songs = songs,
+                                    filling = listFilling,
                                     downloadState = downloadState,
                                     listState = heroListState,
-                                    onPlay = { startQueue(songs, 0, false) },
-                                    onShuffle = { startQueue(songs.shuffled(), 0, true) },
+                                    onPlay = {
+                                        playerConnection.playQueue(
+                                            ListQueue(title = title, items = songs.map { it.toMediaItem() }),
+                                        )
+                                    },
+                                    onShuffle = {
+                                        playerConnection.playQueue(
+                                            ListQueue(
+                                                title = title,
+                                                items = songs.shuffled().map { it.toMediaItem() },
+                                                startShuffled = true,
+                                            ),
+                                        )
+                                    },
                                     onSearch = { isSearching = true },
                                     onMenu = {
                                         menuState.show {
@@ -490,6 +476,7 @@ private fun AuraExternalListHeader(
     origin: String?,
     coverUrl: String?,
     songs: List<SongItem>,
+    filling: Boolean,
     downloadState: Int,
     listState: LazyListState,
     onPlay: () -> Unit,
@@ -599,15 +586,16 @@ private fun AuraExternalListHeader(
                 label = stringResource(R.string.shuffle_label),
                 onClick = { ActionLog.tap(ActionId.ARTITEMS_LIST_SHUFFLE); onShuffle() },
                 accent = false,
-                enabled = songs.isNotEmpty(),
+                enabled = songs.isNotEmpty() && !filling,
                 modifier = Modifier.weight(1f).tvFocusable(isTvOrCar, scaleFocused = 1f),
+                busy = filling,
             )
             AuraHeaderButton(
                 icon = AuraIcons.Play,
                 label = stringResource(R.string.play),
                 onClick = { ActionLog.tap(ActionId.ARTITEMS_LIST_PLAY); onPlay() },
                 accent = true,
-                enabled = songs.isNotEmpty(),
+                enabled = songs.isNotEmpty() && !filling,
                 modifier = Modifier.weight(1f).tvFocusable(isTvOrCar, scaleFocused = 1f),
             )
         }
@@ -630,7 +618,7 @@ private fun AuraExternalListHeader(
                     sheetSongs = songs
                     showDownloadSheet = true
                 },
-                enabled = songs.isNotEmpty(),
+                enabled = songs.isNotEmpty() && !filling,
                 modifier = Modifier.tvFocusable(isTvOrCar, scaleFocused = 1f),
             )
             AuraHeaderCircleButton(
@@ -643,7 +631,7 @@ private fun AuraExternalListHeader(
                 icon = AuraIcons.More,
                 contentDescription = stringResource(R.string.more_options),
                 onClick = { ActionLog.tap(ActionId.ARTITEMS_LIST_MENU); onMenu() },
-                enabled = songs.isNotEmpty(),
+                enabled = songs.isNotEmpty() && !filling,
                 modifier = Modifier.tvFocusable(isTvOrCar, scaleFocused = 1f),
             )
         }
