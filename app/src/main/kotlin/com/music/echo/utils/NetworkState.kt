@@ -74,7 +74,7 @@ object NetworkState {
 
     /**
      * The [epoch] on which the internet did not answer twice in a row (Inicio's feed, or [checkInternet]); null once it does
-     * (the feed loads, the check is answered). Screens only.
+     * (the feed loads, a song resolves from the network, the check is answered, «Reintentar en línea»). Screens only.
      */
     val lackedInternetEpoch: StateFlow<Long?> = _lackedInternetEpoch.asStateFlow()
 
@@ -88,7 +88,7 @@ object NetworkState {
      * The screens' own question on a default network Android has not validated (never on a VPN, nor with the automatic mode off
      * or the manual switch on): does the internet answer? Two failures for lack of internet [AutoOfflinePolicy.OFFLINE_DEBOUNCE_MS]
      * apart on the same network set [lackedInternetEpoch]; an answer clears it. One check at a time, asked by an event (Inicio
-     * seen, its feed failing, the network losing its validation): never a timer.
+     * seen, its feed failing, the network losing its validation, «Reintentar en línea»): never a timer.
      */
     @Synchronized
     fun checkInternet() {
@@ -107,6 +107,12 @@ object NetworkState {
             }
             _lackedInternetEpoch.value = asked
         }
+    }
+
+    /** «Reintentar en línea»: the screens go back online at once, and the question is asked again. */
+    fun retryInternet() {
+        _lackedInternetEpoch.value = null
+        checkInternet()
     }
 
     /** The default network is one Android has not validated, off a VPN: only there may «no answer» be read as «no internet». */

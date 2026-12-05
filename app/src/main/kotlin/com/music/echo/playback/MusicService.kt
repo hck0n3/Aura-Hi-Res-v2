@@ -5014,6 +5014,7 @@ class MusicService :
 
     /** Any thread: the resolver calls it after every fresh network resolve. */
     internal fun noteNetworkResolveSucceeded() {
+        iad1tya.echo.music.utils.NetworkState.noteLackedInternet(null)
         if (PlaybackOfflineSession.onNetworkWorked()) scope.launch { onOfflineSessionExited("resolved") }
         else if (offlineQueueParked) scope.launch { leaveParkedOfflineQueue("resolved") }
     }

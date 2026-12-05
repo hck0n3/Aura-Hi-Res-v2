@@ -1775,6 +1775,14 @@ class HomeViewModel @Inject constructor(
             }
         }
 
+        // The screens went back online by another proof (a song resolved, the check was answered, «Reintentar en línea»): the
+        // feed that failed is asked again.
+        viewModelScope.launch {
+            iad1tya.echo.music.utils.NetworkState.lackedInternetEpoch.drop(1).collect { lacked ->
+                if (lacked == null && feedLackedInternetEpoch.value != null) refresh()
+            }
+        }
+
         viewModelScope.launch(Dispatchers.IO) {
             context.dataStore.data
                 .map { it[InnerTubeCookieKey] }
