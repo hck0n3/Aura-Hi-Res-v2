@@ -266,14 +266,20 @@ private class Judged(val verdict: StyleContinuity.Verdict, val candidate: Contex
 /**
  * The queue's title for the readers that take a STYLE from its words: none for a request that rules styles out («… sin reggaetón»), whose
  * title names what is not wanted. The request's own words say so too (its queue keeps its id and its text as its title; its target is
- * only kept in memory). Any other list's name is read as it is: «mix sin pausa de cumbias» rules nothing out.
+ * only kept in memory), and so does a request saved as a list. Any other list's name is read as it is: «mix sin pausa de cumbias» rules
+ * nothing out.
  */
 internal fun MusicService.radioSeedStyleTitle(): String? =
     radioSeedTitle?.takeIf {
         iad1tya.echo.music.reco.RequestStyleTargets.get(radioOriginContextId)?.excluded.isNullOrEmpty() &&
-            (!iad1tya.echo.music.reco.QuickSkipLog.isMusicRequestContext(radioOriginContextId) ||
+            (!radioSeedTitleIsRequest(it) ||
                 runCatching { iad1tya.echo.music.playlistimport.MusicRequestIntent.parse(it).excludedStyles.isEmpty() }.getOrDefault(true))
     }
+
+/** [title] is read as a request: the request's own queue, or a name that rules a style or the faith out (a request saved as a list). */
+private fun MusicService.radioSeedTitleIsRequest(title: String): Boolean =
+    iad1tya.echo.music.reco.QuickSkipLog.isMusicRequestContext(radioOriginContextId) ||
+        runCatching { iad1tya.echo.music.playlistimport.MusicRequestIntent.namesAnExclusion(title) }.getOrDefault(false)
 
 /**
  * Whether the queue's title names the Christian lane; for a request that rules a style or the faith itself out («… sin gospel», «… sin
@@ -281,7 +287,7 @@ internal fun MusicService.radioSeedStyleTitle(): String? =
  */
 internal fun MusicService.radioSeedTitleIsChristian(): Boolean {
     val title = radioSeedTitle ?: return false
-    val intent = if (!iad1tya.echo.music.reco.QuickSkipLog.isMusicRequestContext(radioOriginContextId)) {
+    val intent = if (!radioSeedTitleIsRequest(title)) {
         null
     } else {
         runCatching { iad1tya.echo.music.playlistimport.MusicRequestIntent.parse(title) }.getOrNull()
