@@ -784,7 +784,7 @@ internal fun TvLocalPlaylistScreen(
                 modifier = Modifier.focusRequester(memory.fallback),
                 onClick = {
                     ActionLog.tap(ActionId.TV_COL_PLAY)
-                    if (playingThis) playerConnection.togglePlayPause() else if (songs.isNotEmpty()) playFrom(0)
+                    if (mediaMetadata != null && playerConnection.shuffleContextId == contextId) playerConnection.togglePlayPause() else if (songs.isNotEmpty()) playFrom(0)
                 },
             )
             TvCircleButton(
