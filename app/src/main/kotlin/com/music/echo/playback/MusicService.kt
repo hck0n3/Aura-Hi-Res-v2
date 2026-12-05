@@ -4975,6 +4975,7 @@ class MusicService :
         val others = (listOfNotNull(player.currentMediaItem?.mediaId) +
             indicesInPlayOrder(forward = true).orEmpty().map { player.getMediaItemAt(it).mediaId })
             .filter { it != failedId && !it.isLocalMediaId() && !it.startsWith("http", ignoreCase = true) }
+        val askedEpoch = iad1tya.echo.music.utils.NetworkState.epoch.value
         offlineSecondOpinionJob = scope.launch {
             val probeId = withContext(Dispatchers.IO) {
                 runCatching {
@@ -4995,7 +4996,9 @@ class MusicService :
             val error = outcome.exceptionOrNull()
             if (error == null) {
                 noteNetworkResolveSucceeded()
-            } else if (PlaybackOfflineSession.hasEvidence() && PlaybackErrorClassifier.isConnectivityCause(error)) {
+            } else if (PlaybackOfflineSession.hasEvidence() && PlaybackErrorClassifier.isConnectivityCause(error) &&
+                iad1tya.echo.music.utils.NetworkState.epoch.value == askedEpoch
+            ) {
                 // Only while the failure that asked still stands: a network change or a song that played voids both.
                 noteOfflineConnectivityFailure(probeId)
             }
