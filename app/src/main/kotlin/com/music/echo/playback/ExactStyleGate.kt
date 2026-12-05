@@ -271,14 +271,14 @@ private class Judged(val verdict: StyleContinuity.Verdict, val candidate: Contex
 internal fun MusicService.radioSeedStyleTitle(): String? =
     radioSeedTitle?.takeIf {
         iad1tya.echo.music.reco.RequestStyleTargets.get(radioOriginContextId)?.excluded.isNullOrEmpty() &&
-            iad1tya.echo.music.playlistimport.MusicRequestIntent.parse(it).excludedStyles.isEmpty()
+            runCatching { iad1tya.echo.music.playlistimport.MusicRequestIntent.parse(it).excludedStyles.isEmpty() }.getOrDefault(true)
     }
 
 /** Whether the queue's title names the Christian lane; for a title that rules a style out («… sin gospel»), by what is left of it. */
 internal fun MusicService.radioSeedTitleIsChristian(): Boolean {
     val title = radioSeedTitle ?: return false
-    val intent = iad1tya.echo.music.playlistimport.MusicRequestIntent.parse(title)
-    return if (intent.excludedStyles.isEmpty()) GenreLane.laneOf(title) == GenreLane.CHRISTIAN else intent.christian
+    val intent = runCatching { iad1tya.echo.music.playlistimport.MusicRequestIntent.parse(title) }.getOrNull()
+    return if (intent == null || intent.excludedStyles.isEmpty()) GenreLane.laneOf(title) == GenreLane.CHRISTIAN else intent.christian
 }
 
 /**
