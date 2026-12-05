@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.media3.common.Player
 import androidx.navigation.NavController
 import com.music.innertube.models.YTItem
 import iad1tya.echo.music.LocalDatabase
@@ -768,7 +769,8 @@ internal fun TvLocalPlaylistScreen(
     val hiddenSongIds by iad1tya.echo.music.utils.UnavailableSongs.ids.collectAsState()
     val rows = iad1tya.echo.music.utils.UnavailableSongs.hideUnavailableBy(songs, hiddenSongIds) { it.song }
     // The live queue is this list's (its context id), read again on every track or play-state change.
-    val playingThis = isPlaying && mediaMetadata != null && playerConnection.shuffleContextId == contextId
+    val queueIsThis = mediaMetadata != null && playerConnection.shuffleContextId == contextId
+    val playingThis = isPlaying && queueIsThis
     val playFrom: (Int) -> Unit = { index ->
         playerConnection.playQueue(
             ListQueue(
@@ -799,7 +801,11 @@ internal fun TvLocalPlaylistScreen(
                 modifier = Modifier.focusRequester(memory.fallback),
                 onClick = {
                     ActionLog.tap(ActionId.TV_COL_PLAY)
-                    if (mediaMetadata != null && playerConnection.shuffleContextId == contextId) playerConnection.togglePlayPause() else if (songs.isNotEmpty()) playFrom(0)
+                    when {
+                        playingThis -> playerConnection.togglePlayPause()
+                        queueIsThis && playerConnection.player.playbackState != Player.STATE_ENDED -> playerConnection.play()
+                        songs.isNotEmpty() -> playFrom(0)
+                    }
                 },
             )
             TvCircleButton(
