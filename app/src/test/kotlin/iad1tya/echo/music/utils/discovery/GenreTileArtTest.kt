@@ -64,4 +64,19 @@ class GenreTileArtTest {
             GenreTileArt.appleMatch("Navidad", mapOf(GenreTileArt.normalize("Holiday") to "art:Holiday")))
         assertNull(GenreTileArt.appleMatch("  ", apple))
     }
+
+    /** Registry row ROWL4B (G1): the page of a YouTube mood or genre finds Apple's page of it, whose lists it shows, by the same names. */
+    @Test
+    fun `a mood or genre page finds Apple's own page by the rule of its image`() {
+        val ids = LinkedHashMap<String, String>()
+        listOf("apple_music/genre_room_mx.html", "apple_music/moods_room_mx.html").forEach { room ->
+            DiscoveryParsers.appleGenres(fixture(room)).forEach { ids.putIfAbsent(GenreTileArt.normalize(it.title), it.curatorId) }
+        }
+        assertEquals("Relax → Chill", "1558256251", GenreTileArt.appleMatch("Relax", ids))
+        assertEquals("Fiesta → Party", "1558257035", GenreTileArt.appleMatch("Fiesta", ids))
+        assertEquals("Concentración → Focus", "1558257095", GenreTileArt.appleMatch("Concentración", ids))
+        assertEquals("Latina → Latin", "1531542847", GenreTileArt.appleMatch("Latina", ids))
+        assertEquals("Hip-hop → Hip-Hop/Rap", "989061415", GenreTileArt.appleMatch("Hip-hop", ids))
+        assertNull("Apple has no such page: no Apple lists", GenreTileArt.appleMatch("Para nadie", ids))
+    }
 }

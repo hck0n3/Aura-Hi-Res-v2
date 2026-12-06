@@ -74,6 +74,23 @@ class DiscoveryRulesTest {
         assertNull(DiscoveryRules.categoryIdForGenre("Soundtrack"))
     }
 
+    /** Registry row ROWL4B (G1): inside a YouTube Music genre / mood, the Spotify category whose lists are shown below. */
+    @Test
+    fun `a genre or mood page finds Spotify's category of the same name, else of its genre words`() {
+        val grid = listOf(
+            DiscoveryParsers.SpotifyCategory("relax", "Relajación", null, null),
+            DiscoveryParsers.SpotifyCategory("0JQ5DAqbMKFxXaXKP7zcDp", "Música latina", null, null),
+            DiscoveryParsers.SpotifyCategory("0JQ5DAqbMKFDXXwE9BDJAr", "Rock", null, null),
+        )
+        assertEquals("same name, accents and case aside", "relax", DiscoveryRules.categoryForPage("relajacion", grid)?.id)
+        assertEquals("by its genre words", "0JQ5DAqbMKFxXaXKP7zcDp", DiscoveryRules.categoryForPage("Latina", grid)?.id)
+        assertEquals("0JQ5DAqbMKFDXXwE9BDJAr", DiscoveryRules.categoryForPage("Hard rock", grid)?.id)
+        assertNull("the grid lacks that category", DiscoveryRules.categoryForPage("Jazz", grid))
+        assertNull("no name and no genre word", DiscoveryRules.categoryForPage("Para el camino", grid))
+        assertNull(DiscoveryRules.categoryForPage("", grid))
+        assertNull("no grid, no lists", DiscoveryRules.categoryForPage("Rock", emptyList()))
+    }
+
     @Test
     fun `editorial playlists take turns between genres and never repeat`() {
         val latin = DiscoveryParsers.SpotifyCategory("l", "Latina", null, null)

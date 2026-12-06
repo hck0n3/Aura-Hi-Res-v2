@@ -5984,3 +5984,14 @@ color de la pantalla, el menú y el ✎ «Cambiar portada» siguen igual.
 | Listas del usuario, copias de Spotify y Apple, Me gusta, Descargado, Mi top, En caché, Exportados; una lista con portada elegida con el ✎ | Sin cambios (mosaico 2×2 de la fila 458 o la portada elegida). |
 | Interfaz clásica ▸ «Añadir a lista» y cabecera del menú de lista; pósteres de «Ver todo» del artista | Sin cambios. |
 | Modo ligero | La portada nueva sin colores extraídos ni sombra (sobre el color de reserva de la tarjeta, como hasta ahora). |
+
+## Anexo 2026-12-06 (3): dentro de un estado de ánimo o género, las listas de Spotify y Apple Music — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-06): «Dentro de Géneros y Estados de ánimo, en el género o estado de ánimo que entre, también mostrar los resultados
+de las listas que genera Spotify y Apple Music para esos apartados en caso de estar disponible». Decisión delegada del 2026-12-05:
+debajo de lo de YouTube Music (fila ROWL4B). Lo de YouTube Music, la cabecera, el fondo y «Atrás» de la página no cambian.
+
+| Pantalla | Qué cambia |
+|---|---|
+| Página de un estado de ánimo o género (`youtube_browse`; teléfono, tableta y plegable) | Debajo de las secciones de YouTube Music, dos estantes nuevos con el mismo aspecto que ellas: «Listas de Spotify» (las listas de la categoría de Spotify del mismo nombre) y «Listas de Apple Music» (las de la página de Apple Music de ese género o estado de ánimo), hasta 30 cada uno. Tocar una abre su lista (las canciones se buscan en YouTube Music; las que no se encuentran salen como no disponibles); nunca empieza a sonar y la pulsación larga no abre menú. Si un servicio no tiene listas para esa página o no responde, su estante no sale. 2 textos nuevos en `values` y `values-es`. |
+| Modo TV ▸ página de un estado de ánimo o género | Los mismos dos estantes, con las tarjetas de la TV, después de los de YouTube Music y dentro de la misma lista; OK abre la lista (la página que abre cualquier lista de otra plataforma en la TV). |
