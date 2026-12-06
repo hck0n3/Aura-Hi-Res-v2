@@ -6112,3 +6112,16 @@ cuadrículas de vídeos: los mismos elementos, el mismo toque, la misma pulsaci�
 | Artista ▸ «Vídeos» ▸ «Ver todo», y cualquier «Ver todo» del artista con vídeos (también «Videos musicales» y las secciones sin lista propia; teléfono, tableta y plegable) | Dos columnas en el móvil (más en pantallas anchas) en lugar de una columna de pósteres a todo el ancho. Cada vídeo es su miniatura 16:9 grande con las esquinas redondeadas y, DEBAJO, el título (hasta 2 líneas) y «artista • N visualizaciones» (el número tal como lo escribe YouTube; si YouTube no lo manda, solo el artista: hoy la lista de «Vídeos» no lo manda). Siguen el indicador de «sonando» y la «E» de explícito; el iconito de tipo «vídeo» de la esquina ya no sale (la miniatura 16:9 ya lo dice). Tocar reproduce como antes; la pulsación larga abre el mismo menú. **(cambio de aspecto)** |
 | Artista ▸ «Ver todo» de álbumes, sencillos y EP, listas, artistas | Sin cambios (pósteres). |
 | TV | Sin cambios (su propia cuadrícula, fila 942). |
+
+## Anexo 2026-12-06 (S5): listas con vídeos y canciones mezclados, los vídeos arriba — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-06): «…que siempre los vídeos en la lista los ordene arriba y las canciones abajo para que no se vea en
+desorden». Fila ROWN4B. Es un **cambio de orden**, no de elementos: las filas son las de la fila 957 (vídeo con miniatura 16:9,
+canción con portada cuadrada) y conservan todo lo que tenían (toque, ⋯, pulsación larga, deslizar, selección, descarga).
+
+| Pantalla | Qué cambia |
+|---|---|
+| Lista de YouTube (teléfono, tableta y TV) | Si mezcla vídeos y canciones: primero los vídeos y después las canciones, cada grupo en su orden (los «me gusta» siguen arriba dentro de su grupo). Tocar, «Reproducir» y «Aleatorio» siguen ese orden. **(cambio de orden)** |
+| Lista propia (teléfono, tableta y TV) | Igual, en todos los órdenes («Personalizado» incluido). Con el candado abierto, arrastrar sigue funcionando: un vídeo se mueve entre los vídeos y una canción entre las canciones; el orden guardado y el de YouTube Music cambian solo por ese movimiento. **(cambio de orden)** |
+| Lista de Spotify / Apple Music / «This Is» abierta desde un artista (teléfono, tableta y TV) | Igual. Un álbum de otra plataforma conserva el orden de sus pistas. **(cambio de orden)** |
+| Listas solo de canciones o solo de vídeos; Me gusta, Descargado, Mi top, En caché, Historial; álbumes | Sin cambios. |
