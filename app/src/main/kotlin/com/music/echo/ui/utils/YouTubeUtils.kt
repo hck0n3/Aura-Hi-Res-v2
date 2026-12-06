@@ -35,6 +35,13 @@ const val COVER_LIST_BUCKET_LEAN = 384
 const val COVER_PLAYER_BUCKET_LEAN = 800
 
 /**
+ * The list rendition of a song's cover ([COVER_LIST_BUCKET], or the Lean one): the file the mini player, the queue and the
+ * notification already download for the song playing. Whatever only needs a small bitmap of that song (its colours, the
+ * widget, a 56 dp cover) reads this one, so it never costs a download of its own.
+ */
+fun String.listCoverUrl(): String = resize(COVER_LIST_BUCKET, COVER_LIST_BUCKET)
+
+/**
  * The full-screen player's cover at [px] square (owner 2026-12-02: «en la más alta calidad posible»), outside the shared size
  * buckets of [resize] (whose largest, 1200 px, is below an unfolded foldable's cover) and at JPEG quality 95. Anything that is not a
  * Google image URL goes through [resize] as before.

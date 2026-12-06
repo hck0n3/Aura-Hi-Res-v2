@@ -46,6 +46,7 @@ import iad1tya.echo.music.ui.theme.contrastRatio
 import iad1tya.echo.music.ui.theme.effectiveAuraGround
 import iad1tya.echo.music.ui.theme.ensureLegibleOn
 import iad1tya.echo.music.ui.theme.rememberCustomThemeRoles
+import iad1tya.echo.music.ui.utils.listCoverUrl
 import iad1tya.echo.music.utils.PrefsBridge
 import iad1tya.echo.music.utils.isWindowBlurSupported
 import iad1tya.echo.music.utils.rememberEnumPreference
@@ -890,7 +891,7 @@ fun AuraPaletteSync() {
     // shown; Inicio and the open player follow the song playing (see AuraCoverFocus).
     val focus = AuraCoverFocus.active
     val mediaId = focus?.key ?: nowPlaying?.id
-    val thumbnailUrl = focus?.url ?: nowPlaying?.thumbnailUrl
+    val thumbnailUrl = focus?.url ?: nowPlaying?.thumbnailUrl?.listCoverUrl()
     var gaveUp by remember(mediaId, thumbnailUrl) { mutableStateOf(false) }
     LaunchedEffect(mediaId, thumbnailUrl) {
         val id = mediaId
@@ -912,7 +913,7 @@ fun AuraPaletteSync() {
         val next = player.nextMediaItemIndex
         if (next == androidx.media3.common.C.INDEX_UNSET || next >= player.mediaItemCount) return@LaunchedEffect
         val upcoming = player.getMediaItemAt(next).metadata ?: return@LaunchedEffect
-        val url = upcoming.thumbnailUrl
+        val url = upcoming.thumbnailUrl?.listCoverUrl()
         if (upcoming.id.isEmpty() || url.isNullOrEmpty()) return@LaunchedEffect
         AuraBloomCache.ensure(context, upcoming.id, url)
     }

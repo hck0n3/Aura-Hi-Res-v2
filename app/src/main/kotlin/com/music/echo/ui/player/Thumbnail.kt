@@ -112,6 +112,7 @@ import iad1tya.echo.music.constants.CanvasThumbnailAnimationKey
 import iad1tya.echo.music.canvas.TidalCanvasProvider
 import iad1tya.echo.music.canvas.CanvasArtwork
 import iad1tya.echo.music.extensions.metadata
+import iad1tya.echo.music.ui.utils.listCoverUrl
 import iad1tya.echo.music.ui.utils.resize
 import iad1tya.echo.music.ui.utils.resizePlayerCover
 import iad1tya.echo.music.ui.utils.rememberIsWideLayout
@@ -504,17 +505,19 @@ fun Thumbnail(
     val dataSaverForCover by rememberPreference(iad1tya.echo.music.constants.DataSaverEnabledKey, false)
     LaunchedEffect(mediaItems, currentMediaIndex, coverWindowPx, dataSaverForCover, hidePlayerThumbnail) {
         for (i in prewarmIndices(mediaItems.size, currentMediaIndex, PREWARM_AHEAD)) {
-            val artworkUri = mediaItems[i].mediaMetadata.artworkUri?.toString()?.resize(1200, 1200) ?: continue
+            val artworkUri = mediaItems[i].mediaMetadata.artworkUri?.toString() ?: continue
+            // The list rendition: what the mini player, the queue and the notification show and the colours read.
+            val listUri = artworkUri.listCoverUrl()
             val request = ImageRequest.Builder(context)
-                .data(artworkUri)
+                .data(listUri)
                 .memoryCachePolicy(CachePolicy.ENABLED)
                 .diskCachePolicy(CachePolicy.ENABLED)
                 .build()
             SingletonImageLoader.get(context).enqueue(request)
             // The NEXT song's cover in the rendition the cover itself asks for (one function); the current one is already loading there.
-            // Never under Data Saver (nothing new is fetched ahead there); in Lean mode both are the same file.
+            // Never under Data Saver (nothing new is fetched ahead there; its cover is the list file anyway).
             val coverUri = playerCoverUrl(artworkUri, dataSaverForCover, iad1tya.echo.music.utils.LeanMode.isOn(), coverWindowPx)
-            if (i != currentMediaIndex && !hidePlayerThumbnail && !dataSaverForCover && coverUri != artworkUri) {
+            if (i != currentMediaIndex && !hidePlayerThumbnail && !dataSaverForCover && coverUri != listUri) {
                 SingletonImageLoader.get(context).enqueue(request.newBuilder().data(coverUri).build())
             }
         }

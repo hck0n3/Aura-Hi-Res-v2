@@ -197,6 +197,7 @@ import iad1tya.echo.music.playback.queues.YouTubeQueue
 import iad1tya.echo.music.playback.queues.filterExplicit
 import iad1tya.echo.music.playback.queues.filterVideoSongs
 import iad1tya.echo.music.playback.queues.filterNonMusicForAutoQueue
+import iad1tya.echo.music.ui.utils.listCoverUrl
 import iad1tya.echo.music.utils.CoilBitmapLoader
 import iad1tya.echo.music.utils.DiscordRPC
 import iad1tya.echo.music.utils.NetworkConnectivityObserver
@@ -13078,7 +13079,7 @@ class MusicService :
                 widgetManager.updateWidgets(
                     title = songTitle,
                     artist = artistName,
-                    artworkUri = song?.thumbnailUrl,
+                    artworkUri = song?.thumbnailUrl?.listCoverUrl(),
                     isPlaying = isPlaying,
                     isLiked = isLiked,
                     duration = if (player.duration != C.TIME_UNSET) player.duration else 0,

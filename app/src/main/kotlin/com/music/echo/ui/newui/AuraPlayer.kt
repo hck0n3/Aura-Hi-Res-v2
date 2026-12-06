@@ -204,6 +204,7 @@ import iad1tya.echo.music.ui.player.swipeLyricsToChangeSong
 import iad1tya.echo.music.ui.screens.equalizer.axion.AxionEqViewModel
 import iad1tya.echo.music.ui.utils.ShowMediaInfo
 import iad1tya.echo.music.ui.utils.ShowOffsetDialog
+import iad1tya.echo.music.ui.utils.listCoverUrl
 import iad1tya.echo.music.ui.utils.rememberIsAppInForeground
 import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
 import iad1tya.echo.music.ui.utils.rememberIsWideShell
@@ -1488,7 +1489,7 @@ private fun AuraPlayerShape(
                                 },
                         ) {
                             AsyncImage(
-                                model = mediaMetadata?.thumbnailUrl,
+                                model = mediaMetadata?.thumbnailUrl?.listCoverUrl(),
                                 contentDescription = null,
                                 // "Recortar las portadas" (CropAlbumArtKey, default OFF), as every
                                 // classic renderer does — Thumbnail.kt:341 is the counterpart of this

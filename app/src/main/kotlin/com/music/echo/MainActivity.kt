@@ -271,6 +271,7 @@ import iad1tya.echo.music.ui.theme.DefaultThemeColor
 import iad1tya.echo.music.ui.theme.echomusicTheme
 import iad1tya.echo.music.ui.theme.extractThemeColor
 import iad1tya.echo.music.ui.utils.appBarScrollBehavior
+import iad1tya.echo.music.ui.utils.listCoverUrl
 import iad1tya.echo.music.ui.utils.navigateToReentryTarget
 import iad1tya.echo.music.ui.utils.resetHeightOffset
 import iad1tya.echo.music.utils.SyncUtils
@@ -973,7 +974,7 @@ class MainActivity : ComponentActivity() {
                         try {
                             val result = imageLoader.execute(
                                 ImageRequest.Builder(this@MainActivity)
-                                    .data(song.thumbnailUrl)
+                                    .data(song.thumbnailUrl.listCoverUrl())
                                     // This bitmap exists ONLY to extract an accent colour, yet it was
                                     // requested at full resolution (a 1200x1200 cover decodes to ~5.8 MB
                                     // on the software heap, allowHardware(false)) — a prime suspect for

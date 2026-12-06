@@ -75,6 +75,7 @@ import iad1tya.echo.music.ui.player.swipeLyricsGestureArmed
 import iad1tya.echo.music.ui.player.swipeLyricsToChangeSong
 import iad1tya.echo.music.ui.screens.settings.LyricsPosition
 import iad1tya.echo.music.ui.utils.ShowOffsetDialog
+import iad1tya.echo.music.ui.utils.listCoverUrl
 import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
 import iad1tya.echo.music.ui.utils.tvFocusable
 import iad1tya.echo.music.utils.rememberEnumPreference
@@ -292,7 +293,7 @@ fun AuraLyricsScreen(
                                 },
                         ) {
                             AsyncImage(
-                                model = meta.thumbnailUrl,
+                                model = meta.thumbnailUrl?.listCoverUrl(),
                                 contentDescription = null,
                                 // "Recortar las portadas" (CropAlbumArtKey), as every classic
                                 // renderer does. HALLAZGO-057: VIDEO covers always fill the

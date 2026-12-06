@@ -42,6 +42,7 @@ import iad1tya.echo.music.ui.newui.AuraBloomCache
 import iad1tya.echo.music.ui.newui.AuraCoverFocus
 import iad1tya.echo.music.ui.screens.Screens
 import iad1tya.echo.music.ui.theme.AppFontFamily
+import iad1tya.echo.music.ui.utils.listCoverUrl
 
 // ──────────────────────────────────────────────────────────────────────────────────────────────────
 // The TV shell, rebuilt in the style of Spotify on Google TV (owner 2026-12-03: «la que está ahorita en modo TV elimínala y
@@ -394,7 +395,7 @@ internal fun rememberTvCoverTint(coverUrl: String?): State<Color> =
 @Composable
 internal fun rememberTvPlayingTint(): State<Color> {
     val metadata = LocalPlayerConnection.current?.mediaMetadata?.collectAsState()?.value
-    return rememberTvTint(metadata?.id, metadata?.thumbnailUrl)
+    return rememberTvTint(metadata?.id, metadata?.thumbnailUrl?.listCoverUrl())
 }
 
 @Composable

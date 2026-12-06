@@ -42,6 +42,7 @@ import coil3.request.crossfade
 import coil3.size.Precision
 import coil3.toBitmap
 import iad1tya.echo.music.LocalPlayerConnection
+import iad1tya.echo.music.ui.utils.listCoverUrl
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -315,7 +316,7 @@ fun rememberAuraBloom(mediaId: String?): AuraBloomState {
         null
     } else {
         val metadata by playerConnection.mediaMetadata.collectAsState()
-        metadata?.takeIf { it.id == mediaId }?.thumbnailUrl
+        metadata?.takeIf { it.id == mediaId }?.thumbnailUrl?.listCoverUrl()
     }
 
     return rememberAuraBloomFromUrl(mediaId, thumbnailUrl)
