@@ -62,8 +62,9 @@ class AuraFramedCoverGuardTest {
 
     @Test
     fun `everything else keeps its own cover or row 961's`() {
-        // Someone else's list saved in the library; Aura's lists and a saved YouTube Music mix keep row 961's cover.
-        assertNull(auraGeneratedCoverFor(list("LPabcdefgh", browseId = "PLtheirs", editable = false)))
+        // Row ROWNE8: someone else's list saved in the library wears the frame too; Aura's lists and a saved YouTube Music mix
+        // keep their origin (drawn as the frame as well, AuraGeneratedArt).
+        assertEquals(AuraCoverOrigin.Frame, auraGeneratedCoverFor(list("LPabcdefgh", browseId = "PLtheirs", editable = false))?.origin)
         assertEquals(AuraCoverOrigin.Aura, auraGeneratedCoverFor(list(PlaylistEntity.generateAuraPlaylistId()))?.origin)
         assertEquals(AuraCoverOrigin.Aura, auraGeneratedCoverFor(list("AURA_WEEKLY", editable = false))?.origin)
         assertEquals(AuraCoverOrigin.YouTubeMusic, auraGeneratedCoverFor(list("LPabcdefgh", browseId = "RDCLAK5uy_x"))?.origin)
@@ -94,7 +95,7 @@ class AuraFramedCoverGuardTest {
     }
 
     @Test
-    fun `on an artist's page, Aparece en goes back to YouTube's artwork and the artist's playlists wear the frame`() {
+    fun `on an artist's page, Aparece en and the artist's playlists wear the frame`() {
         val mix = ytList("RDCLAK5uy_editorial")
         val own = ytList("PLartist")
         val included = ArtistLists.tile(ArtistLists.spotifyKey("37i9dQZF1DZ06evO4tYhX2")!!, "Se incluye", "Spotify", "https://i.scdn.co/image/x")
@@ -102,9 +103,11 @@ class AuraFramedCoverGuardTest {
         for (title in listOf("Aparece en", "Featured on", "Appears on")) {
             val guest = ArtistSection(title, listOf(mix, own, included), null)
             assertEquals(title, AuraArtistShelfKind.Guest, auraArtistShelfKind(guest))
-            for (item in guest.items) assertNull("$title: ${item.id}", auraArtistShelfCover(item, AuraArtistShelfKind.Guest))
+            // Row ROWNE8 (owner: «Aparece en» → «Con marco también»), reversing row 979's «leave it alone».
+            assertEquals(title, AuraCoverOrigin.Frame, auraArtistShelfCover(mix, AuraArtistShelfKind.Guest)?.origin)
+            assertEquals(title, AuraCoverOrigin.Frame, auraArtistShelfCover(own, AuraArtistShelfKind.Guest)?.origin)
+            assertNull("$title: Spotify and Apple tiles keep theirs", auraArtistShelfCover(included, AuraArtistShelfKind.Guest))
         }
-        // Before this change the RD list of «Aparece en» wore row 961's cover through the shared card.
         assertEquals(AuraCoverOrigin.YouTubeMusic, auraGeneratedCoverFor(mix)?.origin)
         // In a language the guest title is not matched in, YouTube Music's own lists (and none of the artist's) still say «Aparece en».
         val unmatched = ArtistSection("Présent sur", listOf(mix, ytList("VLRDCLAK5uy_other"), included), null)
@@ -188,9 +191,9 @@ class AuraFramedCoverGuardTest {
             generated.substringAfter("internal fun rememberAuraPinnedCovers(").substringBefore("\n}\n")
                 .contains("?: database.playlistByBrowseId(pin.id.removePrefix(\"VL\")).first()?.takeIf { it.playlist.bookmarkedAt != null }"),
         )
-        assertTrue(generated.contains("if (cover.origin == AuraCoverOrigin.Frame) {") && generated.contains("AuraFramedArt(cover = cover"))
+        assertTrue(generated.contains("AuraFramedArt(cover = cover"))
         // Every screen of row 961 draws it through the same two functions.
-        assertTrue(generated.contains("?: auraFramedCover(playlist.title, playlist.id).takeIf { auraOwnYtListFramed("))
+        assertTrue(generated.contains("auraOwnYtListFramed(playlist.id, playlist.isEditable, playlist.thumbnail) ||"))
         assertTrue(generated.contains("?: auraFramedCover(playlist.name, playlist.browseId ?: playlist.id)"))
         val framed = main("ui/newui/AuraFramedCover.kt")
         // Rule 7: no image decoded, nothing fetched, nothing per frame for the colour; no user data logged.

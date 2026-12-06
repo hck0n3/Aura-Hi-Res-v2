@@ -6383,3 +6383,24 @@ listas). Nada se pierde: las dos listas se abren y se reproducen desde su acceso
 | Biblioteca ▸ Fijados | Cualquier fijado de estas dos listas (el que puso la fila 955 o uno hecho a mano) se quita al arrancar la app, con el interruptor encendido o apagado. |
 | Menú de estas dos listas | Sin «Anclar en Biblioteca». «Fijar playlist al inicio» / «Quitar del inicio» sigue. |
 | Ajustes ▸ Contenido ▸ «Descubrimiento semanal» | Descripción: «Una lista fijada en Inicio con unas 30 canciones…» (antes «en Inicio y en tu Biblioteca»). |
+
+## Anexo 2026-12-06 (E8): todas las listas de YouTube Music, de Aura, las tuyas, las guardadas y «Aparece en» con el «marco», también dentro de la lista — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-06): «Todos los estilos de las listas que yo cree más las que crea YouTube Music las quiero con los marcos que te
+pedí; ¿por qué no todas salen así?» y «Cuando entre dentro de las playlist quiero que siempre mantenga el mismo diseño con
+marcos»; preguntado: «Aparece en» → «Con marco también»; también «Las que crea Aura» y «Guardadas de otras personas» (fila
+ROWNE8). El marco es el del anexo S6 (fila 979). Corrige del anexo S6 las filas «Aparece en … vuelven a la portada de YouTube»,
+«Cabecera a sangre del teléfono: el marco sin nombre ni marca», «listas de otras personas guardadas … Sin cambios» y «Listas de
+YouTube Music (`RD…`) y listas de Aura … siguen con la portada nueva de la fila 961»; la portada en degradado de la fila 961 ya
+no se dibuja en ninguna pantalla (la sustituye el marco, que lleva la marca de Aura en todas). Solo cambia el dibujo.
+
+| Pantalla | Qué cambia |
+|---|---|
+| Inicio, Buscar, Biblioteca (cuadrícula, lista y fijados), accesos fijados, artista, TV ▸ listas de YouTube Music (mixes, radios y editoriales `RD…`, y las `PL…` que publica su propio canal) | El marco, en lugar de la portada en degradado (o de la miniatura de YouTube, en las `PL…`). |
+| Mismos sitios ▸ listas de Aura («Pedir música», «Tu año en Aura», el generador de IA y sus dos listas automáticas de recomendaciones) | El marco, con la marca de Aura arriba a la derecha (ya no la palabra «AURA» arriba a la izquierda). |
+| Mismos sitios ▸ tus listas y las listas de otras personas que guardaste | El marco, también en Inicio y Buscar (antes solo en Biblioteca y en su página): se reconocen por su entrada guardada en Biblioteca. |
+| Artista ▸ «Aparece en» / «Featured on» (teléfono, tableta, plegable, panel de Buscar a lo ancho, TV y su «Ver todo» en la TV) | El marco (antes la portada de YouTube). «This Is» de Spotify y las listas de Spotify y Apple Music conservan su portada. El «Ver todo» del artista en el teléfono sigue con la portada tal cual (fila 973). |
+| Portadas pequeñas (filas de Biblioteca y Buscar, tarjetas por debajo de 100 dp) | El color, la portada y la marca de Aura; el nombre solo desde 100 dp (va escrito al lado). Antes, sin la marca. |
+| Dentro de la lista, teléfono (lista en línea y lista de Biblioteca) | El marco entero, con el nombre y la marca (y el ✎ si la lista es tuya), como una tarjeta centrada bajo la barra superior, del tamaño de la cabecera ancha; el título y los botones siguen debajo. Las listas sin marco conservan la portada de lado a lado. |
+| Cabecera ancha, TV | Sin cambios (ya mostraban el marco entero). |
+| Una lista con portada elegida con el ✎; las copias de Spotify; Me gusta, Descargado, Mi top, En caché, Exportados; listas de otras personas sin guardar | Sin cambios. |

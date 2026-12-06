@@ -7,8 +7,6 @@ import iad1tya.echo.music.devicesync.LibrarySyncCore
 import iad1tya.echo.music.utils.LibraryPin
 import iad1tya.echo.music.utils.LibraryPinKind
 import java.io.File
-import kotlin.math.abs
-import kotlin.math.pow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -71,23 +69,7 @@ class AuraGeneratedCoverGuardTest {
         }
     }
 
-    @Test
-    fun `the name is legible on the cover's colour, whatever the hue`() {
-        for (hue in 0 until 360 step 15) {
-            for (chroma in listOf(0.0, 0.08, 0.20)) {
-                val seed = Oklab.fromLch(0.72, chroma, hue.toDouble())
-                val top = AuraGeneratedCoverTones.top(seed)
-                assertTrue(abs(Oklab.lightness(top) - AuraGeneratedCoverTones.TOP_L) < 0.01)
-                assertTrue("hue $hue chroma $chroma: ${contrastOnWhite(top)}", contrastOnWhite(top) >= 4.5)
-            }
-        }
-    }
-
-    private fun contrastOnWhite(argb: Int): Double {
-        fun channel(v: Int): Double = (v / 255.0).let { if (it <= 0.04045) it / 12.92 else ((it + 0.055) / 1.055).pow(2.4) }
-        val y = 0.2126 * channel((argb shr 16) and 0xFF) + 0.7152 * channel((argb shr 8) and 0xFF) + 0.0722 * channel(argb and 0xFF)
-        return 1.05 / (y + 0.05)
-    }
+    // Row ROWNE8 replaced this file's gradient with the «marco»: its ink's legibility is AuraFramedCoverGuardTest's.
 
     @Test
     fun `every screen that draws a list's cover draws the generated one`() {
@@ -104,10 +86,12 @@ class AuraGeneratedCoverGuardTest {
         assertTrue(main("ui/newui/AuraSearchSuggestions.kt").contains("generated = auraGeneratedCoverFor(item.playlist),"))
         val online = main("ui/newui/AuraOnlinePlaylistScreen.kt")
         assertTrue(online.contains("generated = auraGeneratedCoverFor(playlist),"))
-        assertTrue("the full-bleed hero is written under, not on", online.contains("generated = auraGeneratedCoverFor(playlist)?.copy(lettering = false),"))
+        // Row ROWNE8: the phone's list pages draw it whole (name and mark) as a card, no longer under the full-bleed hero.
+        assertTrue(online.contains("val generated = auraGeneratedCoverFor(playlist)") && online.contains("AuraFramedHeaderCard {"))
         val local = main("ui/newui/AuraLocalPlaylistScreen.kt")
         assertTrue(local.contains("val generated = auraGeneratedCoverFor(playlist.playlist)"))
-        assertTrue(local.contains("generated = generated?.copy(lettering = false),"))
+        assertTrue(local.contains("AuraFramedHeaderCard { cover(AURA_WIDE_TOP_COVER) }"))
+        assertFalse(online.contains("lettering = false") || local.contains("lettering = false"))
         assertTrue(main("ui/newui/AuraLibraryTabs.kt").contains("generated = auraGeneratedCoverFor(playlist.playlist)?.copy(badgeTopStart = pinned),"))
         assertTrue(main("ui/newui/AuraLibraryPins.kt").contains("generated = auraGeneratedCoverFor(resolved),"))
         val tiles = main("ui/tv/TvTiles.kt")
@@ -162,11 +146,9 @@ class AuraGeneratedCoverGuardTest {
         val grid = main("ui/newui/AuraSearchWide.kt").substringAfter("internal fun AuraSearchGridCard(").substringBefore("// ── The split")
         assertTrue("the type badge of Buscar a lo ancho", grid.contains("generated = entry.generated?.copy(badgeTopStart = true),"))
         assertTrue("the ✎ of the wide header", main("ui/newui/AuraLocalPlaylistScreen.kt").contains("generated = generated.copy(buttonBottomEnd = editable),"))
-        val art = main("ui/newui/AuraGeneratedCover.kt")
-        assertTrue(art.contains("top = if (cover.badgeTopStart) pad.coerceAtLeast(AURA_GENERATED_BADGE_CLEAR) else pad"))
-        assertTrue(art.contains("end = if (cover.buttonBottomEnd) pad.coerceAtLeast(AURA_GENERATED_BUTTON_CLEAR) else pad"))
-        // The pill (8 dp + 6 + 11 + 6 dp), the pin (7 + 22 dp); the ✎ (8 + 36 dp).
-        assertTrue(AURA_GENERATED_BADGE_CLEAR > 8.dp + 23.dp && AURA_GENERATED_BADGE_CLEAR > 7.dp + 22.dp)
+        // Row ROWNE8: the frame draws every generated cover; the name ends above the ✎ there (AuraFramedCoverGuardTest).
+        assertTrue(main("ui/newui/AuraFramedCover.kt").contains("if (cover.buttonBottomEnd) margin.coerceAtLeast(AURA_GENERATED_BUTTON_CLEAR) else margin"))
+        // The ✎ (8 + 36 dp).
         assertTrue(AURA_GENERATED_BUTTON_CLEAR > 8.dp + 36.dp)
     }
 
@@ -186,12 +168,11 @@ class AuraGeneratedCoverGuardTest {
     }
 
     @Test
-    fun `colours are read once per artwork, off the main thread, never in lean mode`() {
+    fun `every generated cover is drawn as the frame, which decodes nothing for its colour`() {
+        // Row ROWNE8 replaced the gradient (and its palette reads) with the «marco» for every list.
         val src = main("ui/newui/AuraGeneratedCover.kt")
-        assertTrue(src.contains("extractAuraBloom(context, fetchUrl)"))
-        assertTrue(src.contains("private val decodes = Semaphore(PARALLEL)"))
-        assertTrue(src.contains("if (value != null || lean || key == null) return@produceState"))
-        assertTrue("brushes built once, not per frame", src.contains(".drawWithCache {"))
+        assertTrue(src.contains("AuraFramedArt(cover = cover, artUrl = artUrl, seed = seed, frame = frame, decodeTo = decodeTo, modifier = modifier)"))
+        assertFalse(src.contains("extractAuraBloom"))
         assertFalse("YouTube's name is not written on the cover (rows 815, 867, 868)", src.contains("R.string.youtube"))
     }
 }
