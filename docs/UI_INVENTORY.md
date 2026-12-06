@@ -6180,3 +6180,32 @@ la búsqueda de la TV no cambia. Ningún control se quitó: cambia CUÁNDO se ve
   Privacidad;
 - la pista sin conexión «Busca entre lo que suena sin conexión» con sus cifras (canciones · álbumes · listas). Al escribir se
   busca igual, solo entre lo que suena sin conexión.
+
+## Anexo 2026-12-06 (S7): Buscar enseña resultados mientras se escribe — orden del dueño (lo que cambia de sitio, abajo)
+
+Dueño (2026-12-06): «Búsqueda: mientras escribo debe comportarse como la búsqueda de la app Levyra-deepsound» (fila ROWN1B).
+Teléfono y tableta, fuente «En línea» (`ui/newui/AuraLiveSearch.kt`, `AuraLiveSearchResults`); la TV, la fuente «Biblioteca», el
+modo sin conexión y un enlace pegado (panel de la sección 11.1, `AuraOnlineSearchSuggestions`) no cambian. La pantalla de
+resultados (sección 11.2, Enter) tampoco.
+
+| Qué | Antes (panel de la sección 11.1) | Ahora |
+|---|---|---|
+| Historial (3 que empiezan igual) | Arriba, con ✕, ↖ y «Borrar todo» | Igual, arriba de los resultados en «Todo» |
+| Sugerencias de YouTube | Una fila por sugerencia bajo «Sugerencias», con su portada y ↖ | Fila de chips ENCIMA de todo (máx. 6): las palabras que faltan en negrita, la portada cuando se conoce, ↖ en el chip (y pulsación larga) = copiar al campo; tocar = buscar |
+| Resultados | Solo «Mejor resultado» (lo que trae la llamada de sugerencias); el resto tras Enter | Desde 2 letras, sin Enter: primero los de las sugerencias (provisionales) y enseguida la búsqueda completa |
+| Chips de tipo | Solo en la pantalla de resultados | También aquí: «Todo» siempre y solo los tipos que tienen resultados (Canciones, Artistas, Álbumes, Comunidad, Destacadas, Vídeos); el chip elegido carga su lista paginada aquí mismo |
+| «Todo» | — | Tarjeta RESULTADO PRINCIPAL (artista: foto, nombre, «Aleatorio», «Mix» y 3 canciones; canción, vídeo, álbum o lista: portada grande y «Reproducir»), «De tu biblioteca» (hasta 6), Artistas, Álbumes, Listas, Canciones, Vídeos |
+| Mientras carga | Se veía el estado anterior sin aviso | Lo anterior se queda con un indicador pequeño junto a los chips; el esqueleto solo si no hay nada; «Reintentar» si falla y no hay nada |
+| Tocar un resultado | Canción: radio de esa canción y se cerraba el panel; resto: se abría y se cerraba el panel | Igual que en la pantalla de resultados (la canción suena con su cola de YouTube; álbum, artista y lista se abren); el teclado se oculta y el panel sigue al volver |
+| Pulsación larga / ⋯ | Menú del elemento | Igual (los menús de la pantalla de resultados; en la biblioteca, el de la canción) |
+| Pantalla ancha | Lista + detalle | Igual: chips arriba, lista y detalle al lado |
+| Enter, un chip o una fila del historial | Buscar (historial + pantalla de resultados) | Igual |
+| Micrófono, ✕ del campo, Atrás, fuente biblioteca/en línea | Igual | Igual (Atrás y ✕ como en el anexo S1) |
+
+**Cambia de sitio o deja de verse en este panel** (sigue en la pantalla de resultados, con Enter o tocando un chip):
+- el chip **Podcasts** (no hay episodios en el resumen) y las **cuadrículas** de Álbumes, Artistas, Listas y Vídeos (aquí van en
+  filas);
+- las sugerencias **más allá de 6** y las que repiten un nombre que ya está en los resultados o en el historial;
+- la cabecera «Sugerencias» y la cabecera «Mejor resultado» (la tarjeta del resultado principal ocupa su lugar);
+- tocar una canción ya no empieza la «radio automática» de esa canción ni cierra el panel: suena como desde la pantalla de
+  resultados.
