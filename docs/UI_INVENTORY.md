@@ -6053,3 +6053,15 @@ tendría que quitar y no volver a recomendar». Mismo menú, mismo texto, ningú
 | Pantalla clásica del radar (a la que lleva la notificación) e Inicio ▸ «Novedades de tus artistas» | Tampoco lo muestran (Inicio, la próxima vez que se carga). |
 | Notificación del radar | No avisa de un estreno oculto. |
 | Ajustes ▸ Contenido ▸ Ocultos | Deshacer el álbum (o el artista) lo devuelve a Novedades al momento. |
+
+## Anexo 2026-12-06 (ROWN3B): «Tu año en Aura» — una lista por cada género más escuchado — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-06): «En tu año en Aura quiero una lista por cada género más escuchado y que esa lista tenga las canciones que
+más haya escuchado de ese género también». Todo lo que había sigue igual: las baldosas de «Tus géneros más escuchados» abren la
+historia de los géneros y «Tus canciones más escuchadas» no cambia.
+
+| Nombre (ES) | Dónde | archivo | Tipo | Condicional |
+|---|---|---|---|---|
+| Sección **«Tus listas por género»**: una portada por género (las portadas de tus canciones de ese género, con el año o el mes encima), «Lo más escuchado de <género> en <año/mes>» y «N canciones» | Tu año en Aura / Tu mes ▸ página, justo después de «Tus canciones más escuchadas» | `AuraWrappedScreen.kt` (`AuraWrappedHub`) | navegación | solo los géneros que muestra la página (hasta 5), y solo si el móvil conoce géneros |
+| Lista **«Lo más escuchado de <género> en <año/mes>»** (hasta 50, la más escuchada primero): ← volver, portada del género, «N canciones», **Reproducir**, **Aleatorio**, **Guardar en tu biblioteca** → «Guardada en tu biblioteca» (tocarlo otra vez abre la lista guardada); filas con nº, portada y ♥: toque = suena desde ella, ⋮ / pulsación larga = menú de la canción | la sección ▸ toque en una portada | `AuraWrappedTopSongs.kt` | reproducción / acción | Atrás vuelve a la página |
+| TV: estante **«Tus listas por género»** (tarjetas con la portada del género, su nombre y «N canciones») → la página de lista de la TV con Reproducir, Aleatorio y «Guardar en tu biblioteca»; pulsación larga en una fila = menú de la canción | Tu año en Aura (TV) ▸ columna derecha, tras «Tus canciones más escuchadas» | `TvWrappedScreen.kt` | navegación / reproducción | igual que en el móvil; Atrás vuelve a la página |
