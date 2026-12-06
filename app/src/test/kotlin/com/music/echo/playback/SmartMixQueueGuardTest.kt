@@ -140,6 +140,22 @@ class SmartMixQueueGuardTest {
         }
     }
 
+    /** Owner 2026-12-06 (ROWN8C): «a la hora de activarse que avise de qué hace, para que el usuario sepa que no es lo mismo». */
+    @Test
+    fun `a smart mix that starts says what it does, once, and the fallbacks keep their own message`() {
+        val screen = main("ui/newui/AuraLocalPlaylistScreen.kt")
+        val started = screen.substringAfter("SmartMix.queue(current.playlist.name, items, current.id),")
+            .substringBefore("\n                                            }\n")
+        assertTrue(started, started.contains("Toast.makeText(context, R.string.smart_mix_started, Toast.LENGTH_LONG).show()"))
+        assertEquals(1, Regex("""R\.string\.smart_mix_started""").findAll(screen).count())
+        val noSuggestion = screen.substringAfter("} else if (suggestions == 0) {").substringBefore("} else {")
+        assertFalse(noSuggestion, noSuggestion.contains("smart_mix_started"))
+        listOf("values", "values-es", "values-es-rUS").forEach {
+            val strings = File(root, "app/src/main/res/$it/strings.xml").readText()
+            assertTrue("$it lacks smart_mix_started", strings.contains("<string name=\"smart_mix_started\">"))
+        }
+    }
+
     @Test
     fun `a slow build is bounded, shown, and never replaces a queue started meanwhile`() {
         val vm = main("viewmodels/LocalPlaylistViewModel.kt")
@@ -154,18 +170,37 @@ class SmartMixQueueGuardTest {
         assertEquals(3, Regex("""if \(!smartMixBuilding\)""").findAll(screen).count())
     }
 
-    /** Owner 2026-12-04: «Mezcla inteligente» is a visible button (own lists), the same action as «Aleatorio»'s long press. */
+    /**
+     * Owner 2026-12-04: «Mezcla inteligente» is a visible button (own lists), the same action as «Aleatorio»'s long press.
+     * Owner 2026-12-06 (registry ROWN8C): «dale un icono diferente en vez de todo el nombre»: an icon-only circle of its own
+     * ([iad1tya.echo.music.ui.newui.AuraIcons.SmartMix]) in the secondary row, before «Más», instead of the labelled row.
+     */
     @Test
     fun `the smart mix has its own visible button, and the long press stays`() {
         val screen = main("ui/newui/AuraLocalPlaylistScreen.kt")
-        val button = screen.substringAfter("if (onSmartMix != null) {\n            Spacer(Modifier.height(12.dp))")
-            .substringBefore("\n        }\n")
-        assertTrue(button, button.contains("label = stringResource(R.string.smart_mix),"))
+        assertFalse("the full-width labelled row is gone", screen.contains("label = stringResource(R.string.smart_mix),"))
+        val button = screen.substringAfter("if (onSmartMix != null) {\n                val smartMixLabel = stringResource(R.string.smart_mix)")
+            .substringBefore("\n            }\n")
+        assertTrue(button, button.contains("AuraHeaderCircleButton("))
+        assertTrue(button, button.contains("icon = AuraIcons.SmartMix,"))
+        assertTrue(button, button.contains("contentDescription = smartMixLabel,"))
+        assertTrue(button, button.contains("tooltip = { PlainTooltip { Text(smartMixLabel) } },"))
         assertTrue(button, button.contains("onSmartMixClick()"))
         assertTrue(button, button.contains("if (!smartMixBuilding) {"))
         assertTrue(button, button.contains("busy = smartMixBuilding,"))
         assertTrue(button, button.contains(".tvFocusable(isTvOrCar, scaleFocused = 1f)"))
         assertFalse(button, button.contains("enabled ="))
+        // In the secondary row of circles, between «Descargar» and «Más»; nothing else in the header moved.
+        val download = screen.indexOf("onClick = { ActionLog.tap(ActionId.LPL_DOWNLOAD); showDownloadSheet = true },")
+        val smart = screen.indexOf("icon = AuraIcons.SmartMix,")
+        val more = screen.indexOf("onClick = { ActionLog.tap(ActionId.LPL_MENU); onMenu() },")
+        assertTrue(download in 0 until smart && smart < more)
+        // The circle shows the build: its spinner instead of the icon.
+        val circle = main("ui/newui/AuraCollectionScreens.kt").substringAfter("internal fun AuraHeaderCircleButton(")
+            .substringBefore("/** The in-list search field. */")
+        assertTrue(circle, circle.contains("busy: Boolean = false,"))
+        assertTrue(circle, circle.contains("if (busy) {\n            CircularProgressIndicator("))
+        assertTrue(main("ui/newui/AuraIcons.kt").contains("val SmartMix: ImageVector by lazy {"))
         assertTrue(screen.contains("ActionLog.tap(ActionId.LPL_SMART_MIX_MENU); smartMixMenu = true"))
     }
 
