@@ -152,6 +152,24 @@ object PlayerJsFetcher {
     }.getOrNull()
 
     /**
+     * T21 (registry row ROWN10A, part 5): the hash [getPlayerJs] would answer from its cache right now — the same checks as
+     * [readFromCache] (hash file, write time inside the TTL, a non-empty player file) without reading the ~2.8 MB player —
+     * or null when it would fetch instead. For callers that need only the hash (the PipePipe decoder, once per extraction).
+     */
+    fun freshCachedPlayerHash(): String? {
+        return runCatching {
+            val hashFile = getHashFile()
+            if (!hashFile.exists()) return@runCatching null
+            val hashData = hashFile.readText().split("\n")
+            if (hashData.size < 2) return@runCatching null
+            val hash = hashData[0]
+            val timestamp = hashData[1].toLongOrNull() ?: return@runCatching null
+            if (System.currentTimeMillis() - timestamp !in 0..CACHE_TTL_MS) return@runCatching null
+            hash.takeIf { getCacheFile(it).length() > 0L }
+        }.getOrNull()
+    }
+
+    /**
      * Row 945: the player hash iframe_api names right now — one small GET, no player download, no cache write — or
      * null on any failure. Tells the cipher path "YouTube rotated" from "same player" without the 3 MB file.
      */
