@@ -504,7 +504,8 @@ fun Thumbnail(
     val coverWindowPx = playerCoverWindowPx()
     val dataSaverForCover by rememberPreference(iad1tya.echo.music.constants.DataSaverEnabledKey, false)
     LaunchedEffect(mediaItems, currentMediaIndex, coverWindowPx, dataSaverForCover, hidePlayerThumbnail) {
-        for (i in prewarmIndices(mediaItems.size, currentMediaIndex, PREWARM_AHEAD)) {
+        // Data Saver: the current song only, nothing ahead.
+        for (i in prewarmIndices(mediaItems.size, currentMediaIndex, if (dataSaverForCover) 0 else PREWARM_AHEAD)) {
             val artworkUri = mediaItems[i].mediaMetadata.artworkUri?.toString() ?: continue
             // The list rendition: what the mini player, the queue and the notification show and the colours read.
             val listUri = artworkUri.listCoverUrl()
@@ -515,7 +516,7 @@ fun Thumbnail(
                 .build()
             SingletonImageLoader.get(context).enqueue(request)
             // The NEXT song's cover in the rendition the cover itself asks for (one function); the current one is already loading there.
-            // Never under Data Saver (nothing new is fetched ahead there; its cover is the list file anyway).
+            // Never under Data Saver (nothing is fetched ahead there, and its cover is the list file anyway).
             val coverUri = playerCoverUrl(artworkUri, dataSaverForCover, iad1tya.echo.music.utils.LeanMode.isOn(), coverWindowPx)
             if (i != currentMediaIndex && !hidePlayerThumbnail && !dataSaverForCover && coverUri != listUri) {
                 SingletonImageLoader.get(context).enqueue(request.newBuilder().data(coverUri).build())

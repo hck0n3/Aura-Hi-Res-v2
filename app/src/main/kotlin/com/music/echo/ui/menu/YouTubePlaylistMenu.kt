@@ -99,6 +99,7 @@ import iad1tya.echo.music.ui.component.YouTubeListItem
 import iad1tya.echo.music.ui.component.rememberHeardSongIds
 import iad1tya.echo.music.ui.component.rememberPlayedShuffleSet
 import iad1tya.echo.music.ui.component.rememberShuffleMemoryPrompt
+import iad1tya.echo.music.ui.utils.listCoverUrl
 import iad1tya.echo.music.ui.utils.resize
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
@@ -595,7 +596,7 @@ fun YouTubePlaylistMenu(
                             modifier = Modifier.size(ListThumbnailSize),
                         ) {
                             AsyncImage(
-                                model = song.thumbnailUrl,
+                                model = song.thumbnailUrl?.listCoverUrl(),
                                 contentDescription = null,
                                 modifier = Modifier
                                     .fillMaxSize()

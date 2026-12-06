@@ -3301,6 +3301,7 @@ internal fun rememberAuraGround(
     // degradation (a colour wash + the bloom, already how a local track looks) takes its place.
     val coverUrl = thumbnailUrl
         ?.takeIf { it.isNotEmpty() && !isLocalMedia && !highPerfMode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S }
+        ?.listCoverUrl()
 
     val motion = !(highPerfMode || deviceThrottle || rawTierLow)
     val recipe = remember(style, coverUrl != null, motion) {
@@ -3472,10 +3473,8 @@ internal fun AuraGroundLayer(
 /**
  * ONE 128×128 decode per track, blurred once, drawn at [alpha].
  *
- * Byte for byte the request [AuraMiniPlayer] and the classic `PlayerBackgroundStyle.BLUR` already make,
- * and — because a Coil memory-cache key without transformations does not include the size — the same
- * cache slot the bloom's own extraction fills. So for a track whose bloom has resolved this costs no
- * decode at all.
+ * The list rendition ([listCoverUrl]): the very file the mini player, the queue, the notification and the bloom's
+ * own extraction already downloaded, so the blurred ground never costs a download of its own.
  */
 @Composable
 private fun AuraCoverGround(url: String, recipe: AuraGroundRecipe, alpha: Float, motion: Float) {

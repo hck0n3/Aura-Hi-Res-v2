@@ -32,6 +32,7 @@ import iad1tya.echo.music.db.entities.FormatEntity
 import iad1tya.echo.music.db.entities.SongEntity
 import iad1tya.echo.music.di.DownloadCache
 import iad1tya.echo.music.di.PlayerCache
+import iad1tya.echo.music.ui.utils.listCoverUrl
 import iad1tya.echo.music.ui.utils.resize
 import iad1tya.echo.music.utils.YTPlayerUtils
 import iad1tya.echo.music.utils.dataStore
@@ -415,7 +416,7 @@ constructor(
                 
                 updatedSong.thumbnailUrl?.let { url ->
                     val request = ImageRequest.Builder(context)
-                        .data(url)
+                        .data(url.listCoverUrl())
                         .memoryCachePolicy(CachePolicy.ENABLED)
                         .diskCachePolicy(CachePolicy.ENABLED)
                         .build()

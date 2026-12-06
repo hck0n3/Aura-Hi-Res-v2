@@ -29,6 +29,7 @@ import iad1tya.echo.music.MainActivity
 import iad1tya.echo.music.R
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.di.ApplicationScope
+import iad1tya.echo.music.ui.utils.listCoverUrl
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -446,7 +447,7 @@ class PlaylistWidgetManager @Inject constructor(
             views.setImageViewBitmap(
                 slot.artworkId,
                 item.thumbnailUrl
-                    ?.let { loadBitmap(it, 180) }
+                    ?.let { loadBitmap(it.listCoverUrl(), 180) }
                     ?.let { getRoundedCornerBitmap(it, 30f) }
                     ?: getFallbackArtwork(item, 30f),
             )
