@@ -239,10 +239,10 @@ interface DatabaseDao {
     fun artistLibraryOrLikedSongs(artistId: String, artistName: String): Flow<List<Song>>
 
     /**
-     * «Tu biblioteca» on an artist's page. Owner 2026-12-01 (replaces row 673's «likes + his playlists»): «ahí solo quiero lo que
-     * yo le haya dado me gusta o lo que yo tengo descargado o exportado MP3». So: liked or downloaded; the
-     * exported MP3s are added by [iad1tya.echo.music.utils.withExportedOfArtist]. Playlists, the `inLibrary` stamp and history
-     * and other device files no longer count. Same name bridging as [artistLibraryOrLikedSongs].
+     * «Tu biblioteca» on an artist's page. Owner 2026-12-06 (replaces 2026-12-01's «me gusta, descargado o exportado MP3» and
+     * row 673's «likes + his playlists»): «quiero los me gusta más las descargadas a MP3». So: liked only; the exported MP3s are
+     * added by [iad1tya.echo.music.utils.withExportedOfArtist]. Downloads, playlists, the `inLibrary` stamp, history and other
+     * device files no longer count. Same name bridging as [artistLibraryOrLikedSongs].
      */
     @Transaction
     @Query(
@@ -252,7 +252,6 @@ interface DatabaseDao {
         JOIN artist ON artist.id = song_artist_map.artistId
         WHERE (
             song.liked = 1
-            OR song.isDownloaded = 1
           )
           AND (
             song_artist_map.artistId = :artistId
