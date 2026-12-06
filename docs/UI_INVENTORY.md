@@ -6125,3 +6125,14 @@ canción con portada cuadrada) y conservan todo lo que tenían (toque, ⋯, puls
 | Lista propia (teléfono, tableta y TV) | Igual, en todos los órdenes («Personalizado» incluido). Con el candado abierto, arrastrar sigue funcionando: un vídeo se mueve entre los vídeos y una canción entre las canciones; el orden guardado y el de YouTube Music cambian solo por ese movimiento. **(cambio de orden)** |
 | Lista de Spotify / Apple Music / «This Is» abierta desde un artista (teléfono, tableta y TV) | Igual. Un álbum de otra plataforma conserva el orden de sus pistas. **(cambio de orden)** |
 | Listas solo de canciones o solo de vídeos; Me gusta, Descargado, Mi top, En caché, Historial; álbumes | Sin cambios. |
+## Anexo 2026-12-06 (S4b): «Ver todo» de álbumes, sencillos, EP y listas de un artista, en cuadrícula como la captura — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-06): «Cuando entre a ver todo solo álbumes, ep, sensillos listas del artistas salgan en este mismo estilo». Fila
+ROWN12A. Amplía el anexo anterior (S4, los vídeos) y sustituye su línea «álbumes, sencillos y EP, listas: sin cambios». Es un
+**cambio de aspecto**: los mismos elementos, el mismo toque, la misma pulsación larga y la misma carga al bajar.
+
+| Pantalla | Qué cambia |
+|---|---|
+| Artista ▸ «Ver todo» de Álbumes, Sencillos y EP, Listas de reproducción, «Aparece en», «Álbumes en vivo», «Recopilaciones» y cualquier otro «Ver todo» del artista con álbumes o listas (teléfono, tableta y plegable) | Dos columnas en el móvil (más en pantallas anchas). Cada álbum, sencillo, EP o lista es su portada cuadrada grande con las esquinas redondeadas y, DEBAJO, el título (hasta 2 líneas) y una línea gris: «Álbum • 2026», «Sencillo • 2025», «EP • 2024» (traducido al idioma de la app) en los lanzamientos; en las listas, la línea que ya traían (p. ej. «Lista de reproducción», «Apple Music»), y el año en los lanzamientos que Aura arma con las canciones de Apple Music o Spotify. Siguen la misma portada, el indicador de «sonando» y la «E» de explícito; el iconito de tipo de la esquina ya no sale (el tipo va escrito debajo). Tocar abre como antes; la pulsación larga abre el mismo menú. **(cambio de aspecto)** |
+| Artista ▸ «Ver todo» de artistas | Sin cambios (pósteres). |
+| TV | Sin cambios (su propia cuadrícula, fila 942). |
