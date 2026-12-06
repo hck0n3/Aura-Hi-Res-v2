@@ -1,5 +1,6 @@
 package iad1tya.echo.music.ui.tv
 
+import android.util.LruCache
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.graphicsLayer
@@ -604,9 +605,13 @@ internal fun <T> rememberTvDebounced(value: T, delayMs: Long = TV_BACKDROP_DEBOU
 @Composable
 private fun TvCoverWash(url: String?) {
     val context = LocalContext.current
-    val colours by produceState<AuraBloomEntry?>(null, url) {
+    val colours by produceState<AuraBloomEntry?>(url?.let { tvWashColours[it] }, url) {
         val art = url ?: return@produceState
-        runCatching { extractAuraBloom(context, art.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX)) }.getOrNull()?.let { value = it }
+        tvWashColours[art]?.let { value = it; return@produceState }
+        runCatching { extractAuraBloom(context, art.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX)) }.getOrNull()?.let {
+            tvWashColours.put(art, it)
+            value = it
+        }
     }
     Crossfade(
         targetState = colours,
@@ -627,6 +632,13 @@ private fun TvCoverWash(url: String?) {
         }
     }
 }
+
+/**
+ * ROWN7B (T19): the colours already read per artwork, so a card the remote comes back to, or Inicio opened again, draws its wash
+ * at once instead of decoding the cover again. Bounded like the app's own bloom store (32 entries of a few colours each).
+ */
+private val tvWashColours by lazy { LruCache<String, AuraBloomEntry>(TV_WASH_MEMO_ENTRIES) }
+private const val TV_WASH_MEMO_ENTRIES = 32
 
 /** [colours]' ground and lobes at their resting places, painted once into a [TV_WASH_RASTER_PX]-wide bitmap of [size]'s shape. */
 private fun tvWashRaster(colours: AuraBloomEntry, size: Size): ImageBitmap {

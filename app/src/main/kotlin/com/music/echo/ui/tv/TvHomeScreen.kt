@@ -289,7 +289,7 @@ internal fun TvHomeScreen(
     }
 
     val ytShelf: LazyListScope.(String, String, List<YTItem>, (() -> Unit)?, (() -> Unit)?) -> Unit = { key, title, list, seeAll, playAll ->
-        item(key = key) {
+        item(key = key, contentType = TV_HOME_SHELF) {
             TvShelf(
                 title = title,
                 onPlayAll = playAll,
@@ -311,7 +311,7 @@ internal fun TvHomeScreen(
         }
     }
     val songShelf: LazyListScope.(String, String, List<Song>, (() -> Unit)?) -> Unit = { key, title, songs, seeAll ->
-        item(key = key) {
+        item(key = key, contentType = TV_HOME_SHELF) {
             TvShelf(
                 title = title,
                 onPlayAll = playAllSongs(title, songs),
@@ -500,7 +500,7 @@ internal fun TvHomeScreen(
                         HomeSection.KeepListening -> {
                             feed.keepListeningYt?.let { ytShelf("tv_keep_yt", keepTitle, it, null, null) }
                             feed.keepListeningLocal?.let { local ->
-                                item(key = "tv_keep_local") {
+                                item(key = "tv_keep_local", contentType = TV_HOME_SHELF) {
                                     TvShelf(title = keepTitle, modifier = Modifier.padding(bottom = TvSpacing.ShelfGap)) {
                                         items(local, key = { it.id }) { li ->
                                             val tile = li.toTvTile(kinds)
@@ -549,7 +549,7 @@ internal fun TvHomeScreen(
                             }
                         }
                         HomeSection.Podcasts -> if (pinnedPodcasts.isNotEmpty()) {
-                            item(key = "tv_podcasts") {
+                            item(key = "tv_podcasts", contentType = TV_HOME_SHELF) {
                                 TvShelf(title = podcastsTitle, modifier = Modifier.padding(bottom = TvSpacing.ShelfGap)) {
                                     items(pinnedPodcasts, key = { it.id }) { show ->
                                         val tile = TvTile(show.id, show.title, show.author, show.artworkUrl)
@@ -582,7 +582,7 @@ internal fun TvHomeScreen(
                             ytShelf("tv_yt_section_${section.index}", title, sectionItems, null, playAllYt(title, sectionItems))
                         }
                         HomeSection.MoodAndGenres -> explorePage?.moodAndGenres?.takeIf { it.isNotEmpty() }?.let { moods ->
-                            item(key = "tv_moods") {
+                            item(key = "tv_moods", contentType = "tv_moods") {
                                 Column(Modifier.padding(bottom = TvSpacing.ShelfGap)) {
                                     TvSectionTitle(moodsTitle, Modifier.padding(bottom = 12.dp))
                                     LazyRow(
@@ -622,6 +622,9 @@ internal fun TvHomeScreen(
 
 /** Inicio's hero, at its full height (folded to 0 when the list leaves the top). */
 internal val TvHomeHeroHeight = 200.dp
+
+/** ROWN7B (T19): the slot type all of Inicio's shelves share, so a shelf scrolled away is reused by another shelf only. */
+private const val TV_HOME_SHELF = "tv_home_shelf"
 
 /** Inicio's focused card across navigation: what the backdrop and the hero draw of it (its glyph is drawn by the card only). */
 internal val TvFocusTileSaver = listSaver<TvTile?, Any?>(
