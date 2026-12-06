@@ -3,6 +3,9 @@ package iad1tya.echo.music.ui
 import iad1tya.echo.music.db.entities.PlaylistEntity
 import iad1tya.echo.music.ui.newui.PlayerPlaylistRoute
 import iad1tya.echo.music.ui.newui.PlayerPlaylistRoute.Door
+import iad1tya.echo.music.ui.newui.sameQueryRoute
+import iad1tya.echo.music.playback.queues.ListQueue
+import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.time.LocalDateTime
 import org.junit.Assert.assertEquals
@@ -53,48 +56,110 @@ class PlayerPlaylistRouteTest {
         assertEquals("the same row twice is one list", Door.Open("local_playlist/a"), PlayerPlaylistRoute.door(listOf(own("a"), own("a"))))
     }
 
+    /** The database as [PlayerPlaylistRoute.sourceRoute] sees it: [existing] local rows, [saved] YouTube lists (browseId → local id). */
+    private class FakeLookup(
+        val existing: Set<String> = emptySet(),
+        val saved: Map<String, String> = emptyMap(),
+    ) : PlayerPlaylistRoute.Lookup {
+        override suspend fun playlistExists(id: String) = id in existing
+        override suspend fun savedPlaylistIdFor(browseId: String) = saved[browseId]
+    }
+
+    private fun source(contextId: String?, explicit: String? = null, top: String = "50", lookup: FakeLookup = FakeLookup()) =
+        runBlocking { PlayerPlaylistRoute.sourceRoute(explicit, contextId, top, lookup) }
+
     @Test
     fun `the list the queue was started from has its page, yours or not`() {
-        val top = "100"
-        assertEquals("local_playlist/abc", PlayerPlaylistRoute.sourceRoute("PL:abc", top))
-        assertEquals("a YouTube list never saved still opens", "online_playlist/PLxyz", PlayerPlaylistRoute.sourceRoute("OL:PLxyz", top))
-        assertEquals("album/MPREb_1", PlayerPlaylistRoute.sourceRoute("AL:MPREb_1", top))
-        assertEquals("artist/UC123", PlayerPlaylistRoute.sourceRoute("AR:UC123", top))
+        assertEquals("local_playlist/abc", source("PL:abc", lookup = FakeLookup(existing = setOf("abc"))))
+        assertEquals("a YouTube list never saved still opens", "online_playlist/PLxyz", source("OL:PLxyz"))
+        assertEquals("a saved YouTube list opens its library page, like «Ir a la lista» (works offline)",
+            "local_playlist/row1", source("OL:PLxyz", lookup = FakeLookup(saved = mapOf("PLxyz" to "row1"))))
+        assertEquals("album/MPREb_1", source("AL:MPREb_1"))
+        assertEquals("artist/UC123", source("AR:UC123"))
         for (auto in listOf("liked", "downloaded", "exported", "exported_videos")) {
-            assertEquals("auto_playlist/$auto", PlayerPlaylistRoute.sourceRoute("AP:$auto", top))
+            assertEquals("auto_playlist/$auto", source("AP:$auto"))
         }
-        assertEquals("cache_playlist/cached", PlayerPlaylistRoute.sourceRoute("AP:cached", top))
-        assertEquals("«Mi top» at the user's size, whatever the period", "top_playlist/100", PlayerPlaylistRoute.sourceRoute("AP:top:WEEK", top))
+        assertEquals("cache_playlist/cached", source("AP:cached"))
+        assertEquals("«Mi top» at the user's size, whatever the period", "top_playlist/100", source("AP:top:WEEK", top = "100"))
+        val external = "artist/aura_discovery/items?browseId=artist_section_buffer_playlist&params=sp~-~37i9dQZF1DZ06evO4tYhX2"
+        assertEquals("a list of another platform: the page it was played from", external, source(null, explicit = external))
+        assertEquals("the explicit page wins over the context", external, source("PL:abc", explicit = external, lookup = FakeLookup(existing = setOf("abc"))))
     }
 
     @Test
     fun `no list to go back to means no door`() {
-        val top = "50"
         for (none in listOf(null, "", "PL:", "OL:", "AP:taste-mix", "MR:123e4567", "LIB:LIBRARY", "LIB:LIBRARY:NX", "local:music", "AP:LP_LIKED")) {
-            assertEquals("$none", null, PlayerPlaylistRoute.sourceRoute(none, top))
+            assertEquals("$none", null, source(none))
         }
+        assertEquals("a list deleted since", null, source("PL:gone"))
+        assertEquals("another device's queue (row 602: its PL: ids are its own)", null,
+            source("PL:abc", explicit = ListQueue.NO_SOURCE_ROUTE, lookup = FakeLookup(existing = setOf("abc"))))
+    }
+
+    @Test
+    fun `the door shows only for the queue this player shows, with a title to name it`() {
+        assertTrue(PlayerPlaylistRoute.sourceDoorShown(inRoom = false, mirroringAnotherDevice = false, queueTitle = "Mi lista"))
+        assertFalse("Listen Together", PlayerPlaylistRoute.sourceDoorShown(inRoom = true, mirroringAnotherDevice = false, queueTitle = "Mi lista"))
+        assertFalse("another device (row 537)", PlayerPlaylistRoute.sourceDoorShown(inRoom = false, mirroringAnotherDevice = true, queueTitle = "Mi lista"))
+        assertFalse("a queue still loading has no title", PlayerPlaylistRoute.sourceDoorShown(inRoom = false, mirroringAnotherDevice = false, queueTitle = null))
+        assertFalse(PlayerPlaylistRoute.sourceDoorShown(inRoom = false, mirroringAnotherDevice = false, queueTitle = " "))
+    }
+
+    @Test
+    fun `a page with a query is recognised so the door does not stack it on itself`() {
+        // Row 445 for the list pages of another platform: `navigateOnce` compares the screen's own arguments.
+        val pattern = "artist/{artistId}/items?browseId={browseId}&params={params}"
+        val args = mapOf("artistId" to "aura_discovery", "browseId" to "artist_section_buffer_playlist", "params" to "sp~-~37i9")
+        val here = "artist/aura_discovery/items?browseId=artist_section_buffer_playlist&params=sp~-~37i9"
+        assertTrue(sameQueryRoute(pattern, args::get, here))
+        assertFalse(sameQueryRoute(pattern, args::get, here.replace("37i9", "99")))
+        val yt = mapOf("artistId" to "UC1", "browseId" to "MPAD", "params" to "ggM=")
+        assertTrue("encoded values", sameQueryRoute(pattern, yt::get, "artist/UC1/items?browseId=MPAD&params=ggM%3D"))
+        assertTrue("an empty argument is no argument", sameQueryRoute(pattern, mapOf("artistId" to "UC1", "browseId" to "MPAD")::get, "artist/UC1/items?browseId=MPAD"))
     }
 
     @Test
     fun `the source line opens the queue's list on the phone and the TV`() {
         val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").isFile }
         fun main(path: String) = File(root, "app/src/main/kotlin/com/music/echo/$path").readText()
-        // The radio that carries on after the list drops the shuffle context; the origin is what remembers the list.
-        assertTrue(main("playback/PlayerConnection.kt").contains("service.currentShuffleContextId ?: service.radioOriginContextId"))
+        // The origin is set with every new queue (playQueue and both adopt functions) and outlives the radio that follows the list.
+        val connection = main("playback/PlayerConnection.kt")
+        assertTrue(connection.contains("get() = runCatching { service.radioOriginContextId }.getOrNull()"))
+        assertTrue(connection.contains("get() = runCatching { service.queueSourceRoute }.getOrNull()"))
+        val service = main("playback/MusicService.kt")
+        assertTrue(service.contains("radioOriginContextId = queue.contextId\n        queueSourceRoute = (queue as? ListQueue)?.sourceRoute"))
+        val adopt = service.substringAfter("fun adoptDirectQueue(").substringBefore("currentQueue = ListQueue(")
+        assertTrue("an adopted queue (Listen Together, «a continuación») drops the previous list", adopt.contains("queueSourceRoute = null"))
+        assertTrue("…and its no-repeat bucket (row 102)", adopt.contains("shuffleContextId = contextId"))
+        assertTrue("another device's queue opens no page (row 602)",
+            main("devicesync/DeviceSyncEngine.kt").contains("contextId = state.contextId, sourceRoute = ListQueue.NO_SOURCE_ROUTE)"))
+        // Lists of another platform carry their page, without a shuffle memory.
+        val vm = main("viewmodels/ArtistItemsViewModel.kt")
+        assertTrue(vm.contains("listKey != null -> \"artist/\$artistId/items?browseId=\$browseId&params=\${listKey.value}\""))
+        assertTrue(vm.contains("isSongPlaylist || browseId.startsWith(ArtistSectionBuffer.DISCOGRAPHY_BUFFER_BROWSE_ID) -> null"))
+        val external = main("ui/newui/AuraExternalListScreen.kt")
+        assertEquals(2, Regex("""sourceRoute = viewModel\.sourceRoute""").findAll(external).count())
+        assertTrue(external.contains("startShuffled = true,\n            sourceRoute = sourceRoute,"))
+        assertTrue(main("ui/newui/AuraArtistItemsScreen.kt").contains("sourceRoute = sourceRoute,"))
+        assertFalse("no shuffle memory for them", external.contains("contextId ="))
+        assertTrue(main("ui/newui/NavigateOnce.kt").contains("return sameQueryRoute(pattern, { name -> args.get(name)?.toString() }, route)"))
         val player = main("ui/newui/AuraPlayer.kt")
-        assertTrue(player.contains("PlayerPlaylistRoute.sourceRoute(playerConnection.sourceContextId, topSize)"))
-        assertTrue("not in Listen Together nor while mirroring another device (row 537)",
-            player.contains("listenTogetherRole == RoomRole.NONE && !remoteActive && !queueTitle.isNullOrBlank()"))
+        assertTrue(player.contains("val sourceRoute by produceState<String?>(null, queueWindowsForShuffle, topSize) {"))
+        assertTrue(player.contains("playerConnection.sourceRoute, playerConnection.sourceContextId, topSize, PlayerPlaylistRoute.DatabaseLookup(database),"))
+        assertTrue(player.contains("PlayerPlaylistRoute.sourceDoorShown(listenTogetherRole != RoomRole.NONE, remoteActive, queueTitle)"))
         assertTrue("the line names the list it opens",
             player.contains("else -> (if (sourceDoor != null) queueTitle else (mediaMetadata?.album?.title ?: queueTitle))?.takeIf { it.isNotBlank() }"))
         val open = player.substringAfter("ActionLog.tap(ActionId.PLR_SOURCE_LIST)").substringBefore("AuraTechnicalText(")
         assertTrue("row 445: no page stacked on itself", open.contains("sourceDoor?.let { navController.navigateOnce(it) }"))
         assertTrue("row 390: the split player stays open", open.contains("state.collapseAfterNavigate()"))
         assertTrue(player.contains(".unstealableClick(openSource)"))
+        assertTrue("the header keeps its height with or without the door",
+            player.contains(".clip(RoundedCornerShape(8.dp)))\n                                .padding(horizontal = 8.dp, vertical = 4.dp),"))
         val shell = main("ui/tv/TvShell.kt")
-        assertTrue(shell.contains("val source = playerConnection?.takeIf { RemotePlayback.target.value == null }"))
-        assertTrue(shell.contains("?.let { PlayerPlaylistRoute.sourceRoute(it.sourceContextId, topSize) }"))
-        assertTrue(shell.contains("playerState.collapseSoft()\n                    source?.let { navController.navigateOnce(it) }"))
+        assertTrue(shell.contains("inRoom = listenTogetherManager?.role?.value.let { it != null && it != RoomRole.NONE },"))
+        assertTrue(shell.contains("mirroringAnotherDevice = RemotePlayback.target.value != null,"))
+        assertTrue(shell.contains("queueTitle = it.queueTitle.value,"))
+        assertTrue(shell.contains("PlayerPlaylistRoute.sourceRoute(explicitRoute, contextId, topSize, PlayerPlaylistRoute.DatabaseLookup(database))\n                                ?.let { navController.navigateOnce(it) }"))
         assertTrue(File(root, "docs/ACTION_LOG_CODES.md").readText().contains("`UI.PLR.SOURCE_LIST`"))
     }
 
