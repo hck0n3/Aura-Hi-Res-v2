@@ -6305,3 +6305,14 @@ adáptalas tú». El fondo animado ya existía desde la 2.0.70-beta2 (fila 940, 
 |---|---|
 | TV ▸ reproductor, con «Ahorro de datos» encendido | No se busca ni se reproduce la portada animada de fondo: la foto del artista como sin Canvas (la regla de la portada animada de la página del álbum). Con «Ahorro de datos» apagado, igual que en la 2.0.70-beta2. |
 | Móvil, tableta, plegable, Ajustes en la TV | Sin cambios. |
+
+## Anexo 2026-12-06 (NPA): «Anterior» vuelve a la canción que sonaba antes de una cola nueva — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-06): «en cualquier lado de donde yo esté reproduciendo me permita volver a la canción anterior» («Las dos cosas»).
+Ningún botón, texto ni ajuste nuevo (fila ROWNPA).
+
+| Dónde | Qué cambia |
+|---|---|
+| Reproductor, letra, TV, notificación, widget, auriculares, Android Auto, ventana PiP, otro aparato que controla este | En la primera canción de una cola nueva (puesta desde Buscar, Inicio, una radio, un mix…), «Anterior» en los primeros 3 s vuelve a la canción que sonaba antes; pasados 3 s el primer toque sigue reiniciando la canción. «Siguiente» vuelve a la que dejó. |
+| Mini reproductor (botón y deslizar), deslizar la portada, modo ambiente | Lo mismo, sin la regla de 3 s (como antes, siempre van a la canción anterior). |
+| Modo remoto, sala de Escuchar juntos, Cast | Sin cambios. |
