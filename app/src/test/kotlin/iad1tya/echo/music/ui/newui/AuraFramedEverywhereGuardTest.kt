@@ -102,4 +102,21 @@ class AuraFramedEverywhereGuardTest {
         assertTrue(phone.contains("AuraFramedHeaderCard {") && phone.contains("generated = generated,"))
         assertTrue(main("ui/newui/AuraLocalPlaylistScreen.kt").contains("if (generated != null) {\n                    AuraFramedHeaderCard { cover(AURA_WIDE_TOP_COVER) }"))
     }
+
+    @Test
+    fun `Aparece en's see-all grid on the phone and a saved list of De la comunidad wear it too`() {
+        assertNull("an album never", auraArtistShelfCover(
+            com.music.innertube.models.AlbumItem(browseId = "MPRE1", playlistId = "OLAK1", title = "Disco", artists = null, thumbnail = "https://i.ytimg.com/x.jpg"),
+            AuraArtistShelfKind.Guest,
+        ))
+        assertTrue(main("ui/newui/AuraArtistItemsScreen.kt").contains("auraArtistShelfKind(ArtistSection(title, pageItems, null)) == AuraArtistShelfKind.Guest"))
+        assertTrue(main("ui/newui/AuraAlbumGridScreens.kt").contains("auraArtistShelfKind(ArtistSection(title, items, null)) == AuraArtistShelfKind.Guest"))
+        for (path in listOf("ui/newui/AuraArtistItemsScreen.kt", "ui/newui/AuraAlbumGridScreens.kt")) {
+            assertTrue(path, main(path).contains("appearsOn = appearsOn,"))
+        }
+        val community = main("ui/screens/HomeScreen.kt").substringAfter("fun CommunityPlaylistCard(").substringBefore("\n}\n")
+        assertTrue(community.contains("val framed = iad1tya.echo.music.ui.newui.auraGeneratedCoverFor(item.playlist)"))
+        assertTrue(community.contains("generated = framed,") && community.contains("} else Column(modifier = Modifier.fillMaxSize()) {"))
+        assertTrue("the Aura Home draws that card", main("ui/newui/AuraHomeScreen.kt").contains("CommunityPlaylistCard("))
+    }
 }
