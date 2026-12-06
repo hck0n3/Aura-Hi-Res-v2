@@ -221,6 +221,7 @@ fun AuraHomeScreen(
     // dueño, 2026-09-17). `offlineModePref` se queda porque el botón "continuar sin conexión" de más
     // abajo lo ESCRIBE; para decidir qué dibujar se usa `offlineMode`, que es el efectivo.
     var offlineModePref by rememberPreference(OfflineModeKey, false)
+    val autoOffline by rememberPreference(iad1tya.echo.music.constants.AutoOfflineModeKey, true)
     val offlineState = rememberOfflineState()
     val offlineMode = offlineState.offline
     val (randomizeHomeOrder) = rememberPreference(RandomizeHomeOrderKey, false)
@@ -1666,7 +1667,12 @@ fun AuraHomeScreen(
                         .clip(AuraShapes.Pill)
                         .background(AuraPalette.PlayButtonGradient)
                         .auraClickableInternal(
-                            onClick = { offlineModePref = true },
+                            // With "que se ponga solo" on: this outage only (in memory, it ends by itself when the internet
+                            // answers or the network changes); the manual switch is written only with it off.
+                            onClick = {
+                                if (autoOffline) iad1tya.echo.music.utils.NetworkState.noteLackedInternet(networkEpoch)
+                                else offlineModePref = true
+                            },
                             contentDescription = stringResource(R.string.home_offline_continue),
                         )
                         .padding(horizontal = 22.dp, vertical = 12.dp),

@@ -4,22 +4,30 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.os.SystemClock
 import androidx.core.content.getSystemService
 import com.music.innertube.YouTube
 import iad1tya.echo.music.constants.AutoOfflineModeKey
 import iad1tya.echo.music.constants.OfflineModeKey
 import iad1tya.echo.music.playback.PlaybackErrorClassifier
+import iad1tya.echo.music.playback.PlaybackOfflineSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import timber.log.Timber
 import java.io.IOException
 
 /**
@@ -82,6 +90,13 @@ object NetworkState {
         _lackedInternetEpoch.value = epoch
     }
 
+    private val _internetAnswered = MutableSharedFlow<Long>(extraBufferCapacity = 1)
+
+    /** Emitted with the [epoch] [checkInternet] got an answer on: the same proof ends the player's offline session (MusicService). */
+    val internetAnswered: SharedFlow<Long> = _internetAnswered.asSharedFlow()
+
+    private const val TAG = "NetworkState"
+
     private var internetCheck: Job? = null
     private var internetCheckEpoch = 0L
 
@@ -95,22 +110,64 @@ object NetworkState {
     @Synchronized
     fun checkInternet() {
         val asked = _epoch.value
-        if (internetCheck?.isActive == true && internetCheckEpoch == asked) return
+        if (internetCheck?.isActive == true && internetCheckEpoch == asked && !captivePortalOffVpn()) return
         if (PrefsBridge.peek(AutoOfflineModeKey) == false || PrefsBridge.peek(OfflineModeKey) == true) return
         if (!unvalidatedOffVpn()) return
         internetCheck?.cancel()
         internetCheckEpoch = asked
-        internetCheck = scope.launch {
-            repeat(2) { attempt ->
-                if (attempt > 0) delay(AutoOfflinePolicy.OFFLINE_DEBOUNCE_MS)
-                val failure = YouTube.visitorData().exceptionOrNull()
-                if (_epoch.value != asked) return@launch
-                // An answer, also one that cannot be read, clears it; a timeout or a cancelled request proves nothing.
-                if (failure !is IOException && failure !is CancellationException) _lackedInternetEpoch.compareAndSet(asked, null)
-                if (failure == null || !PlaybackErrorClassifier.isConnectivityCause(failure) || !unvalidatedOffVpn()) return@launch
-            }
+        // Android's own verdict, no request: a captive portal not signed in yet is no internet (its page would answer for it).
+        if (captivePortalOffVpn()) {
+            if (_lackedInternetEpoch.value != asked) Timber.tag(TAG).i("NET_CHECK epoch=%d result=captive_portal", asked)
             _lackedInternetEpoch.value = asked
+            return
         }
+        internetCheck = scope.launch {
+            var answered = false
+            val result = run ask@{
+                repeat(2) { attempt ->
+                    if (attempt > 0) delay(AutoOfflinePolicy.OFFLINE_DEBOUNCE_MS)
+                    val failure = YouTube.visitorData().exceptionOrNull()
+                    if (_epoch.value != asked) return@launch
+                    // An answer, also one that cannot be read, clears it; a timeout or a cancelled request proves nothing.
+                    if (failure !is IOException && failure !is CancellationException) {
+                        _lackedInternetEpoch.compareAndSet(asked, null)
+                        _internetAnswered.tryEmit(asked)
+                        answered = true
+                    }
+                    if (failure == null || !PlaybackErrorClassifier.isConnectivityCause(failure) || !unvalidatedOffVpn()) {
+                        return@ask if (answered) "answered" else "inconclusive"
+                    }
+                }
+                _lackedInternetEpoch.value = asked
+                "no_internet"
+            }
+            Timber.tag(TAG).i("NET_CHECK epoch=%d result=%s", asked, result)
+        }
+    }
+
+    private var revalidationAskedEpoch = Long.MIN_VALUE
+    private var revalidationAskedAtMs = 0L
+
+    /**
+     * A request failed for lack of internet while Android still reports the network VALIDATED (data with no coverage, a wifi
+     * whose line died): Android is asked to check that network again — its verdict, if it fails, drops VALIDATED and
+     * [updateValidation] asks [checkInternet]. Only with the automatic mode on and the manual switch off, never on a VPN, at
+     * most once per network ([epoch]) per [PlaybackOfflineSession.PROBE_AFTER_MS]. Called by a failure, never a timer.
+     */
+    @Synchronized
+    fun reportNoInternet() {
+        if (PrefsBridge.peek(AutoOfflineModeKey) == false || PrefsBridge.peek(OfflineModeKey) == true) return
+        val cm = connectivityManager ?: return
+        val network = runCatching { cm.activeNetwork }.getOrNull() ?: return
+        val caps = runCatching { cm.getNetworkCapabilities(network) }.getOrNull() ?: return
+        if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return
+        val epoch = _epoch.value
+        val now = SystemClock.elapsedRealtime()
+        if (epoch == revalidationAskedEpoch && now - revalidationAskedAtMs < PlaybackOfflineSession.PROBE_AFTER_MS) return
+        revalidationAskedEpoch = epoch
+        revalidationAskedAtMs = now
+        runCatching { cm.reportNetworkConnectivity(network, false) }
+            .onSuccess { Timber.tag(TAG).i("NET_CHECK epoch=%d result=revalidation_asked", epoch) }
     }
 
     /** «Reintentar en línea»: the screens go back online at once, and the question is asked again. */
@@ -126,6 +183,13 @@ object NetworkState {
         return !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) && !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 
+    /** Android found a captive portal on the default network (not signed in yet), off a VPN. */
+    private fun captivePortalOffVpn(): Boolean {
+        val cm = connectivityManager ?: return false
+        val caps = runCatching { cm.getNetworkCapabilities(cm.activeNetwork) }.getOrNull() ?: return false
+        return !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)
+    }
+
     private var connectivityManager: ConnectivityManager? = null
     private var pendingOffline: Job? = null
     private var started = false
@@ -138,6 +202,12 @@ object NetworkState {
         connectivityManager = cm
         _online.value = readNow(cm)
         updateValidation(cm)
+        // The shared log says what the screens and the player were told, only when it changes (states and counters only).
+        scope.launch {
+            combine(_online, _validated, _epoch, _lackedInternetEpoch) { online, validated, epoch, lacked ->
+                "online=$online validated=$validated epoch=$epoch no_internet=${lacked == epoch}"
+            }.distinctUntilChanged().collect { Timber.tag(TAG).i("NET_STATE %s", it) }
+        }
         val callback = object : ConnectivityManager.NetworkCallback() {
             // Los tres hacen lo mismo — releer y decidir — porque el callback dice "algo cambió" y la
             // verdad está en `readNow`, no en cuál de los tres llegó. Un `onAvailable` de una red sin
@@ -169,12 +239,18 @@ object NetworkState {
             }
     }
 
+    private var captivePortal = false
+
     private fun updateValidation(cm: ConnectivityManager) {
-        val validated = runCatching { cm.getNetworkCapabilities(cm.activeNetwork) }.getOrNull()
-            ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+        val caps = runCatching { cm.getNetworkCapabilities(cm.activeNetwork) }.getOrNull()
+        val validated = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
         val lost = _validated.value && !validated
         _validated.value = validated
-        if (lost) checkInternet()
+        // Android flags a portal a moment after the network arrives: that flag is asked about too (no request is made for it).
+        val portal = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL) == true
+        val portalFound = portal && !captivePortal
+        captivePortal = portal
+        if (lost || portalFound) checkInternet()
     }
 
     /** One re-read of the system's state. Also called by the activity when it returns to the foreground: one thread at a time. */

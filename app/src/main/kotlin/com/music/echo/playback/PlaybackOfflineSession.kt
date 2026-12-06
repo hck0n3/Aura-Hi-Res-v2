@@ -22,7 +22,8 @@ import kotlinx.coroutines.flow.asStateFlow
  * Entering needs proof that the DEVICE has no internet: the system reports no network at all (checked live), or TWO
  * connectivity failures (no DNS / could not connect / no route / ENETUNREACH, see PlaybackErrorClassifier.isConnectivityFailure)
  * on two different items within [PlaybackOfflineSession.PROBE_AFTER_MS] (a network change or a network song that plays
- * clears them, session or not), or a stall backed by one of those. Being active is never evidence by
+ * clears them, session or not), or a stall backed by one of those, or the screens' own internet check on a network Android has
+ * not validated ([OfflineSessionMachine.onInternetCheckFailed]). Being active is never evidence by
  * itself, and a YouTube-side failure (timeout of the resolver, cipher, 429) never counts.
  *
  * Leaving: any new network (onAvailable); a capabilities change with the network VALIDATED; a network item reaching READY or
@@ -35,6 +36,7 @@ internal enum class OfflineSessionReason(val log: String) {
     REPEATED_FAILURE("repeated_failure"),
     STALL("stall"),
     AFTER_EXPIRY("after_expiry"),
+    INTERNET_CHECK("internet_check"),
 }
 
 /**
@@ -125,6 +127,16 @@ internal class OfflineSessionMachine(
     fun onNoNetwork(epoch: Long, nowMs: Long): OfflineSessionReason? {
         recordEvidence(epoch, nowMs)
         return if (active) null else enter(OfflineSessionReason.NO_NETWORK)
+    }
+
+    /**
+     * The screens' own verdict (NetworkState.lackedInternetEpoch): no internet on the current network, which Android has not
+     * validated — two requests failing for lack of internet 2.5 s apart, Inicio's feed failing twice, or the user's
+     * «Continuar sin conexión». The caller checked, at this moment, that it holds.
+     */
+    fun onInternetCheckFailed(epoch: Long, nowMs: Long): OfflineSessionReason? {
+        recordEvidence(epoch, nowMs)
+        return if (active) null else enter(OfflineSessionReason.INTERNET_CHECK)
     }
 
     /**
@@ -252,6 +264,8 @@ internal object PlaybackOfflineSession {
     fun hasEvidence(): Boolean = locked { it.hasEvidence() }
 
     fun onNoNetwork(epoch: Long): OfflineSessionReason? = locked { it.onNoNetwork(epoch, now()) }
+
+    fun onInternetCheckFailed(epoch: Long): OfflineSessionReason? = locked { it.onInternetCheckFailed(epoch, now()) }
 
     fun stallHasEvidence(systemHasNetwork: Boolean): Boolean = locked { it.stallHasEvidence(systemHasNetwork, now()) }
 

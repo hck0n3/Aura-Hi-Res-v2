@@ -2921,6 +2921,26 @@ class MusicService :
         scope.launch {
             PlaybackOfflineSession.userRetries.collect { onOfflineSessionExited("user_retry") }
         }
+        // The player follows the screens' own verdict (NetworkState.checkInternet, Inicio's feed, «Continuar sin conexión»): no
+        // internet on this network, which Android has not validated. Only with "que se ponga solo" on and the manual switch off.
+        scope.launch {
+            combine(
+                iad1tya.echo.music.utils.NetworkState.lackedInternetEpoch,
+                iad1tya.echo.music.utils.NetworkState.epoch,
+                iad1tya.echo.music.utils.NetworkState.validated,
+                dataStore.data.map { (it[iad1tya.echo.music.constants.AutoOfflineModeKey] ?: true) && !(it[OfflineModeKey] ?: false) }
+                    .distinctUntilChanged(),
+            ) { lacked, epoch, validated, allowed -> allowed && lacked == epoch && !validated }
+                .distinctUntilChanged()
+                .collect { lacking -> if (lacking) noteOfflineInternetCheckFailed() }
+        }
+        // ...and its answer: the internet works on this network, whatever Android says yet.
+        scope.launch {
+            iad1tya.echo.music.utils.NetworkState.internetAnswered.collect {
+                if (PlaybackOfflineSession.onNetworkWorked()) onOfflineSessionExited("internet_answered")
+                else leaveParkedOfflineQueue("internet_answered")
+            }
+        }
         // Inicio's feed failed for lack of internet with a network present: ONE connectivity failure, like a song's (row 690).
         scope.launch {
             PlaybackOfflineSession.screenFailures.collect {
@@ -4842,6 +4862,7 @@ class MusicService :
                 iad1tya.echo.music.utils.LogRedaction.forLog(probeId), error == null, noInternet,
             )
             if (error == null) {
+                iad1tya.echo.music.utils.NetworkState.noteLackedInternet(null)
                 PlaybackOfflineSession.onNetworkWorked()
                 leaveParkedOfflineQueue("probe")
             } else if (noInternet) {
@@ -4953,6 +4974,8 @@ class MusicService :
      */
     private fun noteOfflineConnectivityFailure(mediaId: String?): Boolean {
         if (!offlineSessionAllowed()) return false
+        // A network Android still calls VALIDATED: it is asked to check again (once per network per 45 s, never on a VPN).
+        iad1tya.echo.music.utils.NetworkState.reportNoInternet()
         onOfflineSessionEntered(
             PlaybackOfflineSession.onConnectivityFailure(
                 itemId = mediaId,
@@ -5009,6 +5032,12 @@ class MusicService :
     private fun noteOfflineNoNetwork() {
         if (!offlineSessionAllowed()) return
         onOfflineSessionEntered(PlaybackOfflineSession.onNoNetwork(iad1tya.echo.music.utils.NetworkState.epoch.value))
+        armOfflineSessionExpiry()
+    }
+
+    /** Main thread. Only call it when the screens' verdict «no internet on this network» holds now (see its collector). */
+    private fun noteOfflineInternetCheckFailed() {
+        onOfflineSessionEntered(PlaybackOfflineSession.onInternetCheckFailed(iad1tya.echo.music.utils.NetworkState.epoch.value))
         armOfflineSessionExpiry()
     }
 
@@ -12340,6 +12369,8 @@ class MusicService :
         }
         discordRpc = null
         connectivityObserver.unregister()
+        // The session is the player's: with no service nothing would end it, and the screens would stay offline on it.
+        PlaybackOfflineSession.forceExit()
         abandonAudioFocus()
         closeAllAudioEffectSessions()
         mediaSession.release()

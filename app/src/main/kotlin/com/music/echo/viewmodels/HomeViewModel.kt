@@ -1223,6 +1223,8 @@ class HomeViewModel @Inject constructor(
             if (noInternet) iad1tya.echo.music.playback.PlaybackOfflineSession.noteScreenConnectivityFailure()
             // Asked outside this load's 25 s ceiling too: a failure that is slow to arrive still gets its second look.
             if (noInternet) iad1tya.echo.music.utils.NetworkState.checkInternet()
+            // On a network Android still calls VALIDATED, Android is asked to check it again (never on a VPN, rate-limited).
+            if (noInternet) iad1tya.echo.music.utils.NetworkState.reportNoInternet()
         }.getOrNull() ?: run {
             val epoch = feedLackedInternetEpoch.value ?: return
             delay(iad1tya.echo.music.utils.AutoOfflinePolicy.OFFLINE_DEBOUNCE_MS)
