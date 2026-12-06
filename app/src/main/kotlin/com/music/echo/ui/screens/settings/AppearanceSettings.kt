@@ -1855,7 +1855,12 @@ fun AppearanceSettings(
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.nav_bar),
                     title = { Text(stringResource(R.string.device_form_title)) },
-                    description = { Text(deviceFormChoiceText(deviceFormChoice, detectedDeviceForm)) },
+                    description = {
+                        Column {
+                            Text(deviceFormChoiceText(deviceFormChoice, detectedDeviceForm))
+                            Text(stringResource(R.string.device_form_tv_mode_desc))
+                        }
+                    },
                     onClick = { ActionLog.tap(ActionId.SETAPP_DEVICE_FORM); showDeviceFormDialog = true }
                 ),
                 Material3SettingsItem(

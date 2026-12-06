@@ -877,6 +877,7 @@
     <string name="device_form_foldable">Plegable</string>
     <string name="device_form_tv">TV</string>
     <string name="device_form_car">Coche</string>
+    <string name="device_form_tv_mode_desc">Modo TV: elige «TV» para usarlo en cualquier aparato</string>
     <string name="perf_class_entry">Entrada</string>
     <string name="perf_class_balanced">Equilibrada</string>
     <string name="perf_class_premium">Premium</string>
