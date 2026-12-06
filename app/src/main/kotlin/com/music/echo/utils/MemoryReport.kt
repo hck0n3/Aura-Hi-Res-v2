@@ -15,7 +15,72 @@ internal object MemoryReport {
     const val WARN_PERCENT = 85
     const val REARM_PERCENT = 70
 
+    /** Row 995: the periodic line is due on elapsed time — the 5 s tick restarts on every pause or rebuffer. */
+    const val REPORT_EVERY_MS = REPORT_EVERY_TICKS * 5_000L
+
     private const val MB = 1024L * 1024L
+
+    /** The last MEM line written (row 995), for the crash report: an OOM may leave no app.log to read. */
+    @Volatile
+    var lastLine: String? = null
+
+    /** True when the periodic line is due: none written yet, or [REPORT_EVERY_MS] since the last one. */
+    fun tickDue(nowMs: Long, lastMs: Long?): Boolean = lastMs == null || nowMs - lastMs !in 0 until REPORT_EVERY_MS
+
+    /** Crash-report lines: a fresh heap reading and the last MEM line. String concatenation only (it runs during an OOM). */
+    fun crashLines(usedBytes: Long, maxBytes: Long): String =
+        "Heap: " + usedBytes / MB + "/" + maxBytes / MB + "MB (" + percent(usedBytes, maxBytes) + "%)\n" +
+            "Last MEM: " + (lastLine ?: "none") + "\n"
+
+    /**
+     * Row 995: connected media-session controllers as counts — all of them, those from another package, and the
+     * remote ones by kind. Never a package name in the line.
+     */
+    fun controllerCounts(packages: List<String>, ownPackage: String): List<Pair<String, Int>> {
+        var remote = 0
+        var bt = 0
+        var sysui = 0
+        var auto = 0
+        var other = 0
+        for (raw in packages) {
+            val pkg = raw.lowercase()
+            if (pkg == ownPackage.lowercase()) continue
+            remote++
+            when {
+                pkg.contains("bluetooth") -> bt++
+                pkg == "com.android.systemui" -> sysui++
+                // Same package patterns as MusicService.isAndroidAutoControllerConnected.
+                pkg.contains("android.projection") || pkg.contains("gearhead") || pkg.contains("android.auto") ||
+                    pkg.contains("car.apps") || pkg.endsWith(".car") -> auto++
+                else -> other++
+            }
+        }
+        return listOf(
+            "ctl" to packages.size,
+            "ctlRemote" to remote,
+            "ctlBt" to bt,
+            "ctlSysui" to sysui,
+            "ctlAuto" to auto,
+            "ctlOther" to other,
+        )
+    }
+
+    // Row 995: every MainActivity this process created, held WEAKLY — a count that stays above 1 is a leaked activity.
+    private val activityRefs = ArrayList<java.lang.ref.WeakReference<Any>>()
+    private var activitiesCreated = 0
+
+    @Synchronized
+    fun onActivityCreated(activity: Any) {
+        activitiesCreated++
+        activityRefs.add(java.lang.ref.WeakReference(activity))
+    }
+
+    /** `alive/created`: instances not collected yet / created in this process. Drops the cleared references. */
+    @Synchronized
+    fun activityCounts(): String {
+        activityRefs.removeAll { it.get() == null }
+        return "${activityRefs.size}/$activitiesCreated"
+    }
 
     /** Heap use as a whole percentage of the heap limit; -1 when the limit is unknown. */
     fun percent(usedBytes: Long, maxBytes: Long): Int =
@@ -34,7 +99,7 @@ internal object MemoryReport {
         maxBytes: Long,
         nativeBytes: Long,
         threads: Int,
-        counts: List<Pair<String, Int>>,
+        counts: List<Pair<String, Any>>,
     ): String = buildString {
         append("MEM event=").append(event)
         append(" heap=").append(usedBytes / MB).append('/').append(maxBytes / MB).append("MB")

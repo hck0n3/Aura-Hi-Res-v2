@@ -8595,7 +8595,11 @@ class MusicService :
     /** [iad1tya.echo.music.utils.MemoryReport]: false once the high-heap line was written, until the heap goes back down. */
     private var memoryWarnArmed = true
 
+    /** elapsedRealtime of the last periodic MEM line; null until the first one (row 995). */
+    private var memoryTickAtMs: Long? = null
+
     /** Main thread (the playback tick). Sizes and counts only (AGENTS.md rule 4). */
+    @Suppress("UNUSED_PARAMETER") // row 995: due on elapsed time now; the tick restarts on every pause or rebuffer
     private fun reportMemory(tick: Int) {
         val runtime = Runtime.getRuntime()
         val used = runtime.totalMemory() - runtime.freeMemory()
@@ -8604,11 +8608,24 @@ class MusicService :
         val warn = iad1tya.echo.music.utils.MemoryReport.crossesWarn(percent, memoryWarnArmed)
         if (warn) memoryWarnArmed = false
         else if (iad1tya.echo.music.utils.MemoryReport.rearms(percent)) memoryWarnArmed = true
-        if (!warn && tick % iad1tya.echo.music.utils.MemoryReport.REPORT_EVERY_TICKS != 0) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (!warn && !iad1tya.echo.music.utils.MemoryReport.tickDue(now, memoryTickAtMs)) return
+        memoryTickAtMs = now
+        writeMemoryLine(if (warn) "high" else "tick", warn)
+    }
+
+    /** Main thread: the playback tick, and the crossfade swap and cleanup (row 995). Sizes and counts only (AGENTS.md rule 4). */
+    internal fun writeMemoryLine(event: String, warn: Boolean = false) {
+        val runtime = Runtime.getRuntime()
+        val live = listOfNotNull(player, secondaryPlayer, fadingPlayer, instantVideoPlayer)
+        val controllers = runCatching {
+            if (!::mediaSession.isInitialized) emptyList()
+            else iad1tya.echo.music.utils.MemoryReport.controllerCounts(mediaSession.connectedControllers.map { it.packageName }, packageName)
+        }.getOrDefault(emptyList())
         val line = iad1tya.echo.music.utils.MemoryReport.line(
-            event = if (warn) "high" else "tick",
-            usedBytes = used,
-            maxBytes = max,
+            event = event,
+            usedBytes = runtime.totalMemory() - runtime.freeMemory(),
+            maxBytes = runtime.maxMemory(),
             nativeBytes = android.os.Debug.getNativeHeapAllocatedSize(),
             threads = java.io.File("/proc/self/task").list()?.size ?: -1,
             counts = listOf(
@@ -8617,8 +8634,15 @@ class MusicService :
                 "urlCache" to songUrlCache.size,
                 "loudness" to loudnessHintCache.size,
                 "coilMB" to ((imageLoader.memoryCache?.size ?: 0L) / (1024L * 1024L)).toInt(),
-            ),
+                "live" to live.size,
+                "bufS" to live.sumOf { p -> runCatching { p.totalBufferedDuration }.getOrDefault(0L) } / 1000L,
+                "xf" to if (isCrossfading) 1 else 0,
+                "shufflePlayed" to shufflePlayedIds.size,
+                "noRepeat" to sessionPlayedIds.size,
+                "act" to iad1tya.echo.music.utils.MemoryReport.activityCounts(),
+            ) + controllers,
         )
+        iad1tya.echo.music.utils.MemoryReport.lastLine = line
         if (warn) Timber.tag(TAG).w("%s", line) else Timber.tag(TAG).i("%s", line)
     }
 

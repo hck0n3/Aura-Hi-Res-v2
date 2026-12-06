@@ -722,6 +722,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        iad1tya.echo.music.utils.MemoryReport.onActivityCreated(this) // row 995: weak count of instances, for the MEM line
         pendingListenInvite = savedInstanceState?.getString(STATE_PENDING_LISTEN_INVITE)
         pendingPairCode = savedInstanceState?.getString(STATE_PENDING_PAIR_CODE)
         ContextCompat.registerReceiver(

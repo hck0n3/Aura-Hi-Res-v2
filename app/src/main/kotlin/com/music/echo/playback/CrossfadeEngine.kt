@@ -1200,6 +1200,7 @@ internal fun MusicService.performCrossfadeSwap() {
     }
     // Row 723: external equalizers follow the incoming player's session; the outgoing one stays announced while it fades.
     syncAudioEffectSessions()
+    runCatching { writeMemoryLine("xfade-swap") } // row 995: both players alive, counts only
 
     crossfadeJob = scope.launch {
         val configured = crossfadeDuration.toLong()
@@ -1372,4 +1373,5 @@ internal fun MusicService.cleanupCrossfade() {
             persistSongUrlCache()
         }
     }
+    runCatching { writeMemoryLine("xfade-end") } // row 995: the outgoing player is released, counts only
 }
