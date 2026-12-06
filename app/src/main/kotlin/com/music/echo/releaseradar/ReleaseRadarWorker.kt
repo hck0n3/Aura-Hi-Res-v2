@@ -161,6 +161,9 @@ class ReleaseRadarWorker(
                 if (ReleaseRadarRetention.skipFallbackOnTokenFailure(failedLastPass)) {
                     items = emptyList()
                     emptyIsTrusted = false
+                    // Row ROWN9A: the deliberate skip is a finished pass — the 6 h gate closes and the worker does not retry in 30 s
+                    // straight into the fallback this skip exists to hold back (rows 674/756).
+                    sourceAnswered = true
                 } else {
                     items = gatherYouTubeFallback(database, today)
                     emptyIsTrusted = items.isNotEmpty()

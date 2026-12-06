@@ -81,6 +81,9 @@ class NovedadesRefreshGuardTest {
         assertTrue(worker.contains("if (answered.get() > 0) sourceAnswered = true"))
         assertTrue(worker.contains("val page = YouTube.artist(browseId).getOrNull() ?: return emptyList()\n        sourceAnswered = true"))
         assertEquals(2, Regex("""sourceAnswered = true // Nobody to ask""").findAll(worker).count())
+        // Rows 674/756: the deliberate skip after a Spotify token failure is a finished pass (gate closed, no 30 s retry into the fallback).
+        val skip = pass.substringAfter("if (ReleaseRadarRetention.skipFallbackOnTokenFailure(failedLastPass)) {").substringBefore("} else {")
+        assertTrue("the token-failure skip does not count as a pass", skip.contains("sourceAnswered = true"))
     }
 
     @Test
