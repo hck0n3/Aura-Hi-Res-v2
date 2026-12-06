@@ -351,6 +351,22 @@ object YTPlayerUtils {
         .callTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
         .build()
 
+    // T21 (registry row ROWN10A, part 4): the same validation client built from the player's audio client (row 938), so
+    // the HEAD opens the TLS connection to googlevideo that the player's first byte fetch then reuses instead of a second
+    // handshake. Same short timeouts; its interceptors are dropped, so the HEAD keeps its own User-Agent and stays out of
+    // the player's fetch log. Null (no playback service) = [validateHttpClient], as before.
+    @Volatile private var playerValidateClient: OkHttpClient? = null
+
+    /** MusicService: its audio client while it lives, null on destroy (that client's DNS reads the service). */
+    fun shareStreamConnections(audioClient: OkHttpClient?) {
+        playerValidateClient = audioClient?.newBuilder()
+            ?.apply { interceptors().clear() }
+            ?.connectTimeout(4, java.util.concurrent.TimeUnit.SECONDS)
+            ?.readTimeout(4, java.util.concurrent.TimeUnit.SECONDS)
+            ?.callTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
+            ?.build()
+    }
+
     private val poTokenGenerator = PoTokenGenerator()
 
     /**
@@ -1969,7 +1985,9 @@ object YTPlayerUtils {
             // Close the Response on every path (.use) — a HEAD still carries a body/connection that
             // otherwise leaks into the pool on each stream validation.
             // FIX B2: use the SHORT-timeout validation client so a dead/slow candidate fails fast.
-            validateHttpClient.newCall(requestBuilder.build()).execute().use { response ->
+            // T21 (row ROWN10A, part 4): the player's connections when the playback service shared them.
+            val client = playerValidateClient ?: validateHttpClient
+            client.newCall(requestBuilder.build()).execute().use { response ->
                 val isSuccessful = response.isSuccessful
                 Timber.tag(logTag).d("Stream URL validation result: ${if (isSuccessful) "Success" else "Failed"} (${response.code})")
                 if (isSuccessful) return true
@@ -1981,7 +1999,7 @@ object YTPlayerUtils {
                         .header("User-Agent", userAgent)
                         .header("Range", "bytes=0-0")
                         .build()
-                    validateHttpClient.newCall(ranged).execute().use { getResponse ->
+                    client.newCall(ranged).execute().use { getResponse ->
                         val ok = getResponse.isSuccessful
                         Timber.tag(logTag).d("Stream URL ranged-GET validation: ${if (ok) "Success" else "Failed"} (${getResponse.code})")
                         return ok

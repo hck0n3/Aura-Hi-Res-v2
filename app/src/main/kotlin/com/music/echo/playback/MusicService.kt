@@ -2822,6 +2822,8 @@ class MusicService :
             prefs[AudioQualityKey].toEnum(iad1tya.echo.music.constants.AudioQuality.OPUS)
         }
         ipVersion = prefs[IpVersionKey].toEnum(IpVersion.AUTO)
+        // T21 (registry row ROWN10A, part 4): the stream URL check opens the connection the player then reuses.
+        iad1tya.echo.music.utils.YTPlayerUtils.shareStreamConnections(audioOkHttpClient)
         // Repair: a persisted ~0 volume means it was captured mid-crossfade/duck by the old bug (a real
         // "I want silence" never persists as 0 — the user pauses/mutes instead). Treat it as full.
         playerVolume = MutableStateFlow(
@@ -12638,6 +12640,8 @@ class MusicService :
 
     override fun onDestroy() {
         isRunning = false
+        // T21 (row ROWN10A, part 4): the shared client's DNS reads this service; the check goes back to its own client.
+        runCatching { iad1tya.echo.music.utils.YTPlayerUtils.shareStreamConnections(null) }
         runCatching { bitPerfectUsb.release() } // row 902: never leave the bit-perfect preference behind
         runCatching { deviceSync?.stop() }
         deviceSync = null
