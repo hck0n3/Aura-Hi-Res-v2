@@ -19,6 +19,7 @@ import iad1tya.echo.music.constants.HideYoutubeShortsKey
 import iad1tya.echo.music.constants.PauseSearchHistoryKey
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.SearchHistory
+import iad1tya.echo.music.ui.tv.tvRecentSearchCover
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.get
 import iad1tya.echo.music.utils.reportException
@@ -96,6 +97,10 @@ constructor(
                 ?.filterYoutubeShorts(hideShorts)
                 ?.let { iad1tya.echo.music.utils.UnavailableSongs.playableOnly(it) }
             loading = false
+            // ROWN7A: the saved search keeps its main result's cover, as the Buscar results do (row 954); never with the
+            // history paused.
+            val cover = summaryPage?.let { tvRecentSearchCover(it.summaries) }
+            if (cover != null && prefs[PauseSearchHistoryKey] != true) database.query { setSearchHistoryThumbnail(q, cover) }
         }
     }
 }

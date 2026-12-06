@@ -11,7 +11,9 @@ import androidx.navigation.NavController
 import iad1tya.echo.music.constants.PlayerBackgroundStyle
 import iad1tya.echo.music.models.MediaMetadata
 import iad1tya.echo.music.ui.component.BottomSheetState
+import iad1tya.echo.music.ui.tv.SaveSearchHistoryCover
 import iad1tya.echo.music.ui.utils.AuraTvFocusScope
+import iad1tya.echo.music.viewmodels.OnlineSearchViewModel
 import iad1tya.echo.music.viewmodels.StatsViewModel
 import iad1tya.echo.music.viewmodels.TopPlaylistViewModel
 
@@ -204,6 +206,9 @@ fun SearchResultHost(
     pureBlack: Boolean,
 ) {
     AuraPaletteSync()
+    // ROWN7A: a search made here keeps its cover on its history row too, with the TV's rule (row 954). Same view model
+    // instance as the screen's own `hiltViewModel()` (this route's back-stack entry); nothing changes on screen.
+    SaveSearchHistoryCover(hiltViewModel<OnlineSearchViewModel>())
     AuraTvFocusScope { AuraSearchResultScreen(navController = navController, pureBlack = pureBlack) }
 }
 

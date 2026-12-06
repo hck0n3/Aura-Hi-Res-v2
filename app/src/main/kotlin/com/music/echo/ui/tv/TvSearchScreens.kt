@@ -1,5 +1,6 @@
 package iad1tya.echo.music.ui.tv
 
+import android.content.Context
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -57,6 +58,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
@@ -65,14 +67,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
+import com.music.innertube.YouTube
 import com.music.innertube.models.ArtistItem
+import com.music.innertube.models.filterExplicit
+import com.music.innertube.models.filterVideoSongs
 import com.music.innertube.pages.SearchSummary
 import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
+import iad1tya.echo.music.constants.HideExplicitKey
+import iad1tya.echo.music.constants.HideVideoSongsKey
 import iad1tya.echo.music.constants.PauseSearchHistoryKey
 import iad1tya.echo.music.constants.SearchSource
 import iad1tya.echo.music.constants.SearchSourceKey
+import iad1tya.echo.music.db.MusicDatabase
+import iad1tya.echo.music.db.entities.SearchHistory
 import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.AuraLocalSearchResults
 import iad1tya.echo.music.ui.newui.AuraOfflineSearchResults
@@ -83,15 +92,20 @@ import iad1tya.echo.music.ui.newui.rememberAuraVoiceSearch
 import iad1tya.echo.music.ui.utils.AuraTvFocusScope
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.utils.NetworkState
+import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.rememberEnumPreference
 import iad1tya.echo.music.utils.rememberOfflineState
 import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.viewmodels.MoodAndGenresViewModel
 import iad1tya.echo.music.viewmodels.OnlineSearchViewModel
 import java.net.URLDecoder
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Buscar on the TV (the reference): a wide rounded field under the top bar and «Búsquedas recientes» below it. While the
@@ -146,6 +160,10 @@ internal fun TvSearchScreen(navController: NavController) {
     memory.RestoreFocus(ready = historyOrNull != null)
     // The tab pressed again: back to the top, the remote on the first row under the field.
     memory.ScrollToTopOnReselect(navController) { listState.animateScrollToItem(0) }
+    // ROWN7A: the recent searches still without a cover look it up once, one after another, only online; leaving Buscar
+    // cancels it.
+    val context = LocalContext.current
+    LaunchedEffect(offlineMode) { if (!offlineMode) tvLookUpRecentSearchCovers(context, database) }
     val wash = rememberTvPlayingTint()
 
     Column(
@@ -377,7 +395,8 @@ internal fun tvArtistsFirst(summaries: List<SearchSummary>): List<SearchSummary>
 
 /** The cover a recent search keeps: its main result's (the first shelf's head that has one), in YouTube's order. Pure, for test. */
 internal fun tvRecentSearchCover(summaries: List<SearchSummary>): String? =
-    summaries.firstNotNullOfOrNull { it.items.firstOrNull()?.thumbnail }
+    // ROWN7A: an artist, album or list head without a thumbnail parses as "" — not a cover (it hid the history glyph).
+    summaries.firstNotNullOfOrNull { it.items.firstOrNull()?.thumbnail?.takeIf { url -> url.isNotBlank() } }
 
 /**
  * What the results screen searches for a typed [historyQuery]: [auraRunSearch] URL-encodes it, Navigation decodes the route
@@ -392,6 +411,38 @@ internal fun tvSearchedAs(historyQuery: String): String {
     }
 }
 
+/** ROWN7A: how many recent searches Buscar looks a missing cover up for — the first cards of the shelf. */
+internal const val TV_RECENT_COVER_LOOKUPS = 8
+
+/** The recent searches Buscar looks a cover up for: among the first cards, those still without one and not tried yet. Pure, for test. */
+internal fun tvRecentSearchesWithoutCover(history: List<SearchHistory>, tried: Set<Long>): List<SearchHistory> =
+    history.take(TV_RECENT_COVER_LOOKUPS).filter { it.thumbnailUrl.isNullOrBlank() && it.id !in tried }
+
+// The history rows already looked up in this process: a search with no cover to find is not asked again on every visit.
+private val tvRecentCoverTried: MutableSet<Long> = ConcurrentHashMap.newKeySet()
+
+/**
+ * ROWN7A: the recent searches saved without a cover (before row 954, on the phone, offline, or whose results never arrived)
+ * look theirs up once, one after another: the first item the search suggestions recommend — the call and filters of the
+ * suggestions' own covers — saved with row 954's UPDATE. Nothing with the history paused or without a network; nothing logged.
+ */
+internal suspend fun tvLookUpRecentSearchCovers(context: Context, database: MusicDatabase) = withContext(Dispatchers.IO) {
+    val prefs = context.dataStore.data.first()
+    if (prefs[PauseSearchHistoryKey] == true) return@withContext
+    val hideExplicit = prefs[HideExplicitKey] ?: false
+    val hideVideoSongs = prefs[HideVideoSongsKey] ?: false
+    for (entry in tvRecentSearchesWithoutCover(database.searchHistory().first(), tvRecentCoverTried)) {
+        if (!NetworkState.online.value) break
+        val item = YouTube.searchSuggestions(tvSearchedAs(entry.query)).getOrNull()?.recommendedItems
+            ?.filterExplicit(hideExplicit)?.filterVideoSongs(hideVideoSongs)?.firstOrNull()
+        // The call swallows a cancellation (runCatching): leaving Buscar stops here, and this search is tried again next time.
+        ensureActive()
+        tvRecentCoverTried += entry.id
+        val cover = item?.thumbnail?.takeIf { it.isNotBlank() } ?: continue
+        database.query { setSearchHistoryThumbnail(entry.query, cover) }
+    }
+}
+
 /**
  * The results of a search on the TV: the chips of the Aura results (Todo, Canciones, Artistas, Álbumes, listas, Vídeos,
  * Podcasts) over shelves of cards — «Todo» is YouTube's summary, one shelf per section plus the podcasts; a filter is a grid
@@ -403,21 +454,13 @@ internal fun TvSearchResultScreen(
     viewModel: OnlineSearchViewModel = hiltViewModel(),
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
-    val database = LocalDatabase.current
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
     val actions = rememberTvItemActions(navController)
     val kinds = rememberTvKinds()
     val memory = rememberTvFocusMemory()
     val searchFilter by viewModel.filter.collectAsState()
     val summary = viewModel.summaryPage
-    val pauseSearchHistory by rememberPreference(PauseSearchHistoryKey, defaultValue = false)
-    // Row 954: the recent search keeps the cover of its main result (YouTube's order, not the artists-first one).
-    LaunchedEffect(summary) {
-        if (pauseSearchHistory) return@LaunchedEffect
-        val cover = tvRecentSearchCover(summary?.summaries.orEmpty()) ?: return@LaunchedEffect
-        val typed = database.searchHistory().first().map { it.query }.filter { tvSearchedAs(it) == viewModel.query }
-        database.query { typed.forEach { setSearchHistoryThumbnail(it, cover) } }
-    }
+    SaveSearchHistoryCover(viewModel)
     val itemsPage = searchFilter?.let { viewModel.viewStateMap[it.value] }
     memory.RestoreFocus(ready = summary != null || itemsPage != null || viewModel.hasFailed)
     val wash = rememberTvPlayingTint()
@@ -527,5 +570,22 @@ internal fun TvSearchResultScreen(
                 }
             }
         }
+    }
+}
+
+/**
+ * Row 954: the recent search keeps the cover of its main result (YouTube's order, not the artists-first one) when its results
+ * arrive — on the TV and, since ROWN7A, on the phone and the tablet too (`SearchResultHost`).
+ */
+@Composable
+internal fun SaveSearchHistoryCover(viewModel: OnlineSearchViewModel) {
+    val database = LocalDatabase.current
+    val summary = viewModel.summaryPage
+    val pauseSearchHistory by rememberPreference(PauseSearchHistoryKey, defaultValue = false)
+    LaunchedEffect(summary) {
+        if (pauseSearchHistory) return@LaunchedEffect
+        val cover = tvRecentSearchCover(summary?.summaries.orEmpty()) ?: return@LaunchedEffect
+        val typed = database.searchHistory().first().map { it.query }.filter { tvSearchedAs(it) == viewModel.query }
+        database.query { typed.forEach { setSearchHistoryThumbnail(it, cover) } }
     }
 }
