@@ -13,13 +13,17 @@ import com.music.innertube.models.YTItem
 import com.music.innertube.models.filterVideoSongs
 import iad1tya.echo.music.constants.HideVideoSongsKey
 import iad1tya.echo.music.db.MusicDatabase
+import iad1tya.echo.music.constants.AccountEmailKey
 import iad1tya.echo.music.utils.CompletedDataStore
+import iad1tya.echo.music.utils.ImportFollowsAccounts
+import iad1tya.echo.music.utils.UnavailableSongs
 import iad1tya.echo.music.utils.PlaylistCompletion
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.get
 import iad1tya.echo.music.utils.reportException
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -109,6 +113,10 @@ class OnlinePlaylistViewModel @Inject constructor(
     @Volatile
     private var keptTemplate: OnlinePlaylistKept? = null
 
+    // The kept list's name for the account signed in when this open started.
+    @Volatile
+    private var keptName: String? = null
+
     companion object {
         // Per-playlist session cache of the repaired (completion-driven) song list, keyed by playlistId, so
         // re-opening the same playlist shows the fully-playable list instantly and never re-runs the repair
@@ -138,6 +146,7 @@ class OnlinePlaylistViewModel @Inject constructor(
 
             // Data saving: the list kept on the phone is shown at once (a failed read just leaves the network load as before).
             val hideVideos = context.dataStore.get(HideVideoSongsKey, false)
+            keptName = OnlinePlaylistKept.nameOf(ImportFollowsAccounts.tagOf(context.dataStore.get(AccountEmailKey, "")), playlistId)
             val kept = if (completedCache[playlistId] == null) readKept(hideVideos) else null
             if (kept != null && playlist.value == null) {
                 playlist.value = kept.playlist
@@ -148,9 +157,11 @@ class OnlinePlaylistViewModel @Inject constructor(
                 .onSuccess { playlistPage ->
                     playlist.value = playlistPage.playlist
                     val pageIds = playlistPage.songs.map { it.id }
-                    keptTemplate = OnlinePlaylistKept(OnlinePlaylistKept.VERSION, playlistId, playlistPage.playlist, pageIds, hideVideos, emptyList())
+                    keptTemplate = OnlinePlaylistKept(
+                        OnlinePlaylistKept.VERSION, playlistId, playlistPage.playlist, pageIds, hideVideos, emptyList(), System.currentTimeMillis(),
+                    )
                     val pageSongs = applySongFilters(playlistPage.songs)
-                    val unchanged = kept?.takeIf { it.sameAs(playlistPage.playlist, pageIds, hideVideos) }
+                    val unchanged = kept?.takeIf { it.sameAs(playlistPage.playlist, pageIds, hideVideos, System.currentTimeMillis()) }
                     _rawSongs.value = unchanged?.songs ?: pageSongs
                     relatedItems.value = playlistPage.related ?: emptyList()
                     continuation = playlistPage.songsContinuation
@@ -193,11 +204,17 @@ class OnlinePlaylistViewModel @Inject constructor(
                         return@onSuccess
                     }
 
-                    // Data saving: YouTube's first page is the kept one, so the kept whole list stands — no other page, no repair pass.
+                    // Data saving: YouTube's first page is the kept one, so the kept whole list stands — no other page; the repair
+                    // pass runs again (on the kept list, keeping its age) only when the last one did not get every answer.
                     if (unchanged != null) {
-                        completedCache[playlistId] = unchanged.songs
                         continuation = null
                         reachedEnd = true
+                        if (unchanged.repairPending) {
+                            keptTemplate = keptTemplate?.copy(savedAt = unchanged.savedAt)
+                            launchPlaylistCompletion()
+                        } else {
+                            completedCache[playlistId] = unchanged.songs
+                        }
                         return@onSuccess
                     }
 
@@ -298,35 +315,47 @@ class OnlinePlaylistViewModel @Inject constructor(
         completionJob = viewModelScope.launch(Dispatchers.IO) {
             val snapshot = _rawSongs.value
             if (snapshot.isEmpty()) return@launch
-            val repaired = runCatching { PlaylistCompletion.completePlaylist(snapshot) }
-                .getOrDefault(snapshot)
+            val pass = try {
+                PlaylistCompletion.completePlaylist(snapshot)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            val repaired = pass?.songs ?: snapshot
+            // A lookup that failed or timed out is not «no equivalent»: such a pass is not final for the session.
+            val answered = pass?.answered == true
             if (repaired !== snapshot && repaired != snapshot) {
                 // Some track was actually swapped: cache (when the load was complete) and publish once.
                 if (reachedEnd) {
-                    completedCache[playlistId] = repaired
-                    keep(repaired)
+                    if (answered) completedCache[playlistId] = repaired
+                    keep(repaired, answered)
                 }
                 publishRepaired(repaired, snapshot)
             } else if (reachedEnd) {
                 // Nothing needed repair, but the list is final — cache it so re-open is instant and skips
                 // the pass entirely. No publish (the live list is already identical).
-                completedCache[playlistId] = repaired
-                keep(repaired)
+                if (answered) completedCache[playlistId] = repaired
+                keep(repaired, answered)
             }
         }
     }
 
+    /** The kept list, a song YouTube greyed out shown again once the unavailable marks no longer hold it ([UnavailableSongs]). */
     private fun readKept(hideVideos: Boolean): OnlinePlaylistKept? = runCatching {
-        CompletedDataStore.shared(context.noBackupFilesDir).read(OnlinePlaylistKept.nameOf(playlistId))
+        CompletedDataStore.shared(context.noBackupFilesDir).read(keptName ?: return null)
             ?.let { OnlinePlaylistKept.decode(playlistId, it) }
-    }.getOrNull()?.takeIf { it.hideVideoSongs == hideVideos }
+    }.getOrNull()?.takeIf { it.hideVideoSongs == hideVideos }?.let { kept ->
+        kept.copy(songs = kept.songs.map { if (it.unavailable && !UnavailableSongs.isUnavailable(it.id)) it.copy(unavailable = false) else it })
+    }
 
     /** The whole list of this open, on the phone for the next one (off the main thread: called from the repair pass). */
-    private fun keep(songs: List<SongItem>) {
+    private fun keep(songs: List<SongItem>, answered: Boolean) {
         val template = keptTemplate ?: return
+        val name = keptName ?: return
         runCatching {
             CompletedDataStore.shared(context.noBackupFilesDir)
-                .write(OnlinePlaylistKept.nameOf(playlistId), OnlinePlaylistKept.encode(template.copy(songs = songs)))
+                .write(name, OnlinePlaylistKept.encode(template.copy(songs = songs, repairPending = !answered)))
         }
     }
 

@@ -69,6 +69,11 @@ class CompletedDataStore(
         synchronized(lock) { fileOf(name)?.delete() }
     }
 
+    /** Removes every entry whose name starts with [prefix]. */
+    fun removeAll(prefix: String) {
+        synchronized(lock) { dir.listFiles()?.filter { it.isFile && it.name.startsWith(prefix) }?.forEach { it.delete() } }
+    }
+
     /** Bytes the entries take now. */
     fun sizeBytes(): Long = synchronized(lock) { dir.listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L }
 

@@ -39,21 +39,22 @@ object PlaylistCompletion {
      * Return [songs] with unplayable tracks (`duration == null`) swapped for playable equivalents. Order is
      * preserved; unrepaired/unmatched tracks are kept as-is (never dropped). The returned list is the SAME
      * reference as [songs] when there was nothing to do, so callers can cheaply skip a no-op publish.
-     * Safe to call from any dispatcher — it hops to IO internally.
+     * Safe to call from any dispatcher — it hops to IO internally. [Repair.answered]: every lookup got YouTube's answer (none failed
+     * or timed out), so the pass need not run again on this list.
      */
-    suspend fun completePlaylist(songs: List<SongItem>): List<SongItem> = withContext(Dispatchers.IO) {
-        if (songs.isEmpty()) return@withContext songs
+    suspend fun completePlaylist(songs: List<SongItem>): Repair = withContext(Dispatchers.IO) {
+        if (songs.isEmpty()) return@withContext Repair(songs, answered = true)
         // "Needs repair" = no duration => the track failed to resolve to a playable stream on YouTube.
         // Hard-cap the number of repairs so a mostly-broken playlist can't spawn hundreds of searches.
         val flagged = songs.indices.filter { songs[it].duration == null }.take(MAX_REPAIRS)
-        if (flagged.isEmpty()) return@withContext songs
+        if (flagged.isEmpty()) return@withContext Repair(songs, answered = true)
 
         val semaphore = Semaphore(MAX_CONCURRENCY)
         // Guard against introducing a duplicate id (a downstream distinctBy would then DROP a track, which
         // would violate the never-drop invariant). Seeded with every current id, grown as we accept swaps.
         val existingIds = songs.mapTo(HashSet()) { it.id }
 
-        val repairs: List<Pair<Int, SongItem?>> = coroutineScope {
+        val repairs: List<Pair<Int, Result<SongItem?>?>> = coroutineScope {
             flagged.map { idx ->
                 async {
                     val alt = semaphore.withPermit {
@@ -66,15 +67,18 @@ object PlaylistCompletion {
         }
 
         val result = songs.toMutableList()
-        for ((idx, alt) in repairs) {
+        for ((idx, lookup) in repairs) {
+            val alt = lookup?.getOrNull()
             // Never drop a track: only SWAP when we found a different, playable, non-duplicate equivalent.
             if (alt != null && alt.id !in existingIds) {
                 result[idx] = alt
                 existingIds.add(alt.id)
             }
         }
-        result
+        Repair(result, answered = repairs.all { it.second?.isSuccess == true })
     }
+
+    class Repair(val songs: List<SongItem>, val answered: Boolean)
 
     /**
      * Resolve one broken [song] to a playable equivalent via YouTube song search. Accept the first hit that
@@ -82,22 +86,23 @@ object PlaylistCompletion {
      * original by normalized title AND a shared artist credit. Null if none qualifies (caller keeps the
      * original). Mirrors the album lookup in ArtistItemsViewModel but for individual songs.
      */
-    private suspend fun resolveAlternate(song: SongItem): SongItem? {
+    private suspend fun resolveAlternate(song: SongItem): Result<SongItem?> {
         val target = iTunesDiscography.normalizeTitle(song.title)
-        if (target.isBlank()) return null
+        if (target.isBlank()) return Result.success(null)
         val artistName = song.artists.firstOrNull()?.name.orEmpty()
         val query = "${song.title} $artistName".trim()
-        if (query.isBlank()) return null
+        if (query.isBlank()) return Result.success(null)
 
-        return YouTube.search(query, YouTube.SearchFilter.FILTER_SONG).getOrNull()
-            ?.items
-            ?.filterIsInstance<SongItem>()
-            ?.firstOrNull { cand ->
-                cand.id != song.id &&
-                    cand.duration != null &&
-                    titleMatch(cand.title, target) &&
-                    artistMatch(song, cand)
-            }
+        return YouTube.search(query, YouTube.SearchFilter.FILTER_SONG).map { page ->
+            page.items
+                .filterIsInstance<SongItem>()
+                .firstOrNull { cand ->
+                    cand.id != song.id &&
+                        cand.duration != null &&
+                        titleMatch(cand.title, target) &&
+                        artistMatch(song, cand)
+                }
+        }
     }
 
     /**
