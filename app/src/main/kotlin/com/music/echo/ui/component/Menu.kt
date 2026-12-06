@@ -34,6 +34,9 @@ import androidx.compose.ui.unit.sp
 import iad1tya.echo.music.R
 import iad1tya.echo.music.ui.newui.AuraType
 import iad1tya.echo.music.ui.newui.rememberAuraPanelSkin
+import iad1tya.echo.music.ui.tv.rememberTvMenuRowFocus
+import iad1tya.echo.music.ui.tv.tvMenuRowInk
+import iad1tya.echo.music.ui.tv.tvMenuRowPlate
 import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
 import iad1tya.echo.music.ui.utils.tvFocusableItem
 
@@ -115,13 +118,15 @@ private fun Material3MenuItemRow(
     ink: Color,
     inkMuted: Color,
 ) {
-    val rowContent = if (ink.isSpecifiedColor()) ink else LocalContentColor.current
-    val rowMuted = if (inkMuted.isSpecifiedColor()) inkMuted else rowContent.copy(alpha = 0.7f)
+    // T10: in a TV menu the focused row is the avatar menu's (white plate, dark ink) instead of the ring.
+    val tvMenuFocus = rememberTvMenuRowFocus()
+    val rowContent = tvMenuRowInk(tvMenuFocus, if (ink.isSpecifiedColor()) ink else LocalContentColor.current)
+    val rowMuted = tvMenuRowInk(tvMenuFocus, if (inkMuted.isSpecifiedColor()) inkMuted else rowContent.copy(alpha = 0.7f))
     CompositionLocalProvider(LocalContentColor provides rowContent) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .tvFocusableItem(rememberIsTvOrCar())
+                .let { if (tvMenuFocus != null) it.tvMenuRowPlate(tvMenuFocus) else it.tvFocusableItem(rememberIsTvOrCar()) }
                 .clickable(
                     enabled = item.onClick != null,
                     onClick = { item.onClick?.invoke() }

@@ -61,6 +61,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import iad1tya.echo.music.R
+import iad1tya.echo.music.ui.tv.rememberTvMenuRowFocus
+import iad1tya.echo.music.ui.tv.tvMenuRowInk
+import iad1tya.echo.music.ui.tv.tvMenuRowPlate
 import iad1tya.echo.music.ui.utils.TvRowTrailingSlot
 import iad1tya.echo.music.ui.utils.auraTvRing
 import iad1tya.echo.music.ui.utils.rememberTvRowTrailingFocus
@@ -624,16 +627,19 @@ fun AuraChip(
         transitionSpec = { AuraMotion.color() },
         label = "auraChipInk",
     ) { on -> if (on) AuraPalette.OnAccent else AuraPalette.OnGround }
+    // T10: in a TV menu's dialog (the sleep timer's presets) the chip lights up as the TV menu's rows do: the white plate, no ring.
+    val tvMenuFocus = rememberTvMenuRowFocus()
 
     Box(
         modifier = modifier
             .sizeIn(minHeight = AuraSpacing.MinTouchTarget)
             .padding(vertical = 6.dp)
             // After the touch padding: the ring hugs the drawn pill, not the 48 dp touch box.
-            .auraTvRing(AuraShapes.Pill, scaleFocused = 1.06f)
+            .let { if (tvMenuFocus != null) it else it.auraTvRing(AuraShapes.Pill, scaleFocused = 1.06f) }
             .then(if (enabled) Modifier else Modifier.alpha(0.4f))
             .clip(AuraShapes.Pill)
             .drawBehind { drawRect(fillColor) }
+            .let { if (tvMenuFocus != null) it.tvMenuRowPlate(tvMenuFocus, AuraShapes.Pill) else it }
             .then(
                 if (glass && !selected) Modifier.border(1.dp, AuraPalette.SurfaceLine, AuraShapes.Pill) else Modifier
             )
@@ -652,7 +658,7 @@ fun AuraChip(
         Text(
             text = text,
             style = AuraType.Chip,
-            color = inkColor,
+            color = tvMenuRowInk(tvMenuFocus, inkColor),
             maxLines = 1,
             overflow = AuraDefaultOverflow,
         )

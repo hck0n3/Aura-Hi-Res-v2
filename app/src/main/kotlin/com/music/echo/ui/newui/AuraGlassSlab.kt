@@ -44,6 +44,10 @@ import iad1tya.echo.music.ui.utils.rememberTvRowTrailingFocus
 import iad1tya.echo.music.ui.utils.tvRowTarget
 import iad1tya.echo.music.ui.utils.tvRowTrailingKeys
 import androidx.compose.ui.platform.LocalLayoutDirection
+import iad1tya.echo.music.ui.tv.LocalTvMenuSkin
+import iad1tya.echo.music.ui.tv.rememberTvMenuRowFocus
+import iad1tya.echo.music.ui.tv.tvMenuRowInk
+import iad1tya.echo.music.ui.tv.tvMenuRowPlate
 
 /**
  * Fila 498 — LAS LOSAS DE CRISTAL DEL MENÚ ⋯, para el resto de ventanas.
@@ -67,13 +71,15 @@ internal fun AuraGlassSlab(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = RoundedCornerShape(AuraGlassCorner)
+    // T10: a TV menu draws no hairlines (the avatar menu's flat card).
+    val tvMenu = LocalTvMenuSkin.current
     Column(
         modifier = modifier
             .fillMaxWidth()
             .animateContentSize()
             .clip(shape)
             .background(AuraPalette.SurfaceFill)
-            .border(1.dp, AuraPalette.SurfaceLine, shape),
+            .then(if (tvMenu) Modifier else Modifier.border(1.dp, AuraPalette.SurfaceLine, shape)),
         content = content,
     )
 }
@@ -81,6 +87,8 @@ internal fun AuraGlassSlab(
 /** El separador fino entre dos filas de una losa, sangrado hasta donde empieza el texto. */
 @Composable
 internal fun AuraGlassDivider(inset: Dp = 16.dp) {
+    // T10: no separators in a TV menu.
+    if (LocalTvMenuSkin.current) return
     Spacer(
         modifier = Modifier
             .padding(start = inset)
@@ -105,12 +113,14 @@ internal fun AuraGlassRow(
     // Row 897: the remote reaches a control in [trailing] by key (it sits inside the row's own focus target).
     val tvTrailing = if (trailing != null) rememberTvRowTrailingFocus() else null
     val layoutDirection = LocalLayoutDirection.current
+    // T10: in a TV menu the focused row is the avatar menu's (white plate, dark ink) instead of the ring.
+    val tvMenuFocus = rememberTvMenuRowFocus()
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
             // Row 897: the TV remote's ring (inside an AuraTvFocusScope: every sheet and dialog that shows these rows).
-            .auraTvRing(AuraShapes.Highlight)
+            .let { if (tvMenuFocus != null) it.tvMenuRowPlate(tvMenuFocus) else it.auraTvRing(AuraShapes.Highlight) }
             .tvRowTrailingKeys(tvTrailing, layoutDirection)
             .tvRowTarget(tvTrailing)
             .auraClickableInternal(onClick = onClick, enabled = enabled, contentDescription = title)
@@ -124,7 +134,7 @@ internal fun AuraGlassRow(
             Icon(
                 painter = painterResource(icon),
                 contentDescription = null,
-                tint = if (enabled) iconTint else iconTint.copy(alpha = iconTint.alpha * 0.4f),
+                tint = tvMenuRowInk(tvMenuFocus, if (enabled) iconTint else iconTint.copy(alpha = iconTint.alpha * 0.4f)),
                 modifier = Modifier.size(24.dp),
             )
             Spacer(Modifier.width(16.dp))
@@ -132,7 +142,7 @@ internal fun AuraGlassRow(
         Text(
             text = title,
             style = AuraType.MenuLabel,
-            color = AuraPalette.OnGround.copy(alpha = if (enabled) 1f else 0.4f),
+            color = tvMenuRowInk(tvMenuFocus, AuraPalette.OnGround.copy(alpha = if (enabled) 1f else 0.4f)),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
@@ -156,11 +166,12 @@ internal fun AuraGlassVectorRow(
 ) {
     val tvTrailing = if (trailing != null) rememberTvRowTrailingFocus() else null
     val layoutDirection = LocalLayoutDirection.current
+    val tvMenuFocus = rememberTvMenuRowFocus()
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
-            .auraTvRing(AuraShapes.Highlight)
+            .let { if (tvMenuFocus != null) it.tvMenuRowPlate(tvMenuFocus) else it.auraTvRing(AuraShapes.Highlight) }
             .tvRowTrailingKeys(tvTrailing, layoutDirection)
             .tvRowTarget(tvTrailing)
             .auraClickableInternal(onClick = onClick, contentDescription = title)
@@ -170,14 +181,14 @@ internal fun AuraGlassVectorRow(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = iconTint,
+            tint = tvMenuRowInk(tvMenuFocus, iconTint),
             modifier = Modifier.size(24.dp),
         )
         Spacer(Modifier.width(16.dp))
         Text(
             text = title,
             style = AuraType.MenuLabel,
-            color = AuraPalette.OnGround,
+            color = tvMenuRowInk(tvMenuFocus, AuraPalette.OnGround),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
@@ -249,6 +260,8 @@ internal fun Modifier.auraGlassSegment(first: Boolean, last: Boolean, dividerIns
     val fill = AuraPalette.SurfaceFill
     val line = AuraPalette.SurfaceLine
     val divider = AuraPalette.Divider
+    // T10: no hairline and no separator in a TV menu.
+    val tvMenu = LocalTvMenuSkin.current
     val corners = RoundedCornerShape(
         topStart = if (first) AuraGlassCorner else 0.dp,
         topEnd = if (first) AuraGlassCorner else 0.dp,
@@ -269,7 +282,7 @@ internal fun Modifier.auraGlassSegment(first: Boolean, last: Boolean, dividerIns
                 )
                 drawOutline(outline, color = fill)
                 // El filete va por dentro del borde: un trazo centrado en el borde perdería la mitad al recortar.
-                translate(left = stroke / 2f, top = stroke / 2f) {
+                if (!tvMenu) translate(left = stroke / 2f, top = stroke / 2f) {
                     val inner = RoundedCornerShape(AuraGlassCorner).createOutline(
                         Size(size.width - stroke, size.height + extraTop + extraBottom - stroke),
                         layoutDirection,
@@ -279,7 +292,7 @@ internal fun Modifier.auraGlassSegment(first: Boolean, last: Boolean, dividerIns
                 }
             }
         }
-        if (!last) {
+        if (!last && !tvMenu) {
             val y = size.height - stroke / 2f
             drawLine(
                 color = divider,

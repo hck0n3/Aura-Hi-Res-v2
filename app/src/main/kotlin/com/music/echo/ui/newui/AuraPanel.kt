@@ -12,6 +12,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
+import iad1tya.echo.music.ui.tv.LocalTvMenuSkin
+import iad1tya.echo.music.ui.tv.TvColors
 
 // ──────────────────────────────────────────────────────────────────────────────────────────────────
 // Aura — the BESPOKE-CARD seam
@@ -86,19 +88,21 @@ fun rememberAuraPanelSkin(): AuraPanelSkin {
     val onSurface = MaterialTheme.colorScheme.onSurface
     val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
     val primary = MaterialTheme.colorScheme.primary
-    return remember(surface, onSurface, onSurfaceVariant, primary) {
-        val darkGround = surface.luminance() < 0.4f
+    // T10: inside a TV menu (and the dialogs opened from it) the TV shell's flat dark skin, whatever the theme: white ink, no lines.
+    val tvMenu = LocalTvMenuSkin.current
+    return remember(surface, onSurface, onSurfaceVariant, primary, tvMenu) {
+        val darkGround = tvMenu || surface.luminance() < 0.4f
         AuraPanelSkin(
             darkGround = darkGround,
-            ink = if (darkGround) AuraPalette.OnGround else onSurface,
-            inkMuted = if (darkGround) AuraPalette.OnGroundMuted else onSurfaceVariant,
+            ink = if (tvMenu) TvColors.OnGround else if (darkGround) AuraPalette.OnGround else onSurface,
+            inkMuted = if (tvMenu) TvColors.OnGroundMuted else if (darkGround) AuraPalette.OnGroundMuted else onSurfaceVariant,
             inkFaint = if (darkGround) AuraPalette.OnGroundGhost else onSurfaceVariant.copy(alpha = 0.75f),
             accent = if (darkGround) AuraPalette.Teal else primary,
             // A white wash reads as a card on the near-black ground; on a light ground it would be
             // invisible, so there the wash is the theme's own ink at the same low alpha.
             fill = if (darkGround) AuraPalette.SurfaceFill else onSurface.copy(alpha = 0.05f),
-            line = if (darkGround) AuraPalette.SurfaceLine else onSurface.copy(alpha = 0.12f),
-            hairline = if (darkGround) AuraPalette.Divider else onSurface.copy(alpha = 0.09f),
+            line = if (tvMenu) Color.Transparent else if (darkGround) AuraPalette.SurfaceLine else onSurface.copy(alpha = 0.12f),
+            hairline = if (tvMenu) Color.Transparent else if (darkGround) AuraPalette.Divider else onSurface.copy(alpha = 0.09f),
         )
     }
 }

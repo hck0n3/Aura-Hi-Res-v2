@@ -70,7 +70,9 @@ import iad1tya.echo.music.ui.newui.auraWideWindowArea
 import iad1tya.echo.music.ui.newui.auraWindowBorder
 import iad1tya.echo.music.ui.newui.auraWindowShadow
 import iad1tya.echo.music.ui.utils.AuraTvFocusScope
+import iad1tya.echo.music.ui.utils.rememberIsTvShell
 import iad1tya.echo.music.ui.utils.tvModalFocusGroup
+import iad1tya.echo.music.ui.tv.TvMenuPanel
 
 val LocalMenuState = compositionLocalOf { MenuState() }
 
@@ -120,6 +122,12 @@ fun BottomSheetMenu(
     // no la de inicio"): overlays sample the PLAYER's own source when opened from the player,
     // the shell's NavHost source over normal screens — resolved by MainActivity.
     val shellHazeState = LocalOverlayHazeState.current
+
+    // T10 (owner 2026-12-06): in the TV form every ⋯ menu is the TV menu panel (ui/tv/TvMenuHost.kt), never this sheet.
+    if (rememberIsTvShell()) {
+        TvMenuPanel(visible = state.isVisible, onDismiss = state::dismiss, content = state.content)
+        return
+    }
 
     if (premium && shellHazeState != null) {
         // THE IN-WINDOW GLASS PATH (sí-o-sí): full-screen Box OVER the screen content, sibling

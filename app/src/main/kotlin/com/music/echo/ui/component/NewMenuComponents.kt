@@ -42,6 +42,9 @@ import androidx.compose.ui.unit.sp
 import iad1tya.echo.music.R
 import iad1tya.echo.music.ui.newui.AuraType
 import iad1tya.echo.music.ui.newui.rememberAuraPanelSkin
+import iad1tya.echo.music.ui.tv.rememberTvMenuRowFocus
+import iad1tya.echo.music.ui.tv.tvMenuRowInk
+import iad1tya.echo.music.ui.tv.tvMenuRowPlate
 import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
 import iad1tya.echo.music.ui.utils.tvFocusable
 
@@ -108,8 +111,10 @@ fun NewActionGrid(
                         SideEffect { performAction = false }
                     }
 
+                    // T10: in a TV menu the focused tile is the avatar menu's white plate with dark ink, never the ring.
+                    val tvMenuFocus = rememberTvMenuRowFocus()
                     val bgColor = if (action.backgroundColor != Color.Unspecified) action.backgroundColor else tileFill
-                    val contentCol = if (action.contentColor != Color.Unspecified) action.contentColor else tileInk
+                    val contentCol = tvMenuRowInk(tvMenuFocus, if (action.contentColor != Color.Unspecified) action.contentColor else tileInk)
                     val shownContent = if (action.enabled) contentCol else contentCol.copy(alpha = 0.4f)
 
                     val tileModifier = Modifier
@@ -118,12 +123,13 @@ fun NewActionGrid(
                         .clip(shape)
                         .background(bgColor)
                         .then(if (tileLine != Color.Transparent) Modifier.border(1.dp, tileLine, shape) else Modifier)
+                        .let { if (tvMenuFocus != null) it.tvMenuRowPlate(tvMenuFocus, shape) else it }
                         .clickable(
                             enabled = action.enabled,
                             role = Role.Button,
                             onClick = { performAction = true },
                         )
-                        .tvFocusable(isTvOrCar, shape, scaleFocused = 1f)
+                        .let { if (tvMenuFocus != null) it else it.tvFocusable(isTvOrCar, shape, scaleFocused = 1f) }
 
                     CompositionLocalProvider(LocalContentColor provides shownContent) {
                         if (stacked) {
@@ -309,17 +315,20 @@ fun MenuLikeButton(
     val skin = rememberAuraPanelSkin()
     val scheme = MaterialTheme.colorScheme
     val idle = skin.ink
+    // T10: in a TV menu the focused heart gets the avatar menu's white plate.
+    val tvMenuFocus = rememberTvMenuRowFocus()
     Box(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
             .background(skin.fill)
+            .let { if (tvMenuFocus != null) it.tvMenuRowPlate(tvMenuFocus, CircleShape) else it }
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             painter = painterResource(if (liked) R.drawable.favorite else R.drawable.favorite_border),
-            tint = if (liked) scheme.error else idle,
+            tint = if (liked) scheme.error else tvMenuRowInk(tvMenuFocus, idle),
             contentDescription = null,
             modifier = Modifier.size(22.dp),
         )

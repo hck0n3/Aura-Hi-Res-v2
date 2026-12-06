@@ -29,6 +29,8 @@ import iad1tya.echo.music.ui.newui.auraFloatingContainerColor
 import iad1tya.echo.music.ui.newui.auraFloatingContentColor
 import iad1tya.echo.music.ui.newui.auraFloatingScrimColor
 import iad1tya.echo.music.ui.newui.rememberAuraPanelSkin
+import iad1tya.echo.music.ui.tv.LocalTvMenuSkin
+import iad1tya.echo.music.ui.tv.TvColors
 
 // ──────────────────────────────────────────────────────────────────────────────────────────────────
 // ONE FLOATING STYLE EVERYWHERE (owner 2026-09-13: "abro algunas ventanas y son sólidas feas"). Screens
@@ -124,6 +126,8 @@ fun AuraModalBottomSheet(
 ) {
     val skin = rememberAuraPanelSkin()
     val premium = skin.darkGround
+    // T10: opened from a TV menu, the TV menu's flat grey (ui/tv/TvMenuHost.kt): no frost, no line.
+    val tvMenu = LocalTvMenuSkin.current
     // Fila 495 (dueño 2026-10-21: *«las ventanas flotantes con el diseño de las opciones de los tres puntos»*): the ⋯ sheets
     // are rounded at the top with the `AuraShapes.Sheet` radius and a hairline round them; a Material sheet that kept its
     // stock corner and no line read as a different window. A caller that chose a shape of its own keeps it.
@@ -134,7 +138,7 @@ fun AuraModalBottomSheet(
     }
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
-        modifier = if (premium) {
+        modifier = if (premium && !tvMenu) {
             modifier.border(1.dp, AuraPalette.SurfaceLine, resolvedShape)
         } else {
             modifier
@@ -143,8 +147,8 @@ fun AuraModalBottomSheet(
         sheetMaxWidth = sheetMaxWidth,
         sheetGesturesEnabled = sheetGesturesEnabled,
         shape = resolvedShape,
-        containerColor = if (premium) auraFloatingContainerColor() else containerColor,
-        contentColor = if (premium) auraFloatingContentColor() else contentColor,
+        containerColor = if (tvMenu) TvColors.GroundRaised else if (premium) auraFloatingContainerColor() else containerColor,
+        contentColor = if (tvMenu) TvColors.OnGround else if (premium) auraFloatingContentColor() else contentColor,
         tonalElevation = if (premium) 0.dp else tonalElevation,
         scrimColor = if (premium) auraFloatingScrimColor() else scrimColor,
         dragHandle = if (premium && dragHandle != null) {

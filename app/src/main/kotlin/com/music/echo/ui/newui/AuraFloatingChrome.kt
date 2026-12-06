@@ -18,6 +18,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import iad1tya.echo.music.ui.tv.LocalTvMenuSkin
+import iad1tya.echo.music.ui.tv.TvColors
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.compositeOver
@@ -214,6 +216,15 @@ fun AuraFloatingSurface(
             tonalElevation = AlertDialogDefaults.TonalElevation,
             content = { Box { content() } },
         )
+        return
+    }
+    // T10: a dialog opened from a TV menu is the TV menu's flat grey card (ui/tv/TvMenuHost.kt): no translucent plate, no line.
+    if (LocalTvMenuSkin.current) {
+        Box(modifier = modifier.clip(shape).background(TvColors.GroundRaised)) {
+            CompositionLocalProvider(LocalAuraFloatingChrome provides true) {
+                Box(content = content)
+            }
+        }
         return
     }
 

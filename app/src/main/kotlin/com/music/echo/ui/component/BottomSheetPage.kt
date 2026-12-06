@@ -61,7 +61,9 @@ import iad1tya.echo.music.ui.newui.rememberAuraSheetMaxHeight
 import iad1tya.echo.music.ui.newui.AuraSheetHandle
 import iad1tya.echo.music.ui.newui.auraSheetDragOffset
 import iad1tya.echo.music.ui.utils.AuraTvFocusScope
+import iad1tya.echo.music.ui.utils.rememberIsTvShell
 import iad1tya.echo.music.ui.utils.tvModalFocusGroup
+import iad1tya.echo.music.ui.tv.TvMenuPanel
 
 val LocalBottomSheetPageState = compositionLocalOf { BottomSheetPageState() }
 
@@ -118,6 +120,13 @@ fun BottomSheetPage(
     val premium = skin.darkGround
     // LOGICAL TRANSPARENCY (owner 2026-08-31): sample the player when opened from the player.
     val shellHazeState = LocalOverlayHazeState.current
+
+    // T10 (owner 2026-12-06): in the TV form a page opened from a menu (the song's details…) is the TV menu panel too
+    // (ui/tv/TvMenuHost.kt); the full-screen and Spotlight pages keep their own shape.
+    if (rememberIsTvShell() && !state.fullScreen && !state.spotlight) {
+        TvMenuPanel(visible = state.isVisible, onDismiss = state::dismiss, content = state.content, contentPadding = 16.dp)
+        return
+    }
 
     if (premium && shellHazeState != null) {
         // THE IN-WINDOW GLASS PATH — same construction as BottomSheetMenu's 3-dot overlay.
