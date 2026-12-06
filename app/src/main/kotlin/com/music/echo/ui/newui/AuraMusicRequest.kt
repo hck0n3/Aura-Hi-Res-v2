@@ -88,6 +88,7 @@ import iad1tya.echo.music.ui.tv.rememberTvMenuRowFocus
 import iad1tya.echo.music.ui.tv.tvKeyboardOnOk
 import iad1tya.echo.music.ui.tv.tvMenuRowInk
 import iad1tya.echo.music.ui.tv.tvMenuRowPlate
+import iad1tya.echo.music.ui.tv.tvMenuTrailingInk
 import kotlinx.coroutines.launch
 
 /**
@@ -595,7 +596,7 @@ private fun AuraMusicRequestSheetBody(
                                     Icon(
                                         painter = painterResource(R.drawable.close),
                                         contentDescription = null,
-                                        tint = AuraPalette.OnGroundFaint,
+                                        tint = tvMenuTrailingInk(AuraPalette.OnGroundFaint),
                                         modifier = Modifier.size(16.dp),
                                     )
                                 }

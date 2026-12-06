@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +45,7 @@ import iad1tya.echo.music.ui.utils.rememberTvRowTrailingFocus
 import iad1tya.echo.music.ui.utils.tvRowTarget
 import iad1tya.echo.music.ui.utils.tvRowTrailingKeys
 import androidx.compose.ui.platform.LocalLayoutDirection
+import iad1tya.echo.music.ui.tv.LocalTvMenuRowFocus
 import iad1tya.echo.music.ui.tv.LocalTvMenuSkin
 import iad1tya.echo.music.ui.tv.rememberTvMenuRowFocus
 import iad1tya.echo.music.ui.tv.tvMenuRowInk
@@ -149,7 +151,7 @@ internal fun AuraGlassRow(
         )
         if (trailing != null) {
             Spacer(Modifier.width(8.dp))
-            TvRowTrailingSlot(tvTrailing, 8.dp, trailing)
+            CompositionLocalProvider(LocalTvMenuRowFocus provides tvMenuFocus) { TvRowTrailingSlot(tvTrailing, 8.dp, trailing) }
         }
     }
 }
@@ -195,7 +197,7 @@ internal fun AuraGlassVectorRow(
         )
         if (trailing != null) {
             Spacer(Modifier.width(8.dp))
-            TvRowTrailingSlot(tvTrailing, 8.dp, trailing)
+            CompositionLocalProvider(LocalTvMenuRowFocus provides tvMenuFocus) { TvRowTrailingSlot(tvTrailing, 8.dp, trailing) }
         }
     }
 }

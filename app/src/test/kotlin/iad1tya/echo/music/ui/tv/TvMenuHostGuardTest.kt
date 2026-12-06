@@ -85,6 +85,34 @@ class TvMenuHostGuardTest {
     }
 
     @Test
+    fun `a dismissed panel stays for the phone's fade-out, so work its content started is not cut a frame later`() {
+        // Fresh review 2026-12-06: the TV player menu's «Añadir a una lista» closes the menu before its own scope sends the
+        // add to YouTube; with the panel gone at once that scope was cancelled about a frame later.
+        val panel = main("ui/tv/TvMenuHost.kt").substringAfter("internal fun TvMenuPanel(").substringBefore("internal fun rememberTvMenuRowFocus(")
+        assertFalse(panel.contains("if (!visible) return"))
+        assertTrue(panel.contains("val shown = remember { MutableTransitionState(visible) }"))
+        assertTrue(panel.contains("if (!shown.currentState && !shown.targetState) return"))
+        assertTrue(panel.contains("AnimatedVisibility(visibleState = shown, enter = EnterTransition.None, exit = fadeOut(tween(180)))"))
+        // The same 180 ms the phone's menu overlay fades out in.
+        assertTrue(main("ui/component/BottomSheetMenu.kt").contains("exit = fadeOut(animationSpec = tween(180)),"))
+    }
+
+    @Test
+    fun `what a focused TV menu row shows at its end takes the dark ink with its title`() {
+        // Fresh review 2026-12-06: «Repetir»'s «NO» and the section headers' chevron were near-white on the white plate.
+        val slab = main("ui/newui/AuraGlassSlab.kt")
+        for (fn in listOf("fun AuraGlassRow(", "fun AuraGlassVectorRow(")) {
+            val body = slab.substringAfter(fn).substringBefore("\n}\n")
+            assertTrue("$fn: the trailing slot does not know the row's focus",
+                body.contains("CompositionLocalProvider(LocalTvMenuRowFocus provides tvMenuFocus) { TvRowTrailingSlot(tvTrailing, 8.dp, trailing) }"))
+        }
+        val menu = main("ui/newui/AuraPlayerMenu.kt")
+        assertTrue(menu.contains("tint = tvMenuTrailingInk(AuraPalette.OnGroundMuted),"))
+        assertTrue(menu.contains("color = tvMenuTrailingInk(\n                                    if (repeatMode != Player.REPEAT_MODE_OFF) AuraPalette.Teal"))
+        assertTrue(main("ui/newui/AuraMusicRequest.kt").contains("tint = tvMenuTrailingInk(AuraPalette.OnGroundFaint),"))
+    }
+
+    @Test
     fun `the plate's ink is dark only on the focused row of a TV menu`() {
         val ink = Color(0xFF808080)
         assertEquals(ink, tvMenuRowInk(null, ink))

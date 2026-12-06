@@ -1,5 +1,10 @@
 package iad1tya.echo.music.ui.tv
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -78,7 +83,11 @@ internal fun TvMenuPanel(
     contentPadding: Dp = 20.dp,
     initialFocus: FocusRequester? = null,
 ) {
-    if (!visible) return
+    // Kept for the phone overlay's 180 ms fade-out once dismissed, as the phone's sheets are kept for their exit: work the
+    // content started in its own scope (the player menu's «Añadir a una lista», which closes the menu first) gets that time.
+    val shown = remember { MutableTransitionState(visible) }
+    shown.targetState = visible
+    if (!shown.currentState && !shown.targetState) return
     val currentOnDismiss by rememberUpdatedState(onDismiss)
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         TvScaled {
@@ -98,6 +107,7 @@ internal fun TvMenuPanel(
                         }
                     }
                 }
+                AnimatedVisibility(visibleState = shown, enter = EnterTransition.None, exit = fadeOut(tween(180))) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -120,6 +130,7 @@ internal fun TvMenuPanel(
                         AuraTvFocusScope { content(this) }
                     }
                 }
+                }
             }
         }
     }
@@ -141,3 +152,10 @@ internal fun Modifier.tvMenuRowPlate(focus: MutableState<Boolean>, shape: Shape 
 /** The ink of a TV menu row: dark on its white plate, [ink] otherwise (and always outside a TV menu). Pure, for test. */
 internal fun tvMenuRowInk(focus: MutableState<Boolean>?, ink: Color): Color =
     if (focus?.value == true) TvColors.OnFocus else ink
+
+/** The focus of the TV menu row whose trailing slot is being drawn ([AuraGlassRow]); null outside a TV menu. */
+internal val LocalTvMenuRowFocus = staticCompositionLocalOf<MutableState<Boolean>?> { null }
+
+/** [tvMenuRowInk] for a state shown in a TV menu row's trailing slot (a chevron, «NO»…): dark on the plate with the title. */
+@Composable
+internal fun tvMenuTrailingInk(ink: Color): Color = tvMenuRowInk(LocalTvMenuRowFocus.current, ink)

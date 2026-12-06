@@ -96,6 +96,7 @@ import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.ui.utils.auraTvRing
 import iad1tya.echo.music.ui.utils.tvFocusRestorer
+import iad1tya.echo.music.ui.tv.tvMenuTrailingInk
 
 private const val SECTION_PLAYBACK = "playback"
 private const val SECTION_LIBRARY = "library"
@@ -605,8 +606,10 @@ fun AuraPlayerMenu(
                                     Player.REPEAT_MODE_ALL -> "TODO"
                                     else -> "NO"
                                 },
-                                color = if (repeatMode != Player.REPEAT_MODE_OFF) AuraPalette.Teal
-                                else AuraPalette.OnGroundDisabled,
+                                color = tvMenuTrailingInk(
+                                    if (repeatMode != Player.REPEAT_MODE_OFF) AuraPalette.Teal
+                                    else AuraPalette.OnGroundDisabled,
+                                ),
                             )
                         },
                     )
@@ -877,7 +880,7 @@ private fun AuraMenuExpandableSection(
                 Icon(
                     imageVector = AuraIcons.ChevronRight,
                     contentDescription = null,
-                    tint = AuraPalette.OnGroundMuted,
+                    tint = tvMenuTrailingInk(AuraPalette.OnGroundMuted),
                     modifier = Modifier
                         .size(20.dp)
                         // What `rotate` draws, with the angle read in the layer block: the chevron's turn no longer
