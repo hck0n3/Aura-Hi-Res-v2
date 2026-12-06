@@ -112,6 +112,7 @@ import iad1tya.echo.music.ui.tv.TvScaled
 import iad1tya.echo.music.ui.tv.TvSearchScreen
 import iad1tya.echo.music.ui.tv.TvStatsScreen
 import iad1tya.echo.music.ui.tv.TvTopPlaylistScreen
+import iad1tya.echo.music.ui.tv.TvWrappedScreen
 import iad1tya.echo.music.ui.utils.rememberIsTvShell
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
@@ -230,12 +231,16 @@ fun NavGraphBuilder.navigationBuilder(
         StatsScreenHost(navController, hiltViewModel(statsEntry))
     }
 
-    // Registry row 910: «Tu año en Aura» («2026») / «Tu mes» («2026-11»).
+    // Registry row 910: «Tu año en Aura» («2026») / «Tu mes» («2026-11»). On the TV, its own page (row ROWL3A).
     composable(
         route = "wrapped/{period}",
         arguments = listOf(navArgument("period") { type = NavType.StringType }),
     ) {
-        iad1tya.echo.music.ui.newui.AuraWrappedScreen(navController)
+        if (rememberIsTvShell()) {
+            TvScaled { TvWrappedScreen(navController) }
+        } else {
+            iad1tya.echo.music.ui.newui.AuraWrappedScreen(navController)
+        }
     }
 
     composable("mood_and_genres") {

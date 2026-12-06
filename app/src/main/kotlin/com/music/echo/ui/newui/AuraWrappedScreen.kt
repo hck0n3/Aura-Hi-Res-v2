@@ -225,11 +225,7 @@ fun AuraWrappedScreen(
             }
 
             if (done != null && ready != null && summary != null && storyStart >= 0) {
-                val previewQueues = remember(ready.cards, summary) {
-                    WrappedHub.previewQueues(ready.cards, summary) { id ->
-                        BestSourcePolicy.sourceOf(id) != BestSourcePolicy.Source.CLOUD
-                    }
-                }
+                val previewQueues = remember(ready.cards, summary) { auraWrappedPreviewQueues(ready.cards, summary) }
                 AuraWrappedStories(
                     period = done.period,
                     cards = ready.cards,
@@ -272,8 +268,17 @@ private fun AuraWrappedTooLittle(plays: Int, minutes: Long) {
 
 internal val AuraWrappedBig = AuraType.ScreenTitle.copy(fontSize = 40.sp, lineHeight = 46.sp)
 
-/** Set on Inicio's back-stack entry by the Home card's «¡Vamos allá!»: the screen opens on the stories, once. */
-private const val AURA_WRAPPED_OPEN_STORIES = "wrapped_open_stories"
+/** Set on Inicio's back-stack entry by the Home card's «¡Vamos allá!»: the screen opens on the stories, once (phone and TV). */
+internal const val AURA_WRAPPED_OPEN_STORIES = "wrapped_open_stories"
+
+/**
+ * What each story plays under it (its #1's songs, [WrappedHub.previewQueues]): online and phone songs, a cloud song never (the
+ * preview player cannot read it). One rule for the phone's stories and the TV's.
+ */
+internal fun auraWrappedPreviewQueues(cards: List<WrappedBuilder.Card>, summary: ListeningStats.Summary): List<List<String>> =
+    WrappedHub.previewQueues(cards, summary) { id ->
+        BestSourcePolicy.sourceOf(id) != BestSourcePolicy.Source.CLOUD
+    }
 
 @Composable
 internal fun auraWrappedPeriodLabel(period: WrappedBuilder.Period): String {
@@ -942,9 +947,15 @@ private suspend fun auraWrappedLoadArt(context: Context, url: String): Bitmap? =
  * only when that year has enough listens for a summary (the screen's own [WrappedBuilder.hasEnough]), and gone for that
  * year once the user hides it (the year is kept in [WrappedHomeDismissedYearKey]; next December it comes back). One
  * COUNT and one SUM on the local database when Inicio opens in those weeks; nothing at all the rest of the year.
+ * [banner] draws it in another shell's own look (the TV Inicio, registry row ROWL3A) with this card's rule and actions:
+ * (modifier, year, «¡Vamos allá!», hide). Without it, the phone's hero.
  */
 @Composable
-internal fun AuraWrappedHomeCard(navController: NavController, modifier: Modifier = Modifier) {
+internal fun AuraWrappedHomeCard(
+    navController: NavController,
+    modifier: Modifier = Modifier,
+    banner: (@Composable (Modifier, String, () -> Unit, () -> Unit) -> Unit)? = null,
+) {
     var dismissedYear by rememberPreference(WrappedHomeDismissedYearKey, 0)
     val today = remember { LocalDate.now() }
     val year = WrappedBuilder.homeCardYear(today, dismissedYear.takeIf { it != 0 }) ?: return
@@ -960,8 +971,21 @@ internal fun AuraWrappedHomeCard(navController: NavController, modifier: Modifie
         }
     }
     if (!enough) return
-    val isTvOrCar = rememberIsTvOrCar()
     val yearText = WrappedBuilder.yearArg(year)
+    val onStart: () -> Unit = {
+        ActionLog.tap(ActionId.HOME_WRAPPED_OPEN)
+        navController.currentBackStackEntry?.savedStateHandle?.set(AURA_WRAPPED_OPEN_STORIES, true)
+        navController.navigateOnce("wrapped/$yearText")
+    }
+    val onDismiss: () -> Unit = {
+        ActionLog.tap(ActionId.HOME_WRAPPED_DISMISS)
+        dismissedYear = year
+    }
+    if (banner != null) {
+        banner(modifier, yearText, onStart, onDismiss)
+        return
+    }
+    val isTvOrCar = rememberIsTvOrCar()
     // Owner 2026-12-03 («el apartado de wrapped no lo veo… que lo muestre así como lo muestra Spotify»): the hub's own big hero
     // («Tu año en Aura <año>», «Descubre la banda sonora de tu año.», «¡Vamos allá!») instead of a small shortcut card, with the
     // hide button over its corner.
@@ -972,20 +996,13 @@ internal fun AuraWrappedHomeCard(navController: NavController, modifier: Modifie
             body = stringResource(R.string.wrapped_hub_hero_body_year),
             artists = emptyList(),
             photos = emptyMap(),
-            onStart = {
-                ActionLog.tap(ActionId.HOME_WRAPPED_OPEN)
-                navController.currentBackStackEntry?.savedStateHandle?.set(AURA_WRAPPED_OPEN_STORIES, true)
-                navController.navigateOnce("wrapped/$yearText")
-            },
+            onStart = onStart,
             modifier = Modifier.fillMaxWidth(),
         )
         AuraIconButton(
             icon = Icons.Rounded.Close,
             contentDescription = stringResource(R.string.wrapped_home_dismiss),
-            onClick = {
-                ActionLog.tap(ActionId.HOME_WRAPPED_DISMISS)
-                dismissedYear = year
-            },
+            onClick = onDismiss,
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(6.dp)

@@ -71,6 +71,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -131,6 +132,9 @@ import kotlinx.coroutines.launch
  * backdrops are static images under a fixed gradient (no blur). The card's clock is ONE finite linear animation per
  * settled card, read only where its 3 dp segment is drawn; it does not exist with reduced motion or a remote, and it
  * stands still under a finger and while the app is not in front.
+ *
+ * [fitToRoom] (the TV, registry row ROWL3A): a remote cannot scroll a card, so the artwork takes the short window's size
+ * and a card still taller than its room is drawn smaller, whole, instead of cut. The phone keeps the scroll.
  */
 @Composable
 internal fun AuraWrappedStories(
@@ -141,6 +145,7 @@ internal fun AuraWrappedStories(
     previewQueues: List<List<String>>,
     startIndex: Int,
     onClose: () -> Unit,
+    fitToRoom: Boolean = false,
 ) {
     val pagerState = rememberPagerState(initialPage = startIndex.coerceIn(0, cards.size - 1)) { cards.size }
     val scope = rememberCoroutineScope()
@@ -268,6 +273,8 @@ internal fun AuraWrappedStories(
         val wide = isWideLayoutWindow(window.widthDp, window.heightDp) && maxWidth >= AURA_MEDIUM_MIN_WIDTH_DP.dp
         val storyWidth = if (wide) min(maxWidth, AURA_WRAPPED_STORY_MAX_WIDTH) else maxWidth
         val artMax = if (isAuraCompactHeight(window.heightDp)) min(220.dp, maxHeight * 0.3f) else 220.dp
+        // The TV: the room under its bar is a short window whatever the screen says.
+        val artCap = if (fitToRoom) min(artMax, maxHeight * 0.3f) else artMax
         if (wide) {
             // The sides of a wide window: the settled card's artwork, dimmer than the card itself. Static.
             AuraWrappedBackdrop(url = auraWrappedArt(cards[settledPage], summary, photos)?.url, alpha = 0.22f)
@@ -445,6 +452,7 @@ internal fun AuraWrappedStories(
                                     .fillMaxWidth()
                                     .verticalScroll(rememberScrollState())
                                     .heightIn(min = viewport)
+                                    .then(if (fitToRoom) Modifier.auraWrappedFitRoom() else Modifier)
                                     .padding(horizontal = 28.dp, vertical = 24.dp),
                             ) {
                                 AuraWrappedStoryCard(
@@ -454,7 +462,7 @@ internal fun AuraWrappedStories(
                                     photos = photos,
                                     settled = settled,
                                     reducedMotion = reducedMotion,
-                                    artSize = min(storyWidth * 0.5f, artMax),
+                                    artSize = min(storyWidth * 0.5f, artCap),
                                 )
                             }
                         }
@@ -470,6 +478,26 @@ internal fun AuraWrappedStories(
 
 /** How long a card stays before the next one comes by itself (the stories of Spotify's recap: about ten seconds). */
 private const val AURA_WRAPPED_STORY_MILLIS = 10_000
+
+/**
+ * A card taller than its room (the room = the minimum height it is given) drawn smaller, whole and centred in that room, so
+ * there is nothing left to scroll; a card that fits is untouched. One measure per layout, a static layer scale: nothing per frame.
+ */
+private fun Modifier.auraWrappedFitRoom(): Modifier = this.layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val room = constraints.minHeight
+    if (room <= 0 || placeable.height <= room) {
+        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    } else {
+        val scale = room / placeable.height.toFloat()
+        layout(placeable.width, room) {
+            placeable.placeWithLayer(0, (room - placeable.height) / 2) {
+                scaleX = scale
+                scaleY = scale
+            }
+        }
+    }
+}
 
 /** A card's figure: the minutes, the share, the hour. */
 private val AuraWrappedHuge = AuraType.ScreenTitle.copy(fontSize = 64.sp, lineHeight = 68.sp)
