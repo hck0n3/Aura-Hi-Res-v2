@@ -121,7 +121,7 @@ object EdgeClient {
 
     /**
      * Function 8: the user pressed «Enviar registro». Uploads the same `app.log` they would otherwise share by hand (already
-     * filtered by AppLogger, rule 4) and returns the short case code to hand over. Never called on its own.
+     * filtered by AppLogger, rule 4), headed by the system exits and the last crash (both redacted), and returns the short case code to hand over. Never called on its own.
      */
     suspend fun sendDiagnostics(context: Context): Result<String> = withContext(Dispatchers.IO) {
         val s = settings(context)
@@ -132,10 +132,19 @@ object EdgeClient {
             // (owner 2026-10-30: the first upload held 9 minutes and missed the library sync that had run before).
             AppLogger.flushBlocking()
             val files = listOf(AppLogger.backupFile(context), AppLogger.logFile(context)).filter { it.exists() && it.length() > 0L }
-            if (files.isEmpty()) return@withContext Result.failure(IllegalStateException("empty"))
+            // A close the system decides (low memory, ANR, native crash) never reaches app.log: its reason and the last crash
+            // go at the head, so the size cap only ever trims the oldest part of the log (owner 2026-12-05, TV closing at start).
+            val head = buildString {
+                AppLogger.readExitReasons(context).takeIf { it.isNotBlank() }?.let { append("--- SYSTEM EXITS ---\n").append(it.trimEnd()).append("\n\n") }
+                AppLogger.readLastCrash(context).takeIf { it.isNotBlank() }?.let { append("--- LAST CRASH ---\n").append(it.trimEnd()).append("\n\n") }
+                if (isNotEmpty() && files.isNotEmpty()) append("--- APP LOG ---\n")
+            }.toByteArray(Charsets.UTF_8).let { if (it.size > MAX_DIAG_BYTES / 2) it.copyOfRange(it.size - MAX_DIAG_BYTES / 2, it.size) else it }
+            if (files.isEmpty() && head.isEmpty()) return@withContext Result.failure(IllegalStateException("empty"))
             val all = ByteArrayOutputStream()
             files.forEach { all.write(it.readBytes()) }
-            val bytes = all.toByteArray().let { if (it.size > MAX_DIAG_BYTES) it.copyOfRange(it.size - MAX_DIAG_BYTES, it.size) else it }
+            val room = MAX_DIAG_BYTES - head.size
+            val log = all.toByteArray().let { if (it.size > room) it.copyOfRange(it.size - room, it.size) else it }
+            val bytes = head + log
             conn = (URL("${s.base}/v1/diag").openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = TIMEOUT_MS
