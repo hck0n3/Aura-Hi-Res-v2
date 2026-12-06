@@ -40,6 +40,55 @@ class DislikeMatchTest {
         assertTrue(src("reco/AutoRecoPlaylistWorker.kt").contains("iad1tya.echo.music.dislike.DislikeMatch.isDisliked(d, this)"))
     }
 
+    /** Row ROWN3A (owner 2026-12-06): «No recomendar» on a Novedades card left the release there; it must go now and for good. */
+    @Test
+    fun `ROWN3A a release hidden with No recomendar leaves Novedades, Home and the notification`() {
+        fun release(artistId: String = "") = iad1tya.echo.music.db.entities.ReleaseRadarItem(
+            id = "artist|title", artistId = artistId, title = "t", artist = "a", type = "album",
+            releaseDate = java.time.LocalDateTime.of(2026, 12, 6, 0, 0), source = "spotify", playId = "MPREb_new",
+        )
+        // The Novedades album card's id is the row's playId (the browseId); the row's own id is a dedupe key.
+        assertTrue(DislikeMatch.isDisliked(DislikeStore.Disliked(albums = setOf("MPREb_new")), release()))
+        assertTrue(DislikeMatch.isDisliked(DislikeStore.Disliked(albums = setOf("artist|title")), release()))
+        assertTrue(DislikeMatch.isDisliked(DislikeStore.Disliked(songs = setOf("MPREb_new")), release()))
+        assertTrue(DislikeMatch.isDisliked(DislikeStore.Disliked(artists = setOf("UCa")), release(artistId = "UCa")))
+        assertFalse(DislikeMatch.isDisliked(DislikeStore.Disliked(artists = setOf("UCa")), release()))
+        assertFalse(DislikeMatch.isDisliked(d, release(artistId = "UCb")))
+        assertFalse(
+            "«Menos de esto» is a demotion, not a drop",
+            DislikeMatch.isDisliked(DislikeStore.Disliked(softSongs = setOf("MPREb_new"), softArtists = setOf("UCa")), release(artistId = "UCa")),
+        )
+        // Everything left hidden: «Estás al día», not «Aún no hay novedades».
+        val rows = listOf(release())
+        val left = rows.filterNot { DislikeMatch.isDisliked(DislikeStore.Disliked(albums = setOf("MPREb_new")), it) }
+        assertTrue(iad1tya.echo.music.releaseradar.ReleaseRadarRetention.caughtUp(rows, left, hadReleases = false))
+
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }
+            .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
+        fun src(path: String) = File(root, "app/src/main/kotlin/com/music/echo/$path").readText()
+        // One live filter for every radar screen: phone and TV Novedades (NovedadesViewModel) and the classic radar screen. It runs
+        // after the «shown this visit» exception (a hidden card goes at once) and before «Estás al día» is decided.
+        val view = src("releaseradar/ReleaseRadarFeed.kt").substringAfter("val view: Flow<RadarView> = combine(").substringBefore("init {")
+        val filter = ".filterNot { DislikeMatch.isDisliked(disliked, it) }"
+        // Rule 7: only a change of the hidden sets recomputes the radar, not every other preference write.
+        assertTrue(view.contains("DislikeStoreEntryPoint.get(context).disliked.distinctUntilChanged(),"))
+        assertTrue(view.indexOf("ReleaseRadarRetention.visible(rows, retired.toSet(), shown, LocalDate.now())") in 0 until view.indexOf(filter))
+        assertTrue(view.indexOf(filter) < view.indexOf("ReleaseRadarRetention.caughtUp(rows, visible,"))
+        for (vm in listOf("viewmodels/NovedadesViewModel.kt", "viewmodels/ReleaseRadarViewModel.kt")) {
+            assertTrue(vm, src(vm).contains("ReleaseRadarFeed(context, database, viewModelScope)"))
+        }
+        for (screen in listOf("ui/newui/AuraNovedadesScreen.kt", "ui/tv/TvNovedadesScreen.kt")) {
+            assertTrue(screen, src(screen).contains("val radar by viewModel.radarReleases.collectAsState()"))
+        }
+        // Row 674: Inicio («Novedades de tus artistas») keeps showing the same set.
+        val home = src("viewmodels/HomeViewModel.kt").substringAfter("private suspend fun getNewFromArtists()").substringBefore("newFromArtists.value = albums")
+        assertTrue(home.contains(".filterNot { iad1tya.echo.music.dislike.DislikeMatch.isDisliked(disliked, it) }"))
+        // The radar notification does not count it; the row is still stored, so undoing it in Ocultos brings it back at once.
+        val worker = src("releaseradar/ReleaseRadarWorker.kt")
+        assertEquals(2, Regex("""it\.playId !in heldAlbums && !DislikeMatch\.isDisliked\(disliked, it\) }""").findAll(worker).count())
+        assertTrue(worker.contains("if (toInsert.isNotEmpty()) insertNewReleasesIgnore(toInsert)"))
+    }
+
     @Test
     fun `soft dislikes are a demotion, not a drop`() {
         val soft = DislikeStore.Disliked(softSongs = setOf("s1"), softArtists = setOf("UCa"))

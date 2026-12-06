@@ -6041,3 +6041,15 @@ misma portada grande repetida.
 | Tu personalidad musical | Un emblema con su icono y hasta 3 números que la decidieron («El N % de tu música, de noche…»), en lugar de la fila de caras. |
 | Resumen final | Un póster: portadas, tus artistas y tus canciones, los minutos, el género y la personalidad; «Compartir como imagen» y su nota siguen igual. |
 | Pantalla ancha (TV, tableta, plegable abierto en horizontal, móvil girado) | Las historias llegan a 960 dp: el dibujo a la izquierda y las palabras a la derecha. En vertical, una columna de hasta 560 dp como antes. La TV lo recibe con su ajuste a la sala (anexo anterior). |
+
+## Anexo 2026-12-06 (ROWN3A): Novedades — «No recomendar» quita el estreno al momento y no vuelve — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-06): «En el apartado de novedades de Aura si yo le toco la opción no seguir recomendando siempre queda allí y lo
+tendría que quitar y no volver a recomendar». Mismo menú, mismo texto, ningún elemento nuevo; cambia lo que pasa al tocarlo.
+
+| Pantalla | Qué cambia |
+|---|---|
+| Novedades (teléfono, tableta, plegable y TV) ▸ ⋯ o pulsación larga de un estreno ▸ «No recomendar» | El estreno desaparece en el acto, también si es el destacado de arriba (en la TV, el de «Reproducir»), y no vuelve aunque el radar lo traiga otra vez al actualizar. «No recomendar» sobre el artista oculta también sus estrenos. Si no queda ninguno, «Estás al día». Los filtros por tipo solo ofrecen lo que queda. |
+| Pantalla clásica del radar (a la que lleva la notificación) e Inicio ▸ «Novedades de tus artistas» | Tampoco lo muestran (Inicio, la próxima vez que se carga). |
+| Notificación del radar | No avisa de un estreno oculto. |
+| Ajustes ▸ Contenido ▸ Ocultos | Deshacer el álbum (o el artista) lo devuelve a Novedades al momento. |
