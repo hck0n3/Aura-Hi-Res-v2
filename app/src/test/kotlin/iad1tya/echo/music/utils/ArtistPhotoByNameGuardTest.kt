@@ -1,5 +1,8 @@
 package iad1tya.echo.music.utils
 
+import com.music.innertube.models.ArtistItem
+import iad1tya.echo.music.spotifyimport.ArtistNameMatching
+import iad1tya.echo.music.ui.newui.AuraCoverChain
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -22,17 +25,83 @@ class ArtistPhotoByNameGuardTest {
     }
 
     @Test
-    fun `a failure is asked again only on another network or after the wait, an answer clears it`() {
-        val gate = PhotoRetryGate(retryAfterMs = 60_000)
+    fun `a failure waits a minute then ten, a network change lets it through, and three failures end it`() {
+        val gate = PhotoRetryGate()
         assertTrue(gate.mayTry("a", epoch = 1, nowMs = 0))
         gate.failed("a", epoch = 1, nowMs = 1_000)
         assertFalse(gate.mayTry("a", epoch = 1, nowMs = 30_000))
         assertTrue("the network came back", gate.mayTry("a", epoch = 2, nowMs = 30_000))
         assertTrue("a minute later", gate.mayTry("a", epoch = 1, nowMs = 61_000))
         assertTrue("other keys are not held", gate.mayTry("b", epoch = 1, nowMs = 30_000))
+        gate.failed("a", epoch = 1, nowMs = 61_000)
+        assertFalse("second wait is ten minutes", gate.mayTry("a", epoch = 1, nowMs = 61_000 + 5 * 60_000))
+        assertTrue(gate.mayTry("a", epoch = 1, nowMs = 61_000 + 10 * 60_000))
+        gate.failed("a", epoch = 1, nowMs = 700_000)
+        assertFalse("given up for the session", gate.mayTry("a", epoch = 9, nowMs = 100_000_000))
         gate.settled("a")
-        assertTrue(gate.mayTry("a", epoch = 1, nowMs = 2_000))
+        assertTrue("an answer clears it", gate.mayTry("a", epoch = 1, nowMs = 700_001))
         assertEquals(60_000L, PhotoRetryGate.RETRY_AFTER_MS)
+        assertEquals(3, PhotoRetryGate.MAX_FAILURES)
+    }
+
+    @Test
+    fun `a gate that needs a network change never retries on time alone, the way a re-emitting list would`() {
+        val gate = PhotoRetryGate(needsNetworkChange = true)
+        gate.failed("a", epoch = 1, nowMs = 0)
+        assertFalse("same network, any wait", gate.mayTry("a", epoch = 1, nowMs = 3_600_000))
+        assertFalse("network back but within the wait", gate.mayTry("a", epoch = 2, nowMs = 30_000))
+        assertTrue(gate.mayTry("a", epoch = 2, nowMs = 60_000))
+        gate.failed("a", epoch = 2, nowMs = 60_000)
+        assertFalse(gate.mayTry("a", epoch = 3, nowMs = 60_000 + 5 * 60_000))
+        assertTrue(gate.mayTry("a", epoch = 3, nowMs = 60_000 + 10 * 60_000))
+        gate.failed("a", epoch = 3, nowMs = 700_000)
+        assertFalse(gate.mayTry("a", epoch = 4, nowMs = 100_000_000))
+    }
+
+    @Test
+    fun `placeholder names in every language are never looked up`() {
+        for (name in listOf(
+            "Unknown artist", "  artista desconocido ", "Artiste inconnu", "Неизвестный исполнитель", "不明なアーティスト",
+            "알 수 없는 아티스트", "Various Artists", "Varios artistas", "Varios", "Unknown", "<unknown>", "VA",
+        )) {
+            assertTrue(name, ArtistPhotoByName.isPlaceholderName(name))
+        }
+        assertTrue(ArtistPhotoByName.isPlaceholderName("Sin artista", localUnknown = "sin artista"))
+        for (name in listOf("Bad Bunny", "Vava", "Unknown Mortal Orchestra", "Various Cruelties")) {
+            assertFalse(name, ArtistPhotoByName.isPlaceholderName(name))
+        }
+        // Every translation of R.string.unknown_artist in the app's resources is in the list.
+        val res = File(root, "app/src/main/res")
+        val values = res.listFiles { f -> f.isDirectory && f.name.startsWith("values") }.orEmpty()
+            .flatMap { dir -> dir.listFiles { f -> f.isFile && f.name.endsWith(".xml") }.orEmpty().toList() }
+            .mapNotNull { Regex("<string name=\"unknown_artist\">([^<]*)</string>").find(it.readText())?.groupValues?.get(1) }
+        assertTrue(values.size >= 51)
+        for (v in values) assertTrue(v, ArtistPhotoByName.isPlaceholderName(v.replace("\\'", "'")))
+    }
+
+    @Test
+    fun `a search with no artist is no answer, one without the exact name is none, the exact one gives its photo`() {
+        fun artist(title: String, photo: String?) =
+            ArtistItem(id = "UC$title", title = title, thumbnail = photo, shuffleEndpoint = null, radioEndpoint = null)
+        val key = ArtistNameMatching.normalize("Beyoncé")
+        val same: (String) -> String = { it }
+        assertEquals(ArtistPhotoByName.Answer.NotNow, ArtistPhotoByName.answerFromSearch(key, emptyList(), same))
+        assertEquals(
+            ArtistPhotoByName.Answer.None,
+            ArtistPhotoByName.answerFromSearch(key, listOf(artist("Beyonce Tribute", "https://p/1")), same),
+        )
+        assertEquals(ArtistPhotoByName.Answer.None, ArtistPhotoByName.answerFromSearch(key, listOf(artist("Beyonce", " ")), same))
+        assertEquals(
+            ArtistPhotoByName.Answer.Photo("https://p/2"),
+            ArtistPhotoByName.answerFromSearch(key, listOf(artist("Other", "https://p/1"), artist("BEYONCÉ", "https://p/2")), same),
+        )
+    }
+
+    @Test
+    fun `data saver holds the search back on mobile data only`() {
+        assertTrue(ArtistPhotoByName.searchAllowed(dataSaver = false, onMobileData = true))
+        assertTrue(ArtistPhotoByName.searchAllowed(dataSaver = true, onMobileData = false))
+        assertFalse(ArtistPhotoByName.searchAllowed(dataSaver = true, onMobileData = true))
     }
 
     @Test
@@ -42,7 +111,9 @@ class ArtistPhotoByNameGuardTest {
         // The library's own photo first, no request.
         assertTrue(lookup.indexOf("database.artistPhotoByName(trimmed)") < lookup.indexOf("PlayerArtistFollow.canResolveByName(trimmed)"))
         assertTrue(lookup.indexOf("kept(context, key)?.let { return it }") < lookup.indexOf("if (!NetworkState.online.value) return Answer.NotNow"))
-        assertTrue(lookup.contains("if (dataSaver == true) return Answer.NotNow"))
+        assertTrue(lookup.contains("if (!searchAllowed(dataSaver, dataSaver && onMobileData(context))) return Answer.NotNow"))
+        // A placeholder name is settled before anything else, the library's copy included.
+        assertTrue(lookup.indexOf("if (isPlaceholderName(trimmed,") in 0 until lookup.indexOf("database.artistPhotoByName(trimmed)"))
         assertTrue(lookup.contains("if (!gate.mayTry(key, NetworkState.epoch.value, SystemClock.elapsedRealtime())) return Answer.NotNow"))
         assertTrue(lookup.contains("searches.withPermit {\n            kept(context, key) ?: search(context, key, trimmed)"))
         assertTrue(s.contains("private const val CONCURRENT = 2"))
@@ -50,9 +121,11 @@ class ArtistPhotoByNameGuardTest {
         assertTrue(s.contains("private const val FILE = \"artist_photo_by_name.json\""))
         // Row 646's rule: EXACTLY that name, never a partial match; a failed search is no answer.
         val search = s.substringAfter("private suspend fun search(").substringBefore("\n    }\n")
-        assertTrue(search.contains(".firstOrNull { ArtistNameMatching.normalize(it.title) == key }"))
-        assertTrue(search.contains("gate.failed(key, epoch, SystemClock.elapsedRealtime())\n                return Answer.NotNow"))
-        assertTrue(search.contains("remember(context, key, photo)"))
+        assertTrue(search.contains("answerFromSearch(key, it.items.filterIsInstance<ArtistItem>())"))
+        assertTrue(search.contains("if (answer == Answer.NotNow) {\n            gate.failed(key, epoch, SystemClock.elapsedRealtime())"))
+        assertTrue(search.contains("remember(context, key, (answer as? Answer.Photo)?.url)"))
+        // The file is replaced whole (side file + rename).
+        assertTrue(s.contains("if (!tmp.renameTo(File(dir, FILE))) tmp.delete()"))
         // A row only gets a photo while it has none.
         assertTrue(s.contains("?.takeIf { it.thumbnailUrl.isNullOrBlank() }"))
         assertFalse(s.contains("Timber.") || s.contains("AppLogger"))
@@ -89,21 +162,58 @@ class ArtistPhotoByNameGuardTest {
         val library = main("viewmodels/LibraryViewModels.kt")
         assertFalse("every candidate marked before take(10)", library.contains("&& refreshedArtistsThisSession.add(it.id)"))
         assertTrue(library.contains("refreshRetries.failed(artist.id, epoch, SystemClock.elapsedRealtime())"))
+        assertTrue("a re-emission is never a retry", library.contains("private val refreshRetries = PhotoRetryGate(needsNetworkChange = true)"))
         val stats = main("viewmodels/StatsViewModel.kt")
         assertTrue(stats.contains("for (artist in artists.map { it.artist }.filter { !it.isYouTubeArtist }.take(10)) {"))
     }
 
     @Test
-    fun `a cover that failed tries the caller's other picture once, then the original once more on an event`() {
+    fun `the cover chain is one distinct request per step, the original's first, then the fallback's`() {
+        // `resize` maps every i.ytimg.com size to hqdefault: those steps are ONE request (Coil would never answer an equal one).
+        val ytResize: (String) -> String = { it.replace(Regex("(default|mqdefault|hqdefault|sddefault|maxresdefault)\\.jpg"), "hqdefault.jpg") }
+        val lh3 = "https://lh3.googleusercontent.com/abc=w120-h120"
+        val video = "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"
+        val chain = AuraCoverChain.of(lh3, video, ytResize)
+        assertEquals(listOf(lh3, video), chain.steps)
+        assertEquals(1, chain.originalCount)
+        // Without the rewrite, a YouTube thumbnail steps down hq → mq → default.
+        val raw = AuraCoverChain.of(video, null) { it }
+        assertEquals(3, raw.steps.size)
+        assertEquals(listOf(1, 2, null), listOf(raw.after(0, false), raw.after(1, false), raw.after(2, false)))
+        // A fallback equal to the original adds nothing.
+        assertEquals(1, AuraCoverChain.of(video, video, ytResize).steps.size)
+        assertTrue(AuraCoverChain.of(null, video, ytResize).steps.size == 1)
+        assertTrue(AuraCoverChain.of("", null, ytResize).steps.isEmpty())
+    }
+
+    @Test
+    fun `the fallback is used only while no valid cover is on screen, and the original's end arms the one retry`() {
+        val chain = AuraCoverChain.of("https://a/1", "https://b/2") { it }
+        assertEquals(1, chain.after(0, painted = false))
+        assertEquals("a cover on screen is never swapped for the fallback", null, chain.after(0, painted = true))
+        assertEquals(null, chain.after(1, painted = false))
+        assertTrue(chain.originalExhaustedAt(0))
+        assertFalse(chain.originalExhaustedAt(1))
+        assertTrue(AuraCoverChain.retryDue(failedAtMs = 0, failedEpoch = 1, nowMs = 10, epochNow = 2, waitMs = 60_000))
+        assertTrue(AuraCoverChain.retryDue(failedAtMs = 0, failedEpoch = 1, nowMs = 60_000, epochNow = 1, waitMs = 60_000))
+        assertFalse(AuraCoverChain.retryDue(failedAtMs = 0, failedEpoch = 1, nowMs = 59_999, epochNow = 1, waitMs = 60_000))
+    }
+
+    @Test
+    fun `every load of a cover, the first included, reports its failure into the chain, and the retry is spent once`() {
         val s = main("ui/newui/AuraContent.kt")
         val image = s.substringAfter("fun AuraStableCoverImage(").substringBefore("/** Upgrade ytimg URLs")
         assertTrue(image.contains("fallbackUrl: String? = null,"))
-        assertEquals(2, Regex(Regex.escape("onError = { failed() },")).findAll(image).count())
-        assertTrue(image.contains("?.takeIf { !fallbackTried && it != url?.let(::upgradeAuraYoutubeCover) }"))
-        assertTrue(image.contains("if (url != null && loadUrl == null && failedAtMs != 0L && !retried) {"))
+        assertTrue(image.contains("val chain = AuraCoverChain.of(url, fallbackUrl, ::requestData)"))
+        // The first request is drawn underneath at once, and its failure moves the chain on.
+        assertTrue(image.contains("var painted by remember(identity) { mutableStateOf(chain.steps.firstOrNull()) }"))
+        val under = image.substringAfter("painted?.let { shown ->").substringBefore("if (current != null && current != painted) {")
+        assertTrue(under.contains("if (painted == shown && !paintedOk) {"))
+        assertTrue(under.contains("if (chain.steps.getOrNull(attempt) == shown) failed(attempt)"))
+        assertTrue(image.contains("onError = { if (attempt == index) failed(index) },"))
+        assertTrue(image.contains("attempt = chain.after(index, painted = paintedOk && painted != null) ?: -1"))
+        assertTrue(image.contains("if (url != null && failedAtMs != 0L && !retried) {"))
         assertTrue(image.contains("NetworkState.epoch.first { it != failedEpoch }"))
-        assertTrue(image.contains("if (SystemClock.elapsedRealtime() - failedAtMs >= PhotoRetryGate.RETRY_AFTER_MS) retryOriginal()"))
-        // Bounded: the one retry is spent for good.
         assertTrue(image.substringAfter("fun retryOriginal() {").substringBefore("}").contains("retried = true"))
         assertTrue(s.contains("fallbackUrl = youtubeCoverOrFallback(seed, null),"))
     }

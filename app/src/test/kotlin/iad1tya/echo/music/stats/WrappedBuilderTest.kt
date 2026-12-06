@@ -187,7 +187,18 @@ class WrappedBuilderTest {
         assertTrue(shareScreen.contains("internal fun auraWrappedShareArtRequest(url: String): String = upgradeAuraYoutubeCover(url).resize(512, 512)"))
         assertFalse("never the raw URL", shareScreen.contains(".data(url)"))
         val cover = code(main("ui/newui/AuraContent.kt"))
-        assertTrue("the screen's covers upgrade the same way", cover.contains("var loadUrl by remember(identity) { mutableStateOf(url?.let(::upgradeAuraYoutubeCover)) }"))
+        // Row ROWNE7: the cover's first request is now the first step of its chain (drawn at once, as before): the upgraded URL
+        // at the screen's size, i.e. the same request as the shared card's.
+        assertTrue("the screen's covers upgrade the same way", cover.contains("val chain = AuraCoverChain.of(url, fallbackUrl, ::requestData)"))
+        assertTrue(cover.contains("var painted by remember(identity) { mutableStateOf(chain.steps.firstOrNull()) }"))
+        val chain = code(main("ui/newui/AuraCoverChain.kt"))
+        assertTrue(chain.contains("var current = raw?.takeIf { it.isNotBlank() }?.let(::upgradeAuraYoutubeCover) ?: return emptyList()"))
+        assertTrue(chain.contains("steps += request(current)"))
+        val url = "https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg"
+        assertEquals(
+            iad1tya.echo.music.ui.newui.upgradeAuraYoutubeCover(url) + "#512",
+            iad1tya.echo.music.ui.newui.AuraCoverChain.of(url, "https://lh3.googleusercontent.com/x=w60") { "$it#512" }.steps.first(),
+        )
         assertTrue("and ask for the same size", cover.contains("if (decodeTo != null) raw.resize(decodeTo, decodeTo) else raw"))
         val storyArt = code(main("ui/newui/AuraWrappedStories.kt"))
         assertEquals("the backdrop and the hero artwork decode to 512", 2, Regex("""decodeTo = 512,""").findAll(storyArt).count())
