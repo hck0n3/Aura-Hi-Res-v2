@@ -471,8 +471,12 @@ object CipherDeobfuscator {
 
     /**
      * Row 991: while the WebView is proven unusable for the cached player hash and the current config epoch (at
-     * most 10 min), a song goes straight to the next client instead of paying the ~7 s rebuild. A fix published
-     * meanwhile moves the epoch and ends the skip here (forceRefresh fetches at most once per 5 min).
+     * most 10 min), a song goes straight to the next client instead of paying the ~7 s rebuild. While that hash has
+     * NO remote config, forceRefresh fetches player_configs.json (at most once per 5 min) and a config published for
+     * it moves the epoch and ends the skip in this same call. A CORRECTED config for a hash that already has one is
+     * not fetched here (forceRefresh answers true without a GET): as before row 991, it arrives on a process restart
+     * (App start refresh / prewarm) or with the manual refresh in Ajustes ▸ Descifrado de reproducción. There is no
+     * hourly timer (1 h only throttles refresh()), and the re-test after the 10 min does not bring it either.
      */
     private suspend fun skipProvenUnusableCipher(): Boolean {
         if (!unusableCipher.hasEntry) return false
