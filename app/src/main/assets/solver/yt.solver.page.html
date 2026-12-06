@@ -3,6 +3,9 @@
 <!-- yt-dlp's EJS (https://github.com/yt-dlp/ejs, Unlicense; meriyah + astring bundled in the lib, ISC/MIT).
      EjsNTransformSolver loads this page with the lib, the core and the player copied next to it. The page solves
      YouTube's two challenges, the throttling parameter `n` and the signature `s`, by running the REAL player. -->
+<!-- Old WebViews that cannot update (Chromium 85-92) lack Object.hasOwn, which the parser in the lib calls on every
+     parse. Defined only when missing, so a modern WebView is untouched. -->
+<script>if (!Object.hasOwn) Object.hasOwn = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };</script>
 <script src="yt.solver.lib.js"></script>
 <script>Object.assign(globalThis, lib);</script>
 <script src="yt.solver.core.js"></script>
