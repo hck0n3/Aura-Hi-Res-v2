@@ -51,6 +51,7 @@ import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.SongItem
 import com.music.innertube.models.WatchEndpoint
 import com.music.innertube.models.YTItem
+import com.music.innertube.pages.ArtistSection
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
@@ -368,6 +369,9 @@ fun AuraArtistItemsScreen(
                     val videoCellWidth = auraSeeAllCellWidth(maxWidth, columns).takeIf { videoHeavy }
                     // Owner 2026-12-06 (row 973): albums, singles, EPs and lists too, the square cover with the title under it.
                     val coverCellWidth = auraSeeAllCellWidth(maxWidth, columns)
+                    val appearsOn = remember(title, pageItems) {
+                        auraArtistShelfKind(ArtistSection(title, pageItems, null)) == AuraArtistShelfKind.Guest
+                    }
                     LazyVerticalGrid(
                         state = lazyGridState,
                         columns = GridCells.Fixed(columns),
@@ -442,6 +446,7 @@ fun AuraArtistItemsScreen(
                                     .tvFocusable(isTvOrCar, AuraShapes.Highlight, scaleFocused = 1f),
                                 videoCellWidth = videoCellWidth,
                                 coverCellWidth = coverCellWidth,
+                                appearsOn = appearsOn,
                             )
                         }
                         if (itemsPage?.continuation != null) {
@@ -527,6 +532,8 @@ internal fun AuraYtPosterGridItem(
      * [AuraSimilarArtistCard] (row 974). Null = the poster.
      */
     coverCellWidth: Dp? = null,
+    /** Row ROWNE8 (2.0.70-beta4, owner: «Aparece en» → «Con marco también»): the grid is that shelf, its lists wear the frame. */
+    appearsOn: Boolean = false,
 ) {
     val visual = auraTypeVisual(item)
     val subtitle = when (item) {
@@ -573,6 +580,7 @@ internal fun AuraYtPosterGridItem(
             onLongClick = onLongClick,
             explicit = item.explicit,
             modifier = modifier,
+            generated = if (appearsOn) auraArtistShelfCover(item, AuraArtistShelfKind.Guest) else null,
         )
         return
     }

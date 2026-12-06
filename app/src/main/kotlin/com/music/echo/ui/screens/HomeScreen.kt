@@ -325,7 +325,16 @@ fun CommunityPlaylistCard(
                         .size(100.dp)
                         .clip(RoundedCornerShape(12.dp))
                 ) {
-                    Column(modifier = Modifier.fillMaxSize()) {
+                    // Row ROWNE8: a list the user saved wears the list frame, as on every other screen.
+                    val framed = iad1tya.echo.music.ui.newui.auraGeneratedCoverFor(item.playlist)
+                    if (framed != null) {
+                        iad1tya.echo.music.ui.newui.AuraCover(
+                            thumbnailUrl = item.playlist.thumbnail,
+                            size = 100.dp,
+                            seed = item.playlist.id,
+                            generated = framed,
+                        )
+                    } else Column(modifier = Modifier.fillMaxSize()) {
                         Row(modifier = Modifier.weight(1f)) {
                             AsyncImage(
                                 model = item.songs.getOrNull(0)?.thumbnail?.resize(544, 544),

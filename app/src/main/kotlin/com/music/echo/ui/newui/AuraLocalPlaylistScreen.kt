@@ -1724,7 +1724,6 @@ private fun AuraLocalPlaylistHeader(
                     AuraFramedHeaderCard { cover(AURA_WIDE_TOP_COVER) }
                 } else AuraAlbumHero(
                     thumbnailUrl = when {
-                        generated != null -> coverEditor.displayThumbnail
                         playlist.thumbnails.size == 1 -> coverEditor.displayThumbnail
                         else -> null
                     },
