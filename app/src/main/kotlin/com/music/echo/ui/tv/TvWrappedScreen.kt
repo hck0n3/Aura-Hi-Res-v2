@@ -169,6 +169,7 @@ internal fun TvWrappedScreen(
                             previewQueues = previewQueues,
                             startIndex = storyStart,
                             onClose = { storyStart = -1 },
+                            underTvTopBar = true,
                             fitToRoom = true,
                         )
                     }

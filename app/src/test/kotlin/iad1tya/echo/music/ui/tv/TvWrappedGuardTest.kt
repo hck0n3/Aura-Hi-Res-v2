@@ -103,6 +103,24 @@ class TvWrappedGuardTest {
     }
 
     @Test
+    fun `the stories' ground and side artwork run up under the TV bar, never a band at its edge`() {
+        // Fresh-eyes review of ROWL3A: the TV page paints #121212 under the bar (tvGround) and the stories began their own
+        // ground and side artwork at the bar's lower edge — a straight cut across the screen on every card.
+        val stories = code(main("ui/newui/AuraWrappedStories.kt"))
+        assertTrue("off by default: the phone is unchanged", stories.contains("    underTvTopBar: Boolean = false,\n    fitToRoom: Boolean = false,"))
+        val root = stories.substringAfter("    BoxWithConstraints(\n        modifier = Modifier\n            .fillMaxSize()")
+            .substringBefore("\n    ) {\n")
+        assertTrue("the ground's strip under the bar", root.contains("drawRect(color = AuraPalette.Ground, topLeft = Offset(0f, -bar), size = Size(size.width, bar))"))
+        assertTrue(root.contains("val bar = TvTopBarHeight.toPx()"))
+        assertTrue("the strip only when asked", root.contains("if (underTvTopBar) {"))
+        assertTrue("then the ground of the stories themselves", root.endsWith(".background(AuraPalette.Ground),"))
+        assertTrue("the sides' artwork bleeds like TvBackdrop", stories.contains("alpha = 0.22f,\n                modifier = if (underTvTopBar) Modifier.tvBleedUnderTopBar() else Modifier,"))
+        assertTrue(stories.contains("    modifier: Modifier = Modifier,\n) {\n    Box(modifier.fillMaxSize()) {"))
+        assertEquals(1, Regex("""underTvTopBar = true""").findAll(code(main("ui/tv/TvWrappedScreen.kt"))).count())
+        assertEquals("the phone never asks for it", 0, Regex("""underTvTopBar""").findAll(code(main("ui/newui/AuraWrappedScreen.kt"))).count())
+    }
+
+    @Test
     fun `Inicio's banner keeps the phone card's rule and actions, in the TV's look`() {
         val home = main("ui/tv/TvHomeScreen.kt")
         val item = home.substringAfter("item(key = \"tv_home_wrapped\")").substringBefore("item(key =")

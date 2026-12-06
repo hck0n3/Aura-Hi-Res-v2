@@ -102,6 +102,8 @@ import iad1tya.echo.music.stats.WrappedBuilder
 import iad1tya.echo.music.stats.WrappedHub
 import iad1tya.echo.music.ui.screens.playlist.rememberSongPreviewController
 import iad1tya.echo.music.ui.theme.ensureLegibleOn
+import iad1tya.echo.music.ui.tv.TvTopBarHeight
+import iad1tya.echo.music.ui.tv.tvBleedUnderTopBar
 import iad1tya.echo.music.ui.utils.isWideLayoutWindow
 import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
 import iad1tya.echo.music.ui.utils.tvFocusable
@@ -149,6 +151,7 @@ import kotlinx.coroutines.launch
  *
  * [fitToRoom] (the TV, registry row ROWL3A): a remote cannot scroll a card, so the artwork takes the short window's size
  * and a card still taller than its room is drawn smaller, whole, instead of cut. The phone keeps the scroll.
+ * [underTvTopBar] (the TV, row ROWL3A): the ground and the sides' artwork run up under the TV's top bar, as its pages' do.
  */
 @Composable
 internal fun AuraWrappedStories(
@@ -159,6 +162,7 @@ internal fun AuraWrappedStories(
     previewQueues: List<List<String>>,
     startIndex: Int,
     onClose: () -> Unit,
+    underTvTopBar: Boolean = false,
     fitToRoom: Boolean = false,
 ) {
     val pagerState = rememberPagerState(initialPage = startIndex.coerceIn(0, cards.size - 1)) { cards.size }
@@ -277,6 +281,16 @@ internal fun AuraWrappedStories(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
+            .then(
+                if (underTvTopBar) {
+                    Modifier.drawBehind {
+                        val bar = TvTopBarHeight.toPx()
+                        drawRect(color = AuraPalette.Ground, topLeft = Offset(0f, -bar), size = Size(size.width, bar))
+                    }
+                } else {
+                    Modifier
+                },
+            )
             .background(AuraPalette.Ground),
     ) {
         // A view of the stories' own holds the screen on, never the window's flag: the lyrics, Modo Ambiente and the player's
@@ -294,7 +308,11 @@ internal fun AuraWrappedStories(
         val twoColumns = storyWidth >= AURA_WRAPPED_TWO_COLUMNS_MIN && maxHeight < storyWidth
         if (wide) {
             // The sides of a wide window: the settled card's artwork, dimmer than the card itself. Static.
-            AuraWrappedBackdrop(url = auraWrappedArt(cards[settledPage], summary, photos)?.url, alpha = 0.22f)
+            AuraWrappedBackdrop(
+                url = auraWrappedArt(cards[settledPage], summary, photos)?.url,
+                alpha = 0.22f,
+                modifier = if (underTvTopBar) Modifier.tvBleedUnderTopBar() else Modifier,
+            )
         }
         Column(
             modifier = Modifier
@@ -618,8 +636,14 @@ internal fun auraWrappedArt(
  * comes down from one top corner and [glow] (the artwork's second colour; transparent = none) from the other.
  */
 @Composable
-private fun AuraWrappedBackdrop(url: String?, alpha: Float, tint: Color = AuraPalette.Violet, glow: Color = Color.Transparent) {
-    Box(Modifier.fillMaxSize()) {
+private fun AuraWrappedBackdrop(
+    url: String?,
+    alpha: Float,
+    tint: Color = AuraPalette.Violet,
+    glow: Color = Color.Transparent,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier.fillMaxSize()) {
         if (url != null) {
             AuraStableCoverImage(
                 url = url,
