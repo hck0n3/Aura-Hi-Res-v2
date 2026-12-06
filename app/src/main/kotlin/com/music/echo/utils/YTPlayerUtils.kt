@@ -963,9 +963,13 @@ object YTPlayerUtils {
         // network calls, so overlapping them (instead of back-to-back) cuts the start time. The metadata
         // (watch-history + loudness audioConfig) needs no stream poToken; it is time-capped so it can never
         // delay playback, and audioConfig/videoDetails fall back to the main response when it is null.
+        // T21 (registry row ROWN10A, part 3): nothing that picks or validates the stream URL reads the metadata, so it is
+        // awaited only once the URL is validated (end of this resolve), not before the URL step. Its job is a child of this
+        // resolve (cancelled with it), not of the block below, which therefore no longer waits for it.
+        val resolveScope = kotlinx.coroutines.CoroutineScope(kotlin.coroutines.coroutineContext)
         val resolved = kotlinx.coroutines.coroutineScope {
             val metadataDeferred = if (isLoggedIn) {
-                async(kotlinx.coroutines.Dispatchers.IO) {
+                resolveScope.async(kotlinx.coroutines.Dispatchers.IO) {
                     // The sts wait gets its OWN bounded budget so a cold player.js parse can't consume
                     // the metadata fetch's 3s window (that starved the side-fetch on first-resolve cold
                     // starts → watch-history/audioConfig silently fell back to the main response). If the
@@ -1030,10 +1034,10 @@ object YTPlayerUtils {
                 }
                 response
             }
-            main to metadataDeferred?.await()
+            main to metadataDeferred
         }
         var mainPlayerResponse = resolved.first
-        var metadataResponse: PlayerResponse? = resolved.second
+        val metadataDeferred = resolved.second
 
         
         if (isUploadedTrack || playlistId?.contains("MLPT") == true) {
@@ -1151,9 +1155,10 @@ object YTPlayerUtils {
 
 
 
-        val audioConfig = metadataResponse?.playerConfig?.audioConfig ?: mainPlayerResponse?.playerConfig?.audioConfig
-        val videoDetails = metadataResponse?.videoDetails ?: mainPlayerResponse?.videoDetails
-        val playbackTracking = metadataResponse?.playbackTracking ?: mainPlayerResponse?.playbackTracking
+        // T21 (row ROWN10A, part 3): the main response's fallbacks, taken here as before; the metadata's values win at the end.
+        val mainAudioConfig = mainPlayerResponse?.playerConfig?.audioConfig
+        val mainVideoDetails = mainPlayerResponse?.videoDetails
+        val mainPlaybackTracking = mainPlayerResponse?.playbackTracking
         var format: PlayerResponse.StreamingData.Format? = null
         var streamUrl: String? = null
         var streamExpiresInSeconds: Int? = null
@@ -1560,10 +1565,12 @@ object YTPlayerUtils {
         }
 
         Timber.tag(logTag).d("Successfully obtained playback data with format: ${format.mimeType}, bitrate: ${format.bitrate}")
+        // T21 (row ROWN10A, part 3): the metadata call ran alongside the URL step and its validation; awaited only now.
+        val metadataResponse = metadataDeferred?.await()
         PlaybackData(
-            audioConfig,
-            videoDetails,
-            playbackTracking,
+            metadataResponse?.playerConfig?.audioConfig ?: mainAudioConfig,
+            metadataResponse?.videoDetails ?: mainVideoDetails,
+            metadataResponse?.playbackTracking ?: mainPlaybackTracking,
             format,
             streamUrl,
             streamExpiresInSeconds,
