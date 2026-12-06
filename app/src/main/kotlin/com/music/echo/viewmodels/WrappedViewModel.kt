@@ -64,7 +64,10 @@ constructor(
     private val _state = MutableStateFlow<State>(if (period == null) State.Invalid else State.Loading)
     val state: StateFlow<State> = _state
 
-    /** The top songs' library rows by id (live: a like or a download shows at once). Songs with no row are left out. */
+    /**
+     * The top songs' and the genre lists' ([WrappedHub.genreLists]) library rows by id (live: a like or a download shows at
+     * once). Songs with no row are left out.
+     */
     private val _songs = MutableStateFlow<Map<String, Song>>(emptyMap())
     val songs: StateFlow<Map<String, Song>> = _songs
 
@@ -78,6 +81,13 @@ constructor(
 
     /** A save on its way: a second tap before it lands does nothing. Main thread only. */
     private var saving = false
+
+    /** Genre key -> the playlist its list's «Guardar en tu biblioteca» saved and really stored ([saveGenreSongs]). */
+    private val _savedGenrePlaylists = MutableStateFlow<Map<String, String>>(emptyMap())
+    val savedGenrePlaylists: StateFlow<Map<String, String>> = _savedGenrePlaylists
+
+    /** The genre lists whose save is on its way. Main thread only. */
+    private val savingGenres = HashSet<String>()
 
     init {
         val p = period
@@ -106,7 +116,7 @@ constructor(
     }
 
     private fun loadArtwork(summary: ListeningStats.Summary) {
-        val songIds = summary.topSongs.map { it.id }
+        val songIds = (summary.topSongs + WrappedHub.genreLists(summary).flatMap { it.songs }).map { it.id }.distinct()
         viewModelScope.launch {
             database.getSongsByIdsFlowChunked(songIds).collect { rows -> _songs.value = rows.associateBy { it.id } }
         }
@@ -186,6 +196,51 @@ constructor(
                 Timber.w("Wrapped save failed: %s", e.javaClass.simpleName)
             } finally {
                 saving = false
+            }
+        }
+    }
+
+    /**
+     * «Guardar en tu biblioteca» of the genre [genreKey]'s list ([WrappedHub.genreLists]): what [saveTopSongs] does for the top
+     * songs, with that list's songs and its own saved state. Once per list and visit; songs with no library row are skipped;
+     * a local library list named [name] already there is opened instead; «Guardada» only once the list is really stored.
+     */
+    fun saveGenreSongs(genreKey: String, name: String) {
+        if (genreKey in _savedGenrePlaylists.value) return
+        if (genreKey in savingGenres) return
+        val summary = (_state.value as? State.Done)?.summary ?: return
+        val known = _songs.value
+        val ids = WrappedHub.genreLists(summary).firstOrNull { it.genre.key == genreKey }?.songs.orEmpty()
+            .map { it.id }
+            .filter { it in known }
+        if (ids.isEmpty()) return
+        savingGenres += genreKey
+        viewModelScope.launch {
+            try {
+                val stored = withContext(Dispatchers.IO) {
+                    val existing = database.playlistsByNameAsc().first()
+                        .firstOrNull { it.playlist.name == name && it.playlist.isLocal && it.playlist.browseId == null }
+                    if (existing != null) return@withContext existing.id
+                    val playlist = PlaylistEntity(
+                        id = PlaylistEntity.generateAuraPlaylistId(),
+                        name = name,
+                        bookmarkedAt = LocalDateTime.now(),
+                        isEditable = true,
+                        isLocal = true,
+                    )
+                    database.withTransaction {
+                        insert(playlist)
+                        ids.forEachIndexed { index, id -> insert(PlaylistSongMap(playlistId = playlist.id, songId = id, position = index)) }
+                    }
+                    database.getPlaylistById(playlist.id)?.id
+                }
+                if (stored != null) _savedGenrePlaylists.update { it + (genreKey to stored) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w("Wrapped genre save failed: %s", e.javaClass.simpleName)
+            } finally {
+                savingGenres -= genreKey
             }
         }
     }

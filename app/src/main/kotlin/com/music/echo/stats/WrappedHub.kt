@@ -93,6 +93,20 @@ object WrappedHub {
         }
     }
 
+    /** One of «Tus listas por género»: a genre and its most listened songs of the period. */
+    data class GenreList(val genre: ListeningStats.Entry, val songs: List<ListeningStats.Entry>)
+
+    /**
+     * Owner 2026-12-06 («quiero una lista por cada género más escuchado y que esa lista tenga las canciones que más haya
+     * escuchado de ese género»): one list per genre the hub shows ([WrappedBuilder.CARD_TOP], as many as its genre tiles), in
+     * the genres' order, each with that genre's songs most listened first, at most [LIST_LIMIT]
+     * ([ListeningStats.Summary.genreSongEntries]). A genre with no song makes no list.
+     */
+    fun genreLists(summary: ListeningStats.Summary): List<GenreList> = summary.topGenres.take(WrappedBuilder.CARD_TOP)
+        .mapNotNull { genre ->
+            summary.genreSongEntries[genre.key].orEmpty().take(LIST_LIMIT).takeIf { it.isNotEmpty() }?.let { GenreList(genre, it) }
+        }
+
     /** The song [id] by name and artist, when it is one the stories play: a top song or one of the first of a card's list. */
     fun songNamed(summary: ListeningStats.Summary, id: String?): ListeningStats.Entry? {
         if (id == null) return null

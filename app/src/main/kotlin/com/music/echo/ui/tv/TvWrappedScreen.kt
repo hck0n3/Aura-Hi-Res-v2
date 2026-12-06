@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -68,6 +69,7 @@ import iad1tya.echo.music.ui.newui.AuraGenreArt
 import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.AuraWrappedFaces
+import iad1tya.echo.music.ui.newui.AuraWrappedGenreListArt
 import iad1tya.echo.music.ui.newui.AuraWrappedListCover
 import iad1tya.echo.music.ui.newui.AuraWrappedStories
 import iad1tya.echo.music.ui.newui.auraWrappedPeriodLabel
@@ -98,12 +100,15 @@ internal fun TvWrappedScreen(
     val songs by viewModel.songs.collectAsState()
     val photos by viewModel.artistPhotos.collectAsState()
     val savedPlaylistId by viewModel.savedPlaylistId.collectAsState()
+    val savedGenrePlaylists by viewModel.savedGenrePlaylists.collectAsState()
     // -1 = the page; otherwise the story the stories opened at. Inicio's «¡Vamos allá!» asks for the stories at once.
     var storyStart by rememberSaveable {
         val stories = navController.previousBackStackEntry?.savedStateHandle?.remove<Boolean>(AURA_WRAPPED_OPEN_STORIES) == true
         mutableIntStateOf(if (stories) 0 else -1)
     }
     var showList by rememberSaveable { mutableStateOf(false) }
+    // The genre whose list is open (the phone page's own lists, one per top genre); null = none.
+    var openGenre by rememberSaveable { mutableStateOf<String?>(null) }
     val memory = rememberTvFocusMemory()
     // The page leaves composition under the stories and the list: its scroll and its shelves' come back as they were, so the
     // card the remote left is there to take the focus again.
@@ -125,6 +130,8 @@ internal fun TvWrappedScreen(
                     val summary = s.summary
                     // An artist with no photo shows the cover of their most listened song instead of an empty circle.
                     val artistArt = remember(photos, summary) { summary?.let { WrappedHub.artistArtwork(photos, it) } ?: photos }
+                    val genreLists = remember(summary) { summary?.let { WrappedHub.genreLists(it) }.orEmpty() }
+                    val genreList = genreLists.firstOrNull { it.genre.key == openGenre }
                     if (summary == null) {
                         TvWrappedTooLittle(plays = 0, minutes = 0L)
                     } else if (showList) {
@@ -141,6 +148,22 @@ internal fun TvWrappedScreen(
                             onSave = viewModel::saveTopSongs,
                             onOpenSaved = { savedPlaylistId?.let { navController.navigateOnce("local_playlist/$it") } },
                         )
+                    } else if (genreList != null) {
+                        BackHandler {
+                            ActionLog.tap(ActionId.WRAPPED_LIST_CLOSE)
+                            openGenre = null
+                        }
+                        val key = genreList.genre.key
+                        TvWrappedTopSongs(
+                            navController = navController,
+                            title = stringResource(R.string.wrapped_genre_list, genreList.genre.name, auraWrappedPeriodLabel(s.period)),
+                            entries = genreList.songs,
+                            songs = songs,
+                            saved = key in savedGenrePlaylists,
+                            onSave = { name -> viewModel.saveGenreSongs(key, name) },
+                            onOpenSaved = { savedGenrePlaylists[key]?.let { navController.navigateOnce("local_playlist/$it") } },
+                            art = { size -> AuraWrappedGenreListArt(summary, genreList.genre, size) },
+                        )
                     } else if (storyStart < 0) {
                         // Not composed under the stories: nothing behind them can take the remote's focus.
                         hubState.SaveableStateProvider("tv_wrapped_hub") {
@@ -156,6 +179,11 @@ internal fun TvWrappedScreen(
                                 onOpenList = {
                                     ActionLog.tap(ActionId.WRAPPED_LIST_OPEN)
                                     showList = true
+                                },
+                                genreLists = genreLists,
+                                onOpenGenreList = {
+                                    ActionLog.tap(ActionId.WRAPPED_LIST_OPEN)
+                                    openGenre = it
                                 },
                             )
                         }
@@ -218,6 +246,8 @@ private fun TvWrappedHub(
     songs: Map<String, Song>,
     onStories: (Int) -> Unit,
     onOpenList: () -> Unit,
+    genreLists: List<WrappedHub.GenreList>,
+    onOpenGenreList: (String) -> Unit,
 ) {
     val mediaMetadata = LocalPlayerConnection.current?.mediaMetadata?.collectAsState()?.value
     val periodLabel = auraWrappedPeriodLabel(period)
@@ -359,6 +389,26 @@ private fun TvWrappedHub(
                                     ),
                                     memory = memory,
                                     onClick = onOpenList,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // The phone page's «Tus listas por género»: a card per genre (its top cover, the genre's name) opens its list.
+                if (genreLists.isNotEmpty()) {
+                    item(key = "tv_wrapped_genre_lists") {
+                        TvWrappedShelf(title = stringResource(R.string.wrapped_genre_lists)) {
+                            items(genreLists, key = { "genre_list_" + it.genre.key }) { list ->
+                                TvCard(
+                                    tile = TvTile(
+                                        key = "genre_list_" + list.genre.key,
+                                        title = list.genre.name,
+                                        subtitle = pluralStringResource(R.plurals.n_song, list.songs.size, list.songs.size),
+                                        artworkUrl = summary.genreCovers[list.genre.key]?.firstOrNull(),
+                                    ),
+                                    memory = memory,
+                                    onClick = { onOpenGenreList(list.genre.key) },
                                 )
                             }
                         }
@@ -634,6 +684,7 @@ private fun TvWrappedTopSongs(
     saved: Boolean,
     onSave: (String) -> Unit,
     onOpenSaved: () -> Unit,
+    art: (@Composable (Dp) -> Unit)? = null,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
@@ -653,7 +704,7 @@ private fun TvWrappedTopSongs(
         meta = pluralStringResource(R.plurals.n_song, entries.size, entries.size),
         backdropUrl = entries.firstOrNull()?.thumbnailUrl,
         memory = memory,
-        cover = { size -> AuraWrappedListCover(title = title, body = null, label = "", entries = entries, size = size, onClick = null) },
+        cover = { size -> AuraWrappedListCover(title = title, body = null, label = "", entries = entries, size = size, onClick = null, art = art) },
         actions = {
             TvPlayButton(
                 playing = false,

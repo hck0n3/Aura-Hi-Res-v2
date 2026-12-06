@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import iad1tya.echo.music.LocalPlayerConnection
@@ -58,6 +59,8 @@ internal fun AuraWrappedTopSongs(
     onSave: (String) -> Unit,
     onOpenSaved: () -> Unit,
     onBack: () -> Unit,
+    /** The cover's square instead of the songs' covers (a genre's list: [AuraWrappedGenreListArt]). */
+    art: (@Composable (Dp) -> Unit)? = null,
 ) {
     // The wide shell's own rule: never a phone on its side, where the side column could not hold the buttons.
     val window = auraWindowInfo()
@@ -89,6 +92,7 @@ internal fun AuraWrappedTopSongs(
                 if (saved) onOpenSaved() else onSave(title)
             },
             modifier = modifier,
+            art = art,
         )
     }
     val rows: LazyListScope.() -> Unit = {
@@ -172,6 +176,7 @@ private fun AuraWrappedTopSongsHeader(
     onShuffle: () -> Unit,
     onSave: () -> Unit,
     modifier: Modifier = Modifier,
+    art: (@Composable (Dp) -> Unit)? = null,
 ) {
     val isTvOrCar = rememberIsTvOrCar()
     Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = modifier) {
@@ -182,7 +187,7 @@ private fun AuraWrappedTopSongsHeader(
             modifier = Modifier.tvFocusable(isTvOrCar, CircleShape),
         )
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            AuraWrappedListCover(title = title, body = null, label = "", entries = entries, size = 220.dp, onClick = null)
+            AuraWrappedListCover(title = title, body = null, label = "", entries = entries, size = 220.dp, onClick = null, art = art)
         }
         Text(text = title, style = AuraType.ScreenTitle, color = AuraPalette.OnGround)
         Text(

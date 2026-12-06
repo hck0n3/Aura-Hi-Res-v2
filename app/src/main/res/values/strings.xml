@@ -1198,6 +1198,9 @@
     <string name="wrapped_evidence_per_day">%1$s of music on each day you listened</string>
     <string name="wrapped_final_artists">Top artists</string>
     <string name="wrapped_final_songs">Top songs</string>
+    <!-- Owner 2026-12-06: one list per top genre in «Tu año en Aura». -->
+    <string name="wrapped_genre_lists">Your genre playlists</string>
+    <string name="wrapped_genre_list">Your top %1$s songs of %2$s</string>
     <string name="playlist_enhance">Enhance</string>
     <string name="playlist_enhance_suggested">Suggested</string>
     <string name="playlist_enhance_hide">Hide suggestion</string>

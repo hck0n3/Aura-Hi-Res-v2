@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -129,6 +130,7 @@ fun AuraWrappedScreen(
     val songs by viewModel.songs.collectAsState()
     val photos by viewModel.artistPhotos.collectAsState()
     val savedPlaylistId by viewModel.savedPlaylistId.collectAsState()
+    val savedGenrePlaylists by viewModel.savedGenrePlaylists.collectAsState()
     val isTvOrCar = rememberIsTvOrCar()
     val background = Brush.verticalGradient(listOf(AuraPalette.Violet.copy(alpha = 0.55f), AuraPalette.Ground))
     // -1 = the hub; otherwise the story the stories opened at. The Home card's «¡Vamos allá!» asks for the stories at once.
@@ -137,6 +139,8 @@ fun AuraWrappedScreen(
         mutableIntStateOf(if (stories) 0 else -1)
     }
     var showList by rememberSaveable { mutableStateOf(false) }
+    // The genre whose list is open (owner 2026-12-06: one list per top genre); null = none.
+    var openGenre by rememberSaveable { mutableStateOf<String?>(null) }
     // Kept here so the hub comes back where it was after the stories or the list.
     val hubListState = rememberLazyListState()
 
@@ -156,6 +160,8 @@ fun AuraWrappedScreen(
             val summary = done?.summary
             // An artist with no photo shows the cover of their most listened song instead of an empty circle.
             val artistArt = remember(photos, summary) { summary?.let { WrappedHub.artistArtwork(photos, it) } ?: photos }
+            val genreLists = remember(summary) { summary?.let { WrappedHub.genreLists(it) }.orEmpty() }
+            val genreList = genreLists.firstOrNull { it.genre.key == openGenre }
             when (val s = state) {
                 WrappedViewModel.State.Loading -> CircularProgressIndicator(
                     color = AuraPalette.Teal,
@@ -186,6 +192,26 @@ fun AuraWrappedScreen(
                                 showList = false
                             },
                         )
+                    } else if (genreList != null) {
+                        BackHandler {
+                            ActionLog.tap(ActionId.WRAPPED_LIST_CLOSE)
+                            openGenre = null
+                        }
+                        val key = genreList.genre.key
+                        AuraWrappedTopSongs(
+                            navController = navController,
+                            title = stringResource(R.string.wrapped_genre_list, genreList.genre.name, auraWrappedPeriodLabel(s.period)),
+                            entries = genreList.songs,
+                            songs = songs,
+                            saved = key in savedGenrePlaylists,
+                            onSave = { name -> viewModel.saveGenreSongs(key, name) },
+                            onOpenSaved = { savedGenrePlaylists[key]?.let { navController.navigateOnce("local_playlist/$it") } },
+                            onBack = {
+                                ActionLog.tap(ActionId.WRAPPED_LIST_CLOSE)
+                                openGenre = null
+                            },
+                            art = { size -> AuraWrappedGenreListArt(summary, genreList.genre, size) },
+                        )
                     } else if (storyStart < 0) {
                         // Not composed under the stories: nothing behind them can take a tap or the remote's focus.
                         AuraWrappedHub(
@@ -201,6 +227,11 @@ fun AuraWrappedScreen(
                                 ActionLog.tap(ActionId.WRAPPED_LIST_OPEN)
                                 showList = true
                             },
+                            genreLists = genreLists,
+                            onOpenGenreList = {
+                                ActionLog.tap(ActionId.WRAPPED_LIST_OPEN)
+                                openGenre = it
+                            },
                         )
                     } else {
                         Unit
@@ -208,7 +239,7 @@ fun AuraWrappedScreen(
                 }
             }
 
-            if ((storyStart < 0 || ready == null || summary == null) && !(showList && ready != null)) {
+            if ((storyStart < 0 || ready == null || summary == null) && !((showList || genreList != null) && ready != null)) {
                 AuraIconButton(
                     icon = Icons.Rounded.Close,
                     contentDescription = stringResource(R.string.close),
@@ -322,6 +353,8 @@ private fun AuraWrappedHub(
     songs: Map<String, Song>,
     onStories: (Int) -> Unit,
     onOpenList: () -> Unit,
+    genreLists: List<WrappedHub.GenreList>,
+    onOpenGenreList: (String) -> Unit,
 ) {
     // Side by side only on a wide window by the wide shell's own rule: never a phone on its side.
     val window = auraWindowInfo()
@@ -439,6 +472,26 @@ private fun AuraWrappedHub(
                                 playTopSongs(entry.id, false)
                             },
                             onLongClick = song?.let { s -> { openSongMenu(s) } },
+                        )
+                    }
+                }
+            } }
+        }
+
+        // Owner 2026-12-06: one list per top genre, with its most listened songs; a card opens its list.
+        if (genreLists.isNotEmpty()) {
+            item(key = "wrapped_hub_genre_lists", contentType = "wrapped_hub_shelf") { Column {
+                AuraSectionHeader(title = stringResource(R.string.wrapped_genre_lists))
+                AuraWrappedShelf {
+                    items(genreLists, key = { "genre_list_" + it.genre.key }) { list ->
+                        AuraWrappedListCover(
+                            title = stringResource(R.string.wrapped_genre_list, list.genre.name, periodLabel),
+                            body = pluralStringResource(R.plurals.n_song, list.songs.size, list.songs.size),
+                            label = periodLabel,
+                            entries = list.songs,
+                            size = 150.dp,
+                            onClick = { onOpenGenreList(list.genre.key) },
+                            art = { size -> AuraWrappedGenreListArt(summary, list.genre, size) },
                         )
                     }
                 }
@@ -710,7 +763,8 @@ private fun AuraWrappedGlyphBlock(size: Dp, content: @Composable () -> Unit) {
 
 /**
  * The cover of «Tus canciones más escuchadas»: the first four covers in a square (one cover with fewer) with the period
- * written on it, then the list's name and line. Opens the list.
+ * written on it, then the list's name and line. Opens the list. [art], when given, draws the square instead of the covers
+ * (a genre's list: [AuraWrappedGenreListArt]).
  */
 @Composable
 internal fun AuraWrappedListCover(
@@ -720,6 +774,7 @@ internal fun AuraWrappedListCover(
     entries: List<ListeningStats.Entry>,
     size: Dp,
     onClick: (() -> Unit)?,
+    art: (@Composable (Dp) -> Unit)? = null,
 ) {
     val isTvOrCar = rememberIsTvOrCar()
     Column(
@@ -737,7 +792,9 @@ internal fun AuraWrappedListCover(
                 .background(AuraPalette.coverPlaceholder(title)),
         ) {
             val covers = entries.take(4)
-            if (covers.size == 4) {
+            if (art != null) {
+                art(size)
+            } else if (covers.size == 4) {
                 Column {
                     covers.chunked(2).forEach { pair ->
                         Row {
@@ -776,6 +833,17 @@ internal fun AuraWrappedListCover(
             Text(text = body, style = AuraType.RowSubtitle, color = AuraPalette.OnGroundMuted, maxLines = 2, overflow = AuraDefaultOverflow)
         }
     }
+}
+
+/** The square of a genre's list: the genre's own covers, as its tile draws them ([GenreArt]); nothing is fetched. */
+@Composable
+internal fun AuraWrappedGenreListArt(summary: ListeningStats.Summary, genre: ListeningStats.Entry, size: Dp) {
+    AuraGenreArt(
+        art = GenreArt.pick(summary.genreCovers[genre.key].orEmpty(), null, genre.name),
+        size = size,
+        seed = genre.key,
+        shape = RectangleShape,
+    )
 }
 
 // ── Playing the top songs, and their menu ─────────────────────────────────────────────────────────────────────────────

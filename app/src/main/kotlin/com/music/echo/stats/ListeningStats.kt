@@ -124,6 +124,12 @@ object ListeningStats {
         val artistSongs: Map<String, List<String>> = emptyMap(),
         val albumSongs: Map<String, List<String>> = emptyMap(),
         val genreSongs: Map<String, List<String>> = emptyMap(),
+        /**
+         * Owner 2026-12-06 («una lista por cada género más escuchado … con las canciones que más haya escuchado de ese
+         * género»): [Entry.key] of a genre -> the rows of its [genreSongs], in that order, at most `limit` (as long as
+         * [topSongs]). Nothing is fetched.
+         */
+        val genreSongEntries: Map<String, List<Entry>> = emptyMap(),
         /** The songs heard on [topDay] / on the days of [longestStreak], the most listened on those days first. */
         val topDaySongs: List<String> = emptyList(),
         val longestStreakSongs: List<String> = emptyList(),
@@ -366,6 +372,7 @@ object ListeningStats {
             artistSongs = artistLists,
             albumSongs = albumLists,
             genreSongs = genreLists,
+            genreSongEntries = genreLists.mapValues { (_, ids) -> ids.take(limit).mapNotNull { songAcc[it]?.entry() } },
             topDaySongs = topDayList,
             longestStreakSongs = streakList,
             listedSongs = (artistLists.values + albumLists.values + genreLists.values + listOf(topDayList, streakList))

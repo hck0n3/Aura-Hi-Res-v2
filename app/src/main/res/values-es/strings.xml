@@ -1140,6 +1140,9 @@
     <string name="wrapped_evidence_per_day">%1$s de música cada día que escuchaste</string>
     <string name="wrapped_final_artists">Artistas</string>
     <string name="wrapped_final_songs">Canciones</string>
+    <!-- Dueño 2026-12-06: una lista por cada género más escuchado en «Tu año en Aura». -->
+    <string name="wrapped_genre_lists">Tus listas por género</string>
+    <string name="wrapped_genre_list">Lo más escuchado de %1$s en %2$s</string>
     <string name="playlist_enhance">Mejorar</string>
     <string name="playlist_enhance_suggested">Sugerida</string>
     <string name="playlist_enhance_hide">Ocultar sugerencia</string>
