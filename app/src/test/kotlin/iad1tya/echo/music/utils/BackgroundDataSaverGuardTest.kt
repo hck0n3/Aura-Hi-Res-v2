@@ -1,6 +1,7 @@
 package iad1tya.echo.music.utils
 
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -27,11 +28,18 @@ class BackgroundDataSaverGuardTest {
     @Test
     fun `Wi-Fi only with the switch on, any network with it off, and nothing overwritten before it is read`() {
         val n = main("utils/BackgroundNetwork.kt")
-        assertTrue(n.contains("fun networkType(): NetworkType = networkTypeFor(dataSaver == true)"))
         assertTrue(n.contains("if (dataSaverOn) NetworkType.UNMETERED else NetworkType.CONNECTED"))
-        assertTrue(n.contains("if (dataSaver == null) ExistingPeriodicWorkPolicy.KEEP else ExistingPeriodicWorkPolicy.UPDATE"))
-        assertTrue(n.contains(".map { it[DataSaverEnabledKey] ?: false }\n            .distinctUntilChanged()"))
-        assertFalse("event-driven, no polling", n.contains("delay(") || n.contains("while (true)"))
+        // ONE read of the switch per schedule call: the constraint and the policy can never disagree.
+        val oneRead = n.substringAfter("fun periodic(): Periodic {").substringBefore("\n    }")
+        assertTrue(oneRead.contains("val on = dataSaver"))
+        assertTrue(oneRead.contains("networkTypeFor(on == true),"))
+        assertTrue(oneRead.contains("if (on == null) ExistingPeriodicWorkPolicy.KEEP else ExistingPeriodicWorkPolicy.UPDATE,"))
+        assertEquals("dataSaver read once", 1, Regex("dataSaver\\b").findAll(oneRead).count())
+        assertTrue(n.contains(".map { it[DataSaverEnabledKey] ?: false }\n                    .distinctUntilChanged()"))
+        // A DataStore failure does not end the follow for good (PrefsBridge C3 pattern); bounded, not polling.
+        assertTrue(n.contains("if (failure is kotlinx.coroutines.CancellationException) throw failure"))
+        assertTrue(n.contains("if (attempt >= 5) break"))
+        assertEquals("the only delay is the bounded retry", 1, Regex("delay\\(").findAll(n).count())
         for ((file, _) in periodic) {
             assertTrue(file, n.contains(file.substringAfterLast('/').removeSuffix(".kt") + "."))
         }
@@ -45,8 +53,9 @@ class BackgroundDataSaverGuardTest {
             val enqueue = src.indexOf("enqueueUniquePeriodicWork", at)
             assertTrue(file, enqueue > at)
             val schedule = src.substring(src.lastIndexOf("fun schedule(", at), src.indexOf("\n", src.indexOf("request", enqueue + 30)))
-            assertTrue(file, schedule.contains("BackgroundNetwork.networkType()"))
-            assertTrue(file, schedule.contains("BackgroundNetwork.policy()"))
+            assertEquals(file, 1, Regex("BackgroundNetwork\\.periodic\\(\\)").findAll(schedule).count())
+            assertTrue(file, schedule.contains(".setRequiredNetworkType(network.networkType)"))
+            assertTrue(file, schedule.contains("network.policy"))
             assertTrue(file, schedule.contains("setRequiresBatteryNotLow(true)"))
             assertFalse(file, schedule.contains("NetworkType.CONNECTED"))
         }
@@ -59,10 +68,29 @@ class BackgroundDataSaverGuardTest {
     @Test
     fun `the cold-start kicks that stand in for a missed daily run follow the switch too`() {
         val daily = main("reco/AutoRecoPlaylistWorker.kt").substringAfter("suspend fun enqueueIfStale(")
-        assertTrue(daily.contains("if (stale) runNow(context, iad1tya.echo.music.utils.BackgroundNetwork.networkTypeFor(prefs[iad1tya.echo.music.constants.DataSaverEnabledKey] == true))"))
+        assertTrue(daily.contains("if (stale) catchUp(context, iad1tya.echo.music.utils.BackgroundNetwork.networkTypeFor(prefs[iad1tya.echo.music.constants.DataSaverEnabledKey] == true))"))
         val weekly = main("reco/WeeklyDiscoveryWorker.kt").substringAfter("suspend fun enqueueIfStale(")
         assertTrue(weekly.contains("BackgroundNetwork.networkTypeFor(prefs[iad1tya.echo.music.constants.DataSaverEnabledKey] == true)"))
-        assertTrue(weekly.contains("runNow(context, force = false, networkType = networkType)"))
+        assertTrue(weekly.contains("if (WeekKey.isStale(last, LocalDateTime.now())) catchUp(context, networkType)"))
+        // The kick is tagged, KEEPs (never restarts or downgrades a run) and shares the user's unique name...
+        for (file in listOf("reco/AutoRecoPlaylistWorker.kt", "reco/WeeklyDiscoveryWorker.kt")) {
+            val kick = main(file).substringAfter("fun catchUp(")
+            assertTrue(file, kick.contains("policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP"))
+            assertTrue(file, kick.contains(".addTag(CATCH_UP_TAG)"))
+            assertTrue(file, kick.contains("enqueueUniqueWork(WORK_NAME_NOW, policy, request)"))
+        }
+        // ...while the user's own runs REPLACE on any network, so a kick waiting for Wi-Fi never holds them back.
+        val dailyNow = main("reco/AutoRecoPlaylistWorker.kt").substringAfter("fun runNow(context: Context) {").substringBefore("fun enqueueIfStale(")
+        assertTrue(dailyNow.contains(".setRequiredNetworkType(NetworkType.CONNECTED)"))
+        assertTrue(dailyNow.contains("ExistingWorkPolicy.REPLACE"))
+        val weeklyNow = main("reco/WeeklyDiscoveryWorker.kt").substringAfter("fun runNow(context: Context, force: Boolean) {").substringBefore("fun catchUp(")
+        assertTrue(weeklyNow.contains("setRequiredNetworkType(NetworkType.CONNECTED)"))
+        assertTrue(weeklyNow.contains("enqueueUniqueWork(WORK_NAME_NOW, ExistingWorkPolicy.REPLACE, request)"))
+        // A switch change moves a kick still waiting to the new rule.
+        val n = main("utils/BackgroundNetwork.kt")
+        assertTrue(n.contains("getWorkInfosByTag(tag).get().any { it.state == WorkInfo.State.ENQUEUED }"))
+        assertTrue(n.contains("iad1tya.echo.music.reco.AutoRecoPlaylistWorker.catchUp(app, type, ExistingWorkPolicy.REPLACE)"))
+        assertTrue(n.contains("iad1tya.echo.music.reco.WeeklyDiscoveryWorker.catchUp(app, type, ExistingWorkPolicy.REPLACE)"))
     }
 
     @Test
