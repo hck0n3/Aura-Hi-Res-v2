@@ -1,5 +1,6 @@
 package iad1tya.echo.music.reco
 
+import iad1tya.echo.music.playback.AutoplayChip
 import iad1tya.echo.music.reco.StyleContinuity.Verdict
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -116,6 +117,15 @@ class InfiniteQueueSeedLaneTest {
         assertTrue(SeedArtistStudy.christianBio("Es un ministerio de alabanza y adoración de Guatemala."))
         assertTrue(SeedArtistStudy.christianBio("Es un grupo musical dominicano de corte cristiano."))
         assertTrue("plural", SeedArtistStudy.christianBio("The Clark Sisters are an American group of gospel singers."))
+        // second review M-c
+        assertTrue(SeedArtistStudy.christianBio("Barak es uno de los grupos de música cristiana más escuchados de República Dominicana."))
+        assertTrue(SeedArtistStudy.christianBio("Lecrae is one of the best-known Christian hip hop artists."))
+        assertTrue(
+            "several abbreviations before the defining sentence",
+            SeedArtistStudy.christianBio(
+                "Juan Pérez Jr. (n. ca. 1980 en Santo Domingo, Rep. Dom.) es un rapero dominicano de música urbana cristiana.",
+            ),
+        )
     }
 
     @Test
@@ -125,6 +135,11 @@ class InfiniteQueueSeedLaneTest {
         assertFalse(SeedArtistStudy.christianCatalogue(listOf("Gloria a Dios", "Flow", "Dale", "Pa' la calle")))
         assertFalse("names", SeedArtistStudy.christianCatalogue(listOf("Christian Nodal - Adiós amor", "Cristian Castro - Azul")))
         assertFalse("a place", SeedArtistStudy.christianCatalogue(listOf("En vivo desde San Cristóbal", "Dale")))
+        // second review M-b: a faith credit keeps its marker, a name in a credit does not count, «Christian Rap» says the faith
+        assertTrue(SeedArtistStudy.christianCatalogue(listOf("Victoria (Con Jesús)", "Dale")))
+        assertTrue(SeedArtistStudy.christianCatalogue(listOf("Mi refugio (Contigo Cristo)", "Dale")))
+        assertFalse(SeedArtistStudy.christianCatalogue(listOf("Adiós (feat. Christian Nodal)", "Dale")))
+        assertTrue(SeedArtistStudy.christianCatalogue(listOf("Christian Rap Mix", "Dale")))
     }
 
     @Test
@@ -136,6 +151,9 @@ class InfiniteQueueSeedLaneTest {
         for (g in listOf("Salsa y Tropical", "Urbano latino", "Pop", "R&B/Soul", "Regional Mexicano")) {
             assertFalse(g, GenreLane.isChristianGenre(g))
         }
+        // second review M-d: the lane of a track says so too
+        assertEquals(GenreLane.CHRISTIAN, GenreLane.laneOfTrack(mapOf("hillsong" to "Praise & Worship"), "Hillsong", "Oceans"))
+        assertEquals(GenreLane.CHRISTIAN, GenreLane.laneOfTrack(mapOf("lecrae" to "CCM"), "Lecrae", "Blessings"))
     }
 
     @Test
@@ -144,6 +162,19 @@ class InfiniteQueueSeedLaneTest {
         val cumbia = StyleContinuity.Target(setOf("cumbia"), TitleLanguage.ES, christian = false)
         assertEquals(Verdict.MATCH, candidate("Amor a primera vista", genre = "Regional Mexicano", target = cumbia, search = true).verdict)
         assertEquals(Verdict.OFF, candidate("Tu amor", genre = "Salsa y Tropical", search = true).verdict)
+    }
+
+    @Test
+    fun `only cumbia takes regional acts from its search, and regional never takes tropical ones`() {
+        // Second review D-3.
+        for (style in listOf("salsa", "merengue", "bachata", "vallenato")) {
+            val t = StyleContinuity.Target(setOf(style), TitleLanguage.ES, christian = false)
+            assertEquals(style, Verdict.OFF, candidate("Amor a primera vista", genre = "Regional Mexicano", target = t, search = true).verdict)
+        }
+        for (style in listOf("banda", "corridos")) {
+            val t = StyleContinuity.Target(setOf(style), TitleLanguage.ES, christian = false)
+            assertEquals(style, Verdict.OFF, candidate("Amor a primera vista", genre = "Salsa y Tropical", target = t, search = true).verdict)
+        }
     }
 
     @Test
@@ -214,7 +245,54 @@ class InfiniteQueueSeedLaneTest {
         assertTrue(service.contains("site = \"automix\","))
         assertTrue("an autoplay chip goes through the gate", service.contains("site = \"chip\","))
         assertTrue(service.contains("exactStyle.chipTitle = chip.label"))
-        assertTrue("a chip the faith leaves nothing of applies as before", service.contains(")?.takeIf { it.isNotEmpty() } ?: items"))
+        // second review D-1: a chip the faith leaves nothing of changes nothing (steer undone, highlight reverted)
+        val chip = service.substringAfter("fun selectAutoplayChip(chip: AutoplayChip) {").substringBefore("\n    }\n")
+        assertTrue(chip.contains("exactStyle.chipKind = chip.kind"))
+        assertTrue(chip.contains("if (gated.isEmpty()) {"))
+        assertFalse("never the unfiltered chip batch in a faith queue", chip.contains("?.takeIf { it.isNotEmpty() } ?: items"))
+        assertTrue("an artist chip's finds prove no faith", gate.contains("faithSource = gateTarget.christian && steer?.provesFaith != false,"))
+        // second review M-e: when the continuation stands the chip down, the highlight goes back to «Relacionado»
+        assertTrue(engine.contains("if (chipWas) standDownChipSteer()"))
+        assertTrue(service.contains("_autoplaySelectedChip.value = _autoplayChips.value.firstOrNull { it.kind == AutoplayChip.Kind.RELATED }"))
+        // second review D-2 / M-a: a tapped song's first batch waits for the seed study inside the genre window; one wait per queue
+        assertTrue(service.contains("withTimeoutOrNull(ENRICH_BEFORE_SCORE_MS) { enrichJob.join(); seedStudy?.join() }"))
+        assertTrue(gate.contains("st.seedStudy?.takeIf { it.isActive && st.seedStudyAwaited.compareAndSet(false, true) }"))
+        // second review M-d
+        assertTrue(gate.contains("GenreLane.lookupGenre(genres, t.primary)?.let { GenreLane.isChristianGenre(it) } == true ||"))
+    }
+
+    @Test
+    fun `the owner's scenario - a secular related artist's chip in a christian dembow queue lets none of its songs in`() {
+        // The rescue search under an artist chip proves no faith: its finds need their own Christian evidence.
+        val steer = iad1tya.echo.music.playback.steerSearchFor(
+            mood = false, moodTitle = null, chipKind = iad1tya.echo.music.playback.AutoplayChip.Kind.ARTIST, chipTitle = "Artista Secular",
+            seedStyles = setOf("dembow"), language = TitleLanguage.ES,
+        )
+        assertEquals("Artista Secular cristiano", steer.query)
+        assertFalse(steer.provesFaith)
+        val lane = ContextLane.Lane(null, mixed = false, christian = true, families = emptySet())
+        val secularSong = ContextLane.Candidate(
+            Verdict.MATCH, ContextLane.candidateLanguage(null, null, spanishHint = false), MusicStyle.FAMILY_URBAN, christian = false,
+        )
+        assertNull("its secular songs never enter the christian queue", ContextLane.tier(lane, secularSong))
+        assertEquals(0, ContextLane.tier(lane, ContextLane.Candidate(secularSong.verdict, secularSong.language, secularSong.family, christian = true)))
+    }
+
+    @Test
+    fun `the rescue search of each chip kind`() {
+        fun steer(kind: AutoplayChip.Kind?, title: String?) =
+            iad1tya.echo.music.playback.steerSearchFor(false, null, kind, title, setOf("dembow"), TitleLanguage.ES)
+        val related = steer(AutoplayChip.Kind.RELATED, "Relacionado")
+        assertEquals("«Relacionado» asks for the seed's style in its faith", StyleContinuity.searchQuery("dembow", TitleLanguage.ES, christian = true), related.query)
+        assertTrue(related.provesFaith)
+        assertNull("a mix whose title names no style does not search", steer(AutoplayChip.Kind.MIX, "Mix de Juan").query)
+        assertEquals(StyleContinuity.searchQuery("bachata", TitleLanguage.ES, christian = true), steer(AutoplayChip.Kind.MIX, "Bachata Mix").query)
+        val noSeedStyle = iad1tya.echo.music.playback.steerSearchFor(false, null, AutoplayChip.Kind.RELATED, "Relacionado", null, TitleLanguage.ES)
+        assertEquals(StyleContinuity.christianQuery(TitleLanguage.ES), noSeedStyle.query)
+        assertTrue("then it is filler only", noSeedStyle.generic)
+        val mood = iad1tya.echo.music.playback.steerSearchFor(true, "Entrenamiento", null, null, setOf("dembow"), TitleLanguage.ES)
+        assertEquals("Entrenamiento cristiano", mood.query)
+        assertTrue(mood.provesFaith)
     }
 
     @Test
