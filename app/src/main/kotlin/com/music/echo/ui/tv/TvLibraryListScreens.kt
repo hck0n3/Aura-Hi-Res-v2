@@ -42,6 +42,7 @@ internal fun TvArtistSongsScreen(
     navController: NavController,
     artistId: String,
     ownLibrary: Boolean,
+    matchName: String,
     viewModel: ArtistSongsViewModel = hiltViewModel(),
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
@@ -107,7 +108,7 @@ internal fun TvArtistSongsScreen(
                 text = stringResource(R.string.tv_library_manage),
                 onClick = {
                     ActionLog.tap(ActionId.TV_COL_MANAGE)
-                    navController.navigateOnce("$TV_ARTIST_SONGS_MANAGE_ROUTE/$artistId?ownLibrary=$ownLibrary")
+                    navController.navigateOnce("$TV_ARTIST_SONGS_MANAGE_ROUTE/$artistId?ownLibrary=$ownLibrary&matchName=${android.net.Uri.encode(matchName)}")
                 },
             )
         },

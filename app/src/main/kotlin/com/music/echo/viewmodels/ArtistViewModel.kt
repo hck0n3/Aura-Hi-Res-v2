@@ -1145,6 +1145,8 @@ class ArtistViewModel @Inject constructor(
     // Display name used to bridge YouTube channel ids and local LA######## artist rows that share a name.
     // Updated whenever the page (or a local artist row) resolves — empty means id-only matching.
     private val libraryMatchName = MutableStateFlow("")
+    /** The name «Tu biblioteca» matches with, handed to its «Ver todo» so both list the same songs (row 965). */
+    val artistPageLibraryName: StateFlow<String> = libraryMatchName
 
     // FULL local song list for this artist. [librarySongs] below is deliberately a 3-item PREVIEW for the
     // shelf, so any action that plays "the artist's songs" (Shuffle / Play all) must read this instead —
@@ -1176,7 +1178,6 @@ class ArtistViewModel @Inject constructor(
     // (DatabaseDao.artistPageLibrarySongs); no like, nothing there. [allLibrarySongs] stays the broad local catalogue on purpose:
     // it is what a local-files artist and the offline fallback (`showLocal`) list and play, where downloads and
     // device files must not disappear. Same explicit / video filters and order as [allLibrarySongs].
-
     val artistPageLibrarySongs = context.dataStore.data
         .map { (it[HideExplicitKey] ?: false) to ((it[HideVideoSongsKey] ?: false) || (it[DataSaverEnabledKey] ?: false)) }
         .distinctUntilChanged()

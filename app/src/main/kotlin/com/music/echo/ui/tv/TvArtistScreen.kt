@@ -59,6 +59,7 @@ import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.artistAbout
 import iad1tya.echo.music.ui.newui.artistBioSourceRes
 import iad1tya.echo.music.ui.newui.artistSectionKeys
+import iad1tya.echo.music.ui.newui.artistOwnLibrarySongsRoute
 import iad1tya.echo.music.ui.newui.auraArtistOnlineSections
 import iad1tya.echo.music.ui.newui.auraArtistOpenSectionAll
 import iad1tya.echo.music.ui.newui.auraArtistOpenThisIs
@@ -107,6 +108,7 @@ internal fun TvArtistScreen(
     val subscribed by viewModel.isSubscribed.collectAsState()
     val allLibrarySongs by viewModel.allLibrarySongs.collectAsState()
     val artistPageLibrarySongs by viewModel.artistPageLibrarySongs.collectAsState()
+    val artistPageLibraryName by viewModel.artistPageLibraryName.collectAsState()
     val hasFailed by viewModel.hasFailed.collectAsState()
     val latestReleaseDates by viewModel.latestReleaseDates.collectAsState()
     val fallbackBio by viewModel.fallbackBio.collectAsState()
@@ -338,7 +340,7 @@ internal fun TvArtistScreen(
                         icon = AuraIcons.Library,
                         onClick = {
                             ActionLog.tap(ActionId.TV_ART_LIBRARY)
-                            navController.navigate("artist/${viewModel.artistId}/songs?ownLibrary=true")
+                            navController.navigate(artistOwnLibrarySongsRoute(viewModel.artistId, artistPageLibraryName))
                         },
                     )
                 }

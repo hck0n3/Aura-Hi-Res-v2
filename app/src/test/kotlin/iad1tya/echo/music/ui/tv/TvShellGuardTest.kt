@@ -648,11 +648,11 @@ class TvShellGuardTest {
         assertTrue(lists.contains("artistSongsShuffle(playerConnection, name, songs, contextId, playedForStart, resetMemory)"))
         assertTrue(classic.contains("artistSongsShuffle(playerConnection, artist?.artist?.name, songs, artistShuffleContextId, artistPlayedForStart, resetMemory)"))
         assertTrue(lists.contains("val contextId = artist?.id?.let { \"AR:\$it\" }") && classic.contains("val artistShuffleContextId = artist?.id?.let { \"AR:\$it\" }"))
-        assertTrue(lists.contains("navController.navigateOnce(\"\$TV_ARTIST_SONGS_MANAGE_ROUTE/\$artistId?ownLibrary=\$ownLibrary\")"))
+        assertTrue(lists.contains("navController.navigateOnce(\"\$TV_ARTIST_SONGS_MANAGE_ROUTE/\$artistId?ownLibrary=\$ownLibrary&matchName=\${android.net.Uri.encode(matchName)}\")"))
         val nav = main("ui/screens/NavigationBuilder.kt")
         assertTrue(
             nav.contains(
-                "route = \"\$TV_ARTIST_SONGS_MANAGE_ROUTE/{artistId}?ownLibrary={ownLibrary}\",",
+                "route = \"\$TV_ARTIST_SONGS_MANAGE_ROUTE/{artistId}?ownLibrary={ownLibrary}&matchName={matchName}\",",
             ),
         )
         assertTrue(nav.substringAfter("route = \"\$TV_ARTIST_SONGS_MANAGE_ROUTE/").substringBefore("composable(").contains("ArtistSongsScreen(navController, scrollBehavior)"))

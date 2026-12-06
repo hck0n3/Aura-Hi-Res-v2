@@ -196,8 +196,9 @@ fun AuraArtistScreen(
     val allLibrarySongs by viewModel.allLibrarySongs.collectAsState()
     // Row 894: a song the artist has on the phone AND in the cloud plays its best copy (BestSourcePolicy); every copy stays listed.
     val bestTwinOf = remember(allLibrarySongs) { BestSourcePolicy.bestTwins(allLibrarySongs.map(::bestSourceCandidate)) }
-    // Owner 2026-11-23: the online page's «Tu biblioteca» = liked songs + songs in his own playlists only.
+    // Owner 2026-12-06 (row 965): the online page's «Tu biblioteca» = the artist's liked songs only.
     val artistPageLibrarySongs by viewModel.artistPageLibrarySongs.collectAsState()
+    val artistPageLibraryName by viewModel.artistPageLibraryName.collectAsState()
     val libraryAlbums by viewModel.libraryAlbums.collectAsState()
     val artistVideoUrl by viewModel.artistVideoUrl.collectAsState()
     val artistVideoSong by viewModel.artistVideoSong.collectAsState()
@@ -285,7 +286,7 @@ fun AuraArtistScreen(
     val filteredLibrarySongsYt = remember(artistPageLibrarySongs, hideExplicit) {
         if (hideExplicit) artistPageLibrarySongs.filter { !it.song.explicit } else artistPageLibrarySongs
     }
-    // YouTube artist view: local "Tu biblioteca" preview is drawn when there is anything local.
+    // YouTube artist view: "Tu biblioteca" is drawn only when the artist has liked songs.
     val showedLocalLibraryPreview = !showLocal && filteredLibrarySongsYt.isNotEmpty()
     // Exact release dates for «Último lanzamiento» (one iTunes lookup per artist per session, only from
     // this screen — the classic screen has no such card and never pays for it).
@@ -836,7 +837,7 @@ fun AuraArtistScreen(
                 } else {
                     // Popular → albums → videos, then "Tu biblioteca". Putting the local list under
                     // populares packed the top of the page (owner: ruins the layout). Never instead of
-                    // populares. Play uses the FULL local catalogue (`allLibrarySongs`). YTM's own
+                    // populares. A tap plays this liked list (`filteredLibrarySongsYt`). YTM's own
                     // "From your library" shelf is always filtered out (row 965: only liked songs here).
                     val showLibrarySection = showedLocalLibraryPreview
                     val libraryInsertIndex = if (showLibrarySection) {
@@ -855,6 +856,7 @@ fun AuraArtistScreen(
                                 ?: context.getString(R.string.unknown_artist),
                             headerTitle = yourLibraryTitle,
                             artistId = viewModel.artistId,
+                            matchName = artistPageLibraryName,
                             mediaMetadataId = mediaMetadata?.id,
                             isPlaying = isPlaying,
                             isTvOrCar = isTvOrCar,
@@ -883,6 +885,7 @@ fun AuraArtistScreen(
                                     ?: context.getString(R.string.unknown_artist),
                                 headerTitle = yourLibraryTitle,
                                 artistId = viewModel.artistId,
+                                matchName = artistPageLibraryName,
                                 mediaMetadataId = mediaMetadata?.id,
                                 isPlaying = isPlaying,
                                 isTvOrCar = isTvOrCar,
@@ -1167,6 +1170,7 @@ fun AuraArtistScreen(
                                 ?: context.getString(R.string.unknown_artist),
                             headerTitle = yourLibraryTitle,
                             artistId = viewModel.artistId,
+                            matchName = artistPageLibraryName,
                             mediaMetadataId = mediaMetadata?.id,
                             isPlaying = isPlaying,
                             isTvOrCar = isTvOrCar,
@@ -1352,12 +1356,17 @@ private fun AuraArtistHero(
     }
 }
 
+/** «Ver todo» of an artist's «Tu biblioteca» (phone and TV): the liked-only list, matched with the section's [matchName] (row 965). */
+internal fun artistOwnLibrarySongsRoute(artistId: String, matchName: String): String =
+    "artist/$artistId/songs?ownLibrary=true&matchName=${android.net.Uri.encode(matchName)}"
+
 private fun LazyListScope.auraArtistLibraryPreviewItems(
     songs: List<Song>,
     allSongs: List<Song>,
     artistName: String,
     headerTitle: String,
     artistId: String,
+    matchName: String,
     mediaMetadataId: String?,
     isPlaying: Boolean,
     isTvOrCar: Boolean,
@@ -1370,8 +1379,8 @@ private fun LazyListScope.auraArtistLibraryPreviewItems(
     item(key = "aura_artist_library_preview_label", contentType = "aura_artist_library_preview_label") {
         AuraSectionHeader(
             title = headerTitle,
-            // Row 673: the full list behind this section is the same likes + own-playlists list.
-            onClick = { navController.navigate("artist/$artistId/songs?ownLibrary=true") },
+            // Row 965: the full list behind this section is the same liked-only list, matched with the same name.
+            onClick = { navController.navigate(artistOwnLibrarySongsRoute(artistId, matchName)) },
             modifier = Modifier.animateItem(),
         )
     }

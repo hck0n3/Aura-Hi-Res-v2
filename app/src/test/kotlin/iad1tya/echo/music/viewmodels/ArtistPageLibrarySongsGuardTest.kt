@@ -73,15 +73,25 @@ class ArtistPageLibrarySongsGuardTest {
     @Test
     fun `the section's full list is the same narrow list, every other way in keeps the wide one`() {
         val screen = main("ui/newui/AuraArtistScreen.kt")
-        assertTrue(screen.contains("onClick = { navController.navigate(\"artist/\$artistId/songs?ownLibrary=true\") },"))
+        assertTrue(screen.contains("onClick = { navController.navigate(artistOwnLibrarySongsRoute(artistId, matchName)) },"))
+        // Row 965: «Ver todo» matches with the section's own name (an artist with no row under this id listed nothing there).
+        assertTrue(screen.contains("\"artist/\$artistId/songs?ownLibrary=true&matchName=\${android.net.Uri.encode(matchName)}\""))
+        assertEquals(3, Regex("""matchName = artistPageLibraryName,""").findAll(screen).count())
+        assertTrue(main("viewmodels/ArtistViewModel.kt").contains("val artistPageLibraryName: StateFlow<String> = libraryMatchName"))
         // The local / offline page's «Canciones» opens the wide list.
         assertTrue(screen.contains("navController.navigate(\"artist/\${viewModel.artistId}/songs\")"))
         val nav = main("ui/screens/NavigationBuilder.kt")
-        assertTrue(nav.contains("route = \"artist/{artistId}/songs?ownLibrary={ownLibrary}\""))
+        assertTrue(nav.contains("route = \"artist/{artistId}/songs?ownLibrary={ownLibrary}&matchName={matchName}\""))
+        assertTrue(nav.substringAfter("navArgument(\"matchName\")").substringBefore("}").contains("defaultValue = \"\""))
+        assertTrue(nav.contains("matchName = backStackEntry.arguments?.getString(\"matchName\").orEmpty(),"))
         assertTrue(nav.substringAfter("navArgument(\"ownLibrary\")").substringBefore("}").contains("defaultValue = false"))
         val vm = main("viewmodels/LibraryViewModels.kt").substringAfter("class ArtistSongsViewModel").substringBefore("class LibraryMixViewModel")
         assertTrue(vm.contains("private val ownLibrary = savedStateHandle.get<Boolean>(\"ownLibrary\") ?: false"))
         assertTrue(vm.contains("(if (ownLibrary) database.artistPageLibrarySongs(artistId, name) else database.artistLibraryOrLikedSongs(artistId, name))"))
+        assertTrue(vm.contains("private val matchName = savedStateHandle.get<String>(\"matchName\").orEmpty()"))
+        assertTrue(vm.contains("artist.map { matchName.ifBlank { it?.artist?.name.orEmpty() } }.distinctUntilChanged(),"))
+        // Same video rule as the section: «Ocultar vídeos» or Data Saver.
+        assertTrue(vm.contains("(it[HideVideoSongsKey] ?: false) || (it[DataSaverEnabledKey] ?: false)"))
     }
 
     @Test
@@ -104,7 +114,7 @@ class ArtistPageLibrarySongsGuardTest {
         assertTrue(tv.contains("val artistPageLibrarySongs by viewModel.artistPageLibrarySongs.collectAsState()"))
         val button = tv.substringAfter("if (artistPageLibrarySongs.isNotEmpty()) {").substringBefore("if (hasFailed && artistPage == null) {")
         assertTrue(button.contains("text = stringResource(R.string.your_library)"))
-        assertTrue(button.contains("navController.navigate(\"artist/\${viewModel.artistId}/songs?ownLibrary=true\")"))
+        assertTrue(button.contains("navController.navigate(artistOwnLibrarySongsRoute(viewModel.artistId, artistPageLibraryName))"))
         assertFalse(tv.contains("if (allLibrarySongs.isNotEmpty()) {"))
     }
 }

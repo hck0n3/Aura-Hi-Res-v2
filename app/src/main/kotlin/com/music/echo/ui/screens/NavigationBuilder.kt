@@ -364,15 +364,20 @@ fun NavGraphBuilder.navigationBuilder(
     }
 
     composable(
-        route = "artist/{artistId}/songs?ownLibrary={ownLibrary}",
+        route = "artist/{artistId}/songs?ownLibrary={ownLibrary}&matchName={matchName}",
         arguments = listOf(
             navArgument("artistId") {
                 type = NavType.StringType
             },
-            // Row 673: true = opened from the online artist page's «Tu biblioteca» (likes + own playlists only).
+            // Row 965: true = opened from the online artist page's «Tu biblioteca» (liked songs only).
             navArgument("ownLibrary") {
                 type = NavType.BoolType
                 defaultValue = false
+            },
+            // Row 965: the name that section matched with (empty = the library row's name).
+            navArgument("matchName") {
+                type = NavType.StringType
+                defaultValue = ""
             },
         ),
     ) { backStackEntry ->
@@ -382,6 +387,7 @@ fun NavGraphBuilder.navigationBuilder(
                     navController = navController,
                     artistId = backStackEntry.arguments?.getString("artistId").orEmpty(),
                     ownLibrary = backStackEntry.arguments?.getBoolean("ownLibrary") == true,
+                    matchName = backStackEntry.arguments?.getString("matchName").orEmpty(),
                 )
             }
         } else {
@@ -391,7 +397,7 @@ fun NavGraphBuilder.navigationBuilder(
 
     // TV shell: «Gestionar» of an artist's «Tu biblioteca» opens its full page (the order of the songs).
     composable(
-        route = "$TV_ARTIST_SONGS_MANAGE_ROUTE/{artistId}?ownLibrary={ownLibrary}",
+        route = "$TV_ARTIST_SONGS_MANAGE_ROUTE/{artistId}?ownLibrary={ownLibrary}&matchName={matchName}",
         arguments = listOf(
             navArgument("artistId") {
                 type = NavType.StringType
@@ -399,6 +405,10 @@ fun NavGraphBuilder.navigationBuilder(
             navArgument("ownLibrary") {
                 type = NavType.BoolType
                 defaultValue = false
+            },
+            navArgument("matchName") {
+                type = NavType.StringType
+                defaultValue = ""
             },
         ),
     ) {

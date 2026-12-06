@@ -21,6 +21,7 @@ import iad1tya.echo.music.constants.ArtistSongSortTypeKey
 import iad1tya.echo.music.constants.ArtistSortDescendingKey
 import iad1tya.echo.music.constants.ArtistSortType
 import iad1tya.echo.music.constants.ArtistSortTypeKey
+import iad1tya.echo.music.constants.DataSaverEnabledKey
 import iad1tya.echo.music.constants.HideExplicitKey
 import iad1tya.echo.music.constants.HideVideoSongsKey
 import iad1tya.echo.music.constants.HideYoutubeShortsKey
@@ -356,6 +357,9 @@ constructor(
     // Row 965 / owner 2026-12-06: opened from the online artist page's «Tu biblioteca» → the same liked-only list; every other
     // way in (local / offline artist page, classic screen) keeps the wide library list.
     private val ownLibrary = savedStateHandle.get<Boolean>("ownLibrary") ?: false
+    // The name the page's section matched with (ArtistViewModel.libraryMatchName: the library row's name or the page title), so an
+    // artist with no row under this id lists here the same songs as there. Empty from every other way in: the row's name, as before.
+    private val matchName = savedStateHandle.get<String>("matchName").orEmpty()
     val artist =
         database
             .artist(artistId)
@@ -363,14 +367,15 @@ constructor(
 
     val songs =
         combine(
-            artist.map { it?.artist?.name.orEmpty() }.distinctUntilChanged(),
+            artist.map { matchName.ifBlank { it?.artist?.name.orEmpty() } }.distinctUntilChanged(),
             context.dataStore.data
                 .map {
                     Triple(
                         it[ArtistSongSortTypeKey].toEnum(ArtistSongSortType.CREATE_DATE) to (it[ArtistSongSortDescendingKey]
                             ?: true),
                         it[HideExplicitKey] ?: false,
-                        it[HideVideoSongsKey] ?: false
+                        // Same rule as the artist page's lists (ArtistViewModel): Data Saver hides videos too.
+                        (it[HideVideoSongsKey] ?: false) || (it[DataSaverEnabledKey] ?: false)
                     )
                 }.distinctUntilChanged(),
         ) { name, prefs -> name to prefs }
