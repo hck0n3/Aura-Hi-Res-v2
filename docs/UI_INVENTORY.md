@@ -6366,3 +6366,19 @@ local (fila ROWNE5).
 |---|---|---|---|---|
 | Tarjeta **«Radar de novedades · Nueva cada viernes»** (portada generada de Aura) → abre la lista (`UI.NOV.RADAR_LIST_OPEN`); ▶ «Reproducir todo» (`UI.NOV.RADAR_LIST_PLAY`) | Novedades (móvil), encima del estreno grande | `ui/newui/AuraNovedadesScreen.kt` | navegación + acción primaria | solo cuando la lista existe y tiene canciones, y sin filtro de tipo |
 | Estante **«Radar de novedades»** con su tarjeta → abre la lista (`UI.TV.NOV_RADAR_LIST_OPEN`); ▶ del título (`UI.TV.NOV_RADAR_LIST_PLAY`) | Novedades (TV), tras «Reproducir / Actualizar» | `ui/tv/TvNovedadesScreen.kt` | navegación + acción primaria | solo cuando la lista existe y tiene canciones |
+
+## Anexo 2026-12-06 (E4): «Descubrimiento semanal» y «Recomendado para ti (IA)» fijadas en Inicio, nada en Biblioteca — orden del dueño (se quitan dos estantes y su lugar en Biblioteca, a propósito)
+
+Dueño (2026-12-06): «El Descubrimiento semanal y Recomendados por IA lo quiero pineado en el Inicio, solo allí; no quiero que se
+repita en otro lado». Preguntado, eligió: «Fijadas en Inicio, nada en Biblioteca» (fila ROWNE4, que sustituye a la 955 para estas dos
+listas). Nada se pierde: las dos listas se abren y se reproducen desde su acceso fijado de Inicio, como cualquier lista fijada.
+
+| Pantalla | Qué cambia |
+|---|---|
+| Inicio (teléfono, tableta, plegable) ▸ Acceso rápido | «Descubrimiento semanal» y luego «Recomendado para ti (IA)» salen como las PRIMERAS listas fijadas (baldosa con su portada, toque = abre la lista, pulsación larga = su menú con «Quitar del inicio»). Se fijan solas una vez, cuando la lista existe; si se quitan, no vuelven. Cada una solo con su interruptor encendido (Ajustes ▸ Contenido ▸ «Descubrimiento semanal», Ajustes ▸ IA ▸ «Recomendado para ti (IA)») y con canciones. Con «Mostrar accesos fijados» apagado, las demás fijadas se ocultan pero estas dos siguen (ocupan el lugar de sus estantes, que ese interruptor nunca ocultaba). |
+| Inicio ▸ estante «Recomendado para ti (IA)» (filas con «Actualizado: …» y «Reproducir todo») y estante «Descubrimiento semanal» (cabecera «Nueva cada lunes» + tarjetas) | **Quitados** (también del «Orden aleatorio»). Sustituidos por los accesos fijados de arriba. El carrusel «Para ti» sigue usando las canciones de la lista de la IA como último recurso antes de lo reciente, como antes. |
+| TV ▸ Inicio | Igual: las dos listas son las primeras fijadas tras Me gusta, Descargado, Mi top y Aleatorio; sus estantes «Recomendado para ti (IA)» y «Descubrimiento semanal» con «Ver todo» se quitan. |
+| Biblioteca ▸ Listas (teléfono) y TV ▸ Tu biblioteca (Todo, Listas) | Ya no salen estas dos listas. |
+| Biblioteca ▸ Fijados | El fijado que la fila 955 puso (o marcó, si ya estaba fijado a mano) se quita una vez al arrancar la app, con el interruptor encendido o apagado. Solo un fijado a mano que esa fila nunca llegó a marcar se queda (se quita con «Editar»). |
+| Menú de estas dos listas | Sin «Anclar en Biblioteca». «Fijar playlist al inicio» / «Quitar del inicio» sigue. |
+| Ajustes ▸ Contenido ▸ «Descubrimiento semanal» | Descripción: «Una lista fijada en Inicio con unas 30 canciones…» (antes «en Inicio y en tu Biblioteca»). |
