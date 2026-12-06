@@ -225,8 +225,9 @@ constructor(
 
     private val refreshedArtistsThisSession = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
-    // Row ROWNE7: a refresh that failed is asked again on the next pass once the network changed or a minute went by.
-    private val refreshRetries = PhotoRetryGate()
+    // Row ROWNE7: a refresh that failed is asked again only after the network came back (this list re-emits on every song write
+    // while music plays, which must never be a retry), a minute and then ten after the failure, and at most three times a session.
+    private val refreshRetries = PhotoRetryGate(needsNetworkChange = true)
 
     init {
         viewModelScope.launch(Dispatchers.IO) {

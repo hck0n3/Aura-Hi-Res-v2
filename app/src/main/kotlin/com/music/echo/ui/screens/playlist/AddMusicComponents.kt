@@ -316,7 +316,8 @@ private fun FeaturedArtistItem(
             modifier = Modifier.size(72.dp),
         ) {
             // Row ROWNE7: the artist glyph stays under the photo, so a photo still loading, missing or failed shows it instead of
-            // an empty circle; the photo is asked again once when the network comes back (AuraStableCoverImage).
+            // an empty circle. A photo that failed, the first load included, is asked once more when the network comes back or
+            // when the row is redrawn a minute later (AuraStableCoverImage).
             Icon(
                 painter = painterResource(R.drawable.artist),
                 contentDescription = null,

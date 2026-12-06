@@ -46,6 +46,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -505,84 +506,91 @@ fun AuraStableCoverImage(
 ) {
     val context = LocalContext.current
     val identity = seed?.takeIf { it.isNotBlank() } ?: url
-    var paintedUrl by remember(identity) { mutableStateOf(url?.let(::upgradeAuraYoutubeCover)) }
-    var loadUrl by remember(identity) { mutableStateOf(url?.let(::upgradeAuraYoutubeCover)) }
-    // Row ROWNE7 (owner 2026-12-06: «En cualquier lado que deba cargar portadas de mi app tiene que cargarlas»): a cover whose
-    // whole chain failed stayed the placeholder until it left the screen. Now [fallbackUrl] is tried once, and then the original
-    // ONCE more when the network comes back or the cover is recomposed after [PhotoRetryGate.RETRY_AFTER_MS]: no loop, no timer.
-    var fallbackTried by remember(identity) { mutableStateOf(false) }
-    var failedAtMs by remember(identity) { mutableLongStateOf(0L) }
-    var failedEpoch by remember(identity) { mutableLongStateOf(0L) }
-    var retried by remember(identity) { mutableStateOf(false) }
-    LaunchedEffect(url) {
-        loadUrl = url?.let(::upgradeAuraYoutubeCover)
-        if (url == null) paintedUrl = null
-        fallbackTried = false
-        failedAtMs = 0L
-        retried = false
-    }
     fun requestData(raw: String) =
         if (decodeTo != null) raw.resize(decodeTo, decodeTo) else raw
-    fun failed() {
-        val next = loadUrl?.let(::downgradeAuraYoutubeCover)
-            ?: fallbackUrl?.let(::upgradeAuraYoutubeCover)
-                ?.takeIf { !fallbackTried && it != url?.let(::upgradeAuraYoutubeCover) }
-                ?.also { fallbackTried = true }
-        if (next == null) {
+    // Row ROWNE7 (owner 2026-12-06: «En cualquier lado que deba cargar portadas de mi app tiene que cargarlas»): EVERY request,
+    // the first one included, goes through the chain (the original's steps, then [fallbackUrl]'s while no valid cover of this item
+    // is on screen), each step a distinct request. When the original's steps all failed — whether the fallback loaded or nothing
+    // did — the original is asked ONCE more when the network comes back or the cover is recomposed after
+    // [PhotoRetryGate.RETRY_AFTER_MS]: no loop, no timer.
+    val chain = AuraCoverChain.of(url, fallbackUrl, ::requestData)
+    // The request drawn underneath for this item, and whether it loaded. It starts as the first step (drawn at once, as before) and,
+    // once loaded, stays under the next request until that one loads (no empty-plate flash). One that never loaded is no cover.
+    var painted by remember(identity) { mutableStateOf(chain.steps.firstOrNull()) }
+    var paintedOk by remember(identity) { mutableStateOf(false) }
+    var attempt by remember(identity, url) { mutableIntStateOf(0) }
+    var failedAtMs by remember(identity, url) { mutableLongStateOf(0L) }
+    var failedEpoch by remember(identity, url) { mutableLongStateOf(0L) }
+    var retried by remember(identity, url) { mutableStateOf(false) }
+    LaunchedEffect(url) {
+        if (url == null) painted = null
+    }
+    fun failed(index: Int) {
+        if (chain.originalExhaustedAt(index)) {
             failedAtMs = SystemClock.elapsedRealtime()
             failedEpoch = NetworkState.epoch.value
         }
-        loadUrl = next
+        attempt = chain.after(index, painted = paintedOk && painted != null) ?: -1
     }
     fun retryOriginal() {
         retried = true
         failedAtMs = 0L
-        loadUrl = url?.let(::upgradeAuraYoutubeCover)
+        attempt = 0
     }
-    if (url != null && loadUrl == null && failedAtMs != 0L && !retried) {
-        LaunchedEffect(identity, failedAtMs) {
+    if (url != null && failedAtMs != 0L && !retried) {
+        LaunchedEffect(identity, url, failedAtMs) {
             NetworkState.epoch.first { it != failedEpoch }
             retryOriginal()
         }
         SideEffect {
-            if (SystemClock.elapsedRealtime() - failedAtMs >= PhotoRetryGate.RETRY_AFTER_MS) retryOriginal()
+            val due = AuraCoverChain.retryDue(
+                failedAtMs = failedAtMs,
+                failedEpoch = failedEpoch,
+                nowMs = SystemClock.elapsedRealtime(),
+                epochNow = NetworkState.epoch.value,
+                waitMs = PhotoRetryGate.RETRY_AFTER_MS,
+            )
+            if (due) retryOriginal()
         }
     }
+    val current = chain.steps.getOrNull(attempt)
 
     Box(modifier) {
-        paintedUrl?.let { old ->
+        painted?.let { shown ->
             AsyncImage(
                 model = ImageRequest.Builder(context)
-                    .data(requestData(old))
+                    .data(shown)
                     .crossfade(false)
                     .build(),
                 contentDescription = null,
                 contentScale = contentScale,
+                onSuccess = { if (painted == shown) paintedOk = true },
+                // The first request of the item failing (or one never loaded): it leaves, and the chain goes on from it.
+                onError = {
+                    if (painted == shown && !paintedOk) {
+                        painted = null
+                        if (chain.steps.getOrNull(attempt) == shown) failed(attempt)
+                    }
+                },
                 modifier = Modifier.fillMaxSize(),
             )
         }
-        if (loadUrl != null && loadUrl != paintedUrl) {
+        if (current != null && current != painted) {
+            val index = attempt
             AsyncImage(
                 model = ImageRequest.Builder(context)
-                    .data(requestData(loadUrl!!))
+                    .data(current)
                     .crossfade(false)
                     .build(),
                 contentDescription = null,
                 contentScale = contentScale,
-                onSuccess = { paintedUrl = loadUrl },
-                onError = { failed() },
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else if (url != null && paintedUrl == null && loadUrl != null) {
-            AsyncImage(
-                model = ImageRequest.Builder(context)
-                    .data(requestData(loadUrl!!))
-                    .crossfade(false)
-                    .build(),
-                contentDescription = null,
-                contentScale = contentScale,
-                onSuccess = { paintedUrl = loadUrl },
-                onError = { failed() },
+                onSuccess = {
+                    if (attempt == index) {
+                        painted = current
+                        paintedOk = true
+                    }
+                },
+                onError = { if (attempt == index) failed(index) },
                 modifier = Modifier.fillMaxSize(),
             )
         }
