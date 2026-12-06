@@ -17,7 +17,9 @@ import org.junit.Test
  * Row ROWND3A (owner 2026-12-06): «que se quede en caché a menos que algo cambie; se reemplaza pero solo lo que cambió». An online
  * playlist's whole list is kept on the phone (per account) and shown at once; only YouTube's first page is read, and the other pages
  * only when it no longer matches the kept one or the kept one is a day old. A repair pass that did not get every answer runs again on
- * the kept list; a song no longer marked unavailable shows again; forgetting the account removes every kept list. The shown list still
+ * the kept list (at most [OnlinePlaylistKept.MAX_REPAIR_ATTEMPTS] such passes until the next full reload); a song no longer marked
+ * unavailable shows again; the memory copy is per account too, and forgetting the account removes every kept list — a pass still running
+ * then keeps nothing (its account is no longer the signed-in one). The shown list still
  * goes through [OnlinePlaylistViewModel.playlistSongs] (liked first, row 972).
  */
 class OnlinePlaylistKeptGuardTest {
@@ -80,6 +82,8 @@ class OnlinePlaylistKeptGuardTest {
         val forget = main("App.kt").substringAfter("suspend fun forgetAccount(context: Context) {")
         val removal = forget.indexOf(".removeAll(iad1tya.echo.music.viewmodels.OnlinePlaylistKept.PREFIX)")
         assertTrue("before the session goes", removal in 0 until forget.indexOf("YouTube.cookie = null"))
+        assertTrue("after the email (the account tag) is gone", forget.indexOf("settings.remove(AccountEmailKey)") in 0 until removal)
+        assertTrue(forget.indexOf("Timber.d(\"forgetAccount: DataStore preferences cleared\")") in 0 until removal)
         assertTrue(forget.indexOf("iad1tya.echo.music.viewmodels.OnlinePlaylistViewModel.trimMemory()") in 0 until removal)
     }
 
@@ -87,8 +91,11 @@ class OnlinePlaylistKeptGuardTest {
     fun `the view model shows the kept list, skips the other pages when unchanged and keeps only whole lists`() {
         val vm = main("viewmodels/OnlinePlaylistViewModel.kt")
         val fetch = vm.substringAfter("private fun fetchInitialPlaylistData()").substringBefore("private fun startProactiveBackgroundLoading()")
-        assertTrue(fetch.contains("keptName = OnlinePlaylistKept.nameOf(ImportFollowsAccounts.tagOf(context.dataStore.get(AccountEmailKey, \"\")), playlistId)"))
-        assertTrue(fetch.contains("val kept = if (completedCache[playlistId] == null) readKept(hideVideos) else null"))
+        assertTrue(vm.contains("OnlinePlaylistKept.nameOf(ImportFollowsAccounts.tagOf(context.dataStore.get(AccountEmailKey, \"\")), playlistId)"))
+        assertTrue(fetch.contains("val name = currentKeptName()\n            keptName = name"))
+        assertTrue(fetch.contains("val kept = if (completedCache[name] == null) readKept(hideVideos) else null"))
+        assertTrue(fetch.contains("val cached = completedCache[name]"))
+        assertFalse("the memory copy is per account", vm.contains("completedCache[playlistId]"))
         assertTrue(fetch.contains("if (kept != null && playlist.value == null) {"))
         assertTrue(fetch.contains("YouTube.playlist(playlistId)"))
         assertTrue(fetch.contains("val unchanged = kept?.takeIf { it.sameAs(playlistPage.playlist, pageIds, hideVideos, System.currentTimeMillis()) }"))
@@ -96,7 +103,7 @@ class OnlinePlaylistKeptGuardTest {
         // Unchanged: no continuation is read; the repair pass only reruns, on the kept list and keeping its age, when it was pending.
         val skip = fetch.substringAfter("if (unchanged != null) {").substringBefore("return@onSuccess")
         assertTrue(skip.contains("continuation = null") && skip.contains("reachedEnd = true"))
-        assertTrue(skip.contains("if (unchanged.repairPending) {\n                            keptTemplate = keptTemplate?.copy(savedAt = unchanged.savedAt)\n                            launchPlaylistCompletion()"))
+        assertTrue(skip.contains("if (unchanged.repairPending && unchanged.repairAttempts < OnlinePlaylistKept.MAX_REPAIR_ATTEMPTS) {\n                            keptTemplate = keptTemplate?.copy(savedAt = unchanged.savedAt, repairAttempts = unchanged.repairAttempts)\n                            launchPlaylistCompletion()"))
         assertFalse(skip.contains("startProactiveBackgroundLoading()"))
         assertTrue(fetch.indexOf("if (unchanged != null) {") < fetch.indexOf("startProactiveBackgroundLoading()"))
         // Written only for a list loaded to its end, off the main thread, never empty; leaving mid-repair writes nothing, and a pass
@@ -107,9 +114,13 @@ class OnlinePlaylistKeptGuardTest {
         assertTrue(completion.contains("} catch (e: CancellationException) {\n                throw e"))
         assertFalse(completion.contains("runCatching { PlaylistCompletion"))
         assertTrue(completion.contains("val answered = pass?.answered == true"))
-        assertEquals(2, Regex("if \\(answered\\) completedCache\\[playlistId] = repaired").findAll(completion).count())
         assertEquals(2, Regex("keep\\(repaired, answered\\)").findAll(completion).count())
-        assertTrue(vm.contains(".write(name, OnlinePlaylistKept.encode(template.copy(songs = songs, repairPending = !answered)))"))
+        assertFalse(completion.contains("completedCache["))
+        val keep = vm.substringAfter("private fun keep(songs: List<SongItem>, answered: Boolean) {").substringBefore("\n    }\n")
+        assertTrue(keep.indexOf("if (name != currentKeptName()) return") in 0 until keep.indexOf("if (answered) completedCache[name] = songs"))
+        assertTrue(keep.contains("val attempts = if (answered) 0 else template.repairAttempts + 1"))
+        assertTrue(keep.contains("template.copy(songs = songs, repairPending = !answered, repairAttempts = attempts)"))
+        assertTrue("signed out while writing", keep.contains("if (name != currentKeptName()) {\n                store.remove(name)\n                completedCache.remove(name)"))
         val pass = main("utils/PlaylistCompletion.kt")
         assertTrue(pass.contains("Repair(result, answered = repairs.all { it.second?.isSuccess == true })"))
         // Availability as the unavailable marks say now, not as when the list was kept.

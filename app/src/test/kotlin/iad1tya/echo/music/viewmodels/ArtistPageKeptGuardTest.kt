@@ -50,6 +50,12 @@ class ArtistPageKeptGuardTest {
         assertFalse(fetch.contains("ArtistPageCache.save(context, artistId, updated"))
         assertTrue(fetch.contains("sections = page.sections.filterNot { isAppearsOnSectionTitle(it.title) } +"))
         assertTrue(fetch.contains("ArtistPageCache.save(context, artistId, keptWithGuests, savedAtMs = keptAt.takeIf { kept != null })"))
+        // «Aparece en» is kept as built (before the hide filter), the filter applies to what is shown.
+        assertTrue(fetch.contains("appearsOnRaw[artistId]?.items ?: cachedAppearsOn.items"))
+        assertTrue(fetch.contains("val items = guests.filter { !hideExplicit || !it.explicit }"))
+        assertTrue(fetch.contains("ArtistSection(title = \"Aparece en\", items = guests, moreEndpoint = null)"))
+        assertFalse(fetch.contains("items = items, moreEndpoint = null),\n                            )\n                            launch { ArtistPageCache.save"))
+        assertTrue(vm.contains("pageCache.clear()\n            appearsOnRaw.clear()"))
         val filter = fetch.substringAfter(".onSuccess { page ->").substringBefore("val filteredPage = page.copy(sections = filteredSections)")
         assertTrue(filter.contains("UnavailableSongs.playableOnly(section.items.filterExplicit(hideExplicit).filterVideoSongs(hideVideoSongs).filterYoutubeShorts(hideYoutubeShorts))"))
         // The single «Videos oficiales» search still sets «Ver todos»' continuation for the artist shown.
@@ -57,6 +63,9 @@ class ArtistPageKeptGuardTest {
         assertTrue(fetch.contains("ArtistSectionBuffer.videoSearchContinuation =\n                                searchResult.continuation"))
         val cache = main("utils/ArtistPageCache.kt")
         assertTrue(cache.contains("savedAtMs?.let { file.setLastModified(it) }"))
+        // Pages kept filtered by older versions (v2) are never read as unfiltered ones.
+        assertTrue(cache.contains("File(context.cacheDir, \"artist_pages_v3\")"))
+        assertTrue(cache.contains("runCatching { File(context.cacheDir, \"artist_pages_v2\").deleteRecursively() }"))
         assertTrue(cache.contains("suspend fun savedAt(context: Context, artistId: String): Long? = withContext(Dispatchers.IO)"))
     }
 }
