@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -36,7 +38,9 @@ import iad1tya.echo.music.ui.newui.LocalAuraFloatingChrome
 import iad1tya.echo.music.ui.newui.LocalInsideDialogWindow
 import iad1tya.echo.music.ui.newui.LocalOverlayHazeState
 import iad1tya.echo.music.ui.utils.AuraTvFocusScope
+import iad1tya.echo.music.ui.utils.rememberAuraTvFocus
 import iad1tya.echo.music.ui.utils.tvInitialFocus
+import kotlinx.coroutines.delay
 
 // ──────────────────────────────────────────────────────────────────────────────────────────────────
 // T10 (owner 2026-12-06): «cuando estoy reproduciendo algo y toco los tres puntos al lado de Información, el menú no sale
@@ -63,6 +67,8 @@ internal val TvMenuRowShape = RoundedCornerShape(10.dp)
  * of [content] takes the focus when it opens (again when the panel swaps its content in place). Inside it, a dialog of the
  * phone stays a window of its own above it ([LocalInsideDialogWindow], no glass source), never drawn inside the panel.
  * [contentPadding]: the side padding the phone's host gave the same content (the menu's 20 dp, the page's 16 dp).
+ * [initialFocus] (T9): a control of [content] to land on instead of its first one — «Pedir música», whose first control is its
+ * text field (the TV keyboard would cover the panel at once). Bounded tries, only when it opens.
  */
 @Composable
 internal fun TvMenuPanel(
@@ -70,6 +76,7 @@ internal fun TvMenuPanel(
     onDismiss: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
     contentPadding: Dp = 20.dp,
+    initialFocus: FocusRequester? = null,
 ) {
     if (!visible) return
     val currentOnDismiss by rememberUpdatedState(onDismiss)
@@ -82,6 +89,15 @@ internal fun TvMenuPanel(
                 LocalOverlayHazeState provides null,
                 LocalContentColor provides TvColors.OnGround,
             ) {
+                // On a remote device only, as [tvInitialFocus].
+                if (initialFocus != null && rememberAuraTvFocus()) {
+                    LaunchedEffect(initialFocus) {
+                        repeat(TV_FOCUS_RESTORE_ATTEMPTS) {
+                            if (tvRequestFocus(initialFocus)) return@LaunchedEffect
+                            delay(50)
+                        }
+                    }
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -98,7 +114,7 @@ internal fun TvMenuPanel(
                             .pointerInput(Unit) { detectTapGestures { } }
                             .background(TvColors.GroundRaised)
                             .padding(start = contentPadding, end = contentPadding, top = 10.dp, bottom = 12.dp)
-                            .tvInitialFocus(content)
+                            .then(if (initialFocus == null) Modifier.tvInitialFocus(content) else Modifier)
                             .focusGroup(),
                     ) {
                         AuraTvFocusScope { content(this) }

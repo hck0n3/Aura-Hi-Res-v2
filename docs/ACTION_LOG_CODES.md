@@ -192,6 +192,7 @@ los nuevos se añaden. Fuente: `app/src/main/kotlin/com/music/echo/utils/ActionI
 | `UI.REQ.ALT_SONG` | Pedir música, 2.ª opción: tocar una canción |
 | `UI.REQ.ALT_PLAY` | Pedir música, 2.ª opción: reproducir |
 | `UI.REQ.ALT_SAVE` | Pedir música, 2.ª opción: guardar |
+| `UI.REQ.OTHER_OPTION` | Pedir música en la TV: pasar a la otra opción o volver a la primera (el mando no puede deslizar) |
 
 ## Página de artista
 
@@ -2359,6 +2360,7 @@ aparece un botón nuevo sin código o si una exención ya no hace falta.
 | `UI.TV.HOME_ITEM_MENU` | Inicio de la TV: pulsación larga en una tarjeta (su menú) |
 | `UI.TV.HOME_PLAY_ALL` | Inicio de la TV: «Reproducir todo» junto al título de un estante |
 | `UI.TV.HOME_QUICK` | Inicio de la TV ▸ Acceso rápido (Me gusta, Descargado, Mi Top) |
+| `UI.TV.HOME_REQUEST` | Inicio de la TV ▸ «Pedir música» (abre su panel) |
 | `UI.TV.HOME_SEE_ALL` | Inicio de la TV: «Ver todo» al final de un estante |
 | `UI.TV.HOME_SURPRISE` | Inicio de la TV ▸ «Aleatorio» (mezcla de tu gusto; otra pulsación la cancela) |
 | `UI.TV.INFO_BIO` | «Información» del reproductor de la TV ▸ la biografía del artista (desplegar o plegar) |

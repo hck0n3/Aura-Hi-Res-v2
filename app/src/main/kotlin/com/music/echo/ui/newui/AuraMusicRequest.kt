@@ -2,6 +2,8 @@ package iad1tya.echo.music.ui.newui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -38,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -79,6 +82,13 @@ import iad1tya.echo.music.ui.utils.rememberTvRowTrailingFocus
 import iad1tya.echo.music.ui.utils.tvRowTarget
 import iad1tya.echo.music.ui.utils.tvRowTrailingKeys
 import androidx.compose.ui.platform.LocalLayoutDirection
+import iad1tya.echo.music.ui.tv.TvMenuPanel
+import iad1tya.echo.music.ui.tv.TvMusicRequestTile
+import iad1tya.echo.music.ui.tv.rememberTvMenuRowFocus
+import iad1tya.echo.music.ui.tv.tvKeyboardOnOk
+import iad1tya.echo.music.ui.tv.tvMenuRowInk
+import iad1tya.echo.music.ui.tv.tvMenuRowPlate
+import kotlinx.coroutines.launch
 
 /**
  * "Pedir música" en INICIO, con la forma que tiene en YouTube Music.
@@ -101,6 +111,12 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 fun AuraMusicRequestCard(
     modifier: Modifier = Modifier,
     viewModel: MusicRequestViewModel = hiltViewModel(),
+    /**
+     * T9 (owner 2026-12-06: «la de Pedir música en modo TV tiene que estar adecuada a la interfaz de TV»): the TV's Inicio. The
+     * entrance is Inicio's TV tile ([TvMusicRequestTile]) and the sheet the TV menu panel; the relay below, the pause while it
+     * searches and the sheet's body are these same ones.
+     */
+    tv: Boolean = false,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val state by viewModel.state.collectAsState()
@@ -161,7 +177,15 @@ fun AuraMusicRequestCard(
     // botones los quiero de nuevo… y ese mismo estilo para el botón de pedir música»): se dibuja con la misma pieza
     // (`AuraBlockCard`): mismo relleno, borde, esquinas, alto, tipografía y el mismo bloque a toda altura con el degradado del
     // botón de play, con la chispa dentro. Ver [AuraHomeInviteCard].
-    AuraHomeInviteCard(
+    if (tv) {
+        TvMusicRequestTile(
+            title = stringResource(R.string.music_request_label),
+            subtitle = stringResource(R.string.music_request_card_subtitle),
+            loading = state is MusicRequestUiState.Working,
+            onClick = { sheetOpen = true },
+            modifier = modifier,
+        )
+    } else AuraHomeInviteCard(
         title = stringResource(R.string.music_request_label),
         subtitle = stringResource(R.string.music_request_card_subtitle),
         loading = state is MusicRequestUiState.Working,
@@ -194,6 +218,7 @@ fun AuraMusicRequestCard(
                 if (state !is MusicRequestUiState.Working) viewModel.reset()
                 sheetOpen = false
             },
+            tv = tv,
             onRequest = viewModel::request,
         )
     }
@@ -212,10 +237,27 @@ private fun AuraMusicRequestSheet(
     onSaveAlternate: () -> Unit,
     contextForAlternate: () -> String?,
     onDismiss: () -> Unit,
+    tv: Boolean,
     onRequest: (
         prompt: String, provider: String, apiKey: String, baseUrl: String, model: String, focus: MusicRequestFocus,
     ) -> Unit,
 ) {
+    // T9: on the TV, the TV menu panel (the ⋯ menus' flat grey card on the right, no glass) instead of the phone's sheet, with
+    // the same body; the remote lands on the microphone, never on the field (the TV keyboard would cover the panel).
+    if (tv) {
+        val micFocus = remember { FocusRequester() }
+        TvMenuPanel(
+            visible = true,
+            onDismiss = onDismiss,
+            // The body brings its own 20 dp sides, as in the phone's sheet.
+            contentPadding = 0.dp,
+            initialFocus = micFocus,
+            content = {
+                AuraMusicRequestSheetBody(state = state, last = last, onSave = onSave, onRemoveSong = onRemoveSong, onDismissLast = onDismissLast, onCancel = onCancel, onNeedAlternate = onNeedAlternate, onSaveAlternate = onSaveAlternate, contextForAlternate = contextForAlternate, onRequest = onRequest, tvMicFocus = micFocus)
+            },
+        )
+        return
+    }
     // THE UNIFIED FLOATING STYLE (owner report 2026-09-22: "pedir música" needs the same translucent
     // glass the other bottom sheets get). Same routing AddMusicSheet / the 3-dot menu / the search
     // sheet use: premium skin + a live overlay source → the in-window glass host (glass sampling
@@ -277,7 +319,10 @@ private fun AuraMusicRequestSheetBody(
     onRequest: (
         prompt: String, provider: String, apiKey: String, baseUrl: String, model: String, focus: MusicRequestFocus,
     ) -> Unit,
+    /** T9: set in the TV's panel — its microphone, where the remote lands. Null on every other device: nothing changes there. */
+    tvMicFocus: FocusRequester? = null,
 ) {
+    val tv = tvMicFocus != null
     val provider by rememberPreference(AiProviderKey, "OpenRouter")
     val apiKey by rememberPreference(OpenRouterApiKey, "")
     val baseUrl by rememberPreference(
@@ -294,11 +339,27 @@ private fun AuraMusicRequestSheetBody(
 
     // El teclado listo al abrir: la hoja existe para escribir, y obligar a un toque más en el campo
     // es exactamente la fricción que hace que una función así no se use.
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    // En la TV no (T9): el teclado de la TV taparía el panel; el mando empieza en el micrófono.
+    LaunchedEffect(Unit) { if (!tv) runCatching { focus.requestFocus() } }
 
-    // Con un resultado nuevo en pantalla el teclado sobra: baja para que se vea la tarjeta.
+    // Con un resultado nuevo en pantalla el teclado sobra: baja para que se vea la tarjeta. En la TV el foco se queda donde
+    // está (T9): soltarlo dejaría el mando sin nada marcado, y ahí el teclado ya bajó al enviar.
     val focusManager = LocalFocusManager.current
-    LaunchedEffect(last?.contextId) { if (last != null) focusManager.clearFocus() }
+    LaunchedEffect(last?.contextId) { if (last != null && !tv) focusManager.clearFocus() }
+
+    // T9: in the TV's panel the keyboard waits for OK on the field (or a touch) and goes when the remote leaves it, as in the
+    // TV's Buscar. The field and «Empezar» turn off while it searches, and a control that turns off cannot keep the remote:
+    // sending from either lands it on the microphone.
+    var tvEditing by remember { mutableStateOf(false) }
+    val fieldInteraction = remember { MutableInteractionSource() }
+    val fieldFocused by fieldInteraction.collectIsFocusedAsState()
+    LaunchedEffect(fieldFocused) { if (!fieldFocused) tvEditing = false }
+    val tvToMic: () -> Unit = {
+        if (tvMicFocus != null) {
+            tvEditing = false
+            runCatching { tvMicFocus.requestFocus() }
+        }
+    }
 
     val send: (String) -> Unit = { text ->
         if (text.isNotBlank() && !working) {
@@ -371,6 +432,7 @@ private fun AuraMusicRequestSheetBody(
                 value = prompt,
                 onValueChange = { prompt = it },
                 enabled = !working,
+                readOnly = tv && !tvEditing,
                 singleLine = false,
                 maxLines = 3,
                 placeholder = {
@@ -380,7 +442,7 @@ private fun AuraMusicRequestSheetBody(
                     )
                 },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { ActionLog.tap(ActionId.REQ_SEND_KEY); send(prompt) }),
+                keyboardActions = KeyboardActions(onGo = { ActionLog.tap(ActionId.REQ_SEND_KEY); tvToMic(); send(prompt) }),
                 shape = AuraShapes.Card,
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
@@ -392,15 +454,18 @@ private fun AuraMusicRequestSheetBody(
                     focusedTextColor = AuraPalette.OnGround,
                     unfocusedTextColor = AuraPalette.OnGround,
                 ),
+                interactionSource = fieldInteraction,
                 modifier = Modifier
                     .weight(1f)
                     .auraTvRing(AuraShapes.Card)
+                    .then(if (tv) Modifier.tvKeyboardOnOk(tvEditing) { tvEditing = true } else Modifier)
                     .focusRequester(focus),
             )
             AuraIconButton(
                 icon = AuraIcons.Mic,
                 contentDescription = stringResource(R.string.voice_search),
                 onClick = { ActionLog.tap(ActionId.REQ_VOICE); voice.launch() },
+                modifier = if (tvMicFocus != null) Modifier.focusRequester(tvMicFocus) else Modifier,
                 size = 20.dp,
                 tint = if (voice.active) AuraPalette.Teal else AuraPalette.OnGroundFaint,
             )
@@ -415,7 +480,7 @@ private fun AuraMusicRequestSheetBody(
                     .clip(RoundedCornerShape(50))
                     .background(if (canSend) AuraPalette.Teal else AuraPalette.SurfaceFill)
                     .auraClickableInternal(
-                        onClick = { ActionLog.tap(ActionId.REQ_SEND); send(prompt) },
+                        onClick = { ActionLog.tap(ActionId.REQ_SEND); tvToMic(); send(prompt) },
                         enabled = canSend,
                         contentDescription = stringResource(R.string.music_request_send),
                     )
@@ -449,6 +514,7 @@ private fun AuraMusicRequestSheetBody(
                 onNeedAlternate = onNeedAlternate,
                 onSaveAlternate = onSaveAlternate,
                 contextForAlternate = contextForAlternate,
+                tv = tv,
             )
         }
 
@@ -646,6 +712,7 @@ private fun AuraMusicRequestResultCard(
     onNeedAlternate: () -> Unit,
     onSaveAlternate: () -> Unit,
     contextForAlternate: () -> String?,
+    tv: Boolean,
 ) {
     val pagerState = androidx.compose.foundation.pager.rememberPagerState(pageCount = { 2 })
     // La segunda opción se busca SOLO cuando se llega a ella (red y batería: la mayoría de las veces no se pide).
@@ -696,7 +763,25 @@ private fun AuraMusicRequestResultCard(
                 )
             }
         }
-        if (pagerState.currentPage == 0) {
+        if (tv) {
+            // T9: a remote cannot swipe — the other option, and back, is one OK away, named by the page it goes to.
+            val scope = rememberCoroutineScope()
+            val toOther = pagerState.currentPage == 0
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth()) {
+                AuraChip(
+                    text = if (toOther) {
+                        stringResource(R.string.music_request_other_option_title, last.title)
+                    } else {
+                        stringResource(R.string.music_request_playing_title, last.title)
+                    },
+                    selected = false,
+                    onClick = {
+                        ActionLog.tap(ActionId.REQ_OTHER_OPTION)
+                        scope.launch { pagerState.animateScrollToPage(if (toOther) 1 else 0) }
+                    },
+                )
+            }
+        } else if (pagerState.currentPage == 0) {
             Text(
                 text = stringResource(R.string.music_request_swipe_hint),
                 style = AuraType.MiniArtist,
@@ -773,12 +858,14 @@ private fun AuraRequestSongRow(
     // Row 897: TV remote — ring on the row, and the ✕ in [trailing] reached by key (it sits inside the row's focus target).
     val tvTrailing = if (trailing != null) rememberTvRowTrailingFocus() else null
     val layoutDirection = LocalLayoutDirection.current
+    // T9: in the TV's panel the focused row is the TV menu's (white plate, dark ink) instead of the ring.
+    val tvMenuFocus = rememberTvMenuRowFocus()
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .auraTvRing(RoundedCornerShape(10.dp))
+            .let { if (tvMenuFocus != null) it.tvMenuRowPlate(tvMenuFocus, RoundedCornerShape(10.dp)) else it.auraTvRing(RoundedCornerShape(10.dp)) }
             .tvRowTrailingKeys(tvTrailing, layoutDirection)
             .tvRowTarget(tvTrailing)
             .clip(RoundedCornerShape(10.dp))
@@ -797,14 +884,14 @@ private fun AuraRequestSongRow(
             Text(
                 text = song.title,
                 style = AuraType.RowSubtitle,
-                color = AuraPalette.OnGround,
+                color = tvMenuRowInk(tvMenuFocus, AuraPalette.OnGround),
                 maxLines = if (big) 2 else 1,
                 overflow = AuraDefaultOverflow,
             )
             Text(
                 text = song.artists.firstOrNull()?.name.orEmpty(),
                 style = AuraType.MiniArtist,
-                color = AuraPalette.OnGroundMuted,
+                color = tvMenuRowInk(tvMenuFocus, AuraPalette.OnGroundMuted),
                 maxLines = 1,
                 overflow = AuraDefaultOverflow,
             )

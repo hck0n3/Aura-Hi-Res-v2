@@ -464,6 +464,10 @@ internal fun TvHomeScreen(
                             // A plain Column is no focus group of its own: without one the restorer above restores nothing.
                             .focusGroup(),
                     ) {
+                        // «Pedir música» (UI_INVENTORY §10; T9, owner 2026-12-06: «tiene que estar adecuada a la interfaz de TV»):
+                        // right above the quick tiles and the whole row wide, as the Aura Inicio puts its card above its four (it was
+                        // the phone's card under the TV's last shelf); OK opens it in the TV menu panel.
+                        AuraMusicRequestCard(modifier = Modifier.fillMaxWidth(), tv = true)
                         quick.chunked(TV_QUICK_COLUMNS).forEach { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(TvQuickTileGap), modifier = Modifier.fillMaxWidth()) {
                                 row.forEach { entry ->
@@ -605,13 +609,6 @@ internal fun TvHomeScreen(
                                 }
                             }
                         }
-                    }
-                }
-
-                // «Pedir música» (UI_INVENTORY §10), the Aura Inicio's own card.
-                item(key = "tv_home_request") {
-                    AuraTvFocusScope {
-                        AuraMusicRequestCard(modifier = Modifier.padding(horizontal = TvSpacing.Edge, vertical = 8.dp))
                     }
                 }
             }

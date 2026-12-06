@@ -158,6 +158,7 @@ enum class ActionId(val code: String) {
     REQ_ALT_SONG("UI.REQ.ALT_SONG"),
     REQ_ALT_PLAY("UI.REQ.ALT_PLAY"),
     REQ_ALT_SAVE("UI.REQ.ALT_SAVE"),
+    REQ_OTHER_OPTION("UI.REQ.OTHER_OPTION"),
 
     // ── Artist subscribe buttons (the subscribe code itself is not touched here) ──
     ART_SUBSCRIBE("UI.ART.SUBSCRIBE"),
@@ -1842,6 +1843,7 @@ enum class ActionId(val code: String) {
     TV_HOME_ITEM_MENU("UI.TV.HOME_ITEM_MENU"),
     TV_HOME_PLAY_ALL("UI.TV.HOME_PLAY_ALL"),
     TV_HOME_QUICK("UI.TV.HOME_QUICK"),
+    TV_HOME_REQUEST("UI.TV.HOME_REQUEST"),
     TV_HOME_SEE_ALL("UI.TV.HOME_SEE_ALL"),
     TV_HOME_SURPRISE("UI.TV.HOME_SURPRISE"),
     TV_INFO_BIO("UI.TV.INFO_BIO"),
