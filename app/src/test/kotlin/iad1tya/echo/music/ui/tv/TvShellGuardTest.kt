@@ -298,7 +298,7 @@ class TvShellGuardTest {
         val col = main("ui/tv/TvCollectionScreens.kt")
         assertTrue(col.contains("FlowRow(") && col.contains("actions()"))
         assertTrue("the cover gives way, the play never", col.contains("BoxWithConstraints(Modifier.weight(1f, fill = false)) {"))
-        for (screen in listOf("TvAlbumScreen(", "TvOnlinePlaylistScreen(")) {
+        for (screen in listOf("TvAlbumScreen(", "TvOnlinePlaylistScreen(", "TvSongCollection(")) {
             val actions = col.substringAfter("internal fun $screen").substringAfter("actions = {").substringBefore("content = {")
             assertTrue("$screen: the play first", actions.indexOf("TvPlayButton(") in 0 until actions.indexOf("TvCircleButton("))
             assertTrue(actions.contains("modifier = Modifier.focusRequester(memory.fallback),"))
@@ -491,5 +491,42 @@ class TvShellGuardTest {
         assertTrue(player.contains("if (videoLoading && !showLyrics) {"))
         // The surface is the shared one, bound by its own rules (row 43).
         assertTrue(player.contains("PlayerVideoSurface(\n                playerConnection = playerConnection,"))
+    }
+
+    @Test
+    fun `the automatic lists draw the TV page on the TV form and keep every action of the Aura page`() {
+        // Row 941: Me gusta, Descargado, Exportado, Mi Top and En caché opened from Inicio drew the phone page under the TV bar.
+        val collections = main("ui/newui/AuraCollectionScreens.kt")
+        val scaffold = collections.substringAfter("internal fun AuraSongCollectionScaffold(").substringBefore("// ── Cabecera de la colección")
+        assertTrue(scaffold.contains("val tvShell = rememberIsTvShell()"))
+        val gate = scaffold.indexOf("if (tvShell && !tvManage) {")
+        assertTrue("the TV page first, on the design screen", gate > 0 && scaffold.indexOf("TvScaled {\n            TvSongCollection(") > gate)
+        assertTrue("the phone page after the gate, as it was", scaffold.indexOf("val menuState = LocalMenuState.current") > gate)
+        // Each screen's own menus, sort, extra rows and empty step pass through; nothing is re-derived for the TV.
+        for (arg in listOf(
+            "onHeaderMenu = onHeaderMenu,", "onSongMenu = onSongMenu,", "sortItem = sortItem,", "extraItems = extraItems,",
+            "extraItemsPresent = extraItemsPresent,", "onEmptyAction = onEmptyAction,", "videoPosterLayout = videoPosterLayout,",
+        )) {
+            assertTrue(arg, scaffold.contains(arg))
+        }
+        // «Gestionar»: the Aura page in place (search, selection, swipes); Back and its back arrow return to the TV page.
+        assertTrue(scaffold.contains("onManage = { tvManage = true },"))
+        assertTrue(scaffold.contains("BackHandler(enabled = tvManage) { tvManage = false }"))
+        assertTrue(scaffold.contains("tvManage -> tvManage = false"))
+        val tv = main("ui/tv/TvCollectionScreens.kt").substringAfter("internal fun TvSongCollection(")
+        for (call in listOf(
+            "rememberAuraSongCollectionShuffle(songs, contextId, queueTitle)", "auraCollectionCovers(songs, coverUrl)",
+            "AuraCollectionCover(covers, size, seed)", "extraItems?.invoke(this, false)", "sortItem(songs)", "onHeaderMenu()",
+            "onSongMenu(song)", "TvAboutCard(", "ActionLog.tap(ActionId.TV_COL_MANAGE); onManage()",
+            "TvPillButton(text = emptyActionLabel, onClick = onEmptyAction",
+            "if (videoPosterLayout) playerConnection.enterVideoModeIfNeeded(forceFromUserTap = true)",
+        )) {
+            assertTrue(call, tv.contains(call))
+        }
+        // The phone header shuffles and draws its mosaic through the very same functions.
+        val header = collections.substringAfter("internal fun AuraCollectionHeader(").substringBefore("internal fun auraCollectionCovers(")
+        assertTrue(header.contains("val onShuffleClick = rememberAuraSongCollectionShuffle(songs, contextId, queueTitle)"))
+        assertTrue(header.contains("AuraCollectionCover(covers, coverSize, seed)"))
+        assertEquals("one shuffle body", 1, Regex("""rememberShuffleMemoryPrompt\(""").findAll(collections).count())
     }
 }

@@ -39,6 +39,8 @@ class TvSpotifySizesGuardTest {
         )) {
             assertTrue(screen, nav.contains("TvScaled { $screen(navController) }"))
         }
+        // The automatic lists (row 941) take the TV page inside their shared scaffold, on the same design screen.
+        assertTrue(main("ui/newui/AuraCollectionScreens.kt").contains("TvScaled {\n            TvSongCollection("))
         val shell = main("ui/tv/TvShell.kt")
         assertTrue(shell.contains("    TvScaled {\n        TvShellChromeContent("))
         // The screens' container is not scaled: it leaves the bar's scaled height.

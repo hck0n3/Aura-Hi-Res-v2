@@ -5641,3 +5641,20 @@ aspecto**: los mismos estantes, tarjetas, botones, ajustes y acciones (fila 940)
 | TV ▸ reproductor | Con «Canvas (lienzo)» encendido (Ajustes ▸ Apariencia) y una canción que lo tenga, su vídeo corto en bucle se ve a pantalla completa detrás de los controles, como en Spotify, con el mismo oscurecido que la foto. Sin Canvas, con el ajuste apagado, en modo vídeo, con la letra, «Información» o la cola abiertas, o transmitiendo: la foto del artista como antes. |
 | TV ▸ álbum, lista, artista y Novedades | Sin cambios: su fondo es el de siempre. |
 | Móvil, tableta y plegable | Sin cambios. |
+
+## Anexo 2026-12-05: en la TV, Me gusta, Descargado, Mi Top y las demás listas automáticas se abren con la página de la TV — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-05): «Modo TV: las opciones que salen en el Inicio (Canciones que me gustan, Descargado, Mi top) cuando entro a
+ellas salen horribles, no con la apariencia de Spotify». Decisión delegada del mismo día: toda pantalla de lista de la TV con el
+estilo Spotify (Ajustes se queda como está). Es un **cambio de aspecto** en la TV: los mismos datos, menús, órdenes y acciones
+(fila 941). Sustituye, solo para estas listas, la línea «Solo adaptadas» del anexo del 2026-12-03 y la fila «Listas propias,
+automáticas (Me gusta, Descargado…), Top, En caché…» de su tabla; las listas propias, Álbumes favoritos, Podcasts, Local,
+Historial, Estadísticas, Juntos, Ajustes, cuenta y «Gestionar» de la biblioteca siguen como allí.
+
+| Pantalla | Qué cambia |
+|---|---|
+| TV ▸ Inicio ▸ Acceso rápido ▸ Me gusta, Descargado, Mi Top; TV ▸ Tu biblioteca ▸ Me gusta, Exportado, Vídeos exportados, Mi Top, Descargado, En caché | La página del álbum de la TV: a la izquierda, la portada (el mismo mosaico de cuatro portadas del móvil), el título, «N canciones • duración» (o «N vídeos»), reproducir (el foco al entrar), añadir a la cola, aleatorio (la misma pregunta de «Aleatorio mejorado»), «Más opciones» (el mismo menú de la lista: descargar o quitar la descarga, añadir a la cola, sincronizar Me gusta) y «Gestionar»; a la derecha, el orden (Me gusta, Descargado, Exportado, En caché) o el periodo (Mi Top), las canciones (OK la reproduce desde ahí; en Vídeos exportados entra en vídeo; pulsación larga = su menú, con «Eliminar de la caché» en En caché) y «Acerca de» al final. En Descargado, la tarjeta de almacenamiento y las descargas en curso (cancelar, reintentar) van arriba de la lista, como en el móvil. |
+| TV ▸ esas listas ▸ «Gestionar» | La página de siempre (la del móvil) en su sitio: buscar en la lista, seleccionar varias y su menú, deslizar (me gusta, añadir a lista, cola), tirar para actualizar Me gusta. Atrás (o su flecha) vuelve a la página de la TV. **(cambio: un paso más en la TV para buscar y seleccionar)** |
+| TV ▸ esas listas, vacías | El mismo texto («La lista de reproducción está vacía» o el de Vídeos exportados) y, en Me gusta y Descargado, el mismo botón «Buscar música». Mientras cargan, «Cargando…». |
+| TV ▸ esas listas ▸ cada canción | La fila de la TV (portada, título, artista y ✓ si te gusta), como en el álbum de la TV; el aviso de descarga, «en biblioteca», explícito, formato, duración y género de la fila del móvil siguen en la página de «Gestionar». |
+| Móvil, tableta y plegable | Sin cambios. |
