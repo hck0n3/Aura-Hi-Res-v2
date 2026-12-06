@@ -926,6 +926,16 @@ internal fun MusicService.prepareSecondaryPlayer(targetIndex: Int) {
     if (secondaryPlayer != null || isCrossfading) return
     if (targetIndex == C.INDEX_UNSET) return
 
+    // Row 994 (OOM after 3.8 h, 2026-12-06): with the Java heap already at the MEM re-arm mark, a second player and its
+    // buffer is the one allocation this path can avoid. No blend: the single player advances to the next item, as
+    // with an album played in order.
+    val runtime = Runtime.getRuntime()
+    val heapPercent = iad1tya.echo.music.utils.MemoryReport.percent(runtime.totalMemory() - runtime.freeMemory(), runtime.maxMemory())
+    if (heapPercent >= iad1tya.echo.music.utils.MemoryReport.REARM_PERCENT) {
+        traceCrossfade("skip-heap", "heap=$heapPercent%")
+        return
+    }
+
     // INSTANT VIDEO SWAP: the crossfade secondary and the speculative video pre-player must NEVER
     // coexist (max 2 ExoPlayers, same envelope as before the feature). Crossfade wins — the video
     // pre-player is pure speculation; the toggle falls back to the normal swap path.
