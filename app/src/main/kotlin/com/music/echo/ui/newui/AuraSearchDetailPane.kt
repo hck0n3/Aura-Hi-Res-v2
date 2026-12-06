@@ -1074,9 +1074,11 @@ private fun PaneYtArtist(env: PaneEnv, pick: AuraSearchPick, item: ArtistItem, l
         sections.firstOrNull { it.isSongList() }?.items.orEmpty().filterIsInstance<SongItem>().map { it.toPaneTrack() }
     }
     val entry = remember(artist) { auraSearchEntry(artist) }
-    val listeners = iad1tya.echo.music.utils.ArtistMonthlyListeners.pageCount(page)?.let { stringResource(R.string.artist_monthly_listeners, it) }
-    val subscribers = page?.subscriberCountText?.takeIf { it.isNotBlank() }?.let { "$it ${stringResource(R.string.subscribers)}" }
-    val lines = listOfNotNull(listeners ?: subscribers)
+    // Row ROWNE1: the same line as the artist's card (its switch, YouTube's monthly audience, else Spotify's), never subscribers.
+    val listeners = iad1tya.echo.music.utils.rememberArtistMonthlyListeners(
+        artist.id, artist.title, page?.monthlyListenerText ?: item.audienceText,
+    )
+    val lines = listOfNotNull(listeners)
 
     val playEndpoint = artist.playEndpoint ?: item.playEndpoint ?: artist.radioEndpoint ?: item.radioEndpoint
     val shuffleEndpoint = artist.shuffleEndpoint ?: item.shuffleEndpoint

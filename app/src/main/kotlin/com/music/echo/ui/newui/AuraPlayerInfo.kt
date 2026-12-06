@@ -125,7 +125,7 @@ private fun AuraAboutArtistCard(meta: MediaMetadata, onOpenArtist: (String) -> U
             R.string.artist_spotify_monthly_listeners,
             SpotifyArtistInfo.formatListeners(spotifyListeners, LocalConfiguration.current.locales[0]),
         )
-        else -> iad1tya.echo.music.utils.ArtistMonthlyListeners.pageCount(page)?.let { stringResource(R.string.artist_monthly_listeners, it) }
+        else -> iad1tya.echo.music.utils.ArtistMonthlyListeners.headerCount(page)?.let { stringResource(R.string.artist_monthly_listeners, it) }
     }
 
     Column(

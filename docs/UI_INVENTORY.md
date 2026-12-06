@@ -6350,6 +6350,8 @@ los de Spotify o los de Apple, y si en ninguno de esos se encuentra, pues allí 
 |---|---|
 | Tarjetas de artista: Inicio (estantes y «Volver a escuchar»), página del artista («A los fans también…» y su «Ver todo»), «Relacionado», Buscar (resultados, mejor resultado, sugerencias, panel ancho), búsqueda del reproductor, pantallas clásicas, tarjetas de artista de la TV | Una línea gris bajo el nombre: «489 M oyentes mensuales» (de YouTube Music; si no tiene, de Spotify). Sin dato: sin línea. Con «Ver oyentes mensuales» apagado: sin línea. |
 | Página del artista ▸ «A los fans también podría gustarles» (fila 974) | **Se quita** el texto de YouTube tal cual («1,2 M de suscriptores»): por orden del dueño, bajo el nombre solo van oyentes mensuales, nunca suscriptores. |
-| Artista ▸ cabecera (móvil), panel «Acerca del artista» del reproductor, panel ancho de Buscar | La pastilla «N Mensuales» pasa a decir «N oyentes mensuales» (y el número ya no pierde la «M» en español). La pastilla «N oyentes mensuales en Spotify» sigue igual. |
+| Artista ▸ cabecera (móvil), panel «Acerca del artista» del reproductor | La pastilla «N Mensuales» pasa a decir «N oyentes mensuales» (y el número ya no pierde la «M» en español). La pastilla «N oyentes mensuales en Spotify» sigue igual. |
+| Buscar ▸ panel ancho de un artista (tableta, plegable) | Bajo el nombre, la misma línea que su tarjeta («N oyentes mensuales», de YouTube o de Spotify; respeta «Ver oyentes mensuales»). **Se quita** «N Suscriptores», que salía cuando no había oyentes: bajo el nombre solo van oyentes. |
+| TV ▸ panel «Información» | Los oyentes respetan «Ver oyentes mensuales». |
 | TV ▸ cabecera del artista y panel «Información» | El número bajo el nombre dice qué es: «N oyentes mensuales» (con «Ver oyentes mensuales» encendido) o «N Suscriptores». |
 | Biblioteca (filas de artistas con su número de canciones) | Sin cambios. |

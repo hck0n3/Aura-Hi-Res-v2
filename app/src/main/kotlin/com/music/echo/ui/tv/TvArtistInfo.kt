@@ -49,6 +49,7 @@ import com.music.innertube.pages.ArtistPage
 import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.ShowArtistDescriptionKey
+import iad1tya.echo.music.constants.ShowMonthlyListenersKey
 import iad1tya.echo.music.db.entities.ArtistEntity
 import iad1tya.echo.music.models.MediaMetadata
 import iad1tya.echo.music.ui.newui.AuraBloomCache
@@ -96,6 +97,7 @@ internal fun TvArtistInfoPanel(
     val photo = rememberTvArtistPhoto(artistId)
     val page = rememberTvArtistPage(artistId)
     val showDescription by rememberPreference(ShowArtistDescriptionKey, defaultValue = true)
+    val showMonthlyListeners by rememberPreference(ShowMonthlyListenersKey, defaultValue = true)
     val webBio = rememberTvArtistWebBio(artistId, page, enabled = showDescription, languageTag = remember { resolveAppLanguageTag(context) })
     val about = if (page != null && showDescription) artistAbout(page, webBio) else null
     val followed by remember(database, artistId) {
@@ -170,10 +172,11 @@ internal fun TvArtistInfoPanel(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            // Row ROWNE1: each count named («28,7 M Suscriptores · 489 M oyentes mensuales»).
+            // Row ROWNE1: each count named («28,7 M Suscriptores · 489 M oyentes mensuales»); the listeners behind their switch.
             val counts = tvArtistCounts(
                 page?.subscriberCountText?.takeIf { it.isNotBlank() }?.let { "$it ${stringResource(R.string.subscribers)}" },
-                iad1tya.echo.music.utils.ArtistMonthlyListeners.pageCount(page)?.let { stringResource(R.string.artist_monthly_listeners, it) },
+                iad1tya.echo.music.utils.ArtistMonthlyListeners.headerCount(page)?.takeIf { showMonthlyListeners }
+                    ?.let { stringResource(R.string.artist_monthly_listeners, it) },
             )
             if (counts != null) {
                 Text(counts, style = TvType.Body, color = TvColors.OnGround.copy(alpha = 0.8f), maxLines = 2, overflow = TextOverflow.Ellipsis)

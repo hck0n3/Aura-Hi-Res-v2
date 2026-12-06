@@ -506,7 +506,7 @@ fun AuraArtistScreen(
                             }
                             if (showMonthlyListeners) {
                                 // Row ROWNE1: «489 M oyentes mensuales», the cards' own wording.
-                                iad1tya.echo.music.utils.ArtistMonthlyListeners.pageCount(artistPage)
+                                iad1tya.echo.music.utils.ArtistMonthlyListeners.headerCount(artistPage)
                                     ?.let { monthly ->
                                         AuraArtistStatChip(
                                             icon = AuraIcons.Equalizer,
