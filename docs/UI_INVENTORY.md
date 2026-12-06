@@ -5585,3 +5585,15 @@ orden**: los mismos estantes, las mismas tarjetas y los mismos destinos; solo ca
 | TV ▸ Buscar ▸ resultados ▸ cualquier otro chip (Canciones, Artistas, Álbumes, listas, Vídeos, Podcasts) | Sin cambios: cada chip es una rejilla de un solo tipo. |
 | TV ▸ Buscar mientras se escribe (sugerencias, «Mejor resultado») y los chips de filtro | Sin cambios. |
 | Móvil, tableta y plegable | Sin cambios: ya ponían los artistas primero. |
+
+## Anexo 2026-12-05: en la TV, la letra del reproductor se lee bien — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-05): «Modo TV: cuando activo la letra casi no se distingue; necesito que se lea bien». Es un **cambio de
+aspecto**: la misma letra, el mismo botón «Letra», los mismos estilos y ajustes; solo cambia cómo se ve en la TV (fila 935).
+
+| Pantalla | Qué cambia |
+|---|---|
+| TV ▸ reproductor ▸ «Letra» | Con la letra abierta, la foto del artista se oscurece detrás; la letra sale en blanco (no con el color de la portada), 1,3 veces más grande que el tamaño elegido en Ajustes, y las líneas que no se están cantando se ven más claras que en el móvil. Al cerrar la letra, el fondo vuelve a ser el de siempre. |
+| TV ▸ reproductor ▸ «Cola» ▸ Letra | Sin cambios. |
+| Ajustes ▸ Apariencia ▸ «Tamaño del texto de la letra», interlineado, alineación y estilo de animación de la letra | Sin cambios: siguen mandando; en la TV el tamaño elegido se multiplica por 1,3. |
+| Móvil, tableta, plegable, pantalla de Letra, Modo ambiente | Sin cambios. |

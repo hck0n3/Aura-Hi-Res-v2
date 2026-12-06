@@ -403,6 +403,35 @@ class TvShellGuardTest {
     }
 
     @Test
+    fun `the TV lyrics are white, bigger and on a dark veil, the phone keeps its look`() {
+        // Row 935: «cuando activo la letra casi no se distingue» (cover-tinted ink at 0.35 over the artist's photo).
+        val player = main("ui/tv/TvNowPlaying.kt")
+        val veil = "if (showLyrics) Box(Modifier.fillMaxSize().background(TvColors.Ground.copy(alpha = TV_LYRICS_VEIL_ALPHA)))"
+        assertTrue(player.contains(veil))
+        assertTrue("over the photo, under the lyrics", player.indexOf("if (!showVideo) TvPlayerBackdrop(url = backdropUrl)") < player.indexOf(veil))
+        val host = player.substringAfter("if (showLyrics && meta != null) {").substringBefore("InlineLyricsView(")
+        assertTrue(host.contains("LocalLyricsInk provides TvColors.OnGround,"))
+        assertTrue(host.contains("LocalLyricsInactiveAlpha provides TV_LYRICS_INACTIVE_ALPHA,"))
+        assertTrue(host.contains("LocalLyricsTextScale provides TV_LYRICS_TEXT_SCALE,"))
+        assertTrue("brighter than the phone's 0.5, still under the sung line", TV_LYRICS_INACTIVE_ALPHA > 0.5f && TV_LYRICS_INACTIVE_ALPHA < 1f)
+        assertTrue(TV_LYRICS_TEXT_SCALE > 1f)
+        assertTrue(TV_LYRICS_VEIL_ALPHA > 0.5f && TV_LYRICS_VEIL_ALPHA < 1f)
+        // Everywhere else the classic look: the defaults, provided by the TV player only; the Aura phone calls keep the cover ink (row 373).
+        val lyrics = main("ui/component/Lyrics.kt")
+        assertTrue(lyrics.contains("val LocalLyricsInactiveAlpha = compositionLocalOf { 0.5f }"))
+        assertTrue(lyrics.contains("val LocalLyricsTextScale = compositionLocalOf { 1f }"))
+        assertTrue(lyrics.contains("else -> inactiveLineAlpha"))
+        assertTrue(lyrics.contains("val lyricsTextSize = rememberPreference(LyricsTextSizeKey, 24f).value * LocalLyricsTextScale.current"))
+        val providers = File(root, "app/src/main/kotlin").walkTopDown().filter { it.extension == "kt" }
+            .filter { it.readText().let { src -> src.contains("LocalLyricsInactiveAlpha provides") || src.contains("LocalLyricsTextScale provides") } }
+            .map { it.name }.toList()
+        assertEquals(listOf("TvNowPlaying.kt"), providers)
+        for (aura in listOf("ui/newui/AuraPlayer.kt", "ui/newui/AuraLyricsScreen.kt", "ui/newui/AuraQueue.kt")) {
+            assertTrue(aura, main(aura).contains("AuraLyricsInk {"))
+        }
+    }
+
+    @Test
     fun `focus retries look at the answer, and the queue closes whatever its animation did`() {
         val memory = main("ui/tv/TvFocusMemory.kt")
         assertTrue(memory.contains("runCatching { requester.requestFocus(FocusDirection.Enter) }.getOrDefault(false)"))
