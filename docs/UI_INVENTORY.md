@@ -6226,3 +6226,24 @@ en su primera línea; un título largo sigue terminando en «…» y un título 
 | Cola (Sonando, siguientes, Automix y la cola ancha) | **Nuevo:** el recuadro delante del título de las explícitas; el chip de la mezcla inteligente sigue detrás del título. |
 | Modo TV ▸ filas de canciones (álbum, listas en línea y locales, biblioteca, locales, artista y su «Ver todo», historial, Tu año en Aura) | **Nuevo:** el recuadro, algo más grande, delante del título. |
 | Reproductor completo, interfaz clásica, cabecera del álbum | Sin cambios. |
+## Anexo 2026-12-06 (S6): portadas — «Aparece en» vuelve a su estilo; tus listas y las listas del artista con el «marco» — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-06): «El estilo que le diste a las playlist de aparece en no me gusta esas no las toques devuelve su estilo. El
+estilo que quiero que cambies es de las listas que crearé yo o que tengo creadas y el estilo donde dice listas creadas por el
+artista pero solo quiero [que cambies] las que vienen de YouTube o YouTube Music … las quiero como este estilo que las genera
+TIDAL» (fila ROWN5A). El «marco» es un estilo propio de Aura: el cuadrado de un color vivo (el mismo para la misma lista), la
+portada de la lista dentro abajo a la izquierda, el nombre en letra muy gruesa subiendo por el borde derecho y la marca de Aura
+pequeña arriba a la derecha, en negro o en blanco según el color. Solo cambia el dibujo: la imagen guardada, el color de la
+pantalla, el menú y el ✎ «Cambiar portada» siguen igual. Corrige las filas «Listas del usuario … Sin cambios» y «… artista …
+tarjeta de una lista de YouTube Music» del anexo anterior de la fila 961.
+
+| Pantalla | Qué cambia |
+|---|---|
+| Artista ▸ «Aparece en» / «Featured on» (teléfono, tableta, plegable, el panel del artista de Buscar a lo ancho y la TV) | Las listas vuelven a la portada de YouTube, sin la portada nueva de la fila 961; la píldora de tipo vuelve abajo a la izquierda. |
+| Artista ▸ «Listas de reproducción» / «Playlists» (mismos sitios) | Las listas que vienen de YouTube o YouTube Music llevan el marco. «This Is» de Spotify y las listas de Spotify y Apple Music conservan su portada. |
+| Biblioteca ▸ Listas (cuadrícula y lista), sus fijados, los accesos fijados de Inicio, Buscar (sugerencias, resultados, a lo ancho) ▸ una lista tuya (creada en Aura o en tu cuenta de YouTube) cuya portada viene de YouTube o de sus primeras canciones | El marco (por debajo de 100 dp solo el color y la portada, sin nombre ni marca). |
+| Esa lista ▸ cabecera | Cabecera ancha: el marco con el nombre, que termina encima del ✎. Cabecera a sangre del teléfono: el marco sin nombre ni marca (el título va debajo), en lugar del mosaico 2×2. |
+| Tu lista abierta en línea (página de YouTube de una lista de tu cuenta) | El marco, como arriba. |
+| Modo TV ▸ tarjetas y accesos de Inicio, Buscar, Biblioteca y artista, y la página de esas listas | El marco, con el nombre en las tarjetas grandes y en la cabecera. |
+| Una lista tuya con portada elegida con el ✎; las copias de Spotify y Apple; Me gusta, Descargado, Mi top, En caché, Exportados; listas de otras personas guardadas | Sin cambios. |
+| Listas de YouTube Music (`RD…`) y listas de Aura fuera de «Aparece en» | Sin cambios: siguen con la portada nueva de la fila 961. |

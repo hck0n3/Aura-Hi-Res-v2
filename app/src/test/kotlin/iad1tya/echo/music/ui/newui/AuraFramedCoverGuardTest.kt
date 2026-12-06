@@ -1,0 +1,187 @@
+package iad1tya.echo.music.ui.newui
+
+import androidx.compose.ui.unit.dp
+import com.music.innertube.models.ArtistItem
+import com.music.innertube.models.PlaylistItem
+import com.music.innertube.pages.ArtistSection
+import iad1tya.echo.music.db.entities.PlaylistEntity
+import iad1tya.echo.music.ui.screens.artist.ArtistLists
+import iad1tya.echo.music.ui.screens.artist.ArtistThisIs
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Registry ROWN5A — owner 2026-12-06: «El estilo que le diste a las playlist de aparece en no me gusta esas no las toques devuelve
+ * su estilo. El estilo que quiero que cambies es de las listas que crearé yo o que tengo creadas y el estilo donde dice listas
+ * creadas por el artista pero solo [las] que vienen de YouTube o YouTube Music … como este estilo que las genera TIDAL». Which
+ * lists wear the «marco», «Aparece en» back to YouTube's artwork (phone, wide search and TV), the frame's colour and ink, and the
+ * wiring (source guards: no Android SDK in the unit job).
+ */
+class AuraFramedCoverGuardTest {
+    private val root: File by lazy {
+        generateSequence(File("").absoluteFile) { it.parentFile }
+            .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
+    }
+
+    private fun main(path: String) =
+        File(root, "app/src/main/kotlin/com/music/echo/$path").also { assertTrue("$path se movió", it.isFile) }.readText()
+
+    private fun list(id: String, browseId: String? = null, editable: Boolean = true, thumb: String? = null) =
+        PlaylistEntity(id = id, name = "Mi lista", browseId = browseId, isEditable = editable, thumbnailUrl = thumb)
+
+    private fun ytList(id: String, editable: Boolean = false, thumbnail: String? = "https://lh3.googleusercontent.com/a=w544") =
+        PlaylistItem(
+            id = id, title = "Lista", author = null, songCountText = null, thumbnail = thumbnail,
+            playEndpoint = null, shuffleEndpoint = null, radioEndpoint = null, isEditable = editable,
+        )
+
+    @Test
+    fun `the user's own lists with a cover from YouTube wear the frame`() {
+        val youtubeArt = listOf(
+            null,
+            "https://lh3.googleusercontent.com/abc=w544-h544",
+            "https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg",
+            "https://yt3.ggpht.com/abc=s576",
+        )
+        for (thumb in youtubeArt) {
+            val cover = auraGeneratedCoverFor(list("LPabcdefgh", thumb = thumb))
+            assertEquals(thumb.toString(), AuraCoverOrigin.Frame, cover?.origin)
+            assertEquals("Mi lista", cover?.title)
+        }
+        // A list linked to YouTube takes its colour from the YouTube id: the library and its online page draw the same frame.
+        assertEquals("PLabc", auraGeneratedCoverFor(list("LPabcdefgh", browseId = "PLabc"))?.frameKey)
+        assertEquals("PLabc", auraGeneratedCoverFor(ytList("VLPLabc", editable = true))?.frameKey)
+        assertEquals("LPabcdefgh", auraGeneratedCoverFor(list("LPabcdefgh"))?.frameKey)
+        assertEquals(AuraCoverOrigin.Frame, auraGeneratedCoverFor(ytList("PLmine", editable = true))?.origin)
+    }
+
+    @Test
+    fun `everything else keeps its own cover or row 961's`() {
+        // Someone else's list saved in the library; Aura's lists and a saved YouTube Music mix keep row 961's cover.
+        assertNull(auraGeneratedCoverFor(list("LPabcdefgh", browseId = "PLtheirs", editable = false)))
+        assertEquals(AuraCoverOrigin.Aura, auraGeneratedCoverFor(list(PlaylistEntity.generateAuraPlaylistId()))?.origin)
+        assertEquals(AuraCoverOrigin.Aura, auraGeneratedCoverFor(list("AURA_WEEKLY", editable = false))?.origin)
+        assertEquals(AuraCoverOrigin.YouTubeMusic, auraGeneratedCoverFor(list("LPabcdefgh", browseId = "RDCLAK5uy_x"))?.origin)
+        // The automatic and imported lists (row 458's mosaic), even when editable.
+        for (id in listOf(
+            PlaylistEntity.LIKED_PLAYLIST_ID, PlaylistEntity.DOWNLOADED_PLAYLIST_ID, "SPOTIFY_LIKED_SONGS", "SPOTIFY_PLAYLIST_37i9dQ",
+            "AURA_AI_RECS",
+        )) {
+            assertNotEquals(id, AuraCoverOrigin.Frame, auraGeneratedCoverFor(list(id))?.origin)
+        }
+        // A cover the user chose (✎: a local crop or a YouTube upload), a Spotify or Apple artwork.
+        for (thumb in listOf(
+            "content://com.echomusic.music.provider/playlist_covers/LPabcdefgh.jpg",
+            "https://yt3.ggpht.com/studio_square_thumbnail/x",
+            "https://i.scdn.co/image/ab67706c0000da84",
+            "https://mosaic.scdn.co/640/ab67616d0000b273",
+            "https://is1-ssl.mzstatic.com/image/thumb/x/600x600bb.jpg",
+            "file:///data/user/0/x.jpg",
+        )) {
+            assertNull(thumb, auraGeneratedCoverFor(list("LPabcdefgh", thumb = thumb)))
+        }
+        // Online: only the account's own lists (editable), never Liked Music nor a custom upload.
+        assertNull(auraGeneratedCoverFor(ytList("PLtheirs")))
+        assertNull(auraGeneratedCoverFor(ytList("LM", editable = true)))
+        assertNull(auraGeneratedCoverFor(ytList("VLLM", editable = true)))
+        assertNull(auraGeneratedCoverFor(ytList("PLmine", editable = true, thumbnail = "https://yt3.ggpht.com/studio_square_thumbnail/x")))
+        assertEquals(AuraCoverOrigin.YouTubeMusic, auraGeneratedCoverFor(ytList("RDCLAK5uy_x", editable = true))?.origin)
+    }
+
+    @Test
+    fun `on an artist's page, Aparece en goes back to YouTube's artwork and the artist's playlists wear the frame`() {
+        val mix = ytList("RDCLAK5uy_editorial")
+        val own = ytList("PLartist")
+        val included = ArtistLists.tile(ArtistLists.spotifyKey("37i9dQZF1DZ06evO4tYhX2")!!, "Se incluye", "Spotify", "https://i.scdn.co/image/x")
+        val thisIs = ytList(ArtistThisIs.ID_PREFIX + "37i9dQZF1DZ06evO4tYhX2", thumbnail = "https://i.scdn.co/image/y")
+        for (title in listOf("Aparece en", "Featured on", "Appears on")) {
+            val guest = ArtistSection(title, listOf(mix, own, included), null)
+            assertEquals(title, AuraArtistShelfKind.Guest, auraArtistShelfKind(guest))
+            for (item in guest.items) assertNull("$title: ${item.id}", auraArtistShelfCover(item, AuraArtistShelfKind.Guest))
+        }
+        // Before this change the RD list of «Aparece en» wore row 961's cover through the shared card.
+        assertEquals(AuraCoverOrigin.YouTubeMusic, auraGeneratedCoverFor(mix)?.origin)
+
+        val playlists = ArtistSection("Playlists", listOf(thisIs, own, mix), null)
+        assertEquals(AuraArtistShelfKind.Playlists, auraArtistShelfKind(playlists))
+        assertEquals(AuraCoverOrigin.Frame, auraArtistShelfCover(own, AuraArtistShelfKind.Playlists)?.origin)
+        assertEquals(AuraCoverOrigin.Frame, auraArtistShelfCover(mix, AuraArtistShelfKind.Playlists)?.origin)
+        assertNull("Spotify's «This Is» keeps its artwork", auraArtistShelfCover(thisIs, AuraArtistShelfKind.Playlists))
+        assertNull("so do the Spotify and Apple tiles", auraArtistShelfCover(included, AuraArtistShelfKind.Playlists))
+
+        // Any other shelf: as everywhere else (row 961).
+        val artist = ArtistItem(id = "UCx", title = "Artista", thumbnail = null, shuffleEndpoint = null, radioEndpoint = null)
+        val other = ArtistSection("Sencillos", listOf(artist, mix), null)
+        assertEquals(AuraArtistShelfKind.Other, auraArtistShelfKind(other))
+        assertEquals(AuraCoverOrigin.YouTubeMusic, auraArtistShelfCover(mix, AuraArtistShelfKind.Other)?.origin)
+        assertNull(auraArtistShelfCover(own, AuraArtistShelfKind.Other))
+        assertNull(auraArtistShelfCover(artist, AuraArtistShelfKind.Playlists))
+    }
+
+    @Test
+    fun `the frame's colour is the list's, vivid, and its ink always legible`() {
+        assertEquals(AuraFrameColours.ground("PLabc"), AuraFrameColours.ground("PLabc"))
+        assertEquals(
+            "every colour is used",
+            AuraFrameColours.grounds.toSet(),
+            (0 until 600).map { AuraFrameColours.ground("LPlist$it") }.toSet(),
+        )
+        for (ground in AuraFrameColours.grounds) {
+            val ink = AuraFrameColours.ink(ground)
+            assertTrue(Integer.toHexString(ground), ink == 0xFFFFFFFF.toInt() || ink == 0xFF000000.toInt())
+            assertTrue(Integer.toHexString(ground), AuraFrameColours.contrast(ink, ground) >= 4.5)
+        }
+    }
+
+    @Test
+    fun `the photo, the name and the mark keep their places`() {
+        // The photo is about three quarters of the square, inset at its left and foot.
+        assertTrue(AuraFrameGeometry.PHOTO in 0.70f..0.78f)
+        // The mark's drawable box ends above the photo's top.
+        assertTrue(AuraFrameGeometry.MARK_BOX < 1f - AuraFrameGeometry.MARGIN - AuraFrameGeometry.PHOTO)
+        // From the smallest cover that writes the name, the band beside the photo holds it.
+        assertTrue(AuraFrameGeometry.band(AURA_GENERATED_TEXT_MIN) > 12.dp)
+        // The wide header's ✎: the name still has most of the photo's height above it.
+        assertTrue(AURA_WIDE_TOP_COVER * (AuraFrameGeometry.PHOTO + AuraFrameGeometry.MARGIN) - AURA_GENERATED_BUTTON_CLEAR > 120.dp)
+        val framed = main("ui/newui/AuraFramedCover.kt")
+        assertTrue(framed.contains("if (cover.buttonBottomEnd) margin.coerceAtLeast(AURA_GENERATED_BUTTON_CLEAR) else margin"))
+        assertTrue(
+            "two lines at most (one for a single word), the size that fits",
+            framed.contains("maxLines = if (cover.title.trim().any { it.isWhitespace() }) 2 else 1,") &&
+                framed.contains("overflow = AuraDefaultOverflow,") && framed.contains("TextAutoSize.StepBased("),
+        )
+        assertTrue("read from the bottom up", framed.contains("rotationZ = -90f"))
+    }
+
+    @Test
+    fun `wiring - the shared card, the artist page on phone, wide search and TV, and the cover itself`() {
+        val card = main("ui/newui/AuraHomeScreen.kt").substringAfter("internal fun AuraTypedYtCoverCard(").substringBefore("\n}\n")
+        assertTrue(
+            card.contains(".let { byId -> if (artistShelf == null) byId else auraArtistShelfCover(item, artistShelf)?.copy(badgeTopStart = true) }"),
+        )
+        val artist = main("ui/newui/AuraArtistScreen.kt")
+        assertTrue(artist.contains("val coverShelf = auraArtistShelfKind(section)"))
+        assertEquals("the video and the double-row shelves", 2, Regex("artistShelf = coverShelf,").findAll(artist).count())
+        assertTrue(main("ui/newui/AuraSearchDetailPane.kt").contains("artistShelf = auraArtistShelfKind(section),"))
+        val tv = main("ui/tv/TvArtistScreen.kt")
+        assertTrue(tv.contains("val coverShelf = auraArtistShelfKind(section)"))
+        assertTrue(tv.contains("tile = yt.toTvTile(kinds).copy(generated = auraArtistShelfCover(yt, coverShelf)),"))
+        val generated = main("ui/newui/AuraGeneratedCover.kt")
+        assertTrue(generated.contains("if (cover.origin == AuraCoverOrigin.Frame) {") && generated.contains("AuraFramedArt(cover = cover"))
+        // Every screen of row 961 draws it through the same two functions.
+        assertTrue(generated.contains("?: auraFramedCover(playlist.title, playlist.id).takeIf { auraOwnYtListFramed("))
+        assertTrue(generated.contains("?: auraFramedCover(playlist.name, playlist.browseId ?: playlist.id)"))
+        val framed = main("ui/newui/AuraFramedCover.kt")
+        // Rule 7: no image decoded, nothing fetched, nothing per frame for the colour; no user data logged.
+        for (banned in listOf("extractAuraBloom", "produceState", "LaunchedEffect", "Timber", "AppLogger", "Log.")) {
+            assertFalse(banned, framed.contains(banned))
+        }
+        // The mark is Aura's own, never another service's.
+        assertEquals(setOf("ic_launcher_aura_mono"), Regex("""R\.drawable\.(\w+)""").findAll(framed).map { it.groupValues[1] }.toSet())
+    }
+}
