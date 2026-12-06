@@ -5862,3 +5862,17 @@ icono las que no tienen portada guardada.
 | TV ▸ Buscar ▸ una búsqueda reciente repetida | Vuelve al principio del estante y recupera su portada cuando llegan sus resultados. |
 | Ajustes ▸ Privacidad ▸ «Pausar historial de búsquedas» / «Borrar historial de búsquedas»; Buscar ▸ «Borrar todo» | Igual: con el historial en pausa no se guarda nada (tampoco la portada); borrar el historial se lleva las portadas. |
 | Móvil, tableta y plegable | Sin cambios (el historial del móvil sigue siendo de filas de texto con su icono). |
+
+## Anexo 2026-12-06 (L1): «Descubrimiento semanal» y «Recomendado para ti (IA)» se fijan solas en Biblioteca — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-05): «Las listas de Descubrimiento semanal y Recomendaciones por IA las quiero fijadas de forma automática en el
+apartado de Biblioteca». Decisión delegada: se fijan una sola vez (si se quitan de Fijados, no vuelven); la de la IA solo con su
+opción encendida; la Biblioteca de la TV también muestra lo fijado (fila ROWL1B). Las dos listas siguen además en Biblioteca ▸
+Listas como antes.
+
+| Pantalla | Qué cambia |
+|---|---|
+| Biblioteca ▸ Fijados (teléfono, tableta, plegable y «Más» de la TV) | «Descubrimiento semanal» aparece fijada sola, al principio, la primera vez que la app arranca con la lista ya creada o cuando se crea. Si se quita (✕ en «Editar» o «Anclar en Biblioteca» en su menú), no vuelve sola. Con Ajustes ▸ Contenido ▸ «Descubrimiento semanal» apagado deja de verse en Fijados (igual que en Listas) y vuelve al encenderlo. |
+| Biblioteca ▸ Fijados, con Ajustes ▸ IA ▸ «Recomendado para ti (IA)» encendido | La lista de la IA aparece fijada sola, al principio, una vez. Con la opción apagada no se fija nunca. |
+| Biblioteca ▸ Fijados sin nada fijado antes | Ya no sale la tarjeta de «cómo fijar», porque ya hay algo fijado; los atajos y «Ver todo» siguen igual. |
+| TV ▸ Tu biblioteca (chips Todo, Listas, Álbumes, Artistas) | Lo fijado en Biblioteca que esté en la cuadrícula del chip sale primero (después de las puertas Me gusta, Descargado…), en el orden de Fijados; el resto, en su orden de siempre. Lo fijado que no está en la Biblioteca se sigue viendo solo en «Más». |
