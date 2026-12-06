@@ -5914,7 +5914,7 @@ TV, «Sin … la portada 16:9 de los vídeos de las filas» del anexo 2026-12-05
 ## Anexo 2026-12-06 (2): en la TV, Historial, Local, Podcasts, Estadísticas, Cuenta e Historial de reconocimiento con las páginas de la TV — orden del dueño (no se quitó ni se ocultó nada)
 
 Dueño (2026-12-06): «Modo TV: todas las pantallas que ofrece el modo TV deben estar con el estilo Spotify y esa modalidad de
-exploración, sin importar nada (excepto Ajustes, que se queda normal)» (fila ROWL6A). Es un **cambio de aspecto** en la TV: los
+exploración, sin importar nada (excepto Ajustes, que se queda normal)» (fila 958). Es un **cambio de aspecto** en la TV: los
 mismos datos, órdenes, colas, menús y acciones. Sustituye, para estas seis pantallas, la línea «Solo adaptadas» del anexo del
 2026-12-03. Siguen como allí: Ajustes, «Escuchar juntos» (adaptada, con el anillo del mando) y las pantallas de lista que
 cambian aparte (Álbumes favoritos y «Tu biblioteca» del artista). Lo que la página de la TV no pone a la vista está en la página

@@ -10,7 +10,7 @@ import org.junit.Test
  * Owner 2026-12-06 (T7b6): «Modo TV: todas las pantallas que ofrece el modo TV deben estar con el estilo Spotify y esa modalidad
  * de exploración, sin importar nada (excepto Ajustes, que se queda normal)». Historial, Local, Podcasts, Estadísticas, Cuenta and
  * the recognition history draw a TV page on the TV form, on the design screen; every other form keeps its page on the same route;
- * whatever the TV page does not show stays one «Gestionar» / «Buscar» away, on the full page (row ROWL6A).
+ * whatever the TV page does not show stays one «Gestionar» / «Buscar» away, on the full page (row 958).
  */
 class TvRemainingScreensGuardTest {
 

@@ -182,7 +182,7 @@ import iad1tya.echo.music.utils.ActionLog
  *   Local tab) keeps today's chrome exactly as it is. Search and the scan sheet are NOT dropped with
  *   the bar: they are the only way to filter and to rescan the device, so they move to a bare action
  *   row in the same place.
- * @param openScanSheet open with the scan sheet already shown (the scan of the empty TV page, row ROWL6A).
+ * @param openScanSheet open with the scan sheet already shown (the scan of the empty TV page, row 958).
  */
 @Composable
 fun LocalSongScreen(

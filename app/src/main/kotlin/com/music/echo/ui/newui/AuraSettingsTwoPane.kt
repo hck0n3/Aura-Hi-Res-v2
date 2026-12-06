@@ -59,7 +59,7 @@ private fun NavController.isWelcomeStep(entry: NavBackStackEntry): Boolean {
 }
 
 /**
- * Row ROWL6A: does the TV form draw its own page for [entry]? Not when Ajustes opened it (row 925: a pane of Ajustes, which
+ * Row 958: does the TV form draw its own page for [entry]? Not when Ajustes opened it (row 925: a pane of Ajustes, which
  * stays as it is on the TV) nor when it is a step of the welcome (row 871): those keep the page they always drew.
  */
 fun NavController.tvDrawsOwnPage(entry: NavBackStackEntry): Boolean = !openedFromSettings(entry) && !isWelcomeStep(entry)
