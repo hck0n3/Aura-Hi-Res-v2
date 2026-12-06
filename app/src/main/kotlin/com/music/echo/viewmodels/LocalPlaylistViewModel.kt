@@ -64,6 +64,24 @@ private const val SHEET_SUGGESTIONS = 20
 /** «Mezcla inteligente»: the most its online top-up may make the user wait (fresh review, 2026-12-04: «~4-5 s»). */
 private const val SMART_MIX_ONLINE_TIMEOUT_MS = 5_000L
 
+/** Row ROWNE6: the most the first open keeps the shimmer waiting for the online top-up (same bound as the smart mix's). */
+private const val FIRST_SUGGESTIONS_WAIT_MS = SMART_MIX_ONLINE_TIMEOUT_MS
+
+/**
+ * Row ROWNE6 (owner 2026-12-06: «cuando entro hay canciones que nada que ver; hasta que actualizo la lista salen las que sí»).
+ * Pure decisions of the suggestions' two-phase flow. Outside «Ahorro de datos», only picks that FIT the list (row 586) count
+ * as filled — a pool of misfits kept because nothing fits no longer skips the online top-up — and the first open keeps its
+ * shimmer while that top-up runs instead of painting recently-played / newest-library filler. «Ahorro de datos» keeps the
+ * previous behaviour exactly (instant batch at once, relatedness counted as before).
+ */
+internal object SuggestionsFirstLoad {
+    fun needsTopUp(wasRefresh: Boolean, dataSaver: Boolean, freshHead: Int, related: Int, fitting: Int): Boolean =
+        wasRefresh && (freshHead < FOOTER_SUGGESTIONS || (if (dataSaver) related else fitting) < SHEET_SUGGESTIONS / 2)
+
+    fun holdFirstLoad(needsTopUp: Boolean, nonce: Int, dataSaver: Boolean): Boolean =
+        needsTopUp && nonce == 0 && !dataSaver
+}
+
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 @HiltViewModel
 class LocalPlaylistViewModel
@@ -221,8 +239,9 @@ constructor(
             .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     /** The playlist's songs as [iad1tya.echo.music.reco.SuggestionFit] reads them (row 526). Empty until the list has loaded. */
-    private fun playlistEntriesForFit(@Suppress("UNUSED_PARAMETER") songIds: List<String>): List<iad1tya.echo.music.reco.SuggestionFit.Entry> =
-        playlistSongs.value.map { ps ->
+    private suspend fun playlistEntriesForFit(@Suppress("UNUSED_PARAMETER") songIds: List<String>): List<iad1tya.echo.music.reco.SuggestionFit.Entry> =
+        // Row ROWNE6: the screen's list may not have loaded yet when the first pass runs — read it from the DB then.
+        playlistSongs.value.ifEmpty { database.playlistSongs(playlistId).first() }.map { ps ->
             iad1tya.echo.music.reco.SuggestionFit.Entry(ps.song.song.title, ps.song.artists.map { it.name }, ps.song.album?.title)
         }
 
@@ -254,20 +273,29 @@ constructor(
                         forceNetwork = if (wasRefresh) false else null,
                         recordShown = false,
                     )
-                    emit(instant)
-                    // First batch is in hand — the footer can stop showing shimmer (an empty result while
-                    // a refresh is still running keeps shimmer via isRefreshingSuggestions below).
-                    _suggestionsLoaded.value = true
+                    val dataSaver = context.dataStore.data.first()[iad1tya.echo.music.constants.DataSaverEnabledKey] ?: false
+                    // Escalate to the network top-up when the instant batch can't satisfy either
+                    // surface: (a) the footer's head isn't 5 FRESH (never-shown) picks — an exhausted
+                    // cache otherwise re-records and repeats the same batch forever (recycle stays the
+                    // last-resort fallback inside computeSuggestions); or (b) the cached relatedness
+                    // pool filled less than half the sheet, i.e. it's mostly quickPicks padding.
+                    val needsTopUp = SuggestionsFirstLoad.needsTopUp(
+                        wasRefresh,
+                        dataSaver,
+                        freshHead = lastComputeFreshHeadCount,
+                        related = lastComputeRelatednessCount,
+                        fitting = lastComputeFittingCount,
+                    )
+                    val holdForTopUp = SuggestionsFirstLoad.holdFirstLoad(needsTopUp, nonce, dataSaver)
+                    if (!holdForTopUp) {
+                        emit(instant)
+                        // First batch is in hand — the footer can stop showing shimmer (an empty result while
+                        // a refresh is still running keeps shimmer via isRefreshingSuggestions below).
+                        _suggestionsLoaded.value = true
+                    }
 
                     if (wasRefresh) {
-                        // Escalate to the network top-up when the instant batch can't satisfy either
-                        // surface: (a) the footer's head isn't 5 FRESH (never-shown) picks — an exhausted
-                        // cache otherwise re-records and repeats the same batch forever (recycle stays the
-                        // last-resort fallback inside computeSuggestions); or (b) the cached relatedness
-                        // pool filled less than half the sheet, i.e. it's mostly quickPicks padding.
-                        if (lastComputeFreshHeadCount < FOOTER_SUGGESTIONS ||
-                            lastComputeRelatednessCount < SHEET_SUGGESTIONS / 2
-                        ) {
+                        if (needsTopUp) {
                             // ── Phase B — BACKGROUND top-up: hit the existing bounded (≤3) network fetch
                             // and re-emit when it arrives. The spinner/isRefreshing shows ONLY here, and
                             // ONLY for a genuine user refresh tap (nonce>0). The INITIAL auto-load runs at
@@ -277,14 +305,24 @@ constructor(
                             val showRefreshingState = nonce > 0
                             if (showRefreshingState) _isRefreshingSuggestions.value = true
                             try {
-                                val topped = computeSuggestions(
-                                    ids,
-                                    limit = SHEET_SUGGESTIONS,
-                                    seed = nonce,
-                                    forceNetwork = true,
-                                    recordShown = true,
-                                )
-                                emit(topped)
+                                coroutineScope {
+                                    val topped = async {
+                                        computeSuggestions(
+                                            ids,
+                                            limit = SHEET_SUGGESTIONS,
+                                            seed = nonce,
+                                            forceNetwork = true,
+                                            recordShown = true,
+                                        )
+                                    }
+                                    // Row ROWNE6: a held first open paints the instant batch only if the top-up is slow.
+                                    if (holdForTopUp && withTimeoutOrNull(FIRST_SUGGESTIONS_WAIT_MS) { topped.await() } == null) {
+                                        emit(instant)
+                                        _suggestionsLoaded.value = true
+                                    }
+                                    emit(topped.await())
+                                    _suggestionsLoaded.value = true
+                                }
                             } finally {
                                 if (showRefreshingState) _isRefreshingSuggestions.value = false
                             }
@@ -455,6 +493,9 @@ constructor(
      *  couldn't fill the footer's 5, quickPicks padding is standing in and Phase B fetches real ones.
      *  Only written from the (serialized) suggestions flow. */
     private var lastComputeRelatednessCount = 0
+
+    /** Row ROWNE6: the same pool, but 0 when it is only misfits kept because nothing fits the list (row 586). */
+    private var lastComputeFittingCount = 0
 
     /** How many of the last compute's HEAD picks (the footer's [FOOTER_SUGGESTIONS]) were FRESH —
      *  not in [shownSuggestionIds] at compute time (measured BEFORE the batch is recorded). The
@@ -795,6 +836,7 @@ constructor(
         // Remember how many came from RELATEDNESS (before the quickPicks pad) — the two-phase flow
         // uses this to decide whether the instant cache-only batch needs a network top-up.
         lastComputeRelatednessCount = chosen.size
+        lastComputeFittingCount = if (profileActive && fittingOnly.isEmpty()) 0 else chosen.size
 
         // 7. Recently-played backfill (quickPicks) if relatedness alone couldn't fill the batch.
         if (chosen.size < limit) {
