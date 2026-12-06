@@ -85,7 +85,7 @@ object DiagnosticHeader {
         // Row 992: the cipher and EJS pages run in the system WebView; an old one that cannot update explains a lot.
         appendLine("WebView  : ${runCatching { webViewLine() }.getOrDefault("unknown")}")
         appendLine(
-            "Locale   :app=${field { resolveAppLanguageTag(context) }} " +
+            "Locale   : app=${field { resolveAppLanguageTag(context) }} " +
                 "system=${field { Locale.getDefault().toLanguageTag() }} " +
                 "region=${field { systemRegionCode() }}"
         )

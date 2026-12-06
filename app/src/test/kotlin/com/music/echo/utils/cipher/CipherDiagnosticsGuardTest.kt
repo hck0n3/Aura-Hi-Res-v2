@@ -22,6 +22,7 @@ class CipherDiagnosticsGuardTest {
         val src = read("app/src/main/kotlin/com/music/echo/utils/DiagnosticHeader.kt")
         assertTrue(src.contains("appendLine(\"WebView  : \${runCatching { webViewLine() }.getOrDefault(\"unknown\")}\")"))
         assertTrue(src.contains("android.webkit.WebView.getCurrentWebViewPackage() ?: return \"unknown\""))
+        assertTrue("the line after it keeps its format", src.contains("\"Locale   : app=\${field { resolveAppLanguageTag(context) }} \" +"))
     }
 
     @Test
