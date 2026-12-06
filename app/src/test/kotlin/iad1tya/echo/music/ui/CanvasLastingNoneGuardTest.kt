@@ -38,10 +38,37 @@ class CanvasLastingNoneGuardTest {
         assertTrue(t.contains("val memo = cheap.memo.takeUnless { it is CanvasAlbumMemo.Answer.None && it.lasting && enableSpotifyCanvas }"))
         assertTrue(t.contains("val lastingNone = validated == null && fetched == null && !enableSpotifyCanvas &&"))
         assertTrue(t.contains("iad1tya.echo.music.canvas.AppleCanvasDiagnostics.failures == failuresBefore && currentCoroutineContext().isActive"))
-        assertTrue(t.contains("withContext(Dispatchers.IO) { CanvasAlbumMemo.remember(memoContext, memoKey, null, lasting = true) }"))
+        assertTrue(t.contains("CanvasAlbumMemo.remember(memoContext, memoKey, null, lasting = true)"))
+        // With Spotify on, a lasting none is no answer already in the cheap path, so the shared cache is asked before the chain.
+        assertTrue(t.contains("memoContext.dataStore.data.first()[iad1tya.echo.music.constants.EnableSpotifyCanvasKey] == true"))
         // Still inside row 578/598's «the chain answered» gate.
         val gate = t.indexOf("if (memoKey != null && memo == null && lookupAnswered && !albumRetryTimedOut &&")
         assertTrue(gate in 1 until t.indexOf("val lastingNone = "))
+    }
+
+    @Test
+    fun `the memo's disk work runs on IO and outside its lock`() {
+        val memo = main("ui/player/CanvasAlbumMemo.kt")
+        val write = memo.substringAfter("private fun writeLater(")
+        assertTrue(write.contains("writer.launch {"))
+        assertTrue(write.contains("writeLock.withLock {"))
+        assertTrue(write.contains("val encode = synchronized(this@CanvasAlbumMemo) { copyUnderLock() }"))
+        assertTrue(write.contains("runCatching { File(dir, name).writeText(encode()) }"))
+        assertTrue(memo.contains("private val writer = CoroutineScope(SupervisorJob() + Dispatchers.IO)"))
+        assertEquals("only writeLater writes", 1, Regex("\\.writeText\\(").findAll(memo).count())
+        // The first lookup (which loads the files) runs on IO in the player and on the album page.
+        assertTrue(main("ui/player/Thumbnail.kt").contains("withContext(Dispatchers.IO) {\n            CanvasAlbumMemo.lookup(memoContext, it)"))
+        assertTrue(main("ui/screens/CanvasAlbum.kt").contains("withContext(Dispatchers.IO) { CanvasAlbumMemo.lookup(memoContext, albumMemoKey) }"))
+    }
+
+    @Test
+    fun `with Ahorro de datos on, no Canvas is looked up or played on the phone`() {
+        val gate = main("ui/player/Thumbnail.kt").substringAfter("internal fun rememberCanvasAnimationEnabled(): Boolean {").substringBefore("\n}")
+        assertTrue(gate.contains("val dataSaver by rememberPreference(iad1tya.echo.music.constants.DataSaverEnabledKey, false)"))
+        assertTrue(gate.contains("return canvasPref && !deviceThrottle && !rotatingThumbnail && !powerSave && !dataSaver"))
+        // Both phone surfaces go through this gate.
+        assertTrue(main("ui/player/Thumbnail.kt").contains("val canvasThumbnailAnimation = rememberCanvasAnimationEnabled()"))
+        assertTrue(main("ui/newui/AuraPlayer.kt").contains("val canvasEnabled = rememberCanvasAnimationEnabled()"))
     }
 
     @Test
