@@ -118,7 +118,8 @@ class OnlinePlaylistViewModel @Inject constructor(
     private var keptName: String? = null
 
     companion object {
-        // Per-playlist session cache of the repaired (completion-driven) song list, keyed by playlistId, so
+        // Per-playlist session cache of the repaired (completion-driven) song list, keyed by the kept list's name
+        // ([OnlinePlaylistKept.nameOf]: account + playlist, so another account never gets this one's list), so
         // re-opening the same playlist shows the fully-playable list instantly and never re-runs the repair
         // network calls. Mirrors ArtistItemsViewModel.completedCache. In-memory only (no Room migration).
         private val completedCache =
@@ -146,8 +147,9 @@ class OnlinePlaylistViewModel @Inject constructor(
 
             // Data saving: the list kept on the phone is shown at once (a failed read just leaves the network load as before).
             val hideVideos = context.dataStore.get(HideVideoSongsKey, false)
-            keptName = OnlinePlaylistKept.nameOf(ImportFollowsAccounts.tagOf(context.dataStore.get(AccountEmailKey, "")), playlistId)
-            val kept = if (completedCache[playlistId] == null) readKept(hideVideos) else null
+            val name = currentKeptName()
+            keptName = name
+            val kept = if (completedCache[name] == null) readKept(hideVideos) else null
             if (kept != null && playlist.value == null) {
                 playlist.value = kept.playlist
                 _rawSongs.value = kept.songs
@@ -195,7 +197,7 @@ class OnlinePlaylistViewModel @Inject constructor(
                     // needs no more network (the base fetch already gave us metadata/related). It was cached
                     // only after a COMPLETE load, so it holds every track — stop paging and publish in one
                     // shot instead of re-completing.
-                    val cached = completedCache[playlistId]
+                    val cached = completedCache[name]
                     if (cached != null) {
                         _rawSongs.value = cached
                         continuation = null
@@ -209,11 +211,11 @@ class OnlinePlaylistViewModel @Inject constructor(
                     if (unchanged != null) {
                         continuation = null
                         reachedEnd = true
-                        if (unchanged.repairPending) {
-                            keptTemplate = keptTemplate?.copy(savedAt = unchanged.savedAt)
+                        if (unchanged.repairPending && unchanged.repairAttempts < OnlinePlaylistKept.MAX_REPAIR_ATTEMPTS) {
+                            keptTemplate = keptTemplate?.copy(savedAt = unchanged.savedAt, repairAttempts = unchanged.repairAttempts)
                             launchPlaylistCompletion()
                         } else {
-                            completedCache[playlistId] = unchanged.songs
+                            completedCache[name] = unchanged.songs
                         }
                         return@onSuccess
                     }
@@ -327,15 +329,11 @@ class OnlinePlaylistViewModel @Inject constructor(
             val answered = pass?.answered == true
             if (repaired !== snapshot && repaired != snapshot) {
                 // Some track was actually swapped: cache (when the load was complete) and publish once.
-                if (reachedEnd) {
-                    if (answered) completedCache[playlistId] = repaired
-                    keep(repaired, answered)
-                }
+                if (reachedEnd) keep(repaired, answered)
                 publishRepaired(repaired, snapshot)
             } else if (reachedEnd) {
                 // Nothing needed repair, but the list is final — cache it so re-open is instant and skips
                 // the pass entirely. No publish (the live list is already identical).
-                if (answered) completedCache[playlistId] = repaired
                 keep(repaired, answered)
             }
         }
@@ -349,13 +347,28 @@ class OnlinePlaylistViewModel @Inject constructor(
         kept.copy(songs = kept.songs.map { if (it.unavailable && !UnavailableSongs.isUnavailable(it.id)) it.copy(unavailable = false) else it })
     }
 
-    /** The whole list of this open, on the phone for the next one (off the main thread: called from the repair pass). */
+    /** The kept list's name for the account signed in now. */
+    private fun currentKeptName(): String =
+        OnlinePlaylistKept.nameOf(ImportFollowsAccounts.tagOf(context.dataStore.get(AccountEmailKey, "")), playlistId)
+
+    /**
+     * The whole list of this open, final for the session when [answered] and on the phone for the next one (off the main thread: called
+     * from the repair pass). Nothing is kept once the account this open started with is no longer the one signed in.
+     */
     private fun keep(songs: List<SongItem>, answered: Boolean) {
-        val template = keptTemplate ?: return
         val name = keptName ?: return
+        if (name != currentKeptName()) return
+        if (answered) completedCache[name] = songs
+        val template = keptTemplate ?: return
+        val attempts = if (answered) 0 else template.repairAttempts + 1
         runCatching {
-            CompletedDataStore.shared(context.noBackupFilesDir)
-                .write(name, OnlinePlaylistKept.encode(template.copy(songs = songs, repairPending = !answered)))
+            val store = CompletedDataStore.shared(context.noBackupFilesDir)
+            store.write(name, OnlinePlaylistKept.encode(template.copy(songs = songs, repairPending = !answered, repairAttempts = attempts)))
+            // Signed out while writing: App.forgetAccount may already have emptied the store, so this copy goes too.
+            if (name != currentKeptName()) {
+                store.remove(name)
+                completedCache.remove(name)
+            }
         }
     }
 

@@ -10,7 +10,8 @@ import kotlinx.serialization.json.Json
  * its repair pass), kept on the phone in the [iad1tya.echo.music.utils.CompletedDataStore] as [nameOf], per account. The next open
  * shows it at once; YouTube's first page is still read, and only when it no longer matches the kept one ([sameAs]: the song count
  * YouTube writes, the first page's ids, the «hide videos» setting, at most [ArtistCompletedData.CHECK_EVERY_MS] old) are the other
- * pages read again. [repairPending]: the repair pass did not get every answer, so it runs again on the kept list. Pure, for JVM tests.
+ * pages read again. [repairPending]: the repair pass did not get every answer, so it runs again on the kept list — after
+ * [repairAttempts] such passes ([MAX_REPAIR_ATTEMPTS]) no more until the next full reload. Pure, for JVM tests.
  */
 @Serializable
 internal data class OnlinePlaylistKept(
@@ -22,6 +23,7 @@ internal data class OnlinePlaylistKept(
     val songs: List<SongItem>,
     val savedAt: Long = 0L,
     val repairPending: Boolean = false,
+    val repairAttempts: Int = 0,
 ) {
     fun sameAs(page: PlaylistItem, pageIds: List<String>, hideVideos: Boolean, nowMs: Long): Boolean =
         hideVideoSongs == hideVideos && playlist.songCountText == page.songCountText && firstPageIds == pageIds &&
@@ -29,6 +31,7 @@ internal data class OnlinePlaylistKept(
 
     companion object {
         const val VERSION = 1
+        const val MAX_REPAIR_ATTEMPTS = 3
 
         /** Every kept list's name starts with it (removed all at once when the account is forgotten). */
         const val PREFIX = "ytlist~"
