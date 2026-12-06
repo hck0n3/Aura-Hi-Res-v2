@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -79,6 +80,9 @@ import iad1tya.echo.music.playback.SongModeAvailability
 import iad1tya.echo.music.playback.SongModePlanning
 import iad1tya.echo.music.ui.component.BottomSheetState
 import iad1tya.echo.music.ui.component.LocalBottomSheetPageState
+import iad1tya.echo.music.ui.component.LocalLyricsInactiveAlpha
+import iad1tya.echo.music.ui.component.LocalLyricsInk
+import iad1tya.echo.music.ui.component.LocalLyricsTextScale
 import iad1tya.echo.music.ui.component.LocalMenuState
 import iad1tya.echo.music.ui.component.rememberBottomSheetState
 import iad1tya.echo.music.ui.component.rememberPlayedShuffleSet
@@ -86,7 +90,6 @@ import iad1tya.echo.music.ui.component.rememberShuffleMemoryPrompt
 import iad1tya.echo.music.ui.newui.AuraCover
 import iad1tya.echo.music.ui.newui.AuraCoverFocus
 import iad1tya.echo.music.ui.newui.AuraIcons
-import iad1tya.echo.music.ui.newui.AuraLyricsInk
 import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.AuraSmartMixNowPlaying
 import iad1tya.echo.music.ui.newui.PlayerMenuHost
@@ -322,6 +325,7 @@ private fun TvNowPlaying(
     ) {
         val maxH = maxHeight
         if (!showVideo) TvPlayerBackdrop(url = backdropUrl)
+        if (showLyrics) Box(Modifier.fillMaxSize().background(TvColors.Ground.copy(alpha = TV_LYRICS_VEIL_ALPHA)))
         if (showVideo) {
             PlayerVideoSurface(
                 playerConnection = playerConnection,
@@ -354,7 +358,12 @@ private fun TvNowPlaying(
         ) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (showLyrics && meta != null) {
-                    AuraLyricsInk {
+                    // White, bigger, and the lines not being sung brighter than on the phone (row 935).
+                    CompositionLocalProvider(
+                        LocalLyricsInk provides TvColors.OnGround,
+                        LocalLyricsInactiveAlpha provides TV_LYRICS_INACTIVE_ALPHA,
+                        LocalLyricsTextScale provides TV_LYRICS_TEXT_SCALE,
+                    ) {
                         InlineLyricsView(
                             mediaMetadata = meta,
                             showLyrics = true,

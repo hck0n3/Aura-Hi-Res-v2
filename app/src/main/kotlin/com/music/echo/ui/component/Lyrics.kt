@@ -274,6 +274,13 @@ private fun lyricsLookSpanish(lines: List<LyricsEntry>): Boolean {
  */
 val LocalLyricsInk = compositionLocalOf<Color?> { null }
 
+/**
+ * Opacity of the synced lines that are not being sung, and the factor on the chosen text size. The defaults are the classic
+ * look everywhere; only the TV player provides others, to be read from the sofa (owner 2026-12-05).
+ */
+val LocalLyricsInactiveAlpha = compositionLocalOf { 0.5f }
+val LocalLyricsTextScale = compositionLocalOf { 1f }
+
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @SuppressLint("UnusedBoxWithConstraintsScope", "StringFormatInvalid")
 @Composable
@@ -334,7 +341,7 @@ fun Lyrics(
     val lyricsGlowEffect = iad1tya.echo.music.utils.rememberPerfGatedBoolean(LyricsGlowEffectKey, false).value && !deviceThrottle
     val glowReducedMotion = iad1tya.echo.music.utils.rememberReducedMotion()
     val lyricsAnimationStyle by rememberEnumPreference(LyricsAnimationStyleKey, LyricsAnimationStyle.APPLE_V2)
-    val lyricsTextSize by rememberPreference(LyricsTextSizeKey, 24f)
+    val lyricsTextSize = rememberPreference(LyricsTextSizeKey, 24f).value * LocalLyricsTextScale.current
     val lyricsLineSpacing by rememberPreference(LyricsLineSpacingKey, 1.3f)
     val lyricsStandardBlur by rememberPreference(LyricsStandardBlurKey, false)
 
@@ -813,6 +820,7 @@ fun Lyrics(
 
     
     val hostLyricsInk = LocalLyricsInk.current
+    val inactiveLineAlpha = LocalLyricsInactiveAlpha.current
     val expressiveAccent = hostLyricsInk ?: when (playerBackground) {
         PlayerBackgroundStyle.DEFAULT -> MaterialTheme.colorScheme.primary
         PlayerBackgroundStyle.BLUR, PlayerBackgroundStyle.GRADIENT, PlayerBackgroundStyle.GLOW_ANIMATED, PlayerBackgroundStyle.APPLE_MUSIC, PlayerBackgroundStyle.LIVE_MESH, PlayerBackgroundStyle.LIQUID_GLASS -> {
@@ -1560,7 +1568,7 @@ fun Lyrics(
                         targetValue = when {
                             !isSynced || (isSelectionModeActive && isSelected) -> 1f
                             isActiveByIndex || isActiveByTime -> 1f
-                            else -> 0.5f
+                            else -> inactiveLineAlpha
                         },
                         animationSpec = tween(durationMillis = 400)
                     )

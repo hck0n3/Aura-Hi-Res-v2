@@ -158,6 +158,15 @@ internal val TvTrackRowHeight: Dp = 82.dp
 /** The player's cover beside the title (8bb8c7a7: 117 dp). */
 internal val TvPlayerCoverSize: Dp = 118.dp
 
+/**
+ * The player's lyrics (owner 2026-12-05: «cuando activo la letra casi no se distingue»): the ground over the artist's photo at
+ * the 0.85 of the TV's other scrims, the lines not being sung at the TV's muted text (`OnGroundMuted` is white at 0.70) instead
+ * of the phone's 0.5, and the chosen text size 1.3×.
+ */
+internal const val TV_LYRICS_VEIL_ALPHA = 0.85f
+internal const val TV_LYRICS_INACTIVE_ALPHA = 0.7f
+internal const val TV_LYRICS_TEXT_SCALE = 1.3f
+
 /** «Información»: the big cover (a8153433: 315 dp), the «Acerca del artista» card (306 dp wide) and its photo (50 dp). */
 internal val TvInfoCoverSize: Dp = 315.dp
 internal val TvInfoCardWidth: Dp = 306.dp
