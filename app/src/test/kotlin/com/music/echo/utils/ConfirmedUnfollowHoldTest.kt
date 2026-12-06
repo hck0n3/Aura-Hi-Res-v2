@@ -148,17 +148,21 @@ class ConfirmedUnfollowHoldTest {
     @Test
     fun `the column ships with its migration and exported schema`() {
         val database = main("db/MusicDatabase.kt")
-        assertTrue(database.contains("    version = 46,"))
+        // The column arrived in v46; a later version (v47, row ROWL1A) must still carry it, in its own exported schema too.
+        val version = Regex("""\n    version = (\d+),""").find(database)!!.groupValues[1].toInt()
+        assertTrue(version >= 46)
         assertTrue(database.contains("AutoMigration(from = 45, to = 46),"))
-        val schema = JSONObject(File(root, "app/schemas/iad1tya.echo.music.db.InternalDatabase/46.json").readText())
-            .getJSONObject("database")
-        val entities = schema.getJSONArray("entities")
-        val artist = (0 until entities.length()).map { entities.getJSONObject(it) }.first { it.getString("tableName") == "artist" }
-        val fields = artist.getJSONArray("fields")
-        val column = (0 until fields.length()).map { fields.getJSONObject(it) }.firstOrNull { it.getString("columnName") == "unfollowConfirmedAt" }
-        assertNotNull(column)
-        assertEquals("INTEGER", column!!.getString("affinity"))
-        assertFalse("nullable: an AutoMigration adds it without a default", column.optBoolean("notNull", false))
-        assertTrue(artist.getString("createSql").contains("`unfollowConfirmedAt` INTEGER, PRIMARY KEY(`id`)"))
+        for (exported in setOf(46, version)) {
+            val schema = JSONObject(File(root, "app/schemas/iad1tya.echo.music.db.InternalDatabase/$exported.json").readText())
+                .getJSONObject("database")
+            val entities = schema.getJSONArray("entities")
+            val artist = (0 until entities.length()).map { entities.getJSONObject(it) }.first { it.getString("tableName") == "artist" }
+            val fields = artist.getJSONArray("fields")
+            val column = (0 until fields.length()).map { fields.getJSONObject(it) }.firstOrNull { it.getString("columnName") == "unfollowConfirmedAt" }
+            assertNotNull(column)
+            assertEquals("INTEGER", column!!.getString("affinity"))
+            assertFalse("nullable: an AutoMigration adds it without a default", column.optBoolean("notNull", false))
+            assertTrue(artist.getString("createSql").contains("`unfollowConfirmedAt` INTEGER, PRIMARY KEY(`id`)"))
+        }
     }
 }

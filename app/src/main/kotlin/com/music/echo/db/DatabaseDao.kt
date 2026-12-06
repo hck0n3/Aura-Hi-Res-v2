@@ -1685,6 +1685,9 @@ interface DatabaseDao {
     @Query("DELETE FROM search_history")
     fun clearSearchHistory()
 
+    @Query("UPDATE search_history SET thumbnailUrl = :thumbnailUrl WHERE `query` = :query")
+    fun setSearchHistoryThumbnail(query: String, thumbnailUrl: String)
+
     
     @Transaction
     @Query("SELECT * FROM recognition_history ORDER BY recognizedAt DESC")

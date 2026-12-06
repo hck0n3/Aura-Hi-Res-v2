@@ -231,7 +231,7 @@ internal fun TvSearchScreen(navController: NavController) {
                     ) {
                         items(history.take(20), key = { it.id }) { entry ->
                             TvCard(
-                                tile = TvTile(key = "q_" + entry.id, title = entry.query, subtitle = null, artworkUrl = null, icon = AuraIcons.History),
+                                tile = TvTile(key = "q_" + entry.id, title = entry.query, subtitle = null, artworkUrl = entry.thumbnailUrl, icon = AuraIcons.History),
                                 memory = memory,
                                 onClick = {
                                     ActionLog.tap(ActionId.TV_SEARCH_RECENT)
@@ -373,6 +373,10 @@ private fun tvIsSelectKey(key: Key): Boolean =
 internal fun tvArtistsFirst(summaries: List<SearchSummary>): List<SearchSummary> =
     summaries.sortedBy { if (it.items.firstOrNull() is ArtistItem) 0 else 1 }
 
+/** The cover a recent search keeps: its main result's (the first shelf's head that has one), in YouTube's order. Pure, for test. */
+internal fun tvRecentSearchCover(summaries: List<SearchSummary>): String? =
+    summaries.firstNotNullOfOrNull { it.items.firstOrNull()?.thumbnail }
+
 /**
  * The results of a search on the TV: the chips of the Aura results (Todo, Canciones, Artistas, Álbumes, listas, Vídeos,
  * Podcasts) over shelves of cards — «Todo» is YouTube's summary, one shelf per section plus the podcasts; a filter is a grid
@@ -384,12 +388,18 @@ internal fun TvSearchResultScreen(
     viewModel: OnlineSearchViewModel = hiltViewModel(),
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
+    val database = LocalDatabase.current
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
     val actions = rememberTvItemActions(navController)
     val kinds = rememberTvKinds()
     val memory = rememberTvFocusMemory()
     val searchFilter by viewModel.filter.collectAsState()
     val summary = viewModel.summaryPage
+    // Row ROWL1A: the recent search keeps the cover of its main result (YouTube's order, not the artists-first one).
+    LaunchedEffect(summary) {
+        val cover = tvRecentSearchCover(summary?.summaries.orEmpty()) ?: return@LaunchedEffect
+        database.query { setSearchHistoryThumbnail(viewModel.query, cover) }
+    }
     val itemsPage = searchFilter?.let { viewModel.viewStateMap[it.value] }
     memory.RestoreFocus(ready = summary != null || itemsPage != null || viewModel.hasFailed)
     val wash = rememberTvPlayingTint()
