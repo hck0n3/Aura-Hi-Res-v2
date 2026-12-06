@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -44,6 +45,7 @@ import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.HideExplicitKey
 import iad1tya.echo.music.models.toMediaMetadata
+import iad1tya.echo.music.playback.PlayerConnection
 import iad1tya.echo.music.playback.queues.YouTubeQueue
 import iad1tya.echo.music.ui.component.LocalMenuState
 import iad1tya.echo.music.ui.menu.AlbumMenu
@@ -61,6 +63,7 @@ import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.viewmodels.FavoriteAlbumsViewModel
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
+import kotlinx.coroutines.CoroutineScope
 
 /**
  * Favorite / saved albums — Aura poster grid (title on art, no Material TopAppBar clip).
@@ -189,15 +192,12 @@ fun AuraArtistSectionGridScreen(
     val coroutineScope = rememberCoroutineScope()
     val bloom = rememberAuraBloom(mediaMetadata?.id)
     val isTvOrCar = rememberIsTvOrCar()
-    val hideExplicit by rememberPreference(HideExplicitKey, false)
     // The buffer is one for the whole app: a later «ver todo» overwrites it. This entry keeps its own copy, so Back to it shows
     // the section (and the pages loaded) it had, not the last one opened.
     val section = viewModel { AuraArtistSectionGridState() }
     val title = section.title
-    var items by section.items
-    var continuation by section.continuation
-    val artistNameFilter = section.artistNameFilter
-    var loadingMore by remember { mutableStateOf(false) }
+    val items by section.items
+    val continuation by section.continuation
     val gridState = rememberLazyGridState()
     // Registry row 196: freeze the shell chrome's haze sampling while any list is mid-gesture/fling.
     ScrollStateBusReporter { gridState.isScrollInProgress }
@@ -208,33 +208,7 @@ fun AuraArtistSectionGridScreen(
     val topPad = auraStatusBarPadding() + 8.dp
     val videoHeavy = items.any { it is SongItem && it.isVideoSong }
 
-    LaunchedEffect(gridState) {
-        snapshotFlow {
-            val nearEnd = gridState.layoutInfo.visibleItemsInfo.any { it.key == "loading" }
-            Triple(nearEnd, continuation, loadingMore)
-        }.collect { (shouldLoadMore, token, busy) ->
-            if (!shouldLoadMore || token == null || busy ||
-                items.size >= ArtistSectionBuffer.MAX_SEARCH_ITEMS
-            ) {
-                return@collect
-            }
-            loadingMore = true
-            try {
-                val (merged, next) = loadArtistVideoSearchContinuation(
-                    currentItems = items,
-                    continuation = token,
-                    artistNameFilter = artistNameFilter,
-                    hideExplicit = hideExplicit,
-                )
-                items = merged
-                ArtistSectionBuffer.items = merged
-                continuation = next
-                ArtistSectionBuffer.continuation = next
-            } finally {
-                loadingMore = false
-            }
-        }
-    }
+    AuraArtistSectionGridLoadMore(gridState, section)
 
     Box(
         modifier = Modifier
@@ -290,18 +264,7 @@ fun AuraArtistSectionGridScreen(
                                     ActionLog.tap(ActionId.ALBGRID_SECTION_ITEM)
                                     // A list of the artist page (Spotify's or Apple's) opens its list, without playing.
                                     if (!auraArtistOpenThisIs(navController, ArtistSectionBuffer.liveAlbumsArtistId ?: "aura", item)) when (item) {
-                                        is SongItem -> {
-                                            val play = {
-                                                playerConnection.playQueue(
-                                                    YouTubeQueue(
-                                                        item.endpoint ?: WatchEndpoint(videoId = item.id),
-                                                        item.toMediaMetadata(),
-                                                    ),
-                                                )
-                                            }
-                                            // Owner-approved «Videos musicales»: a music video plays in video mode.
-                                            if (section.musicVideos) playArtistMusicVideo(coroutineScope, playerConnection, item.id, play) else play()
-                                        }
+                                        is SongItem -> auraArtistSectionPlaySong(coroutineScope, playerConnection, section.musicVideos, item)
                                         is AlbumItem -> navController.navigateOnce("album/${item.id}")
                                         is ArtistItem -> navController.navigateOnce("artist/${item.id}")
                                         is PlaylistItem -> navController.navigateOnce("online_playlist/${item.id}")
@@ -349,4 +312,59 @@ fun AuraArtistSectionGridScreen(
             }
         }
     }
+}
+
+/**
+ * The section grid's next pages: once its "loading" cell is on screen, the artist's video search goes on, kept in this back-stack
+ * entry ([section]) and in the buffer. Shared by the Aura grid and the TV one (ui/tv).
+ */
+@Composable
+internal fun AuraArtistSectionGridLoadMore(gridState: LazyGridState, section: AuraArtistSectionGridState) {
+    val hideExplicit by rememberPreference(HideExplicitKey, false)
+    var items by section.items
+    var continuation by section.continuation
+    val artistNameFilter = section.artistNameFilter
+    var loadingMore by remember { mutableStateOf(false) }
+
+    LaunchedEffect(gridState) {
+        snapshotFlow {
+            val nearEnd = gridState.layoutInfo.visibleItemsInfo.any { it.key == "loading" }
+            Triple(nearEnd, continuation, loadingMore)
+        }.collect { (shouldLoadMore, token, busy) ->
+            if (!shouldLoadMore || token == null || busy ||
+                items.size >= ArtistSectionBuffer.MAX_SEARCH_ITEMS
+            ) {
+                return@collect
+            }
+            loadingMore = true
+            try {
+                val (merged, next) = loadArtistVideoSearchContinuation(
+                    currentItems = items,
+                    continuation = token,
+                    artistNameFilter = artistNameFilter,
+                    hideExplicit = hideExplicit,
+                )
+                items = merged
+                ArtistSectionBuffer.items = merged
+                continuation = next
+                ArtistSectionBuffer.continuation = next
+            } finally {
+                loadingMore = false
+            }
+        }
+    }
+}
+
+/** A song of the section grid plays its radio. Shared by the Aura grid and the TV one (ui/tv). */
+internal fun auraArtistSectionPlaySong(scope: CoroutineScope, playerConnection: PlayerConnection, musicVideos: Boolean, item: SongItem) {
+    val play = {
+        playerConnection.playQueue(
+            YouTubeQueue(
+                item.endpoint ?: WatchEndpoint(videoId = item.id),
+                item.toMediaMetadata(),
+            ),
+        )
+    }
+    // Owner-approved «Videos musicales»: a music video plays in video mode.
+    if (musicVideos) playArtistMusicVideo(scope, playerConnection, item.id, play) else play()
 }

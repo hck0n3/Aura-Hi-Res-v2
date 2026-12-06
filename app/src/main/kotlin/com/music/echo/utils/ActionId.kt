@@ -1800,6 +1800,8 @@ enum class ActionId(val code: String) {
 
     // ── TV shell in the style of Spotify on Google TV (owner 2026-12-03), ui/tv ──
     TV_ART_ABOUT("UI.TV.ART_ABOUT"),
+    TV_ART_ALL_ITEM("UI.TV.ART_ALL_ITEM"),
+    TV_ART_ALL_ITEM_MENU("UI.TV.ART_ALL_ITEM_MENU"),
     TV_ART_CHIP("UI.TV.ART_CHIP"),
     TV_ART_FOLLOW("UI.TV.ART_FOLLOW"),
     TV_ART_ITEM("UI.TV.ART_ITEM"),

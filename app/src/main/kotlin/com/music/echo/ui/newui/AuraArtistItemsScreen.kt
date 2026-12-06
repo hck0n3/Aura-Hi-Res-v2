@@ -55,6 +55,7 @@ import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.models.toMediaMetadata
+import iad1tya.echo.music.playback.PlayerConnection
 import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.playback.queues.YouTubeQueue
 import iad1tya.echo.music.LocalDatabase
@@ -130,23 +131,7 @@ fun AuraArtistItemsScreen(
         if (song.id == mediaMetadata?.id) {
             playerConnection.togglePlayPause()
         } else {
-            val pageSongs = pageItems.filterIsInstance<SongItem>().filterNot { ArtistListResolver.isMissingRow(it) }
-            if (pageSongs.isEmpty()) {
-                playerConnection.playQueue(
-                    YouTubeQueue(
-                        song.endpoint ?: WatchEndpoint(videoId = song.id),
-                        song.toMediaMetadata(),
-                    ),
-                )
-            } else {
-                playerConnection.playQueue(
-                    ListQueue(
-                        title = title,
-                        items = pageSongs.map { it.toMediaItem() },
-                        startIndex = pageSongs.indexOfFirst { it.id == song.id }.coerceAtLeast(0),
-                    ),
-                )
-            }
+            auraArtistItemsPlayFrom(playerConnection, title, pageItems, song)
         }
     }
 
@@ -456,6 +441,30 @@ fun AuraArtistItemsScreen(
                 }
             }
         }
+    }
+}
+
+/**
+ * A song of an artist's «ver todos» list from [song] on: the page's playable songs (a missing row of a list is left out), or the
+ * song's own radio when the page holds none. Shared by the Aura page and the TV one (ui/tv).
+ */
+internal fun auraArtistItemsPlayFrom(playerConnection: PlayerConnection, title: String, pageItems: List<YTItem>, song: SongItem) {
+    val pageSongs = pageItems.filterIsInstance<SongItem>().filterNot { ArtistListResolver.isMissingRow(it) }
+    if (pageSongs.isEmpty()) {
+        playerConnection.playQueue(
+            YouTubeQueue(
+                song.endpoint ?: WatchEndpoint(videoId = song.id),
+                song.toMediaMetadata(),
+            ),
+        )
+    } else {
+        playerConnection.playQueue(
+            ListQueue(
+                title = title,
+                items = pageSongs.map { it.toMediaItem() },
+                startIndex = pageSongs.indexOfFirst { it.id == song.id }.coerceAtLeast(0),
+            ),
+        )
     }
 }
 

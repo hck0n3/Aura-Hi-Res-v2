@@ -1,0 +1,364 @@
+package iad1tya.echo.music.ui.tv
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavController
+import com.music.innertube.models.AlbumItem
+import com.music.innertube.models.ArtistItem
+import com.music.innertube.models.PlaylistItem
+import com.music.innertube.models.SongItem
+import com.music.innertube.models.YTItem
+import iad1tya.echo.music.LocalPlayerConnection
+import iad1tya.echo.music.R
+import iad1tya.echo.music.extensions.toMediaItem
+import iad1tya.echo.music.ui.component.LocalMenuState
+import iad1tya.echo.music.ui.menu.YouTubeSongMenu
+import iad1tya.echo.music.ui.newui.AuraArtistSectionGridLoadMore
+import iad1tya.echo.music.ui.newui.AuraArtistSectionGridState
+import iad1tya.echo.music.ui.newui.AuraCollectionCover
+import iad1tya.echo.music.ui.newui.AuraIcons
+import iad1tya.echo.music.ui.newui.auraArtistItemsPlayFrom
+import iad1tya.echo.music.ui.newui.auraArtistOpenThisIs
+import iad1tya.echo.music.ui.newui.auraArtistSectionPlaySong
+import iad1tya.echo.music.ui.newui.navigateOnce
+import iad1tya.echo.music.ui.screens.artist.ArtistExtraSources
+import iad1tya.echo.music.ui.screens.artist.ArtistLists
+import iad1tya.echo.music.ui.screens.artist.ArtistSectionBuffer
+import iad1tya.echo.music.ui.utils.rememberIsAppInForeground
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.viewmodels.ArtistItemsViewModel
+import iad1tya.echo.music.viewmodels.ArtistListResolver
+
+/**
+ * An artist section's «Ver todo» on the TV (Canciones populares, Sencillos y EP, Vídeos, a «This Is» list…), owner 2026-12-05:
+ * the Aura page's data ([ArtistItemsViewModel], the same rules) on the TV's pages. A list of songs is the TV album page (the left
+ * column, the tracks on the right); anything else, a grid of cards. Playing, opening and the menus are the Aura page's own calls.
+ */
+@Composable
+internal fun TvArtistItemsScreen(
+    navController: NavController,
+    viewModel: ArtistItemsViewModel = hiltViewModel(),
+) {
+    val playerConnection = LocalPlayerConnection.current ?: return
+    val menuState = LocalMenuState.current
+    val actions = rememberTvItemActions(navController)
+    val memory = rememberTvFocusMemory()
+    val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
+
+    val title by viewModel.title.collectAsState()
+    val itemsPage by viewModel.itemsPage.collectAsState()
+    val hasFailed by viewModel.hasFailed.collectAsState()
+    val listCanRetry by viewModel.listCanRetry.collectAsState()
+    val listUnavailable by viewModel.listUnavailable.collectAsState()
+    // The Aura page's rule: an artist-page list searches at the front only while it is seen.
+    val listVisible = rememberIsAppInForeground()
+    DisposableEffect(listVisible) {
+        viewModel.setListShown(listVisible)
+        onDispose { viewModel.setListShown(false) }
+    }
+    val pageItems = itemsPage?.items.orEmpty().distinctBy { it.id }
+    val playableCount = pageItems.count { !(it is SongItem && ArtistListResolver.isMissingRow(it)) }
+    val asSongList = viewModel.isSongPlaylist || (pageItems.firstOrNull() is SongItem &&
+        pageItems.filterIsInstance<SongItem>().none { it.isVideoSong })
+    val playSongFromPage: (SongItem) -> Unit = { song ->
+        if (song.id == mediaMetadata?.id) {
+            playerConnection.togglePlayPause()
+        } else {
+            auraArtistItemsPlayFrom(playerConnection, title, pageItems, song)
+        }
+    }
+    val gridState = rememberLazyGridState()
+    LaunchedEffect(gridState) {
+        snapshotFlow { gridState.layoutInfo.visibleItemsInfo.any { it.key == "loading" } }
+            .collect { shouldLoadMore -> if (shouldLoadMore) viewModel.loadMore() }
+    }
+
+    memory.RestoreFocus(ready = itemsPage != null || hasFailed)
+    if (itemsPage == null) {
+        Box(Modifier.fillMaxSize().tvGround(), contentAlignment = Alignment.Center) {
+            if (hasFailed) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    TvMessage(stringResource(R.string.couldnt_load_artist))
+                    TvPillButton(
+                        text = stringResource(R.string.retry),
+                        onClick = { ActionLog.tap(ActionId.TV_COL_RETRY); viewModel.load() },
+                        modifier = Modifier.focusRequester(memory.fallback),
+                    )
+                }
+            } else {
+                TvMessage(stringResource(R.string.tv_loading))
+            }
+        }
+        return
+    }
+
+    if (asSongList) {
+        val pageSongs = pageItems.filterIsInstance<SongItem>().filterNot { ArtistListResolver.isMissingRow(it) }
+        val listTitle = title.ifBlank { stringResource(R.string.songs) }
+        // The first four distinct covers, as the TV's other lists draw theirs (one cover when they are all the same).
+        val covers = remember(pageSongs) { pageSongs.mapNotNull { it.thumbnail }.distinct().take(4) }
+        TvCollectionLayout(
+            coverUrl = covers.firstOrNull(),
+            seed = listTitle,
+            title = listTitle,
+            artistName = null,
+            artistAvatar = null,
+            onArtistClick = null,
+            meta = pluralStringResource(R.plurals.n_song, playableCount, playableCount),
+            backdropUrl = covers.firstOrNull(),
+            memory = memory,
+            onNearEnd = { if (viewModel.itemsPage.value?.continuation != null) viewModel.loadMore() },
+            cover = { size ->
+                Box(Modifier.size(size).clip(TvShapes.Card)) { AuraCollectionCover(covers, size, listTitle) }
+            },
+            actions = {
+                TvPlayButton(
+                    playing = false,
+                    contentDescription = stringResource(R.string.play),
+                    playIcon = AuraIcons.Play,
+                    pauseIcon = AuraIcons.Pause,
+                    modifier = Modifier.focusRequester(memory.fallback),
+                    onClick = {
+                        ActionLog.tap(ActionId.TV_COL_PLAY)
+                        pageSongs.firstOrNull()?.let { auraArtistItemsPlayFrom(playerConnection, title, pageItems, it) }
+                    },
+                )
+                TvCircleButton(
+                    icon = AuraIcons.Queue,
+                    contentDescription = stringResource(R.string.add_to_queue),
+                    enabled = pageSongs.isNotEmpty(),
+                    onClick = { ActionLog.tap(ActionId.TV_COL_QUEUE); playerConnection.addToQueue(pageSongs.map { it.toMediaItem() }) },
+                )
+            },
+            content = {
+                itemsIndexed(pageItems, key = { _, item -> item.id }) { _, item ->
+                    val song = item as? SongItem ?: return@itemsIndexed
+                    // Owner 2026-12-03: a track of the list that is not on YouTube Music keeps its place, dimmed and inert.
+                    val missing = ArtistListResolver.isMissingRow(song)
+                    TvTrackRow(
+                        title = song.title,
+                        subtitle = if (missing) {
+                            (song.artists.map { it.name } + stringResource(R.string.external_link_not_found))
+                                .filter { it.isNotBlank() }
+                                .joinToString(" · ")
+                        } else {
+                            song.artists.joinToString { it.name }
+                        },
+                        thumbnailUrl = if (missing) null else song.thumbnail,
+                        seed = song.id,
+                        saved = false,
+                        active = song.id == mediaMetadata?.id,
+                        enabled = !missing,
+                        modifier = Modifier.tvRemembered(memory, song.id),
+                        onClick = {
+                            ActionLog.tap(ActionId.TV_COL_SONG)
+                            memory.key = song.id
+                            playSongFromPage(song)
+                        },
+                        onLongClick = {
+                            ActionLog.tap(ActionId.TV_COL_SONG_MENU)
+                            memory.key = song.id
+                            menuState.show { YouTubeSongMenu(song = song, navController = navController, onDismiss = menuState::dismiss) }
+                        },
+                    )
+                }
+                if (listCanRetry && itemsPage?.continuation == null) {
+                    item(key = "tv_list_retry") {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.fillMaxWidth().padding(top = TvSpacing.ShelfGap),
+                        ) {
+                            if (listUnavailable > 0) {
+                                TvMessage(pluralStringResource(R.plurals.n_songs_unavailable, listUnavailable, listUnavailable))
+                            }
+                            TvPillButton(
+                                text = stringResource(R.string.retry),
+                                onClick = { ActionLog.tap(ActionId.TV_COL_RETRY); viewModel.retryList() },
+                            )
+                        }
+                    }
+                }
+            },
+        )
+        return
+    }
+
+    TvArtistGrid(
+        title = title.ifBlank { stringResource(R.string.albums) },
+        countLabel = "${pageItems.size}",
+        // Round 2: an Apple release built from its songs sorts by the year it carries (the Aura grid's order).
+        cards = pageItems.sortedByDescending { ArtistExtraSources.releaseYear(it) ?: 0 },
+        hasMore = itemsPage?.continuation != null,
+        emptyText = null,
+        gridState = gridState,
+        memory = memory,
+        mediaId = mediaMetadata?.id,
+        mediaAlbumId = mediaMetadata?.album?.id,
+        onClick = { item ->
+            ActionLog.tap(ActionId.TV_ART_ALL_ITEM)
+            // An Apple release built from its songs opens its list, without playing.
+            if (!auraArtistOpenThisIs(navController, ArtistSectionBuffer.liveAlbumsArtistId ?: "aura", item)) when (item) {
+                is SongItem -> playSongFromPage(item)
+                is AlbumItem -> navController.navigateOnce("album/${item.id}")
+                is ArtistItem -> navController.navigateOnce("artist/${item.id}")
+                is PlaylistItem -> navController.navigateOnce("online_playlist/${item.id}")
+            }
+        },
+        onLongClick = { item ->
+            ActionLog.tap(ActionId.TV_ART_ALL_ITEM_MENU)
+            if (!ArtistLists.isListTile(item)) actions.menuYt(item)
+        },
+    )
+}
+
+/**
+ * A section's «Ver todo» without a YouTube list (the shelf's loaded items, or the artist's music videos) on the TV: the Aura grid's
+ * data ([AuraArtistSectionGridState], kept per back-stack entry) in a grid of cards; its next pages and the songs' playback are the
+ * Aura grid's own calls.
+ */
+@Composable
+internal fun TvArtistSectionGridScreen(navController: NavController) {
+    val playerConnection = LocalPlayerConnection.current ?: return
+    val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
+    val scope = rememberCoroutineScope()
+    val actions = rememberTvItemActions(navController)
+    val memory = rememberTvFocusMemory()
+    val section = viewModel { AuraArtistSectionGridState() }
+    val items by section.items
+    val continuation by section.continuation
+    val gridState = rememberLazyGridState()
+    AuraArtistSectionGridLoadMore(gridState, section)
+    memory.RestoreFocus(ready = true)
+
+    TvArtistGrid(
+        title = section.title.ifBlank { stringResource(R.string.albums) },
+        countLabel = items.size.takeIf { it > 0 }?.toString(),
+        cards = items.distinctBy { it.id },
+        hasMore = continuation != null,
+        emptyText = stringResource(R.string.library_album_empty),
+        gridState = gridState,
+        memory = memory,
+        mediaId = mediaMetadata?.id,
+        mediaAlbumId = mediaMetadata?.album?.id,
+        onClick = { item ->
+            ActionLog.tap(ActionId.TV_ART_ALL_ITEM)
+            // A list of the artist page (Spotify's or Apple's) opens its list, without playing.
+            if (!auraArtistOpenThisIs(navController, ArtistSectionBuffer.liveAlbumsArtistId ?: "aura", item)) when (item) {
+                is SongItem -> auraArtistSectionPlaySong(scope, playerConnection, section.musicVideos, item)
+                is AlbumItem -> navController.navigateOnce("album/${item.id}")
+                is ArtistItem -> navController.navigateOnce("artist/${item.id}")
+                is PlaylistItem -> navController.navigateOnce("online_playlist/${item.id}")
+            }
+        },
+        onLongClick = { item ->
+            ActionLog.tap(ActionId.TV_ART_ALL_ITEM_MENU)
+            if (!ArtistLists.isListTile(item)) actions.menuYt(item)
+        },
+    )
+}
+
+/**
+ * The TV's «Ver todo» grid: the section's title and its count (as the Aura page shows them) over the cards of «Tu biblioteca»'s
+ * grid. A "loading" cell at the end while there is a next page: when it shows, the screen loads it (the Aura grids' trigger).
+ */
+@Composable
+private fun TvArtistGrid(
+    title: String,
+    countLabel: String?,
+    cards: List<YTItem>,
+    hasMore: Boolean,
+    emptyText: String?,
+    gridState: LazyGridState,
+    memory: TvFocusMemory,
+    mediaId: String?,
+    mediaAlbumId: String?,
+    onClick: (YTItem) -> Unit,
+    onLongClick: (YTItem) -> Unit,
+) {
+    val kinds = rememberTvKinds()
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .tvGround(),
+    ) {
+        Text(
+            text = title,
+            style = TvType.Title,
+            color = TvColors.OnGround,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = TvSpacing.Edge, end = TvSpacing.Edge, top = 12.dp),
+        )
+        if (!countLabel.isNullOrBlank()) {
+            Text(
+                text = countLabel,
+                style = TvType.Body,
+                color = TvColors.OnGroundMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = TvSpacing.Edge),
+            )
+        }
+        LazyVerticalGrid(
+            state = gridState,
+            columns = GridCells.Adaptive(TvCardWidth + TvSpacing.CardGap),
+            contentPadding = PaddingValues(start = TvSpacing.Edge, end = TvSpacing.Edge, top = 16.dp, bottom = 48.dp),
+            verticalArrangement = Arrangement.spacedBy(TvSpacing.ShelfGap),
+            modifier = Modifier
+                .fillMaxSize()
+                .focusRequester(memory.fallback)
+                .focusRestorer(),
+        ) {
+            items(cards, key = { it.id }) { yt ->
+                TvCard(
+                    tile = yt.toTvTile(kinds),
+                    memory = memory,
+                    active = yt.id == mediaId || yt.id == mediaAlbumId,
+                    onClick = { onClick(yt) },
+                    onLongClick = { onLongClick(yt) },
+                )
+            }
+            if (cards.isEmpty() && emptyText != null) {
+                item(key = "empty", span = { GridItemSpan(maxLineSpan) }) { TvMessage(emptyText) }
+            }
+            if (hasMore) {
+                item(key = "loading", span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.height(72.dp)) }
+            }
+        }
+    }
+}
