@@ -1219,6 +1219,11 @@ class ArtistViewModel @Inject constructor(
         private val pageCache =
             java.util.concurrent.ConcurrentHashMap<String, ArtistPage>()
 
+        // Data saving: the «Aparece en» shelf as it was built, before any filter, by artistId — what the page kept on the phone
+        // stores ([pageCache] holds it filtered). Cleared with [pageCache].
+        private val appearsOnRaw =
+            java.util.concurrent.ConcurrentHashMap<String, ArtistSection>()
+
         // Locally-created artist row id ("LA########") -> the YouTube channel id resolved by NAME.
         // An empty value marks a resolved-miss so the search isn't repeated all session. In memory ONLY:
         // writing this into ArtistEntity.channelId would feed YouTube.subscribeChannel (toggleLike +
@@ -1315,6 +1320,7 @@ class ArtistViewModel @Inject constructor(
          */
         fun trimMemory() {
             pageCache.clear()
+            appearsOnRaw.clear()
             popularSongsCache.clear()
         }
     }
@@ -1390,6 +1396,7 @@ class ArtistViewModel @Inject constructor(
                     noteLibraryArtistName(it.artist.title)
                 }
                     ?: ArtistPageCache.load(context, artistId)?.let { persisted ->
+                        persisted.sections.find { it.title.equals("Aparece en", ignoreCase = true) }?.let { appearsOnRaw[artistId] = it }
                         if (artistPage == null) {
                             val filtered = persisted.copy(
                                 sections = persisted.sections
@@ -1509,8 +1516,8 @@ class ArtistViewModel @Inject constructor(
 
                     val guestShelf = launch(Dispatchers.IO) {
                         val artistName = page.artist?.title ?: return@launch
-                        val items: List<com.music.innertube.models.YTItem> = if (cachedAppearsOn != null) {
-                            cachedAppearsOn.items.filter { !hideExplicit || !it.explicit }
+                        val guests: List<com.music.innertube.models.YTItem> = if (cachedAppearsOn != null) {
+                            appearsOnRaw[artistId]?.items ?: cachedAppearsOn.items
                         } else {
                             val nativeSeed = page.sections
                                 .filter { isAppearsOnSectionTitle(it.title) }
@@ -1553,9 +1560,9 @@ class ArtistViewModel @Inject constructor(
                             }.orEmpty()
                             (nativeSeed + fromFeatSearch)
                                 .distinctBy { it.id }
-                                .filter { !hideExplicit || !it.explicit }
                                 .take(60)
                         }
+                        val items = guests.filter { !hideExplicit || !it.explicit }
                         if (items.isEmpty()) return@launch
                         withContext(Dispatchers.Main) {
                             val current = artistPage ?: return@withContext
@@ -1576,9 +1583,10 @@ class ArtistViewModel @Inject constructor(
                             )
                             artistPage = updated
                             pageCache[artistId] = updated
+                            val guestsShelf = com.music.innertube.pages.ArtistSection(title = "Aparece en", items = guests, moreEndpoint = null)
+                            appearsOnRaw[artistId] = guestsShelf
                             val keptWithGuests = page.copy(
-                                sections = page.sections.filterNot { isAppearsOnSectionTitle(it.title) } +
-                                    com.music.innertube.pages.ArtistSection(title = "Aparece en", items = items, moreEndpoint = null),
+                                sections = page.sections.filterNot { isAppearsOnSectionTitle(it.title) } + guestsShelf,
                             )
                             launch { ArtistPageCache.save(context, artistId, keptWithGuests, savedAtMs = keptAt.takeIf { kept != null }) }
                         }

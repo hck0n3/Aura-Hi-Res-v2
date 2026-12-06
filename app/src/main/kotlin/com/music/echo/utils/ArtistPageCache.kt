@@ -24,8 +24,17 @@ object ArtistPageCache {
 
     // v2: "Aparece en" now merges iTunes songs + multi-storefront + YT feat. searches. Bumping the
     // folder invalidates pages that cached the older, thinner guest shelf for up to 30 days.
-    private fun dir(context: Context): File =
-        File(context.cacheDir, "artist_pages_v2").apply { mkdirs() }
+    // v3 (data saving, owner 2026-12-06): pages are kept as YouTube sent them (filtered on read), while v2 ones were kept already
+    // filtered — the v2 folder is removed once per run (every caller is on the IO dispatcher).
+    @Volatile private var oldDropped = false
+
+    private fun dir(context: Context): File {
+        if (!oldDropped) {
+            oldDropped = true
+            runCatching { File(context.cacheDir, "artist_pages_v2").deleteRecursively() }
+        }
+        return File(context.cacheDir, "artist_pages_v3").apply { mkdirs() }
+    }
 
     private fun fileFor(context: Context, artistId: String): File =
         File(dir(context), artistId.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".json")
