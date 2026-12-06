@@ -382,8 +382,10 @@ fun AuraRow(
     trailing: (@Composable () -> Unit)? = null,
     /** Lines the title may use before it is cut with an ellipsis. Lists pass [Int.MAX_VALUE] to show the whole name. */
     titleMaxLines: Int = 1,
-    /** Small mark drawn right after the title (the Apple-style «E» of an explicit song). Null = none. */
+    /** Small mark drawn right after the title (the queue's smart-mix chip). Null = none. */
     titleBadge: (@Composable () -> Unit)? = null,
+    /** Explicit song: the Apple-style «E» at the START of the title line ([AuraBadgedTitle], registry ROWN2A). */
+    explicit: Boolean = false,
     /**
      * Replaces the stacked title / subtitle block with the caller's own columns (the wide track lists:
      * title | artist | genre | duration). They are direct children of this row, so they can use
@@ -441,23 +443,24 @@ fun AuraRow(
             columns(titleColor, subtitleColor)
         } else {
             Column(Modifier.weight(1f)) {
+                val explicitBadge: (@Composable () -> Unit)? = if (explicit) ({ AuraExplicitBadge() }) else null
                 if (titleBadge == null) {
-                    Text(
+                    AuraBadgedTitle(
                         text = title,
+                        badge = explicitBadge,
                         style = AuraType.RowTitle,
                         color = titleColor,
                         maxLines = titleMaxLines,
-                        overflow = AuraDefaultOverflow,
                     )
                 } else {
                     // The badge sits outside the text so a long title is ellipsised BEFORE it, never over it.
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
+                        AuraBadgedTitle(
                             text = title,
+                            badge = explicitBadge,
                             style = AuraType.RowTitle,
                             color = titleColor,
                             maxLines = titleMaxLines,
-                            overflow = AuraDefaultOverflow,
                             modifier = Modifier.weight(1f, fill = false),
                         )
                         Spacer(Modifier.width(6.dp))

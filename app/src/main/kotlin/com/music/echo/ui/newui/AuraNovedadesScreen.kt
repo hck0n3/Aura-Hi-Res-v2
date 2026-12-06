@@ -838,7 +838,7 @@ private fun NovedadesYtCard(
         onLongClick = { ActionLog.tap(ActionId.NOV_MENU); onMenu(item) },
         badge = {
             // A video already carries its own pill at the top-left corner.
-            // The «E» is drawn after the title by AuraTypedYtCoverCard (explicit = item.explicit): not a second one here.
+            // The «E» is drawn before the title by AuraTypedYtCoverCard (explicit = item.explicit): not a second one here.
             NovedadesCoverBadges(
                 age = age.takeIf { visual.kind != AuraContentKind.Video },
                 explicit = false,
@@ -1143,12 +1143,13 @@ private fun NovedadesHeroInfo(
     val artistLine = album.artists?.joinToString { it.name }?.takeIf { it.isNotBlank() }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         AuraSectionLabel(text = kicker, color = AuraPalette.Teal)
-        Text(
+        // Registry ROWN2A: the «E» sits at the start of the title, as in every list (it was in the date row).
+        AuraBadgedTitle(
             text = album.title,
+            badge = if (album.explicit) ({ AuraExplicitBadge() }) else null,
             style = AuraType.SheetTitle,
             color = AuraPalette.OnGround,
             maxLines = 3,
-            overflow = AuraDefaultOverflow,
         )
         if (artistLine != null) {
             Text(
@@ -1167,9 +1168,9 @@ private fun NovedadesHeroInfo(
                 },
             )
         }
-        // Date chip, year and «E»: only what the data has.
+        // Date chip and year: only what the data has.
         val year = album.year
-        if (age != null || year != null || album.explicit) {
+        if (age != null || year != null) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1193,24 +1194,6 @@ private fun NovedadesHeroInfo(
                 }
                 if (year != null) {
                     AuraTechnicalText(text = year.toString(), color = AuraPalette.OnGroundMuted)
-                }
-                if (album.explicit) {
-                    val description = stringResource(R.string.explicit)
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(AuraPalette.SurfaceFill)
-                            .padding(horizontal = 5.dp, vertical = 2.dp)
-                            .semantics { contentDescription = description },
-                    ) {
-                        Text(
-                            text = "E",
-                            style = AuraType.QualityBadge,
-                            color = AuraPalette.OnGround,
-                            maxLines = 1,
-                            overflow = AuraDefaultOverflow,
-                        )
-                    }
                 }
             }
         }

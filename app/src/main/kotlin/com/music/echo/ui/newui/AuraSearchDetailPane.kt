@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -446,20 +445,13 @@ private fun PaneHeader(entry: AuraSearchEntry, lines: List<String>) {
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 AuraTypeBadge(entry.kind)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = entry.title,
-                        style = AuraType.PlayerTitle,
-                        color = AuraPalette.OnGround,
-                        maxLines = 3,
-                        overflow = AuraDefaultOverflow,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (entry.explicit) {
-                        Spacer(Modifier.width(6.dp))
-                        AuraExplicitBadge()
-                    }
-                }
+                AuraBadgedTitle(
+                    text = entry.title,
+                    badge = if (entry.explicit) ({ AuraExplicitBadge() }) else null,
+                    style = AuraType.PlayerTitle,
+                    color = AuraPalette.OnGround,
+                    maxLines = 3,
+                )
                 lines.forEach { line ->
                     Text(
                         text = line,

@@ -87,7 +87,9 @@ import iad1tya.echo.music.ui.menu.PlaylistMenu
 import iad1tya.echo.music.ui.menu.SongMenu
 import iad1tya.echo.music.ui.menu.YouTubePlaylistMenu
 import iad1tya.echo.music.ui.menu.YouTubeSongMenu
+import iad1tya.echo.music.ui.newui.AuraBadgedTitle
 import iad1tya.echo.music.ui.newui.AuraCover
+import iad1tya.echo.music.ui.newui.AuraExplicitBadge
 import iad1tya.echo.music.ui.newui.AuraGeneratedCover
 import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.AuraPalette
@@ -268,6 +270,8 @@ internal fun TvTrackRow(
     enabled: Boolean = true,
     /** A video: its 16:9 thumbnail as tall as a song's cover, as the phone's list rows (row 957). */
     video: Boolean = false,
+    /** Explicit: the phone's boxed «E» at the start of the title, a size up for the TV (registry ROWN2A). */
+    explicit: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -299,8 +303,9 @@ internal fun TvTrackRow(
         }
         Spacer(Modifier.width(18.dp))
         Column(Modifier.weight(1f)) {
-            Text(
-                title,
+            AuraBadgedTitle(
+                text = title,
+                badge = if (explicit) ({ AuraExplicitBadge(size = 18.dp) }) else null,
                 style = TvType.TrackTitle,
                 color = if (active) AuraPalette.Teal else TvColors.OnGround,
                 maxLines = 1,
@@ -507,6 +512,7 @@ internal fun TvAlbumScreen(
                     seed = song.id,
                     saved = song.song.liked,
                     active = song.id == mediaMetadata?.id,
+                    explicit = song.song.explicit,
                     modifier = Modifier.tvRemembered(memory, song.id),
                     onClick = {
                         ActionLog.tap(ActionId.TV_COL_SONG)
@@ -715,6 +721,7 @@ internal fun TvOnlinePlaylistScreen(
                     saved = false,
                     active = song.id == mediaMetadata?.id,
                     video = song.isVideoSong,
+                    explicit = song.explicit,
                     modifier = Modifier.tvRemembered(memory, rowKey),
                     onClick = {
                         ActionLog.tap(ActionId.TV_COL_SONG)
@@ -883,6 +890,7 @@ internal fun TvLocalPlaylistScreen(
                     saved = song.song.song.liked,
                     active = song.song.id == mediaMetadata?.id,
                     video = song.song.song.isVideo,
+                    explicit = song.song.song.explicit,
                     modifier = Modifier.tvRemembered(memory, rowKey),
                     onClick = {
                         ActionLog.tap(ActionId.TV_COL_SONG)
@@ -1015,6 +1023,7 @@ private fun TvSongListPage(
                     active = song.id == mediaMetadata?.id,
                     // An exported video is an MP4, whatever the song it came from (the phone's rule, row 957).
                     video = videos || song.song.isVideo,
+                    explicit = song.song.explicit,
                     modifier = Modifier.tvRemembered(memory, song.id),
                     onClick = {
                         ActionLog.tap(ActionId.TV_COL_SONG)

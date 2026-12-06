@@ -24,10 +24,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -35,6 +38,7 @@ import iad1tya.echo.music.R
 import iad1tya.echo.music.reco.ContextPattern
 import iad1tya.echo.music.reco.GenreCache
 import iad1tya.echo.music.ui.utils.WIDE_LAYOUT_BREAKPOINT_DP
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -42,8 +46,8 @@ import kotlinx.coroutines.withContext
  * Apple-Music-style track rows for álbum / EP / single / playlist.
  *
  *  · FOLDED (pane narrower than WIDE_LAYOUT_BREAKPOINT_DP): title with the artist underneath, the «E» badge
- *    right after the title.
- *  · UNFOLDED / WIDE: the row spreads over the whole pane as columns — title (+E) | artist | genre | duration —
+ *    right before the title.
+ *  · UNFOLDED / WIDE: the row spreads over the whole pane as columns — (E+) title | artist | genre | duration —
  *    and keeps its trailing actions (heart, download, menu / checkbox).
  *
  * The width that decides is the width of the CONTENT PANE (LocalContentPaneWidth when the split player takes
@@ -143,15 +147,18 @@ internal fun rememberAuraTrackGenres(primaryArtists: List<String> = emptyList())
     return remember(byArtist) { AuraTrackGenres(byArtist) }
 }
 
-/** The small grey rounded «E» Apple Music draws after an explicit title. Palette tokens only. */
+/**
+ * The small grey rounded «E» Apple Music draws at the START of an explicit title (see [AuraBadgedTitle]). Palette
+ * tokens only. [size] 15 dp on phones; the letter keeps the same proportion (10 sp at 15 dp) when a TV draws it larger.
+ */
 @Composable
-internal fun AuraExplicitBadge(modifier: Modifier = Modifier) {
+internal fun AuraExplicitBadge(modifier: Modifier = Modifier, size: Dp = 15.dp) {
     val description = stringResource(R.string.explicit)
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .size(15.dp)
-            .clip(RoundedCornerShape(3.dp))
+            .size(size)
+            .clip(RoundedCornerShape(size / 5))
             .background(AuraPalette.OnGround.copy(alpha = 0.20f))
             .semantics { contentDescription = description },
     ) {
@@ -159,8 +166,8 @@ internal fun AuraExplicitBadge(modifier: Modifier = Modifier) {
             text = "E",
             style = AuraType.QualityBadge.copy(
                 fontWeight = FontWeight.Bold,
-                fontSize = 10.sp,
-                lineHeight = 10.sp,
+                fontSize = (size.value * 2f / 3f).sp,
+                lineHeight = (size.value * 2f / 3f).sp,
             ),
             color = AuraPalette.OnGroundMuted,
             maxLines = 1,
@@ -169,8 +176,47 @@ internal fun AuraExplicitBadge(modifier: Modifier = Modifier) {
 }
 
 /**
+ * Owner 2026-12-06 (registry ROWN2A, Apple Music): a title with its mark at the START — [badge] (the explicit «E»)
+ * before the text, 6 dp from it, centred on the title's FIRST line, so a title that wraps keeps it there. Null = the
+ * plain title, not indented. The text still ends with an ellipsis when it does not fit.
+ */
+@Composable
+internal fun AuraBadgedTitle(
+    text: String,
+    badge: (@Composable () -> Unit)?,
+    style: TextStyle,
+    color: Color,
+    maxLines: Int,
+    modifier: Modifier = Modifier,
+    overflow: TextOverflow = AuraDefaultOverflow,
+) {
+    if (badge == null) {
+        Text(text = text, style = style, color = color, maxLines = maxLines, overflow = overflow, modifier = modifier)
+        return
+    }
+    // Middle of the first line (px): the badge's own middle is aligned on it. A style with no line height centres both.
+    val firstLineMiddle = with(LocalDensity.current) {
+        if (style.lineHeight.isSp) (style.lineHeight.toPx() / 2f).roundToInt() else null
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier) {
+        Box(if (firstLineMiddle != null) Modifier.alignBy { it.measuredHeight / 2 } else Modifier) { badge() }
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = text,
+            style = style,
+            color = color,
+            maxLines = maxLines,
+            overflow = overflow,
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .then(if (firstLineMiddle != null) Modifier.alignBy { firstLineMiddle } else Modifier),
+        )
+    }
+}
+
+/**
  * The columns of a wide track row, as direct children of [AuraRow]'s own Row (so they get its inner spacing):
- * title (+ badge) | artist | genre | duration. An unknown artist / genre leaves its cell EMPTY — never filled in.
+ * («E» +) title | artist | genre | duration. An unknown artist / genre leaves its cell EMPTY — never filled in.
  * [showGenreColumn] reserves the genre cell for every row of a list that has at least one known genre, so the
  * columns line up; with no known genre in the list the cell is dropped and the artist gets the room.
  */
@@ -180,29 +226,20 @@ internal fun RowScope.AuraTrackColumns(
     titleColor: Color,
     subtitleColor: Color,
     titleMaxLines: Int,
-    titleBadge: (@Composable () -> Unit)?,
+    explicit: Boolean,
     artist: String?,
     genre: String?,
     showGenreColumn: Boolean,
     durationLabel: String?,
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+    AuraBadgedTitle(
+        text = title,
+        badge = if (explicit) ({ AuraExplicitBadge() }) else null,
+        style = AuraType.RowTitle,
+        color = titleColor,
+        maxLines = titleMaxLines,
         modifier = Modifier.weight(AURA_TRACK_TITLE_WEIGHT),
-    ) {
-        Text(
-            text = title,
-            style = AuraType.RowTitle,
-            color = titleColor,
-            maxLines = titleMaxLines,
-            overflow = AuraDefaultOverflow,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-        if (titleBadge != null) {
-            Spacer(Modifier.width(6.dp))
-            titleBadge()
-        }
-    }
+    )
     Box(Modifier.weight(AURA_TRACK_ARTIST_WEIGHT), contentAlignment = Alignment.CenterStart) {
         if (!artist.isNullOrBlank()) {
             Text(

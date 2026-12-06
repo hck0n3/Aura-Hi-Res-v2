@@ -749,7 +749,7 @@ fun AuraCoverCard(
      * row simply take the height of the tallest one.
      */
     fullTitle: Boolean = false,
-    /** Explicit album / EP / single: the Apple-style «E» badge after the title. */
+    /** Explicit album / EP / single: the Apple-style «E» badge before the title. */
     explicit: Boolean = false,
     /** See [AuraCover.generated] (registry 961). */
     generated: AuraGeneratedCover? = null,
@@ -846,36 +846,16 @@ fun AuraCoverCard(
         // +2.dp slack: a Box height equal to lineHeight alone clips glyph bottoms (album years).
         val titleMinHeight = with(density) { AuraType.CoverTitle.lineHeight.toDp() } + 2.dp
         val subtitleBlockHeight = with(density) { AuraType.RowSubtitle.lineHeight.toDp() } + 2.dp
-        if (explicit) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = titleMinHeight),
-            ) {
-                Text(
-                    text = title,
-                    style = AuraType.CoverTitle,
-                    color = AuraPalette.OnGround,
-                    maxLines = if (fullTitle) Int.MAX_VALUE else 2,
-                    overflow = AuraDefaultOverflow,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                Spacer(Modifier.width(6.dp))
-                AuraExplicitBadge()
-            }
-        } else {
-            Text(
-                text = title,
-                style = AuraType.CoverTitle,
-                color = AuraPalette.OnGround,
-                maxLines = if (fullTitle) Int.MAX_VALUE else 2,
-                overflow = AuraDefaultOverflow,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = titleMinHeight),
-            )
-        }
+        AuraBadgedTitle(
+            text = title,
+            badge = if (explicit) ({ AuraExplicitBadge() }) else null,
+            style = AuraType.CoverTitle,
+            color = AuraPalette.OnGround,
+            maxLines = if (fullTitle) Int.MAX_VALUE else 2,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = titleMinHeight),
+        )
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -917,7 +897,7 @@ fun AuraPosterCard(
     contentDescription: String = title,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
-    /** Explicit album / EP / single: the Apple-style «E» badge after the title. */
+    /** Explicit album / EP / single: the Apple-style «E» badge before the title. */
     explicit: Boolean = false,
 ) {
     val brush = remember(seed) { AuraPalette.coverPlaceholder(seed) }
@@ -964,28 +944,14 @@ fun AuraPosterCard(
                 .padding(horizontal = 10.dp, vertical = 10.dp)
                 .fillMaxWidth(),
         ) {
-            if (explicit) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = title,
-                        style = AuraType.CoverTitle,
-                        color = AuraPalette.OnGround,
-                        maxLines = 2,
-                        overflow = AuraDefaultOverflow,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    AuraExplicitBadge()
-                }
-            } else {
-                Text(
-                    text = title,
-                    style = AuraType.CoverTitle,
-                    color = AuraPalette.OnGround,
-                    maxLines = 2,
-                    overflow = AuraDefaultOverflow,
-                )
-            }
+            AuraBadgedTitle(
+                text = title,
+                badge = if (explicit) ({ AuraExplicitBadge() }) else null,
+                style = AuraType.CoverTitle,
+                color = AuraPalette.OnGround,
+                maxLines = 2,
+                overflow = AuraDefaultOverflow,
+            )
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
@@ -1130,9 +1096,9 @@ fun AuraSongRow(
     /** Show the whole title (wrapping onto as many lines as it needs) instead of cutting it at one line. */
     fullTitle: Boolean = false,
     /**
-     * Apple-style track list (álbum / playlist): the explicit «E» goes right after the title instead of in the
-     * trailing cluster, and on a wide pane the row spreads into columns (title | [subtitle] artist | [genre] |
-     * duration). Off = the classic row every other list keeps.
+     * Apple-style track list (álbum / playlist): on a wide pane the row spreads into columns (title | [subtitle]
+     * artist | [genre] | duration). Off = the classic row every other list keeps. Either way the explicit «E» sits
+     * at the START of the title (registry ROWN2A).
      */
     appleLayout: Boolean = false,
     /** Wide columns only: genre of this song (null = unknown, the cell stays empty). */
@@ -1145,8 +1111,6 @@ fun AuraSongRow(
     val playedCheck = playedInShuffle && !isActive
     val dimmed = dimContent || playedCheck
     val columnsLayout = appleLayout && rememberAuraTrackColumns()
-    val titleBadge: (@Composable () -> Unit)? =
-        if (appleLayout && explicit) ({ AuraExplicitBadge() }) else null
 
     val row: @Composable () -> Unit = {
         AuraRow(
@@ -1155,7 +1119,7 @@ fun AuraSongRow(
             highlighted = isActive,
             dimmed = dimmed,
             titleMaxLines = if (fullTitle) Int.MAX_VALUE else 1,
-            titleBadge = titleBadge,
+            explicit = explicit,
             columns = if (columnsLayout) {
                 { titleColor, subtitleColor ->
                     AuraTrackColumns(
@@ -1163,7 +1127,7 @@ fun AuraSongRow(
                         titleColor = titleColor,
                         subtitleColor = subtitleColor,
                         titleMaxLines = if (fullTitle) Int.MAX_VALUE else 1,
-                        titleBadge = titleBadge,
+                        explicit = explicit,
                         artist = subtitle,
                         genre = genre,
                         showGenreColumn = showGenreColumn,
@@ -1222,13 +1186,6 @@ fun AuraSongRow(
                             contentDescription = stringResource(R.string.cd_shuffle_already_played),
                             size = 16.dp,
                             tint = AuraPalette.Teal,
-                        )
-                    }
-                    if (explicit && !appleLayout) {
-                        AuraTechnicalText(
-                            text = "E",
-                            color = AuraPalette.OnGroundDisabled,
-                            style = AuraType.QualityBadge,
                         )
                     }
                     if (inLibrary) {
@@ -1502,14 +1459,13 @@ fun AuraAlbumTrackRow(
     val playedCheck = playedInShuffle && !isActive
     val durationLabel = auraAppleDurationLabel(durationSeconds)
     val columnsLayout = rememberAuraTrackColumns()
-    val titleBadge: (@Composable () -> Unit)? = if (explicit) ({ AuraExplicitBadge() }) else null
     AuraRow(
         title = title,
         subtitle = subtitle,
         highlighted = isActive,
         dimmed = playedCheck,
         contentDescription = contentDescription,
-        titleBadge = titleBadge,
+        explicit = explicit,
         columns = if (columnsLayout) {
             { titleColor, subtitleColor ->
                 AuraTrackColumns(
@@ -1517,7 +1473,7 @@ fun AuraAlbumTrackRow(
                     titleColor = titleColor,
                     subtitleColor = subtitleColor,
                     titleMaxLines = 1,
-                    titleBadge = titleBadge,
+                    explicit = explicit,
                     artist = subtitle,
                     genre = genre,
                     showGenreColumn = showGenreColumn,

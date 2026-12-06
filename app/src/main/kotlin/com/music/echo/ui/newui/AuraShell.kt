@@ -1307,8 +1307,12 @@ fun AuraMiniPlayer(
                 verticalArrangement = Arrangement.Center,
                 modifier = Modifier.weight(1f),
             ) {
-                Text(
+                // Row 348 (C2 audit, UI_INVENTORY §2.12): the classic mini player marks explicit songs; the
+                // Aura pill did not. Same boxed «E» the Aura song rows use, at the start of the title (ROWN2A).
+                val explicit = mediaMetadata?.explicit == true
+                AuraBadgedTitle(
                     text = mediaMetadata?.title.orEmpty(),
+                    badge = if (explicit) ({ AuraExplicitBadge() }) else null,
                     style = AuraType.MiniTitle,
                     color = AuraPalette.OnGround,
                     maxLines = 1,
@@ -1318,9 +1322,6 @@ fun AuraMiniPlayer(
                     ?.filter { it.name.isNotBlank() }
                     ?.joinToString { it.name }
                     .orEmpty()
-                // Row 348 (C2 audit, UI_INVENTORY §2.12): the classic mini player marks explicit songs; the
-                // Aura pill did not. Same "E" badge the Aura song rows use.
-                val explicit = mediaMetadata?.explicit == true
                 // Row 795: only while THIS device plays; casting or controlling another device (row 537), it says nothing.
                 val offlineBadge = offlineNotice.visible && !isCasting
                 if (artists.isNotBlank() || explicit || offlineBadge) {
@@ -1329,13 +1330,6 @@ fun AuraMiniPlayer(
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         AuraMiniOfflineBadge(visible = offlineBadge)
-                        if (explicit) {
-                            AuraTechnicalText(
-                                text = "E",
-                                color = AuraPalette.OnGroundDisabled,
-                                style = AuraType.QualityBadge,
-                            )
-                        }
                         if (artists.isNotBlank()) {
                             Text(
                                 text = artists,

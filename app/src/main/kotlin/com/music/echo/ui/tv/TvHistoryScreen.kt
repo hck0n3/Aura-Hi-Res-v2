@@ -187,6 +187,7 @@ internal fun TvHistoryScreen(
                             seed = song.id,
                             saved = false,
                             active = song.id == mediaMetadata?.id,
+                            explicit = song.explicit,
                             modifier = Modifier.tvRemembered(memory, rowKey),
                             onClick = {
                                 ActionLog.tap(ActionId.HISTORY_REMOTE_SONG)
@@ -226,6 +227,7 @@ internal fun TvHistoryScreen(
                             seed = event.song.id,
                             saved = event.song.song.liked,
                             active = event.song.id == mediaMetadata?.id,
+                            explicit = event.song.song.explicit,
                             modifier = Modifier.tvRemembered(memory, rowKey),
                             onClick = {
                                 ActionLog.tap(ActionId.HISTORY_SONG)

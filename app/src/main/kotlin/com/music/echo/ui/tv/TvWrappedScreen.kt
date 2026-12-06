@@ -751,6 +751,7 @@ private fun TvWrappedTopSongs(
                     saved = song?.song?.liked == true,
                     active = entry.id == mediaMetadata?.id,
                     enabled = song != null,
+                    explicit = song?.song?.explicit == true,
                     modifier = Modifier.tvRemembered(memory, entry.id),
                     onClick = {
                         ActionLog.tap(ActionId.WRAPPED_SONG)

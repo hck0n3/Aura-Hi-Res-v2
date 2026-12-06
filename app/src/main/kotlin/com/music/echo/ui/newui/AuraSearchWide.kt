@@ -402,24 +402,18 @@ internal fun AuraSearchWideRow(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             AuraTypeBadge(entry.kind)
             Spacer(Modifier.height(2.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = entry.title,
-                    style = AuraType.RowTitle,
-                    color = when {
-                        isActive -> AuraPalette.Teal
-                        playedCheck -> AuraPalette.OnGround.copy(alpha = 0.6f)
-                        else -> AuraPalette.OnGround
-                    },
-                    maxLines = 2,
-                    overflow = AuraDefaultOverflow,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (entry.explicit) {
-                    Spacer(Modifier.width(6.dp))
-                    AuraExplicitBadge()
-                }
-            }
+            AuraBadgedTitle(
+                text = entry.title,
+                badge = if (entry.explicit) ({ AuraExplicitBadge() }) else null,
+                style = AuraType.RowTitle,
+                color = when {
+                    isActive -> AuraPalette.Teal
+                    playedCheck -> AuraPalette.OnGround.copy(alpha = 0.6f)
+                    else -> AuraPalette.OnGround
+                },
+                maxLines = 2,
+                overflow = AuraDefaultOverflow,
+            )
             entry.artist?.let {
                 Text(
                     text = it,

@@ -659,6 +659,7 @@ fun AuraQueue(
                             title = mediaMetadata?.title.orEmpty(),
                             subtitle = mediaMetadata?.artists?.joinToString { it.name }.orEmpty(),
                             highlighted = true,
+                            explicit = mediaMetadata?.explicit == true,
                             artwork = {
                                 AuraCover(
                                     url = mediaMetadata?.thumbnailUrl,
@@ -1044,6 +1045,7 @@ fun AuraQueue(
                                                             ?: window.mediaItem.mediaMetadata.artist?.toString().orEmpty(),
                                                         highlighted = isActive,
                                                         dimmed = entry.radio && !isActive,
+                                                        explicit = window.mediaItem.metadata?.explicit == true,
                                                         titleBadge = if (smartMixPending) {
                                                             { AuraSmartMixChip() }
                                                         } else null,
@@ -1565,6 +1567,7 @@ private fun AuraAutomixRow(
         title = metadata.title,
         subtitle = metadata.artists.joinToString { it.name },
         dimmed = true,
+        explicit = metadata.explicit,
         modifier = modifier,
         artwork = {
             AuraCover(
@@ -2067,6 +2070,7 @@ internal fun AuraWideQueuePane(modifier: Modifier = Modifier) {
                             subtitle = meta.artists.joinToString { it.name },
                             highlighted = entry.isCurrent,
                             dimmed = entry.radio && !entry.isCurrent,
+                            explicit = meta.explicit,
                             titleBadge = if (smartMixSource?.isPending(meta) == true) {
                                 { AuraSmartMixChip() }
                             } else null,

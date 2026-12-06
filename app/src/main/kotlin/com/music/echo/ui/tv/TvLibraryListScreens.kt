@@ -120,6 +120,7 @@ internal fun TvArtistSongsScreen(
                     seed = song.id,
                     saved = song.song.liked,
                     active = song.id == mediaMetadata?.id,
+                    explicit = song.song.explicit,
                     modifier = Modifier.tvRemembered(memory, song.id),
                     onClick = {
                         ActionLog.tap(ActionId.TV_COL_SONG)
