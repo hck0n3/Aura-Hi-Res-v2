@@ -5995,3 +5995,18 @@ debajo de lo de YouTube Music (fila 962). Lo de YouTube Music, la cabecera, el f
 |---|---|
 | Página de un estado de ánimo o género (`youtube_browse`; teléfono, tableta y plegable) | Debajo de las secciones de YouTube Music, dos estantes nuevos con el mismo aspecto que ellas: «Listas de Spotify» (las listas de la categoría de Spotify del mismo nombre) y «Listas de Apple Music» (las de la página de Apple Music de ese género o estado de ánimo), hasta 30 cada uno. Tocar una abre su lista (las canciones se buscan en YouTube Music; las que no se encuentran salen como no disponibles); nunca empieza a sonar y la pulsación larga no abre menú. Si un servicio no tiene listas para esa página o no responde, su estante no sale. **Hoy solo sale el de Apple Music:** desde el 2026-12-05 la página pública de Spotify llega sin sus datos (comprobado desde la red de pruebas), así que «Listas de Spotify» no aparece hasta que haya otra fuente de Spotify (fila 962). 2 textos nuevos en `values` y `values-es`. |
 | Modo TV ▸ página de un estado de ánimo o género | Los mismos dos estantes, con las tarjetas de la TV, después de los de YouTube Music y dentro de la misma lista; OK abre la lista (la página que abre cualquier lista de otra plataforma en la TV). |
+
+## Anexo 2026-12-06: «Tu año en Aura» y «Tu mes» en la TV, con la interfaz de la TV — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-06): «Modo TV: la parte de Tu año en Aura se ve horrible en modo TV, no va de acuerdo a la interfaz de TV».
+Decisión del dueño: en la TV, todo lo que no sea Ajustes con la interfaz de TV estilo Spotify (fila ROWL3A). Es un **cambio de
+aspecto** en la TV: los mismos datos, historias, listas, menús y acciones de la 2.0.70-beta1 (anexo y fila 910).
+
+| Pantalla | Qué cambia |
+|---|---|
+| TV ▸ «Tu año en Aura» / «Tu mes» (desde Inicio o Estadísticas) | Una página de la TV como la del artista: a la izquierda la foto de tu artista nº 1 difuminada, sus caras, «Tu año en Aura AAAA» (o el mes), su línea y «¡Vamos allá!» (el foco al entrar); a la derecha los mismos atajos (Canciones, Artistas, Géneros, Minutos, Álbumes, Personalidad: OK abre su historia o la lista) y las mismas estanterías (canciones con «Reproducir todo» y «Ver todo», artistas, álbumes, géneros). La ✕ de la esquina ya no está: Atrás sale, como en toda la TV. **(cambio de aspecto)** |
+| TV ▸ esa página ▸ una canción / un artista / un álbum / un género | OK reproduce la lista desde esa canción, abre el artista, abre el álbum (solo si tiene página propia, como en el móvil) o abre la historia de los géneros; pulsación larga en una canción = su menú (el ⋮ del móvil). |
+| TV ▸ «Ver todo» o el atajo Canciones ▸ «Tus canciones más escuchadas» | La página de lista de la TV: el mosaico de portadas a la izquierda con reproducir, aleatorio y «Guardar en tu biblioteca» (luego «Guardada», que abre la lista guardada); las canciones a la derecha, numeradas (OK la reproduce, pulsación larga = su menú; una canción que ya no está en tu biblioteca conserva su sitio, atenuada). Atrás vuelve a la página. |
+| TV ▸ las historias | Las mismas tarjetas, con ← → y OK y el silenciar / compartir / cerrar de arriba; una tarjeta más alta que la pantalla se ve entera, un poco más pequeña, en vez de cortada. |
+| TV ▸ Inicio ▸ banner «Tu año en Aura» | Las mismas fechas y el mismo umbral; un banner ancho de la TV con «Tu año en Aura AAAA», su línea, «¡Vamos allá!» (abre las historias) y el botón redondo de ocultar, con el foco de la TV. **(cambio de aspecto)** |
+| Móvil, tableta y plegable | Sin cambios. |

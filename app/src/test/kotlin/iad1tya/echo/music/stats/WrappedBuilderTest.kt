@@ -157,7 +157,7 @@ class WrappedBuilderTest {
         )
         val screens = listOf(
             "viewmodels/WrappedViewModel.kt", "ui/newui/AuraWrappedScreen.kt", "ui/newui/AuraWrappedStories.kt",
-            "ui/newui/AuraWrappedTopSongs.kt",
+            "ui/newui/AuraWrappedTopSongs.kt", "ui/tv/TvWrappedScreen.kt",
         )
         val forbidden = listOf(
             "YouTube", "innertube", "OkHttp", "okhttp3", "HttpURLConnection", "java.net.URL", "URL(", "ktor", "HttpClient",
@@ -244,7 +244,9 @@ class WrappedBuilderTest {
         val screen = main("ui/newui/AuraWrappedScreen.kt")
         // Since 2026-12-03 the cards are the stories, in their own file.
         val stories = main("ui/newui/AuraWrappedStories.kt")
-        for ((name, src) in listOf("screen" to screen, "stories" to stories, "list" to main("ui/newui/AuraWrappedTopSongs.kt"))) {
+        for ((name, src) in listOf(
+            "screen" to screen, "stories" to stories, "list" to main("ui/newui/AuraWrappedTopSongs.kt"), "tv" to main("ui/tv/TvWrappedScreen.kt"),
+        )) {
             assertFalse("$name: no endless animation", Regex("""rememberInfiniteTransition|withFrameNanos|while \(true\)|delay\(""").containsMatchIn(src))
             assertFalse("$name: no blur", src.contains(".blur("))
         }

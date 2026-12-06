@@ -26,7 +26,10 @@ class TvGroundGuardTest {
         val design = main("ui/tv/TvDesign.kt")
         assertTrue(design.contains("internal fun Modifier.tvGround(): Modifier = this.drawBehind {"))
         assertTrue(design.contains("drawRect(color = TvColors.Ground, topLeft = Offset(0f, -bar), size = Size(size.width, size.height + bar))"))
-        for (screen in listOf("TvHomeScreen.kt", "TvLibraryScreen.kt", "TvSearchScreens.kt", "TvNovedadesScreen.kt", "TvCollectionScreens.kt", "TvArtistScreen.kt", "TvArtistItemsScreen.kt")) {
+        for (screen in listOf(
+            "TvHomeScreen.kt", "TvLibraryScreen.kt", "TvSearchScreens.kt", "TvNovedadesScreen.kt", "TvCollectionScreens.kt", "TvArtistScreen.kt",
+            "TvArtistItemsScreen.kt", "TvWrappedScreen.kt",
+        )) {
             val src = main("ui/tv/$screen")
             assertTrue(screen, src.contains(".tvGround()"))
             assertFalse("$screen: a ground that stops under the bar", src.contains(".background(TvColors.Ground)"))

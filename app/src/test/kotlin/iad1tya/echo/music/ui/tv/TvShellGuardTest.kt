@@ -156,6 +156,8 @@ class TvShellGuardTest {
             "TvArtistSectionGridScreen(navController)",
             // 956: the lists that still drew the phone page on the TV.
             "TvLocalPlaylistScreen(navController)", "TvFavoriteAlbumsScreen(navController)", "TvArtistSongsScreen(",
+            // «Tu año en Aura» (row ROWL3A).
+            "TvWrappedScreen(navController)",
         )) {
             val at = nav.indexOf(screen)
             assertTrue(screen, at > 0)
@@ -164,7 +166,8 @@ class TvShellGuardTest {
         // Every other form keeps its screen on the same route (the else branch).
         for (host in listOf("HomeScreenHost(", "NovedadesScreenHost(", "SearchScreenHost(", "LibraryScreenHost(", "SearchResultHost(",
             "AlbumScreenHost(", "ArtistScreenHost(", "OnlinePlaylistScreenHost(", "ArtistItemsScreenHost(", "ArtistSectionGridScreenHost(",
-            "LocalPlaylistScreenHost(", "FavoriteAlbumsScreenHost(navController)", "ArtistSongsScreen(navController, scrollBehavior)")) {
+            "LocalPlaylistScreenHost(", "FavoriteAlbumsScreenHost(navController)", "ArtistSongsScreen(navController, scrollBehavior)",
+            "AuraWrappedScreen(navController)")) {
             assertTrue(host, nav.contains(host))
         }
         val activity = main("MainActivity.kt")
@@ -481,7 +484,7 @@ class TvShellGuardTest {
         assertTrue(memory.contains("const val TV_FOCUS_RESTORE_ATTEMPTS = 20"))
         for (screen in listOf(
             "TvHomeScreen.kt", "TvSearchScreens.kt", "TvLibraryScreen.kt", "TvArtistScreen.kt", "TvCollectionScreens.kt", "TvNovedadesScreen.kt",
-            "TvArtistItemsScreen.kt",
+            "TvArtistItemsScreen.kt", "TvWrappedScreen.kt",
         )) {
             assertTrue(screen, main("ui/tv/$screen").contains("memory.RestoreFocus(ready ="))
         }
