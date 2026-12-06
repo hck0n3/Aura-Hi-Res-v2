@@ -11,8 +11,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Registry rows 445 and 671. Row 445 (owner 2026-10-18) added «Ir a la lista» to the player's hidden artist row; row 671 (owner
+ * Registry rows 445, 671 and ROWNE3. Row 445 (owner 2026-10-18) added «Ir a la lista» to the player's hidden artist row; row 671 (owner
  * 2026-11-22) changed WHEN it shows: only while the song is in at least one of the user's playlists, wherever it plays from.
+ * Row ROWNE3 (owner 2026-12-06) widened it: the chip stays, and the header's «Reproduciendo desde» opens the list the queue was
+ * started from, the user's or not.
  */
 class PlayerPlaylistRouteTest {
     private val saved = LocalDateTime.of(2026, 11, 1, 12, 0)
@@ -49,6 +51,51 @@ class PlayerPlaylistRouteTest {
         val b = savedYouTube("b")
         assertEquals(Door.Choose(listOf(a, b)), PlayerPlaylistRoute.door(listOf(a, removedYouTube("c"), b)))
         assertEquals("the same row twice is one list", Door.Open("local_playlist/a"), PlayerPlaylistRoute.door(listOf(own("a"), own("a"))))
+    }
+
+    @Test
+    fun `the list the queue was started from has its page, yours or not`() {
+        val top = "100"
+        assertEquals("local_playlist/abc", PlayerPlaylistRoute.sourceRoute("PL:abc", top))
+        assertEquals("a YouTube list never saved still opens", "online_playlist/PLxyz", PlayerPlaylistRoute.sourceRoute("OL:PLxyz", top))
+        assertEquals("album/MPREb_1", PlayerPlaylistRoute.sourceRoute("AL:MPREb_1", top))
+        assertEquals("artist/UC123", PlayerPlaylistRoute.sourceRoute("AR:UC123", top))
+        for (auto in listOf("liked", "downloaded", "exported", "exported_videos")) {
+            assertEquals("auto_playlist/$auto", PlayerPlaylistRoute.sourceRoute("AP:$auto", top))
+        }
+        assertEquals("cache_playlist/cached", PlayerPlaylistRoute.sourceRoute("AP:cached", top))
+        assertEquals("«Mi top» at the user's size, whatever the period", "top_playlist/100", PlayerPlaylistRoute.sourceRoute("AP:top:WEEK", top))
+    }
+
+    @Test
+    fun `no list to go back to means no door`() {
+        val top = "50"
+        for (none in listOf(null, "", "PL:", "OL:", "AP:taste-mix", "MR:123e4567", "LIB:LIBRARY", "LIB:LIBRARY:NX", "local:music", "AP:LP_LIKED")) {
+            assertEquals("$none", null, PlayerPlaylistRoute.sourceRoute(none, top))
+        }
+    }
+
+    @Test
+    fun `the source line opens the queue's list on the phone and the TV`() {
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").isFile }
+        fun main(path: String) = File(root, "app/src/main/kotlin/com/music/echo/$path").readText()
+        // The radio that carries on after the list drops the shuffle context; the origin is what remembers the list.
+        assertTrue(main("playback/PlayerConnection.kt").contains("service.currentShuffleContextId ?: service.radioOriginContextId"))
+        val player = main("ui/newui/AuraPlayer.kt")
+        assertTrue(player.contains("PlayerPlaylistRoute.sourceRoute(playerConnection.sourceContextId, topSize)"))
+        assertTrue("not in Listen Together nor while mirroring another device (row 537)",
+            player.contains("listenTogetherRole == RoomRole.NONE && !remoteActive && !queueTitle.isNullOrBlank()"))
+        assertTrue("the line names the list it opens",
+            player.contains("else -> (if (sourceDoor != null) queueTitle else (mediaMetadata?.album?.title ?: queueTitle))?.takeIf { it.isNotBlank() }"))
+        val open = player.substringAfter("ActionLog.tap(ActionId.PLR_SOURCE_LIST)").substringBefore("AuraTechnicalText(")
+        assertTrue("row 445: no page stacked on itself", open.contains("sourceDoor?.let { navController.navigateOnce(it) }"))
+        assertTrue("row 390: the split player stays open", open.contains("state.collapseAfterNavigate()"))
+        assertTrue(player.contains(".unstealableClick(openSource)"))
+        val shell = main("ui/tv/TvShell.kt")
+        assertTrue(shell.contains("val source = playerConnection?.takeIf { RemotePlayback.target.value == null }"))
+        assertTrue(shell.contains("?.let { PlayerPlaylistRoute.sourceRoute(it.sourceContextId, topSize) }"))
+        assertTrue(shell.contains("playerState.collapseSoft()\n                    source?.let { navController.navigateOnce(it) }"))
+        assertTrue(File(root, "docs/ACTION_LOG_CODES.md").readText().contains("`UI.PLR.SOURCE_LIST`"))
     }
 
     @Test
