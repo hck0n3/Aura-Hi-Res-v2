@@ -2,6 +2,7 @@ package iad1tya.echo.music.stats
 
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.YearMonth
 
 /**
@@ -37,7 +38,23 @@ object WrappedBuilder {
 
     sealed interface Card {
         data object Intro : Card
-        data class Minutes(val minutes: Long, val plays: Int, val listeningDays: Int, val songs: Int, val artists: Int) : Card
+
+        /** Owner 2026-12-06 (W1): how the period began — its first song and when that listen ended. */
+        data class FirstSong(val song: ListeningStats.Entry, val at: LocalDateTime) : Card
+
+        /**
+         * [previousMinutes]: the period before's minutes, only when that period had enough music ([hasEnough]); [since]: the
+         * day the phone's history begins, when it begins inside this period after its first day.
+         */
+        data class Minutes(
+            val minutes: Long,
+            val plays: Int,
+            val listeningDays: Int,
+            val songs: Int,
+            val artists: Int,
+            val previousMinutes: Long? = null,
+            val since: LocalDate? = null,
+        ) : Card
 
         /** The day of the week with the most listening time, and that time. */
         data class TopWeekday(val day: DayOfWeek, val playTimeMs: Long) : Card
@@ -57,6 +74,9 @@ object WrappedBuilder {
         data class TopDay(val day: ListeningStats.DayTotal) : Card
         data class LongestStreak(val streak: ListeningStats.Streak) : Card
         data class NewArtists(val count: Int, val first: ListeningStats.Entry) : Card
+
+        /** Where the music played from: listening time on the phone, from the cloud and online ([sound]). */
+        data class Sound(val phoneMs: Long, val cloudMs: Long, val onlineMs: Long) : Card
         data class PersonalityLine(val personality: Personality) : Card
         data class Final(
             val minutes: Long,
@@ -77,12 +97,21 @@ object WrappedBuilder {
     /** The same floor from two plain numbers: Inicio offers the card only when the screen would show the summary. */
     fun hasEnough(plays: Int, minutes: Long): Boolean = plays >= MIN_PLAYS && minutes >= MIN_MINUTES
 
-    fun build(summary: ListeningStats.Summary): Story {
+    /** [previousMinutes]: the minutes of the period before, when it had enough music (null otherwise). */
+    fun build(summary: ListeningStats.Summary, previousMinutes: Long? = null): Story {
         if (!hasEnough(summary)) return Story.TooLittle(summary.plays, summary.minutes)
         val personality = personality(summary)
         val cards = buildList {
             add(Card.Intro)
-            add(Card.Minutes(summary.minutes, summary.plays, summary.listeningDays, summary.songs, summary.artists))
+            // Owner 2026-12-06 («muy repetitivo y aburrido»): the story opens with how the period began.
+            summary.firstPlay?.let { add(Card.FirstSong(it.song, it.at)) }
+            add(
+                Card.Minutes(
+                    summary.minutes, summary.plays, summary.listeningDays, summary.songs, summary.artists,
+                    previousMinutes = previousMinutes,
+                    since = since(summary),
+                ),
+            )
             // Owner 2026-12-05 («está muy básico»): four more stories, from numbers the summary already has. Never an empty one.
             summary.playTimeByDayOfWeek.take(7).withIndex().maxByOrNull { it.value }?.takeIf { it.value > 0L }
                 ?.let { add(Card.TopWeekday(DayOfWeek.of(it.index + 1), it.value)) }
@@ -100,6 +129,7 @@ object WrappedBuilder {
             summary.topDay?.let { add(Card.TopDay(it)) }
             summary.longestStreak?.takeIf { it.days >= 2 }?.let { add(Card.LongestStreak(it)) }
             summary.newArtists.firstOrNull()?.let { add(Card.NewArtists(summary.newArtists.size, it)) }
+            sound(summary)?.let { add(it) }
             add(Card.PersonalityLine(personality))
             add(
                 Card.Final(
@@ -144,6 +174,86 @@ object WrappedBuilder {
         }
     }
 
+    /**
+     * The day the phone's history begins, when it begins inside [summary]'s range after its first day: the minutes are then
+     * «since» that day, not a whole period. Null when there was music before the range (or nothing is known).
+     */
+    fun since(summary: ListeningStats.Summary): LocalDate? {
+        val start = summary.historyStart ?: return null
+        if (start !in summary.range) return null
+        val first = summary.firstPlay?.at?.toLocalDate() ?: return null
+        return first.takeIf { it.isAfter(summary.range.start.toLocalDate()) }
+    }
+
+    /** The «where it came from» card: only when at least two sources each hold 1 % or more of the time. */
+    fun sound(summary: ListeningStats.Summary): Card.Sound? {
+        val t = summary.playTimeBySource
+        val total = t.sum()
+        if (t.size != 3 || total <= 0L) return null
+        if (t.count { it * 100 >= total } < 2) return null
+        return Card.Sound(t[ListeningStats.SOURCE_PHONE], t[ListeningStats.SOURCE_CLOUD], t[ListeningStats.SOURCE_ONLINE])
+    }
+
+    /** How much [now] grew (+) or shrank (−) against [before], in whole percents; null without a period before. */
+    fun changePercent(now: Long, before: Long?): Int? {
+        if (before == null || before <= 0L) return null
+        return ((now - before) * 100 / before).toInt()
+    }
+
+    /** The bars of the minutes card: the listening time of each month of a year, or of each day of a month. */
+    fun timeline(period: Period, summary: ListeningStats.Summary): List<Long> {
+        val month = period.month
+        if (month != null) return (1..month.lengthOfMonth()).map { summary.playTimeByDay[month.atDay(it)] ?: 0L }
+        val months = LongArray(12)
+        for ((day, ms) in summary.playTimeByDay) if (day.year == period.year) months[day.monthValue - 1] += ms.coerceAtLeast(0L)
+        return months.toList()
+    }
+
+    /** The numbers [personality] decides with, as whole percents of the listening time (and minutes per listening day). */
+    data class Traits(
+        val nightPercent: Int,
+        val morningPercent: Int,
+        val topArtistPercent: Int,
+        val newArtistsPercent: Int,
+        val minutesPerDay: Long,
+    )
+
+    enum class Evidence { NIGHT, MORNING, TOP_ARTIST, NEW_ARTISTS, PER_DAY }
+
+    fun traits(summary: ListeningStats.Summary): Traits {
+        val total = summary.playTimeMs
+        val byHour = summary.playTimeByHour
+        fun percent(ms: Long) = if (total > 0L) (ms * 100 / total).toInt() else 0
+        return Traits(
+            nightPercent = percent(((22..23) + (0..4)).sumOf { byHour.getOrElse(it) { 0L } }),
+            morningPercent = percent((5..8).sumOf { byHour.getOrElse(it) { 0L } }),
+            topArtistPercent = percent(summary.topArtists.firstOrNull()?.playTimeMs ?: 0L),
+            newArtistsPercent = if (summary.artists > 0) summary.newArtists.size * 100 / summary.artists else 0,
+            minutesPerDay = if (summary.listeningDays > 0) summary.minutes / summary.listeningDays else 0L,
+        )
+    }
+
+    /** The personality card's proof: up to three of the user's numbers, the one that decided first, never one at zero. */
+    fun evidence(personality: Personality, traits: Traits): List<Evidence> {
+        val order = when (personality) {
+            Personality.NIGHT_OWL -> listOf(Evidence.NIGHT, Evidence.PER_DAY, Evidence.TOP_ARTIST)
+            Personality.EARLY_BIRD -> listOf(Evidence.MORNING, Evidence.PER_DAY, Evidence.TOP_ARTIST)
+            Personality.LOYAL_FAN -> listOf(Evidence.TOP_ARTIST, Evidence.PER_DAY, Evidence.NEW_ARTISTS)
+            Personality.EXPLORER -> listOf(Evidence.NEW_ARTISTS, Evidence.TOP_ARTIST, Evidence.PER_DAY)
+            Personality.MARATHON -> listOf(Evidence.PER_DAY, Evidence.TOP_ARTIST, Evidence.NIGHT)
+            Personality.ALL_ROUNDER -> listOf(Evidence.PER_DAY, Evidence.TOP_ARTIST, Evidence.NEW_ARTISTS)
+        }
+        return order.filter { e ->
+            when (e) {
+                Evidence.NIGHT -> traits.nightPercent > 0
+                Evidence.MORNING -> traits.morningPercent > 0
+                Evidence.TOP_ARTIST -> traits.topArtistPercent > 0
+                Evidence.NEW_ARTISTS -> traits.newArtistsPercent > 0
+                Evidence.PER_DAY -> traits.minutesPerDay > 0L
+            }
+        }
+    }
+
     /** The year «Tu año en Aura» shows today: the one ending in December, and still that one in early January. */
     fun wrappedYear(today: LocalDate): Int =
         if (today.monthValue == 1 && today.dayOfMonth <= EARLY_DAYS) today.year - 1 else today.year
@@ -174,6 +284,14 @@ object WrappedBuilder {
     data class Period(val kind: Kind, val year: Int, val month: YearMonth?) {
         val range: ListeningStats.Range
             get() = if (month != null) ListeningStats.month(month) else ListeningStats.year(year)
+
+        /** The period before: last year, or last month. */
+        fun previous(): Period = if (month != null) {
+            val m = month.minusMonths(1)
+            Period(Kind.MONTH, m.year, m)
+        } else {
+            Period(Kind.YEAR, year - 1, null)
+        }
     }
 
     fun parse(arg: String?): Period? {

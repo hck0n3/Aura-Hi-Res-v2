@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -31,9 +32,13 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
@@ -96,6 +101,7 @@ import iad1tya.echo.music.stats.StatsFormat
 import iad1tya.echo.music.stats.WrappedBuilder
 import iad1tya.echo.music.stats.WrappedHub
 import iad1tya.echo.music.ui.screens.playlist.rememberSongPreviewController
+import iad1tya.echo.music.ui.theme.ensureLegibleOn
 import iad1tya.echo.music.ui.utils.isWideLayoutWindow
 import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
 import iad1tya.echo.music.ui.utils.tvFocusable
@@ -115,12 +121,20 @@ import kotlinx.coroutines.launch
  * The cards of [WrappedBuilder] full screen, over the hub: swipe, or tap the right two thirds to advance and the left
  * third to go back; on a TV the D-pad's left / right (and OK) do the same. A segment per card on top, then the mute, share
  * and close buttons. Every card carries real artwork (the #1 artist's photo, the covers, the discovered artist) and moves
- * in when it settles; on a wide window the story keeps a phone-like column in the middle and the artwork fills the sides.
+ * in when it settles; on a wide window the story keeps a column of its own in the middle and the artwork fills the sides.
  *
  * LOOK (owner 2026-12-05: «está muy básico, no lo siento pro, inspírate de Spotify»). Each card takes its colours from its
  * own artwork, its figure is written large, the cards that are not a list are centred, and the song that is sounding is
  * named under the card. On a phone the card's segment fills while the card is read and the next one comes by itself;
  * a finger resting on the card holds it.
+ *
+ * REDESIGN (owner 2026-12-06: «siento que en el apartado en tu año en aura es muy repetitivo y aburrido y simple en general
+ * para todos los dispositivos»; registry row ROWL3B). No two cards share a template: a collage of covers with the year, how
+ * the period began, the minutes with their numbers and a bar per month (and the period before, when it had a summary), a
+ * week of bars, a clock of the day, a podium, a ring for the #1's share, a countdown with bars, an album collage, a bar of
+ * genres, a calendar sheet with what played, a calendar with the streak lit, a grid of discovered artists, where the music
+ * came from, an emblem with the numbers behind the personality, and a poster to share. On a window wider than tall and wide
+ * enough (a TV, a tablet, a phone on its side) a card's picture sits beside its words. The charts: `AuraWrappedCharts.kt`.
  *
  * SOUND. Under each card the songs of that card's #1 play, one after another ([previewQueues], chosen by `WrappedHub`),
  * through the separate preview player of «Añadir música» ([rememberSongPreviewController]): opening the stories pauses what was
@@ -275,6 +289,9 @@ internal fun AuraWrappedStories(
         val artMax = if (isAuraCompactHeight(window.heightDp)) min(220.dp, maxHeight * 0.3f) else 220.dp
         // The TV: the room under its bar is a short window whatever the screen says.
         val artCap = if (fitToRoom) min(artMax, maxHeight * 0.3f) else artMax
+        // Row ROWL3B: a window wider than tall and wide enough (a TV, a tablet, a phone on its side) puts each card's picture
+        // beside its words.
+        val twoColumns = storyWidth >= AURA_WRAPPED_TWO_COLUMNS_MIN && maxHeight < storyWidth
         if (wide) {
             // The sides of a wide window: the settled card's artwork, dimmer than the card itself. Static.
             AuraWrappedBackdrop(url = auraWrappedArt(cards[settledPage], summary, photos)?.url, alpha = 0.22f)
@@ -398,6 +415,9 @@ internal fun AuraWrappedStories(
                     val fade = if (reducedMotion) snap<Color>() else tween(durationMillis = 600)
                     val tint by animateColorAsState(colors?.accentSeed ?: auraWrappedTint(page), fade, label = "wrappedTint")
                     val glow by animateColorAsState(colors?.coverSecondary ?: Color.Transparent, fade, label = "wrappedGlow")
+                    // The charts' ink: the card's own colour, made readable on the dark ground.
+                    val ground = AuraPalette.Ground
+                    val ink = remember(colors?.accentSeed, page, ground) { ensureLegibleOn(colors?.accentSeed ?: auraWrappedTint(page), ground) }
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -463,6 +483,8 @@ internal fun AuraWrappedStories(
                                     settled = settled,
                                     reducedMotion = reducedMotion,
                                     artSize = min(storyWidth * 0.5f, artCap),
+                                    twoColumns = twoColumns,
+                                    accent = ink,
                                 )
                             }
                         }
@@ -547,8 +569,11 @@ private fun AuraWrappedSounding(sounding: () -> ListeningStats.Entry?) {
     }
 }
 
-/** Widest a story gets on a tablet or an unfolded foldable: a phone-like column in the middle of the window. */
-internal val AURA_WRAPPED_STORY_MAX_WIDTH = 520.dp
+/**
+ * Widest a story gets on a tablet, an unfolded foldable or a TV, in the middle of the window. Wide enough for two columns
+ * (row ROWL3B); a card on one column keeps its words and charts to [AURA_WRAPPED_COLUMN_MAX].
+ */
+internal val AURA_WRAPPED_STORY_MAX_WIDTH = 960.dp
 
 /** The three Aura accents in turn, one per card: the tint of the backdrop of a card whose artwork has no colours (yet). */
 private fun auraWrappedTint(page: Int): Color = when (page % 3) {
@@ -582,8 +607,9 @@ internal fun auraWrappedArt(
         is WrappedBuilder.Card.NewArtists -> artist(card.first)
         is WrappedBuilder.Card.ArtistShare -> artist(card.artist)
         is WrappedBuilder.Card.MostRepeated -> cover(card.song)
+        is WrappedBuilder.Card.FirstSong -> cover(card.song)
         is WrappedBuilder.Card.Minutes, is WrappedBuilder.Card.TopDay,
-        is WrappedBuilder.Card.TopWeekday, is WrappedBuilder.Card.TopHour -> cover(topSong)
+        is WrappedBuilder.Card.TopWeekday, is WrappedBuilder.Card.TopHour, is WrappedBuilder.Card.Sound -> cover(topSong)
     }
 }
 
@@ -710,9 +736,31 @@ private fun auraWrappedTexts(card: WrappedBuilder.Card, period: WrappedBuilder.P
     is WrappedBuilder.Card.NewArtists -> AuraWrappedTexts(
         stringResource(R.string.wrapped_new_artists_title),
         card.count.toString(),
-        listOf(stringResource(R.string.wrapped_new_artists_detail, card.count, card.first.name)),
+        // The count is the headline: the line under it names the most listened, without writing the count twice.
+        listOf(stringResource(R.string.wrapped_new_artists_most, card.first.name)),
         figure = true,
     )
+    is WrappedBuilder.Card.FirstSong -> {
+        val locale = Locale.getDefault()
+        val date = remember(card.at, locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale).format(card.at) }
+        val time = remember(card.at, locale) { DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale).format(card.at) }
+        AuraWrappedTexts(
+            stringResource(if (period.kind == WrappedBuilder.Kind.YEAR) R.string.wrapped_first_song_title_year else R.string.wrapped_first_song_title_month),
+            date,
+            listOf(
+                stringResource(R.string.wrapped_first_song_at, time),
+                listOfNotNull(card.song.name, card.song.subtitle?.takeIf { it.isNotBlank() }).joinToString(" · "),
+            ),
+        )
+    }
+    is WrappedBuilder.Card.Sound -> {
+        val parts = auraWrappedSoundParts(card)
+        AuraWrappedTexts(
+            stringResource(R.string.wrapped_sound_title),
+            parts.firstOrNull()?.let { stringResource(R.string.wrapped_sound_line, stringResource(it.first), it.second) }.orEmpty(),
+            parts.drop(1).map { stringResource(R.string.wrapped_sound_line, stringResource(it.first), it.second) },
+        )
+    }
     is WrappedBuilder.Card.TopWeekday -> {
         val locale = Locale.getDefault()
         val day = remember(card.day, locale) {
@@ -809,31 +857,83 @@ private fun AuraWrappedStoryCard(
     settled: Boolean,
     reducedMotion: Boolean,
     artSize: Dp,
+    twoColumns: Boolean,
+    accent: Color,
 ) {
-    // A list reads from its edge, as does the summary with its button; every other card is centred on its figure.
-    val centred = when (card) {
-        is WrappedBuilder.Card.TopArtists, is WrappedBuilder.Card.TopSongs, is WrappedBuilder.Card.TopAlbums,
-        is WrappedBuilder.Card.TopGenres, is WrappedBuilder.Card.Final -> false
-        else -> true
-    }
+    // Owner 2026-12-06 (row ROWL3B: «muy repetitivo y aburrido y simple»): every card has a picture of its own — a collage,
+    // a chart, a clock, a podium, a calendar — beside its words on a wide window. The charts grow once, after the words,
+    // when the card settles (finite, none with reduced motion), read only where they are drawn.
+    val grown by animateFloatAsState(
+        targetValue = if (settled) 1f else 0f,
+        animationSpec = if (reducedMotion) snap() else tween(durationMillis = 900, delayMillis = 240),
+        label = "wrappedChart",
+    )
+    val progress = { grown }
+    val align = if (twoColumns) TextAlign.Start else TextAlign.Center
+    val locale = Locale.getDefault()
     Column(
         verticalArrangement = Arrangement.spacedBy(14.dp),
-        horizontalAlignment = if (centred) Alignment.CenterHorizontally else Alignment.Start,
-        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .fillMaxWidth()
+            .wrapContentWidth()
+            .widthIn(max = if (twoColumns) Dp.Unspecified else AURA_WRAPPED_COLUMN_MAX),
     ) {
         when (card) {
             WrappedBuilder.Card.Intro -> {
-                val artists = summary.topArtists.take(WrappedBuilder.CARD_TOP)
-                if (artists.isNotEmpty()) {
-                    AuraWrappedIn(0, settled, reducedMotion) { AuraWrappedFaces(artists, photos, size = 72.dp) }
+                val songs = summary.topSongs.take(9)
+                if (songs.size >= 4) {
+                    AuraWrappedSplit(
+                        twoColumns,
+                        visual = { AuraWrappedCollage(songs, period, settled, reducedMotion) },
+                        words = {
+                            AuraWrappedIn(1, settled, reducedMotion) { AuraWrappedStoryHeadline(auraWrappedPeriodTitle(period), align) }
+                            AuraWrappedIn(2, settled, reducedMotion) { AuraWrappedStoryDetail(stringResource(R.string.wrapped_intro_hint), align) }
+                        },
+                    )
+                } else {
+                    // Too few covers for a collage: the faces of the top artists, as before.
+                    val artists = summary.topArtists.take(WrappedBuilder.CARD_TOP)
+                    AuraWrappedSplit(
+                        twoColumns,
+                        visual = {
+                            if (artists.isNotEmpty()) {
+                                AuraWrappedIn(0, settled, reducedMotion) { AuraWrappedFaces(artists, photos, size = 72.dp) }
+                            }
+                        },
+                        words = { AuraWrappedTextBlock(auraWrappedTexts(card, period)!!, settled, reducedMotion, align) },
+                    )
                 }
-                AuraWrappedTextBlock(auraWrappedTexts(card, period)!!, settled, reducedMotion)
+            }
+
+            is WrappedBuilder.Card.FirstSong -> {
+                val texts = auraWrappedTexts(card, period)!!
+                val time = remember(card.at, locale) {
+                    DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale).format(card.at)
+                }
+                AuraWrappedSplit(
+                    twoColumns,
+                    visual = {
+                        AuraWrappedIn(0, settled, reducedMotion) {
+                            AuraWrappedHeroArt(AuraWrappedArt(card.song.thumbnailUrl, card.song.id, circle = false), artSize, settled, reducedMotion)
+                        }
+                    },
+                    words = {
+                        AuraWrappedIn(1, settled, reducedMotion) { AuraWrappedStoryLabel(texts.label, align) }
+                        AuraWrappedIn(2, settled, reducedMotion) {
+                            Text(text = time, style = AuraWrappedHuge, color = AuraPalette.OnGround, textAlign = align)
+                        }
+                        AuraWrappedIn(3, settled, reducedMotion) {
+                            Text(text = texts.headline, style = AuraType.SheetTitle, color = AuraPalette.OnGround, textAlign = align)
+                        }
+                        texts.details.drop(1).forEachIndexed { i, detail ->
+                            AuraWrappedIn(4 + i, settled, reducedMotion) { AuraWrappedStoryDetail(detail, align) }
+                        }
+                    },
+                )
             }
 
             is WrappedBuilder.Card.Minutes -> {
-                auraWrappedArt(card, summary, photos)?.let { art ->
-                    AuraWrappedIn(0, settled, reducedMotion) { AuraWrappedHeroArt(art, artSize, settled, reducedMotion) }
-                }
                 // The number counts up once, when the card settles.
                 val counted by animateFloatAsState(
                     targetValue = if (settled) card.minutes.toFloat() else 0f,
@@ -841,136 +941,886 @@ private fun AuraWrappedStoryCard(
                     label = "wrappedMinutes",
                 )
                 val shown = counted.toInt()
-                AuraWrappedIn(1, settled, reducedMotion) {
-                    AuraWrappedStoryLabel(stringResource(R.string.wrapped_minutes_title), TextAlign.Center)
-                }
-                AuraWrappedFigure(pluralStringResource(R.plurals.wrapped_minutes, shown, shown))
-                AuraWrappedIn(2, settled, reducedMotion) {
-                    AuraWrappedStoryDetail(
-                        stringResource(R.string.wrapped_minutes_detail, card.plays, card.listeningDays, card.songs, card.artists),
-                        TextAlign.Center,
-                    )
-                }
-            }
-
-            is WrappedBuilder.Card.TopArtists, is WrappedBuilder.Card.TopSongs,
-            is WrappedBuilder.Card.TopAlbums, is WrappedBuilder.Card.TopGenres -> {
-                val (title, entries) = auraWrappedListTitle(card)!!
-                val circle = card is WrappedBuilder.Card.TopArtists
-                val genres = card is WrappedBuilder.Card.TopGenres
-                // Genres have no artwork of their own: the backdrop carries the #1 artist, the rows the user's own covers.
-                val art = if (genres) null else auraWrappedArt(card, summary, photos)
-                AuraWrappedIn(0, settled, reducedMotion) { AuraWrappedStoryLabel(title) }
-                if (art != null) {
-                    AuraWrappedIn(1, settled, reducedMotion) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            AuraWrappedHeroArt(art, artSize * 0.7f, settled, reducedMotion)
-                            entries.firstOrNull()?.let { top ->
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        text = "1",
-                                        style = AuraWrappedBig,
-                                        color = AuraPalette.Teal,
-                                        maxLines = 1,
-                                        overflow = AuraDefaultOverflow,
-                                    )
-                                    Text(top.name, style = AuraType.SheetTitle, color = AuraPalette.OnGround, maxLines = 2, overflow = AuraDefaultOverflow)
-                                    Text(
-                                        text = StatsFormat.hoursMinutes(top.playTimeMs),
-                                        style = AuraType.RowSubtitle,
-                                        color = AuraPalette.OnGroundMuted,
-                                        maxLines = 1,
-                                        overflow = AuraDefaultOverflow,
-                                    )
+                val timeline = remember(period, summary) { WrappedBuilder.timeline(period, summary) }
+                val peak = timeline.withIndex().maxByOrNull { it.value }?.takeIf { it.value > 0L }?.index ?: -1
+                val change = WrappedBuilder.changePercent(card.minutes, card.previousMinutes)
+                AuraWrappedSplit(
+                    twoColumns,
+                    visual = {
+                        AuraWrappedIn(0, settled, reducedMotion) {
+                            AuraWrappedStoryLabel(stringResource(R.string.wrapped_minutes_title), align)
+                        }
+                        AuraWrappedFigure(pluralStringResource(R.plurals.wrapped_minutes, shown, shown), align)
+                        card.since?.let { since ->
+                            val day = remember(since, locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale).format(since) }
+                            AuraWrappedIn(1, settled, reducedMotion) {
+                                AuraWrappedStoryDetail(stringResource(R.string.wrapped_minutes_since, day), align)
+                            }
+                        }
+                        if (change != null) {
+                            val before = remember(period, locale) {
+                                period.previous().month?.month?.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, locale)
+                                    ?: WrappedBuilder.yearArg(period.year - 1)
+                            }
+                            val text = when {
+                                change > 0 -> stringResource(R.string.wrapped_minutes_more, change, before)
+                                change < 0 -> stringResource(R.string.wrapped_minutes_less, -change, before)
+                                else -> stringResource(R.string.wrapped_minutes_same, before)
+                            }
+                            AuraWrappedIn(2, settled, reducedMotion) { AuraWrappedPill(text, accent) }
+                        }
+                    },
+                    words = {
+                        AuraWrappedIn(3, settled, reducedMotion) {
+                            val numbers = remember(locale) { NumberFormat.getIntegerInstance(locale) }
+                            AuraWrappedStats(
+                                listOf(
+                                    numbers.format(card.plays) to stringResource(R.string.wrapped_stat_plays),
+                                    numbers.format(card.listeningDays) to stringResource(R.string.wrapped_stat_days),
+                                    numbers.format(card.songs) to stringResource(R.string.wrapped_stat_songs),
+                                    numbers.format(card.artists) to stringResource(R.string.wrapped_stat_artists),
+                                ),
+                            )
+                        }
+                        if (peak >= 0) {
+                            AuraWrappedIn(4, settled, reducedMotion) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    val months = period.month == null
+                                    val labels = remember(months, locale) {
+                                        if (months) java.time.Month.values().map { it.getDisplayName(java.time.format.TextStyle.NARROW, locale) } else emptyList()
+                                    }
+                                    AuraWrappedBars(timeline, peak, accent, height = 64.dp, progress = progress, labels = labels)
+                                    if (months) {
+                                        val name = remember(peak, locale) {
+                                            java.time.Month.of(peak + 1).getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, locale)
+                                        }
+                                        AuraWrappedStoryDetail(stringResource(R.string.wrapped_minutes_peak_month, name), align)
+                                    }
                                 }
                             }
                         }
+                    },
+                )
+            }
+
+            is WrappedBuilder.Card.TopWeekday -> {
+                val week = remember(locale) { auraWrappedWeek(locale) }
+                val values = remember(summary, week) { week.map { summary.playTimeByDayOfWeek.getOrElse(it.value - 1) { 0L } } }
+                val labels = remember(week, locale) { week.map { it.getDisplayName(java.time.format.TextStyle.NARROW, locale) } }
+                AuraWrappedSplit(
+                    twoColumns,
+                    visual = {
+                        AuraWrappedIn(0, settled, reducedMotion) {
+                            AuraWrappedBars(
+                                values = values,
+                                highlight = week.indexOf(card.day),
+                                accent = accent,
+                                height = artSize * 0.7f,
+                                progress = progress,
+                                labels = labels,
+                                modifier = Modifier.widthIn(max = artSize * 1.5f),
+                            )
+                        }
+                    },
+                    words = { AuraWrappedTextBlock(auraWrappedTexts(card, period)!!, settled, reducedMotion, align) },
+                )
+            }
+
+            is WrappedBuilder.Card.TopHour -> {
+                AuraWrappedSplit(
+                    twoColumns,
+                    visual = {
+                        AuraWrappedIn(0, settled, reducedMotion) {
+                            AuraWrappedClock(summary.playTimeByHour, card.hour, accent, size = artSize * 1.2f, progress = progress) {
+                                Icon(
+                                    painter = painterResource(if (card.hour >= 21 || card.hour < 5) R.drawable.bedtime else R.drawable.music_note),
+                                    contentDescription = null,
+                                    tint = accent,
+                                    modifier = Modifier.size(artSize * 0.2f),
+                                )
+                            }
+                        }
+                    },
+                    words = { AuraWrappedTextBlock(auraWrappedTexts(card, period)!!, settled, reducedMotion, align) },
+                )
+            }
+
+            is WrappedBuilder.Card.TopArtists -> {
+                AuraWrappedSplit(
+                    twoColumns,
+                    header = {
+                        AuraWrappedIn(0, settled, reducedMotion) { AuraWrappedStoryLabel(stringResource(R.string.wrapped_top_artists), align) }
+                    },
+                    visual = { AuraWrappedPodium(card.entries.take(3), photos, accent, artSize, settled, reducedMotion, progress) },
+                    words = {
+                        AuraWrappedRankRows(
+                            entries = card.entries.drop(3),
+                            firstRank = 4,
+                            summary = summary,
+                            photos = photos,
+                            genres = false,
+                            circle = true,
+                            inks = emptyList(),
+                            firstOrder = 4,
+                            settled = settled,
+                            reducedMotion = reducedMotion,
+                        )
+                    },
+                )
+            }
+
+            is WrappedBuilder.Card.TopSongs -> {
+                val entries = card.entries
+                val most = entries.firstOrNull()?.playTimeMs?.coerceAtLeast(1L) ?: 1L
+                AuraWrappedSplit(
+                    twoColumns,
+                    header = {
+                        AuraWrappedIn(0, settled, reducedMotion) { AuraWrappedStoryLabel(stringResource(R.string.wrapped_top_songs), align) }
+                    },
+                    // On one column the rows carry the covers; on two, the #1's cover large beside them.
+                    visual = {
+                        if (twoColumns) {
+                            auraWrappedArt(card, summary, photos)?.let { art ->
+                                AuraWrappedIn(1, settled, reducedMotion) { AuraWrappedHeroArt(art, artSize, settled, reducedMotion) }
+                            }
+                        }
+                    },
+                    words = {
+                        // A countdown: the fifth comes in first and the number one last.
+                        entries.forEachIndexed { i, entry ->
+                            AuraWrappedIn(1 + entries.size - i, settled, reducedMotion) {
+                                AuraWrappedSongBar(
+                                    rank = i + 1,
+                                    entry = entry,
+                                    fraction = entry.playTimeMs.toFloat() / most,
+                                    big = i == 0 && !twoColumns,
+                                    accent = accent,
+                                    progress = progress,
+                                )
+                            }
+                        }
+                    },
+                )
+            }
+
+            is WrappedBuilder.Card.TopAlbums -> {
+                val entries = card.entries
+                AuraWrappedSplit(
+                    twoColumns,
+                    header = {
+                        AuraWrappedIn(0, settled, reducedMotion) { AuraWrappedStoryLabel(stringResource(R.string.wrapped_top_albums), align) }
+                    },
+                    visual = { AuraWrappedAlbumCollage(entries, artSize, settled, reducedMotion) },
+                    words = {
+                        entries.firstOrNull()?.let { top ->
+                            AuraWrappedIn(6, settled, reducedMotion) {
+                                Column(horizontalAlignment = if (twoColumns) Alignment.Start else Alignment.CenterHorizontally) {
+                                    Text(top.name, style = AuraType.SheetTitle, color = AuraPalette.OnGround, textAlign = align, maxLines = 2, overflow = AuraDefaultOverflow)
+                                    val line = listOfNotNull(top.subtitle?.takeIf { it.isNotBlank() }, StatsFormat.hoursMinutes(top.playTimeMs)).joinToString(" · ")
+                                    Text(line, style = AuraType.RowSubtitle, color = AuraPalette.OnGroundMuted, textAlign = align, maxLines = 1, overflow = AuraDefaultOverflow)
+                                }
+                            }
+                        }
+                        entries.drop(1).forEachIndexed { i, entry ->
+                            AuraWrappedIn(7 + i, settled, reducedMotion) {
+                                AuraWrappedRankLine(rank = i + 2, text = entry.name, detail = entry.subtitle?.takeIf { it.isNotBlank() }, accent = accent)
+                            }
+                        }
+                    },
+                )
+            }
+
+            is WrappedBuilder.Card.TopGenres -> {
+                val entries = card.entries
+                val total = entries.sumOf { it.playTimeMs }.coerceAtLeast(1L)
+                val inks = auraWrappedSteps(accent, entries.size)
+                AuraWrappedSplit(
+                    twoColumns,
+                    header = {
+                        AuraWrappedIn(0, settled, reducedMotion) { AuraWrappedStoryLabel(stringResource(R.string.wrapped_top_genres), align) }
+                    },
+                    visual = {
+                        if (twoColumns) {
+                            entries.firstOrNull()?.let { top ->
+                                AuraWrappedIn(1, settled, reducedMotion) {
+                                    AuraGenreArt(art = GenreArt.pick(summary.genreCovers[top.key].orEmpty(), null, top.name), size = artSize * 0.8f, seed = top.key)
+                                }
+                            }
+                        }
+                        AuraWrappedIn(1, settled, reducedMotion) {
+                            AuraWrappedSegments(entries.mapIndexed { i, e -> e.playTimeMs.toFloat() / total to inks[i] }, height = 14.dp, progress = progress)
+                        }
+                    },
+                    words = {
+                        AuraWrappedRankRows(
+                            entries = entries,
+                            firstRank = 1,
+                            summary = summary,
+                            photos = photos,
+                            genres = true,
+                            circle = false,
+                            inks = inks,
+                            firstOrder = 2,
+                            settled = settled,
+                            reducedMotion = reducedMotion,
+                        )
+                    },
+                )
+            }
+
+            is WrappedBuilder.Card.ArtistShare -> {
+                val ring = artSize * 1.05f
+                AuraWrappedSplit(
+                    twoColumns,
+                    visual = {
+                        AuraWrappedIn(0, settled, reducedMotion) {
+                            AuraWrappedRing(listOf(card.percent / 100f to accent), size = ring, stroke = 12.dp, progress = progress) {
+                                auraWrappedArt(card, summary, photos)?.let { art -> AuraWrappedHeroArt(art, ring * 0.74f, settled, reducedMotion) }
+                            }
+                        }
+                    },
+                    words = { AuraWrappedTextBlock(auraWrappedTexts(card, period)!!, settled, reducedMotion, align) },
+                )
+            }
+
+            is WrappedBuilder.Card.MostRepeated -> {
+                AuraWrappedSplit(
+                    twoColumns,
+                    visual = {
+                        auraWrappedArt(card, summary, photos)?.let { art ->
+                            AuraWrappedIn(0, settled, reducedMotion) { AuraWrappedHeroArt(art, artSize, settled, reducedMotion) }
+                        }
+                    },
+                    words = { AuraWrappedTextBlock(auraWrappedTexts(card, period)!!, settled, reducedMotion, align) },
+                )
+            }
+
+            is WrappedBuilder.Card.NewArtists -> {
+                val found = summary.newArtists.take(WrappedHub.NEW_ARTISTS_SHOWN)
+                AuraWrappedSplit(
+                    twoColumns,
+                    visual = {
+                        if (found.size >= 2) {
+                            AuraWrappedFaceGrid(found, photos, artSize, accent, settled, reducedMotion)
+                        } else {
+                            auraWrappedArt(card, summary, photos)?.let { art ->
+                                AuraWrappedIn(0, settled, reducedMotion) { AuraWrappedHeroArt(art, artSize, settled, reducedMotion) }
+                            }
+                        }
+                    },
+                    words = { AuraWrappedTextBlock(auraWrappedTexts(card, period)!!, settled, reducedMotion, align) },
+                )
+            }
+
+            is WrappedBuilder.Card.TopDay -> {
+                val texts = auraWrappedTexts(card, period)!!
+                val played = remember(summary) { summary.topDaySongs.take(3).mapNotNull { summary.listedSongs[it] } }
+                AuraWrappedSplit(
+                    twoColumns,
+                    visual = {
+                        AuraWrappedIn(0, settled, reducedMotion) { AuraWrappedDaySheet(card.day.day, accent, width = artSize * 0.75f) }
+                        if (played.isNotEmpty()) {
+                            AuraWrappedIn(1, settled, reducedMotion) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    played.forEach { song ->
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(artSize * 0.3f)) {
+                                            AuraCover(thumbnailUrl = song.thumbnailUrl, size = artSize * 0.3f, seed = song.id)
+                                            Text(
+                                                text = song.name,
+                                                style = AuraType.Technical,
+                                                color = AuraPalette.OnGroundMuted,
+                                                textAlign = TextAlign.Center,
+                                                maxLines = 1,
+                                                overflow = AuraDefaultOverflow,
+                                                modifier = Modifier.padding(top = 4.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    words = {
+                        AuraWrappedIn(2, settled, reducedMotion) { AuraWrappedStoryLabel(texts.label, align) }
+                        AuraWrappedIn(3, settled, reducedMotion) { AuraWrappedStoryHeadline(texts.headline, align) }
+                        texts.details.forEachIndexed { i, detail ->
+                            AuraWrappedIn(4 + i, settled, reducedMotion) { AuraWrappedStoryDetail(detail, align) }
+                        }
+                    },
+                )
+            }
+
+            is WrappedBuilder.Card.LongestStreak -> {
+                val texts = auraWrappedTexts(card, period)!!
+                AuraWrappedSplit(
+                    twoColumns,
+                    header = {
+                        AuraWrappedIn(0, settled, reducedMotion) { AuraWrappedStoryLabel(texts.label, align) }
+                        AuraWrappedIn(1, settled, reducedMotion) { AuraWrappedFigure(texts.headline, align) }
+                        texts.details.forEachIndexed { i, detail ->
+                            AuraWrappedIn(2 + i, settled, reducedMotion) { AuraWrappedStoryDetail(detail, align) }
+                        }
+                    },
+                    visual = {
+                        AuraWrappedIn(3, settled, reducedMotion) {
+                            Box(Modifier.widthIn(max = 460.dp)) {
+                                AuraWrappedCalendar(
+                                    year = period.year,
+                                    month = period.month,
+                                    days = summary.playTimeByDay,
+                                    mark = card.streak.first..card.streak.last,
+                                    star = summary.topDay?.day,
+                                    accent = accent,
+                                    progress = progress,
+                                )
+                            }
+                        }
+                    },
+                )
+            }
+
+            is WrappedBuilder.Card.Sound -> {
+                val texts = auraWrappedTexts(card, period)!!
+                val parts = remember(card) { auraWrappedSoundParts(card) }
+                AuraWrappedSplit(
+                    twoColumns,
+                    visual = {
+                        AuraWrappedIn(0, settled, reducedMotion) {
+                            AuraWrappedRing(
+                                segments = parts.map { it.second / 100f to auraWrappedSoundInk(it.first) },
+                                size = artSize,
+                                stroke = 18.dp,
+                                progress = progress,
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.graphic_eq),
+                                    contentDescription = null,
+                                    tint = AuraPalette.OnGround,
+                                    modifier = Modifier.size(artSize * 0.28f),
+                                )
+                            }
+                        }
+                    },
+                    words = {
+                        AuraWrappedIn(1, settled, reducedMotion) { AuraWrappedStoryLabel(texts.label, align) }
+                        // Each source once, as the ring's legend (the shared picture writes the same lines).
+                        parts.forEachIndexed { i, (label, percent) ->
+                            AuraWrappedIn(2 + i, settled, reducedMotion) {
+                                AuraWrappedLegend(stringResource(R.string.wrapped_sound_line, stringResource(label), percent), auraWrappedSoundInk(label))
+                            }
+                        }
+                    },
+                )
+            }
+
+            is WrappedBuilder.Card.PersonalityLine -> {
+                val texts = auraWrappedTexts(card, period)!!
+                val traits = remember(summary) { WrappedBuilder.traits(summary) }
+                val evidence = remember(card.personality, traits) { WrappedBuilder.evidence(card.personality, traits) }
+                val topArtist = summary.topArtists.firstOrNull()?.name.orEmpty()
+                AuraWrappedSplit(
+                    twoColumns,
+                    visual = {
+                        AuraWrappedIn(0, settled, reducedMotion) { AuraWrappedEmblem(card.personality, accent, artSize * 0.62f) }
+                    },
+                    words = {
+                        AuraWrappedTextBlock(texts, settled, reducedMotion, align)
+                        evidence.forEachIndexed { i, e ->
+                            val line = when (e) {
+                                WrappedBuilder.Evidence.NIGHT -> stringResource(R.string.wrapped_evidence_night, traits.nightPercent)
+                                WrappedBuilder.Evidence.MORNING -> stringResource(R.string.wrapped_evidence_morning, traits.morningPercent)
+                                WrappedBuilder.Evidence.TOP_ARTIST -> stringResource(R.string.wrapped_evidence_top_artist, traits.topArtistPercent, topArtist)
+                                WrappedBuilder.Evidence.NEW_ARTISTS -> stringResource(R.string.wrapped_evidence_new_artists, traits.newArtistsPercent)
+                                WrappedBuilder.Evidence.PER_DAY -> stringResource(
+                                    R.string.wrapped_evidence_per_day,
+                                    StatsFormat.hoursMinutes(traits.minutesPerDay * 60_000L),
+                                )
+                            }
+                            AuraWrappedIn(4 + i, settled, reducedMotion) { AuraWrappedLegend(line, accent) }
+                        }
+                    },
+                )
+            }
+
+            is WrappedBuilder.Card.Final -> {
+                AuraWrappedIn(0, settled, reducedMotion) { AuraWrappedFinal(card, period, summary, photos, twoColumns, accent) }
+            }
+        }
+    }
+}
+
+/** Widest the words and charts of a one-column card get (a tablet held upright, an unfolded foldable). */
+private val AURA_WRAPPED_COLUMN_MAX = 560.dp
+
+/** From this width, on a window wider than tall (a TV, a tablet or a phone on its side), a card's picture sits beside its words. */
+private val AURA_WRAPPED_TWO_COLUMNS_MIN = 720.dp
+
+/**
+ * A card's parts: on one column [header], [visual] and [words] one under the other, centred; on two ([twoColumns], and a
+ * [visual] to put there) the visual on the left and the header and the words on the right, read from their edge.
+ */
+@Composable
+private fun AuraWrappedSplit(
+    twoColumns: Boolean,
+    header: (@Composable ColumnScope.() -> Unit)? = null,
+    visual: (@Composable ColumnScope.() -> Unit)? = null,
+    words: (@Composable ColumnScope.() -> Unit)? = null,
+) {
+    if (twoColumns && visual != null) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(40.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.weight(1f),
+            ) { visual() }
+            Column(
+                horizontalAlignment = Alignment.Start,
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                header?.invoke(this)
+                words?.invoke(this)
+            }
+        }
+    } else {
+        Column(
+            horizontalAlignment = if (twoColumns) Alignment.Start else Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            header?.invoke(this)
+            visual?.invoke(this)
+            words?.invoke(this)
+        }
+    }
+}
+
+/** The opening: the period's top covers as a 3×3 (or 2×2) collage, each falling into place, with the year written over it. */
+@Composable
+private fun AuraWrappedCollage(
+    songs: List<ListeningStats.Entry>,
+    period: WrappedBuilder.Period,
+    settled: Boolean,
+    reducedMotion: Boolean,
+) {
+    val n = if (songs.size >= 9) 3 else 2
+    val gap = 6.dp
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth(0.9f)
+            .widthIn(max = 340.dp)
+            .aspectRatio(1f)
+            .clip(AuraShapes.Card),
+    ) {
+        val cell = (maxWidth - gap * (n - 1)) / n
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+            for (row in 0 until n) {
+                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    for (col in 0 until n) {
+                        val song = songs[row * n + col]
+                        AuraWrappedIn(row * n + col, settled, reducedMotion) {
+                            AuraCover(thumbnailUrl = song.thumbnailUrl, size = cell, seed = song.id)
+                        }
                     }
                 }
-                val rows = if (art != null) entries.drop(1) else entries
-                val firstRank = if (art != null) 2 else 1
-                rows.forEachIndexed { i, entry ->
-                    AuraWrappedIn(2 + i, settled, reducedMotion) {
-                        AuraWrappedStoryRow(
-                            rank = firstRank + i,
-                            entry = entry,
-                            artUrl = when {
-                                genres -> null
-                                circle -> photos[entry.id]
-                                else -> entry.thumbnailUrl
+            }
+        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Brush.verticalGradient(listOf(Color.Transparent, AuraPalette.Ground.copy(alpha = 0.82f)))),
+        )
+        Text(
+            text = auraWrappedPeriodLabel(period),
+            style = if (period.month == null) AuraWrappedHuge.copy(fontSize = 84.sp, lineHeight = 88.sp) else AuraWrappedBig,
+            color = AuraPalette.OnGround,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+        )
+    }
+}
+
+/** A short line on a soft pill of [accent] (the minutes against the period before). */
+@Composable
+private fun AuraWrappedPill(text: String, accent: Color) {
+    Text(
+        text = text,
+        style = AuraType.Chip,
+        color = accent,
+        modifier = Modifier
+            .clip(AuraShapes.Pill)
+            .background(accent.copy(alpha = 0.16f))
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    )
+}
+
+/** The minutes card's numbers, two by two: each figure large over its name. */
+@Composable
+private fun AuraWrappedStats(stats: List<Pair<String, String>>) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        stats.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                pair.forEach { (value, name) ->
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(AuraShapes.Card)
+                            .background(AuraPalette.OnGround.copy(alpha = 0.08f))
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                    ) {
+                        Text(value, style = AuraType.ContentSection, color = AuraPalette.OnGround, maxLines = 1, overflow = AuraDefaultOverflow)
+                        Text(name, style = AuraType.RowSubtitle, color = AuraPalette.OnGroundMuted, maxLines = 1, overflow = AuraDefaultOverflow)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The top three artists on a podium — second, first, third — each over a step as tall as their time against the #1's;
+ * the third comes in first and the #1 last.
+ */
+@Composable
+private fun AuraWrappedPodium(
+    top: List<ListeningStats.Entry>,
+    photos: Map<String, String>,
+    accent: Color,
+    artSize: Dp,
+    settled: Boolean,
+    reducedMotion: Boolean,
+    progress: () -> Float,
+) {
+    if (top.isEmpty()) return
+    val most = top.first().playTimeMs.coerceAtLeast(1L)
+    val order = listOfNotNull(1.takeIf { top.size > 1 }, 0, 2.takeIf { top.size > 2 })
+    Row(
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        for (index in order) {
+            val entry = top[index]
+            val first = index == 0
+            val step = artSize * 0.5f * (entry.playTimeMs.toFloat() / most).coerceIn(0.36f, 1f)
+            AuraWrappedIn(3 - index, settled, reducedMotion) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.width(artSize * 0.52f),
+                ) {
+                    AuraCover(
+                        thumbnailUrl = photos[entry.id],
+                        size = if (first) artSize * 0.5f else artSize * 0.36f,
+                        seed = entry.id,
+                        shape = CircleShape,
+                    )
+                    Text(
+                        text = entry.name,
+                        style = AuraType.RowTitle,
+                        color = AuraPalette.OnGround,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = AuraDefaultOverflow,
+                    )
+                    Text(
+                        text = StatsFormat.hoursMinutes(entry.playTimeMs),
+                        style = AuraType.RowSubtitle,
+                        color = AuraPalette.OnGroundMuted,
+                        maxLines = 1,
+                        overflow = AuraDefaultOverflow,
+                    )
+                    Box(
+                        contentAlignment = Alignment.TopCenter,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(step)
+                            .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
+                            .background(AuraPalette.TrackEmpty)
+                            .drawBehind {
+                                val h = size.height * progress().coerceIn(0f, 1f)
+                                drawRect(
+                                    color = if (first) accent else accent.copy(alpha = 0.40f),
+                                    topLeft = Offset(0f, size.height - h),
+                                    size = Size(size.width, h),
+                                )
                             },
-                            circle = circle,
-                            genre = genres,
-                            showSubtitle = card is WrappedBuilder.Card.TopSongs || card is WrappedBuilder.Card.TopAlbums,
-                            genreCovers = if (genres) summary.genreCovers[entry.key].orEmpty() else emptyList(),
+                    ) {
+                        Text(
+                            text = "${index + 1}",
+                            style = AuraType.ContentSection,
+                            color = if (first) AuraPalette.OnAccent else AuraPalette.OnGround,
+                            modifier = Modifier.padding(top = 4.dp),
                         )
                     }
                 }
             }
+        }
+    }
+}
 
-            is WrappedBuilder.Card.NewArtists, is WrappedBuilder.Card.ArtistShare, is WrappedBuilder.Card.MostRepeated -> {
-                auraWrappedArt(card, summary, photos)?.let { art ->
-                    AuraWrappedIn(0, settled, reducedMotion) { AuraWrappedHeroArt(art, artSize, settled, reducedMotion) }
-                }
-                AuraWrappedTextBlock(auraWrappedTexts(card, period)!!, settled, reducedMotion)
+/** A ranked song with a bar as long as its time against the #1's, and how many times and how long it played. */
+@Composable
+private fun AuraWrappedSongBar(
+    rank: Int,
+    entry: ListeningStats.Entry,
+    fraction: Float,
+    big: Boolean,
+    accent: Color,
+    progress: () -> Float,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            text = "$rank",
+            style = AuraType.ContentSection,
+            color = if (rank == 1) accent else AuraPalette.OnGroundMuted,
+            maxLines = 1,
+            overflow = AuraDefaultOverflow,
+            modifier = Modifier.width(28.dp),
+        )
+        AuraCover(thumbnailUrl = entry.thumbnailUrl, size = if (big) 64.dp else 44.dp, seed = entry.id)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
+            Text(entry.name, style = AuraType.RowTitle, color = AuraPalette.OnGround, maxLines = if (big) 2 else 1, overflow = AuraDefaultOverflow)
+            AuraWrappedMeter(fraction, if (rank == 1) accent else accent.copy(alpha = 0.5f), progress)
+            val times = pluralStringResource(R.plurals.wrapped_repeat_times, entry.plays, entry.plays)
+            Text(
+                text = listOfNotNull(entry.subtitle?.takeIf { it.isNotBlank() }, times, StatsFormat.hoursMinutes(entry.playTimeMs)).joinToString(" · "),
+                style = AuraType.RowSubtitle,
+                color = AuraPalette.OnGroundMuted,
+                maxLines = 1,
+                overflow = AuraDefaultOverflow,
+            )
+        }
+    }
+}
+
+/** The top albums as a collage: the #1 large, the next four in a square beside it, each with its number. */
+@Composable
+private fun AuraWrappedAlbumCollage(entries: List<ListeningStats.Entry>, artSize: Dp, settled: Boolean, reducedMotion: Boolean) {
+    val big = artSize * 0.8f
+    val gap = 8.dp
+    val small = (big - gap) / 2
+    Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
+        entries.firstOrNull()?.let { top ->
+            AuraWrappedIn(5, settled, reducedMotion) {
+                AuraWrappedHeroArt(AuraWrappedArt(top.thumbnailUrl, top.id, circle = false), big, settled, reducedMotion)
             }
-
-            is WrappedBuilder.Card.TopDay, is WrappedBuilder.Card.TopWeekday, is WrappedBuilder.Card.TopHour -> {
-                auraWrappedArt(card, summary, photos)?.let { art ->
-                    AuraWrappedIn(0, settled, reducedMotion) { AuraWrappedHeroArt(art, artSize * 0.8f, settled, reducedMotion) }
-                }
-                AuraWrappedTextBlock(auraWrappedTexts(card, period)!!, settled, reducedMotion)
-            }
-
-            is WrappedBuilder.Card.LongestStreak, is WrappedBuilder.Card.PersonalityLine -> {
-                val artists = summary.topArtists.take(3)
-                if (artists.isNotEmpty()) {
-                    AuraWrappedIn(0, settled, reducedMotion) { AuraWrappedFaces(artists, photos, size = 64.dp) }
-                }
-                if (card is WrappedBuilder.Card.PersonalityLine) {
-                    AuraWrappedIn(0, settled, reducedMotion) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(52.dp)
-                                .clip(CircleShape)
-                                .background(AuraPalette.PlayButtonGradient),
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.auto_awesome),
-                                contentDescription = null,
-                                tint = AuraPalette.OnAccent,
-                                modifier = Modifier.size(26.dp),
-                            )
+        }
+        val rest = entries.drop(1).take(4)
+        if (rest.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+                rest.chunked(2).forEachIndexed { row, pair ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        pair.forEachIndexed { col, entry ->
+                            val rank = 2 + row * 2 + col
+                            AuraWrappedIn(6 - rank, settled, reducedMotion) {
+                                AuraCover(
+                                    thumbnailUrl = entry.thumbnailUrl,
+                                    size = small,
+                                    seed = entry.id,
+                                    overlay = { AuraWrappedRankBadge(rank, Modifier.align(Alignment.BottomStart)) },
+                                )
+                            }
                         }
                     }
                 }
-                AuraWrappedTextBlock(auraWrappedTexts(card, period)!!, settled, reducedMotion)
-            }
-
-            is WrappedBuilder.Card.Final -> {
-                val topArtist = summary.topArtists.firstOrNull()
-                val topSong = summary.topSongs.firstOrNull()
-                AuraWrappedIn(0, settled, reducedMotion) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        topArtist?.let { AuraCover(thumbnailUrl = photos[it.id], size = 96.dp, seed = it.id, shape = CircleShape) }
-                        topSong?.let { AuraCover(thumbnailUrl = it.thumbnailUrl, size = 96.dp, seed = it.id) }
-                    }
-                }
-                AuraWrappedIn(1, settled, reducedMotion) { AuraWrappedFinal(card, period, summary, photos) }
             }
         }
     }
 }
 
 @Composable
-private fun AuraWrappedTextBlock(texts: AuraWrappedTexts, settled: Boolean, reducedMotion: Boolean) {
-    AuraWrappedIn(1, settled, reducedMotion) { AuraWrappedStoryLabel(texts.label, TextAlign.Center) }
+private fun AuraWrappedRankBadge(rank: Int, modifier: Modifier) {
+    Text(
+        text = "$rank",
+        style = AuraType.Chip,
+        color = AuraPalette.OnGround,
+        modifier = modifier
+            .padding(6.dp)
+            .clip(CircleShape)
+            .background(AuraPalette.Ground.copy(alpha = 0.72f))
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+    )
+}
+
+/** «2  Name · detail» on one line. */
+@Composable
+private fun AuraWrappedRankLine(rank: Int, text: String, detail: String?, accent: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("$rank", style = AuraType.CalloutTitle, color = accent, maxLines = 1, overflow = AuraDefaultOverflow)
+        Text(
+            text = listOfNotNull(text, detail).joinToString(" · "),
+            style = AuraType.RowTitle,
+            color = AuraPalette.OnGround,
+            maxLines = 1,
+            overflow = AuraDefaultOverflow,
+        )
+    }
+}
+
+/**
+ * The ranked rows of a list card from [firstRank]: genres with their mosaic of the user's own covers, artists with their
+ * photo (round), anything else with its cover; each comes in one step after the other from [firstOrder].
+ */
+@Composable
+private fun AuraWrappedRankRows(
+    entries: List<ListeningStats.Entry>,
+    firstRank: Int,
+    summary: ListeningStats.Summary,
+    photos: Map<String, String>,
+    genres: Boolean,
+    circle: Boolean,
+    inks: List<Color>,
+    firstOrder: Int,
+    settled: Boolean,
+    reducedMotion: Boolean,
+) {
+    entries.forEachIndexed { i, entry ->
+        AuraWrappedIn(firstOrder + i, settled, reducedMotion) {
+            AuraWrappedStoryRow(
+                rank = firstRank + i,
+                entry = entry,
+                artUrl = when {
+                    genres -> null
+                    circle -> photos[entry.id]
+                    else -> entry.thumbnailUrl
+                },
+                circle = circle,
+                genre = genres,
+                showSubtitle = !genres && !circle,
+                genreCovers = if (genres) summary.genreCovers[entry.key].orEmpty() else emptyList(),
+                rankColor = inks.getOrNull(i) ?: AuraPalette.Teal,
+            )
+        }
+    }
+}
+
+/** [count] shades of [accent], strongest first: the genres' bar and their numbers. */
+private fun auraWrappedSteps(accent: Color, count: Int): List<Color> =
+    List(count) { i -> accent.copy(alpha = (1f - i * 0.18f).coerceAtLeast(0.25f)) }
+
+/** The discovered artists as a grid of faces (three a row) with their names; the most listened ringed in [accent]. */
+@Composable
+private fun AuraWrappedFaceGrid(
+    artists: List<ListeningStats.Entry>,
+    photos: Map<String, String>,
+    artSize: Dp,
+    accent: Color,
+    settled: Boolean,
+    reducedMotion: Boolean,
+) {
+    val face = artSize * 0.36f
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        artists.chunked(3).forEachIndexed { row, three ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                three.forEachIndexed { col, artist ->
+                    val i = row * 3 + col
+                    AuraWrappedIn(i, settled, reducedMotion) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(face + 16.dp)) {
+                            AuraCover(
+                                thumbnailUrl = photos[artist.id],
+                                size = face,
+                                seed = artist.id,
+                                shape = CircleShape,
+                                modifier = if (i == 0) Modifier.border(3.dp, accent, CircleShape) else Modifier,
+                            )
+                            Text(
+                                text = artist.name,
+                                style = AuraType.RowSubtitle,
+                                color = AuraPalette.OnGround,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = AuraDefaultOverflow,
+                                modifier = Modifier.padding(top = 6.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A coloured dot and a line: the sources of the music, the personality's proof. */
+@Composable
+private fun AuraWrappedLegend(text: String, color: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(
+            Modifier
+                .size(10.dp)
+                .clip(CircleShape)
+                .background(color),
+        )
+        Text(text = text, style = AuraType.CalloutSubtitle, color = AuraPalette.OnGround)
+    }
+}
+
+/** The sources of a «where your music came from» card with time, the biggest first: the name to write and its percent. */
+private fun auraWrappedSoundParts(card: WrappedBuilder.Card.Sound): List<Pair<Int, Int>> {
+    val total = (card.phoneMs + card.cloudMs + card.onlineMs).coerceAtLeast(1L)
+    return listOf(
+        R.string.wrapped_sound_phone to card.phoneMs,
+        R.string.wrapped_sound_cloud to card.cloudMs,
+        R.string.wrapped_sound_online to card.onlineMs,
+    ).filter { it.second > 0L }
+        .sortedByDescending { it.second }
+        .map { it.first to (it.second * 100 / total).toInt() }
+}
+
+/** One fixed colour per source, so the ring and its legend match on every card. */
+@Composable
+private fun auraWrappedSoundInk(label: Int): Color = when (label) {
+    R.string.wrapped_sound_phone -> AuraPalette.Teal
+    R.string.wrapped_sound_cloud -> AuraPalette.Violet
+    else -> AuraPalette.Blue
+}
+
+/** The personality's emblem: its icon on a disc of the card's colour. */
+@Composable
+private fun AuraWrappedEmblem(personality: WrappedBuilder.Personality, accent: Color, size: Dp) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(Brush.linearGradient(listOf(accent, AuraPalette.Violet))),
+    ) {
+        Icon(
+            painter = painterResource(auraPersonalityIcon(personality)),
+            contentDescription = null,
+            tint = AuraPalette.OnAccent,
+            modifier = Modifier.size(size * 0.46f),
+        )
+    }
+}
+
+private fun auraPersonalityIcon(p: WrappedBuilder.Personality): Int = when (p) {
+    WrappedBuilder.Personality.NIGHT_OWL -> R.drawable.bedtime
+    WrappedBuilder.Personality.EARLY_BIRD -> R.drawable.coffee
+    WrappedBuilder.Personality.LOYAL_FAN -> R.drawable.favorite
+    WrappedBuilder.Personality.EXPLORER -> R.drawable.explore_outlined
+    WrappedBuilder.Personality.MARATHON -> R.drawable.timer
+    WrappedBuilder.Personality.ALL_ROUNDER -> R.drawable.graphic_eq
+}
+
+@Composable
+private fun AuraWrappedTextBlock(texts: AuraWrappedTexts, settled: Boolean, reducedMotion: Boolean, align: TextAlign = TextAlign.Center) {
+    AuraWrappedIn(1, settled, reducedMotion) { AuraWrappedStoryLabel(texts.label, align) }
     AuraWrappedIn(2, settled, reducedMotion) {
-        if (texts.figure) AuraWrappedFigure(texts.headline) else AuraWrappedStoryHeadline(texts.headline, TextAlign.Center)
+        if (texts.figure) AuraWrappedFigure(texts.headline, align) else AuraWrappedStoryHeadline(texts.headline, align)
     }
     texts.details.forEachIndexed { i, detail ->
-        AuraWrappedIn(3 + i, settled, reducedMotion) { AuraWrappedStoryDetail(detail, TextAlign.Center) }
+        AuraWrappedIn(3 + i, settled, reducedMotion) { AuraWrappedStoryDetail(detail, align) }
     }
 }
 
@@ -979,16 +1829,16 @@ private fun AuraWrappedTextBlock(texts: AuraWrappedTexts, settled: Boolean, redu
  * numbers, and the rest under it. A headline that opens with anything else is drawn as it always was.
  */
 @Composable
-private fun AuraWrappedFigure(headline: String) {
+private fun AuraWrappedFigure(headline: String, align: TextAlign = TextAlign.Center) {
     val parts = remember(headline) { StatsFormat.figure(headline) { NumberFormat.getIntegerInstance().format(it) } }
     if (parts == null) {
-        AuraWrappedStoryHeadline(headline, TextAlign.Center)
+        AuraWrappedStoryHeadline(headline, align)
         return
     }
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(text = parts.first, style = AuraWrappedHuge, color = AuraPalette.OnGround, textAlign = TextAlign.Center)
+    Column(horizontalAlignment = if (align == TextAlign.Start) Alignment.Start else Alignment.CenterHorizontally) {
+        Text(text = parts.first, style = AuraWrappedHuge, color = AuraPalette.OnGround, textAlign = align)
         if (parts.second.isNotEmpty()) {
-            Text(text = parts.second, style = AuraType.SheetTitle, color = AuraPalette.OnGround, textAlign = TextAlign.Center)
+            Text(text = parts.second, style = AuraType.SheetTitle, color = AuraPalette.OnGround, textAlign = align)
         }
     }
 }
@@ -1021,6 +1871,7 @@ private fun AuraWrappedStoryRow(
     genre: Boolean,
     showSubtitle: Boolean,
     genreCovers: List<String> = emptyList(),
+    rankColor: Color = AuraPalette.Teal,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -1030,7 +1881,7 @@ private fun AuraWrappedStoryRow(
         Text(
             text = "$rank",
             style = AuraType.ContentSection,
-            color = AuraPalette.Teal,
+            color = rankColor,
             maxLines = 1,
             overflow = AuraDefaultOverflow,
             modifier = Modifier.width(28.dp),
@@ -1073,21 +1924,85 @@ internal fun AuraWrappedStoryDetail(text: String, align: TextAlign? = null) {
     Text(text = text, style = AuraType.CalloutSubtitle, color = AuraPalette.OnGround, textAlign = align)
 }
 
-/** The summary card: the same lines as before plus «Compartir como imagen» and its note. */
+/**
+ * The summary card, a poster (row ROWL3B): the #1 artist's photo and the #1 song's cover, the period, the top five artists
+ * and songs side by side, the minutes, the genre and the personality; then «Compartir como imagen» and its note. The shared
+ * picture keeps the same lines as before ([auraWrappedFinalLines]).
+ */
 @Composable
 private fun AuraWrappedFinal(
     card: WrappedBuilder.Card.Final,
     period: WrappedBuilder.Period,
     summary: ListeningStats.Summary,
     photos: Map<String, String>,
+    twoColumns: Boolean,
+    accent: Color,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        AuraWrappedStoryLabel(auraWrappedPeriodTitle(period))
-        AuraWrappedStoryHeadline(auraWrappedPeriodLabel(period))
-        auraWrappedFinalLines(card).forEach { AuraWrappedStoryDetail(it) }
-        Spacer(Modifier.height(4.dp))
+    val topArtist = summary.topArtists.firstOrNull()
+    val topSong = summary.topSongs.firstOrNull()
+    val lists: @Composable () -> Unit = {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
+            AuraWrappedPosterList(
+                stringResource(R.string.wrapped_final_artists),
+                summary.topArtists.take(WrappedBuilder.CARD_TOP).map { it.name },
+                accent,
+                Modifier.weight(1f),
+            )
+            AuraWrappedPosterList(
+                stringResource(R.string.wrapped_final_songs),
+                summary.topSongs.take(WrappedBuilder.CARD_TOP).map { it.name },
+                accent,
+                Modifier.weight(1f),
+            )
+        }
+    }
+    val numbers: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            AuraWrappedFigure(pluralStringResource(R.plurals.wrapped_minutes, card.minutes.toInt(), card.minutes.toInt()), TextAlign.Start)
+            card.topGenre?.let { AuraWrappedStoryDetail(stringResource(R.string.wrapped_final_genre, it)) }
+            AuraWrappedStoryDetail(stringResource(R.string.wrapped_final_personality, stringResource(auraPersonalityName(card.personality))))
+        }
+    }
+    val share: @Composable () -> Unit = {
         AuraWrappedShareButton(spec = auraWrappedShareSpec(card, period, summary, photos), pill = true)
         AuraWrappedStoryDetail(stringResource(R.string.wrapped_share_note))
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            topArtist?.let { AuraCover(thumbnailUrl = photos[it.id], size = 72.dp, seed = it.id, shape = CircleShape) }
+            topSong?.let { AuraCover(thumbnailUrl = it.thumbnailUrl, size = 72.dp, seed = it.id) }
+            Column(Modifier.weight(1f)) {
+                AuraWrappedStoryLabel(auraWrappedPeriodTitle(period))
+                AuraWrappedStoryHeadline(auraWrappedPeriodLabel(period))
+            }
+        }
+        if (twoColumns) {
+            Row(horizontalArrangement = Arrangement.spacedBy(32.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
+                    numbers()
+                    share()
+                }
+                Box(Modifier.weight(1.4f)) { lists() }
+            }
+        } else {
+            lists()
+            numbers()
+            share()
+        }
+    }
+}
+
+/** One column of the poster: its name, then the names numbered from 1. */
+@Composable
+private fun AuraWrappedPosterList(title: String, names: List<String>, accent: Color, modifier: Modifier) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = modifier) {
+        Text(title, style = AuraType.CalloutTitle, color = AuraPalette.OnGroundMuted, maxLines = 1, overflow = AuraDefaultOverflow)
+        names.forEachIndexed { i, name ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("${i + 1}", style = AuraType.RowTitle, color = accent, maxLines = 1, overflow = AuraDefaultOverflow)
+                Text(name, style = AuraType.RowTitle, color = AuraPalette.OnGround, maxLines = 1, overflow = AuraDefaultOverflow)
+            }
+        }
     }
 }
 

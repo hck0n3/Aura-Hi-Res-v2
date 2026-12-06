@@ -76,6 +76,9 @@ object ListeningStats {
 
     data class Streak(val days: Int, val first: LocalDate, val last: LocalDate)
 
+    /** The first listen of a range: its song (grouped as [Summary.topSongs] groups it) and when it was written (its end). */
+    data class FirstPlay(val song: Entry, val at: LocalDateTime)
+
     data class Summary(
         val range: Range,
         val playTimeMs: Long,
@@ -126,6 +129,17 @@ object ListeningStats {
         val longestStreakSongs: List<String> = emptyList(),
         /** The first [NAMED_PER_LIST] songs of each list above, by id: what a screen needs to name the one that is sounding. */
         val listedSongs: Map<String, Entry> = emptyMap(),
+        /**
+         * Owner 2026-12-06 («tu año en aura es muy repetitivo y aburrido»): every local day of the range with a listen -> its
+         * listening time (the stories' calendar and month bars).
+         */
+        val playTimeByDay: Map<LocalDate, Long> = emptyMap(),
+        /** The first listen of the range, or null when it has none. */
+        val firstPlay: FirstPlay? = null,
+        /** The earliest first play of any artist, ever (`artistFirstPlayed`): where the phone's own history begins. */
+        val historyStart: LocalDateTime? = null,
+        /** Listening time by where the songs played from: [SOURCE_PHONE], [SOURCE_CLOUD], [SOURCE_ONLINE]; empty without `sourceOf`. */
+        val playTimeBySource: List<Long> = emptyList(),
     ) {
         val minutes: Long get() = playTimeMs / 60_000L
     }
@@ -153,6 +167,11 @@ object ListeningStats {
     /** How many songs of each kept list [Summary.listedSongs] can name. */
     const val NAMED_PER_LIST = 30
 
+    /** The indexes of [Summary.playTimeBySource]. */
+    const val SOURCE_PHONE = 0
+    const val SOURCE_CLOUD = 1
+    const val SOURCE_ONLINE = 2
+
     /** The distinct covers of [groupIds] in [songAcc], most listened song first, at most [COVERS_PER_ENTRY]. */
     private fun coversOf(groupIds: Collection<String>, songAcc: Map<String, Acc>): List<String> = groupIds
         .mapNotNull { songAcc[it] }
@@ -179,6 +198,7 @@ object ListeningStats {
      * @param artistFirstPlayed [StatsDedupe.artistKey] -> the first time that artist was ever played.
      * @param today the user's local date, for [Summary.currentStreak].
      * @param listeningDaysEver every local day with a listen, ever, so [Summary.currentStreak] is not cut by [range].
+     * @param sourceOf a song id -> [SOURCE_PHONE], [SOURCE_CLOUD] or [SOURCE_ONLINE], for [Summary.playTimeBySource].
      */
     fun summarize(
         range: Range,
@@ -189,6 +209,7 @@ object ListeningStats {
         today: LocalDate? = null,
         listeningDaysEver: Set<LocalDate>? = null,
         limit: Int = 5,
+        sourceOf: ((String) -> Int)? = null,
     ): Summary {
         val inRange = plays.filter { it.at in range }
         fun ms(p: Play) = p.playTimeMs.coerceAtLeast(0L)
@@ -215,11 +236,15 @@ object ListeningStats {
         val byHour = LongArray(24)
         val byDow = LongArray(7)
         val byDay = java.util.TreeMap<LocalDate, Long>()
+        val bySource = LongArray(3)
+        var first: Play? = null
         var total = 0L
 
         for (p in inRange) {
             val t = ms(p)
             total += t
+            if (first == null || p.at.isBefore(first.at)) first = p
+            sourceOf?.invoke(p.songId)?.takeIf { it in bySource.indices }?.let { bySource[it] += t }
             byHour[p.at.hour] += t
             byDow[p.at.dayOfWeek.value - 1] += t
             val day = p.at.toLocalDate()
@@ -348,6 +373,10 @@ object ListeningStats {
                 .distinct()
                 .mapNotNull { songAcc[it] }
                 .associate { it.id to it.entry() },
+            playTimeByDay = byDay,
+            firstPlay = first?.let { p -> songAcc[groupOf[p.songId] ?: p.songId]?.let { FirstPlay(it.entry(), p.at) } },
+            historyStart = artistFirstPlayed.values.minOrNull(),
+            playTimeBySource = if (sourceOf != null) bySource.toList() else emptyList(),
         )
     }
 

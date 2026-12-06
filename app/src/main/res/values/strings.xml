@@ -1087,7 +1087,6 @@
         <item quantity="other">%d days in a row</item>
     </plurals>
     <string name="wrapped_new_artists_title">New artists you found</string>
-    <string name="wrapped_new_artists_detail">New: %1$d · the one you played most: %2$s</string>
     <string name="wrapped_weekday_title">Your day of the week</string>
     <string name="wrapped_weekday_detail">The day you listen the most: %1$s in total</string>
     <string name="wrapped_hour_title">Your hour</string>
@@ -1170,6 +1169,32 @@
     <string name="wrapped_story_mute">Mute the preview</string>
     <string name="wrapped_story_unmute">Turn the preview on</string>
     <string name="wrapped_story_share">Share this card</string>
+    <!-- Registry row ROWL3B, owner 2026-12-06: «Tu año en Aura» redesigned (charts, podium, calendar, poster). -->
+    <string name="wrapped_new_artists_most">The one you played most: %1$s</string>
+    <string name="wrapped_first_song_title_year">How your year began</string>
+    <string name="wrapped_first_song_title_month">How your month began</string>
+    <string name="wrapped_first_song_at">At %1$s</string>
+    <string name="wrapped_stat_plays">Plays</string>
+    <string name="wrapped_stat_days">Days with music</string>
+    <string name="wrapped_stat_songs">Songs</string>
+    <string name="wrapped_stat_artists">Artists</string>
+    <string name="wrapped_minutes_since">Since %1$s</string>
+    <string name="wrapped_minutes_more">%1$d%% more than in %2$s</string>
+    <string name="wrapped_minutes_less">%1$d%% less than in %2$s</string>
+    <string name="wrapped_minutes_same">As much as in %1$s</string>
+    <string name="wrapped_minutes_peak_month">Your biggest month: %1$s</string>
+    <string name="wrapped_sound_title">Where your music came from</string>
+    <string name="wrapped_sound_phone">Your phone</string>
+    <string name="wrapped_sound_cloud">Your cloud</string>
+    <string name="wrapped_sound_online">Online</string>
+    <string name="wrapped_sound_line">%1$s: %2$d%%</string>
+    <string name="wrapped_evidence_night">%1$d%% of your music at night (10 p.m. to 5 a.m.)</string>
+    <string name="wrapped_evidence_morning">%1$d%% of your music in the morning (5 to 9 a.m.)</string>
+    <string name="wrapped_evidence_top_artist">%1$d%% of your time with %2$s</string>
+    <string name="wrapped_evidence_new_artists">%1$d%% of your artists were new to you</string>
+    <string name="wrapped_evidence_per_day">%1$s of music on each day you listened</string>
+    <string name="wrapped_final_artists">Top artists</string>
+    <string name="wrapped_final_songs">Top songs</string>
     <string name="playlist_enhance">Enhance</string>
     <string name="playlist_enhance_suggested">Suggested</string>
     <string name="playlist_enhance_hide">Hide suggestion</string>

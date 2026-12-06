@@ -1028,7 +1028,6 @@
         <item quantity="other">%d días seguidos</item>
     </plurals>
     <string name="wrapped_new_artists_title">Artistas que descubriste</string>
-    <string name="wrapped_new_artists_detail">Nuevos: %1$d · el que más pusiste: %2$s</string>
     <string name="wrapped_weekday_title">Tu día de la semana</string>
     <string name="wrapped_weekday_detail">El día en que más escuchas: %1$s en total</string>
     <string name="wrapped_hour_title">Tu hora</string>
@@ -1112,6 +1111,32 @@
     <string name="wrapped_story_mute">Silenciar la vista previa</string>
     <string name="wrapped_story_unmute">Activar el sonido de la vista previa</string>
     <string name="wrapped_story_share">Compartir esta tarjeta</string>
+    <!-- Fila ROWL3B del registro, dueño 2026-12-06: «Tu año en Aura» rediseñado (gráficos, podio, calendario, póster). -->
+    <string name="wrapped_new_artists_most">El que más pusiste: %1$s</string>
+    <string name="wrapped_first_song_title_year">Así empezó tu año</string>
+    <string name="wrapped_first_song_title_month">Así empezó tu mes</string>
+    <string name="wrapped_first_song_at">A las %1$s</string>
+    <string name="wrapped_stat_plays">Reproducciones</string>
+    <string name="wrapped_stat_days">Días con música</string>
+    <string name="wrapped_stat_songs">Canciones</string>
+    <string name="wrapped_stat_artists">Artistas</string>
+    <string name="wrapped_minutes_since">Desde el %1$s</string>
+    <string name="wrapped_minutes_more">Un %1$d %% más que en %2$s</string>
+    <string name="wrapped_minutes_less">Un %1$d %% menos que en %2$s</string>
+    <string name="wrapped_minutes_same">Lo mismo que en %1$s</string>
+    <string name="wrapped_minutes_peak_month">Tu mes con más música: %1$s</string>
+    <string name="wrapped_sound_title">De dónde salió tu música</string>
+    <string name="wrapped_sound_phone">Tu móvil</string>
+    <string name="wrapped_sound_cloud">Tu nube</string>
+    <string name="wrapped_sound_online">En línea</string>
+    <string name="wrapped_sound_line">%1$s: %2$d %%</string>
+    <string name="wrapped_evidence_night">El %1$d %% de tu música, de noche (de 22:00 a 05:00)</string>
+    <string name="wrapped_evidence_morning">El %1$d %% de tu música, por la mañana (de 05:00 a 09:00)</string>
+    <string name="wrapped_evidence_top_artist">El %1$d %% de tu tiempo con %2$s</string>
+    <string name="wrapped_evidence_new_artists">El %1$d %% de tus artistas eran nuevos para ti</string>
+    <string name="wrapped_evidence_per_day">%1$s de música cada día que escuchaste</string>
+    <string name="wrapped_final_artists">Artistas</string>
+    <string name="wrapped_final_songs">Canciones</string>
     <string name="playlist_enhance">Mejorar</string>
     <string name="playlist_enhance_suggested">Sugerida</string>
     <string name="playlist_enhance_hide">Ocultar sugerencia</string>

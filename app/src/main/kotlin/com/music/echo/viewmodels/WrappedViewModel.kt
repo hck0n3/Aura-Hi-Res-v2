@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.music.innertube.YouTube
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import iad1tya.echo.music.cloud.BestSourcePolicy
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.PlaylistEntity
 import iad1tya.echo.music.db.entities.PlaylistSongMap
@@ -92,10 +93,11 @@ constructor(
                         null
                     }
                 }
+                val previous = if (summary == null) null else withContext(Dispatchers.IO) { previousMinutes(p) }
                 _state.value = if (summary == null) {
                     State.Invalid
                 } else {
-                    val story = WrappedBuilder.build(summary)
+                    val story = WrappedBuilder.build(summary, previous)
                     if (story is WrappedBuilder.Story.Ready) loadArtwork(summary)
                     State.Done(p, story, summary)
                 }
@@ -108,7 +110,9 @@ constructor(
         viewModelScope.launch {
             database.getSongsByIdsFlowChunked(songIds).collect { rows -> _songs.value = rows.associateBy { it.id } }
         }
-        val artistIds = (summary.topArtists.take(WrappedHub.SHELF_LIMIT) + summary.newArtists.take(1)).map { it.id }.distinct()
+        val artistIds = (summary.topArtists.take(WrappedHub.SHELF_LIMIT) + summary.newArtists.take(WrappedHub.NEW_ARTISTS_SHOWN))
+            .map { it.id }
+            .distinct()
         if (artistIds.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {
             val stored = try {
@@ -206,6 +210,31 @@ constructor(
             artistFirstPlayed = firstPlays,
             today = LocalDate.now(),
             limit = WrappedHub.LIST_LIMIT,
+            sourceOf = { id ->
+                when (BestSourcePolicy.sourceOf(id)) {
+                    BestSourcePolicy.Source.PHONE -> ListeningStats.SOURCE_PHONE
+                    BestSourcePolicy.Source.CLOUD -> ListeningStats.SOURCE_CLOUD
+                    BestSourcePolicy.Source.ONLINE -> ListeningStats.SOURCE_ONLINE
+                }
+            },
         )
+    }
+
+    /**
+     * The minutes of the period before (last year, last month), for «+12 % que en …», only when that period had enough music
+     * to have a summary of its own ([WrappedBuilder.hasEnough]); null otherwise or on a failure (the card then says nothing).
+     */
+    private suspend fun previousMinutes(p: WrappedBuilder.Period): Long? {
+        val range = p.previous().range
+        return try {
+            val plays = database.statsPlayCountInRange(range.startStored, range.endStored)
+            val minutes = database.statsPlayTimeInRange(range.startStored, range.endStored) / 60_000L
+            minutes.takeIf { WrappedBuilder.hasEnough(plays, it) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.w("Wrapped previous period failed: %s", e.javaClass.simpleName)
+            null
+        }
     }
 }

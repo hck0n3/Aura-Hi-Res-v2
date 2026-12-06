@@ -23,6 +23,9 @@ object WrappedHub {
     /** Songs queued under one story: as many as a story card lists. One that ends or cannot play gives way to the next. */
     const val PREVIEW_QUEUE = WrappedBuilder.CARD_TOP
 
+    /** Discovered artists the stories draw (their photos are looked up with the top artists'). */
+    const val NEW_ARTISTS_SHOWN = 6
+
     /** The shortcut tiles of the hub. [TOP_SONGS] opens the playable list; the others open the stories at their card. */
     enum class Tile { TOP_SONGS, TOP_ARTISTS, TOP_GENRES, MINUTES, TOP_ALBUMS, PERSONALITY }
 
@@ -60,16 +63,20 @@ object WrappedHub {
      * start at the first of their songs that has not opened an earlier card, so two stories do not open with the same song
      * while there is another one to play. Every list then goes on with the top songs (and is them when the card has no song
      * of its own that can be previewed). Only songs [canPreview] accepts, each once, at most [PREVIEW_QUEUE].
+     * Owner 2026-12-06: the period's first song plays under its own card and the most repeated songs under «where your music
+     * came from»; the first song is that card's own fact, so it does not take a song away from the cards that follow it.
      */
     fun previewQueues(cards: List<Card>, summary: ListeningStats.Summary, canPreview: (String) -> Boolean): List<List<String>> {
         val top = summary.topSongs.map { it.id }.filter(canPreview)
         val repeated = summary.topSongsByPlays.map { it.id }
         val opened = HashSet<String>()
         return cards.map { card ->
-            val fromFirst = card == Card.Intro || card is Card.TopSongs || card is Card.MostRepeated || card is Card.Final
+            val fromFirst = card == Card.Intro || card is Card.TopSongs || card is Card.MostRepeated || card is Card.Final ||
+                card is Card.FirstSong
             val own = when (card) {
                 Card.Intro, is Card.TopSongs, is Card.Final -> top
-                is Card.Minutes, is Card.TopWeekday, is Card.TopHour, is Card.PersonalityLine -> repeated
+                is Card.FirstSong -> listOf(card.song.id)
+                is Card.Minutes, is Card.TopWeekday, is Card.TopHour, is Card.PersonalityLine, is Card.Sound -> repeated
                 is Card.MostRepeated -> listOf(card.song.id) + repeated
                 is Card.ArtistShare -> summary.artistSongs[card.artist.key].orEmpty()
                 is Card.TopArtists -> card.entries.firstOrNull()?.let { summary.artistSongs[it.key] }.orEmpty()
@@ -81,7 +88,7 @@ object WrappedHub {
             }.filter(canPreview).ifEmpty { top }
             val start = if (fromFirst) 0 else own.indexOfFirst { it !in opened }.coerceAtLeast(0)
             val queue = (own.drop(start) + own.take(start) + top).distinct().take(PREVIEW_QUEUE)
-            queue.firstOrNull()?.let { opened += it }
+            if (card !is Card.FirstSong) queue.firstOrNull()?.let { opened += it }
             queue
         }
     }
@@ -92,6 +99,7 @@ object WrappedHub {
         return summary.listedSongs[id]
             ?: summary.topSongs.firstOrNull { it.id == id }
             ?: summary.topSongsByPlays.firstOrNull { it.id == id }
+            ?: summary.firstPlay?.song?.takeIf { it.id == id }
     }
 
     /**
