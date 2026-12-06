@@ -206,16 +206,27 @@ class VideoModeCoordinator(private val service: MusicService) {
         val estimate = runCatching {
             androidx.media3.exoplayer.upstream.DefaultBandwidthMeter.getSingletonInstance(service).bitrateEstimate
         }.getOrDefault(0L)
-        val metered = runCatching { service.connectivityManager.isActiveNetworkMetered }.getOrDefault(true)
-        val displayShortSidePx = runCatching {
-            val mode = service.getSystemService(android.hardware.display.DisplayManager::class.java)!!
-                .getDisplay(android.view.Display.DEFAULT_DISPLAY)!!.mode
-            minOf(mode.physicalWidth, mode.physicalHeight)
-        }.getOrDefault(0)
+        val metered = activeLinkMetered()
+        val displayShortSidePx = defaultDisplayShortSidePx()
         // Tier table characterization-locked in VideoModePlanning.bandwidthAwareVideoHeight / tvVideoTargetHeight
         // (a Full HD TV on Wi-Fi/Ethernet asks for 1080 — owner 2026-12-05, «en pantallas grandes, vídeo en 1080p»).
         return VideoModePlanning.tvVideoTargetHeight(estimate, metered, displayShortSidePx)
     }
+
+    private fun activeLinkMetered(): Boolean =
+        runCatching { service.connectivityManager.isActiveNetworkMetered }.getOrDefault(true)
+
+    /** Short side of the default display's physical mode; 0 if unreadable. */
+    private fun defaultDisplayShortSidePx(): Int = runCatching {
+        val mode = service.getSystemService(android.hardware.display.DisplayManager::class.java)!!
+            .getDisplay(android.view.Display.DEFAULT_DISPLAY)!!.mode
+        minOf(mode.physicalWidth, mode.physicalHeight)
+    }.getOrDefault(0)
+
+    /** Row 936: a television where [VideoModePlanning.tvVideoTargetHeight] asks 1080 — Full HD (or bigger) panel, Wi-Fi/Ethernet. */
+    private fun tvAsksFullHd(): Boolean =
+        iad1tya.echo.music.utils.DeviceForm.isTelevision(service) &&
+            VideoModePlanning.tvAsksFullHd(activeLinkMetered(), defaultDisplayShortSidePx())
 
     /** True while a Cast session owns playback: the picture then goes to the TV, never to this phone. */
     private fun isCastingNow(): Boolean = service.castConnectionHandler?.isCasting?.value == true
@@ -529,6 +540,10 @@ class VideoModeCoordinator(private val service: MusicService) {
         // plays from disk — no PipePipe/InnerTube resolve, no network, works offline — whenever this
         // call would show video at all. Downloads, exports and podcast videos keep their own branches.
         val wouldShowVideo = snapshot.videoModeOn || armModeWhenReady || forceExplicit
+        // Row 936: where the TV asks 1080, only a 1080 copy stands in for the resolve — not one saved while it asked
+        // 720/480; that one is still played if no stream resolves (below). Offline-only mode and the data saver keep
+        // serving any copy, as before.
+        val fullHdOnly = wouldShowVideo && !snapshot.offlineOnly && !service.dataSaverEnabled && tvAsksFullHd()
         if (wouldShowVideo &&
             snapshot.podcastVideoUrl.isNullOrEmpty() &&
             snapshot.exportedVideoUri.isNullOrEmpty() &&
@@ -540,7 +555,7 @@ class VideoModeCoordinator(private val service: MusicService) {
             // de la escalera, así que era la tercera pata del bucle infinito de su log. Además no
             // conoce el itag, con lo que ni siquiera dejaba aprender la exclusión (`failedItag=null`
             // en cada vuelta). Ver [videoFallbackGaveUp].
-            service.fullyCachedVideoUri(id)
+            service.fullyCachedVideoUri(id) { itag -> VideoModePlanning.listenCacheCopyServes(itag, fullHdOnly) }
                 ?.takeIf { videoFormatAttempts[id] == null && excludedVideoItags[id].isNullOrEmpty() }
                 ?.let { (diskUrl, muxed) ->
                 Timber.tag(MusicService.TAG).i("Video mode: served from listen cache (no resolve)")
@@ -608,6 +623,25 @@ class VideoModeCoordinator(private val service: MusicService) {
                 if (videoSwapGeneration.get() != swapGeneration) return@withContext
                 if (service.player.currentMediaItem?.mediaId != id) return@withContext
                 if (resolved == null) {
+                    // Row 936: the smaller listen-cache copy a Full HD TV passed over above still plays — the video is
+                    // never given up for good while a copy of it sits on disk (a video-only one only if the song's own
+                    // audio is not refused, as for the URL cache).
+                    val listenCopy = if (fullHdOnly) {
+                        service.fullyCachedVideoUri(id)
+                            ?.takeIf { SongModePlanning.cachedVideoUsable(SongModeAvailability.isBlocked(id), it.second) }
+                    } else {
+                        null
+                    }
+                    if (listenCopy != null) {
+                        if (armModeWhenReady || service._videoMode.value) {
+                            val (diskUrl, muxed) = listenCopy
+                            Timber.tag(MusicService.TAG).i("Video mode: no stream resolved — served the smaller listen-cache copy")
+                            if (muxed) newPipeMuxedVideoIds.add(id) else newPipeMuxedVideoIds.remove(id)
+                            if (armModeWhenReady) service._videoMode.value = true
+                            swapToVideo(id, diskUrl, isMuxed = muxed)
+                        }
+                        return@withContext
+                    }
                     // The ladder was exhausted on the FIRST-EVER attempt for this id (as opposed to
                     // retryVideoWithAnotherFormat below, which handles a mid-playback failure) — either
                     // way, no source has a usable format, so remember it the same way.

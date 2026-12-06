@@ -60,10 +60,67 @@ class VideoModePlanningTest {
     fun `the coordinator feeds the tv height from the link and the panel - phones keep their own cap`() {
         val src = java.io.File("src/main/kotlin/com/music/echo/playback/VideoModeCoordinator.kt").readText()
         assertTrue(src.contains("return VideoModePlanning.tvVideoTargetHeight(estimate, metered, displayShortSidePx)"))
-        assertTrue(src.contains("val metered = runCatching { service.connectivityManager.isActiveNetworkMetered }.getOrDefault(true)"))
+        assertTrue(src.contains("val metered = activeLinkMetered()"))
+        assertTrue(src.contains("val displayShortSidePx = defaultDisplayShortSidePx()"))
+        // No reading of the link counts as metered (no 1080 by default without a known Wi-Fi/Ethernet).
+        assertTrue(
+            src.contains(
+                "private fun activeLinkMetered(): Boolean =\n" +
+                    "        runCatching { service.connectivityManager.isActiveNetworkMetered }.getOrDefault(true)",
+            ),
+        )
         assertTrue(src.contains("minOf(mode.physicalWidth, mode.physicalHeight)"))
         // Phones/tablets still pass null → YTPlayerUtils keeps its 720 Wi-Fi / 360 data cap.
         assertTrue(src.contains("get() = if (iad1tya.echo.music.utils.DeviceForm.isTelevision(service)) bandwidthAwareVideoHeight() else null"))
+    }
+
+    // Registry row 936 (review): a copy saved in the listen cache while the TV asked 720/480 no longer stands in for 1080.
+    @Test
+    fun `where the tv asks 1080 only a 1080 listen-cache copy is served - everywhere else any copy`() {
+        assertTrue(VideoModePlanning.tvAsksFullHd(metered = false, displayShortSidePx = 1080))
+        assertTrue(VideoModePlanning.tvAsksFullHd(metered = false, displayShortSidePx = 2160))
+        assertFalse(VideoModePlanning.tvAsksFullHd(metered = true, displayShortSidePx = 2160))
+        assertFalse(VideoModePlanning.tvAsksFullHd(metered = false, displayShortSidePx = 720))
+        assertFalse(VideoModePlanning.tvAsksFullHd(metered = false, displayShortSidePx = 0))
+        // The 1080 itags are exactly the 1080 entries of YTPlayerUtils' avc / VP9 / AV1 height maps.
+        val yt = java.io.File("src/main/kotlin/com/music/echo/utils/YTPlayerUtils.kt").readText()
+        for (entry in listOf("137 to 1080", "248 to 1080", "399 to 1080")) assertTrue(entry, yt.contains(entry))
+        for (itag in VideoModePlanning.FULL_HD_VIDEO_ITAGS) {
+            assertTrue(VideoModePlanning.listenCacheCopyServes(itag, fullHdOnly = true))
+        }
+        // 720/480/360 copies (avc, VP9, AV1) and the progressive 22/18: only where the TV does not ask 1080.
+        for (smaller in listOf(136, 135, 134, 247, 244, 243, 398, 397, 396, 22, 18)) {
+            assertFalse(VideoModePlanning.listenCacheCopyServes(smaller, fullHdOnly = true))
+            assertTrue(VideoModePlanning.listenCacheCopyServes(smaller, fullHdOnly = false))
+        }
+        assertTrue(VideoModePlanning.listenCacheCopyServes(137, fullHdOnly = false))
+    }
+
+    @Test
+    fun `the cache-first path filters by the tv's height and the passed-over copy is the fallback before giving up`() {
+        val src = java.io.File("src/main/kotlin/com/music/echo/playback/VideoModeCoordinator.kt").readText()
+        assertTrue(
+            src.contains(
+                "val fullHdOnly = wouldShowVideo && !snapshot.offlineOnly && !service.dataSaverEnabled && tvAsksFullHd()",
+            ),
+        )
+        assertTrue(src.contains("VideoModePlanning.tvAsksFullHd(activeLinkMetered(), defaultDisplayShortSidePx())"))
+        assertTrue(
+            src.contains(
+                "service.fullyCachedVideoUri(id) { itag -> VideoModePlanning.listenCacheCopyServes(itag, fullHdOnly) }\n" +
+                    "                ?.takeIf { videoFormatAttempts[id] == null && excludedVideoItags[id].isNullOrEmpty() }",
+            ),
+        )
+        // No stream resolved: the copy on disk plays before the video is marked incompatible for good.
+        val failure = src.substringAfter("if (resolved == null) {").substringBefore("markVideoFormatIncompatible(id)")
+        assertTrue(failure.contains("val listenCopy = if (fullHdOnly) {"))
+        assertTrue(failure.contains("SongModePlanning.cachedVideoUsable(SongModeAvailability.isBlocked(id), it.second)"))
+        assertTrue(failure.contains("swapToVideo(id, diskUrl, isMuxed = muxed)"))
+        assertTrue(failure.contains("return@withContext"))
+        // By default every complete copy still counts (phones, metered links, offline-only, data saver).
+        val service = java.io.File("src/main/kotlin/com/music/echo/playback/MusicService.kt").readText()
+        assertTrue(service.contains("fun fullyCachedVideoUri(songId: String, acceptItag: (Int) -> Boolean = { true })"))
+        assertTrue(service.contains("key.removePrefix(prefix).toIntOrNull()?.let(acceptItag) == true"))
     }
 
     // ── region 3: tier maxVideoDim ──────────────────────────────────────────────────────────────

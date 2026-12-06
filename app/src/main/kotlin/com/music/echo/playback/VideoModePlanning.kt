@@ -74,7 +74,21 @@ object VideoModePlanning {
      * the 8 Mbps gate. A metered link or a smaller/unknown panel keeps [bandwidthAwareVideoHeight] exactly as before.
      */
     fun tvVideoTargetHeight(estimateBps: Long, metered: Boolean, displayShortSidePx: Int): Int =
-        if (!metered && displayShortSidePx >= TV_HEIGHT_CEILING) TV_HEIGHT_CEILING else bandwidthAwareVideoHeight(estimateBps)
+        if (tvAsksFullHd(metered, displayShortSidePx)) TV_HEIGHT_CEILING else bandwidthAwareVideoHeight(estimateBps)
+
+    /** Region 2b — where [tvVideoTargetHeight] asks 1080 whatever the estimate: a Full HD (or bigger) panel on Wi-Fi/Ethernet. */
+    fun tvAsksFullHd(metered: Boolean, displayShortSidePx: Int): Boolean =
+        !metered && displayShortSidePx >= TV_HEIGHT_CEILING
+
+    /** The video-only itags that are 1080 tall: avc 137, VP9 248, AV1 399 (the height maps of YTPlayerUtils). */
+    val FULL_HD_VIDEO_ITAGS = setOf(137, 248, 399)
+
+    /**
+     * Region 2c — which complete listen-cache copy the cache-first path may serve. Where the TV asks 1080 ([fullHdOnly])
+     * only a 1080 copy: one saved while the TV still asked 720/480 would keep that video at its old height for good (the
+     * cache-first path runs before any resolve). Everywhere else any copy, exactly as before.
+     */
+    fun listenCacheCopyServes(itag: Int, fullHdOnly: Boolean): Boolean = !fullHdOnly || itag in FULL_HD_VIDEO_ITAGS
 
     /**
      * Region 3 — maxVideoDim for the video track selector. On TV the video path can request up to
