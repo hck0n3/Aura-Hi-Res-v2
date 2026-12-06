@@ -75,13 +75,18 @@ import androidx.compose.ui.window.Dialog
 import coil3.compose.AsyncImage
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
+import iad1tya.echo.music.constants.TopSize
+import iad1tya.echo.music.devicesync.RemotePlayback
 import iad1tya.echo.music.ui.newui.AuraCover
 import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.AuraPalette
+import iad1tya.echo.music.ui.newui.PlayerPlaylistRoute
 import iad1tya.echo.music.ui.newui.auraNavTap
+import iad1tya.echo.music.ui.newui.navigateOnce
 import iad1tya.echo.music.ui.screens.Screens
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.utils.rememberPreference
 import kotlinx.coroutines.delay
 
 /** The two places the remote is sent to when it crosses between the top bar and the open player. */
@@ -145,6 +150,9 @@ private fun TvShellChromeContent(
         tvShowsProPill(BuildConfig.REQUIRE_SUBSCRIPTION, LicenseManager.lastResolvedState(context))
     }
     val playerOpen by remember(playerState) { derivedStateOf { !playerState.isCollapsed && !playerState.isDismissed } }
+    // Row ROWNE3 (owner 2026-12-06): «Reproduciendo desde <lista>» opens the list the queue was started from, yours or not.
+    val playerConnection = LocalPlayerConnection.current
+    val topSize by rememberPreference(TopSize, "50")
     var barFocused by remember { mutableStateOf(false) }
     // Android TV's Back on a tab (the JetStream sample): from the tab's content, Back first lifts the remote to the selected tab;
     // with the remote on the bar, Back does what it always did (a screen's own Back, then Inicio, then out of the app). Declared
@@ -166,7 +174,11 @@ private fun TvShellChromeContent(
             playerOpen = playerOpen,
             onNowPlayingClick = {
                 if (playerOpen) {
+                    // Read on the click: no list (a radio, a mix, a search) or another device's playback → it only closes.
+                    val source = playerConnection?.takeIf { RemotePlayback.target.value == null }
+                        ?.let { PlayerPlaylistRoute.sourceRoute(it.sourceContextId, topSize) }
                     playerState.collapseSoft()
+                    source?.let { navController.navigateOnce(it) }
                 } else {
                     Timber.tag("TvShell").i("PLAYER_EXPAND tvChip route=%s", currentRoute)
                     playerState.expandSoft()
@@ -398,7 +410,8 @@ private fun TvTopBarTab(icon: ImageVector, label: String, selected: Boolean, onC
 
 /**
  * Top-left chip: what is playing (cover, title, artist, a small level glyph) and the way into the full-screen player — on
- * the TV there is no mini player at the bottom. With the player open it reads «Reproduciendo desde <cola>» and closes it.
+ * the TV there is no mini player at the bottom. With the player open it reads «Reproduciendo desde <cola>» and closes it, opening
+ * that list when the queue was started from one (row ROWNE3).
  * Hidden while nothing is loaded.
  */
 @Composable

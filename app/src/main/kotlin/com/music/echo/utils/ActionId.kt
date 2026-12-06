@@ -1690,6 +1690,8 @@ enum class ActionId(val code: String) {
     PLR_INFO_ARTIST("UI.PLR.INFO_ARTIST"),
     // Owner 2026-12-03: «Sobre el álbum» under the lyrics unfolds or folds Apple's notes.
     PLR_INFO_ALBUM_NOTES("UI.PLR.INFO_ALBUM_NOTES"),
+    // Row ROWNE3 (owner 2026-12-06): «Reproduciendo desde <lista>» in the player header opens that list.
+    PLR_SOURCE_LIST("UI.PLR.SOURCE_LIST"),
 
     // ── Player menu (more) ──
     PMENU_ARTIST_PICK("UI.PMENU.ARTIST_PICK"),

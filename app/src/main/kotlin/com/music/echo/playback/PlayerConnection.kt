@@ -392,6 +392,13 @@ class PlayerConnection(
         get() = runCatching { service.currentShuffleContextId }.getOrNull()
 
     /**
+     * The list the live queue was started from, also once its radio carries on past it (the radio drops [shuffleContextId] but
+     * keeps the origin), or null. The player's «Reproduciendo desde» opens it (owner 2026-12-06).
+     */
+    val sourceContextId: String?
+        get() = runCatching { service.currentShuffleContextId ?: service.radioOriginContextId }.getOrNull()
+
+    /**
      * Shuffle the live queue with the no-repeat algorithm: [resetMemory] `false` continues the lap,
      * `true` starts a fresh one (this context's memory is wiped first).
      *

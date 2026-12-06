@@ -2163,6 +2163,7 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.PLR.QUALITY_BADGE` | Insignia de calidad (MAX / CD / códec) de la cabecera: abre o cierra el formato y EQ / V.SEGURO |
 | `UI.PLR.INFO_ARTIST` | «Acerca del artista» bajo la letra (reproductor, Cola ▸ Letra, letra a pantalla completa): abre la página del artista |
 | `UI.PLR.INFO_ALBUM_NOTES` | «Sobre el álbum» bajo la letra: despliega o pliega las notas de Apple Music del álbum |
+| `UI.PLR.SOURCE_LIST` | Línea «Reproduciendo desde <lista>» de la cabecera: abre la lista de la que salió la cola (mía o no) |
 
 ### Menú del reproductor (más)
 

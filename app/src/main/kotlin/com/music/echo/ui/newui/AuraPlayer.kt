@@ -155,6 +155,7 @@ import iad1tya.echo.music.constants.PlayerButtonsStyle
 import iad1tya.echo.music.constants.QueuePeekHeight
 import iad1tya.echo.music.constants.SafeVolumeEnabledKey
 import iad1tya.echo.music.constants.ShowCodecOnPlayerKey
+import iad1tya.echo.music.constants.TopSize
 import iad1tya.echo.music.extensions.SwipeGesture
 import iad1tya.echo.music.extensions.metadata
 import iad1tya.echo.music.extensions.togglePlayPause
@@ -490,6 +491,11 @@ private fun AuraPlayerShape(
     // it ate ~60 dp of the artwork slot and squashed the cover into a rectangle. The FACTS it carried are not
     // lost — they move into the empty centre of this header, in the new UI's own type.
     val queueTitle by playerConnection.queueTitle.collectAsState()
+    // Row ROWNE3 (owner 2026-12-06): the page of the list the queue was started from, yours or not, so that line opens it.
+    val (topSize) = rememberPreference(TopSize, "50")
+    val sourceRoute = remember(queueWindowsForShuffle, topSize) {
+        PlayerPlaylistRoute.sourceRoute(playerConnection.sourceContextId, topSize)
+    }
 
     val castHandler = remember(playerConnection) {
         runCatching { playerConnection.service.castConnectionHandler }.getOrNull()
@@ -1342,17 +1348,33 @@ private fun AuraPlayerShape(
                             AuraQualityDetail(techInfo.chips)
                         }
                     }
+                    // Row ROWNE3 (owner 2026-12-06): with the queue started from a list, the line names that list and opens it.
+                    // Not while this player mirrors another device (row 537): this device's queue is not what is shown.
+                    val sourceDoor = sourceRoute?.takeIf {
+                        listenTogetherRole == RoomRole.NONE && !remoteActive && !queueTitle.isNullOrBlank()
+                    }
                     // A live session outranks the queue title: it is state the user can act on.
                     val contextLine = when (listenTogetherRole) {
                         RoomRole.HOST -> "ESCUCHA COMPARTIDA · ANFITRIÓN"
                         RoomRole.GUEST -> "ESCUCHA COMPARTIDA"
-                        else -> (mediaMetadata?.album?.title ?: queueTitle)?.takeIf { it.isNotBlank() }
+                        else -> (if (sourceDoor != null) queueTitle else (mediaMetadata?.album?.title ?: queueTitle))?.takeIf { it.isNotBlank() }
                     }
                     if (contextLine != null) {
+                        val openSource = {
+                            ActionLog.tap(ActionId.PLR_SOURCE_LIST)
+                            sourceDoor?.let { navController.navigateOnce(it) }
+                            state.collapseAfterNavigate()
+                        }
                         AuraTechnicalText(
                             text = contextLine,
                             color = if (listenTogetherRole != RoomRole.NONE) AuraPalette.Violet
                             else AuraPalette.OnGroundFaint,
+                            modifier = if (sourceDoor == null) Modifier else Modifier
+                                .tvFocusable(isTvOrCar, RoundedCornerShape(8.dp))
+                                .unstealableClick(openSource)
+                                .clickable(role = Role.Button, onClick = openSource)
+                                .clip(RoundedCornerShape(8.dp))
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
                         )
                     }
                     // Row 537: above the cover — «Sonando en <dispositivo> · Continuar aquí». The timeline and the buttons below

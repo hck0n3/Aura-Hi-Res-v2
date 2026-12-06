@@ -570,6 +570,7 @@ diálogo pertenece a la canción para la que se abrió: si la canción cambia, s
 | **Ir a la lista** (R.string.go_to_playlist) — una lista → la abre | Reproductor Aura > fila del artista | `ui/newui/AuraPlayer.kt:1853` · `ui/newui/PlayerPlaylistRoute.kt:38-44` (`door`) | navegación | ocasional | solo si la canción está en UNA de TUS listas (`isUsersPlaylist`, `PlayerPlaylistRoute.kt:29`), suene desde donde suene |
 | **Ir a la lista** — varias listas → selector | Reproductor Aura > fila del artista | `ui/newui/AuraPlayer.kt:1862-1871` | navegación | ocasional | solo si la canción está en más de una de tus listas |
 | Selector **Ir a la lista** (nombres de tus listas) → abre `local_playlist/{id}` | Reproductor Aura > Ir a la lista | `ui/newui/AuraPlayer.kt:1030-1050` · `PlayerPlaylistRoute.kt:36` (`route`) | navegación | ocasional | en vivo: una lista de la que sale la canción con el selector abierto desaparece de él |
+| Línea «Reproduciendo desde» de la cabecera = **título de la cola** → abre la lista de la que salió (tuya o no: lista, lista de YouTube, álbum, artista, Me gusta, Descargas, Exportadas, En caché, Mi top) | Reproductor Aura > cabecera, bajo la insignia de calidad | `ui/newui/AuraPlayer.kt` (`sourceDoor`, `openSource`) · `ui/newui/PlayerPlaylistRoute.kt` (`sourceRoute`) | navegación | ocasional | solo con lista de origen y título de cola, sin Escuchar juntos ni control de otro aparato; si no, la línea es la de antes (álbum o cola) y no se toca (fila ROWNE3) |
 
 ## 2.4 Reproductor > barra de progreso, tiempos e indicadores
 
@@ -5232,7 +5233,7 @@ Código nuevo: `ui/tv/` (`TvShell.kt`, `TvDesign.kt`, `TvComponents.kt`, `TvTile
 |---|---|
 | Riel ▸ Inicio / Novedades / Biblioteca / Buscar (y Juntos si no estaba arriba) | Barra de arriba ▸ Inicio · Buscar · Novedades · Tu biblioteca · Juntos (Juntos siempre, sin depender de «Escuchar juntos en la barra superior»); pulsar la pestaña ya elegida sube al principio y deja el mando en la primera fila de la pantalla (Inicio, Buscar, Novedades, Tu biblioteca; Juntos sube como en el móvil); Inicio siempre vuelve a Inicio; el deslizamiento entre pestañas sigue el orden de esta barra. Las tres zonas (chip, pestañas, «Suscripción Pro» + avatar) no se pisan en una TV de 960 dp: las pestañas conservan su ancho, el chip se queda con lo que sobra (en modo demo, a 960 dp, casi solo la portada) y el título se corta con «…» |
 | Riel ▸ «Ajustes» | Avatar ▸ menú de Aura ▸ «Ajustes» (misma regla: vuelve al `settings` de la pila, no apila otro) |
-| Riel ▸ «Reproduciendo» (abría el reproductor) | Chip de «lo que suena» arriba a la izquierda (portada, título, artista); con el reproductor abierto dice «Reproduciendo desde …» y lo cierra |
+| Riel ▸ «Reproduciendo» (abría el reproductor) | Chip de «lo que suena» arriba a la izquierda (portada, título, artista); con el reproductor abierto dice «Reproduciendo desde …» y lo cierra (y abre esa lista si la cola salió de una, fila ROWNE3) |
 | Riel ▸ pulsación larga en «Buscar» → Reconocimiento | Avatar ▸ menú de Aura ▸ «Reconocimiento» |
 | Cabecera de las pantallas ▸ Historial | Avatar ▸ menú de Aura ▸ «Historial» (si hay historial); también Tu biblioteca ▸ acceso «Historial» |
 | Cabecera de las pantallas ▸ Modo sin conexión | Avatar ▸ menú de Aura ▸ «Modo sin conexión» (Activado / Desactivado, mismo aviso) |
@@ -6328,3 +6329,14 @@ rellenar si le he dado me gusta a las canciones de ese artista; de lo contrario 
 | Artista (móvil, tableta, plegable y TV) ▸ balda «De tu biblioteca» de YouTube Music | **Se quita siempre** (antes solo se quitaba mientras salía «Tu biblioteca» de Aura, y en la TV no se quitaba nunca): mostraba la biblioteca de la cuenta, no los «Me gusta». Lo que listaba sigue en Biblioteca. |
 | TV ▸ artista ▸ botón «Tu biblioteca» y su página | El botón solo sale si hay canciones del artista con «Me gusta»; la página lista solo esas. |
 | Vista local / sin conexión del artista («Canciones»), menú del artista, reproducir de la TV sin página | Sin cambios. |
+
+## Anexo 2026-12-06 (E3): «Reproduciendo desde» abre la lista de la que salió la cola — orden del dueño
+
+Dueño (2026-12-06): «En la exploración, si estoy en una lista mía o no, desde el reproductor me permita volver a esa lista».
+Amplía la fila 671: el chip «Ir a la lista» queda igual (fila ROWNE3).
+
+| Dónde | Qué cambia |
+|---|---|
+| Reproductor Aura ▸ cabecera | Con una cola que salió de una lista (tuya o no), la línea bajo la insignia de calidad muestra el **nombre de esa lista** y al tocarla la abre. Antes mostraba primero el **álbum** de la canción: con la cola de una lista, el nombre del álbum ya no sale en esa línea (sigue en «Ver álbum»). Sin lista de origen (radio, búsqueda, mezcla, «Pedir música»), la línea es la de antes y no se toca. |
+| TV ▸ chip de arriba con el reproductor abierto | Sigue cerrando el reproductor y, si la cola salió de una lista, la abre. |
+| Mini reproductor, Escuchar juntos, control de otro aparato | Sin cambios. |

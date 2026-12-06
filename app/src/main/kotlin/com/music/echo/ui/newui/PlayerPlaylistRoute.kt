@@ -36,6 +36,26 @@ internal object PlayerPlaylistRoute {
     /** The song is IN this list, so the row has songs: the Library opens such a list on its local page too (`Library.kt`). */
     fun route(playlistId: String): String = "local_playlist/$playlistId"
 
+    /**
+     * Owner 2026-12-06 («si estoy en una lista mía o no, desde el reproductor me permita volver a esa lista»): the page of the
+     * list the queue was started from, read from its Enhanced Shuffle context ([iad1tya.echo.music.playback.ShuffleContexts]),
+     * yours or not. Null when there is no list to go back to: a radio, a mix (`AP:taste-mix`), «Pedir música» (`MR:`), a
+     * search, the whole library (`LIB:`). «Mi top» opens at the user's own size ([topSize]).
+     */
+    fun sourceRoute(contextId: String?, topSize: String): String? {
+        val id = contextId ?: return null
+        fun after(prefix: String): String? = if (id.startsWith(prefix)) id.removePrefix(prefix).takeIf { it.isNotBlank() } else null
+        after("PL:")?.let { return route(it) }
+        after("OL:")?.let { return "online_playlist/$it" }
+        after("AL:")?.let { return "album/$it" }
+        after("AR:")?.let { return "artist/$it" }
+        return when (id) {
+            "AP:liked", "AP:downloaded", "AP:exported", "AP:exported_videos" -> "auto_playlist/" + id.removePrefix("AP:")
+            "AP:cached" -> "cache_playlist/cached"
+            else -> if (id.startsWith("AP:top:")) "top_playlist/$topSize" else null
+        }
+    }
+
     fun door(containing: List<PlaylistEntity>): Door {
         val mine = usersPlaylists(containing)
         return when (mine.size) {
