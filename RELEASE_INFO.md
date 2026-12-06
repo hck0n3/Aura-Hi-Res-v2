@@ -1,68 +1,43 @@
-# Aura Hi-Res v2.0.70-beta1 — listas completas, «Tu año en Aura» con música y un modo TV más cuidado
+# Aura Hi-Res v2.0.70-beta2 — modo TV completo, «Tu año en Aura» renovado y sin conexión automático
 
-Beta de prueba sobre la 2.0.69. Conserva tus datos y tu sesión; llega por el actualizador a quien tenga encendido «Recibir versiones beta».
-
-## Artistas
-
-- 1. **Página del artista sin repetidos:** un mismo disco o sencillo ya no sale dos veces.
-- 2. **Discografía sin discos ajenos:** ya no aparecen álbumes de otro artista con nombre parecido.
-
-## Listas de otras plataformas
-
-- 3. **Misma pantalla que tus listas:** portada grande, botones y buscador, como cualquier otra lista.
-- 4. **«This Is…» ya no sale vacía:** si una vía no la carga se lee por otra, y siempre ves la lista con «Reintentar».
-- 5. **Más canciones encontradas:** las que faltan se buscan también entre las canciones del artista, su álbum y listas parecidas.
-- 6. **Botones que esperan:** mientras se buscan las canciones, Reproducir, Aleatorio, Descargar y Más esperan para usar la lista entera (si la búsqueda se atasca, se encienden con lo ya encontrado).
-
-## Tu año en Aura
-
-- 7. **«¡Vamos allá!» con música:** abre las historias y en cada una suenan las canciones de su número uno.
-- 8. **Historias que avanzan solas:** como en Spotify; la pantalla no se apaga y con el dedo encima se detienen.
-- 9. **Más vistoso:** cada historia toma los colores de su portada y las cifras salen en grande.
-- 10. **Cuatro historias nuevas:** tu día de la semana, tu hora, cuánto escuchaste a tu número uno y tu canción más repetida.
-
-## Inicio y Buscar
-
-- 11. **Inicio más limpio:** se quitó «Tus listas de la nube»; ahora se abre desde Ajustes ▸ Cuentas.
-- 12. **Sugerencias con portada:** al buscar, cada sugerencia muestra su portada (canción, artista, disco o lista).
-- 13. **«Estado de ánimo y géneros» con el estilo de Aura:** tarjetas con imagen en Inicio y pantalla nueva al entrar.
-- 14. **Dentro de cada estado de ánimo o género:** imagen y título grandes, fondo con sus colores y las listas en estantes.
-
-## Tus listas y el reproductor
-
-- 15. **«Canciones sugeridas»:** ahora con el estilo de Aura.
-- 16. **Menú de los tres puntos más corto:** ya no repite lo que tienes a la vista en el reproductor.
-
-## Pedir música y cola infinita
-
-- 17. **Pide lo tuyo:** «pon lo que más escucho» o «mis favoritas» trae tus canciones más escuchadas.
-- 18. **Algo diferente:** «algo que no haya escuchado» o «sorpréndeme» trae música nueva parecida a la que te gusta.
-- 19. **Lo nuevo:** «lo nuevo de un artista» pone primero sus canciones más recientes, y «Lo más nuevo» trae los éxitos del momento.
-- 20. **Por tiempo:** «30 minutos de salsa» arma una lista de esa duración aproximada.
-- 21. **Estilo y momento:** «salsa para bailar» busca listas que cumplan las dos cosas.
-- 22. **Sin lo que no quieres:** «sin reguetón» se respeta mejor, también en la cola que sigue.
-- 23. **Cola infinita sin IA:** cuando hay pocas canciones seguras, elige mejor con cuáles continuar.
-
-## Sin conexión
-
-- 24. **Wi-Fi o datos sin internet:** Aura lo comprueba con otra canción y pasa sola a tu música descargada.
-- 25. **Pantallas sin internet:** aunque el Wi-Fi siga conectado, Inicio, Biblioteca, Buscar y Novedades pasan solas a tu música descargada y vuelven solas cuando hay internet; con el modo automático apagado sale «Continuar sin conexión».
+Beta de prueba sobre la 2.0.70-beta1 (trae todo lo de la beta1). Conserva tus datos y tu sesión; llega por el actualizador a quien tenga encendido «Recibir versiones beta».
 
 ## Modo TV
 
-- 26. **Fondos con color:** cada pantalla toma el color de la portada del disco, lista o artista que abres, o de lo que suena.
-- 27. **Tus listas como en Spotify:** todas, también Me gusta, Mi top, Descargado y En caché, abren su página de TV con portada, número de canciones, reproducir y aleatorio.
-- 28. **«Gestionar»:** un botón abre todas las opciones de la lista (ordenar, buscar, descargar, añadir música).
-- 29. **Tu biblioteca:** en «Listas» también salen Me gusta, Descargado y Mi top, y se traen las listas de tu cuenta que faltaban.
+- 1. **Sin cierres al abrir:** arreglado el cierre mientras carga Inicio o Buscar, y el arranque usa menos memoria.
+- 2. **La TV ya no se apaga:** mientras suena música la pantalla sigue encendida; en pausa vuelve el apagado normal.
+- 3. **Artistas primero:** al buscar, los artistas salen arriba en los resultados.
+- 4. **Búsquedas recientes con portada:** cada búsqueda reciente muestra la portada de lo que buscaste.
+- 5. **Letra que se lee bien:** fondo más oscuro, letra blanca y más grande.
+- 6. **Vídeos en 1080p:** en televisores Full HD o 4K.
+- 7. **Vídeos que cargan antes:** mientras carga sale la foto del artista y el siguiente vídeo de la lista llega antes.
+- 8. **Inicio con color:** fondo con degradados de la portada desde que abres la app; el reproductor muestra el Canvas si lo tienes activado.
+- 9. **Todo con el estilo de la TV:** «Ver todo» del artista, listas de Spotify y Apple Music, «Álbumes favoritos», Historial, Local, Podcasts, Estadísticas, Cuenta e historial de reconocimiento; «Gestionar» abre la página completa.
+- 10. **Menús con el mando:** los tres puntos y sus ventanas salen en una tarjeta a la derecha; Atrás los cierra.
+- 11. **Pedir música en la TV:** con el estilo de la TV, arriba en Inicio.
+- 12. **«Tu año en Aura» en la TV:** con el aspecto de la TV y manejado con el mando.
+- 13. **Activarlo a voluntad:** en Ajustes ▸ Apariencia ▸ «Tipo de aparato» elige «TV» (o busca «modo tv»).
 
-## Rendimiento
+## Tu año en Aura
 
-- 30. **Más ligera en teléfonos modestos:** la portada del reproductor se descarga al tamaño de tu pantalla y la siguiente queda lista antes de que suene.
-- 31. **Menos memoria:** cuando al teléfono le queda poca, la app suelta lo que ya no estás viendo.
+- 14. **Cada historia distinta:** gráficos, podio, reloj, calendario, la comparación con el periodo anterior y un póster final; en tableta y TV usa toda la pantalla.
+- 15. **Dos historias nuevas:** tu primera canción del periodo y de dónde salió tu música.
 
-## Arreglos
+## Listas y Biblioteca
 
-- 32. **Enlaces de YouTube y Spotify:** los que cerraban la app ya se abren.
-- 33. **Biblioteca:** el orden «Artista» ordena de verdad por artista, los artistas salen por orden alfabético con acentos y el buscador encuentra tus álbumes guardados y artistas seguidos.
-- 34. **Inicio:** lo que marcaste con «No me gusta» ya no vuelve al cargar más, y «Favoritos olvidados» incluye las canciones que dejaste de oír.
-- 35. **Novedades:** ya no se esconden el 9.º y 10.º lanzamiento.
+- 16. **Portadas nuevas:** las listas que prepara YouTube Music y las que crea Aura estrenan portada con sus colores y su nombre.
+- 17. **Vídeos como en Apple Music:** en las listas con vídeos, cada vídeo sale en una fila con su miniatura, título, artista y duración.
+- 18. **Fijadas solas:** «Descubrimiento semanal» y «Recomendado para ti (IA)» se fijan solas en Biblioteca; si las quitas, no vuelven.
+- 19. **Géneros y estados de ánimo:** dentro de cada uno salen también las listas de Apple Music de ese tema.
+
+## Sin conexión
+
+- 20. **Automático de verdad:** si te quedas sin internet la música pasa sola a lo descargado, y vuelve sola cuando regresa internet.
+- 21. **Tu cola vuelve como estaba:** también en aleatorio, aunque se haya cerrado la app y con lo que añadiste o quitaste mientras tanto.
+
+## Reproducción
+
+- 22. **Canciones que arrancan antes:** reaprovechan la conexión de la anterior, con algo menos de batería y la misma calidad.
+- 23. **Huawei y móviles antiguos:** las canciones ya no tardan medio minuto en sonar cuando YouTube cambia su reproductor.
+- 24. **Sesiones muy largas:** si la app va justa de memoria, se salta la mezcla entre canciones en vez de cerrarse.
+- 25. **Mini reproductor:** no pierde el efecto de cristal al arrastrarlo.
