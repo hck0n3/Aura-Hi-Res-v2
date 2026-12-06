@@ -31,6 +31,16 @@ class EdgeGuardTest {
     }
 
     @Test
+    fun `the sent log carries the system exits and the last crash first`() {
+        // Row 932: a close decided by the system never reaches app.log; the cap trims only the log.
+        val upload = File(root, "app/src/main/kotlin/com/music/echo/edge/EdgeClient.kt").readText()
+            .substringAfter("suspend fun sendDiagnostics(").substringBefore("conn = (URL(")
+        assertTrue(upload.indexOf("AppLogger.readExitReasons(context)") in 0 until upload.indexOf("val bytes = head + log"))
+        assertTrue(upload.indexOf("AppLogger.readLastCrash(context)") in 0 until upload.indexOf("val bytes = head + log"))
+        assertTrue(upload.contains("val room = MAX_DIAG_BYTES - head.size"))
+    }
+
+    @Test
     fun `the layer is off by default and logs no personal data`() {
         val client = File(root, "app/src/main/kotlin/com/music/echo/edge/EdgeClient.kt").readText()
         assertTrue(client.contains("s.base.isBlank() -> State.NoAddress"))

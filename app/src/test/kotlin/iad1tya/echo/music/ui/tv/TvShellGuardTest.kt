@@ -349,6 +349,23 @@ class TvShellGuardTest {
     }
 
     @Test
+    fun `the Inicio mood page and the see-all grid never crash on a repeated id`() {
+        // Row 932: both lists key raw YouTube ids, so a repeat is dropped before it reaches the key.
+        assertTrue(main("ui/tv/TvHomeScreen.kt").contains("items(list.distinctBy { it.id }, key = { it.id }) { yt ->"))
+        assertTrue(main("ui/tv/TvSearchScreens.kt").contains("items(itemsPage?.items.orEmpty().distinctBy { it.id }, key = { it.id }) { yt ->"))
+        assertTrue(main("ui/tv/TvArtistScreen.kt").contains("ArtistDiscography.dedupe(section.items)"))
+    }
+
+    @Test
+    fun `a television starts with one WebView warming and the small cover cache, phones as before`() {
+        // Row 932: TV only; MID/HIGH phones keep the parallel warm-up and the 40% cache.
+        val warm = main("playback/MusicService.kt").substringAfter("val warmTier = ").substringBefore("prewarmPoToken()")
+        assertTrue(warm.contains("!iad1tya.echo.music.utils.DeviceForm.isTelevision(this@MusicService)"))
+        assertTrue(warm.contains("warmTier == iad1tya.echo.music.utils.DeviceTier.HIGH"))
+        assertTrue(main("App.kt").contains("val memCachePercent = if (perfMode || iad1tya.echo.music.utils.DeviceForm.isTelevision(this)) 0.15 else 0.40"))
+    }
+
+    @Test
     fun `focus retries look at the answer, and the queue closes whatever its animation did`() {
         val memory = main("ui/tv/TvFocusMemory.kt")
         assertTrue(memory.contains("runCatching { requester.requestFocus(FocusDirection.Enter) }.getOrDefault(false)"))
