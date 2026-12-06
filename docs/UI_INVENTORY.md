@@ -5895,3 +5895,18 @@ automáticas, Mi Top y En caché ya eran de la TV desde la 2.0.70-beta1). Ajuste
 | TV ▸ Tu biblioteca ▸ «Álbumes favoritos» | Una cuadrícula de tarjetas como la de «Tu biblioteca», con «Álbumes favoritos» y el número de álbumes arriba; OK abre el álbum, pulsación larga = su menú; vacía, «Los álbumes de la biblioteca aparecerán aquí». |
 | TV ▸ artista ▸ «Ver todo» en cuadrícula (álbumes, sencillos, vídeos, listas…) y «Ver todo» de «Más de <artista>» | El fondo toma el color de lo que está sonando, como «Tu biblioteca» de la 2.0.70-beta1 (anexo (k)); sin nada sonando, el fondo liso de antes. |
 | Móvil, tableta y plegable | Sin cambios (las listas de otras plataformas siguen en la página de playlist de la 2.0.70-beta1). |
+
+## Anexo 2026-12-06 (G4): los vídeos de una lista, en filas como Apple Music — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-05): «En algunas listas en las que Aura solo tiene vídeos se ve horrible cómo se ven los vídeos; quiero que los
+muestre como los muestra Apple Music. Si hay música y vídeo en una sola lista también al estilo de Apple Music» (fila ROWL2B).
+Es un **cambio de aspecto**: los mismos datos, órdenes y menús; los vídeos ganan lo que tenían las canciones. Sustituye, en la
+TV, «Sin … la portada 16:9 de los vídeos de las filas» del anexo 2026-12-05 (2) para las listas de abajo.
+
+| Pantalla | Qué cambia |
+|---|---|
+| Lista de YouTube con la mitad o más de vídeos (teléfono, tableta, plegable) | Cada vídeo ya no es un póster a todo el ancho: es una fila como la de una canción, con su miniatura 16:9 pequeña (tan alta como la portada de una canción), título, artista, duración, tick de descarga, corazón y ⋯. Gana el deslizar me gusta / añadir a lista y el de la cola, la casilla en modo selección (la pulsación larga entra en selección, como en las canciones; el menú está en ⋯), el atenuado de «ya reproducida» y del explícito oculto, y la columna de género en ancho. Tocar un vídeo sigue abriéndolo en modo vídeo. El contador «N vídeos» de la cabecera, igual. |
+| Listas mixtas (canciones y vídeos): lista de YouTube, tus listas (y la sugerencia de «Mejorar»), Me gusta, Descargado, Mi top, En caché, listas de Spotify, Apple Music y «This Is» | El vídeo ya no sale recortado en el cuadrado de una canción (con franjas negras arriba y abajo): sale con su miniatura 16:9 y la línea fina empieza en su texto. En la tableta y el plegable abierto (columnas), si la lista tiene algún vídeo cada fila reserva el ancho del vídeo y las columnas quedan alineadas. |
+| Tu biblioteca ▸ «Vídeos exportados» | Filas con miniatura 16:9, título, artista, duración, sus marcas (me gusta, descargada) y ⋯ en lugar de pósteres a todo el ancho. Tocar reproduce en modo vídeo como antes; la pulsación larga y ⋯ abren su menú de siempre (el de los vídeos exportados: compartir, exportar…); sin deslizar, como antes. |
+| TV ▸ lista de YouTube, tu lista, Me gusta / Descargado / Mi top / En caché / «Vídeos exportados», lista de otras plataformas | La fila de un vídeo muestra su miniatura 16:9 del mismo alto que la portada de una canción (en «Vídeos exportados», todas). Lo demás, igual. |
+| Álbum, «Tu biblioteca» del artista, «Ver todo» en cuadrícula, Buscar, historial | Sin cambios. |
