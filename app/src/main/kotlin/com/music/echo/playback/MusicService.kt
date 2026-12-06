@@ -3880,6 +3880,10 @@ class MusicService :
                     if (queueDirty) {
                         queueDirty = false
                         saveQueueToDisk()
+                    } else if (offlineQueueSwap != null && offlineSwapWriteFailed.get()) {
+                        // Review of row 953: a failed originals write is retried here, not only at the next queue change
+                        // (offline that can take long, and a kill before then lost the switch). Costs nothing unless one failed.
+                        saveQueueToDisk()
                     } else {
                         runCatching { savePlaybackPositionToDisk() }
                         if (offlineSwapPersistDirty) saveOfflineSwapToDisk()

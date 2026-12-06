@@ -585,6 +585,10 @@ class OfflineFallbackGuardTest {
         // queue save (never assumed on disk while only the progress file follows).
         assertTrue(writeFiles.contains("if (swap != null) offlineSwapWriteFailed.set(true)"))
         assertTrue(save.contains("val retrySwapWrite = swapNow != null && offlineSwapWriteFailed.getAndSet(false)"))
+        // ...and the 10 s checkpoint takes that full save while one failed (offline the queue may not change for long).
+        val retryAt = service.indexOf("} else if (offlineQueueSwap != null && offlineSwapWriteFailed.get()) {\n")
+        assertTrue("the checkpoint retries a failed originals write", retryAt >= 0)
+        assertTrue(service.indexOf("saveQueueToDisk()", retryAt) in retryAt until service.indexOf("runCatching { savePlaybackPositionToDisk() }", retryAt))
         // Review of row 953 (2): no megabytes per song — the originals are written again only when the switch or its queue
         // changed (or in the last, synchronous save); the 10 s checkpoint writes only the small progress file.
         assertTrue(save.contains("?.takeIf { synchronous || retrySwapWrite || it !== savedOfflineSwap || queueFingerprint != savedOfflineSwapFingerprint }"))
