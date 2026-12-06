@@ -74,8 +74,8 @@ class AuraFramedEverywhereGuardTest {
         assertEquals(AuraCoverOrigin.Frame, auraGeneratedCoverFor(ytList("PLmine", editable = true), imported)?.origin)
         fun entity(id: String, browseId: String?) = PlaylistEntity(id = id, name = "L", browseId = browseId, isEditable = true)
         assertNull(auraGeneratedCoverFor(entity("LPabcdefgh", "PLcopy"), setOf("LPabcdefgh", "PLcopy")))
-        assertNull("a .jrpl copy, by its library id", auraGeneratedCoverFor(entity("LPjrplcopy", null), setOf("LPjrplcopy")))
-        assertEquals(AuraCoverOrigin.Frame, auraGeneratedCoverFor(entity("LPmineabcd", null), setOf("LPjrplcopy"))?.origin)
+        assertNull("marked by its library id too", auraGeneratedCoverFor(entity("LPcopyabcd", null), setOf("LPcopyabcd")))
+        assertEquals(AuraCoverOrigin.Frame, auraGeneratedCoverFor(entity("LPmineabcd", null), setOf("LPcopyabcd"))?.origin)
     }
 
     @Test
@@ -105,12 +105,22 @@ class AuraFramedEverywhereGuardTest {
     }
 
     @Test
-    fun `the imports mark their copies`() {
+    fun `only Migration's copies of another service's lists are marked, before the insert and never fatally`() {
         val migration = main("ui/screens/migration/MigrationViewModel.kt").substringAfter("private suspend fun createLocalMirror(").substringBefore("\n    }\n")
-        assertTrue(migration.contains("it[ImportedPlaylistIdsKey] = it[ImportedPlaylistIdsKey].orEmpty() + localId + ytmPlaylistId"))
-        val jr = main("playlistimport/JrPlaylistImporter.kt")
-        assertEquals("import and importDirect", 2, Regex("markImported\\(context, playlist\\.id\\)").findAll(jr).count())
-        assertTrue(jr.contains("it[ImportedPlaylistIdsKey] = it[ImportedPlaylistIdsKey].orEmpty() + playlistId"))
+        val mark = migration.indexOf("it[ImportedPlaylistIdsKey] = it[ImportedPlaylistIdsKey].orEmpty() + localId + ytmPlaylistId")
+        assertTrue(mark >= 0)
+        assertTrue("written before the row", mark < migration.indexOf("database.withTransaction { insert(entity) }"))
+        assertTrue("a failed write never aborts the import", migration.contains("runCatching {") && migration.contains(".onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }"))
+        // The user's own lists brought back (selective migration, a .jrpl file) keep the frame: nothing marks them.
+        assertFalse(main("playlistimport/JrPlaylistImporter.kt").contains("ImportedPlaylistIdsKey"))
+        assertFalse(main("viewmodels/BackupRestoreViewModel.kt").contains("ImportedPlaylistIdsKey"))
+        assertEquals(
+            "only createLocalMirror writes the mark",
+            listOf("ui/screens/migration/MigrationViewModel.kt"),
+            File(root, "app/src/main/kotlin/com/music/echo").walkTopDown()
+                .filter { it.isFile && it.extension == "kt" && it.readText().contains("it[ImportedPlaylistIdsKey] =") }
+                .map { it.relativeTo(File(root, "app/src/main/kotlin/com/music/echo")).invariantSeparatorsPath }.toList(),
+        )
         assertTrue(main("constants/PreferenceKeys.kt").contains("val ImportedPlaylistIdsKey = stringSetPreferencesKey(\"imported_playlist_ids\")"))
     }
 
