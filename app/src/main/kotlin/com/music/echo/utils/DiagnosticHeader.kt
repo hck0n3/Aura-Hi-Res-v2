@@ -82,8 +82,10 @@ object DiagnosticHeader {
                 "Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}) " +
                 "abi=${field { Build.SUPPORTED_ABIS.firstOrNull() ?: "?" }}"
         )
+        // Row 992: the cipher and EJS pages run in the system WebView; an old one that cannot update explains a lot.
+        appendLine("WebView  : ${runCatching { webViewLine() }.getOrDefault("unknown")}")
         appendLine(
-            "Locale   : app=${field { resolveAppLanguageTag(context) }} " +
+            "Locale   :app=${field { resolveAppLanguageTag(context) }} " +
                 "system=${field { Locale.getDefault().toLanguageTag() }} " +
                 "region=${field { systemRegionCode() }}"
         )
@@ -112,6 +114,11 @@ object DiagnosticHeader {
         // the user experiences as "no reproduce", and makes the log itself fail to persist.
         val warn = if (freeMb < 200) "  <-- LOW, cache writes and logging will fail" else ""
         return "$freeMb MB free of $totalMb MB$warn"
+    }
+
+    private fun webViewLine(): String {
+        val pkg = android.webkit.WebView.getCurrentWebViewPackage() ?: return "unknown"
+        return "${pkg.packageName} ${pkg.versionName ?: "unknown"}"
     }
 
     private fun memoryLine(context: Context): String {

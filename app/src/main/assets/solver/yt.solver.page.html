@@ -14,6 +14,11 @@ function _errText(e) {
     return (e && e.name) ? String(e.name) : String(e).split(':')[0].slice(0, 40);
 }
 
+function _errDetail(e) {
+    // Preprocessing sees only the player's own code (no challenge yet), so its message can say what broke.
+    return _errText(e) + ((e && e.message) ? ': ' + String(e.message).slice(0, 80) : '');
+}
+
 function _ready(code) {
     try {
         var r = {n: null, sig: null};
@@ -53,7 +58,7 @@ function _full() {
             EjsBridge.onPreprocessed(pre);
             if (!_ready(pre)) EjsBridge.onSolverError('preprocessed player did not evaluate');
         } catch (e) {
-            EjsBridge.onSolverError('preprocess: ' + _errText(e));
+            EjsBridge.onSolverError('preprocess: ' + _errDetail(e));
         }
     }, function () {
         EjsBridge.onSolverError('player.js unreadable');

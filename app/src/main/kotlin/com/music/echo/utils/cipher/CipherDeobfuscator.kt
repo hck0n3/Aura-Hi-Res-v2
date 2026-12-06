@@ -450,7 +450,7 @@ object CipherDeobfuscator {
             // Neither static extraction nor runtime brute-force found anything usable — this
             // WebView is dead weight, treat it as a real cipher failure so the circuit breaker
             // can engage and callers fall through to non-cipher clients quickly.
-            Timber.tag(TAG).e("CipherWebView usable for neither sig nor n-transform")
+            Timber.tag(TAG).e("CipherWebView usable for neither sig nor n-transform (player hash %s)", hash)
             unusableCipher.record(hash, builtEpoch, SystemClock.elapsedRealtime())
         } else {
             unusableCipher.clear()
