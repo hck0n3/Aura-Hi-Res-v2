@@ -109,6 +109,17 @@ class LiveSearchGuardTest {
         // The skeleton only when there is nothing at all; otherwise the previous results stay with the small indicator.
         assertTrue(todo.contains("} else if (nothing && (state.loading || view.stale)) {"))
         assertTrue(panel.contains("if (busy) {\n                        CircularProgressIndicator("))
+        // A failed full search always offers «Reintentar», even under this query's suggestion items or library matches.
+        assertTrue(todo.contains("if (state.failed) {\n                            item(key = \"aura_live_error\""))
+        // A history row's key can never be the header's (a saved search «header» crashed the list).
+        assertTrue(todo.contains("key = { _, h -> \"aura_live_history_row_\${h.query}\" },"))
+    }
+
+    @Test
+    fun `a type chip that fails drops the earlier query's page and offers Reintentar`() {
+        val filtered = vm.substringAfter("private suspend fun loadFiltered(").substringBefore("\n    }\n")
+        assertTrue(filtered.contains("LiveFilteredPage(key = key, filter = filter, failed = true)"))
+        assertTrue(panel.contains("if (page == null && filtered.failed) {"))
     }
 
     @Test

@@ -257,12 +257,13 @@ object LiveSearchRules {
                 listOf(suggestions.items)
             }
 
-            summaryGroups != null && related(state.summaryKey, state.key) -> {
+            // Only while this query's full search runs: once it failed, an earlier query's results are not shown as its own.
+            !state.failed && summaryGroups != null && related(state.summaryKey, state.key) -> {
                 stale = true
                 summaryGroups
             }
 
-            suggestions != null && related(suggestions.key, state.key) && suggestions.items.isNotEmpty() -> {
+            !state.failed && suggestions != null && related(suggestions.key, state.key) && suggestions.items.isNotEmpty() -> {
                 stale = true
                 listOf(suggestions.items)
             }

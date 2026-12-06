@@ -302,7 +302,8 @@ constructor(
         currentCoroutineContext().ensureActive()
         val answer = result.getOrNull()
         _filtered.value = if (answer == null) {
-            _filtered.value.copy(loading = false, failed = true)
+            // The page kept while loading belongs to an earlier query: it goes, and the chip offers «Reintentar» instead.
+            LiveFilteredPage(key = key, filter = filter, failed = true)
         } else {
             LiveFilteredPage(
                 key = key,

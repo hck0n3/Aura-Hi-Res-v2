@@ -359,7 +359,8 @@ fun AuraLiveSearchResults(
                         }
                         itemsIndexed(
                             state.history,
-                            key = { _, h -> "aura_live_history_${h.query}" },
+                            // Not «aura_live_history_<query>»: a saved search «header» would reuse the header's key and crash.
+                            key = { _, h -> "aura_live_history_row_${h.query}" },
                             contentType = { _, _ -> "aura_live_history" },
                         ) { index, history ->
                             AuraQueryRow(
@@ -457,7 +458,8 @@ fun AuraLiveSearchResults(
                         auraLiveSection("videos", R.string.filter_videos, sections.videos, ytRow)
 
                         val nothing = sections.isEmpty && library.isEmpty()
-                        if (nothing && state.failed) {
+                        // A failed full search always offers «Reintentar», under what this query still shows (suggestions, library).
+                        if (state.failed) {
                             item(key = "aura_live_error", contentType = "aura_live_error") {
                                 AuraDetailErrorState(message = stringResource(R.string.couldnt_load_search), onRetry = viewModel::retry)
                             }

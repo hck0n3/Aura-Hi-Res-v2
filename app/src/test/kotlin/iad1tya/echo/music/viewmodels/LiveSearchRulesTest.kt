@@ -179,6 +179,13 @@ class LiveSearchRulesTest {
 
         val other = earlier.copy(text = "abba", key = "abba")
         assertNull(LiveSearchRules.view(other, hideVideos = false).sections.top)
+
+        // This query's full search failed: the earlier results go (no endless indicator over them); «Reintentar» shows instead.
+        val failed = LiveSearchRules.view(typed.copy(failed = true), hideVideos = false)
+        assertFalse(failed.stale)
+        assertNull(failed.sections.top)
+        val earlierItems = typed.copy(suggestions = LiveSuggestions("quee", emptyList(), listOf(song("s1"))), failed = true)
+        assertFalse(LiveSearchRules.view(earlierItems, hideVideos = false).stale)
     }
 
     @Test

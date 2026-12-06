@@ -6195,7 +6195,7 @@ resultados (sección 11.2, Enter) tampoco.
 | Resultados | Solo «Mejor resultado» (lo que trae la llamada de sugerencias); el resto tras Enter | Desde 2 letras, sin Enter: primero los de las sugerencias (provisionales) y enseguida la búsqueda completa |
 | Chips de tipo | Solo en la pantalla de resultados | También aquí: «Todo» siempre y solo los tipos que tienen resultados (Canciones, Artistas, Álbumes, Comunidad, Destacadas, Vídeos); el chip elegido carga su lista paginada aquí mismo |
 | «Todo» | — | Tarjeta RESULTADO PRINCIPAL (artista: foto, nombre, «Aleatorio», «Mix» y 3 canciones; canción, vídeo, álbum o lista: portada grande y «Reproducir»), «De tu biblioteca» (hasta 6), Artistas, Álbumes, Listas, Canciones, Vídeos |
-| Mientras carga | Se veía el estado anterior sin aviso | Lo anterior se queda con un indicador pequeño junto a los chips; el esqueleto solo si no hay nada; «Reintentar» si falla y no hay nada |
+| Mientras carga | Se veía el estado anterior sin aviso | Lo anterior se queda con un indicador pequeño junto a los chips; el esqueleto solo si no hay nada; si falla, lo de la búsqueda anterior se quita y sale «Reintentar» (también en un chip de tipo) |
 | Tocar un resultado | Canción: radio de esa canción y se cerraba el panel; resto: se abría y se cerraba el panel | Igual que en la pantalla de resultados (la canción suena con su cola de YouTube; álbum, artista y lista se abren); el teclado se oculta y el panel sigue al volver |
 | Pulsación larga / ⋯ | Menú del elemento | Igual (los menús de la pantalla de resultados; en la biblioteca, el de la canción) |
 | Pantalla ancha | Lista + detalle | Igual: chips arriba, lista y detalle al lado |
