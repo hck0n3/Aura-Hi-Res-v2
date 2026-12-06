@@ -1022,12 +1022,12 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.NOV.MENU` | Pulsación larga en un estreno (tarjeta): menú |
 | `UI.NOV.UPCOMING_OPEN` | *(retirado 2026-12-06: la tarjeta de «Próximamente» ya no se toca —no había nada que abrir—; su acción es «Guardar al estrenarse», `UI.NOV.PRESAVE`, y en la TV la pulsación larga)* Abrir un próximo estreno |
 | `UI.NOV.PRESAVE` | «Guardar para el estreno» |
-| `UI.NOV.UPCOMING_COVER` | Tocar la portada de un próximo estreno |
+| `UI.NOV.UPCOMING_COVER` | *(retirado 2026-12-06: era la portada del estreno grande, no la de un próximo estreno; ahora registra `UI.NOV.DETAIL_OPEN`)* Tocar la portada de un próximo estreno |
 | `UI.NOV.PLAY` | Reproducir / pausa un estreno (detalle) |
-| `UI.NOV.DETAIL_OPEN` | «Abrir» un estreno (detalle) |
+| `UI.NOV.DETAIL_OPEN` | «Abrir» un estreno o tocar su portada (detalle) |
 | `UI.NOV.DETAIL_MENU` | «Más opciones» de un estreno (detalle) |
-| `UI.NOV.GRID_OPEN` | Abrir un estreno (cuadrícula) |
-| `UI.NOV.GRID_MENU` | Pulsación larga en un estreno (cuadrícula): menú |
+| `UI.NOV.GRID_OPEN` | *(retirado 2026-12-06: lo registraba el carrusel ancho de «Más estrenos»; ahora registra `UI.NOV.OPEN`, como las tarjetas y la cuadrícula)* Abrir un estreno (cuadrícula) |
+| `UI.NOV.GRID_MENU` | *(retirado 2026-12-06: lo registraba el carrusel ancho; ahora registra `UI.NOV.MENU`)* Pulsación larga en un estreno (cuadrícula): menú |
 | `UI.NOV.GENRE` | Chip de género de «Lanzamientos por género» (Novedades) |
 | `UI.NOV.GENRE_RELEASE` | Abrir un álbum o reproducir una canción de «Lanzamientos por género» (Novedades) |
 

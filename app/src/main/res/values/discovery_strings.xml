@@ -8,6 +8,8 @@
     <!-- Novedades: the chosen genre has releases, but none by an artist the user follows. -->
     <string name="discovery_genre_releases_none">None of your artists has releases in this genre</string>
     <string name="discovery_genre_releases_all_above">Your artists\' releases in this genre are already above</string>
+    <!-- Novedades: the chosen genre's releases did not load; tapping the line asks again. -->
+    <string name="discovery_genre_releases_failed">Couldn\'t load this genre\'s releases. Tap to try again.</string>
     <string name="discovery_editorial">Editorial playlists for your genres</string>
     <string name="discovery_similar">Discover through similar artists</string>
     <!-- %1$s: one to three artists the user listens to, comma-separated. -->

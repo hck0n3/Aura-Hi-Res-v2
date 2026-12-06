@@ -40,6 +40,8 @@ import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import timber.log.Timber
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -72,14 +74,15 @@ constructor(
     // Owner (2026-11-23, row 674): the radar is cumulative — a release stays until it was seen here AND played, for
     // at most 60 days (ReleaseRadarFeed / ReleaseRadarRetention).
     private val radarFeed = ReleaseRadarFeed(context, database, viewModelScope)
-    private val radarView: StateFlow<RadarView> =
-        radarFeed.view.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RadarView.EMPTY)
+    // Row ROWN9C: null until the database's first answer, so the screens can tell "not read yet" from "empty" ([loaded]).
+    private val radarView: StateFlow<RadarView?> =
+        radarFeed.view.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val radarReleases: StateFlow<List<ReleaseRadarItem>> =
-        radarView.map { it.releases }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        radarView.map { it?.releases.orEmpty() }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** Nothing left to show although the radar has had releases: «Estás al día». */
     val radarCaughtUp: StateFlow<Boolean> =
-        radarView.map { it.caughtUp }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+        radarView.map { it?.caughtUp == true }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     /** A release's card is on screen (by its playId): this, not opening the tab, marks it seen. */
     fun markReleaseShown(playId: String) = radarFeed.markShown(playId)
@@ -88,10 +91,20 @@ constructor(
     fun endRadarVisit() = radarFeed.endVisit()
 
     // Owner 2026-12-03: Apple Music's announced releases too; an Apple card another source already shows is not drawn twice.
-    val upcoming: StateFlow<List<UpcomingReleaseEntity>> =
+    private val upcomingOrNull: StateFlow<List<UpcomingReleaseEntity>?> =
         database.upcomingReleases()
             .map { AppleReleases.visibleUpcoming(it, LocalDate.now()) }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val upcoming: StateFlow<List<UpcomingReleaseEntity>> =
+        upcomingOrNull.map { it.orEmpty() }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /**
+     * Row ROWN9C (screen audit #8): the radar and «Próximamente» have both been read from the database once. Before that the lists
+     * are only the starting values above, which looked like an empty radar: «Aún no hay novedades» flashed on a cold entry.
+     */
+    val loaded: StateFlow<Boolean> =
+        combine(radarView, upcomingOrNull) { radar, upcoming -> radar != null && upcoming != null }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing: StateFlow<Boolean> = _isRefreshing
@@ -121,28 +134,42 @@ constructor(
      */
     fun refreshByUser() = refreshRadar(automatic = false)
 
+    // Row ROWN9C (screen audit #9): a pull made while the entry refresh ran was dropped (`if (_isRefreshing.value) return`): the
+    // spinner stopped and, when that refresh was only the «Próximamente» scan, the radar was never asked. A running radar pass now
+    // answers the pull (its spinner stays on); a running scan gives way to the full refresh, which scans again.
+    private var refreshJob: Job? = null
+    private var refreshRunsRadar = false
+    private var refreshToken = 0
+
     private fun refreshRadar(automatic: Boolean) {
-        if (_isRefreshing.value) return
-        viewModelScope.launch {
-            _isRefreshing.value = true
-            try {
-                // Row ROWN9A: the pass itself runs in the app's scope; leaving the screen only stops this wait.
-                ReleaseRadarWorker.runInForeground(context, automatic)
-                withContext(Dispatchers.IO) { loadFeeds() }
-            } finally {
-                _isRefreshing.value = false
-            }
+        if (_isRefreshing.value && refreshRunsRadar) return
+        launchRefresh(runsRadar = true) {
+            // Row ROWN9A: the pass itself runs in the app's scope; leaving the screen only stops this wait.
+            ReleaseRadarWorker.runInForeground(context, automatic)
+            withContext(Dispatchers.IO) { loadFeeds() }
         }
     }
 
     fun refresh() {
         if (_isRefreshing.value) return
-        viewModelScope.launch {
-            _isRefreshing.value = true
+        launchRefresh(runsRadar = false) { withContext(Dispatchers.IO) { loadFeeds() } }
+    }
+
+    private fun launchRefresh(runsRadar: Boolean, work: suspend () -> Unit) {
+        val previous = refreshJob
+        val token = ++refreshToken
+        refreshRunsRadar = runsRadar
+        _isRefreshing.value = true
+        refreshJob = viewModelScope.launch {
             try {
-                withContext(Dispatchers.IO) { loadFeeds() }
+                previous?.cancelAndJoin()
+                work()
             } finally {
-                _isRefreshing.value = false
+                // Only the latest refresh clears the spinner: a scan that gave way must not stop the one replacing it.
+                if (token == refreshToken) {
+                    _isRefreshing.value = false
+                    refreshRunsRadar = false
+                }
             }
         }
     }

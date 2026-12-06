@@ -396,6 +396,7 @@ internal fun LazyListScope.auraGenreReleasesItems(
     openAlbum: (DiscoveryRepository.GenreItem) -> Unit,
     playSong: (DiscoveryRepository.GenreItem) -> Unit,
     allShownAbove: Boolean = false,
+    failed: Boolean = false,
 ) {
     if (genres.isNullOrEmpty()) return
     item(key = "aura_genre_releases", contentType = "aura_genre_releases") {
@@ -412,6 +413,29 @@ internal fun LazyListScope.auraGenreReleasesItems(
                         selected = genre.curatorId == selected?.curatorId,
                         onClick = { ActionLog.tap(ActionId.NOV_GENRE); onGenre(genre) },
                     )
+                }
+            }
+            // Row ROWN9C (screen audit #15): while the chosen genre loads, a spinner; when it did not load, say so — a tap asks again
+            // (as tapping its chip already did). Both used to show nothing.
+            if (selected != null && releases == null) {
+                if (failed) {
+                    Text(
+                        text = stringResource(R.string.discovery_genre_releases_failed),
+                        style = AuraType.RowSubtitle,
+                        color = AuraPalette.OnGroundMuted,
+                        modifier = Modifier
+                            .padding(start = AuraSpacing.Gutter, end = AuraSpacing.Gutter, top = 4.dp)
+                            .clip(AuraShapes.Pill)
+                            .auraClickableInternal(onClick = { ActionLog.tap(ActionId.NOV_GENRE); onGenre(selected) })
+                            .padding(vertical = 8.dp),
+                    )
+                } else {
+                    Box(
+                        contentAlignment = Alignment.CenterStart,
+                        modifier = Modifier.padding(start = AuraSpacing.Gutter, end = AuraSpacing.Gutter, top = 12.dp),
+                    ) {
+                        AuraDiscoverySpinner()
+                    }
                 }
             }
             // Owner 2026-12-04: Apple has releases for this genre, but none by an artist the user follows.

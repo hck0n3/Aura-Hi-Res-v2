@@ -67,6 +67,7 @@ import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.ListItemHeight
 import iad1tya.echo.music.constants.ListThumbnailSize
+import iad1tya.echo.music.db.entities.AlbumWithSongs
 import iad1tya.echo.music.db.entities.SpeedDialItem
 import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.extensions.toMediaItem
@@ -85,6 +86,7 @@ import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.reportException
 import iad1tya.echo.music.utils.rememberPreference
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -121,6 +123,38 @@ fun YouTubeAlbumMenu(
                         reportException(it)
                     }
             }
+        }
+    }
+
+    // Row ROWN9C (Novedades screen audit #4): an album not in the database yet (a new release from Novedades, which carries no
+    // playlist id) has no songs here until the fetch above lands, or ever if it fails. Reproducir, Aleatorio, Reproducir a
+    // continuación, Añadir a la cola, Me gusta, Añadir a lista and Exportar read them and silently did nothing although the menu
+    // closed. They now load the album on tap, as «Descargar» does, and say so when it cannot be loaded.
+    suspend fun albumNow(): AlbumWithSongs? {
+        album?.takeIf { it.songs.isNotEmpty() }?.let { return it }
+        database.albumWithSongs(albumItem.id).first()?.takeIf { it.songs.isNotEmpty() }?.let { return it }
+        val page = withContext(Dispatchers.IO) {
+            YouTube.album(albumItem.id).onFailure { reportException(it) }.getOrNull()
+        } ?: return null
+        database.withTransaction { insert(page) }
+        return database.albumWithSongs(albumItem.id).first()?.takeIf { it.songs.isNotEmpty() }
+    }
+
+    fun withAlbum(dismiss: Boolean, action: (AlbumWithSongs) -> Unit) {
+        val loaded = album
+        if (loaded != null && loaded.songs.isNotEmpty()) {
+            action(loaded)
+            if (dismiss) onDismiss()
+            return
+        }
+        coroutineScope.launch {
+            val now = albumNow()
+            if (now == null) {
+                Toast.makeText(context, context.getString(R.string.couldnt_load_album), Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            action(now)
+            if (dismiss) onDismiss()
         }
     }
 
@@ -165,7 +199,7 @@ fun YouTubeAlbumMenu(
             // No remote add here: AddToPlaylistDialog is the single writer to the remote playlist
             // (it calls YouTube.addToPlaylist for every returned id). Adding the album here too
             // made every song land TWICE in a synced YouTube playlist.
-            album?.songs?.map { it.id }.orEmpty()
+            album?.songs?.map { it.id }.orEmpty().ifEmpty { albumNow()?.songs?.map { it.id }.orEmpty() }
         },
         onDismiss = { showChoosePlaylistDialog = false }
     )
@@ -266,8 +300,10 @@ fun YouTubeAlbumMenu(
                 liked = album?.album?.bookmarkedAt != null,
                 onClick = {
                     ActionLog.tap(ActionId.YTALBUMMENU_LIKE)
-                    database.query {
-                        album?.album?.toggleLike()?.let(::update)
+                    withAlbum(dismiss = false) { loaded ->
+                        database.query {
+                            loaded.album.toggleLike().let(::update)
+                        }
                     }
                 },
             )
@@ -303,18 +339,15 @@ fun YouTubeAlbumMenu(
                             text = stringResource(R.string.play),
                             onClick = {
                                 ActionLog.tap(ActionId.YTALBUMMENU_PLAY)
-                                onDismiss()
-                                album?.songs?.let { songs ->
-                                    if (songs.isNotEmpty()) {
-                                        // Ronda 10 (dueño: "la cola inteligente me combina generos que ni
-                                        // por cerca") — ver el mismo fix/comentario en Items.kt.
-                                        playerConnection.playQueue(
-                                            YouTubeAlbumRadio(
-                                                albumItem.playlistId.ifBlank { album?.album?.playlistId.orEmpty() },
-                                                contextId = iad1tya.echo.music.playback.ShuffleContexts.album(albumItem.id),
-                                            ),
-                                        )
-                                    }
+                                withAlbum(dismiss = true) { loaded ->
+                                    // Ronda 10 (dueño: "la cola inteligente me combina generos que ni
+                                    // por cerca") — ver el mismo fix/comentario en Items.kt.
+                                    playerConnection.playQueue(
+                                        YouTubeAlbumRadio(
+                                            albumItem.playlistId.ifBlank { loaded.album.playlistId.orEmpty() },
+                                            contextId = iad1tya.echo.music.playback.ShuffleContexts.album(albumItem.id),
+                                        ),
+                                    )
                                 }
                             }
                         ))
@@ -329,23 +362,20 @@ fun YouTubeAlbumMenu(
                             text = stringResource(R.string.shuffle),
                             onClick = {
                                 ActionLog.tap(ActionId.YTALBUMMENU_SHUFFLE)
-                                onDismiss()
-                                album?.songs?.let { songs ->
-                                    if (songs.isNotEmpty()) {
-                                        val albumPlaylistId = albumItem.playlistId.ifBlank { album?.album?.playlistId.orEmpty() }
-                                        if (albumPlaylistId.isNotBlank()) {
-                                            playerConnection.service.getAutomix(albumPlaylistId)
-                                        }
-                                        playerConnection.playQueue(
-                                            ListQueue(
-                                                title = album?.album?.title,
-                                                items = songs.shuffled().map(Song::toMediaItem),
-                                                // See AlbumMenu: without this the mode stays OFF and the
-                                                // scramble is frozen, bypassing the whole anti-repeat system.
-                                                startShuffled = true,
-                                            )
-                                        )
+                                withAlbum(dismiss = true) { loaded ->
+                                    val albumPlaylistId = albumItem.playlistId.ifBlank { loaded.album.playlistId.orEmpty() }
+                                    if (albumPlaylistId.isNotBlank()) {
+                                        playerConnection.service.getAutomix(albumPlaylistId)
                                     }
+                                    playerConnection.playQueue(
+                                        ListQueue(
+                                            title = loaded.album.title,
+                                            items = loaded.songs.shuffled().map(Song::toMediaItem),
+                                            // See AlbumMenu: without this the mode stays OFF and the
+                                            // scramble is frozen, bypassing the whole anti-repeat system.
+                                            startShuffled = true,
+                                        )
+                                    )
                                 }
                             }
                         ))
@@ -395,11 +425,9 @@ fun YouTubeAlbumMenu(
                             },
                             onClick = {
                                 ActionLog.tap(ActionId.YTALBUMMENU_PLAY_NEXT)
-                                album
-                                    ?.songs
-                                    ?.map { it.toMediaItem() }
-                                    ?.let(playerConnection::playNext)
-                                onDismiss()
+                                withAlbum(dismiss = true) { loaded ->
+                                    playerConnection.playNext(loaded.songs.map { it.toMediaItem() })
+                                }
                             }
                         )
                     } else null,
@@ -414,11 +442,9 @@ fun YouTubeAlbumMenu(
                             },
                             onClick = {
                                 ActionLog.tap(ActionId.YTALBUMMENU_ADD_TO_QUEUE)
-                                album
-                                    ?.songs
-                                    ?.map { it.toMediaItem() }
-                                    ?.let(playerConnection::addToQueue)
-                                onDismiss()
+                                withAlbum(dismiss = true) { loaded ->
+                                    playerConnection.addToQueue(loaded.songs.map { it.toMediaItem() })
+                                }
                             }
                         )
                     } else null,
@@ -585,7 +611,10 @@ fun YouTubeAlbumMenu(
                                     contentDescription = null,
                                 )
                             },
-                            onClick = { ActionLog.tap(ActionId.YTALBUMMENU_EXPORT_ALL_MP3); exportAlbumMp3((album?.songs.orEmpty()).map { it.toMp3ExportTrack() }) },
+                            onClick = {
+                                ActionLog.tap(ActionId.YTALBUMMENU_EXPORT_ALL_MP3)
+                                withAlbum(dismiss = false) { loaded -> exportAlbumMp3(loaded.songs.map { it.toMp3ExportTrack() }) }
+                            },
                         )
                     } else null,
                 )

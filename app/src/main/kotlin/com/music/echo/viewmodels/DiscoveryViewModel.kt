@@ -125,6 +125,13 @@ class DiscoveryViewModel @Inject constructor(
     /** All of [genre]'s releases as Apple gave them; null while they load or when Apple gave none. */
     private val genrePage = MutableStateFlow<DiscoveryRepository.GenreReleases?>(null)
 
+    /**
+     * Row ROWN9C (screen audit #15): [genre]'s releases did not load (Apple did not answer, or gave none). [genreReleases] is null
+     * both while loading and then, so the shelf showed nothing either way; now it shows a spinner, then this retry message.
+     */
+    private val _genreFailed = MutableStateFlow(false)
+    val genreFailed: StateFlow<Boolean> = _genreFailed.asStateFlow()
+
     /** [genrePage] by artists the user follows (both lists empty: none is theirs); null while it loads or when Apple gave none. */
     val genreReleases: StateFlow<DiscoveryRepository.GenreReleases?> =
         combine(genrePage, followedKeys) { page, followed ->
@@ -302,9 +309,12 @@ class DiscoveryViewModel @Inject constructor(
         if (_genre.value?.curatorId == genre.curatorId && (genrePage.value != null || genreJob?.isActive == true)) return
         _genre.value = genre
         genrePage.value = null
+        _genreFailed.value = false
         genreJob?.cancel()
         genreJob = viewModelScope.launch(Dispatchers.IO) {
-            genrePage.value = DiscoveryRepository.genreReleases(context, country, genre.curatorId)
+            val page = DiscoveryRepository.genreReleases(context, country, genre.curatorId)
+            genrePage.value = page
+            _genreFailed.value = page == null
         }
     }
 

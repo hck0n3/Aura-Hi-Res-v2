@@ -72,6 +72,7 @@ internal fun TvNovedadesScreen(
     val radarCaughtUp by viewModel.radarCaughtUp.collectAsState()
     val upcoming by viewModel.upcoming.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
+    val loaded by viewModel.loaded.collectAsState()
 
     // Row 675: the visit ends only once this entry is off the back stack (an album opened on top is not leaving).
     val visitEntryId = (LocalLifecycleOwner.current as? NavBackStackEntry)?.id
@@ -225,7 +226,8 @@ internal fun TvNovedadesScreen(
                         }
                     }
                 }
-                if (releases.isEmpty() && upcomingShown.isEmpty() && !isRefreshing) {
+                // Row ROWN9C: not before the database's first answer (the starting empty lists are not an empty radar).
+                if (releases.isEmpty() && upcomingShown.isEmpty() && !isRefreshing && loaded) {
                     item(key = "tv_nov_empty") {
                         // Row ROWN9A: «Estás al día» only when the radar had releases and all were seen and played (row 674), as on
                         // the phone; a radar that never had any says so, with the hint.

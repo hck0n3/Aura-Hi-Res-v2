@@ -92,6 +92,7 @@ import iad1tya.echo.music.playback.queues.YouTubeAlbumRadio
 import iad1tya.echo.music.playback.queues.YouTubeQueue
 import iad1tya.echo.music.releaseradar.AppleReleases
 import iad1tya.echo.music.releaseradar.ReleaseRadarMatching
+import iad1tya.echo.music.releaseradar.ReleaseRadarRetention
 import iad1tya.echo.music.ui.component.LocalMenuState
 import iad1tya.echo.music.ui.component.shimmer.ShimmerHost
 import iad1tya.echo.music.ui.menu.SongMenu
@@ -160,6 +161,7 @@ fun AuraNovedadesScreen(
     val radarCaughtUp by viewModel.radarCaughtUp.collectAsState()
     val upcoming by viewModel.upcoming.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
+    val loaded by viewModel.loaded.collectAsState()
     // Row 675: a release seen and played during this visit stays on screen until Novedades is left. Owner 2026-12-02 (Back
     // returns exactly where it was): opening an album on top is not leaving — the visit ends only once this entry is off the
     // back stack (Back from Novedades, another tab), so a release heard from its album page is retired on the NEXT visit.
@@ -188,13 +190,14 @@ fun AuraNovedadesScreen(
             )
         }
     }
-    // Only the radar rows carry an exact date (Spotify's, or the year for the YouTube fallback): the age pill
-    // is drawn for those and for nobody else.
+    // Only the radar rows carry an exact date (Spotify's): the age pill is drawn for those and for nobody else.
+    // Row ROWN9C (screen audit #11): the YouTube fallback's date is 1 January of its year, a placeholder — counted from it, the
+    // pill said «Hoy» / «Esta semana» / «Este mes» all January. Those rows get no pill (their year is still shown).
     val ages: Map<String, ReleaseAge> = remember(radar) {
         val today = LocalDate.now()
         buildMap<String, ReleaseAge> {
             radar.forEach { r ->
-                if (r.playId.isBlank()) return@forEach
+                if (r.playId.isBlank() || r.source == ReleaseRadarRetention.SOURCE_YT) return@forEach
                 NovedadesShelves.ageOf(r.releaseDate.toLocalDate(), today)?.let { put(r.playId, it) }
             }
         }
@@ -341,6 +344,7 @@ fun AuraNovedadesScreen(
     }
     val genreShown = remember(genreReleases, radarKeys) { NovedadesShelves.withoutRadarReleases(genreReleases, radarKeys) }
     val discoveryWorking by discoveryViewModel.working.collectAsState()
+    val genreFailed by discoveryViewModel.genreFailed.collectAsState()
     val genreCountry = discoveryViewModel.countryName.collectAsState().value.orEmpty()
     val openGenreAlbum: (DiscoveryRepository.GenreItem) -> Unit = { item ->
         discoveryViewModel.findAlbum(
@@ -411,7 +415,9 @@ fun AuraNovedadesScreen(
                 // cualquier pull-to-refresh manual) no había nada debajo del header. Mismo patrón que
                 // Inicio (isLoading && homeSections.isEmpty()): shimmer solo en la carga EN FRÍO, nunca
                 // sobre un refresh que ya tiene contenido que mostrar mientras llega el nuevo.
-                if (isRefreshing && allShelvesEmpty) {
+                // Row ROWN9C (screen audit #8): also until the database's first answer — the view model's starting values are
+                // empty lists, which looked like an empty radar and flashed «Aún no hay novedades» on a cold entry.
+                if (isRefreshing && allShelvesEmpty || !loaded && allShelvesEmpty) {
                     item(key = "aura_novedades_skeleton", contentType = "aura_novedades_skeleton") {
                         ShimmerHost(modifier = Modifier.animateItem()) {
                             NovedadesHeroSkeleton()
@@ -422,7 +428,7 @@ fun AuraNovedadesScreen(
                 }
 
                 // Nothing to show and nothing loading: say so, and offer the retry the pull gesture also gives.
-                if (!isRefreshing && allShelvesEmpty) {
+                if (!isRefreshing && allShelvesEmpty && loaded) {
                     item(key = "aura_novedades_empty", contentType = "aura_novedades_empty") {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.auraReadableWidth()) {
                             // Row 674: every release the radar had is seen and played (or too old) — not "never loaded".
@@ -595,6 +601,7 @@ fun AuraNovedadesScreen(
                         openAlbum = openGenreAlbum,
                         playSong = playGenreSong,
                         allShownAbove = NovedadesShelves.allShownAbove(genreReleases, genreShown),
+                        failed = genreFailed,
                     )
                 }
             }
@@ -647,9 +654,6 @@ private class NovedadesShelfLayout(
     val expandedKey: String?,
     val onToggle: (String) -> Unit,
 )
-
-/** A grid never draws more than this many cards of one shelf (the radar table can hold hundreds). */
-private const val NOVEDADES_GRID_CAP = 60
 
 /**
  * One shelf: a real title with «Ver todo» and either the carousel the shelf always was or — expanded, filtered
@@ -712,9 +716,10 @@ private fun LazyListScope.novedadesShelf(
     val gap = AuraSpacing.ShelfItemGap
     val columns = layout.columns
     val cell = (layout.paneWidth - AuraSpacing.Gutter * 2 - gap * (columns - 1)) / columns
-    val shownCount = minOf(count, NOVEDADES_GRID_CAP)
+    // Row ROWN9C (screen audit #13): every card, no longer the first 60 — with a filter on, the rest could not be reached (nor
+    // marked seen). The rows are lazy items: only those on screen are composed.
     items(
-        NovedadesShelves.rowCount(shownCount, columns),
+        NovedadesShelves.rowCount(count, columns),
         key = { "${headerKey}_row_$it" },
         contentType = { "aura_novedades_grid_row" },
     ) { row ->
@@ -731,7 +736,7 @@ private fun LazyListScope.novedadesShelf(
             for (col in 0 until columns) {
                 val index = row * columns + col
                 Box(Modifier.width(cell)) {
-                    if (index < shownCount) card(index, cell)
+                    if (index < count) card(index, cell)
                 }
             }
         }
@@ -799,8 +804,12 @@ private const val SEEN_MIN_FRACTION_VISIBLE = 0.5f
  */
 @Composable
 internal fun SeenWhenVisible(id: String, onShown: (String) -> Unit, content: @Composable () -> Unit) {
-    Box(Modifier.onVisibilityChanged(minFractionVisible = SEEN_MIN_FRACTION_VISIBLE) { if (it) onShown(id) }) {
-        content()
+    // Row ROWN9C (screen audit #1): keyed by the release. The callback reports a box going from hidden to visible, so a slot
+    // whose release changed in place (the hero, the grid rows keyed by row number) never reported the new one.
+    key(id) {
+        Box(Modifier.onVisibilityChanged(minFractionVisible = SEEN_MIN_FRACTION_VISIBLE) { if (it) onShown(id) }) {
+            content()
+        }
     }
 }
 
@@ -1073,7 +1082,7 @@ private fun NovedadesHero(
                 decodeTo = if (lean) 512 else 720,
                 modifier = Modifier
                     .auraTvRing(AuraShapes.Artwork)
-                    .auraClickableInternal(onClick = { ActionLog.tap(ActionId.NOV_UPCOMING_COVER); onOpen() }, contentDescription = album.title),
+                    .auraClickableInternal(onClick = { ActionLog.tap(ActionId.NOV_DETAIL_OPEN); onOpen() }, contentDescription = album.title),
             )
         }
         val info: @Composable (Modifier) -> Unit = { modifier ->
@@ -1289,7 +1298,8 @@ private fun NovedadesWideCarousel(
                 .height(size.height),
         ) { index ->
             val album = albums.getOrNull(index)
-            if (album != null) {
+            // Row ROWN9C (screen audit #1): keyed by the release, like the shelves, so the seen callback reports a new one.
+            if (album != null) key(album.id) {
                 val age = ages[album.id]
                 val placeholder = remember(album.id) { AuraPalette.coverPlaceholder(album.id) }
                 Box(
@@ -1301,9 +1311,9 @@ private fun NovedadesWideCarousel(
                         .maskBorder(BorderStroke(1.dp, AuraPalette.SurfaceLine), AuraShapes.Card)
                         .background(placeholder)
                         .combinedClickable(
-                            onClick = { ActionLog.tap(ActionId.NOV_GRID_OPEN); onOpen(album) },
+                            onClick = { ActionLog.tap(ActionId.NOV_OPEN); onOpen(album) },
                             onClickLabel = album.title,
-                            onLongClick = { ActionLog.tap(ActionId.NOV_GRID_MENU); onMenu(album) },
+                            onLongClick = { ActionLog.tap(ActionId.NOV_MENU); onMenu(album) },
                         ),
                 ) {
                     if (album.thumbnail.isNotBlank()) {
