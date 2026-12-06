@@ -12,6 +12,7 @@ import iad1tya.echo.music.constants.PlayerBackgroundStyle
 import iad1tya.echo.music.models.MediaMetadata
 import iad1tya.echo.music.ui.component.BottomSheetState
 import iad1tya.echo.music.ui.utils.AuraTvFocusScope
+import iad1tya.echo.music.viewmodels.StatsViewModel
 import iad1tya.echo.music.viewmodels.TopPlaylistViewModel
 
 /**
@@ -209,9 +210,9 @@ fun SearchResultHost(
 // ── 8. Estadísticas ───────────────────────────────────────────────────────────────────────────────
 
 @Composable
-fun StatsScreenHost(navController: NavController) {
+fun StatsScreenHost(navController: NavController, viewModel: StatsViewModel = hiltViewModel()) {
     AuraPaletteSync()
-    AuraStatsScreen(navController)
+    AuraStatsScreen(navController, viewModel)
 }
 
 // ── 9. Migrar lista ───────────────────────────────────────────────────────────────────────────────

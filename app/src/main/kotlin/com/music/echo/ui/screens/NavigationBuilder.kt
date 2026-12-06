@@ -75,11 +75,13 @@ import iad1tya.echo.music.ui.newui.StatsScreenHost
 import iad1tya.echo.music.ui.newui.SettingsScreenHost
 import iad1tya.echo.music.ui.newui.TopPlaylistScreenHost
 import iad1tya.echo.music.ui.tv.TV_ARTIST_SONGS_MANAGE_ROUTE
+import iad1tya.echo.music.ui.newui.tvDrawsOwnPage
 import iad1tya.echo.music.ui.tv.TV_AUTO_PLAYLIST_MANAGE_ROUTE
 import iad1tya.echo.music.ui.tv.TV_CACHE_PLAYLIST_MANAGE_ROUTE
 import iad1tya.echo.music.ui.tv.TV_HISTORY_MANAGE_ROUTE
 import iad1tya.echo.music.ui.tv.TV_LIBRARY_MANAGE_ROUTE
 import iad1tya.echo.music.ui.tv.TV_LOCAL_SONGS_MANAGE_ROUTE
+import iad1tya.echo.music.ui.tv.TV_LOCAL_SONGS_SCAN_ROUTE
 import iad1tya.echo.music.ui.tv.TV_PLAYLIST_MANAGE_ROUTE
 import iad1tya.echo.music.ui.tv.TV_PODCASTS_MANAGE_ROUTE
 import iad1tya.echo.music.ui.tv.TV_RECOGNITION_HISTORY_MANAGE_ROUTE
@@ -188,12 +190,18 @@ fun NavGraphBuilder.navigationBuilder(
     }
 
     composable("local_songs") {
-        if (rememberIsTvShell()) TvScaled { TvLocalSongsScreen(navController) } else LocalSongScreen(navController)
+        val tvPage = remember(it) { navController.tvDrawsOwnPage(it) }
+        if (rememberIsTvShell() && tvPage) TvScaled { TvLocalSongsScreen(navController) } else LocalSongScreen(navController)
     }
 
     // TV shell: «Gestionar» of Local opens its full page (search, order, the device scan and its folders).
     composable(TV_LOCAL_SONGS_MANAGE_ROUTE) {
         LocalSongScreen(navController)
+    }
+
+    // TV shell: «Escanear dispositivo» of the empty TV Local page opens the full page with its scan sheet open.
+    composable(TV_LOCAL_SONGS_SCAN_ROUTE) {
+        LocalSongScreen(navController, openScanSheet = true)
     }
 
     composable("favorite_albums") {
@@ -205,7 +213,8 @@ fun NavGraphBuilder.navigationBuilder(
     }
 
     composable("stats") {
-        if (rememberIsTvShell()) {
+        val tvPage = remember(it) { navController.tvDrawsOwnPage(it) }
+        if (rememberIsTvShell() && tvPage) {
             TvScaled { TvStatsScreen(navController) }
         } else {
             AuraSettingsPaneFrame(navController, it) {
@@ -214,9 +223,11 @@ fun NavGraphBuilder.navigationBuilder(
         }
     }
 
-    // TV shell: «Gestionar» of Estadísticas opens its full page (the listening summary and «Tus hábitos»).
+    // TV shell: «Gestionar» of Estadísticas opens its full page (the listening summary and «Tus hábitos»), on the period
+    // picked on the TV page: the StatsViewModel of the `stats` entry below (the migration wizard's pattern).
     composable(TV_STATS_MANAGE_ROUTE) {
-        StatsScreenHost(navController)
+        val statsEntry = remember(it) { runCatching { navController.getBackStackEntry("stats") }.getOrDefault(it) }
+        StatsScreenHost(navController, hiltViewModel(statsEntry))
     }
 
     // Registry row 910: «Tu año en Aura» («2026») / «Tu mes» («2026-11»).

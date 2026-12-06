@@ -1,13 +1,16 @@
 package iad1tya.echo.music.ui.tv
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
@@ -39,6 +42,9 @@ import java.util.Locale
 
 /** The full «Local» page (search, order, the device scan and its folders), opened from «Gestionar» of the TV page. */
 internal const val TV_LOCAL_SONGS_MANAGE_ROUTE = "tv_local_songs_manage"
+
+/** The same full page with its scan sheet already open: «Escanear dispositivo» of the empty TV page. */
+internal const val TV_LOCAL_SONGS_SCAN_ROUTE = "tv_local_songs_scan"
 
 /**
  * «Local» on the TV (route `local_songs`): the TV list page with the songs of the device in the order chosen on the phone page
@@ -147,7 +153,16 @@ internal fun TvLocalSongsScreen(
                 }
             }
             if (visibleSongs.isEmpty()) {
-                item(key = "tv_local_empty") { TvMessage(stringResource(R.string.local_songs_empty_desc)) }
+                // The phone's empty card: its title and its scan, which opens the scan sheet straight away.
+                item(key = "tv_local_empty") {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                        TvMessage(stringResource(R.string.local_songs_empty_title))
+                        TvPillButton(
+                            text = stringResource(R.string.local_songs_empty_scan_action),
+                            onClick = { ActionLog.tap(ActionId.LOCAL_SCAN_SETTINGS); navController.navigate(TV_LOCAL_SONGS_SCAN_ROUTE) },
+                        )
+                    }
+                }
             }
             itemsIndexed(visibleSongs, key = { _, song -> song.id }) { index, song ->
                 TvTrackRow(

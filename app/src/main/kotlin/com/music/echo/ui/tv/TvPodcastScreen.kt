@@ -1,20 +1,27 @@
 package iad1tya.echo.music.ui.tv
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.res.stringResource
@@ -24,6 +31,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
+import iad1tya.echo.music.constants.CountryCodeToName
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.models.MediaMetadata
 import iad1tya.echo.music.playback.queues.ListQueue
@@ -34,6 +42,7 @@ import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.viewmodels.PodcastViewModel
+import kotlinx.coroutines.delay
 
 /** The full «Podcasts» page (its search and the region of the charts), opened from «Buscar» of the TV page. */
 internal const val TV_PODCASTS_MANAGE_ROUTE = "tv_podcasts_manage"
@@ -51,18 +60,27 @@ internal fun TvPodcastScreen(
 ) {
     val selectedShow by viewModel.selectedShow.collectAsState()
     var openedHere by rememberSaveable { mutableStateOf(false) }
+    var pickingRegion by rememberSaveable { mutableStateOf(false) }
+    // The shelves keep their scroll and remembered card while a show or the region list covers them: Atrás lands where it left.
+    val catalogueState = rememberSaveableStateHolder()
     val show = selectedShow
     BackHandler(enabled = show != null && openedHere) {
         ActionLog.tap(ActionId.PODCAST_SHOW_BACK)
         openedHere = false
         viewModel.closeShow()
     }
-    if (show != null) {
-        TvPodcastShowPage(viewModel, show)
-    } else {
-        TvPodcastCatalogue(navController, viewModel) { picked ->
-            openedHere = true
-            viewModel.openShow(picked)
+    BackHandler(enabled = show == null && pickingRegion) {
+        ActionLog.tap(ActionId.PODCAST_REGION_CLOSE)
+        pickingRegion = false
+    }
+    when {
+        show != null -> TvPodcastShowPage(viewModel, show)
+        pickingRegion -> TvPodcastRegionPage(viewModel) { pickingRegion = false }
+        else -> catalogueState.SaveableStateProvider("tv_podcasts_catalogue") {
+            TvPodcastCatalogue(navController, viewModel, onPickRegion = { pickingRegion = true }) { picked ->
+                openedHere = true
+                viewModel.openShow(picked)
+            }
         }
     }
 }
@@ -71,12 +89,14 @@ internal fun TvPodcastScreen(
 private fun TvPodcastCatalogue(
     navController: NavController,
     viewModel: PodcastViewModel,
+    onPickRegion: () -> Unit,
     onOpenShow: (PodcastShow) -> Unit,
 ) {
     val playerConnection = LocalPlayerConnection.current
     val trending by viewModel.trending.collectAsState()
     val pinned by viewModel.pinned.collectAsState()
     val progress by viewModel.progress.collectAsState()
+    val region by viewModel.region.collectAsState()
     val memory = rememberTvFocusMemory()
     memory.RestoreFocus(ready = true)
     val continueList = progress.values
@@ -104,14 +124,22 @@ private fun TvPodcastCatalogue(
             )
         }
         item(key = "tv_podcasts_search") {
-            TvPillButton(
-                text = stringResource(R.string.search),
-                icon = AuraIcons.Search,
-                modifier = Modifier
-                    .padding(start = TvSpacing.Edge, bottom = TvSpacing.ShelfGap)
-                    .focusRequester(memory.fallback),
-                onClick = { ActionLog.tap(ActionId.TV_COL_MANAGE); navController.navigate(TV_PODCASTS_MANAGE_ROUTE) },
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.padding(start = TvSpacing.Edge, end = TvSpacing.Edge, bottom = TvSpacing.ShelfGap),
+            ) {
+                TvPillButton(
+                    text = stringResource(R.string.search),
+                    icon = AuraIcons.Search,
+                    modifier = Modifier.focusRequester(memory.fallback),
+                    onClick = { ActionLog.tap(ActionId.TV_COL_MANAGE); navController.navigate(TV_PODCASTS_MANAGE_ROUTE) },
+                )
+                // The phone page's region row: the charts' country, and where it is changed.
+                TvPillButton(
+                    text = "Lo más escuchado en: ${CountryCodeToName[region.uppercase()] ?: region.uppercase()}",
+                    onClick = { ActionLog.tap(ActionId.PODCAST_REGION); onPickRegion() },
+                )
+            }
         }
         if (continueList.isNotEmpty()) {
             item(key = "tv_podcasts_continue") {
@@ -174,6 +202,51 @@ private fun TvPodcastCatalogue(
         }
         if (viewModel.loadingTrending && trending.isEmpty()) {
             item(key = "tv_podcasts_loading") { TvMessage(stringResource(R.string.tv_loading)) }
+        }
+    }
+}
+
+/**
+ * The region of the charts as the phone page's list («Región de los podcasts»: Estados Unidos, then every country). OK sets it
+ * (the charts reload, as on the phone) and goes back to the shelves; the remote starts on the current one.
+ */
+@Composable
+private fun TvPodcastRegionPage(viewModel: PodcastViewModel, onDone: () -> Unit) {
+    val region by viewModel.region.collectAsState()
+    val regions = remember {
+        (listOf("us" to "Estados Unidos") + CountryCodeToName.toList().map { it.first.lowercase() to it.second })
+            .distinctBy { it.first }
+    }
+    val start = remember { regions.indexOfFirst { it.first == region }.coerceAtLeast(0) }
+    val current = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        repeat(TV_FOCUS_RESTORE_ATTEMPTS) {
+            if (tvRequestFocus(current)) return@LaunchedEffect
+            delay(50)
+        }
+    }
+    LazyColumn(
+        state = rememberLazyListState(initialFirstVisibleItemIndex = start),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(start = TvSpacing.Edge, end = TvSpacing.Edge, top = 12.dp, bottom = 48.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .tvGround(),
+    ) {
+        item(key = "tv_podcasts_region_title") {
+            Text("Región de los podcasts", style = TvType.Title, color = TvColors.OnGround, modifier = Modifier.padding(bottom = 4.dp))
+        }
+        itemsIndexed(regions, key = { _, r -> r.first }) { index, (code, name) ->
+            TvChip(
+                text = name,
+                selected = code == region,
+                modifier = if (index == start) Modifier.focusRequester(current) else Modifier,
+                onClick = {
+                    ActionLog.tap(ActionId.PODCAST_REGION_PICK)
+                    viewModel.setRegion(code)
+                    onDone()
+                },
+            )
         }
     }
 }

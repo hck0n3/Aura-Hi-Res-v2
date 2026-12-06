@@ -182,6 +182,7 @@ import iad1tya.echo.music.utils.ActionLog
  *   Local tab) keeps today's chrome exactly as it is. Search and the scan sheet are NOT dropped with
  *   the bar: they are the only way to filter and to rescan the device, so they move to a bare action
  *   row in the same place.
+ * @param openScanSheet open with the scan sheet already shown (the scan of the empty TV page, row ROWL6A).
  */
 @Composable
 fun LocalSongScreen(
@@ -189,6 +190,7 @@ fun LocalSongScreen(
     onBack: () -> Unit = { navController.navigateUp() },
     isEmbedded: Boolean = false,
     hideChrome: Boolean = false,
+    openScanSheet: Boolean = false,
     viewModel: LocalSongsViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -204,7 +206,7 @@ fun LocalSongScreen(
     val (showCached) = rememberPreference(ShowCachedPlaylistKey, true)
     val listState = rememberLazyListState()
     val scanSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var showScanSheet by rememberSaveable { mutableStateOf(false) }
+    var showScanSheet by rememberSaveable { mutableStateOf(openScanSheet) }
     var isSearchActive by rememberSaveable { mutableStateOf(false) }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var query by rememberSaveable { mutableStateOf("") }

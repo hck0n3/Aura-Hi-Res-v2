@@ -24,18 +24,34 @@ class TvRemainingScreensGuardTest {
     fun `the remaining TV routes draw the TV page on the TV form, the phone keeps its page`() {
         val nav = main("ui/screens/NavigationBuilder.kt")
         for ((tvScreen, phone) in listOf(
-            "TvHistoryScreen" to "HistoryScreen", "TvLocalSongsScreen" to "LocalSongScreen", "TvPodcastScreen" to "PodcastScreen",
+            "TvHistoryScreen" to "HistoryScreen", "TvPodcastScreen" to "PodcastScreen",
             "TvRecognitionHistoryScreen" to "RecognitionHistoryScreen",
         )) {
             assertTrue(tvScreen, nav.contains("if (rememberIsTvShell()) TvScaled { $tvScreen(navController) } else $phone(navController)"))
         }
-        // Estadísticas and Cuenta keep the two-pane Ajustes frame everywhere but the TV form.
+        // Local: a step of the welcome (row 871) keeps the phone page and its scan.
         assertTrue(
             nav.contains(
-                "if (rememberIsTvShell()) {\n            TvScaled { TvStatsScreen(navController) }\n        } else {\n" +
+                "val tvPage = remember(it) { navController.tvDrawsOwnPage(it) }\n" +
+                    "        if (rememberIsTvShell() && tvPage) TvScaled { TvLocalSongsScreen(navController) } else LocalSongScreen(navController)",
+            ),
+        )
+        // Estadísticas keeps the two-pane Ajustes frame everywhere but the TV form, and on the TV too when Ajustes opened it
+        // (row 925: «Ajustes se queda normal»).
+        assertTrue(
+            nav.contains(
+                "val tvPage = remember(it) { navController.tvDrawsOwnPage(it) }\n" +
+                    "        if (rememberIsTvShell() && tvPage) {\n            TvScaled { TvStatsScreen(navController) }\n        } else {\n" +
                     "            AuraSettingsPaneFrame(navController, it) {\n                StatsScreenHost(navController)",
             ),
         )
+        val frame = File(root, "app/src/main/kotlin/com/music/echo/ui/newui/AuraSettingsTwoPane.kt").readText()
+        assertTrue(
+            frame.contains(
+                "fun NavController.tvDrawsOwnPage(entry: NavBackStackEntry): Boolean = !openedFromSettings(entry) && !isWelcomeStep(entry)",
+            ),
+        )
+        assertTrue("Ajustes still opens Estadísticas", "stats" in iad1tya.echo.music.ui.newui.AURA_SETTINGS_PANE_FROM_SETTINGS)
         assertTrue(
             nav.contains(
                 "if (rememberIsTvShell()) {\n            TvScaled { TvAccountScreen(navController) }\n        } else {\n" +
@@ -51,12 +67,36 @@ class TvRemainingScreensGuardTest {
         for ((route, page) in listOf(
             "TV_HISTORY_MANAGE_ROUTE" to "HistoryScreen(navController)",
             "TV_LOCAL_SONGS_MANAGE_ROUTE" to "LocalSongScreen(navController)",
-            "TV_STATS_MANAGE_ROUTE" to "StatsScreenHost(navController)",
+            "TV_LOCAL_SONGS_SCAN_ROUTE" to "LocalSongScreen(navController, openScanSheet = true)",
             "TV_PODCASTS_MANAGE_ROUTE" to "PodcastScreen(navController)",
             "TV_RECOGNITION_HISTORY_MANAGE_ROUTE" to "RecognitionHistoryScreen(navController)",
         )) {
             assertTrue(route, nav.contains("composable($route) {\n        $page\n    }"))
         }
+        // Estadísticas ▸ «Gestionar» goes on with the TV page's period: the same StatsViewModel (the `stats` entry's).
+        assertTrue(
+            nav.contains(
+                "composable(TV_STATS_MANAGE_ROUTE) {\n" +
+                    "        val statsEntry = remember(it) { runCatching { navController.getBackStackEntry(\"stats\") }.getOrDefault(it) }\n" +
+                    "        StatsScreenHost(navController, hiltViewModel(statsEntry))\n    }",
+            ),
+        )
+        assertTrue(
+            main("ui/newui/NewUiHosts.kt").contains(
+                "fun StatsScreenHost(navController: NavController, viewModel: StatsViewModel = hiltViewModel()) {\n" +
+                    "    AuraPaletteSync()\n    AuraStatsScreen(navController, viewModel)",
+            ),
+        )
+        // Local, empty: the phone card's title and its scan, straight to the scan sheet (never the phone text about a gear).
+        val tvLocal = main("ui/tv/TvLocalSongsScreen.kt")
+        assertTrue(tvLocal.contains("TvMessage(stringResource(R.string.local_songs_empty_title))"))
+        assertTrue(tvLocal.contains("navController.navigate(TV_LOCAL_SONGS_SCAN_ROUTE)"))
+        assertFalse(tvLocal.contains("local_songs_empty_desc"))
+        assertTrue(main("ui/screens/library/LocalSongScreen.kt").contains("var showScanSheet by rememberSaveable { mutableStateOf(openScanSheet) }"))
+        // Podcasts: the region of the charts on the TV page, set on the TV page's own PodcastViewModel.
+        val podcasts = main("ui/tv/TvPodcastScreen.kt")
+        assertTrue(podcasts.contains("\"Lo más escuchado en: \${CountryCodeToName[region.uppercase()] ?: region.uppercase()}\""))
+        assertTrue(podcasts.contains("viewModel.setRegion(code)"))
         for ((file, route) in listOf(
             "ui/tv/TvHistoryScreen.kt" to "navController.navigate(TV_HISTORY_MANAGE_ROUTE)",
             "ui/tv/TvHistoryScreen.kt" to "navController.navigate(TV_RECOGNITION_HISTORY_MANAGE_ROUTE)",
@@ -95,6 +135,9 @@ class TvRemainingScreensGuardTest {
         val podcasts = main("ui/tv/TvPodcastScreen.kt")
         assertTrue(podcasts.contains("viewModel.recordPlay(ep, show.feedUrl, show.artworkUrl)"))
         assertTrue(podcasts.contains("BackHandler(enabled = show != null && openedHere) {"))
+        // The shelves stay saved while a show or the region list covers them: Atrás lands on the card it left (TvFocusMemory).
+        assertTrue(podcasts.contains("val catalogueState = rememberSaveableStateHolder()"))
+        assertTrue(podcasts.contains("else -> catalogueState.SaveableStateProvider(\"tv_podcasts_catalogue\") {\n            TvPodcastCatalogue("))
         // Cuenta: each kind opens and offers its own menu.
         val account = main("ui/tv/TvAccountScreen.kt")
         for (call in listOf("YouTubePlaylistMenu(", "YouTubeAlbumMenu(", "YouTubeArtistMenu(", "navController.navigate(\"online_playlist/\${item.id}\")")) {
