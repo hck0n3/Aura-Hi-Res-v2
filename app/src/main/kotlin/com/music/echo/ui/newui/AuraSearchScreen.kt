@@ -180,6 +180,8 @@ fun AuraSearchScreen(
     // the field being focused no longer hides the page. The chips and the tab content stay under the open keyboard until
     // something is typed; only a non-empty query brings the suggestions/results panel, and clearing it brings them back.
     val showSearchPanel = searchActive && query.text.isNotEmpty()
+    // Row ROWN1B: a pasted link keeps the panel that resolves it; anything else shows results while typing.
+    val pastedLink = remember(query.text) { YouTubeUrlParser.parse(query.text) != null }
 
     val closePanel = {
         searchActive = false
@@ -377,16 +379,31 @@ fun AuraSearchScreen(
                                 )
                             }
 
-                            SearchSource.ONLINE -> AuraOnlineSearchSuggestions(
-                                query = query.text,
-                                onQueryChange = { query = it },
-                                navController = navController,
-                                onSearch = { picked ->
-                                    onSearch(picked)
-                                    if (!offlineMode) closePanel()
-                                },
-                                onDismiss = { closePanel() },
-                            )
+                            // Row ROWN1B (owner 2026-12-06: «mientras escribo debe comportarse como la búsqueda de Levyra»): typed
+                            // text shows results while typing; a pasted link keeps the panel that opens what it points to.
+                            SearchSource.ONLINE -> if (pastedLink) {
+                                AuraOnlineSearchSuggestions(
+                                    query = query.text,
+                                    onQueryChange = { query = it },
+                                    navController = navController,
+                                    onSearch = { picked ->
+                                        onSearch(picked)
+                                        if (!offlineMode) closePanel()
+                                    },
+                                    onDismiss = { closePanel() },
+                                )
+                            } else {
+                                AuraLiveSearchResults(
+                                    query = query.text,
+                                    onQueryChange = { query = it },
+                                    navController = navController,
+                                    onSearch = { picked ->
+                                        query = TextFieldValue(picked, TextRange(picked.length))
+                                        onSearch(picked)
+                                        if (!offlineMode) closePanel()
+                                    },
+                                )
+                            }
                         }
                     } else {
                         // Row ROWN1A: the content now sits under an open keyboard. Touching it (a scroll, a genre, a

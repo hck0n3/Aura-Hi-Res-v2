@@ -2201,6 +2201,19 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.SEARCH.LOCAL_ARTIST` | Abrir un artista de la biblioteca (búsqueda) |
 | `UI.SEARCH.LOCAL_PLAYLIST` | Abrir una lista de la biblioteca (búsqueda) |
 | `UI.SEARCH.HISTORY_CLEAR_CANCEL` | «Cancelar» al borrar el historial de búsqueda |
+| `UI.SEARCH.LIVE_SUGGESTION` | Tocar una sugerencia (chip) mientras se escribe: busca ese texto |
+| `UI.SEARCH.LIVE_SUGGESTION_FILL` | Pulsación larga en una sugerencia (chip): la copia al campo |
+| `UI.SEARCH.LIVE_FILTER` | Chip de tipo («Todo», Canciones, Artistas…) en los resultados mientras se escribe |
+| `UI.SEARCH.LIVE_TOP` | Tocar la tarjeta del resultado principal mientras se escribe |
+| `UI.SEARCH.LIVE_TOP_MENU` | Pulsación larga en la tarjeta del resultado principal: menú |
+| `UI.SEARCH.LIVE_TOP_PLAY` | «Reproducir» en la tarjeta del resultado principal |
+| `UI.SEARCH.LIVE_TOP_SHUFFLE` | «Aleatorio» en la tarjeta del artista del resultado principal |
+| `UI.SEARCH.LIVE_TOP_MIX` | «Mix» en la tarjeta del artista del resultado principal |
+| `UI.SEARCH.LIVE_ITEM` | Tocar un resultado mientras se escribe |
+| `UI.SEARCH.LIVE_ITEM_MENU` | Pulsación larga o ⋯ en un resultado mientras se escribe: menú |
+| `UI.SEARCH.LIVE_ITEM_PICK` | Elegir un resultado mientras se escribe (pantalla ancha: abre su detalle) |
+| `UI.SEARCH.LIVE_LIBRARY` | Tocar un resultado «De tu biblioteca» mientras se escribe |
+| `UI.SEARCH.LIVE_LIBRARY_MENU` | Pulsación larga en un resultado «De tu biblioteca» mientras se escribe |
 
 ### Barra de navegación y botones de la cabecera
 

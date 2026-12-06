@@ -99,6 +99,23 @@ offset. Same licence as Aura, so this component **is** redistributable with the 
 
 ---
 
+## Levyra-deepsound live search rules — GPL-3.0
+
+| Path | Contents |
+| --- | --- |
+| `app/src/main/kotlin/com/music/echo/viewmodels/LiveSearchRules.kt` (`key`, `related`, `chips`) | Buscar while typing: the query identity (accents folded, punctuation as one separator) and the suggestion chips, adapted from `searchQueryKey`, `areRelatedSearchKeys` and `mergeSearchQuerySuggestions` |
+| `app/src/main/kotlin/com/music/echo/viewmodels/LiveSearchRules.kt` (`MemoCache`) | The 5-minute in-memory answer cache, adapted from `SearchMemoCache` |
+| `app/src/main/kotlin/com/music/echo/viewmodels/LiveSearchRules.kt` (`segments`) | The words not typed yet drawn in bold on a chip, adapted from `searchSuggestionSegments` |
+| `app/src/main/kotlin/com/music/echo/viewmodels/LiveSearchRules.kt` (`shownKeys`) | A chip that repeats a name the results already show is dropped, adapted from `searchEntityTextKeys` |
+
+Source: <https://github.com/LUC4N3X/Levyra-deepsound> (GPL-3.0), `app/src/main/java/com/luc4n3x/levyra/feature/search/SearchQueryKey.kt`,
+`feature/search/SearchMemoCache.kt`, `feature/search/SearchProgressiveMerge.kt` and `ui/SearchQuerySuggestions.kt` at commit `257240b`.
+The timing (75 ms before the suggestion call, the full search when they arrive or at 525 ms) follows that app's search; the
+network calls, the layout and the rows are Aura's own. Same licence as Aura, so this component **is** redistributable with the
+rest of the repository.
+
+---
+
 ## Engine availability is verifiable, not assumed
 
 Superpowered validates a licence key at runtime, and the agreement states service may be interrupted

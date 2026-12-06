@@ -734,7 +734,7 @@ internal fun auraResultFilters(): List<Pair<YouTube.SearchFilter?, Int>> = listO
  * paints Material surfaces that would stamp pale rectangles on the near-black ground.
  */
 @Composable
-private fun AuraSkeletonRow(modifier: Modifier = Modifier) {
+internal fun AuraSkeletonRow(modifier: Modifier = Modifier) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(AuraSpacing.RowInner),
