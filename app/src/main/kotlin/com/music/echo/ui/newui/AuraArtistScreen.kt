@@ -294,7 +294,6 @@ fun AuraArtistScreen(
     }
     val onlineArtistSections = remember(
         artistPage?.sections,
-        showedLocalLibraryPreview,
         fromYourLibraryTitle,
         yourLibraryTitle,
         latestReleaseTitle,
@@ -323,7 +322,6 @@ fun AuraArtistScreen(
             thisIsTile = thisIsTile,
             spotifyIncludedIn = includedInTiles,
             artistTitle = artistPage?.artist?.title,
-            showedLocalLibraryPreview = showedLocalLibraryPreview,
             fromYourLibraryTitle = fromYourLibraryTitle,
             yourLibraryTitle = yourLibraryTitle,
             latestReleaseTitle = latestReleaseTitle,
@@ -839,7 +837,7 @@ fun AuraArtistScreen(
                     // Popular → albums → videos, then "Tu biblioteca". Putting the local list under
                     // populares packed the top of the page (owner: ruins the layout). Never instead of
                     // populares. Play uses the FULL local catalogue (`allLibrarySongs`). YTM's own
-                    // "From your library" shelf is filtered out so it does not repeat.
+                    // "From your library" shelf is always filtered out (row 965: only liked songs here).
                     val showLibrarySection = showedLocalLibraryPreview
                     val libraryInsertIndex = if (showLibrarySection) {
                         artistLibraryInsertIndex(onlineArtistSections.map { it.title })
@@ -1606,7 +1604,8 @@ internal fun artistLibraryInsertIndex(sectionTitles: List<String>): Int {
 /**
  * The online artist page's shelves, in the order the Aura artist page draws them: YouTube Music's sections with Apple Music's
  * live albums / appears on / similar artists ([ArtistExtraSources.merge]) and Spotify's «This Is» tile ([ArtistThisIs.withTile])
- * joined in, one shelf per title, YouTube Music's own library mirror left out when [showedLocalLibraryPreview], ranked like
+ * joined in, one shelf per title, YouTube Music's own library mirror always left out (owner 2026-12-06, row 965: «Tu biblioteca»
+ * of an artist is only his likes, Aura's own shelf; YouTube's mirrors the account's library), ranked like
  * Apple Music and «Último lanzamiento» pinned ([pinLatestArtistRelease]). Shared by the Aura artist page and the TV one.
  */
 internal fun auraArtistOnlineSections(
@@ -1614,7 +1613,6 @@ internal fun auraArtistOnlineSections(
     artistExtras: ArtistExtraSources.Extras?,
     thisIsTile: PlaylistItem?,
     artistTitle: String?,
-    showedLocalLibraryPreview: Boolean,
     fromYourLibraryTitle: String,
     yourLibraryTitle: String,
     latestReleaseTitle: String,
@@ -1652,11 +1650,7 @@ internal fun auraArtistOnlineSections(
     val ranked = merged.filter { section ->
         val title = section.title.trim()
         if (title.isEmpty() || section.items.isEmpty()) return@filter false
-        if (showedLocalLibraryPreview &&
-            isArtistLibrarySectionTitle(title, yourLibraryTitle, fromYourLibraryTitle)
-        ) {
-            return@filter false
-        }
+        if (isArtistLibrarySectionTitle(title, yourLibraryTitle, fromYourLibraryTitle)) return@filter false
         val key = title.lowercase()
         seenTitles.add(key)
     }.sortedBy { appleArtistSectionRank(it.title) }.map { section ->
@@ -1872,8 +1866,8 @@ internal fun isArtistGuestSectionTitle(title: String): Boolean {
 
 /**
  * YouTube Music often injects a "From your library" / "De tu biblioteca" shelf on artist pages.
- * Aura already draws [R.string.your_library] from the local catalogue after albums/videos —
- * showing both looks like a duplicated "Tu biblioteca".
+ * Aura draws [R.string.your_library] from the liked songs after albums/videos, and only that (row 965):
+ * YouTube's shelf mirrors the account's library, so it never shows.
  */
 private fun isArtistLibrarySectionTitle(
     title: String,

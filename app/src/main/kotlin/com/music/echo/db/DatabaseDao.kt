@@ -239,10 +239,11 @@ interface DatabaseDao {
     fun artistLibraryOrLikedSongs(artistId: String, artistName: String): Flow<List<Song>>
 
     /**
-     * «Tu biblioteca» on an artist's page. Owner 2026-12-06 (replaces 2026-12-01's «me gusta, descargado o exportado MP3» and
-     * row 673's «likes + his playlists»): «quiero los me gusta más las descargadas a MP3». So: liked only; the exported MP3s are
-     * added by [iad1tya.echo.music.utils.withExportedOfArtist]. Downloads, playlists, the `inLibrary` stamp, history and other
-     * device files no longer count. Same name bridging as [artistLibraryOrLikedSongs].
+     * «Tu biblioteca» on an artist's page. Owner 2026-12-06 (row 965; replaces 2026-12-01's «me gusta, descargado o exportado MP3»,
+     * the same day's «me gusta más las descargadas a MP3» and row 673's «likes + his playlists»): «solo se tiene que rellenar si le
+     * he dado me gusta a las canciones de ese artista; de lo contrario no tiene que haber nada allí». So: liked only. Exported MP3s,
+     * downloads, playlists, the `inLibrary` stamp, history and other device files do not count. Same name bridging as
+     * [artistLibraryOrLikedSongs].
      */
     @Transaction
     @Query(

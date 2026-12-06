@@ -106,6 +106,7 @@ internal fun TvArtistScreen(
     val libraryArtist by viewModel.libraryArtist.collectAsState()
     val subscribed by viewModel.isSubscribed.collectAsState()
     val allLibrarySongs by viewModel.allLibrarySongs.collectAsState()
+    val artistPageLibrarySongs by viewModel.artistPageLibrarySongs.collectAsState()
     val hasFailed by viewModel.hasFailed.collectAsState()
     val latestReleaseDates by viewModel.latestReleaseDates.collectAsState()
     val fallbackBio by viewModel.fallbackBio.collectAsState()
@@ -130,7 +131,7 @@ internal fun TvArtistScreen(
     val portrait = artistPage?.artist?.thumbnail ?: libraryArtist?.artist?.thumbnailUrl
     // The Aura artist page's shelves, built by the same function ([auraArtistOnlineSections]): Apple Music's live albums,
     // appears on and similar artists, Spotify's «This Is», one shelf per title, Apple's order and «Último lanzamiento» pinned.
-    // The TV draws no local «Tu biblioteca» shelf (its door is a button), so YouTube Music's own library shelf stays.
+    // The TV draws no local «Tu biblioteca» shelf (its door is a button); YouTube Music's own library shelf is left out too (row 965).
     val fromYourLibraryTitle = stringResource(R.string.from_your_library)
     val yourLibraryTitle = stringResource(R.string.your_library)
     val latestReleaseTitle = stringResource(R.string.latest_release)
@@ -158,7 +159,6 @@ internal fun TvArtistScreen(
             thisIsTile = thisIsTile,
             spotifyIncludedIn = includedInTiles,
             artistTitle = artistPage?.artist?.title,
-            showedLocalLibraryPreview = false,
             fromYourLibraryTitle = fromYourLibraryTitle,
             yourLibraryTitle = yourLibraryTitle,
             latestReleaseTitle = latestReleaseTitle,
@@ -330,9 +330,9 @@ internal fun TvArtistScreen(
                         )
                     }
                 }
-                if (allLibrarySongs.isNotEmpty()) {
+                if (artistPageLibrarySongs.isNotEmpty()) {
                     Spacer(Modifier.height(12.dp))
-                    // Row 673: «Tu biblioteca» on an artist (likes and own playlists only).
+                    // Row 965: «Tu biblioteca» on an artist (liked songs only), shown only when there are some.
                     TvPillButton(
                         text = stringResource(R.string.your_library),
                         icon = AuraIcons.Library,

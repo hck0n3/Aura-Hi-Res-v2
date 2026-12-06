@@ -49,8 +49,6 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.SharingStarted
-import iad1tya.echo.music.utils.exportedSongIdsOnDeviceIn
-import iad1tya.echo.music.utils.withExportedOfArtist
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -1174,11 +1172,10 @@ class ArtistViewModel @Inject constructor(
         }
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
-    // «Tu biblioteca» on a YouTube artist's page (owner 2026-12-01): only liked, downloaded and exported-MP3
-    // songs (DatabaseDao.artistPageLibrarySongs + withExportedOfArtist). [allLibrarySongs] stays the broad local catalogue on purpose:
+    // «Tu biblioteca» on a YouTube artist's page (owner 2026-12-06, row 965): only the songs he liked
+    // (DatabaseDao.artistPageLibrarySongs); no like, nothing there. [allLibrarySongs] stays the broad local catalogue on purpose:
     // it is what a local-files artist and the offline fallback (`showLocal`) list and play, where downloads and
     // device files must not disappear. Same explicit / video filters and order as [allLibrarySongs].
-    private val exportedIdsOnDevice = exportedSongIdsOnDeviceIn(viewModelScope, context)
 
     val artistPageLibrarySongs = context.dataStore.data
         .map { (it[HideExplicitKey] ?: false) to ((it[HideVideoSongsKey] ?: false) || (it[DataSaverEnabledKey] ?: false)) }
@@ -1187,7 +1184,6 @@ class ArtistViewModel @Inject constructor(
         .flatMapLatest { (prefs, name) ->
             val (hideExplicit, hideVideoSongs) = prefs
             database.artistPageLibrarySongs(artistId, name)
-                .withExportedOfArtist(database, exportedIdsOnDevice, artistId, name)
                 .map { songs ->
                     songs.filterExplicit(hideExplicit)
                         .filterVideoSongsLocal(hideVideoSongs)
