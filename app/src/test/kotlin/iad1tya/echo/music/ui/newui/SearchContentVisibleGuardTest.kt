@@ -94,6 +94,70 @@ class SearchContentVisibleGuardTest {
         assertTrue(screen.contains("onClear = { query = TextFieldValue(\"\") },"))
     }
 
+    // Row 976 follow-up (owner 2026-12-06: «haz que el historial se adapte mejor para que… el usuario sepa que allí hay más
+    // cosas»): with the field empty the recent searches come back as ONE scrollable row of chips above the tabs.
+    private val strip by lazy {
+        main("ui/newui/AuraSearchSuggestions.kt").substringAfter("internal fun AuraRecentSearchesStrip(").substringBefore("\n}\n")
+    }
+
+    @Test
+    fun `the recent searches show only with the field empty, history kept and something in it`() {
+        val call = screen.substringAfter("AuraRecentSearchesStrip(").substringBefore("\n            )\n")
+        assertTrue(call.contains("visible = query.text.isEmpty() && !pauseSearchHistory,"))
+        // The history the old empty panel showed (newest first), from the instance the screen already keeps at "".
+        assertTrue(call.contains("viewModel = linkSuggestionViewModel,"))
+        assertTrue(strip.contains("visible = visible && history.isNotEmpty(),"))
+        assertTrue(strip.contains("val history = viewState.history"))
+        // Between the bar and the tabs, outside the tab content that closes the field on touch.
+        val bar = screen.indexOf("AuraSearchInputBar(")
+        val recents = screen.indexOf("AuraRecentSearchesStrip(")
+        val tabs = screen.indexOf("auraSearchTabs()")
+        val body = screen.indexOf("CompositionLocalProvider(LocalPlayerAwareWindowInsets provides bodyInsets) {")
+        assertTrue("barra < recientes < pestañas < contenido", bar in 0 until recents && recents < tabs && tabs < body)
+    }
+
+    @Test
+    fun `tapping a recent search runs it`() {
+        assertTrue(strip.contains("onClick = { ActionLog.tap(ActionId.SEARCH_HISTORY); onSearch(entry.query) },"))
+        val call = screen.substringAfter("AuraRecentSearchesStrip(").substringBefore("\n            )\n")
+        // The tab's own search action (history write, results page); offline the field is filled so the offline panel shows it.
+        assertTrue(call.contains("query = TextFieldValue(picked, TextRange(picked.length))"))
+        assertTrue(call.contains("searchActive = true"))
+        assertTrue(call.contains("onSearch(picked)"))
+        assertTrue(call.contains("if (!offlineMode) closePanel()"))
+    }
+
+    @Test
+    fun `a long press removes one entry or clears the whole history, asking first`() {
+        assertTrue(strip.contains("onLongClick = {"))
+        assertTrue(strip.contains("menuState.show {"))
+        assertTrue(strip.contains("database.query { delete(entry) }"))
+        assertTrue(strip.contains("confirmClear = true"))
+        assertTrue(strip.contains("AuraClearSearchHistoryDialog("))
+        assertTrue(strip.contains("database.query { clearSearchHistory() }"))
+        val suggestions = main("ui/newui/AuraSearchSuggestions.kt")
+        val menu = suggestions.substringAfter("private fun AuraRecentSearchMenu(").substringBefore("\n}\n")
+        assertTrue(menu.contains("stringResource(R.string.search_history_remove)"))
+        assertTrue(menu.contains("stringResource(R.string.search_history_clear_all)"))
+        // The same confirmation as the history header's «Borrar todo» (row 433).
+        val dialog = suggestions.substringAfter("private fun AuraClearSearchHistoryDialog(").substringBefore("\n}\n")
+        assertTrue(dialog.contains("R.string.clear_search_history_confirm"))
+        val header = suggestions.substringAfter("internal fun AuraSearchHistoryHeader(").substringBefore("\n}\n")
+        assertTrue(header.contains("AuraClearSearchHistoryDialog("))
+    }
+
+    @Test
+    fun `the recent searches are a single horizontal row of one-line chips`() {
+        assertTrue(strip.contains("LazyRow("))
+        assertFalse(strip.contains("LazyColumn("))
+        assertFalse(strip.contains("FlowRow("))
+        // Never takes the focus from the field: scrolling the row keeps the keyboard up.
+        assertTrue(strip.contains(".focusProperties { canFocus = false }"))
+        val chip = main("ui/newui/AuraSearchSuggestions.kt").substringAfter("private fun AuraRecentSearchChip(").substringBefore("\n}\n")
+        assertTrue(chip.contains("maxLines = 1,"))
+        assertTrue(chip.contains(".widthIn(max = 220.dp)"))
+    }
+
     @Test
     fun `the TV keeps its own search`() {
         val nav = main("ui/screens/NavigationBuilder.kt")

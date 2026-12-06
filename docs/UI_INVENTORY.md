@@ -6173,11 +6173,12 @@ la búsqueda de la TV no cambia. Ningún control se quitó: cambia CUÁNDO se ve
 | Atrás | Cerraba el panel | Con texto, lo borra (vuelve el contenido); con el campo vacío, cierra el campo como antes; luego sale |
 | Tocar o desplazar el contenido con el teclado abierto | — (no se veía) | El campo vacío se cierra (se va el teclado; el siguiente Atrás sale de Buscar) y el mismo toque abre el género, la categoría o el elemento |
 | Flecha ‹ del campo, micrófono, fuente biblioteca/en línea, tecla «Buscar» | Igual | Igual |
+| Búsquedas recientes con el campo vacío (ampliación de la fila 976, respuesta del dueño: «haz que el historial se adapte mejor para que… el usuario sepa que allí hay más cosas») | Lista completa en el panel (secciones 11.1 y anexo de la fila 498): tocar busca, ✕, ↖ y «Borrar todo» | Vuelven como UNA fila de chips desplazable entre la barra y Explorar / Sugerencias / Álbum (icono de historial + texto en una línea, la más reciente primero; el último chip se corta en el borde: hay más). Solo con el historial sin pausar y con algo dentro; también sin conexión. Tocar = buscar; pulsación larga = «Quitar del historial» o «Borrar todo» (con la confirmación de Privacidad). El ↖ de cada fila no está en el chip: al escribir sigue en las 3 del historial que empiezan igual |
 
 **Deja de verse con el campo vacío** (decisión S1: el panel solo con texto, en las tres fuentes):
-- la lista **completa** del «Historial de búsquedas» (secciones 11.1 y anexo de la fila 498). Al escribir siguen saliendo las 3
-  búsquedas más recientes que empiezan igual, con su ✕, su ↖ y «Borrar todo»; el historial entero se sigue borrando en Ajustes ▸
-  Privacidad;
+- ~~la lista **completa** del «Historial de búsquedas»~~ — vuelve como fila de chips (fila de la tabla de arriba). Al escribir siguen
+  saliendo las 3 búsquedas más recientes que empiezan igual, con su ✕, su ↖ y «Borrar todo»; el historial entero se sigue borrando
+  en Ajustes ▸ Privacidad;
 - la pista sin conexión «Busca entre lo que suena sin conexión» con sus cifras (canciones · álbumes · listas). Al escribir se
   busca igual, solo entre lo que suena sin conexión.
 
