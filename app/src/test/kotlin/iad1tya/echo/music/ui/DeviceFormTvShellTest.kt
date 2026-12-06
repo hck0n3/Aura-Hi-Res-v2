@@ -163,4 +163,21 @@ class DeviceFormTvShellTest {
         assertTrue(es.contains("<string name=\"device_form_title\">Tipo de aparato</string>"))
         assertFalse("decision A1 (row 815)", es.substringAfter("device_form_title").substringBefore("</resources>").contains("YouTube"))
     }
+
+    // Row 943 (owner 2026-12-05, «en los ajustes quiero poder activar ese modo a voluntad»): «Tipo de aparato» ▸ TV IS the
+    // TV mode — no second switch — and the row says so under the choice, in words the settings search finds.
+    @Test
+    fun `the row names the TV mode and the search finds it by that name`() {
+        val appearance = main("ui/screens/settings/AppearanceSettings.kt")
+        val row = appearance.substringAfter("title = { Text(stringResource(R.string.device_form_title)) },")
+            .substringBefore("ActionLog.tap(ActionId.SETAPP_DEVICE_FORM)")
+        assertTrue(row.contains("Text(deviceFormChoiceText(deviceFormChoice, detectedDeviceForm))"))
+        assertTrue(row.contains("Text(stringResource(R.string.device_form_tv_mode_desc))"))
+        assertTrue(main("ui/screens/settings/SearchableSettings.kt")
+            .contains("Triple(stringResource(R.string.device_form_tv_mode_desc), \"Apariencia\", \"settings/appearance\"),"))
+        val es = File(root, "app/src/main/res/values-es/strings.xml").readText()
+        assertTrue(es.contains("<string name=\"device_form_tv_mode_desc\">Modo TV: elige «TV» para usarlo en cualquier aparato</string>"))
+        val en = File(root, "app/src/main/res/values/strings.xml").readText()
+        assertTrue(en.contains("<string name=\"device_form_tv_mode_desc\">TV mode: choose «TV» to use it on any device</string>"))
+    }
 }

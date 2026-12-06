@@ -5674,3 +5674,15 @@ del artista (`artist/{id}/songs`) sigue como allí.
 | TV ▸ artista ▸ «Ver todo» de álbumes, sencillos y EP, vídeos, listas, artistas parecidos…; TV ▸ álbum ▸ «Ver todo» de «Más de <artista>» | Una cuadrícula de tarjetas como la de «Tu biblioteca», con el título de la sección y el número de elementos arriba; OK abre el álbum, artista o lista, o reproduce la canción / el vídeo (los «Videos musicales», en modo vídeo, como en el móvil); las listas y lanzamientos armados abren su lista sin reproducir; pulsación larga = su menú. Se cargan más al bajar. Vacía, «Los álbumes de la biblioteca aparecerán aquí» (el texto del móvil). |
 | TV ▸ esas páginas ▸ cada canción o tarjeta | Sin la duración, el explícito ni la portada 16:9 de los vídeos de las filas y pósteres del móvil (la fila y la tarjeta de la TV, como en el álbum y en Buscar de la TV). **(cambio de aspecto)** |
 | Móvil, tableta y plegable | Sin cambios. |
+
+## Anexo 2026-12-05 (3): «Tipo de aparato» dice que su opción «TV» es el Modo TV y se encuentra buscando «modo tv» — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-05): «En los ajustes quiero poder activar ese modo a voluntad en caso de que así lo desee» (la interfaz de TV
+estilo Spotify). Decisión delegada del mismo día: el interruptor es el ajuste que ya existe, Ajustes ▸ Apariencia ▸ Varios ▸
+«Tipo de aparato» ▸ «TV»; no hay un segundo modo. Solo se añade una línea de texto y una entrada de búsqueda (fila 943).
+
+| Pantalla | Qué cambia |
+|---|---|
+| Ajustes ▸ Apariencia ▸ Varios ▸ «Tipo de aparato» | Debajo de la elección de siempre («Automático (ahora: Móvil)», «TV»…) sale una segunda línea: «Modo TV: elige «TV» para usarlo en cualquier aparato». El título, el diálogo (Automático / Móvil / Tablet / Plegable / TV) y lo que hace cada opción, igual. |
+| Ajustes ▸ buscar «modo tv» (o «tv») | Aparece esa línea, en Apariencia; al tocarla se abre Apariencia en la fila «Tipo de aparato» y la resalta. La búsqueda por «Tipo de aparato» sigue funcionando. |
+| Modo TV ▸ Ajustes | Igual que en el móvil (Ajustes no cambia en la TV). |
