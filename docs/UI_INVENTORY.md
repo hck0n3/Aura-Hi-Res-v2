@@ -5963,3 +5963,24 @@ Dueño (2026-12-06): «Modo TV: la de Pedir música en modo TV tiene que estar a
 | Modo TV ▸ «Pedir música» (OK) | En vez de la hoja del móvil (cristal o la que sube desde abajo, con asa), la tarjeta gris de los menús de la TV, a la derecha. El mando empieza en el micrófono y el teclado NO sale solo: sale al pulsar OK sobre el campo (o al tocarlo) y se va al salir del campo o al enviar; después de enviar desde el campo o «Empezar», el mando vuelve al micrófono, y también cuando el control marcado desaparece (una sugerencia ya pedida, «Cancelar» al terminar, «Guardar como lista» al guardarse, «Borrar todo», una ✕). Mismo contenido y en el mismo orden: campo, micrófono, «Empezar», resultado (Pequeña/Grande, canciones con portada, «Ver las N», ✕, «Guardar como lista»), «Todo / Conocido / Descubrir», «Pedir de nuevo» (repetir, ✕, «Borrar todo»), sugerencias, «Buscando… · Cancelar». Las filas, chips y canciones con el foco se ven con fondo blanco y letra oscura. Atrás (o tocar fuera) la cierra. |
 | Modo TV ▸ «Pedir música» ▸ resultado ▸ otra opción | El mando no puede deslizar: debajo de los puntos de página, en lugar de «Desliza para ver otra opción», una chip «Otra opción: …» que la muestra con OK; en la otra opción, «Sonando: …» vuelve a la primera. |
 | Móvil, tableta, plegable | Sin cambios. |
+
+## Anexo 2026-12-06 (2): las listas que hacen YouTube Music y Aura llevan una portada nueva, la misma para las dos — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-06): «Las portadas de las listas de Spotify y Apple me gustan mucho, pero las de YouTube Music son muy básicas:
+haz un rediseño más premium para las portadas de todas las playlists que genera YouTube Music y las que genera Aura, ambas con el
+mismo estilo nuevo». Decisión delegada del 2026-12-05: solo esas listas; las del usuario y las automáticas conservan su portada
+(fila ROWL4A). La portada nueva es un fondo con los colores de la portada original, la portada original encima como una tarjeta
+con sombra, el nombre de la lista en grande abajo y, en las de Aura, «AURA» arriba. Solo cambia el dibujo: la imagen guardada, el
+color de la pantalla, el menú y el ✎ «Cambiar portada» siguen igual.
+
+| Pantalla | Qué cambia |
+|---|---|
+| Inicio, Explorar, Novedades, Ánimo y género, artista, «Ver todo» (teléfono, tableta y plegable) ▸ tarjeta de una lista de YouTube Music (mixes, «Mi mix», radios, listas editoriales con id `RD…`) | La portada nueva con el nombre encima; el título y el subtítulo de debajo de la tarjeta siguen ahí. |
+| Buscar ▸ resultados y sugerencias (fila de una lista de YouTube Music o de una lista de la biblioteca de las de abajo), Buscar a lo ancho y su panel | La portada nueva sin texto (por debajo de 100 dp solo la portada sobre sus colores). |
+| Lista de YouTube Music ▸ cabecera | En la cabecera ancha, la portada nueva con el nombre; en la cabecera a sangre del teléfono, la portada nueva sin texto (el título ya va debajo). |
+| Biblioteca ▸ Listas (cuadrícula y lista), sus fijados y los accesos fijados de Inicio ▸ una lista de Aura (recomendaciones con IA, «Descubrimiento semanal», «Tu año en Aura», las que guarda el generador de listas o «Pedir música») o la copia guardada de una lista de YouTube Music | La portada nueva; la de una lista de Aura lleva «AURA» arriba. |
+| Esa lista ▸ cabecera | Igual que la cabecera de arriba. |
+| Modo TV ▸ tarjetas y accesos de Inicio, Buscar, Biblioteca y artista, y la página de esas listas | La portada nueva con el nombre en las tarjetas grandes. |
+| Listas del usuario, copias de Spotify y Apple, Me gusta, Descargado, Mi top, En caché, Exportados; una lista con portada elegida con el ✎ | Sin cambios (mosaico 2×2 de la fila 458 o la portada elegida). |
+| Interfaz clásica ▸ «Añadir a lista» y cabecera del menú de lista; pósteres de «Ver todo» del artista | Sin cambios. |
+| Modo ligero | La portada nueva sin colores extraídos ni sombra (sobre el color de reserva de la tarjeta, como hasta ahora). |
