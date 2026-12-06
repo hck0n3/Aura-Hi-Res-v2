@@ -244,33 +244,61 @@ object YTPlayerUtils {
     // again). Detached like [stsScope]: the extraction is blocking and cannot be cancelled.
     private val newPipeScope = CoroutineScope(SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
 
-    class EarlyNewPipe internal constructor(videoId: String) {
-        @Volatile private var wanted = true
-        private val taken = java.util.concurrent.atomic.AtomicBoolean(false)
-        private val job = YTPlayerUtils.newPipeScope.async { YTPlayerUtils.extractNewPipe(videoId) { wanted } }
+    /** One running early extraction; once dropped, a later resolve of the same id adopts it ([startEarlyNewPipe]). */
+    internal class EarlyExtraction(val videoId: String) {
+        @Volatile var wanted = true
+        // It answered «not wanted» at least once, so an empty outcome may have skipped the BraveNewPipe fallback.
+        @Volatile var sawUnwanted = false
+        val job = YTPlayerUtils.newPipeScope.async {
+            YTPlayerUtils.extractNewPipe(videoId) { wanted.also { if (!it) sawUnwanted = true } }
+        }
+    }
 
-        /** This extraction for the first consumer; null for every later one, and once dropped. */
-        internal suspend fun take(): List<Pair<Int, String>>? = if (taken.compareAndSet(false, true)) job.await() else null
+    class EarlyNewPipe internal constructor(private val extraction: EarlyExtraction) {
+        private val taken = java.util.concurrent.atomic.AtomicBoolean(false)
 
         /**
-         * Nobody will use it: /player answered like an age gate (NewPipe is skipped for those) or the resolve ended without
+         * This extraction for the first consumer; null for every later one, and once dropped. Also null for an adopted one
+         * that came back empty after it was unwanted: the consumer then extracts afresh, with the fallback, as before.
+         */
+        internal suspend fun take(): List<Pair<Int, String>>? {
+            if (!taken.compareAndSet(false, true)) return null
+            val streams = extraction.job.await()
+            return if (streams.isEmpty() && extraction.sawUnwanted) null else streams
+        }
+
+        /**
+         * Nobody will use it: /player answered age-restricted (NewPipe is skipped for those) or the resolve ended without
          * it. Its outcome then stays out of the extractor's breaker, the failure log and the BraveNewPipe fallback.
          */
         internal fun drop() {
             if (!taken.compareAndSet(false, true)) return
-            wanted = false
-            if (job.isActive) YTPlayerUtils.droppedNewPipeStillRunning = job
+            synchronized(YTPlayerUtils.newPipeScope) {
+                extraction.wanted = false
+                if (extraction.job.isActive) YTPlayerUtils.droppedNewPipeStillRunning = extraction
+            }
         }
     }
 
     /**
      * The last dropped early extraction while it still runs. No new one starts meanwhile, so quick skips (each drops the
-     * resolve it leaves) never pile extractions up: the song the user lands on then extracts after /player, as before.
+     * resolve it leaves) never pile extractions up: the song the user lands on then extracts after /player, as before —
+     * unless it is that very song (a cancelled preload of it), which adopts the running extraction instead of a second one.
      */
-    @Volatile private var droppedNewPipeStillRunning: kotlinx.coroutines.Job? = null
+    @Volatile private var droppedNewPipeStillRunning: EarlyExtraction? = null
 
-    private fun startEarlyNewPipe(videoId: String): EarlyNewPipe? =
-        if (droppedNewPipeStillRunning?.isActive == true) null else EarlyNewPipe(videoId)
+    private fun startEarlyNewPipe(videoId: String): EarlyNewPipe? = synchronized(newPipeScope) {
+        val dropped = droppedNewPipeStillRunning
+        when {
+            dropped == null || !dropped.job.isActive -> EarlyNewPipe(EarlyExtraction(videoId))
+            dropped.videoId == videoId -> {
+                droppedNewPipeStillRunning = null
+                dropped.wanted = true
+                EarlyNewPipe(dropped)
+            }
+            else -> null
+        }
+    }
 
     // T21 (row ROWN10A, part 1): the streams of a successful extraction, read by the VIDEO path only
     // ([adaptiveVideoStreamNewPipe] and its broad-format rung), so the video prefetch and the first «Vídeo» take the audio's
@@ -1081,11 +1109,9 @@ object YTPlayerUtils {
             "CONTENT_CHECK_REQUIRED"
         )
         wasOriginallyAgeRestricted = isAgeRestrictedFromResponse
-        // T21 (row ROWN10A, part 1): NewPipe is skipped for age-gated songs (skipNewPipe below), so the early extraction is
-        // not wanted once /player answers like one; a plain session refusal then extracts later, as before.
-        if (isAgeRestrictedFromResponse ||
-            AgeGateChain.isAgeGateShaped(mainStatus, mainPlayerResponse?.playabilityStatus?.desktopLegacyAgeGateReason)
-        ) {
+        // T21 (row ROWN10A, part 1): NewPipe is skipped for age-restricted songs (skipNewPipe below), so the early extraction
+        // is not wanted once /player answers like one. A LOGIN_REQUIRED keeps it: the fallback pass or the rescue takes it.
+        if (isAgeRestrictedFromResponse) {
             timing?.earlyNewPipe?.drop()
         }
 

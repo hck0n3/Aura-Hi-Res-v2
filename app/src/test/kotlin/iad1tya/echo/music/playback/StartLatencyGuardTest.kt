@@ -43,8 +43,20 @@ class StartLatencyGuardTest {
         assertTrue("dropped when the resolve ends", playback.substringAfter("} finally {").contains("timing.earlyNewPipe?.drop()"))
 
         val early = src.substringAfter("class EarlyNewPipe internal constructor(").substringBefore("\n    }\n")
-        assertTrue("first consumer only", early.contains("if (taken.compareAndSet(false, true)) job.await() else null"))
-        assertTrue("a taken extraction is never dropped", early.contains("if (!taken.compareAndSet(false, true)) return"))
+        assertTrue("first consumer only", early.contains("if (!taken.compareAndSet(false, true)) return null"))
+        assertTrue("a taken extraction is never dropped", early.contains("if (!taken.compareAndSet(false, true)) return\n"))
+        assertTrue("an adopted one that came back empty after being unwanted is extracted afresh",
+            early.contains("return if (streams.isEmpty() && extraction.sawUnwanted) null else streams"))
+
+        // A dropped extraction still running (a preload cancelled by the skip) is adopted by the next resolve of the SAME
+        // id instead of a second extraction; another id waits for it, as before.
+        val starter = src.substringAfter("private fun startEarlyNewPipe(videoId: String): EarlyNewPipe? = synchronized(newPipeScope) {")
+            .substringBefore("\n    }\n")
+        assertTrue(starter.contains("dropped == null || !dropped.job.isActive -> EarlyNewPipe(EarlyExtraction(videoId))"))
+        val adopt = starter.substringAfter("dropped.videoId == videoId -> {").substringBefore("}")
+        assertTrue("adopted once", adopt.contains("droppedNewPipeStillRunning = null"))
+        assertTrue("wanted again: breaker and fallback as a fresh one", adopt.contains("dropped.wanted = true"))
+        assertTrue(starter.contains("else -> null"))
 
         // Every consumer that used to extract takes the early one first, then extracts afresh exactly as before.
         assertTrue(body(src, "suspend fun findUrlOrNull(").contains("val newPipeStreams = earlyNewPipe?.take() ?: extractNewPipe(videoId)"))
@@ -57,6 +69,10 @@ class StartLatencyGuardTest {
         val ageDrop = resolve.indexOf("timing?.earlyNewPipe?.drop()")
         assertTrue(ageDrop > resolve.indexOf("wasOriginallyAgeRestricted = isAgeRestrictedFromResponse"))
         assertTrue(ageDrop < resolve.indexOf("AGE GATE (owner 2026-10-19"))
+        // Only the AGE_* answers, which skip NewPipe for good: a LOGIN_REQUIRED (bot check, row 945's Huawei) keeps it for
+        // the fallback pass or the rescue, which would otherwise extract the same id a second time.
+        assertTrue(resolve.contains("if (isAgeRestrictedFromResponse) {\n            timing?.earlyNewPipe?.drop()"))
+        assertEquals("one mid-resolve drop", 1, Regex("""timing\?\.earlyNewPipe\?\.drop\(\)""").findAll(resolve).count())
         assertTrue(resolve.contains("skipNewPipe = wasOriginallyAgeRestricted, earlyNewPipe = timing?.earlyNewPipe"))
     }
 
