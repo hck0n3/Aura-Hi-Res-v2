@@ -67,6 +67,19 @@ fun List<Run>.viewCountText(): String? =
             ?.takeIf { text -> text.any { it.isDigit() } && text.any { it.isLetter() } }
     }
 
+/**
+ * The audience of an artist card's subtitle («1,2 M de suscriptores»), as YouTube wrote it: the first part that is one plain run
+ * (no link) holding a digit and a letter, the first part included (a bare «Artista» has no digit). Null when there is none.
+ */
+fun List<Run>.audienceText(): String? =
+    splitBySeparator().firstNotNullOfOrNull { part ->
+        part.singleOrNull()
+            ?.takeIf { it.navigationEndpoint == null }
+            ?.text
+            ?.trim()
+            ?.takeIf { text -> text.any { it.isDigit() } && text.any { it.isLetter() } }
+    }
+
 fun List<List<Run>>.clean(): List<List<Run>> =
     if (getOrNull(0)?.getOrNull(0)?.navigationEndpoint != null ||
         (getOrNull(0)?.getOrNull(0)?.text?.contains(regex = Regex("[&,]"))) != false

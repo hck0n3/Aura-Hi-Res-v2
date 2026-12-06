@@ -990,7 +990,38 @@ fun AuraArtistScreen(
                         } else {
                             item(key = "${sectionKey}_shelf", contentType = "aura_artist_section__shelf") {
                                 val videoHeavy = sectionItems.any { it is SongItem && it.isVideoSong }
-                                if (videoHeavy) {
+                                if (sectionItems.all { it is ArtistItem }) {
+                                    // Owner 2026-12-06 (row ROWN12B): similar artists, one sideways row of big rounded photos
+                                    // with the name and the audience line under them; the next one peeks at the edge.
+                                    AuraShelf(modifier = Modifier.animateItem()) {
+                                        items(
+                                            count = sectionItems.size,
+                                            key = { position ->
+                                                "${sectionKey}_card_$position"
+                                            },
+                                        ) { position ->
+                                            val item = sectionItems[position] as ArtistItem
+                                            AuraSimilarArtistCard(
+                                                item = item,
+                                                width = AuraAlbumShelfWidth * 1.2f,
+                                                onClick = {
+                                                    ActionLog.tap(ActionId.ART_SECTION_GRID_ITEM)
+                                                    onYtItemClick(item)
+                                                },
+                                                onLongClick = {
+                                                    ActionLog.tap(ActionId.ART_SECTION_GRID_ITEM_MENU)
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    openYtMenu(item)
+                                                },
+                                                modifier = Modifier.tvFocusable(
+                                                    isTvOrCar,
+                                                    AuraShapes.Highlight,
+                                                    scaleFocused = 1f,
+                                                ),
+                                            )
+                                        }
+                                    }
+                                } else if (videoHeavy) {
                                     // YTM-style: one row of large full-bleed 16:9 cards (not a cramped 2×N stamp grid).
                                     AuraShelf(modifier = Modifier.animateItem()) {
                                         items(

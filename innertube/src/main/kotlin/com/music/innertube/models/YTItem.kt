@@ -102,6 +102,11 @@ data class ArtistItem(
     val playEndpoint: WatchEndpoint? = null,
     val shuffleEndpoint: WatchEndpoint?,
     val radioEndpoint: WatchEndpoint?,
+    /**
+     * The artist card's audience line as YouTube Music wrote it in the client's language («1,2 M de suscriptores»); null when
+     * the answer carried none. Shown under a similar artist of the artist page (owner 2026-12-06).
+     */
+    val audienceText: String? = null,
 ) : YTItem() {
     override val explicit: Boolean
         get() = false

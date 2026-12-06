@@ -522,7 +522,8 @@ internal fun AuraYtPosterGridItem(
     videoCellWidth: Dp? = null,
     /**
      * An artist's «Ver todo» (owner 2026-12-06, row ROWN12A): the width of one cell. An album, single, EP or list then takes the
-     * square cover across the cell with rounded corners, then the title and «Álbum • 2026» UNDER it. Null = the poster.
+     * square cover across the cell with rounded corners, then the title and «Álbum • 2026» UNDER it; a similar artist, its
+     * [AuraSimilarArtistCard] (row ROWN12B). Null = the poster.
      */
     coverCellWidth: Dp? = null,
 ) {
@@ -574,6 +575,10 @@ internal fun AuraYtPosterGridItem(
         )
         return
     }
+    if (coverCellWidth != null && item is ArtistItem) {
+        AuraSimilarArtistCard(item = item, width = coverCellWidth, onClick = onClick, onLongClick = onLongClick, modifier = modifier)
+        return
+    }
     AuraPosterCard(
         title = item.title,
         subtitle = subtitle,
@@ -597,6 +602,32 @@ internal fun auraVideoGridSubtitle(item: SongItem): String =
     listOf(item.artists.joinToString { it.name }, item.viewCountText.orEmpty())
         .filter { it.isNotBlank() }
         .joinToString(" • ")
+
+/**
+ * A similar artist of the artist page (owner 2026-12-06, row ROWN12B): the photo as a big rounded square, not a circle, then the
+ * name and the audience line YouTube sent («1,2 M de suscriptores»); the name alone when it sent none. Its carousel on the page
+ * and its «Ver todo» grid draw this same card.
+ */
+@Composable
+internal fun AuraSimilarArtistCard(
+    item: ArtistItem,
+    width: Dp,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    AuraCoverCard(
+        title = item.title,
+        subtitle = item.audienceText,
+        thumbnailUrl = item.thumbnail,
+        seed = item.id,
+        width = width,
+        shape = AuraShapes.Artwork,
+        onClick = onClick,
+        onLongClick = onLongClick,
+        modifier = modifier,
+    )
+}
 
 /**
  * The line under a release or a list of the grid (row ROWN12A): [typeLabel] and the year under an album, single or EP
