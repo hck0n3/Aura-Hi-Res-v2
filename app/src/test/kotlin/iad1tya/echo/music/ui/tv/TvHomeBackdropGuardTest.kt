@@ -1,0 +1,93 @@
+package iad1tya.echo.music.ui.tv
+
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Owner 2026-12-05 (row 940): «Modo TV: el Inicio está muy apagado; si pones fondos hazlo más pro con degradados, que no se vea
+ * solo el recorte de la imagen tosco. Los fondos del Inicio de la nada desaparecen … el Inicio está sin fondo hasta que paso por
+ * la sección de Para ti». Root cause: Inicio's focus started at null and only the cards wrote it — the first one being «Para ti»;
+ * a card without artwork crossfaded the backdrop to nothing; the picture ended on the flat ground. Inicio now starts on the hero
+ * shelf's first card, keeps the last artwork, and the picture dissolves into the artwork's own colours, painted once. The song's
+ * Canvas plays in the TV player only.
+ */
+class TvHomeBackdropGuardTest {
+
+    private val root: File = generateSequence(File("").absoluteFile) { it.parentFile }
+        .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
+
+    private fun main(path: String) =
+        File(root, "app/src/main/kotlin/com/music/echo/$path").also { assertTrue("$path se movió", it.isFile) }.readText()
+
+    @Test
+    fun `Inicio has its backdrop and hero before the remote reaches a card, and never loses them by itself`() {
+        val home = main("ui/tv/TvHomeScreen.kt")
+        // Seeded from the hero shelf, whatever its kind; a newer feed's first card while the remote has chosen none.
+        assertTrue(home.contains("val heroSeed = feed.hero?.firstOrNull()?.toTvTile(kinds)"))
+        assertTrue(home.contains("val focus = remember { mutableStateOf(heroSeed) }"))
+        assertTrue(home.contains("if (focus.value == null || focus.value == seeded.value) focus.value = heroSeed"))
+        assertFalse("the focus never starts empty again", home.contains("mutableStateOf<TvTile?>(null)"))
+        // A card without artwork keeps the one behind it.
+        assertTrue(home.contains("LaunchedEffect(heroTile?.artworkUrl) { heroTile?.artworkUrl?.let { lastArt = it } }"))
+        assertTrue(home.contains("TvBackdrop(url = heroTile?.artworkUrl ?: lastArt, modifier = Modifier.tvBleedUnderTopBar(), wash = true)"))
+        // The hero still reads the same focus (the fold, row of TvHomeHeroFoldGuardTest, is untouched).
+        assertTrue(home.contains("TvHomeHero(focus, Modifier.tvFoldedHeight(TvHomeHeroHeight) { heroHeight.value })"))
+    }
+
+    @Test
+    fun `the wash is the artwork's colours painted once, and the picture dissolves into it`() {
+        val components = main("ui/tv/TvComponents.kt")
+        val backdrop = components.substringAfter("internal fun TvBackdrop(").substringBefore("internal fun <T> rememberTvDebounced(")
+        assertTrue(backdrop.contains("if (wash) TvCoverWash(url)"))
+        // The same fades cut the picture's own alpha over the wash (a layer of its own), and cover it elsewhere as before.
+        assertTrue(backdrop.contains("Modifier.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)"))
+        assertTrue(backdrop.contains("val fade = if (wash) BlendMode.DstOut else BlendMode.SrcOver"))
+        assertTrue(backdrop.contains("drawRect(toContent, blendMode = fade)") && backdrop.contains("drawRect(toBottom, blendMode = fade)"))
+        // The top fade runs the full width over the wash, at the picture's height; its stops are remembered (no rebuild per move).
+        assertTrue(backdrop.contains("val topStops = remember { tvEasedStops(0f, 0.35f, TvColors.Ground.copy(alpha = 0.85f), TvGroundClear) }"))
+        assertTrue(backdrop.contains("endY = size.height * heightFraction"))
+        // One extraction per artwork, outside the shared cache (browsing must not push the playing song's colours out).
+        val wash = components.substringAfter("private fun TvCoverWash(")
+        assertTrue(wash.contains("extractAuraBloom(context, art.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX))"))
+        assertFalse(components.contains("AuraBloomCache"))
+        // Painted once into a small bitmap per size, drawn as one image; nothing on the ambient clock.
+        assertTrue(wash.contains("val raster = tvWashRaster(shown, size)"))
+        assertTrue(wash.contains("onDrawBehind { drawImage(raster, dstSize = target) }"))
+        assertFalse(components.contains("AuraAmbientMotion") || components.contains("auraBloom("))
+        assertEquals(256, TV_WASH_RASTER_PX)
+        assertTrue(main("ui/newui/AuraBloom.kt").contains("internal suspend fun extractAuraBloom("))
+        // Only Inicio washes: the album, list, artist and Novedades backdrops are as they were.
+        val washers = File(root, "app/src/main/kotlin/com/music/echo/ui/tv").listFiles().orEmpty()
+            .filter { it.extension == "kt" && it.readText().contains("wash = true") }
+            .map { it.name }
+        assertEquals(listOf("TvHomeScreen.kt"), washers)
+    }
+
+    @Test
+    fun `the song's Canvas plays in the TV player only, behind the phone's switch and gates`() {
+        val player = main("ui/tv/TvNowPlaying.kt")
+        assertTrue(player.contains("val canvasWanted = rememberCanvasAnimationEnabled() && !videoMode && !showLyrics && !infoOpen && !queueOpen && !isCasting"))
+        assertTrue(player.contains("canvas?.takeIf { canvasWanted }?.let { TvPlayerCanvas(it, playing = isPlaying) }"))
+        // The phone player's own lookups (no network while the app is off screen) and its own loop player.
+        assertTrue(player.contains("CanvasArtworkPlaybackCache.get(id)"))
+        assertTrue(player.contains("canvasLookupWithoutNetwork(item, context.applicationContext)"))
+        assertTrue(player.contains("AppForeground.visible.first { it }"))
+        // The scrims go over the loop from its first frame, so the text stays legible.
+        assertTrue(player.contains("onFirstFrame = { ready = true },"))
+        assertTrue(player.contains("Box(Modifier.fillMaxSize().graphicsLayer { alpha = scrims.value }) { TvPlayerScrims() }"))
+        // The photo stays the ground under it (TvPlayerBackdropGuardTest).
+        assertTrue(player.contains("if (!showVideo) TvPlayerBackdrop(url = backdropUrl)"))
+        // Never a second video decoder for a background anywhere else on the TV.
+        val canvasUsers = File(root, "app/src/main/kotlin/com/music/echo/ui/tv").listFiles().orEmpty()
+            .filter { it.extension == "kt" && it.readText().contains("CanvasArtworkPlayer(") }
+            .map { it.name }
+        assertEquals(listOf("TvNowPlaying.kt"), canvasUsers)
+        // The phone's loop player only gained an optional callback.
+        val loop = main("ui/player/CanvasArtworkPlayer.kt")
+        assertTrue(loop.contains("onFirstFrame: (() -> Unit)? = null,"))
+        assertTrue(loop.contains("isVideoReady = true\n                    currentOnFirstFrame?.invoke()"))
+    }
+}

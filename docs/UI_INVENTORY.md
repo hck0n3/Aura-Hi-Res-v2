@@ -5625,3 +5625,19 @@ los mismos botones, gestos, ajustes y acciones (fila 939). Sustituye, solo para 
 | Mini reproductor ▸ deslizar hacia abajo (quitarlo: para la música) | Sin cambios: ya conservaba el cristal. |
 | Barra de navegación, cápsula flotante y cápsula ancha | Sin cambios: mientras el reproductor se abre o se cierra siguen mostrando el tinte de su cristal. |
 | Ajustes ▸ «Cristal interactivo», «Mini reproductor de cristal», «Liquid Glass», Modo alto rendimiento | Sin cambios: mandan igual que antes (sin cristal, la píldora conserva su fondo de siempre). |
+
+## Anexo 2026-12-05: en la TV, Inicio tiene fondo de color desde el principio y el reproductor muestra el Canvas — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-05): «Modo TV: el Inicio está muy apagado; si pones fondos hazlo más pro con degradados, que no se vea solo el
+recorte de la imagen tosco. Los fondos del Inicio de la nada desaparecen; mira cómo actúa Spotify con los fondos y sus
+animaciones Canvas, lo quiero en el modo TV: el Inicio está sin fondo hasta que paso por la sección de Para ti». Es un **cambio de
+aspecto**: los mismos estantes, tarjetas, botones, ajustes y acciones (fila 940).
+
+| Pantalla | Qué cambia |
+|---|---|
+| TV ▸ Inicio, al abrir la app o al volver desde otra pestaña | Desde el primer momento, el fondo y el título grande de arriba muestran la primera tarjeta de «Para ti» (o del estante que ocupe su lugar: «Escuchado recientemente», la mezcla del momento o la de la IA). Al mover el mando a otra tarjeta, el fondo la sigue como antes. |
+| TV ▸ Inicio ▸ una tarjeta sin carátula (pódcast o canción local sin portada) | El fondo se queda con la última carátula en vez de desaparecer. El título de arriba sigue mostrando la tarjeta elegida. |
+| TV ▸ Inicio ▸ fondo | Toda la pantalla toma los colores de la carátula (los mismos tonos que el Inicio del móvil, quietos) y la carátula se funde en ellos por la izquierda y por abajo, sin bordes. Cambia con un fundido. |
+| TV ▸ reproductor | Con «Canvas (lienzo)» encendido (Ajustes ▸ Apariencia) y una canción que lo tenga, su vídeo corto en bucle se ve a pantalla completa detrás de los controles, como en Spotify, con el mismo oscurecido que la foto. Sin Canvas, con el ajuste apagado, en modo vídeo, con la letra, «Información» o la cola abiertas, o transmitiendo: la foto del artista como antes. |
+| TV ▸ álbum, lista, artista y Novedades | Sin cambios: su fondo es el de siempre. |
+| Móvil, tableta y plegable | Sin cambios. |
