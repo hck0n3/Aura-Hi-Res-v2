@@ -466,7 +466,7 @@ fun Thumbnail(
             playerConnection.seekToNextOrStartRadio()
         } else if (currentItem < currentMediaIndex && canSkipPrevious) {
             suppressCoverSettle = true
-            iad1tya.echo.music.devicesync.RemotePlayback.previousOrLocal { playerConnection.player.seekToPreviousMediaItem() }
+            iad1tya.echo.music.devicesync.RemotePlayback.previousOrLocal { playerConnection.seekToPreviousMediaItem() }
         }
     }
 
@@ -700,7 +700,7 @@ fun Thumbnail(
                         }).SwipeGesture(
                             enabled = isPlayerExpanded() && swipeThumbnail,
                             onSwipeLeft = { if (!isListenTogetherGuest && canSkipNext) playerConnection.seekToNextOrStartRadio() },
-                            onSwipeRight = { if (!isListenTogetherGuest && canSkipPrevious) iad1tya.echo.music.devicesync.RemotePlayback.previousOrLocal { playerConnection.player.seekToPreviousMediaItem() } },
+                            onSwipeRight = { if (!isListenTogetherGuest && canSkipPrevious) iad1tya.echo.music.devicesync.RemotePlayback.previousOrLocal { playerConnection.seekToPreviousMediaItem() } },
                         ),
                         contentAlignment = Alignment.Center,
                         label = "ThumbnailDirectionalSlide",

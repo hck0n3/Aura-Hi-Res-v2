@@ -649,7 +649,75 @@ class MusicService :
         _previousQueueOffer.value = null
     }
 
-    val currentMediaMetadata = MutableStateFlow<iad1tya.echo.music.models.MediaMetadata?>(null)
+    /**
+     * Row ROWNPA: the song that was playing when a NEW queue replaced the one it belonged to ([playQueue]), kept whole so
+     * «Anterior» on the first song of the new queue can go back to it ([seekToSongBeforeQueue]). One song, in memory only.
+     */
+    private var songBeforeQueue: MediaItem? = null
+
+    /** Row ROWNPA: after a process start and until the first new queue, the last songs of the listening history (newest first). */
+    private var songsBeforeFromHistory: List<MediaItem> = emptyList()
+
+    /** Row ROWNPA: a new queue was captured or the song was used, so the history read below never brings one back. */
+    private var songBeforeQueueSettled = false
+
+    fun hasSongBeforeQueue(): Boolean = songBeforeQueue != null || songsBeforeFromHistory.isNotEmpty()
+
+    /** Row ROWNPA: once per process, off the Main thread — the fallback when no new queue was started since the app opened. */
+    private fun loadSongsBeforeFromHistory() {
+        scope.launch {
+            val items = withContext(Dispatchers.IO) {
+                runCatching {
+                    database.recentPlayedSongIds(PreviousSongRecall.HISTORY_CANDIDATES)
+                        .mapNotNull { id -> database.getSongById(id)?.toMediaItem() }
+                }.getOrDefault(emptyList())
+            }
+            if (!songBeforeQueueSettled) songsBeforeFromHistory = items
+        }
+    }
+
+    /**
+     * Row ROWNPA — the one door of every «Anterior» (the app's buttons and swipes, the notification, headset, car, widget, the
+     * picture-in-picture window and another device controlling this one). When the queue has nothing before the current song
+     * ([PreviousSongRecall.pick]), the song from before the queue is put first and becomes current, so «Siguiente» comes back
+     * to the song he left. True = done; false = the caller does what it always did. Never in remote mode (another device's
+     * mirror included), in a Listen Together room, while casting or crossfading, or while the new queue is still loading.
+     */
+    fun seekToSongBeforeQueue(restartsPastThreshold: Boolean): Boolean {
+        if (iad1tya.echo.music.devicesync.RemotePlayback.active || inListenRoom ||
+            castConnectionHandler?.isCasting?.value == true || isCrossfading ||
+            initialLoadPendingGeneration == queueGeneration
+        ) return false
+        val candidates = songBeforeQueue?.let { listOf(it) } ?: songsBeforeFromHistory
+        val pick = PreviousSongRecall.pick(
+            restartsPastThreshold = restartsPastThreshold,
+            positionMs = player.currentPosition,
+            maxSeekToPreviousMs = player.maxSeekToPreviousPosition,
+            hasPreviousItem = player.hasPreviousMediaItem(),
+            currentId = player.currentMediaItem?.mediaId,
+            candidateIds = candidates.map { it.mediaId },
+        ) ?: return false
+        val item = candidates[pick]
+        songBeforeQueue = null
+        songsBeforeFromHistory = emptyList()
+        songBeforeQueueSettled = true
+        // Same rule as playNext / addToQueue.
+        if (dataStore.get(PreventDuplicateTracksInQueueKey, true)) {
+            val currentIndex = player.currentMediaItemIndex
+            (0 until player.mediaItemCount)
+                .filter { it != currentIndex && player.getMediaItemAt(it).mediaId == item.mediaId }
+                .sortedDescending()
+                .forEach { player.removeMediaItem(it) }
+        }
+        // With shuffle on, the play order stays as it was with the song in front of it (media3 would put it anywhere).
+        val order = if (player.shuffleModeEnabled) fullPlayOrder()?.takeIf { it.size == player.mediaItemCount } else null
+        player.addMediaItem(0, item)
+        if (order != null) setShuffleOrderAsItWas(IntArray(order.size + 1) { if (it == 0) 0 else order[it - 1] + 1 })
+        player.seekToDefaultPosition(0)
+        return true
+    }
+
+    val currentMediaMetadata =MutableStateFlow<iad1tya.echo.music.models.MediaMetadata?>(null)
     private val currentSong =
         currentMediaMetadata
             .flatMapLatest { mediaMetadata ->
@@ -3647,6 +3715,7 @@ class MusicService :
             }
 
 
+        loadSongsBeforeFromHistory()
         scope.launch(Dispatchers.IO) {
             loadPersistedNoRepeat()
             recentlyPlayedIds()
@@ -5668,6 +5737,12 @@ class MusicService :
         // jump snapshots it here so the user can be offered a way back; every other transition (including
         // the boot restore, whose outgoing queue is EmptyQueue with a null context) is a no-op.
         captureQueueForResumeOffer(queue, isRestore)
+        // Row ROWNPA: same instant — the song playing now is where «Anterior» goes back to from the first song of the new queue.
+        if (!isRestore) player.currentMediaItem?.let {
+            songBeforeQueue = it
+            songsBeforeFromHistory = emptyList()
+            songBeforeQueueSettled = true
+        }
 
         // The shuffle memoization caches describe the queue that is being replaced right here: from this
         // point every entry in them is keyed to a media id that is about to leave the timeline. Dropping
@@ -12811,7 +12886,9 @@ class MusicService :
                 updateWidgetUI(player.isPlaying)
             }
             MusicWidgetReceiver.ACTION_PREVIOUS -> {
-                if (!routeWidgetTransport(ExternalTransportPolicy.Kind.PREVIOUS)) player.seekToPrevious()
+                // Row ROWNPA: never in remote mode or a Listen Together room, so the routing below still decides those.
+                if (!seekToSongBeforeQueue(restartsPastThreshold = true))
+                    if (!routeWidgetTransport(ExternalTransportPolicy.Kind.PREVIOUS)) player.seekToPrevious()
                 updateWidgetUI(player.isPlaying)
             }
             MusicWidgetReceiver.ACTION_UPDATE_WIDGET -> {

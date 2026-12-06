@@ -1078,7 +1078,7 @@ fun AuraMiniPlayer(
                             if (committed) {
                                 if (offsetX.value > 0) {
                                     ActionLog.tap(ActionId.MINI_SWIPE_PREV)
-                                    if (skipPreviousNow) iad1tya.echo.music.devicesync.RemotePlayback.previousOrLocal { playerConnection.player.seekToPreviousMediaItem() }
+                                    if (skipPreviousNow) iad1tya.echo.music.devicesync.RemotePlayback.previousOrLocal { playerConnection.seekToPreviousMediaItem() }
                                 } else {
                                     ActionLog.tap(ActionId.MINI_SWIPE_NEXT)
                                     if (skipNextNow) iad1tya.echo.music.devicesync.RemotePlayback.nextOrLocal { playerConnection.player.seekToNext() }
@@ -1390,7 +1390,7 @@ fun AuraMiniPlayer(
                         contentDescription = stringResource(R.string.previous),
                         onClick = {
                             ActionLog.tap(ActionId.MINI_PREV)
-                            iad1tya.echo.music.devicesync.RemotePlayback.previousOrLocal { playerConnection.player.seekToPreviousMediaItem() }
+                            iad1tya.echo.music.devicesync.RemotePlayback.previousOrLocal { playerConnection.seekToPreviousMediaItem() }
                         },
                         enabled = canSkipPrevious && !isListenTogetherGuest,
                         interactive = gesturesEnabled,

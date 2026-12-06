@@ -707,7 +707,8 @@ class PlayerConnection(
             
             
             if (!player.playWhenReady) iad1tya.echo.music.devicesync.RemotePlayback.noteUserStart("previous")
-            if (player.currentPosition > 3000 || !player.hasPreviousMediaItem()) {
+            val songBeforeQueue = service.seekToSongBeforeQueue(restartsPastThreshold = true)
+            if (!songBeforeQueue && (player.currentPosition > 3000 || !player.hasPreviousMediaItem())) {
                 player.seekTo(0)
                 if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
                     player.prepare()
@@ -715,7 +716,7 @@ class PlayerConnection(
                 player.playWhenReady = true
                 onRestartSong?.invoke()
             } else {
-                player.seekToPrevious()
+                if (!songBeforeQueue) player.seekToPrevious()
                 if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
                     player.prepare()
                 }
@@ -725,6 +726,14 @@ class PlayerConnection(
         } catch (e: Exception) {
             Timber.tag(TAG).e(e, "Error in seekToPrevious")
         }
+    }
+
+    /**
+     * Row ROWNPA: the «previous song» of the mini player, the swipes and the ambient screen (no 3 s restart, as before), through the
+     * same door as [seekToPrevious] for the song from before a new queue; otherwise exactly `player.seekToPreviousMediaItem()`.
+     */
+    fun seekToPreviousMediaItem() {
+        if (!service.seekToSongBeforeQueue(restartsPastThreshold = false)) player.seekToPreviousMediaItem()
     }
 
     override fun onPlaybackStateChanged(state: Int) {
@@ -804,7 +813,8 @@ class PlayerConnection(
                 player.currentTimeline.getWindow(player.currentMediaItemIndex, Timeline.Window())
             canSkipPrevious.value = player.isCommandAvailable(COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) ||
                     !window.isLive ||
-                    player.isCommandAvailable(COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+                    player.isCommandAvailable(COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM) ||
+                    service.hasSongBeforeQueue()
             canSkipNext.value = window.isLive &&
                     window.isDynamic ||
                     player.isCommandAvailable(COMMAND_SEEK_TO_NEXT_MEDIA_ITEM) ||

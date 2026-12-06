@@ -89,7 +89,7 @@ fun AmbientModeScreen(navController: NavController) {
                         // Horizontal swipe logic (Skip Next/Prev)
                         if (abs(swipeThresholdX) > 150f && abs(swipeThresholdX) > abs(swipeThresholdY)) {
                             if (swipeThresholdX > 0) {
-                                iad1tya.echo.music.devicesync.RemotePlayback.previousOrLocal { playerConnection.player.seekToPreviousMediaItem() }
+                                iad1tya.echo.music.devicesync.RemotePlayback.previousOrLocal { playerConnection.seekToPreviousMediaItem() }
                             } else {
                                 iad1tya.echo.music.devicesync.RemotePlayback.nextOrLocal { playerConnection.player.seekToNext() }
                             }
