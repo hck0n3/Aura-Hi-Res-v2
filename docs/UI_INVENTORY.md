@@ -6282,7 +6282,7 @@ plegable: igual que antes. Mismas opciones y mismos textos (fila ROWN8B).
 |---|---|
 | Modo TV ▸ una lista, un álbum, una lista en línea, las listas automáticas o el reproductor ▸ «Aleatorio» (con canciones ya oídas en la vuelta) | La pregunta «Continuar / Empezar de nuevo» sale en la tarjeta gris plana de los menús de la TV (sin cristal), con el anillo del mando en sus botones y el foco ya en «Continuar», que en la TV va primero. |
 | Modo TV ▸ cualquier ventana, lista o hoja que se abra desde una página de la TV o desde el reproductor (no desde un menú) | La misma tarjeta gris de las que se abren desde un menú de la TV (fila 959); el mando cae en su primer control. Ejemplos: Artista ▸ canciones ▸ descargar, historial de reconocimiento ▸ borrar (con el anillo en «Cancelar» / «Eliminar»). |
-| Modo TV ▸ «Gestionar» de una lista tuya ▸ pulsación larga de «Aleatorio» | El menú con «Mezcla inteligente» y su descripción es el panel gris de la derecha de los menús de la TV, en lugar del desplegable de cristal. |
+| Modo TV ▸ «Gestionar» de una lista tuya ▸ pulsación larga de «Aleatorio» | El menú con «Mezcla inteligente» y su descripción es el panel gris de la derecha de los menús de la TV, en lugar del desplegable de cristal. Después, la pregunta «Continuar / Empezar de nuevo» (también con «Aleatorio» y con el círculo de «Mezcla inteligente») sale en la tarjeta gris de la TV con el foco en «Continuar». |
 | Móvil, tableta, plegable, Ajustes en la TV | Sin cambios. |
 
 ## Anexo 2026-12-06 (SM): «Mezcla inteligente» con icono propio y un aviso al empezar — orden del dueño (no se quitó ni se ocultó nada)

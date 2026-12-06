@@ -65,7 +65,10 @@ class TvWindowsGuardTest {
     @Test
     fun `the shuffle question shows the remote's ring and starts on Continue on the TV`() {
         val prompt = main("ui/component/ShuffleMemoryPrompt.kt")
-        assertTrue(prompt.contains("val tvWindow = opensTvWindow()"))
+        assertTrue(prompt.contains("val tvWindow = opensTvWindow() || tvShellPage"))
+        // «Gestionar» of a list on the TV is not a TV page (no TvScaled): the question is still the TV window there.
+        assertTrue(prompt.contains("val tvShellPage = !opensTvWindow() && rememberIsTvShell()"))
+        assertTrue(prompt.contains("if (tvShellPage) TvWindowSkin(dialog) else dialog()"))
         assertTrue(prompt.contains("confirmButton = if (tvWindow) resetButton else continueButton,"))
         assertTrue(prompt.contains("dismissButton = if (tvWindow) continueButton else resetButton,"))
         assertTrue(Regex("""modifier = Modifier\.tvFocusable\(tvOrCar, scaleFocused = 1f\)""").findAll(prompt).count() == 2)

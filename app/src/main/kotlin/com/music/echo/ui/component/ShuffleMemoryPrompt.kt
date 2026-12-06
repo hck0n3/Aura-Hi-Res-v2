@@ -16,8 +16,10 @@ import androidx.compose.ui.res.stringResource
 import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.R
 import iad1tya.echo.music.db.entities.EnhancedShuffleContextEntity
+import iad1tya.echo.music.ui.tv.TvWindowSkin
 import iad1tya.echo.music.ui.tv.opensTvWindow
 import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
+import iad1tya.echo.music.ui.utils.rememberIsTvShell
 import iad1tya.echo.music.ui.utils.tvFocusable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -112,16 +114,21 @@ fun rememberShuffleMemoryPrompt(
             }
         }
         // T18: a TV window lands the remote on its first button, so on the TV «Continuar» goes first: a quick OK never wipes the lap.
-        val tvWindow = opensTvWindow()
-        iad1tya.echo.music.ui.component.AuraAlertDialog(
-            onDismissRequest = { showDialog = false },
-            title = { Text(stringResource(R.string.shuffle_memory_title)) },
-            text = {
-                Text(stringResource(R.string.shuffle_memory_message, playedCount, totalCount))
-            },
-            confirmButton = if (tvWindow) resetButton else continueButton,
-            dismissButton = if (tvWindow) continueButton else resetButton,
-        )
+        // A page of the TV shell that is not a TV page (a list's «Gestionar») opens the same TV window.
+        val tvShellPage = !opensTvWindow() && rememberIsTvShell()
+        val tvWindow = opensTvWindow() || tvShellPage
+        val dialog: @Composable () -> Unit = {
+            iad1tya.echo.music.ui.component.AuraAlertDialog(
+                onDismissRequest = { showDialog = false },
+                title = { Text(stringResource(R.string.shuffle_memory_title)) },
+                text = {
+                    Text(stringResource(R.string.shuffle_memory_message, playedCount, totalCount))
+                },
+                confirmButton = if (tvWindow) resetButton else continueButton,
+                dismissButton = if (tvWindow) continueButton else resetButton,
+            )
+        }
+        if (tvShellPage) TvWindowSkin(dialog) else dialog()
     }
 
     return remember {
