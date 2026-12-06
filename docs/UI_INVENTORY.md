@@ -5941,7 +5941,7 @@ completa de siempre, a un botón: **«Gestionar»** (o **«Buscar»** en Podcast
 Dueño (2026-12-06): «Modo TV: cuando estoy reproduciendo algo y toco los tres puntos al lado de Información, el menú no sale
 adaptado a la interfaz de Spotify; necesito que en modo TV los menús, submenús, opciones y todo eso salgan adaptados a esa
 interfaz». Solo en la forma TV (una TV en «Automático» o «Tipo de aparato» = TV). Móvil, tableta, plegable y Ajustes en la TV:
-igual que antes. Mismas opciones, en el mismo orden, con los mismos textos (fila ROWL5A).
+igual que antes. Mismas opciones, en el mismo orden, con los mismos textos (fila 959).
 
 | Pantalla | Qué cambia |
 |---|---|
@@ -5955,7 +5955,7 @@ igual que antes. Mismas opciones, en el mismo orden, con los mismos textos (fila
 
 Dueño (2026-12-06): «Modo TV: la de Pedir música en modo TV tiene que estar adecuada a la interfaz de TV». Solo en la forma TV
 (una TV en «Automático» o «Tipo de aparato» = TV). Móvil, tableta y plegable: igual que antes. Mismas funciones y mismos textos
-(fila ROWL5B).
+(fila 960).
 
 | Pantalla | Qué cambia |
 |---|---|

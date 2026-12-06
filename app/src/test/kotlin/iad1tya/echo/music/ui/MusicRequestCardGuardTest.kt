@@ -95,7 +95,7 @@ class MusicRequestCardGuardTest {
 
     @Test
     fun `on the TV, Pedir musica is a TV tile and the TV menu panel, and the keyboard waits for OK`() {
-        // Row ROWL5B (T9, owner 2026-12-06): «Modo TV: la de Pedir música en modo TV tiene que estar adecuada a la interfaz de TV».
+        // Row 960 (T9, owner 2026-12-06): «Modo TV: la de Pedir música en modo TV tiene que estar adecuada a la interfaz de TV».
         // The TV's Inicio drew the phone's card under its last shelf and opened the phone's sheet, the TV keyboard up at once.
         val ui = main("ui/newui/AuraMusicRequest.kt")
         val card = ui.substringAfter("fun AuraMusicRequestCard(").substringBefore("private fun AuraMusicRequestSheet(")
