@@ -80,7 +80,8 @@ class AuraListHomePinGuardTest {
     fun `Inicio has no section of its own for them, on the phone and on the TV`() {
         val sections = main("ui/screens/HomeScreen.kt").substringAfter("sealed class HomeSection(").substringBefore("internal fun computeHomeSections(")
         assertFalse(sections.contains("data object AiRecommended") || sections.contains("data object WeeklyDiscovery"))
-        val pins = "val pins = auraHomePins(speedDialItems, showSpeedDial, weeklyReady = !weeklySongs.isNullOrEmpty(), aiReady = !aiSongs.isNullOrEmpty())"
+        // Remembered: a play/pause recomposition does not rebuild the quick access.
+        val pins = "val pins = remember(speedDialItems, showSpeedDial, weeklyReady, aiReady) { auraHomePins(speedDialItems, showSpeedDial, weeklyReady, aiReady) }"
         for (file in listOf("ui/newui/AuraHomeScreen.kt", "ui/tv/TvHomeScreen.kt")) {
             val home = main(file)
             assertTrue(file, home.contains(pins))
@@ -97,5 +98,37 @@ class AuraListHomePinGuardTest {
         assertTrue(main("ui/tv/TvLibraryScreen.kt").contains("playlistsViewModel: LibraryPlaylistsViewModel = hiltViewModel()"))
         assertTrue(main("ui/menu/PlaylistMenu.kt").contains("playlist.id !in iad1tya.echo.music.reco.AuraListHomePin.IDS"))
         assertEquals(setOf("AURA_WEEKLY", "AURA_AI_RECS"), AuraListHomePin.IDS)
+    }
+
+    @Test
+    fun `not in the widget nor in Android Auto either - solo alli`() {
+        val widget = main("widget/PlaylistWidgetManager.kt").substringAfter("private fun buildQuickPicks(").substringBefore("private fun PlaylistSnapshot.toQuickPick(")
+        assertTrue(widget.contains("val auraLists = iad1tya.echo.music.reco.AuraListHomePin.IDS"))
+        assertTrue("not from the Inicio pins", widget.contains(".filter { (it.type == \"PLAYLIST\" || it.type == \"LOCAL_PLAYLIST\") && it.id !in auraLists }"))
+        assertTrue("not from the local lists", widget.contains(".filter { (it.browseId == null || it.isLocal) && it.id !in auraLists }"))
+        val auto = main("playback/MediaLibrarySessionCallback.kt")
+        assertTrue(auto.contains("database.playlistsByCreateDateAsc().first()\n                                .filterNot { it.id in iad1tya.echo.music.reco.AuraListHomePin.IDS }"))
+    }
+
+    @Test
+    fun `turning a switch back on pins its list in Inicio again, an unpin holds while it stays on`() {
+        val p = main("reco/AuraListHomePin.kt")
+        assertTrue(p.contains("context.dataStore.edit { it[HomeAutoPinnedKey] = it[HomeAutoPinnedKey].orEmpty() - id }"))
+        val switched = p.substringAfter("fun switchedOn(")
+        assertTrue("the mark goes before the run that pins", switched.indexOf("forget(app, id)") in 0 until switched.indexOf("then()"))
+        val show = main("reco/WeeklyDiscoveryWorker.kt").substringAfter("suspend fun showInLibrary(").substringBefore("suspend fun enqueueIfStale(")
+        val forget = show.indexOf("if (shown) AuraListHomePin.forget(context, PLAYLIST_ID)")
+        assertTrue("weekly: forgotten even when the list does not exist yet", forget >= 0 && forget < show.indexOf("?: return"))
+        val ai = main("ui/screens/settings/AiSettings.kt")
+        assertEquals(
+            "AI: both ways of turning it on",
+            2,
+            Regex(Regex.escape("AuraListHomePin.switchedOn(context, AutoRecoPlaylistWorker.PLAYLIST_ID) { AutoRecoPlaylistWorker.runNow(context) }")).findAll(ai).count(),
+        )
+        // Nothing clears it on a cold start: only the switch does.
+        for (file in listOf("reco/WeeklyDiscoveryWorker.kt", "reco/AutoRecoPlaylistWorker.kt")) {
+            assertTrue(file, !main(file).substringAfter("suspend fun enqueueIfStale(context: Context) {").contains("forget("))
+        }
+        assertTrue("its dead Inicio header flow is gone", !main("viewmodels/HomeViewModel.kt").contains("val aiRecommendedPlaylist"))
     }
 }
