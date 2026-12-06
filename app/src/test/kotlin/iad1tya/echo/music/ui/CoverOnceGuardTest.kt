@@ -52,6 +52,7 @@ class CoverOnceGuardTest {
         val thumb = main("ui/player/Thumbnail.kt")
         val prewarm = thumb.substringAfter("LaunchedEffect(mediaItems, currentMediaIndex, coverWindowPx, dataSaverForCover, hidePlayerThumbnail) {")
             .substringBefore("\n    }\n")
+        assertTrue(prewarm.contains("prewarmIndices(mediaItems.size, currentMediaIndex, if (dataSaverForCover) 0 else PREWARM_AHEAD)"))
         assertTrue(prewarm.contains("val listUri = artworkUri.listCoverUrl()"))
         assertTrue(prewarm.contains(".data(listUri)"))
         assertTrue(prewarm.contains("val coverUri = playerCoverUrl(artworkUri, dataSaverForCover, iad1tya.echo.music.utils.LeanMode.isOn(), coverWindowPx)"))
@@ -72,5 +73,21 @@ class CoverOnceGuardTest {
         assertTrue(main("playback/MusicService.kt").contains("artworkUri = song?.thumbnailUrl?.listCoverUrl(),"))
         assertTrue(main("ui/newui/AuraPlayer.kt").contains("model = mediaMetadata?.thumbnailUrl?.listCoverUrl(),"))
         assertTrue(main("ui/newui/AuraLyricsScreen.kt").contains("model = meta.thumbnailUrl?.listCoverUrl(),"))
+        assertTrue(main("widget/PlaylistWidgetManager.kt").contains("?.let { loadBitmap(it.listCoverUrl(), 180) }"))
+        assertTrue(main("ui/menu/YouTubePlaylistMenu.kt").contains("model = song.thumbnailUrl?.listCoverUrl(),"))
+    }
+
+    @Test
+    fun `the blurred player grounds read the list file too`() {
+        val player = main("ui/newui/AuraPlayer.kt")
+        val ground = player.substringAfter("internal fun rememberAuraGround(").substringBefore("val motion = ")
+        assertTrue(ground.contains("Build.VERSION.SDK_INT >= Build.VERSION_CODES.S }\n        ?.listCoverUrl()"))
+        assertTrue(player.substringAfter("private fun AuraCoverGround(").substringBefore("private fun AuraCoverGroundImage(").contains(".data(url)"))
+    }
+
+    @Test
+    fun `a download pre-caches the list file the offline colours, theme and widget read`() {
+        val download = main("playback/DownloadUtil.kt")
+        assertTrue(download.contains(".data(url.listCoverUrl())"))
     }
 }
