@@ -6101,3 +6101,14 @@ móvil)». Decisiones delegadas (fila ROWN9C). Código: `ui/newui/AuraNovedadesS
 | Novedades ▸ píldora «Hoy» / «Esta semana» / «Este mes» | No sale en los estrenos de los que solo se sabe el año (antes salía todo enero); el año sigue. |
 | Novedades ▸ «Ver todo» y filtros | Enseñan todas las tarjetas, no solo las 60 primeras. |
 | Novedades ▸ «Lanzamientos por género» | Mientras carga un género, un círculo de carga; si no se pudo cargar, «No se pudieron cargar los lanzamientos de este género. Toca para reintentar.» (tocarlo lo pide otra vez, igual que su chip). |
+## Anexo 2026-12-06 (S4): «Ver todo» de los vídeos de un artista, en cuadrícula como la captura — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-06): «El estilo de cuando entro a un artista en el apartado de videos y quiero ver todos los vídeos no me gusta
+como se muestra me gustaría que se vea como la imagen que te estoy dejando». Fila ROWN4A. Es un **cambio de aspecto** de las
+cuadrículas de vídeos: los mismos elementos, el mismo toque, la misma pulsación larga y la misma carga al bajar.
+
+| Pantalla | Qué cambia |
+|---|---|
+| Artista ▸ «Vídeos» ▸ «Ver todo», y cualquier «Ver todo» del artista con vídeos (también «Videos musicales» y las secciones sin lista propia; teléfono, tableta y plegable) | Dos columnas en el móvil (más en pantallas anchas) en lugar de una columna de pósteres a todo el ancho. Cada vídeo es su miniatura 16:9 grande con las esquinas redondeadas y, DEBAJO, el título (hasta 2 líneas) y «artista • N visualizaciones» (el número tal como lo escribe YouTube; si YouTube no lo manda, solo el artista: hoy la lista de «Vídeos» no lo manda). Siguen el indicador de «sonando» y la «E» de explícito; el iconito de tipo «vídeo» de la esquina ya no sale (la miniatura 16:9 ya lo dice). Tocar reproduce como antes; la pulsación larga abre el mismo menú. **(cambio de aspecto)** |
+| Artista ▸ «Ver todo» de álbumes, sencillos y EP, listas, artistas | Sin cambios (pósteres). |
+| TV | Sin cambios (su propia cuadrícula, fila 942). |
