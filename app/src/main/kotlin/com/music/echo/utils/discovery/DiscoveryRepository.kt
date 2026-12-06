@@ -430,8 +430,18 @@ object DiscoveryRepository {
     /** Apple's artworks by English name ([GenreTileArt.normalize]d); [complete] = every room was read today. */
     data class AppleCategoryArt(val art: Map<String, String>, val complete: Boolean)
 
-    /** Today's reading of Apple's rooms for [country]: what [roomsRead] gave, and when the rooms not read may be asked again. */
-    private class AppleArtDay(val day: String, val country: String, val art: Map<String, String>, val roomsRead: Set<String>, val retryAtMs: Long)
+    /**
+     * Today's reading of Apple's rooms for [country]: what [roomsRead] gave (artworks and, for G1, each page's id by the same name),
+     * and when the rooms not read may be asked again.
+     */
+    private class AppleArtDay(
+        val day: String,
+        val country: String,
+        val art: Map<String, String>,
+        val curators: Map<String, String>,
+        val roomsRead: Set<String>,
+        val retryAtMs: Long,
+    )
 
     /** Today's Apple artworks in memory, so a tile asks no disk. */
     @Volatile
@@ -459,9 +469,46 @@ object DiscoveryRepository {
     }
 
     /**
-     * The artwork of each of Apple Music's genre, decade and mood pages for [country]: three requests a day per country, kept on
-     * disk (`category_art.json`) only when all three were read. A room Apple did not answer is asked again after
-     * [APPLE_ART_RETRY_MS], and until then the day is not [AppleCategoryArt.complete].
+     * Today's reading of Apple Music's genre, decade and mood rooms for [country]: three requests a day per country, kept on disk
+     * (`category_art.json` and, G1, `category_curators.json`) only when all three were read. The same read gives the tiles' artworks
+     * and the pages' ids (no second read of the rooms). A room Apple did not answer is asked again after [APPLE_ART_RETRY_MS].
+     */
+    private suspend fun appleRooms(context: Context, country: String, today: LocalDate, nowMs: Long): AppleArtDay =
+        categoryArtMutex.withLock {
+            val day = today.toString()
+            val serializer = MapSerializer(String.serializer(), String.serializer())
+            val known = categoryArtMemory?.takeIf { it.day == day && it.country == country }
+                ?: readDaily(context, "category_art.json", country, today, serializer)?.let { art ->
+                    readDaily(context, "category_curators.json", country, today, serializer)
+                        ?.let { ids -> AppleArtDay(day, country, art, ids, APPLE_ART_ROOMS.toSet(), 0L) }
+                }
+            val state = if (known == null || (known.roomsRead.size < APPLE_ART_ROOMS.size && nowMs >= known.retryAtMs)) {
+                val art = LinkedHashMap(known?.art.orEmpty())
+                val ids = LinkedHashMap(known?.curators.orEmpty())
+                val read = known?.roomsRead.orEmpty().toMutableSet()
+                for (room in APPLE_ART_ROOMS) {
+                    if (room in read) continue
+                    val html = appleRoomPage("https://music.apple.com/$country/room/$room?l=en-US") ?: continue
+                    DiscoveryParsers.appleCuratorArt(html).forEach { (title, url) -> art.putIfAbsent(GenreTileArt.normalize(title), url) }
+                    DiscoveryParsers.appleGenres(html).forEach { ids.putIfAbsent(GenreTileArt.normalize(it.title), it.curatorId) }
+                    read += room
+                }
+                Timber.tag(TAG).i("CATEGORY_ART rooms=%d/%d art=%d pages=%d", read.size, APPLE_ART_ROOMS.size, art.size, ids.size)
+                if (read.size == APPLE_ART_ROOMS.size) {
+                    writeDaily(context, "category_art.json", country, today, serializer, art)
+                    writeDaily(context, "category_curators.json", country, today, serializer, ids)
+                }
+                AppleArtDay(day, country, art, ids, read, nowMs + APPLE_ART_RETRY_MS)
+            } else {
+                known
+            }
+            categoryArtMemory = state
+            state
+        }
+
+    /**
+     * The artwork of each of Apple Music's genre, decade and mood pages for [country] ([appleRooms]); until every room was read
+     * today, the day is not [AppleCategoryArt.complete].
      */
     suspend fun appleCategoryArt(
         context: Context,
@@ -469,46 +516,15 @@ object DiscoveryRepository {
         today: LocalDate = LocalDate.now(),
         nowMs: Long = System.currentTimeMillis(),
     ): AppleCategoryArt = withContext(Dispatchers.IO) {
-        categoryArtMutex.withLock {
-            val day = today.toString()
-            val serializer = MapSerializer(String.serializer(), String.serializer())
-            val known = categoryArtMemory?.takeIf { it.day == day && it.country == country }
-                ?: readDaily(context, "category_art.json", country, today, serializer)?.let { AppleArtDay(day, country, it, APPLE_ART_ROOMS.toSet(), 0L) }
-            val state = if (known == null || (known.roomsRead.size < APPLE_ART_ROOMS.size && nowMs >= known.retryAtMs)) {
-                val art = LinkedHashMap(known?.art.orEmpty())
-                val read = known?.roomsRead.orEmpty().toMutableSet()
-                for (room in APPLE_ART_ROOMS) {
-                    if (room in read) continue
-                    val html = appleRoomPage("https://music.apple.com/$country/room/$room?l=en-US") ?: continue
-                    DiscoveryParsers.appleCuratorArt(html).forEach { (title, url) -> art.putIfAbsent(GenreTileArt.normalize(title), url) }
-                    read += room
-                }
-                Timber.tag(TAG).i("CATEGORY_ART rooms=%d/%d art=%d", read.size, APPLE_ART_ROOMS.size, art.size)
-                if (read.size == APPLE_ART_ROOMS.size) writeDaily(context, "category_art.json", country, today, serializer, art)
-                AppleArtDay(day, country, art, read, nowMs + APPLE_ART_RETRY_MS)
-            } else {
-                known
-            }
-            categoryArtMemory = state
-            AppleCategoryArt(state.art, state.roomsRead.size == APPLE_ART_ROOMS.size)
-        }
+        val state = appleRooms(context, country, today, nowMs)
+        AppleCategoryArt(state.art, state.roomsRead.size == APPLE_ART_ROOMS.size)
     }
 
     // ── Inside a genre / mood: Apple Music's lists of the same page (owner 2026-12-06, G1) ─────────────────────────
 
-    private val curatorsMutex = Mutex()
-
-    /** Today's page ids of Apple's rooms for [country]: what [roomsRead] gave, and when the rooms not read may be asked again. */
-    private class AppleCuratorsDay(val day: String, val country: String, val ids: Map<String, String>, val roomsRead: Set<String>, val retryAtMs: Long)
-
-    @Volatile
-    private var curatorsMemory: AppleCuratorsDay? = null
-
     /**
      * The page id of each of Apple Music's genre, decade and mood pages for [country], by English name ([GenreTileArt.normalize]d),
-     * read from the rooms [appleCategoryArt] reads: three requests a day per country, asked only when a genre / mood page is opened,
-     * kept on disk (`category_curators.json`) only when all three were read. A room Apple did not answer is asked again after
-     * [APPLE_ART_RETRY_MS]. Null = none known.
+     * from the same daily read of the rooms as the tiles' artworks ([appleRooms]). Null = none known.
      */
     suspend fun appleCurators(
         context: Context,
@@ -516,29 +532,7 @@ object DiscoveryRepository {
         today: LocalDate = LocalDate.now(),
         nowMs: Long = System.currentTimeMillis(),
     ): Map<String, String>? = withContext(Dispatchers.IO) {
-        curatorsMutex.withLock {
-            val day = today.toString()
-            val serializer = MapSerializer(String.serializer(), String.serializer())
-            val known = curatorsMemory?.takeIf { it.day == day && it.country == country }
-                ?: readDaily(context, "category_curators.json", country, today, serializer)?.let { AppleCuratorsDay(day, country, it, APPLE_ART_ROOMS.toSet(), 0L) }
-            val state = if (known == null || (known.roomsRead.size < APPLE_ART_ROOMS.size && nowMs >= known.retryAtMs)) {
-                val ids = LinkedHashMap(known?.ids.orEmpty())
-                val read = known?.roomsRead.orEmpty().toMutableSet()
-                for (room in APPLE_ART_ROOMS) {
-                    if (room in read) continue
-                    val html = appleRoomPage("https://music.apple.com/$country/room/$room?l=en-US") ?: continue
-                    DiscoveryParsers.appleGenres(html).forEach { ids.putIfAbsent(GenreTileArt.normalize(it.title), it.curatorId) }
-                    read += room
-                }
-                Timber.tag(TAG).i("CURATORS rooms=%d/%d pages=%d", read.size, APPLE_ART_ROOMS.size, ids.size)
-                if (read.size == APPLE_ART_ROOMS.size) writeDaily(context, "category_curators.json", country, today, serializer, ids)
-                AppleCuratorsDay(day, country, ids, read, nowMs + APPLE_ART_RETRY_MS)
-            } else {
-                known
-            }
-            curatorsMemory = state
-            state.ids.takeIf { it.isNotEmpty() }
-        }
+        appleRooms(context, country, today, nowMs).curators.takeIf { it.isNotEmpty() }
     }
 
     /** One editorial playlist of an Apple Music genre, decade or mood page. */
@@ -683,6 +677,12 @@ object DiscoveryRepository {
 
     private val gridMutex = Mutex()
 
+    /**
+     * `day|language` of a search page read today with no music category in it (on 2026-12-05 and 12-06 the test network got it
+     * without its `initialState` data): not read again that day while the app runs, so each genre / mood page opened costs no download.
+     */
+    private var categoriesMissing: String? = null
+
     /** Spotify's «Explorar todo» grid in the app's language (one request a day), music categories only. */
     suspend fun spotifyCategories(context: Context, today: LocalDate = LocalDate.now()): List<DiscoveryParsers.SpotifyCategory>? =
         withContext(Dispatchers.IO) {
@@ -691,10 +691,16 @@ object DiscoveryRepository {
                 readDaily(context, "categories.json", language, today, ListSerializer(CachedCategory.serializer()))?.let { cached ->
                     return@withContext cached.map { DiscoveryParsers.SpotifyCategory(it.id, it.title, it.imageUrl, it.color) }
                 }
-                val grid = get("https://open.spotify.com/search", language)?.let(DiscoveryParsers::spotifyCategories).orEmpty()
+                val missing = "$today|$language"
+                if (categoriesMissing == missing) return@withContext null
+                val page = get("https://open.spotify.com/search", language)
+                val grid = page?.let(DiscoveryParsers::spotifyCategories).orEmpty()
                 val music = DiscoveryRules.musicCategories(grid)
                 Timber.tag(TAG).i("CATEGORIES lang=%s grid=%d music=%d", language, grid.size, music.size)
-                if (music.isEmpty()) return@withContext null
+                if (music.isEmpty()) {
+                    if (page != null) categoriesMissing = missing
+                    return@withContext null
+                }
                 writeDaily(context, "categories.json", language, today, ListSerializer(CachedCategory.serializer()), music.map { CachedCategory(it.id, it.title, it.imageUrl, it.color) })
                 music
             }

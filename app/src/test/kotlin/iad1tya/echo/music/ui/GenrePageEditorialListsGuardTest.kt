@@ -63,6 +63,22 @@ class GenrePageEditorialListsGuardTest {
     }
 
     @Test
+    fun `Apple's rooms are read once for the tiles and the pages, and a Spotify page with no data is not read again that day`() {
+        val repo = main("utils/discovery/DiscoveryRepository.kt")
+        assertTrue(
+            "one read of the rooms",
+            Regex(Regex.escape("appleRoomPage(\"https://music.apple.com/\$country/room/\$room?l=en-US\")")).findAll(repo).count() == 1,
+        )
+        val art = repo.substringAfter("suspend fun appleCategoryArt(").substringBefore("\n    }\n")
+        val curators = repo.substringAfter("suspend fun appleCurators(").substringBefore("\n    }\n")
+        assertTrue(art.contains("appleRooms(context, country, today, nowMs)"))
+        assertTrue(curators.contains("appleRooms(context, country, today, nowMs).curators"))
+        val grid = repo.substringAfter("suspend fun spotifyCategories(").substringBefore("\n        }\n")
+        assertTrue("no second download that day", grid.contains("if (categoriesMissing == missing) return@withContext null"))
+        assertTrue("only when the page was read", grid.contains("if (page != null) categoriesMissing = missing"))
+    }
+
+    @Test
     fun `the two shelf titles exist in English and Spanish`() {
         for (dir in listOf("values", "values-es")) {
             val strings = File(root, "app/src/main/res/$dir/discovery_strings.xml").readText()
