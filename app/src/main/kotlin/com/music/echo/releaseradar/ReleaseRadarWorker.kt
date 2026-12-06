@@ -1024,6 +1024,9 @@ class ReleaseRadarWorker(
 
         private val PASS_LOCK = Mutex()
 
+        /** Registry ROWNE5: a pass is writing the table — its last step (Apple's) runs after [LAST_RUN_KEY] is written. */
+        internal fun passRunning(): Boolean = PASS_LOCK.isLocked
+
         /**
          * Pull-to-refresh: one pass in the foreground, not a cancellable background job. Row 968 (owner 2026-12-06): it runs
          * in the app's scope and the caller only waits for it, so leaving Novedades (Back destroys its view model) no longer

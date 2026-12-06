@@ -484,8 +484,14 @@ fun AuraNovedadesScreen(
                         AuraSectionHeader(
                             title = listTitle,
                             label = stringResource(R.string.radar_playlist_subtitle),
-                            onClick = { navController.navigate("local_playlist/${RadarPlaylist.PLAYLIST_ID}") },
-                            onPlayAll = { auraPlayAllSongs(playerConnection, listTitle, radarListSongs) },
+                            onClick = {
+                                ActionLog.tap(ActionId.NOV_RADAR_LIST_OPEN)
+                                navController.navigate("local_playlist/${RadarPlaylist.PLAYLIST_ID}")
+                            },
+                            onPlayAll = {
+                                ActionLog.tap(ActionId.NOV_RADAR_LIST_PLAY)
+                                auraPlayAllSongs(playerConnection, listTitle, radarListSongs)
+                            },
                             leading = {
                                 AuraCover(
                                     thumbnailUrl = weekList.thumbnails.firstOrNull(),

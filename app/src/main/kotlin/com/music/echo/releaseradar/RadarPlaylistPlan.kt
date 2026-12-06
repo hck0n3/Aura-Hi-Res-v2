@@ -14,8 +14,9 @@ import java.time.temporal.TemporalAdjusters
  *
  *  - One song per release, at most [PER_ARTIST] releases per artist, at most [TARGET] songs.
  *  - The artists subscribed in Aura first (their rows carry the artist id), then the newest release first.
- *  - Nothing hidden with «No recomendar» (the release, its artist, or the song), and no release or song of the last
- *    [HISTORY_WEEKS] weeks: longer than the radar keeps a release ([ReleaseRadarRetention.MAX_AGE_DAYS]), so none comes back.
+ *  - Nothing hidden with «No recomendar» (the release, its artist, or the song), and no release or song (by id or by
+ *    [iad1tya.echo.music.playback.NoRepeatKey]) of the last [HISTORY_WEEKS] weeks: longer than the radar keeps a release
+ *    ([ReleaseRadarRetention.MAX_AGE_DAYS]), so none comes back.
  */
 object RadarPlaylistPlan {
     const val TARGET = 30
@@ -50,22 +51,24 @@ object RadarPlaylistPlan {
             )
             .toList()
 
-    /** A release's song: the one named like the release (its title track), else its first. */
-    fun <T> pickTrack(releaseTitle: String, tracks: List<T>, title: (T) -> String): T? {
+    /** A release's songs in the order they are tried: the one named like the release (its title track) first, then the rest. */
+    fun <T> ordered(releaseTitle: String, tracks: List<T>, title: (T) -> String): List<T> {
         val wanted = NoRepeatKey.normalizeTitle(releaseTitle)
-        return tracks.firstOrNull { wanted.isNotEmpty() && NoRepeatKey.normalizeTitle(title(it)) == wanted } ?: tracks.firstOrNull()
+        val titleTrack = tracks.firstOrNull { wanted.isNotEmpty() && NoRepeatKey.normalizeTitle(title(it)) == wanted } ?: return tracks
+        return listOf(titleTrack) + tracks.filter { it !== titleTrack }
     }
 
     /**
-     * Walks [releases] in order and keeps one song each ([pick]: null when the release gives none), skipping a song of the
-     * remembered weeks ([used]), one already taken this week (by id or by [songKey]) and a disliked one. An artist that has
+     * Walks [releases] in order and keeps one song each: the first of its [tracks] (in [ordered]'s order; empty when the release
+     * gives none) that is not of the remembered weeks ([used] holds their song ids and [songKey]s — the same song comes back under
+     * another id when its single becomes an album or a deluxe), not taken this week, and not disliked. An artist that has
      * [perArtist] releases in the list is not asked again, and the walk stops at [target] songs, so no request is spent on a
      * release that could not be used.
      */
     suspend fun <T> fill(
         releases: List<ReleaseRadarItem>,
         used: Set<String>,
-        pick: suspend (ReleaseRadarItem) -> T?,
+        tracks: suspend (ReleaseRadarItem) -> List<T>,
         songId: (T) -> String,
         songKey: (T) -> String,
         isDisliked: (T) -> Boolean,
@@ -81,14 +84,24 @@ object RadarPlaylistPlan {
             val artist = NoRepeatKey.normalizeArtist(release.artist).ifEmpty { "#" + release.playId }
             val n = perArtistCount[artist] ?: 0
             if (n >= perArtist) continue
-            val song = pick(release) ?: continue
-            val id = songId(song)
-            if (id.isBlank() || id in used || id in seenIds || isDisliked(song) || !seenKeys.add(songKey(song))) continue
-            seenIds += id
+            val song = tracks(release).firstOrNull { t ->
+                val id = songId(t)
+                val key = songKey(t)
+                id.isNotBlank() && id !in used && id !in seenIds && key !in used && key !in seenKeys && !isDisliked(t)
+            } ?: continue
+            seenIds += songId(song)
+            seenKeys += songKey(song)
             perArtistCount[artist] = n + 1
             chosen += release to song
             if (chosen.size >= target) break
         }
         return chosen
     }
+
+    /** What a week leaves in the history: its releases, and its songs by id and by [songKey]. Keys never hold `,` or `;`. */
+    fun <T> historyBatch(chosen: List<Pair<ReleaseRadarItem, T>>, songId: (T) -> String, songKey: (T) -> String): List<String> =
+        chosen.map { it.first.playId } + chosen.map { songId(it.second) } + chosen.map { songKey(it.second) }
+
+    /** A cached answer is still good while younger than [ttlMs]; a clock moved back counts as expired. */
+    fun fresh(savedAtMs: Long, nowMs: Long, ttlMs: Long): Boolean = nowMs >= savedAtMs && nowMs - savedAtMs < ttlMs
 }

@@ -36,9 +36,11 @@ import timber.log.Timber
  * ([RadarPlaylistPlan] decides). It lives in Novedades only: never bookmarked, so it is in neither the Library nor Inicio.
  * Novedades' own cumulative feed (rows 674/675) is only read.
  *
- * Cost (rule 7): checked after every radar pass and on each entry of Novedades — a row read and a preference read — and built
- * once per Friday week, after a pass of that week. Each release costs one album lookup, ever: the song picked from it is kept
- * by album ([PICKS_KEY]). With «Ahorro de datos» on it waits for Wi-Fi (row 994). Only counts are logged (AGENTS rule 4).
+ * Cost (rule 7): checked after every radar pass (once it has wholly ended) and on each entry of Novedades — a row read and a
+ * preference read — and built once per Friday week, after a pass of that week. A release's songs are read from the database when
+ * its album is stored, else asked of YouTube once and kept by album ([PICKS_KEY]); an album that gave no playable song is asked
+ * again after [EMPTY_TTL_MS], one YouTube does not serve after [UNSERVED_TTL_MS]. With «Ahorro de datos» on it waits for Wi-Fi
+ * (row 994). Only counts are logged (AGENTS rule 4).
  */
 object RadarPlaylist {
     private const val TAG = "RadarPlaylist"
@@ -46,16 +48,25 @@ object RadarPlaylist {
     /** FIXED id of the single list — always looked up by id, never by name. */
     const val PLAYLIST_ID = "AURA_RADAR"
 
-    /** The remembered weeks ([WeeklyDiscoveryPlan.pushHistory]'s format): album ids and song ids. In `app_prefs`. */
+    /** The remembered weeks ([WeeklyDiscoveryPlan.pushHistory]'s format, [RadarPlaylistPlan.historyBatch]). In `app_prefs`. */
     private const val HISTORY_KEY = "release_radar_list_history"
 
-    /** Album id → the song picked from it ("" = the album gave none), so a release is looked up once. In `app_prefs`. */
+    /**
+     * Album id → what YouTube answered for it, in `app_prefs`: `S:<song ids in album order>` (kept while the album is in the
+     * radar), `E:<epoch ms>` (no playable song), `X:<epoch ms>` (not served).
+     */
     private const val PICKS_KEY = "release_radar_list_picks"
+
+    /** Songs greyed out on release day get another chance after this. */
+    private const val EMPTY_TTL_MS = 2L * 24 * 60 * 60 * 1000
+
+    /** An album YouTube does not serve (an answer that was not a network error) is not asked again before this. */
+    private const val UNSERVED_TTL_MS = 24L * 60 * 60 * 1000
 
     /** The radar pass ([ReleaseRadarWorker.LAST_RUN_KEY]) after which a run ended without a new list: not tried again until the next. */
     private const val TRIED_PASS_KEY = "release_radar_list_tried_pass"
 
-    /** Lookups failing in a row that end the run without touching the list (no network): the next pass tries again. */
+    /** Network errors in a row that end the run without touching the list: the next pass or entry tries again. */
     private const val MAX_FAILURES_IN_A_ROW = 3
 
     private val LOCK = Mutex()
@@ -86,6 +97,8 @@ object RadarPlaylist {
         val now = LocalDateTime.now()
         val lastPassMs = prefs.getLong(ReleaseRadarWorker.LAST_RUN_KEY, 0L)
         val lastPass = if (lastPassMs > 0L) LocalDateTime.ofInstant(Instant.ofEpochMilli(lastPassMs), ZoneId.systemDefault()) else null
+        // A pass still writing the table (Apple's step comes after LAST_RUN_KEY): it checks again once it has wholly ended.
+        if (ReleaseRadarWorker.passRunning()) return
         val existing = database.getPlaylistById(PLAYLIST_ID)?.playlist
         if (!RadarPlaylistPlan.isDue(existing?.lastUpdateTime, lastPass, now)) return
         if (prefs.getLong(TRIED_PASS_KEY, 0L) == lastPassMs) return
@@ -106,33 +119,56 @@ object RadarPlaylist {
         }
         var requests = 0
         var failuresInARow = 0
-        suspend fun pick(release: ReleaseRadarItem): Song? {
-            picks[release.playId]?.let { cached ->
-                if (cached.isEmpty()) return null
-                database.getSongById(cached)?.let { return it }
+        var networkFailed = false
+        suspend fun songsOf(ids: List<String>): List<Song> = ids.mapNotNull { database.getSongById(it) }
+        suspend fun tracks(release: ReleaseRadarItem): List<Song> {
+            val nowMs = System.currentTimeMillis()
+            val cached = picks[release.playId]
+            if (cached != null && cached.length >= 2) {
+                val value = cached.substring(2)
+                when {
+                    cached.startsWith("S:") -> songsOf(value.split(',').filter { it.isNotBlank() }).takeIf { it.isNotEmpty() }?.let { return it }
+                    cached.startsWith("E:") -> if (RadarPlaylistPlan.fresh(value.toLongOrNull() ?: 0L, nowMs, EMPTY_TTL_MS)) return emptyList()
+                    cached.startsWith("X:") -> if (RadarPlaylistPlan.fresh(value.toLongOrNull() ?: 0L, nowMs, UNSERVED_TTL_MS)) return emptyList()
+                }
             }
+            // An album the user opened (or saved) is already stored with its songs: no request.
+            database.albumWithSongs(release.playId).first()?.songs?.takeIf { it.isNotEmpty() }?.let { return it }
             requests++
-            val page = YouTube.album(release.playId).getOrNull()
+            val result = YouTube.album(release.playId)
+            val page = result.getOrNull()
             if (page == null) {
-                if (++failuresInARow >= MAX_FAILURES_IN_A_ROW) throw NoNetwork()
-                return null
+                val error = result.exceptionOrNull()
+                if (error is CancellationException) throw error
+                if (isNetworkError(error)) {
+                    networkFailed = true
+                    if (++failuresInARow >= MAX_FAILURES_IN_A_ROW) throw NoNetwork()
+                } else {
+                    failuresInARow = 0
+                    picks[release.playId] = "X:$nowMs"
+                }
+                return emptyList()
             }
             failuresInARow = 0
-            val meta = RadarPlaylistPlan.pickTrack(release.title, page.songs.filterNot { it.unavailable }) { it.title }?.toMediaMetadata()
-            picks[release.playId] = meta?.id.orEmpty()
-            if (meta == null) return null
-            // The row the list will point to (insert-IGNORE: a song already stored keeps its row).
-            database.withTransaction { insert(meta) }
-            return database.getSongById(meta.id)
+            val metas = page.songs.filterNot { it.unavailable }.map { it.toMediaMetadata() }
+            if (metas.isEmpty()) {
+                picks[release.playId] = "E:$nowMs"
+                return emptyList()
+            }
+            // The rows the list may point to (insert-IGNORE: a song already stored keeps its row).
+            database.withTransaction { metas.forEach { insert(it) } }
+            picks[release.playId] = "S:" + metas.joinToString(",") { it.id }
+            return songsOf(metas.map { it.id })
         }
 
+        val songKey: (Song) -> String = { NoRepeatKey.of(it.song.title, it.artists.firstOrNull()?.name) }
         val chosen = try {
             RadarPlaylistPlan.fill(
                 releases = releases,
                 used = used,
-                pick = { pick(it) },
+                tracks = { release -> RadarPlaylistPlan.ordered(release.title, tracks(release)) { it.song.title } },
                 songId = { it.id },
-                songKey = { NoRepeatKey.of(it.song.title, it.artists.firstOrNull()?.name) },
+                songKey = songKey,
                 isDisliked = { DislikeMatch.isDisliked(disliked, it) },
             )
         } catch (e: NoNetwork) {
@@ -143,12 +179,17 @@ object RadarPlaylist {
         }
         if (chosen == null) return
         if (chosen.isEmpty()) {
-            // No release it has not had yet: last week's list stays (it is checked again after the next pass).
-            prefs.edit().putLong(TRIED_PASS_KEY, lastPassMs).apply()
-            Timber.tag(TAG).i("RADAR_LIST kept_last releases=%d requests=%d", releases.size, requests)
+            // No release it has not had yet: last week's list stays. Checked again after the next pass — or at the next entry when a
+            // lookup failed for the network (that is not «nothing new»).
+            if (!networkFailed) prefs.edit().putLong(TRIED_PASS_KEY, lastPassMs).apply()
+            Timber.tag(TAG).i("RADAR_LIST kept_last releases=%d requests=%d network_failed=%b", releases.size, requests, networkFailed)
             return
         }
 
+        // The history first, written to disk before the list is replaced: a crash in between can only lose this week's songs for
+        // later weeks, never bring them back.
+        val batch = RadarPlaylistPlan.historyBatch(chosen, { it.id }, songKey)
+        prefs.edit().putString(HISTORY_KEY, WeeklyDiscoveryPlan.pushHistory(history, batch, RadarPlaylistPlan.HISTORY_WEEKS)).commit()
         val name = context.getString(R.string.radar_playlist_title)
         database.withTransaction {
             if (existing == null) {
@@ -161,8 +202,6 @@ object RadarPlaylist {
                 insert(PlaylistSongMap(playlistId = PLAYLIST_ID, songId = song.id, position = index))
             }
         }
-        val batch = chosen.map { (release, _) -> release.playId } + chosen.map { (_, song) -> song.id }
-        prefs.edit().putString(HISTORY_KEY, WeeklyDiscoveryPlan.pushHistory(history, batch, RadarPlaylistPlan.HISTORY_WEEKS)).apply()
         Timber.tag(TAG).i("RADAR_LIST refreshed songs=%d releases=%d requests=%d", chosen.size, releases.size, requests)
     }
 
@@ -171,6 +210,9 @@ object RadarPlaylist {
         val held = rows.mapTo(HashSet()) { it.playId }
         prefs.edit().putStringSet(PICKS_KEY, picks.filterKeys { it in held }.map { (k, v) -> "$k\t$v" }.toSet()).apply()
     }
+
+    /** A failure on the way (no route, timeout, connection reset), not an answer: ktor's timeouts are IOExceptions too. */
+    private fun isNetworkError(e: Throwable?): Boolean = generateSequence(e) { it.cause }.take(8).any { it is java.io.IOException }
 
     private fun metered(context: Context): Boolean =
         runCatching { context.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered }.getOrDefault(true)

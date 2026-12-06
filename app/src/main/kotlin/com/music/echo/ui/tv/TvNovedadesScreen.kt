@@ -184,7 +184,10 @@ internal fun TvNovedadesScreen(
                         TvShelf(
                             title = listTitle,
                             modifier = Modifier.padding(bottom = TvSpacing.ShelfGap),
-                            onPlayAll = { auraPlayAllSongs(playerConnection, listTitle, radarListSongs) },
+                            onPlayAll = {
+                                ActionLog.tap(ActionId.TV_NOV_RADAR_LIST_PLAY)
+                                auraPlayAllSongs(playerConnection, listTitle, radarListSongs)
+                            },
                         ) {
                             item(key = weekList.id) {
                                 val tile = weekList.toTvTile(kinds).copy(title = listTitle)
@@ -192,7 +195,10 @@ internal fun TvNovedadesScreen(
                                     tile = tile,
                                     memory = memory,
                                     onFocused = { focus.value = tile },
-                                    onClick = { navController.navigate("local_playlist/${RadarPlaylist.PLAYLIST_ID}") },
+                                    onClick = {
+                                        ActionLog.tap(ActionId.TV_NOV_RADAR_LIST_OPEN)
+                                        navController.navigate("local_playlist/${RadarPlaylist.PLAYLIST_ID}")
+                                    },
                                 )
                             }
                         }
