@@ -1,6 +1,9 @@
 package iad1tya.echo.music.ui.newui
 
+import iad1tya.echo.music.db.DatabaseDao
 import iad1tya.echo.music.db.entities.PlaylistEntity
+import iad1tya.echo.music.playback.queues.ListQueue
+import kotlinx.coroutines.flow.first
 
 /**
  * Where the player's «Ir a la lista» chip leads (owner 2026-11-22): it exists only while the playing song is in at least one of
@@ -36,17 +39,44 @@ internal object PlayerPlaylistRoute {
     /** The song is IN this list, so the row has songs: the Library opens such a list on its local page too (`Library.kt`). */
     fun route(playlistId: String): String = "local_playlist/$playlistId"
 
+    /** What [sourceRoute] asks the database ([DatabaseLookup] in the app, a fake in the tests). */
+    interface Lookup {
+        suspend fun playlistExists(id: String): Boolean
+
+        /** The id of the saved (bookmarked) local row of a YouTube list, or null. */
+        suspend fun savedPlaylistIdFor(browseId: String): String?
+    }
+
+    class DatabaseLookup(private val database: DatabaseDao) : Lookup {
+        override suspend fun playlistExists(id: String): Boolean = database.getPlaylistById(id) != null
+
+        override suspend fun savedPlaylistIdFor(browseId: String): String? =
+            listOf(browseId, "VL$browseId").firstNotNullOfOrNull { key ->
+                database.playlistByBrowseId(key).first()?.playlist?.takeIf { it.bookmarkedAt != null }?.id
+            }
+    }
+
+    /**
+     * The «Reproduciendo desde» line opens a page only for the queue this player is showing: not in a Listen Together room, not
+     * while it mirrors another device (row 537), and only with the queue's title to name it.
+     */
+    fun sourceDoorShown(inRoom: Boolean, mirroringAnotherDevice: Boolean, queueTitle: String?): Boolean =
+        !inRoom && !mirroringAnotherDevice && !queueTitle.isNullOrBlank()
+
     /**
      * Owner 2026-12-06 («si estoy en una lista mía o no, desde el reproductor me permita volver a esa lista»): the page of the
-     * list the queue was started from, read from its Enhanced Shuffle context ([iad1tya.echo.music.playback.ShuffleContexts]),
-     * yours or not. Null when there is no list to go back to: a radio, a mix (`AP:taste-mix`), «Pedir música» (`MR:`), a
-     * search, the whole library (`LIB:`). «Mi top» opens at the user's own size ([topSize]).
+     * list the queue was started from, yours or not. [explicitRoute] ([iad1tya.echo.music.playback.queues.ListQueue.sourceRoute])
+     * wins: a list of another platform, or none at all for another device's queue. Otherwise it is read from the queue's Enhanced
+     * Shuffle context ([iad1tya.echo.music.playback.ShuffleContexts]). Null when there is no list to go back to: a radio, a mix
+     * (`AP:taste-mix`), «Pedir música» (`MR:`), a search, the whole library (`LIB:`), a list deleted since. A saved YouTube list
+     * opens its library page, like «Ir a la lista»; «Mi top» opens at the user's own size ([topSize]).
      */
-    fun sourceRoute(contextId: String?, topSize: String): String? {
+    suspend fun sourceRoute(explicitRoute: String?, contextId: String?, topSize: String, lookup: Lookup): String? {
+        if (explicitRoute != null) return explicitRoute.takeIf { it != ListQueue.NO_SOURCE_ROUTE }
         val id = contextId ?: return null
         fun after(prefix: String): String? = if (id.startsWith(prefix)) id.removePrefix(prefix).takeIf { it.isNotBlank() } else null
-        after("PL:")?.let { return route(it) }
-        after("OL:")?.let { return "online_playlist/$it" }
+        after("PL:")?.let { return if (lookup.playlistExists(it)) route(it) else null }
+        after("OL:")?.let { return lookup.savedPlaylistIdFor(it)?.let(::route) ?: "online_playlist/$it" }
         after("AL:")?.let { return "album/$it" }
         after("AR:")?.let { return "artist/$it" }
         return when (id) {

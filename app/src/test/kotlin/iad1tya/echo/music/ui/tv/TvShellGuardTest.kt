@@ -580,8 +580,8 @@ class TvShellGuardTest {
         assertTrue(tv.contains("val asSongList = viewModel.isSongPlaylist || (pageItems.firstOrNull() is SongItem &&"))
         assertTrue(items.contains("val asSongList = viewModel.isSongPlaylist || (pageItems.firstOrNull() is SongItem &&"))
         // A song plays the page from it through ONE shared body; the TV never builds its own queue.
-        assertTrue(items.contains("auraArtistItemsPlayFrom(playerConnection, title, pageItems, song)"))
-        assertTrue(tv.contains("auraArtistItemsPlayFrom(playerConnection, title, pageItems, song)"))
+        assertTrue(items.contains("auraArtistItemsPlayFrom(playerConnection, title, pageItems, song, viewModel.sourceRoute)"))
+        assertTrue(tv.contains("auraArtistItemsPlayFrom(playerConnection, title, pageItems, song, viewModel.sourceRoute)"))
         assertEquals("one queue body", 1, Regex("""ListQueue\(""").findAll(items).count())
         assertFalse(tv.contains("ListQueue(") || tv.contains("YouTubeQueue("))
         // A list of songs is the TV album page; a missing track keeps its place, dimmed and inert; «Reintentar» at the end.
@@ -611,7 +611,7 @@ class TvShellGuardTest {
         // (1) A list of another platform: the Aura page's Aleatorio, Descargar, Buscar and Más, through the Aura page's own functions.
         val actions = tv.substringAfter("if (external) {").substringBefore("content = {")
         for (call in listOf(
-            "auraExternalListShuffle(playerConnection, title, pageSongs)",
+            "auraExternalListShuffle(playerConnection, title, pageSongs, viewModel.sourceRoute)",
             "ActionLog.tap(ActionId.TV_COL_DOWNLOAD); downloadSongs = pageSongs",
             "ActionLog.tap(ActionId.TV_COL_SEARCH)",
             "YouTubeSelectionSongMenu(songSelection = pageSongs, onDismiss = menuState::dismiss, clearAction = {})",
@@ -623,7 +623,7 @@ class TvShellGuardTest {
         assertTrue(tv.contains("rememberAuraSongItemsDownloadState(") && external.contains("val downloadState = rememberAuraSongItemsDownloadState(songs)"))
         assertTrue(tv.contains("auraExternalListRows(pageItems.filterIsInstance<SongItem>(), query.text)"))
         assertTrue(external.contains("val shownRows = remember(rows, query) { auraExternalListRows(rows, query) }"))
-        assertTrue(external.contains("onShuffle = { auraExternalListShuffle(playerConnection, title, songs) },"))
+        assertTrue(external.contains("onShuffle = { auraExternalListShuffle(playerConnection, title, songs, viewModel.sourceRoute) },"))
         assertEquals("one shuffle body", 1, Regex("""startShuffled = true""").findAll(external).count())
         // Back closes the search first (the Aura page's rule), the remote back on «Buscar».
         assertTrue(tv.contains("if (searching) {\n        BackHandler {\n            tvRequestFocus(searchButton)"))

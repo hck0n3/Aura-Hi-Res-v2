@@ -7,6 +7,13 @@ import androidx.navigation.NavController
  * same destination pattern, same argument value).
  */
 internal fun NavController.isAlreadyAt(route: String): Boolean {
+    if ('?' in route) {
+        val current = currentBackStackEntry ?: return false
+        val pattern = current.destination.route ?: return false
+        val args = current.arguments ?: return false
+        @Suppress("DEPRECATION")
+        return sameQueryRoute(pattern, { name -> args.get(name)?.toString() }, route)
+    }
     val id = route.substringAfter('/', "")
     if (id.isEmpty()) return false
     val current = currentBackStackEntry ?: return false
@@ -22,4 +29,23 @@ internal fun NavController.isAlreadyAt(route: String): Boolean {
  */
 internal fun NavController.navigateOnce(route: String) {
     if (!isAlreadyAt(route)) navigate(route)
+}
+
+/**
+ * Row ROWNE3: a route with a query (`artist/<id>/items?browseId=…&params=…`, the page of a list of another platform) is the
+ * screen on top when its destination [pattern], filled with that screen's own arguments ([arg]), names the same path and the same
+ * non-empty query values. Values in [route] may be URL-encoded; the screen's arguments are already decoded.
+ */
+internal fun sameQueryRoute(pattern: String, arg: (String) -> String?, route: String): Boolean {
+    val filled = Regex("""\{([^}]+)\}""").replace(pattern) { arg(it.groupValues[1]).orEmpty() }
+    return queryRouteParts(filled, decode = false) == queryRouteParts(route, decode = true)
+}
+
+private fun queryRouteParts(route: String, decode: Boolean): Pair<String, Set<String>> {
+    val query = route.substringAfter('?', "").split('&').mapNotNull { pair ->
+        val key = pair.substringBefore('=')
+        val value = pair.substringAfter('=', "").let { if (decode) java.net.URLDecoder.decode(it.replace("+", "%2B"), "UTF-8") else it }
+        if (key.isEmpty() || value.isEmpty()) null else "$key=$value"
+    }
+    return route.substringBefore('?') to query.toSet()
 }

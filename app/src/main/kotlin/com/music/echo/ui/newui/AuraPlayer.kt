@@ -78,6 +78,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -493,8 +494,11 @@ private fun AuraPlayerShape(
     val queueTitle by playerConnection.queueTitle.collectAsState()
     // Row ROWNE3 (owner 2026-12-06): the page of the list the queue was started from, yours or not, so that line opens it.
     val (topSize) = rememberPreference(TopSize, "50")
-    val sourceRoute = remember(queueWindowsForShuffle, topSize) {
-        PlayerPlaylistRoute.sourceRoute(playerConnection.sourceContextId, topSize)
+    // Two indexed Room reads when the queue changes (a list deleted since, a saved YouTube list), never polled.
+    val sourceRoute by produceState<String?>(null, queueWindowsForShuffle, topSize) {
+        value = PlayerPlaylistRoute.sourceRoute(
+            playerConnection.sourceRoute, playerConnection.sourceContextId, topSize, PlayerPlaylistRoute.DatabaseLookup(database),
+        )
     }
 
     val castHandler = remember(playerConnection) {
@@ -1351,7 +1355,7 @@ private fun AuraPlayerShape(
                     // Row ROWNE3 (owner 2026-12-06): with the queue started from a list, the line names that list and opens it.
                     // Not while this player mirrors another device (row 537): this device's queue is not what is shown.
                     val sourceDoor = sourceRoute?.takeIf {
-                        listenTogetherRole == RoomRole.NONE && !remoteActive && !queueTitle.isNullOrBlank()
+                        PlayerPlaylistRoute.sourceDoorShown(listenTogetherRole != RoomRole.NONE, remoteActive, queueTitle)
                     }
                     // A live session outranks the queue title: it is state the user can act on.
                     val contextLine = when (listenTogetherRole) {
@@ -1369,11 +1373,12 @@ private fun AuraPlayerShape(
                             text = contextLine,
                             color = if (listenTogetherRole != RoomRole.NONE) AuraPalette.Violet
                             else AuraPalette.OnGroundFaint,
-                            modifier = if (sourceDoor == null) Modifier else Modifier
+                            // The same padding with or without the door, so the header never changes height under the cover.
+                            modifier = (if (sourceDoor == null) Modifier else Modifier
                                 .tvFocusable(isTvOrCar, RoundedCornerShape(8.dp))
                                 .unstealableClick(openSource)
                                 .clickable(role = Role.Button, onClick = openSource)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(8.dp)))
                                 .padding(horizontal = 8.dp, vertical = 4.dp),
                         )
                     }

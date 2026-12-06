@@ -186,6 +186,7 @@ internal fun AuraExternalListScreen(
                     title = title,
                     items = songs.map { it.toMediaItem() },
                     startIndex = songs.indexOfFirst { it.id == song.id }.coerceAtLeast(0),
+                    sourceRoute = viewModel.sourceRoute,
                 ),
             )
         }
@@ -262,10 +263,10 @@ internal fun AuraExternalListScreen(
                                     listState = heroListState,
                                     onPlay = {
                                         playerConnection.playQueue(
-                                            ListQueue(title = title, items = songs.map { it.toMediaItem() }),
+                                            ListQueue(title = title, items = songs.map { it.toMediaItem() }, sourceRoute = viewModel.sourceRoute),
                                         )
                                     },
-                                    onShuffle = { auraExternalListShuffle(playerConnection, title, songs) },
+                                    onShuffle = { auraExternalListShuffle(playerConnection, title, songs, viewModel.sourceRoute) },
                                     onSearch = { isSearching = true },
                                     onMenu = {
                                         menuState.show {
@@ -504,12 +505,13 @@ internal fun auraExternalListRows(rows: List<SongItem>, query: String): List<Son
     else rows.filter { it.title.contains(query, true) || it.artists.any { a -> a.name.contains(query, true) } }
 
 /** «Aleatorio» of a list of another platform: its found songs, shuffled, in shuffle mode. Shared by the Aura page and the TV one. */
-internal fun auraExternalListShuffle(playerConnection: PlayerConnection, title: String, songs: List<SongItem>) {
+internal fun auraExternalListShuffle(playerConnection: PlayerConnection, title: String, songs: List<SongItem>, sourceRoute: String?) {
     playerConnection.playQueue(
         ListQueue(
             title = title,
             items = songs.shuffled().map { it.toMediaItem() },
             startShuffled = true,
+            sourceRoute = sourceRoute,
         ),
     )
 }

@@ -137,7 +137,7 @@ fun AuraArtistItemsScreen(
         if (song.id == mediaMetadata?.id) {
             playerConnection.togglePlayPause()
         } else {
-            auraArtistItemsPlayFrom(playerConnection, title, pageItems, song)
+            auraArtistItemsPlayFrom(playerConnection, title, pageItems, song, viewModel.sourceRoute)
         }
     }
 
@@ -460,7 +460,7 @@ fun AuraArtistItemsScreen(
  * A song of an artist's «ver todos» list from [song] on: the page's playable songs (a missing row of a list is left out), or the
  * song's own radio when the page holds none. Shared by the Aura page and the TV one (ui/tv).
  */
-internal fun auraArtistItemsPlayFrom(playerConnection: PlayerConnection, title: String, pageItems: List<YTItem>, song: SongItem) {
+internal fun auraArtistItemsPlayFrom(playerConnection: PlayerConnection, title: String, pageItems: List<YTItem>, song: SongItem, sourceRoute: String?) {
     val pageSongs = pageItems.filterIsInstance<SongItem>().filterNot { ArtistListResolver.isMissingRow(it) }
     if (pageSongs.isEmpty()) {
         playerConnection.playQueue(
@@ -475,6 +475,7 @@ internal fun auraArtistItemsPlayFrom(playerConnection: PlayerConnection, title: 
                 title = title,
                 items = pageSongs.map { it.toMediaItem() },
                 startIndex = pageSongs.indexOfFirst { it.id == song.id }.coerceAtLeast(0),
+                sourceRoute = sourceRoute,
             ),
         )
     }

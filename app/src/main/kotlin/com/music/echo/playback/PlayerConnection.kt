@@ -393,10 +393,15 @@ class PlayerConnection(
 
     /**
      * The list the live queue was started from, also once its radio carries on past it (the radio drops [shuffleContextId] but
-     * keeps the origin), or null. The player's «Reproduciendo desde» opens it (owner 2026-12-06).
+     * keeps the origin), or null. Set with each new queue, so it never names the previous one. The player's «Reproduciendo desde»
+     * opens it (owner 2026-12-06).
      */
     val sourceContextId: String?
-        get() = runCatching { service.currentShuffleContextId ?: service.radioOriginContextId }.getOrNull()
+        get() = runCatching { service.radioOriginContextId }.getOrNull()
+
+    /** The live queue's [iad1tya.echo.music.playback.queues.ListQueue.sourceRoute] (row ROWNE3), or null. */
+    val sourceRoute: String?
+        get() = runCatching { service.queueSourceRoute }.getOrNull()
 
     /**
      * Shuffle the live queue with the no-repeat algorithm: [resetMemory] `false` continues the lap,

@@ -144,7 +144,7 @@ internal fun TvArtistItemsScreen(
         if (song.id == mediaMetadata?.id) {
             playerConnection.togglePlayPause()
         } else {
-            auraArtistItemsPlayFrom(playerConnection, title, pageItems, song)
+            auraArtistItemsPlayFrom(playerConnection, title, pageItems, song, viewModel.sourceRoute)
         }
     }
     val gridState = rememberLazyGridState()
@@ -222,7 +222,7 @@ internal fun TvArtistItemsScreen(
                     modifier = Modifier.focusRequester(memory.fallback),
                     onClick = {
                         ActionLog.tap(ActionId.TV_COL_PLAY)
-                        pageSongs.firstOrNull()?.let { auraArtistItemsPlayFrom(playerConnection, title, pageItems, it) }
+                        pageSongs.firstOrNull()?.let { auraArtistItemsPlayFrom(playerConnection, title, pageItems, it, viewModel.sourceRoute) }
                     },
                 )
                 TvCircleButton(
@@ -236,7 +236,7 @@ internal fun TvArtistItemsScreen(
                         icon = AuraIcons.Shuffle,
                         contentDescription = stringResource(R.string.shuffle),
                         enabled = ready,
-                        onClick = { ActionLog.tap(ActionId.TV_COL_SHUFFLE); auraExternalListShuffle(playerConnection, title, pageSongs) },
+                        onClick = { ActionLog.tap(ActionId.TV_COL_SHUFFLE); auraExternalListShuffle(playerConnection, title, pageSongs, viewModel.sourceRoute) },
                     )
                     TvCircleButton(
                         icon = if (downloadState == Download.STATE_COMPLETED) AuraIcons.Downloaded else AuraIcons.Download,

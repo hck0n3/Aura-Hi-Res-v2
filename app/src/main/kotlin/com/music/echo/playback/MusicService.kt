@@ -1192,6 +1192,9 @@ class MusicService :
     // radio tail it already served last time — sessionPlayedIds alone only covers one running process.
     @Volatile internal var radioOriginContextId: String? = null
 
+    /** Row ROWNE3: [ListQueue.sourceRoute] of the queue [radioOriginContextId] belongs to; set and cleared with it. */
+    @Volatile internal var queueSourceRoute: String? = null
+
     /**
      * CONTENT ANCHOR for a radio the user started from ONE song (a YouTubeQueue tap or a 1-track single) —
      * owner directive 2026-09-13: "que la cola infinita no cambie ni improvise, siempre basada en el
@@ -5791,6 +5794,7 @@ class MusicService :
         radioAnchorId = tappedAnchor?.id
         radioAnchorMetadata = tappedAnchor
         radioOriginContextId = queue.contextId
+        queueSourceRoute = (queue as? ListQueue)?.sourceRoute
         // Claimed BEFORE the preload block below: media3 dispatches the preload item's PLAYLIST_CHANGED
         // transition synchronously inside setMediaItem(), and that transition is exactly what fires the
         // B3 pre-seed (and scheduleCrossfade's seed) for a one-item timeline.
@@ -7846,6 +7850,10 @@ class MusicService :
         // Row 656: a whole new queue is no longer the request it replaced — its artist lock, style target and «already
         // served after this list» memory (all read by this id) must not follow it. adoptExternalQueue sets the same value.
         radioOriginContextId = contextId
+        queueSourceRoute = null
+        // Row ROWNE3: the previous queue's no-repeat bucket must not record this one either (row 102: no memory beats a wrong one);
+        // adoptExternalQueue sets the same value right after.
+        shuffleContextId = contextId
         smartMixCoverageJob?.cancel()
         // Row 988: called before the new timeline lands (Android Auto, «Escuchar juntos», playNext on an empty player).
         rememberSongBeforeQueue()

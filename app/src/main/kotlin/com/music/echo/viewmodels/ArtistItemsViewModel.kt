@@ -339,6 +339,18 @@ constructor(
     val listCover: String? = listKey?.let { ArtistListResolver.coverOf(it) }
     val listKind: iad1tya.echo.music.ui.screens.artist.ArtistLists.Kind? = listKey?.kind
 
+    /**
+     * Row ROWNE3 (owner 2026-12-06): this page's own route, which the player's «Reproduciendo desde» opens for a queue started here
+     * ([iad1tya.echo.music.playback.queues.ListQueue.sourceRoute]) — a list of another platform is found again by its key
+     * ([ArtistListResolver.open]), a YouTube «ver todos» by its browse id. Null for the pages built from in-memory buffers.
+     */
+    val sourceRoute: String? = when {
+        listKey != null -> "artist/$artistId/items?browseId=$browseId&params=${listKey.value}"
+        isSongPlaylist || browseId.startsWith(ArtistSectionBuffer.DISCOGRAPHY_BUFFER_BROWSE_ID) -> null
+        else -> "artist/$artistId/items?browseId=${android.net.Uri.encode(browseId)}" +
+            params?.let { "&params=" + android.net.Uri.encode(it) }.orEmpty()
+    }
+
     /** Owner 2026-12-06 (X1): the foot of an artist-page list — its platform's other lists and its artists; null for any other list. */
     val footer: ExternalListFooter? = listKey?.let { ExternalListFooter(context, database, it, artistId, viewModelScope) }
 

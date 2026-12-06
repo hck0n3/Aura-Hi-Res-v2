@@ -21,7 +21,16 @@ class ListQueue(
     override val startShuffled: Boolean = false,
     override val seedPlayedIds: Set<String> = emptySet(),
     override val playsInOwnOrder: Boolean = false,
+    // Row ROWNE3: the page the player's «Reproduciendo desde» opens when [contextId] cannot say it (a list of another platform,
+    // which keeps no shuffle memory), or [NO_SOURCE_ROUTE] when this queue must offer no page at all. Null = from [contextId].
+    // Transient, like [startShuffled]: not persisted with the queue.
+    val sourceRoute: String? = null,
 ) : Queue {
+    companion object {
+        /** [sourceRoute] of a queue that must not open any page (another device's queue taken over here, row 602). */
+        const val NO_SOURCE_ROUTE = ""
+    }
+
     override val preloadItem: MediaMetadata? = null
 
     override suspend fun getInitialStatus() = Queue.Status(title, items, startIndex, position)

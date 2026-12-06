@@ -57,6 +57,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,10 +74,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import coil3.compose.AsyncImage
+import iad1tya.echo.music.LocalDatabase
+import iad1tya.echo.music.LocalListenTogetherManager
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.TopSize
 import iad1tya.echo.music.devicesync.RemotePlayback
+import iad1tya.echo.music.listentogether.RoomRole
 import iad1tya.echo.music.ui.newui.AuraCover
 import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.AuraPalette
@@ -88,6 +92,7 @@ import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.rememberPreference
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** The two places the remote is sent to when it crosses between the top bar and the open player. */
 @Stable
@@ -152,7 +157,10 @@ private fun TvShellChromeContent(
     val playerOpen by remember(playerState) { derivedStateOf { !playerState.isCollapsed && !playerState.isDismissed } }
     // Row ROWNE3 (owner 2026-12-06): «Reproduciendo desde <lista>» opens the list the queue was started from, yours or not.
     val playerConnection = LocalPlayerConnection.current
+    val database = LocalDatabase.current
+    val listenTogetherManager = LocalListenTogetherManager.current
     val topSize by rememberPreference(TopSize, "50")
+    val sourceScope = rememberCoroutineScope()
     var barFocused by remember { mutableStateOf(false) }
     // Android TV's Back on a tab (the JetStream sample): from the tab's content, Back first lifts the remote to the selected tab;
     // with the remote on the bar, Back does what it always did (a screen's own Back, then Inicio, then out of the app). Declared
@@ -174,11 +182,24 @@ private fun TvShellChromeContent(
             playerOpen = playerOpen,
             onNowPlayingClick = {
                 if (playerOpen) {
-                    // Read on the click: no list (a radio, a mix, a search) or another device's playback → it only closes.
-                    val source = playerConnection?.takeIf { RemotePlayback.target.value == null }
-                        ?.let { PlayerPlaylistRoute.sourceRoute(it.sourceContextId, topSize) }
+                    // Read on the click, with the phone player's rules: no list (a radio, a mix, a search), no queue title yet, a Listen
+                    // Together room or another device's playback → it only closes.
+                    val pc = playerConnection?.takeIf {
+                        PlayerPlaylistRoute.sourceDoorShown(
+                            inRoom = listenTogetherManager?.role?.value.let { it != null && it != RoomRole.NONE },
+                            mirroringAnotherDevice = RemotePlayback.target.value != null,
+                            queueTitle = it.queueTitle.value,
+                        )
+                    }
+                    val explicitRoute = pc?.sourceRoute
+                    val contextId = pc?.sourceContextId
                     playerState.collapseSoft()
-                    source?.let { navController.navigateOnce(it) }
+                    if (pc != null) {
+                        sourceScope.launch {
+                            PlayerPlaylistRoute.sourceRoute(explicitRoute, contextId, topSize, PlayerPlaylistRoute.DatabaseLookup(database))
+                                ?.let { navController.navigateOnce(it) }
+                        }
+                    }
                 } else {
                     Timber.tag("TvShell").i("PLAYER_EXPAND tvChip route=%s", currentRoute)
                     playerState.expandSoft()
