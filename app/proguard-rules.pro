@@ -123,6 +123,7 @@
 -keep class iad1tya.echo.music.models.PersistQueue { *; }
 -keep class iad1tya.echo.music.models.PersistPlayerState { *; }
 -keep class iad1tya.echo.music.models.PersistOfflineSwap { *; }
+-keep class iad1tya.echo.music.models.PersistOfflineSwapProgress { *; }
 -keep class iad1tya.echo.music.models.QueueData { *; }
 -keep class iad1tya.echo.music.models.QueueType { *; }
 -keep class iad1tya.echo.music.models.QueueType$* { *; }

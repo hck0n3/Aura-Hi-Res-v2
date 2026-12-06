@@ -554,15 +554,33 @@ class OfflineFallbackGuardTest {
         assertTrue(manualOff.contains("hasLiveInternetConnection() -> probeNetworkForParkedQueue(swap)"))
         // Saved with the queue (the same save, so the pair belongs together), deleted with it, heard kept by the 10 s checkpoint.
         val save = body("private fun saveQueueToDisk(synchronous: Boolean = false) {")
-        assertTrue(save.contains("val persistSwap = if (keepSavedSwap) null else offlineSwapSnapshot()"))
-        assertTrue(save.indexOf("if (!keepSavedSwap) writeOfflineSwapFile(persistSwap)") >
+        assertTrue(save.contains("val swapNow = if (keepSavedSwap) null else offlineQueueSwap?.takeIf { it.generation == queueGeneration }"))
+        assertTrue(save.indexOf("if (!keepSavedSwap) writeOfflineSwapFiles(persistSwap, persistSwapProgress)") >
             save.indexOf("writePersistedFileAtomically(PERSISTENT_QUEUE_FILE, persistQueue)"))
         assertTrue(service.contains("runCatching { savePlaybackPositionToDisk() }\n                        if (offlineSwapPersistDirty) saveOfflineSwapToDisk()"))
         assertTrue(body("private fun dropOfflineQueueSwap() {").contains("if (offlineQueueSwap != null) queueDirty = true"))
-        assertTrue(body("private fun clearPersistedQueueFiles() {").contains("PERSISTENT_OFFLINE_SWAP_FILE"))
+        val cleared = body("private fun clearPersistedQueueFiles() {")
+        assertTrue(cleared.contains("PERSISTENT_OFFLINE_SWAP_FILE") && cleared.contains("PERSISTENT_OFFLINE_SWAP_PROGRESS_FILE"))
+        // Review of row 953 (1): a switch saved with ANOTHER queue (two saves out of order, a kill between the two writes) is
+        // never taken back — it carries the fingerprint of its queue, checked against the restored one; the saves land in the
+        // order they were made, and the delete happens under the lock of the writes.
+        assertTrue(save.contains("OfflineQueuePlan.queueFingerprint(persistQueue.items.map { it.id })"))
+        assertTrue(save.contains("if (synchronous) writeAll() else scope.launch(queueWriteDispatcher) { writeAll() }"))
+        assertTrue(service.contains("private val queueWriteDispatcher = Dispatchers.IO.limitedParallelism(1)"))
+        val writeFiles = body("private fun writeOfflineSwapFiles(swap: PersistOfflineSwap?, progress: PersistOfflineSwapProgress?) {")
+        assertTrue(writeFiles.indexOf("synchronized(persistFileWriteLock) {") in 0 until writeFiles.indexOf("PERSISTENT_OFFLINE_SWAP_FILE).takeIf { it.exists() }?.delete()"))
+        // Review of row 953 (2): no megabytes per song — the originals are written again only when the switch or its queue
+        // changed (or in the last, synchronous save); the 10 s checkpoint writes only the small progress file.
+        assertTrue(save.contains("?.takeIf { synchronous || it !== savedOfflineSwap || queueFingerprint != savedOfflineSwapFingerprint }"))
+        val checkpoint = body("private fun saveOfflineSwapToDisk() {")
+        assertFalse("never the originals per song", checkpoint.contains("offlineSwapSnapshot("))
+        assertTrue(checkpoint.contains("scope.launch(queueWriteDispatcher) { writeOfflineSwapFiles(null, progress) }"))
         // Read on IO at the restore, taken back parked once the queue landed and the saved index applied; nothing else
         // switches or tops up that queue meanwhile.
-        assertTrue(service.contains("scope.launch(Dispatchers.IO) { read.complete(runCatching { readSavedOfflineSwap() }.getOrNull()) }"))
+        assertTrue(service.contains("read.complete(runCatching { readSavedOfflineSwap(OfflineQueuePlan.queueFingerprint(queue.items.map { it.id })) }.getOrNull())"))
+        val readSwap = body("private fun readSavedOfflineSwap(queueFingerprint: Long): SavedOfflineSwap? {")
+        assertTrue(readSwap.indexOf("if (saved.queueFingerprint != queueFingerprint) {") in 0 until readSwap.indexOf("val entries = requireNotNull("))
+        assertTrue(readSwap.contains("?.takeIf { it.queueFingerprint == saved.queueFingerprint }"))
         val seeded = body("internal fun seedAfterInitialLoad(generation: Int) {")
         assertTrue(seeded.indexOf("adoptSavedOfflineSwap(generation)") in 1 until seeded.indexOf("startOfflineQueueSwap(notify = false)"))
         val adopt = body("private fun adoptSavedOfflineSwap(generation: Int) {")
@@ -570,14 +588,23 @@ class OfflineFallbackGuardTest {
         assertTrue(adopt.contains("val waits = PlaybackOfflineSession.isActive || dataStore.get(OfflineModeKey, false)"))
         assertTrue(adopt.contains("if (parkOfflineQueue(probe = !waits && !validated && hasLiveInternetConnection()) && !waits && validated) {"))
         assertTrue(adopt.contains("leaveParkedOfflineQueue(\"restart\")"))
+        assertTrue("its originals are on disk already", adopt.contains("savedOfflineSwap = swap\n                savedOfflineSwapFingerprint = saved.queueFingerprint"))
         assertFalse("rule 7: no timer, no loop", adopt.contains("delay(") || adopt.contains("while"))
         assertTrue(body("private fun startOfflineQueueSwap(notify: Boolean): Boolean {").contains("offlineSwapAdoptionPending()) return false"))
         assertTrue(body("internal fun extendOfflineQueue(resume: Boolean, force: Boolean = false): Boolean {").contains("offlineSwapAdoptionPending()) return false"))
-        val read = body("private fun readSavedOfflineSwap(): SavedOfflineSwap? {")
-        assertTrue("a damaged file restores nothing", read.contains("requireNotNull(OfflineQueuePlan.decodeEntries(saved.entryIds, saved.entryRoles))"))
-        // R8 (rows 345/444): the class keeps its name and its own serialVersionUID.
-        assertTrue(File(root, "app/proguard-rules.pro").readText().contains("-keep class iad1tya.echo.music.models.PersistOfflineSwap { *; }"))
-        assertTrue(main("models/PersistOfflineSwap.kt").contains("private const val serialVersionUID: Long = 1L"))
+        assertTrue("a damaged file restores nothing", readSwap.contains("requireNotNull(OfflineQueuePlan.decodeEntries(saved.entryIds, saved.entryRoles))"))
+        // R8 (rows 345/444): the classes keep their names and their own serialVersionUID.
+        val rules = File(root, "app/proguard-rules.pro").readText()
+        assertTrue(rules.contains("-keep class iad1tya.echo.music.models.PersistOfflineSwap { *; }"))
+        assertTrue(rules.contains("-keep class iad1tya.echo.music.models.PersistOfflineSwapProgress { *; }"))
+        assertEquals(2, Regex("private const val serialVersionUID: Long = 1L").findAll(main("models/PersistOfflineSwap.kt")).count())
+        // HALLAZGO-016: like the queue it belongs to, the saved switch stays on the device (no cloud backup, no transfer).
+        for (file in listOf("backup_rules.xml", "data_extraction_rules.xml")) {
+            val xml = File(root, "app/src/main/res/xml/$file").readText()
+            for (saved in listOf("persistent_offline_swap.data", "persistent_offline_swap_progress.data")) {
+                assertEquals("$file excludes $saved", Regex("path=\"persistent_queue.data\"").findAll(xml).count(), Regex("path=\"$saved\"").findAll(xml).count())
+            }
+        }
     }
 
     /** (d) + (e) */

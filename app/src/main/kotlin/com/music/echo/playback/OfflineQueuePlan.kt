@@ -136,6 +136,13 @@ internal object OfflineQueuePlan {
         }
     }
 
+    /**
+     * The queue a saved switch belongs to: its song ids, in order (size and List.hashCode, both fixed by the Java spec, so
+     * the same in every process). A switch saved with another queue (two saves out of order, a kill between the two writes)
+     * never matches the restored one, and is never taken back onto it.
+     */
+    fun queueFingerprint(ids: List<String>): Long = (ids.size.toLong() shl 32) or (ids.hashCode().toLong() and 0xFFFFFFFFL)
+
     /** One player edit, applied in order: media3's removeMediaItem / moveMediaItem (index after the move) / addMediaItem. */
     sealed interface Op {
         data class Remove(val index: Int) : Op

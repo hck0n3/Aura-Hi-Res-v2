@@ -35,6 +35,12 @@
     <exclude
         domain="file"
         path="persistent_player_state.data" />
+    <exclude
+        domain="file"
+        path="persistent_offline_swap.data" />
+    <exclude
+        domain="file"
+        path="persistent_offline_swap_progress.data" />
     <!-- NOTE on song.db: it is deliberately NOT excluded. Excluding it would close the
          restored-markers hole outright, but at the cost of every customer losing their whole library
          on a phone transfer — a bigger and far likelier harm. The library travels; the RESTORED data

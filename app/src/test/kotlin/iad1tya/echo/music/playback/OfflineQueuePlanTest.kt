@@ -344,6 +344,17 @@ class OfflineQueuePlanTest {
         assertNull(OfflineQueuePlan.decodeEntries(listOf("a"), "Z"))
     }
 
+    /** Review of row 953: a switch saved with another queue (a new list, saves out of order) is never taken back onto it. */
+    @Test
+    fun `the saved switch knows the queue it belongs to`() {
+        val queue = listOf("a", "b", "c")
+        assertEquals(OfflineQueuePlan.queueFingerprint(queue), OfflineQueuePlan.queueFingerprint(ArrayList(queue)))
+        assertEquals("the same in every process: size and the Java List hash", (3L shl 32) or (queue.hashCode().toLong() and 0xFFFFFFFFL), OfflineQueuePlan.queueFingerprint(queue))
+        for (other in listOf(listOf("a", "c", "b"), listOf("a", "b"), listOf("a", "b", "c", "d"), listOf("x", "y", "z"), emptyList())) {
+            assertTrue("$other", OfflineQueuePlan.queueFingerprint(other) != OfflineQueuePlan.queueFingerprint(queue))
+        }
+    }
+
     /** C4: the probe is the next original song that needs the network and was not heard. */
     @Test
     fun `the probe is the next network song not heard`() {
