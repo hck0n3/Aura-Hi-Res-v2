@@ -56,8 +56,9 @@ object SmartMixWeave {
     }
 
     /**
-     * Up to [limit] suggestions from [candidates], in their order: never a song of the list ([excludedIds]), one already in
-     * the library or liked ([isOwned] — a smart mix brings music the user does not have yet), one marked «No me gusta»
+     * Up to [limit] suggestions from [candidates], in their order: never a song of the list ([excludedIds]), one the user
+     * already liked ([isOwned]: only «Me gusta» counts, not being in another list or the library — owner 2026-12-06),
+     * one marked «No me gusta»
      * (song, artist or album: [isDisliked]), one known to be unavailable or one the queue would drop anyway ([isHidden]:
      * a video while «hide videos» / data saver is on — playQueue filters it AFTER the weave, which would put two
      * suggestions together); each id once.
