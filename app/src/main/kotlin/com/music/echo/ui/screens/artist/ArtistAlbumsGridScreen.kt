@@ -85,6 +85,22 @@ object ArtistSectionBuffer {
      */
     var appleAdditions: List<YTItem> = emptyList()
 
+    /**
+     * Row ROWN4A: the view counts (video id → YouTube's text) of the shelf of the artist page [liveAlbumsArtistId] whose «Ver todos» was
+     * opened last. YouTube's list behind «Ver todos» sends no count on its rows; its videos the shelf showed take the shelf's count.
+     */
+    var shelfViewCounts: Map<String, String> = emptyMap()
+
+    /** Each song or video of [items] without a count takes the one [counts] holds for its id; anything else is kept as it is. */
+    fun withViewCounts(items: List<YTItem>, counts: Map<String, String>): List<YTItem> =
+        if (counts.isEmpty()) {
+            items
+        } else {
+            items.map { item ->
+                if (item is SongItem && item.viewCountText.isNullOrBlank()) counts[item.id]?.let { item.copy(viewCountText = it) } ?: item else item
+            }
+        }
+
     /** Owner-approved «Videos musicales»: the grid shows the artist page's music videos shelf — a tap plays in video mode. */
     var musicVideos: Boolean = false
 

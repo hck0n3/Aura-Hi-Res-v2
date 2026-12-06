@@ -10,6 +10,7 @@ import com.music.innertube.models.SongItem
 import com.music.innertube.models.viewCountText
 import com.music.innertube.pages.ArtistItemsPage
 import com.music.innertube.pages.ArtistPage
+import iad1tya.echo.music.ui.screens.artist.ArtistSectionBuffer
 import java.io.File
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -72,6 +73,36 @@ class ArtistVideoGridGuardTest {
         assertNull(song.viewCountText)
         assertEquals("Coldplay", auraVideoGridSubtitle(song))
         assertEquals("Coldplay", auraVideoGridSubtitle(song.copy(viewCountText = " ")))
+    }
+
+    @Test
+    fun `the see-all list's videos the shelf showed take the shelf's count`() {
+        // The owner's route: «Vídeos» ▸ «Ver todo» opens YouTube's list, whose rows carry no count. The same videos (same id) were on
+        // the artist page's shelf with their count, which the page hands over on opening the list — no request of its own.
+        val content = json.decodeFromJsonElement(SectionListRenderer.Content.serializer(), fixture["artistVideosShelf"]!!)
+        val shelf = ArtistPage.fromSectionListRendererContent(content)!!.items.filterIsInstance<SongItem>()
+        val counts = shelf.mapNotNull { song -> song.viewCountText?.let { song.id to it } }.toMap()
+        val row = ArtistItemsPage.fromMusicResponsiveListItemRenderer(
+            json.decodeFromJsonElement(
+                MusicResponsiveListItemRenderer.serializer(),
+                fixture["videosSeeAllRow"]!!.jsonObject["musicResponsiveListItemRenderer"]!!,
+            ),
+        )!!
+        assertTrue(row.id in counts)
+        val other = row.copy(id = "not-on-the-shelf")
+        val shown = ArtistSectionBuffer.withViewCounts(listOf(row, other), counts).filterIsInstance<SongItem>()
+        assertEquals("Coldplay • 1382 M de visualizaciones", auraVideoGridSubtitle(shown[0]))
+        assertEquals("Coldplay", auraVideoGridSubtitle(shown[1]))
+        // A count the row already has is kept; no counts, the list as it came.
+        assertEquals("9 views", (ArtistSectionBuffer.withViewCounts(listOf(row.copy(viewCountText = "9 views")), counts).single() as SongItem).viewCountText)
+        val plain = listOf(row)
+        assertTrue(ArtistSectionBuffer.withViewCounts(plain, emptyMap()) === plain)
+        // The page hands the counts over on every «Ver todo», and every publish of the list (first page, completion, next pages) uses them.
+        val open = main("ui/newui/AuraArtistScreen.kt").substringAfter("internal fun auraArtistOpenSectionAll(")
+        assertTrue(open.substringBefore("val more = section.moreEndpoint").contains("ArtistSectionBuffer.shelfViewCounts = sectionItems.filterIsInstance<SongItem>()"))
+        val vm = main("viewmodels/ArtistItemsViewModel.kt")
+        assertTrue(vm.contains("ArtistSectionBuffer.liveAlbumsArtistId == artistId) ArtistSectionBuffer.shelfViewCounts else emptyMap()"))
+        assertTrue(vm.substringAfter("private fun withoutLive(").substringBefore("val title = ").contains("shelfViewCounts,"))
     }
 
     @Test

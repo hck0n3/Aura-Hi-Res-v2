@@ -349,11 +349,19 @@ constructor(
     private val appleAdditions: List<YTItem> =
         if (artistId != null && ArtistSectionBuffer.liveAlbumsArtistId == artistId) ArtistSectionBuffer.appleAdditions else emptyList()
 
-    // Every publish of the list goes through here: without the live albums (and round 2: the compilations), with Apple's additions.
+    // Row ROWN4A: the view counts of the artist-page shelf this list was opened from. Empty for any other list.
+    private val shelfViewCounts: Map<String, String> =
+        if (artistId != null && ArtistSectionBuffer.liveAlbumsArtistId == artistId) ArtistSectionBuffer.shelfViewCounts else emptyMap()
+
+    // Every publish of the list goes through here: without the live albums (and round 2: the compilations), with Apple's additions,
+    // and its videos the shelf showed with the shelf's view count (row ROWN4A).
     private fun withoutLive(items: List<YTItem>): List<YTItem> =
-        iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.withAdditions(
-            iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.withoutLiveAlbums(items, liveAlbumsShown),
-            appleAdditions,
+        ArtistSectionBuffer.withViewCounts(
+            iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.withAdditions(
+                iad1tya.echo.music.ui.screens.artist.ArtistExtraSources.withoutLiveAlbums(items, liveAlbumsShown),
+                appleAdditions,
+            ),
+            shelfViewCounts,
         )
 
     val title = MutableStateFlow("")

@@ -1681,6 +1681,8 @@ internal fun auraArtistOpenSectionAll(
         .takeIf { sectionItems.any { item -> item is AlbumItem } && ownShelf }
         .orEmpty()
     ArtistSectionBuffer.appleAdditions = ArtistExtraSources.additionsFor(section.title, artistExtras).takeIf { ownShelf }.orEmpty()
+    ArtistSectionBuffer.shelfViewCounts = sectionItems.filterIsInstance<SongItem>()
+        .mapNotNull { song -> song.viewCountText?.takeIf { it.isNotBlank() }?.let { song.id to it } }.toMap()
     val more = section.moreEndpoint
     if (more != null) {
         navController.navigate(
