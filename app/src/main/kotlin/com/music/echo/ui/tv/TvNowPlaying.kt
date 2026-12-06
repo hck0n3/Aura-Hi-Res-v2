@@ -386,7 +386,6 @@ private fun TvNowPlaying(
         val maxH = maxHeight
         if (!showVideo) TvPlayerBackdrop(url = backdropUrl)
         canvas?.takeIf { canvasWanted }?.let { TvPlayerCanvas(it, playing = isPlaying) }
-        if (showLyrics) Box(Modifier.fillMaxSize().background(TvColors.Ground.copy(alpha = TV_LYRICS_VEIL_ALPHA)))
         if (showVideo) {
             PlayerVideoSurface(
                 playerConnection = playerConnection,
@@ -401,6 +400,8 @@ private fun TvNowPlaying(
             )
             if (!videoFrameShown) TvPlayerBackdrop(url = backdropUrl)
         }
+        // Over the photo and over the video alike: «Letra» can be opened while the video plays.
+        if (showLyrics) Box(Modifier.fillMaxSize().background(TvColors.Ground.copy(alpha = TV_LYRICS_VEIL_ALPHA)))
 
         Column(
             modifier = Modifier

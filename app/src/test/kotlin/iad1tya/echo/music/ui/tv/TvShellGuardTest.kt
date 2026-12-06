@@ -416,6 +416,9 @@ class TvShellGuardTest {
         val veil = "if (showLyrics) Box(Modifier.fillMaxSize().background(TvColors.Ground.copy(alpha = TV_LYRICS_VEIL_ALPHA)))"
         assertTrue(player.contains(veil))
         assertTrue("over the photo, under the lyrics", player.indexOf("if (!showVideo) TvPlayerBackdrop(url = backdropUrl)") < player.indexOf(veil))
+        // «Letra» opens over a playing video too: the veil is composed after the video surface and its cover, never under them.
+        assertTrue("over the video", player.indexOf("if (!videoFrameShown) TvPlayerBackdrop(url = backdropUrl)") < player.indexOf(veil))
+        assertTrue("under the lyrics", player.indexOf(veil) < player.indexOf("if (showLyrics && meta != null) {"))
         val host = player.substringAfter("if (showLyrics && meta != null) {").substringBefore("InlineLyricsView(")
         assertTrue(host.contains("LocalLyricsInk provides TvColors.OnGround,"))
         assertTrue(host.contains("LocalLyricsInactiveAlpha provides TV_LYRICS_INACTIVE_ALPHA,"))
