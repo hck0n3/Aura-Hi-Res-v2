@@ -84,6 +84,12 @@ object StyleContinuity {
     }
 
     /** True when [style] is the parent of, or a style related to, one of the requested [styles] (row 434). */
+    // Row ROWNE9B: families whose artists turn up in each other's style searches (only a search result is let through by it).
+    private val SEARCH_BRIDGES = mapOf(
+        MusicStyle.FAMILY_TROPICAL to MusicStyle.FAMILY_REGIONAL,
+        MusicStyle.FAMILY_REGIONAL to MusicStyle.FAMILY_TROPICAL,
+    )
+
     private fun isParentOf(style: String, styles: Set<String>): Boolean =
         styles.any { requested -> MusicStyle.style(requested)?.let { it.parent == style || style in it.related } == true }
 
@@ -117,9 +123,11 @@ object StyleContinuity {
         if (c.fromSearch) {
             if (known != null && known !in styles && !isParentOf(known, styles)) return Verdict.OFF
             // Row ROWNE9B (owner 2026-12-06: «pedí dembow… la que seguía era de otro género»): the list proves the style only for a song
-            // whose artist is not known to be of another FAMILY (a salsa artist in a «dembow cristiano» list).
+            // whose artist is not known to be of another FAMILY (a salsa artist in a «dembow cristiano» list). Tropical and Mexican
+            // regional share their public here (review: a «cumbia» list is full of acts filed as «Regional Mexicano»).
             val searchFamily = c.genre.family
-            return if (known == null && searchFamily != null && searchFamily !in target.neighbourFamilies) Verdict.OFF else Verdict.MATCH
+            val families = target.neighbourFamilies.let { f -> f + f.mapNotNull { SEARCH_BRIDGES[it] } }
+            return if (known == null && searchFamily != null && searchFamily !in families) Verdict.OFF else Verdict.MATCH
         }
         if (known != null) {
             return when {

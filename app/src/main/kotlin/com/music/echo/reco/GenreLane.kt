@@ -160,6 +160,20 @@ object GenreLane {
         return g
     }
 
+    /**
+     * Row ROWNE9A (review): an iTunes genre that names Christian music in any of its forms — «Christian & Gospel», «Praise &
+     * Worship», «Contemporary Christian», «CCM», «Inspirational», «Música cristiana» — the same umbrella [MusicStyle.fromGenre] reads.
+     */
+    internal fun isChristianGenre(genre: String): Boolean {
+        if (normalizeGenre(genre) == CHRISTIAN) return true
+        val padded = " ${MusicStyle.fold(genre)} "
+        return CHRISTIAN_GENRE_WORDS.any { padded.contains(" $it ") }
+    }
+
+    private val CHRISTIAN_GENRE_WORDS = listOf(
+        "cristiana", "cristiano", "cristianas", "cristianos", "inspirational", "praise", "worship", "ccm", "alabanza", "adoracion",
+    )
+
     /** Familia de estilo de un género de iTunes. "Christian & Gospel" sin más → [STYLE_WORSHIP]. */
     internal fun styleFamily(genre: String): String? {
         val g = fold(genre)

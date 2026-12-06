@@ -6510,25 +6510,19 @@ class MusicService :
                 if (items.isEmpty()) return@launch
                 // Genre-aware continuation: a chip is an EXPLICIT user steer — it wins over the finished
                 // context, so stop context steering before this batch (and its pagination) is ordered.
-                val steeredBefore = contextSteerActive to exactStyle.chipSteered
                 contextSteerActive = false
                 exactStyle.chipSteered = true // fila 354: an explicit steer — the exact-style gate stands down
-                // Row ROWNE9A (owner 2026-12-06): ...for the STYLE only; the faith and language of the queue's seed still hold. A chip
-                // that leaves nothing in them changes nothing (the steer is undone and the chip reverts).
-                val chipAnchor = radioAnchorMetadata ?: player.currentMetadata
+                // Row ROWNE9A (owner 2026-12-06): ...for the STYLE only; the faith of the queue's seed still holds, with a rescue search of
+                // the chip in that faith (row 503). A chip the faith leaves nothing of applies as it did before, so a tap never does nothing.
+                exactStyle.chipTitle = chip.label
                 val gated = exactStyleFilter(
                     items = items,
-                    anchor = chipAnchor,
+                    anchor = radioAnchorMetadata ?: player.currentMetadata,
                     collection = iad1tya.echo.music.reco.CollectionContinuation.isCollection(radioAnchorId != null, radioSeedPool.size),
                     site = "chip",
                     minMatches = iad1tya.echo.music.reco.StyleContinuity.MIN_MATCHES,
-                    allowSearch = false,
-                ) ?: items
-                if (gated.isEmpty()) {
-                    contextSteerActive = steeredBefore.first
-                    exactStyle.chipSteered = steeredBefore.second
-                    return@launch
-                }
+                    allowSearch = true,
+                )?.takeIf { it.isNotEmpty() } ?: items
                 // Same append semantics as appendSeed in startRadioSeamlessly: recompute the index from the
                 // LIVE player at append time, replace only the tail AFTER the current item (the tail is
                 // radio/autoplay content), and keep the current song playing untouched.

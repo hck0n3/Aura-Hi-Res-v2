@@ -62,6 +62,25 @@ object MusicRequestRanking {
         return ordered.groupBy { tierOf(it) }.toSortedMap().values.flatMap { spacedByArtist(it, artistOf) }.take(target)
     }
 
+    /** Fila ROWNE9B: cuántas canciones de cabeza (las que suenan primero) tienen prioridad al consultar sus artistas. */
+    const val LOOKUP_TOP = 10
+
+    /**
+     * Fila ROWNE9B (revisión): el orden en que se consultan los artistas de [items] (en su orden de origen) mientras dura la
+     * espera: primero las de cabeza aún sin confirmar ([pending]), luego el resto de la cabeza, luego las demás sin confirmar y
+     * al final todo lo demás. Así lo que suena primero se comprueba antes de que se acabe el tiempo.
+     */
+    fun <T> lookupOrder(items: List<T>, pending: (T) -> Boolean, top: Int = LOOKUP_TOP): List<T> =
+        items.withIndex().sortedBy { (i, item) ->
+            val head = i < top
+            when {
+                head && pending(item) -> 0
+                head -> 1
+                pending(item) -> 2
+                else -> 3
+            }
+        }.map { it.value }
+
     /**
      * Separación por artista: se mantiene el orden que entra, pero si la siguiente repite el artista
      * de la anterior se adelanta la mejor colocada que no lo haga. Lo que no se puede separar queda al

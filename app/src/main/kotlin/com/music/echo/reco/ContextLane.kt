@@ -249,7 +249,8 @@ object ContextLane {
         val stylesKnown: Boolean = false,
         /**
          * Row ROWNE9A (owner 2026-12-06: «se desvía siempre»): [families] came from the queue's SEED (its songs, its styles), not from
-         * the consensus of a batch YouTube handed over. Only then does a family-only candidate count as a match; a batch's family is a fence.
+         * the consensus of a batch YouTube handed over. Only then is a family-only candidate the best step (0); a batch's family is a
+         * fence and its family-only candidates stay at step 1.
          */
         val familyFromSeed: Boolean = true,
     ) {
@@ -319,10 +320,11 @@ object ContextLane {
         if (wanted != null && code != null && code != wanted && c.language.strong) return null
         if (lane.families.isNotEmpty() && c.family != null && c.family !in lane.families) return null
         // Row 649: with the styles known, a family-only candidate (iTunes «Salsa y Tropical» under vallenato) is unproven, not a match.
-        val familySame = lane.families.isNotEmpty() && c.family != null && !lane.stylesKnown && lane.familyFromSeed
+        val familySame = lane.families.isNotEmpty() && c.family != null && !lane.stylesKnown
         // Owner 2026-12-02 («rap cristiano y me puso salsa»): a song a generic search brought, of unknown family, is unproven
         // (filler only) — the radio of the context, its own artists and a style or family search keep their match.
-        val exact = (c.verdict == StyleContinuity.Verdict.MATCH && !c.genericUnknown) || familySame
+        val matched = c.verdict == StyleContinuity.Verdict.MATCH && !c.genericUnknown
+        val exact = matched || familySame
         // «Proven» = the lane asks no language, or the candidate's evidence says it. A hint of ANOTHER language
         // proves nothing either way (it never excludes), so it only keeps the candidate out of the best steps.
         val languageProven = wanted == null || code == wanted
@@ -334,7 +336,8 @@ object ContextLane {
         // are proven by the caller ([iad1tya.echo.music.playback.exactStyleFilter]); anything else needs evidence.
         if (lane.christian && !c.christian) return null
         return when {
-            exact && languageProven -> 0
+            // Row ROWNE9A: a family only YouTube's batch voted for is never the best step; it stays proven-enough (1) so the queue keeps it.
+            exact && languageProven -> if (!matched && !lane.familyFromSeed) 1 else 0
             exact -> 1
             languageProven -> 2
             else -> 3

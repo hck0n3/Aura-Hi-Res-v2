@@ -1479,7 +1479,8 @@ object AiPlaylistGenerator {
             val knowledge = MusicRequestStyleGate.learn(
                 context,
                 // Fila 365: the artists whose faith is still unknown are looked up first (iTunes genre lookups are batched).
-                pool.sortedByDescending { it.id in faithPending }.mapNotNull { it.artists.firstOrNull()?.name },
+                // Row ROWNE9B: ...the songs that play first before all others (MusicRequestRanking.lookupOrder).
+                MusicRequestRanking.lookupOrder(pool, pending = { it.id in faithPending }).mapNotNull { it.artists.firstOrNull()?.name },
                 if (intent.checkable) GATE_WAIT_MS else GATE_WAIT_MS / 2,
             )
             val outcome = MusicRequestStyleGate.judgeWithFallback(
@@ -1523,7 +1524,8 @@ object AiPlaylistGenerator {
                 unproven.filter { item ->
                     item.id in listFaith && item.artists.none { a ->
                         iad1tya.echo.music.reco.GenreLane.lookupGenre(genresNow, a.name)?.let { g ->
-                            iad1tya.echo.music.reco.GenreLane.normalizeGenre(g) != iad1tya.echo.music.reco.GenreLane.CHRISTIAN &&
+                            // «Praise & Worship», «CCM», «Inspirational» are Christian too (review D4).
+                            !iad1tya.echo.music.reco.GenreLane.isChristianGenre(g) &&
                                 iad1tya.echo.music.reco.GenreLane.styleFamily(g) != iad1tya.echo.music.reco.GenreLane.STYLE_WORSHIP
                         } == true
                     }

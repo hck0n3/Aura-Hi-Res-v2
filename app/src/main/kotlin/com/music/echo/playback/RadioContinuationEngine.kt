@@ -1263,7 +1263,9 @@ fun MusicService.startRadioSeamlessly(
             .filterVideoSongs(dataStore.get(HideVideoSongsKey, false) || dataStore.get(iad1tya.echo.music.constants.DataSaverEnabledKey, false))
             .filterNonMusicForAutoQueue()
         // A «Pedir música» list of one artist (row 651) continues with that artist only: neither last source could add a song.
-        fun lastSourcesApply(): Boolean = activeMoodParams == null && !exactStyle.chipSteered &&
+        // Row ROWNE9A: [steerFallback] — a chip or a mood that left nothing gets the seed's own continuation (see the end).
+        var steerFallback = false
+        fun lastSourcesApply(): Boolean = (steerFallback || (activeMoodParams == null && !exactStyle.chipSteered)) &&
             iad1tya.echo.music.playlistimport.RequestArtistTargets.get(originContextId) == null
 
         suspend fun tryContinuationSearch(): Boolean = runCatching {
@@ -1394,6 +1396,18 @@ fun MusicService.startRadioSeamlessly(
             if (appended) Timber.tag(TAG).i("RADIO_RELAXED continuation landed without the exact style (family, language, faith kept)")
         }
         if (!appended && !artistLockExhausted) appended = tryYouTubeAutoplay(level = 2)
+        // Row ROWNE9A (review D1): a chip or a Home mood keeps the seed's faith (row 503), so in a Christian queue every source above
+        // can come back empty — that must never end the queue. The steer stands down and the seed's own continuation runs (the
+        // chip's sources with the usual gate, then the two last sources); a mood stays chosen for the next batch.
+        if (!appended && !artistLockExhausted && (exactStyle.chipSteered || activeMoodParams != null) && queueGeneration == seedGeneration) {
+            val chipWas = exactStyle.chipSteered
+            exactStyle.chipSteered = false
+            steerFallback = true
+            relaxLevel = 0
+            appended = (chipWas && (tryContextRadio() || tryRadio() || tryRelated())) ||
+                tryContinuationSearch() || tryYouTubeAutoplay(level = 1) || tryYouTubeAutoplay(level = 2)
+            Timber.tag(TAG).i("STYLE_GATE steer fallback chip=%b landed=%b", chipWas, appended)
+        }
         // Autoplay chips: the seed just landed (appendSeed ran) → refresh the queue-footer
         // suggestions for THIS seed. Bounded: no-ops if this seed's chips are already loaded.
         if (appended) seedVideoId?.let { refreshAutoplaySuggestions(it) }
