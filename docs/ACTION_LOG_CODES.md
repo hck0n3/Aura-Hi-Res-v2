@@ -1030,6 +1030,8 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.NOV.GRID_MENU` | *(retirado 2026-12-06: lo registraba el carrusel ancho; ahora registra `UI.NOV.MENU`)* Pulsación larga en un estreno (cuadrícula): menú |
 | `UI.NOV.GENRE` | Chip de género de «Lanzamientos por género» (Novedades) |
 | `UI.NOV.GENRE_RELEASE` | Abrir un álbum o reproducir una canción de «Lanzamientos por género» (Novedades) |
+| `UI.NOV.RADAR_LIST_OPEN` | Abrir la lista «Radar de novedades» (tarjeta de arriba de Novedades; fila ROWNE5) |
+| `UI.NOV.RADAR_LIST_PLAY` | ▶ «Reproducir todo» de la lista «Radar de novedades» (Novedades) |
 
 ### Búsqueda sin conexión
 
@@ -2394,6 +2396,8 @@ aparece un botón nuevo sin código o si una exención ya no hace falta.
 | `UI.TV.MENU_TOGETHER` | Menú de Aura de la TV ▸ «Juntos» (salió de la barra de arriba el 2026-12-03) |
 | `UI.TV.NOV_PLAY` | Novedades de la TV ▸ «Reproducir» (el lanzamiento destacado, el primero de «Lanzamientos recientes») |
 | `UI.TV.NOV_REFRESH` | Novedades de la TV ▸ «Actualizar» |
+| `UI.TV.NOV_RADAR_LIST_OPEN` | Novedades de la TV ▸ abrir la lista «Radar de novedades» (fila ROWNE5) |
+| `UI.TV.NOV_RADAR_LIST_PLAY` | Novedades de la TV ▸ ▶ «Reproducir todo» de «Radar de novedades» |
 | `UI.TV.PLR_INFO` | Reproductor de la TV ▸ «Información» de la canción |
 | `UI.TV.PLR_LYRICS` | Reproductor de la TV ▸ «Letra» (mostrar u ocultar) |
 | `UI.TV.PLR_MORE` | Reproductor de la TV ▸ «Más opciones» (menú del reproductor) |

@@ -8,7 +8,6 @@ import java.time.LocalDateTime
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -81,12 +80,12 @@ class RadarPlaylistPlanTest {
     }
 
     @Test
-    fun `the title track when there is one, else the first track`() {
+    fun `the title track is tried first, then the rest in album order`() {
         val tracks = listOf("Intro", "Midnight Sun", "Outro")
-        assertEquals("Midnight Sun", RadarPlaylistPlan.pickTrack("Midnight Sun (Deluxe)", tracks) { it })
-        assertEquals("Midnight Sun", RadarPlaylistPlan.pickTrack("Midnight Sun - Single", tracks) { it })
-        assertEquals("Intro", RadarPlaylistPlan.pickTrack("Something Else", tracks) { it })
-        assertNull(RadarPlaylistPlan.pickTrack("Anything", emptyList<String>()) { it })
+        assertEquals(listOf("Midnight Sun", "Intro", "Outro"), RadarPlaylistPlan.ordered("Midnight Sun (Deluxe)", tracks) { it })
+        assertEquals(listOf("Midnight Sun", "Intro", "Outro"), RadarPlaylistPlan.ordered("Midnight Sun - Single", tracks) { it })
+        assertEquals(tracks, RadarPlaylistPlan.ordered("Something Else", tracks) { it })
+        assertEquals(emptyList<String>(), RadarPlaylistPlan.ordered("Anything", emptyList<String>()) { it })
     }
 
     // ── The week's songs ─────────────────────────────────────────────────────────────────────────────────
@@ -99,10 +98,11 @@ class RadarPlaylistPlanTest {
         val asked = ArrayList<String>()
         val out = RadarPlaylistPlan.fill(
             releases, used = emptySet(),
-            pick = { asked += it.playId; S("song_" + it.playId) },
+            tracks = { asked += it.playId; listOf(S("song_" + it.playId), S("other_" + it.playId)) },
             songId = { it.id }, songKey = { it.key }, isDisliked = { false },
         )
         assertEquals(listOf("a1", "a2", "b1"), out.map { it.first.playId })
+        assertEquals("one song each", listOf("song_a1", "song_a2", "song_b1"), out.map { it.second.id })
         assertEquals("no request for a release that could not be used", listOf("a1", "a2", "b1"), asked)
     }
 
@@ -111,10 +111,11 @@ class RadarPlaylistPlanTest {
         val releases = (1..50).map { row("r$it") }
         var asked = 0
         val out = RadarPlaylistPlan.fill(
-            releases, used = emptySet(), pick = { asked++; S(it.playId) }, songId = { it.id }, songKey = { it.key }, isDisliked = { false },
+            releases, used = emptySet(), tracks = { asked++; listOf(S(it.playId)) }, songId = { it.id }, songKey = { it.key },
+            isDisliked = { false },
         )
-        assertEquals(RadarPlaylistPlan.TARGET, out.size)
         assertEquals(30, RadarPlaylistPlan.TARGET)
+        assertEquals(RadarPlaylistPlan.TARGET, out.size)
         assertEquals(30, asked)
     }
 
@@ -125,10 +126,43 @@ class RadarPlaylistPlanTest {
             "a" to S("s1"), "b" to S("old"), "c" to S("s1"), "d" to S("s4", key = "s1"), "e" to S("bad"),
         )
         val out = RadarPlaylistPlan.fill(
-            releases, used = setOf("old"), pick = { songs[it.playId] }, songId = { it.id }, songKey = { it.key },
+            releases, used = setOf("old"), tracks = { listOfNotNull(songs[it.playId]) }, songId = { it.id }, songKey = { it.key },
             isDisliked = { it.id == "bad" },
         )
         assertEquals(listOf("a" to "s1"), out.map { it.first.playId to it.second.id })
+    }
+
+    @Test
+    fun `a song already used under another release comes back neither by id nor as the same song, and another track is taken`() = runBlocking {
+        // Week 1: the single «Luz». Week 3: the album «Luz (Deluxe)» — its title track is the same song under a new id.
+        val week1 = RadarPlaylistPlan.fill(
+            listOf(row("single", artist = "A", title = "Luz")), used = emptySet(),
+            tracks = { listOf(S("vSingle", key = "luz|a")) }, songId = { it.id }, songKey = { it.key }, isDisliked = { false },
+        )
+        val used = WeeklyDiscoveryPlan.historyIds(
+            WeeklyDiscoveryPlan.pushHistory(null, RadarPlaylistPlan.historyBatch(week1, { it.id }, { it.key }), RadarPlaylistPlan.HISTORY_WEEKS),
+        )
+        assertTrue("the song's key is remembered", "luz|a" in used)
+        val album = listOf(S("vAlbum", key = "luz|a"), S("vTrack2", key = "noche|a"))
+        val week3 = RadarPlaylistPlan.fill(
+            listOf(row("deluxe", artist = "A", title = "Luz (Deluxe)")), used = used,
+            tracks = { album }, songId = { it.id }, songKey = { it.key }, isDisliked = { false },
+        )
+        assertEquals(listOf("vTrack2"), week3.map { it.second.id })
+        // Nothing left on the release: it is skipped.
+        val none = RadarPlaylistPlan.fill(
+            listOf(row("deluxe", artist = "A", title = "Luz (Deluxe)")), used = used + "noche|a",
+            tracks = { album }, songId = { it.id }, songKey = { it.key }, isDisliked = { false },
+        )
+        assertTrue(none.isEmpty())
+    }
+
+    @Test
+    fun `cached answers expire`() {
+        val day = 24L * 60 * 60 * 1000
+        assertTrue(RadarPlaylistPlan.fresh(1_000L, 1_000L + day - 1, day))
+        assertFalse(RadarPlaylistPlan.fresh(1_000L, 1_000L + day, day))
+        assertFalse("a clock moved back", RadarPlaylistPlan.fresh(5_000L, 1_000L, day))
     }
 
     @Test
@@ -153,11 +187,25 @@ class RadarPlaylistPlanTest {
         assertTrue(save.contains("clearPlaylist(PLAYLIST_ID)"))
         assertTrue(src.indexOf("if (chosen.isEmpty()) {") in 0 until src.indexOf("clearPlaylist(PLAYLIST_ID)"))
         assertTrue(src.contains("WeeklyDiscoveryPlan.pushHistory(history, batch, RadarPlaylistPlan.HISTORY_WEEKS)"))
-        // One album lookup per release, ever; Wi-Fi only with «Ahorro de datos» (row 994); not tried again until the next pass.
-        assertTrue(src.contains("picks[release.playId]?.let { cached ->"))
+        // The history goes to disk BEFORE the list is replaced (a crash in between cannot bring songs back).
+        val history = src.indexOf("prefs.edit().putString(HISTORY_KEY, WeeklyDiscoveryPlan.pushHistory(history, batch, RadarPlaylistPlan.HISTORY_WEEKS)).commit()")
+        assertTrue(history in 0 until src.indexOf("clearPlaylist(PLAYLIST_ID)"))
+        assertTrue(src.contains("val batch = RadarPlaylistPlan.historyBatch(chosen, { it.id }, songKey)"))
+        // Data (rule 7, row 994): the stored album first, a YouTube answer kept by album, short retries for empty / not served.
+        val tracks = src.substringAfter("suspend fun tracks(release: ReleaseRadarItem)").substringBefore("val songKey:")
+        assertTrue(tracks.indexOf("database.albumWithSongs(release.playId).first()") in 0 until tracks.indexOf("YouTube.album(release.playId)"))
+        assertTrue(tracks.contains("RadarPlaylistPlan.fresh(value.toLongOrNull() ?: 0L, nowMs, EMPTY_TTL_MS)"))
+        assertTrue(tracks.contains("RadarPlaylistPlan.fresh(value.toLongOrNull() ?: 0L, nowMs, UNSERVED_TTL_MS)"))
+        assertTrue(src.contains("private const val EMPTY_TTL_MS = 2L * 24 * 60 * 60 * 1000"))
+        assertTrue(src.contains("private const val UNSERVED_TTL_MS = 24L * 60 * 60 * 1000"))
         assertTrue(src.contains("if (context.dataStore.data.first()[DataSaverEnabledKey] == true && metered(context)) return"))
+        // A network failure is not «nothing new»: retried at the next entry; three in a row end the run without touching the list.
         assertTrue(src.contains("if (prefs.getLong(TRIED_PASS_KEY, 0L) == lastPassMs) return"))
+        assertTrue(src.contains("if (!networkFailed) prefs.edit().putLong(TRIED_PASS_KEY, lastPassMs).apply()"))
         assertTrue(src.contains("if (++failuresInARow >= MAX_FAILURES_IN_A_ROW) throw NoNetwork()"))
+        // Never while a pass is still writing the table (Apple's step comes after LAST_RUN_KEY).
+        assertTrue(src.indexOf("if (ReleaseRadarWorker.passRunning()) return") in 0 until src.indexOf("RadarPlaylistPlan.isDue("))
+        assertTrue(kt("releaseradar/ReleaseRadarWorker.kt").contains("internal fun passRunning(): Boolean = PASS_LOCK.isLocked"))
         // Novedades' own cumulative feed is only read (rows 674/675).
         assertFalse(src.contains("markReleasesSeen") || src.contains("deleteReleasesByIds") || src.contains("insertNewReleasesIgnore"))
     }
@@ -176,10 +224,12 @@ class RadarPlaylistPlanTest {
         val card = phone.indexOf("item(key = \"aura_novedades_radar_list\"")
         assertTrue(card in 0 until phone.indexOf("item(key = \"aura_novedades_hero\""))
         assertTrue(phone.contains("generated = auraGeneratedCoverFor(weekList.playlist),"))
-        assertTrue(phone.contains("onPlayAll = { auraPlayAllSongs(playerConnection, listTitle, radarListSongs) },"))
+        assertTrue(phone.contains("ActionLog.tap(ActionId.NOV_RADAR_LIST_OPEN)\n                                navController.navigate(\"local_playlist/\${RadarPlaylist.PLAYLIST_ID}\")"))
+        assertTrue(phone.contains("ActionLog.tap(ActionId.NOV_RADAR_LIST_PLAY)\n                                auraPlayAllSongs(playerConnection, listTitle, radarListSongs)"))
         val tv = kt("ui/tv/TvNovedadesScreen.kt")
         assertTrue(tv.indexOf("item(key = \"tv_nov_radar_list\")") in 0 until tv.indexOf("item(key = \"tv_nov_recent\")"))
-        assertTrue(tv.contains("onClick = { navController.navigate(\"local_playlist/\${RadarPlaylist.PLAYLIST_ID}\") },"))
+        assertTrue(tv.contains("ActionLog.tap(ActionId.TV_NOV_RADAR_LIST_OPEN)\n                                        navController.navigate(\"local_playlist/\${RadarPlaylist.PLAYLIST_ID}\")"))
+        assertTrue(tv.contains("ActionLog.tap(ActionId.TV_NOV_RADAR_LIST_PLAY)\n                                auraPlayAllSongs(playerConnection, listTitle, radarListSongs)"))
         for (path in listOf(
             "ui/newui/AuraHomeScreen.kt", "viewmodels/HomeViewModel.kt", "ui/tv/TvHomeScreen.kt",
             "ui/newui/AuraLibraryTabs.kt", "ui/newui/AuraLibraryPins.kt",
@@ -202,6 +252,8 @@ class RadarPlaylistPlanTest {
             assertTrue("missing 'AURA_RADAR' in:\n$q", bookmarkedOnly || q.contains("'AURA_RADAR'"))
         }
         assertTrue(excluding.any { it.contains("'AURA_RADAR'") })
+        // Nor in the local search (the app and Android Auto).
+        assertTrue(dao.contains("FROM playlist WHERE name LIKE '%' || :query || '%' AND id != 'AURA_RADAR' LIMIT :previewSize"))
         val route = kt("ui/newui/PlayerPlaylistRoute.kt").substringAfter("private val generatedIds = setOf(").substringBefore(")")
         assertTrue(route.contains("RadarPlaylist.PLAYLIST_ID"))
         assertTrue(kt("ui/newui/AuraGeneratedCover.kt").contains("|| id == RadarPlaylist.PLAYLIST_ID -> AuraCoverOrigin.Aura"))

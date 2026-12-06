@@ -6355,3 +6355,14 @@ los de Spotify o los de Apple, y si en ninguno de esos se encuentra, pues allí 
 | TV ▸ panel «Información» | Los oyentes respetan «Ver oyentes mensuales». |
 | TV ▸ cabecera del artista y panel «Información» | El número bajo el nombre dice qué es: «N oyentes mensuales» (con «Ver oyentes mensuales» encendido) o «N Suscriptores». |
 | Biblioteca (filas de artistas con su número de canciones) | Sin cambios. |
+
+## Anexo 2026-12-06 (NE5): lista «Radar de novedades» en Novedades — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-06): «En Novedades quiero que allí mismo me haga una playlist que sea el Radar de novedades estilo Spotify… que se
+reemplace cada semana con nuevo contenido no repetido de los estrenos». Solo en Novedades: no sale en Biblioteca, Inicio ni la búsqueda
+local (fila ROWNE5).
+
+| Nombre (ES) | Dónde | archivo | Tipo | Condicional |
+|---|---|---|---|---|
+| Tarjeta **«Radar de novedades · Nueva cada viernes»** (portada generada de Aura) → abre la lista (`UI.NOV.RADAR_LIST_OPEN`); ▶ «Reproducir todo» (`UI.NOV.RADAR_LIST_PLAY`) | Novedades (móvil), encima del estreno grande | `ui/newui/AuraNovedadesScreen.kt` | navegación + acción primaria | solo cuando la lista existe y tiene canciones, y sin filtro de tipo |
+| Estante **«Radar de novedades»** con su tarjeta → abre la lista (`UI.TV.NOV_RADAR_LIST_OPEN`); ▶ del título (`UI.TV.NOV_RADAR_LIST_PLAY`) | Novedades (TV), tras «Reproducir / Actualizar» | `ui/tv/TvNovedadesScreen.kt` | navegación + acción primaria | solo cuando la lista existe y tiene canciones |
