@@ -43,16 +43,26 @@ internal object PlayerPlaylistRoute {
     interface Lookup {
         suspend fun playlistExists(id: String): Boolean
 
-        /** The id of the saved (bookmarked) local row of a YouTube list, or null. */
-        suspend fun savedPlaylistIdFor(browseId: String): String?
+        /** The saved (bookmarked) local row of a YouTube list, or null. */
+        suspend fun savedPlaylistFor(browseId: String): SavedList?
     }
+
+    /** What decides where the Library opens a saved YouTube list ([opensOnline]). */
+    data class SavedList(val id: String, val isEditable: Boolean, val songCount: Int, val remoteSongCount: Int?)
+
+    /**
+     * The Library's own routing (`AuraLibraryTabs.kt`, copied from `LibraryPlaylistGridItem`): a saved YouTube list whose songs were
+     * never fetched opens online — its local page would be empty.
+     */
+    fun opensOnline(list: SavedList): Boolean = !list.isEditable && list.songCount == 0 && list.remoteSongCount != 0
 
     class DatabaseLookup(private val database: DatabaseDao) : Lookup {
         override suspend fun playlistExists(id: String): Boolean = database.getPlaylistById(id) != null
 
-        override suspend fun savedPlaylistIdFor(browseId: String): String? =
+        override suspend fun savedPlaylistFor(browseId: String): SavedList? =
             listOf(browseId, "VL$browseId").firstNotNullOfOrNull { key ->
-                database.playlistByBrowseId(key).first()?.playlist?.takeIf { it.bookmarkedAt != null }?.id
+                database.playlistByBrowseId(key).first()?.takeIf { it.playlist.bookmarkedAt != null }
+                    ?.let { SavedList(it.id, it.playlist.isEditable, it.songCount, it.playlist.remoteSongCount) }
             }
     }
 
@@ -69,14 +79,16 @@ internal object PlayerPlaylistRoute {
      * wins: a list of another platform, or none at all for another device's queue. Otherwise it is read from the queue's Enhanced
      * Shuffle context ([iad1tya.echo.music.playback.ShuffleContexts]). Null when there is no list to go back to: a radio, a mix
      * (`AP:taste-mix`), «Pedir música» (`MR:`), a search, the whole library (`LIB:`), a list deleted since. A saved YouTube list
-     * opens its library page, like «Ir a la lista»; «Mi top» opens at the user's own size ([topSize]).
+     * opens where the Library opens it (its local page, like «Ir a la lista», unless its songs were never fetched); «Mi top» opens at the user's own size ([topSize]).
      */
     suspend fun sourceRoute(explicitRoute: String?, contextId: String?, topSize: String, lookup: Lookup): String? {
         if (explicitRoute != null) return explicitRoute.takeIf { it != ListQueue.NO_SOURCE_ROUTE }
         val id = contextId ?: return null
         fun after(prefix: String): String? = if (id.startsWith(prefix)) id.removePrefix(prefix).takeIf { it.isNotBlank() } else null
         after("PL:")?.let { return if (lookup.playlistExists(it)) route(it) else null }
-        after("OL:")?.let { return lookup.savedPlaylistIdFor(it)?.let(::route) ?: "online_playlist/$it" }
+        after("OL:")?.let { browseId ->
+            return lookup.savedPlaylistFor(browseId)?.takeUnless(::opensOnline)?.let { route(it.id) } ?: "online_playlist/$browseId"
+        }
         after("AL:")?.let { return "album/$it" }
         after("AR:")?.let { return "artist/$it" }
         return when (id) {

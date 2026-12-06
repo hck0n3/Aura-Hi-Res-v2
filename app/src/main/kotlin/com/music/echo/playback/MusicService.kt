@@ -6541,6 +6541,8 @@ class MusicService :
                 // getInitialStatus above primed the continuation → hasNextPage() is true and the existing
                 // pagination in onMediaItemTransition keeps loading this chip's radio forever.
                 currentQueue = chipQueue
+                // Row ROWNE3: the tail is now the chip's radio, named by its title — no door to the list it replaced.
+                queueSourceRoute = ListQueue.NO_SOURCE_ROUTE
                 scheduleCrossfade()
                 applied = true
             } finally {
@@ -7305,6 +7307,12 @@ class MusicService :
         // Row 809 (H24): while another device is controlled from here, THAT device queues the songs.
         if (deviceSync?.queueOnRemote(items, insertNext = false) == true) return
         if (refuseQueueEditInRemoteMode()) return
+        // Row ROWNE3: added to an EMPTY player (the queue was closed by swiping the player away) these songs are no list's —
+        // the closed queue's title and «Reproduciendo desde» page must not come back with them.
+        if (player.mediaItemCount == 0) {
+            queueTitle = null
+            queueSourceRoute = ListQueue.NO_SOURCE_ROUTE
+        }
         if (dataStore.get(PreventDuplicateTracksInQueueKey, true)) {
             val itemIds = items.map { it.mediaId }.toSet()
             val indicesToRemove = mutableListOf<Int>()
@@ -12613,7 +12621,8 @@ class MusicService :
                 title = queueTitle,
                 items = player.mediaItems.mapNotNull { it.metadata },
                 mediaItemIndex = player.currentMediaItemIndex,
-                position = player.currentPosition
+                position = player.currentPosition,
+                sourceRoute = queueSourceRoute,
             )
 
             val persistAutomix =

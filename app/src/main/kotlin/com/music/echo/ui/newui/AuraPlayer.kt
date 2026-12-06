@@ -1373,13 +1373,11 @@ private fun AuraPlayerShape(
                             text = contextLine,
                             color = if (listenTogetherRole != RoomRole.NONE) AuraPalette.Violet
                             else AuraPalette.OnGroundFaint,
-                            // The same padding with or without the door, so the header never changes height under the cover.
-                            modifier = (if (sourceDoor == null) Modifier else Modifier
+                            // No padding: the line keeps its size with or without the door (the header never moves under the cover).
+                            modifier = if (sourceDoor == null) Modifier else Modifier
                                 .tvFocusable(isTvOrCar, RoundedCornerShape(8.dp))
                                 .unstealableClick(openSource)
-                                .clickable(role = Role.Button, onClick = openSource)
-                                .clip(RoundedCornerShape(8.dp)))
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                                .clickable(role = Role.Button, onClick = openSource),
                         )
                     }
                     // Row 537: above the cover — «Sonando en <dispositivo> · Continuar aquí». The timeline and the buttons below

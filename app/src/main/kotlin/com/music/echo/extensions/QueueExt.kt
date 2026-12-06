@@ -16,7 +16,9 @@ fun Queue.toPersistQueue(
     title: String?,
     items: List<MediaMetadata>,
     mediaItemIndex: Int,
-    position: Long
+    position: Long,
+    // Row ROWNE3: the service's «Reproduciendo desde» page (`MusicService.queueSourceRoute`), so a restart keeps it.
+    sourceRoute: String? = null,
 ): PersistQueue {
     // The context is applied ONCE at the end, to every branch. It used to be set inside the ListQueue
     // branch only, so the moment a non-ListQueue carried a context (LocalAlbumRadio does now, which is
@@ -77,7 +79,7 @@ fun Queue.toPersistQueue(
             queueType = QueueType.LIST
         )
     }
-    return persisted.copy(contextId = this.contextId)
+    return persisted.copy(contextId = this.contextId, sourceRoute = sourceRoute)
 }
 
 fun PersistQueue.toQueue(): Queue {
@@ -87,7 +89,8 @@ fun PersistQueue.toQueue(): Queue {
             items = items.map { it.toMediaItem() },
             startIndex = mediaItemIndex,
             position = position,
-            contextId = contextId
+            contextId = contextId,
+            sourceRoute = sourceRoute,
         )
         is QueueType.YOUTUBE -> {
             
@@ -115,7 +118,8 @@ fun PersistQueue.toQueue(): Queue {
                 items = items.map { it.toMediaItem() },
                 startIndex = mediaItemIndex,
                 position = position,
-                contextId = contextId
+                contextId = contextId,
+                sourceRoute = sourceRoute,
             )
         }
     }

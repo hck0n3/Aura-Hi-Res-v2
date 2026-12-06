@@ -74,6 +74,8 @@ object DismissedQueueUndo {
         val index: Int,
         val positionMs: Long,
         val contextId: String?,
+        /** Row ROWNE3: the queue's «Reproduciendo desde» page (`MusicService.queueSourceRoute`). */
+        val sourceRoute: String?,
         val shuffleModeEnabled: Boolean,
         val repeatMode: Int,
     )
@@ -105,6 +107,7 @@ object DismissedQueueUndo {
             index = player.currentMediaItemIndex.coerceIn(0, items.lastIndex),
             positionMs = player.currentPosition.coerceAtLeast(0L),
             contextId = service.currentQueue.contextId,
+            sourceRoute = service.queueSourceRoute,
             shuffleModeEnabled = player.shuffleModeEnabled,
             repeatMode = player.repeatMode,
         )
@@ -141,6 +144,7 @@ object DismissedQueueUndo {
                 startIndex = snap.index,
                 position = snap.positionMs,
                 contextId = snap.contextId,
+                sourceRoute = snap.sourceRoute,
             ),
             playWhenReady = false,
             isRestore = true,
