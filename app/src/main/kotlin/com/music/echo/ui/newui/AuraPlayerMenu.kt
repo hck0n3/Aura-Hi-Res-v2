@@ -205,15 +205,20 @@ fun AuraPlayerMenu(
         openSection = if (openSection == key) "" else key
     }
 
+    // Picking a list closes this menu, but only once the dialog is done with it: its «Duplicados» question lives in this menu.
+    var closeAfterPlaylistPick by remember { mutableStateOf(false) }
     AddToPlaylistDialog(
         isVisible = showChoosePlaylistDialog,
         songIdsForMembership = listOf(mediaMetadata.id),
         onGetSong = {
             database.withTransaction { insert(mediaMetadata) }
-            onDismiss()
+            closeAfterPlaylistPick = true
             listOf(mediaMetadata.id)
         },
-        onDismiss = { showChoosePlaylistDialog = false },
+        onDismiss = {
+            showChoosePlaylistDialog = false
+            if (closeAfterPlaylistPick) onDismiss()
+        },
     )
 
     ListenTogetherDialog(

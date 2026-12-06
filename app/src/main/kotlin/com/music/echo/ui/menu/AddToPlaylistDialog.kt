@@ -43,6 +43,7 @@ import com.music.innertube.YouTube
 import com.music.innertube.utils.parseCookieString
 import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.R
+import iad1tya.echo.music.applicationScope
 import iad1tya.echo.music.constants.AddToPlaylistSortDescendingKey
 import iad1tya.echo.music.constants.AddToPlaylistSortTypeKey
 import iad1tya.echo.music.constants.InnerTubeCookieKey
@@ -348,14 +349,19 @@ fun AddToPlaylistDialog(
                                 if (songIds!!.isNotEmpty()) confirmAddedToPlaylist(context, playlist.playlist.name)
 
                                 playlist.playlist.browseId?.let { plist ->
-                                    songIds?.forEach {
-                                        YouTube.addToPlaylist(plist, it).onFailure { e ->
-                                            if (e !is kotlinx.coroutines.CancellationException) {
-                                                timber.log.Timber.w("PLAYLIST_REMOTE_add failed: %s", iad1tya.echo.music.utils.privacySafeSummary(e))
+                                    val addedIds = songIds.orEmpty()
+                                    // On the process scope: this dialog's own scope dies with the menu that hosts it, a moment after
+                                    // the menu closes (the player menu closes on this very pick), and the remote add was cut.
+                                    context.applicationScope.launch(Dispatchers.IO) {
+                                        addedIds.forEach {
+                                            YouTube.addToPlaylist(plist, it).onFailure { e ->
+                                                if (e !is kotlinx.coroutines.CancellationException) {
+                                                    timber.log.Timber.w("PLAYLIST_REMOTE_add failed: %s", iad1tya.echo.music.utils.privacySafeSummary(e))
+                                                }
+                                            }.onSuccess {
+                                                // Row 529: the user's other devices pull this list at once.
+                                                iad1tya.echo.music.devicesync.DeviceSyncHub.controller?.libraryChanged("playlists")
                                             }
-                                        }.onSuccess {
-                                            // Row 529: the user's other devices pull this list at once.
-                                            iad1tya.echo.music.devicesync.DeviceSyncHub.controller?.libraryChanged("playlists")
                                         }
                                     }
                                 }
@@ -398,9 +404,9 @@ fun AddToPlaylistDialog(
                             if (addedIds.isNotEmpty()) confirmAddedToPlaylist(context, playlist.playlist.name)
                             // Same remote sync as the no-duplicates path above, for the songs actually
                             // added — otherwise resolving a duplicate wrote locally only and the synced
-                            // YouTube playlist never received them.
+                            // YouTube playlist never received them. On the process scope, as above.
                             playlist.playlist.browseId?.let { plist ->
-                                coroutineScope.launch(Dispatchers.IO) {
+                                context.applicationScope.launch(Dispatchers.IO) {
                                     addedIds.forEach {
                                         YouTube.addToPlaylist(plist, it).onFailure { e ->
                                             if (e !is kotlinx.coroutines.CancellationException) {
@@ -430,9 +436,9 @@ fun AddToPlaylistDialog(
                                 addSongToPlaylist(playlist, addedIds)
                             }
                             confirmAddedToPlaylist(context, playlist.playlist.name)
-                            // Same remote sync as the no-duplicates path above.
+                            // Same remote sync as the no-duplicates path above, on the process scope.
                             playlist.playlist.browseId?.let { plist ->
-                                coroutineScope.launch(Dispatchers.IO) {
+                                context.applicationScope.launch(Dispatchers.IO) {
                                     addedIds.forEach {
                                         YouTube.addToPlaylist(plist, it).onFailure { e ->
                                             if (e !is kotlinx.coroutines.CancellationException) {

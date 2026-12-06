@@ -128,16 +128,23 @@ private fun TvPodcastCatalogue(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier.padding(start = TvSpacing.Edge, end = TvSpacing.Edge, bottom = TvSpacing.ShelfGap),
             ) {
+                // Both pills are remembered as the cards are: Atrás from the full page or the region list lands on the pill left
+                // (setRegion empties the category shelves, so a remembered card there would be gone).
                 TvPillButton(
                     text = stringResource(R.string.search),
                     icon = AuraIcons.Search,
-                    modifier = Modifier.focusRequester(memory.fallback),
-                    onClick = { ActionLog.tap(ActionId.TV_COL_MANAGE); navController.navigate(TV_PODCASTS_MANAGE_ROUTE) },
+                    modifier = Modifier.focusRequester(memory.fallback).tvRemembered(memory, "tv_podcasts_search"),
+                    onClick = {
+                        ActionLog.tap(ActionId.TV_COL_MANAGE)
+                        memory.key = "tv_podcasts_search"
+                        navController.navigate(TV_PODCASTS_MANAGE_ROUTE)
+                    },
                 )
                 // The phone page's region row: the charts' country, and where it is changed.
                 TvPillButton(
                     text = "Lo más escuchado en: ${CountryCodeToName[region.uppercase()] ?: region.uppercase()}",
-                    onClick = { ActionLog.tap(ActionId.PODCAST_REGION); onPickRegion() },
+                    modifier = Modifier.tvRemembered(memory, "tv_podcasts_region"),
+                    onClick = { ActionLog.tap(ActionId.PODCAST_REGION); memory.key = "tv_podcasts_region"; onPickRegion() },
                 )
             }
         }

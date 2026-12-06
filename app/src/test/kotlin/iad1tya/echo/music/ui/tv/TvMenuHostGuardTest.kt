@@ -98,6 +98,51 @@ class TvMenuHostGuardTest {
     }
 
     @Test
+    fun `the remote add to a YouTube list does not die with the menu, and the player menu waits for the add dialog`() {
+        // Second fresh review 2026-12-06: the grace only shortened the race. The dialog's own scope is cancelled once the menu
+        // hosting it is gone, so on slow Wi-Fi the add never reached YouTube (nor its row 529 `libraryChanged`).
+        val dialog = main("ui/menu/AddToPlaylistDialog.kt")
+        val adds = Regex("""YouTube\.addToPlaylist\(""").findAll(dialog).map { it.range.first }.toList()
+        assertEquals("the three remote adds (no duplicates, skip, add anyway)", 3, adds.size)
+        for (add in adds) {
+            val launch = dialog.lastIndexOf("launch(Dispatchers.IO) {", add)
+            assertTrue("a remote add runs in the dialog's own scope", dialog.substring(0, launch).endsWith("context.applicationScope."))
+            val sync = dialog.indexOf("DeviceSyncHub.controller?.libraryChanged(\"playlists\")", add)
+            assertTrue("row 529 goes with the add", sync > add && dialog.indexOf("YouTube.addToPlaylist(", add + 1).let { it < 0 || sync < it })
+        }
+        assertTrue(dialog.contains("import iad1tya.echo.music.applicationScope"))
+        // The local add and its confirmation stay where they were (QueueUndoAndConfirmationGuardTest).
+        assertTrue(dialog.contains("database.addSongToPlaylist(playlist, songIds!!)\n                                if (songIds!!.isNotEmpty()) confirmAddedToPlaylist(context, playlist.playlist.name)"))
+        // The player menu closed itself in onGetSong, before the duplicates check: the «Duplicados» dialog, which lives in the
+        // menu, flashed and vanished. It now closes once the dialog is done with the pick; Back on the list still returns to it.
+        val menu = main("ui/newui/AuraPlayerMenu.kt")
+        val block = menu.substringAfter("    AddToPlaylistDialog(\n").substringBefore("\n    )\n")
+        val onGetSong = block.substringAfter("onGetSong = {").substringBefore("\n        },")
+        assertFalse("the menu must not close before the duplicates check", onGetSong.contains("onDismiss()"))
+        assertTrue(onGetSong.contains("closeAfterPlaylistPick = true"))
+        assertTrue(block.contains("onDismiss = {\n            showChoosePlaylistDialog = false\n            if (closeAfterPlaylistPick) onDismiss()\n        },"))
+        assertTrue(menu.contains("var closeAfterPlaylistPick by remember { mutableStateOf(false) }"))
+    }
+
+    @Test
+    fun `a dismissed panel fading out lets no key and no touch reach its rows`() {
+        // Second fresh review 2026-12-06: during the 180 ms the dialog window still has the remote, so a quick second OK fired
+        // the row again (a second queue item, a switch flipping back).
+        val panel = main("ui/tv/TvMenuHost.kt").substringAfter("internal fun TvMenuPanel(").substringBefore("internal fun rememberTvMenuRowFocus(")
+        val keys = panel.indexOf(".onPreviewKeyEvent { !shown.targetState }")
+        val touch = panel.indexOf("val event = awaitPointerEvent(PointerEventPass.Initial)\n                                    if (!shown.targetState) event.changes.forEach { it.consume() }")
+        assertTrue("keys are not blocked while fading out", keys >= 0)
+        assertTrue("touches are not blocked while fading out", touch >= 0)
+        // On the panel's full-screen box, outside the card and its rows, ahead of the outside-tap dismiss.
+        val outsideTap = panel.indexOf(".pointerInput(Unit) { detectTapGestures { currentOnDismiss() } }")
+        assertTrue(panel.indexOf("AnimatedVisibility(visibleState = shown") < keys)
+        assertTrue(keys < outsideTap && touch < outsideTap)
+        assertTrue(outsideTap < panel.indexOf("AuraTvFocusScope { content(this) }"))
+        // While shown, nothing is blocked: both read the target state at the moment of the event.
+        assertFalse(panel.contains(".onPreviewKeyEvent { true }"))
+    }
+
+    @Test
     fun `what a focused TV menu row shows at its end takes the dark ink with its title`() {
         // Fresh review 2026-12-06: «Repetir»'s «NO» and the section headers' chevron were near-white on the white plate.
         val slab = main("ui/newui/AuraGlassSlab.kt")

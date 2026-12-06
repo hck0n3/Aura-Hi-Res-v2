@@ -34,6 +34,8 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -84,7 +86,7 @@ internal fun TvMenuPanel(
     initialFocus: FocusRequester? = null,
 ) {
     // Kept for the phone overlay's 180 ms fade-out once dismissed, as the phone's sheets are kept for their exit: work the
-    // content started in its own scope (the player menu's «Añadir a una lista», which closes the menu first) gets that time.
+    // content started in its own scope gets that time (a remote add to a YouTube list runs on the process scope instead).
     val shown = remember { MutableTransitionState(visible) }
     shown.targetState = visible
     if (!shown.currentState && !shown.targetState) return
@@ -111,6 +113,17 @@ internal fun TvMenuPanel(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        // Dismissed and fading out, the window still has the remote: no key and no touch reaches a row (a quick
+                        // second OK would fire it again).
+                        .onPreviewKeyEvent { !shown.targetState }
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    if (!shown.targetState) event.changes.forEach { it.consume() }
+                                }
+                            }
+                        }
                         // A touch outside the card closes it (a phone set to «TV»); the remote closes it with Back.
                         .pointerInput(Unit) { detectTapGestures { currentOnDismiss() } }
                         .padding(TvSpacing.Edge),

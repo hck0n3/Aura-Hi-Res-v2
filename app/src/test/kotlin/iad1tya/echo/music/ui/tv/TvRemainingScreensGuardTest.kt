@@ -138,6 +138,14 @@ class TvRemainingScreensGuardTest {
         // The shelves stay saved while a show or the region list covers them: Atrás lands on the card it left (TvFocusMemory).
         assertTrue(podcasts.contains("val catalogueState = rememberSaveableStateHolder()"))
         assertTrue(podcasts.contains("else -> catalogueState.SaveableStateProvider(\"tv_podcasts_catalogue\") {\n            TvPodcastCatalogue("))
+        // Fresh review 2026-12-06: the memory held cards only and setRegion empties the category shelves, so back from the region
+        // list nothing had the focus for up to 1 s and it fell on «Buscar». Both pills are remembered as the cards are, the key
+        // set before the page under them changes.
+        assertTrue(podcasts.contains("memory.RestoreFocus(ready = true)"))
+        assertTrue(podcasts.contains("modifier = Modifier.tvRemembered(memory, \"tv_podcasts_region\"),"))
+        assertTrue(podcasts.contains("onClick = { ActionLog.tap(ActionId.PODCAST_REGION); memory.key = \"tv_podcasts_region\"; onPickRegion() },"))
+        assertTrue(podcasts.contains("modifier = Modifier.focusRequester(memory.fallback).tvRemembered(memory, \"tv_podcasts_search\"),"))
+        assertTrue(podcasts.contains("memory.key = \"tv_podcasts_search\"\n                        navController.navigate(TV_PODCASTS_MANAGE_ROUTE)"))
         // Cuenta: each kind opens and offers its own menu.
         val account = main("ui/tv/TvAccountScreen.kt")
         for (call in listOf("YouTubePlaylistMenu(", "YouTubeAlbumMenu(", "YouTubeArtistMenu(", "navController.navigate(\"online_playlist/\${item.id}\")")) {
