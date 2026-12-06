@@ -15,6 +15,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,6 +68,8 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -172,6 +176,10 @@ fun AuraSearchScreen(
     }
     var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
     var searchActive by rememberSaveable { mutableStateOf(false) }
+    // Row ROWN1A (owner 2026-12-06: «se abre el teclado automático y está bien pero se oculta el contenido… sus géneros»):
+    // the field being focused no longer hides the page. The chips and the tab content stay under the open keyboard until
+    // something is typed; only a non-empty query brings the suggestions/results panel, and clearing it brings them back.
+    val showSearchPanel = searchActive && query.text.isNotEmpty()
 
     val closePanel = {
         searchActive = false
@@ -206,8 +214,11 @@ fun AuraSearchScreen(
     )
 
     // Closing the panel with Atrás instead of leaving the tab — the classic bar's back arrow does the
-    // same thing, this only adds the system gesture to it.
-    BackHandler(enabled = searchActive) { closePanel() }
+    // same thing, this only adds the system gesture to it. Row ROWN1A: a typed query is cleared first (the tab content
+    // comes back, the keyboard is left as it is); with the field empty, Atrás closes the field as before.
+    BackHandler(enabled = searchActive) {
+        if (query.text.isNotEmpty()) query = TextFieldValue("") else closePanel()
+    }
 
     LaunchedEffect(searchActive) {
         if (searchActive) runCatching { focusRequester.requestFocus() }
@@ -310,7 +321,7 @@ fun AuraSearchScreen(
             )
 
             AnimatedVisibility(
-                visible = !searchActive,
+                visible = !showSearchPanel,
                 enter = expandVertically(animationSpec = AuraMotion.intSize) +
                     fadeIn(animationSpec = AuraMotion.float),
                 exit = shrinkVertically(animationSpec = AuraMotion.intSize) +
@@ -347,7 +358,7 @@ fun AuraSearchScreen(
 
             CompositionLocalProvider(LocalPlayerAwareWindowInsets provides bodyInsets) {
                 Box(Modifier.fillMaxSize()) {
-                    if (searchActive) {
+                    if (showSearchPanel) {
                         when (effectiveSource) {
                             // Offline (owner 2026-10-20): the panel searches ONLY what plays with no network — downloads,
                             // complete cache copies, exports and the downloaded albums/lists — never the whole library,
@@ -378,10 +389,24 @@ fun AuraSearchScreen(
                             )
                         }
                     } else {
-                        when (selectedTabIndex) {
-                            0 -> AuraExploreTab(navController)
-                            1 -> AuraTrendingTab(navController)
-                            else -> AuraNewAlbumsTab(navController)
+                        // Row ROWN1A: the content now sits under an open keyboard. Touching it (a scroll, a genre, a
+                        // category sheet) hides the keyboard so it does not stay over what opens; observed on the
+                        // Initial pass without consuming (row 825's pattern), so the same tap still opens the genre.
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .pointerInput(keyboardController) {
+                                    awaitEachGesture {
+                                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                        keyboardController?.hide()
+                                    }
+                                },
+                        ) {
+                            when (selectedTabIndex) {
+                                0 -> AuraExploreTab(navController)
+                                1 -> AuraTrendingTab(navController)
+                                else -> AuraNewAlbumsTab(navController)
+                            }
                         }
                     }
                 }
