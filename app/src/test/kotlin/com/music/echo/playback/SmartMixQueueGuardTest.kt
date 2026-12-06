@@ -146,7 +146,7 @@ class SmartMixQueueGuardTest {
         val screen = main("ui/newui/AuraLocalPlaylistScreen.kt")
         val started = screen.substringAfter("SmartMix.queue(current.playlist.name, items, current.id),")
             .substringBefore("\n                                            }\n")
-        assertTrue(started, started.contains("Toast.makeText(context, R.string.smart_mix_started, Toast.LENGTH_LONG).show()"))
+        assertTrue(started, started.contains("snackbarHostState.showSnackbar(notice, duration = SnackbarDuration.Long)"))
         assertEquals(1, Regex("""R\.string\.smart_mix_started""").findAll(screen).count())
         val noSuggestion = screen.substringAfter("} else if (suggestions == 0) {").substringBefore("} else {")
         assertFalse(noSuggestion, noSuggestion.contains("smart_mix_started"))

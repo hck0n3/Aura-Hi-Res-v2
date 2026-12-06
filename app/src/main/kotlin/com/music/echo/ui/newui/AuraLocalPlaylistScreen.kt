@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -776,8 +778,12 @@ fun AuraLocalPlaylistScreen(
                                                     SmartMix.queue(current.playlist.name, items, current.id),
                                                 )
                                                 // Owner 2026-12-06: «que avise de qué hace, para que el usuario sepa que no es lo
-                                                // mismo» que «Aleatorio». Once per start; the two fallbacks above say their own.
-                                                Toast.makeText(context, R.string.smart_mix_started, Toast.LENGTH_LONG).show()
+                                                // mismo» que «Aleatorio». Once per start; the two fallbacks above say their own. A
+                                                // snackbar, not a toast: Android 12+ cuts a toast to two lines and this text is longer.
+                                                val notice = context.getString(R.string.smart_mix_started)
+                                                coroutineScope.launch {
+                                                    snackbarHostState.showSnackbar(notice, duration = SnackbarDuration.Long)
+                                                }
                                             }
                                         }
                                     }
@@ -1346,7 +1352,7 @@ internal fun auraStartLocalPlaylistShuffle(
  * Cover (with its ✎), title, count line, Aleatorio / Reproducir / ⋯, the "Aleatorio mejorado" pill and
  * "Acerca de".
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun AuraLocalPlaylistHeader(
     playlist: Playlist,
@@ -1610,13 +1616,15 @@ private fun AuraLocalPlaylistHeader(
 
         Spacer(modifier.height(12.dp))
 
-        // Search · Más — secondary row so labeled Play/Shuffle stay centered.
-        Row(
+        // Search · Más — secondary row so labeled Play/Shuffle stay centered. It wraps: with the smart-mix circle «Mejorar»
+        // would not fit a narrow phone or a 560 dp wide header (row 986), so it moves to a second line instead of shrinking.
+        FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = sidePad),
             horizontalArrangement = rowArrangement,
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             AuraHeaderCircleButton(
                 icon = AuraIcons.Search,
@@ -1640,6 +1648,8 @@ private fun AuraLocalPlaylistHeader(
                     positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
                     tooltip = { PlainTooltip { Text(smartMixLabel) } },
                     state = rememberTooltipState(),
+                    // On the TV the focus ring already marks it; Material's tooltip would pop up on every focus (T18 style).
+                    enableUserInput = !isTvOrCar,
                 ) {
                     AuraHeaderCircleButton(
                         icon = AuraIcons.SmartMix,
