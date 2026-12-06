@@ -567,8 +567,9 @@ private fun OfflineStatusCard(
             TextButton(
                 onClick = {
                     ActionLog.tap(ActionId.OFFHOME_RETRY_ONLINE)
-                    iad1tya.echo.music.playback.PlaybackOfflineSession.requestRetryOnline()
-                    iad1tya.echo.music.utils.NetworkState.retryInternet()
+                    if (iad1tya.echo.music.utils.NetworkState.retryInternet()) {
+                        iad1tya.echo.music.playback.PlaybackOfflineSession.requestRetryOnline()
+                    }
                 },
             ) {
                 Text(

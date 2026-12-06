@@ -170,10 +170,14 @@ object NetworkState {
             .onSuccess { Timber.tag(TAG).i("NET_CHECK epoch=%d result=revalidation_asked", epoch) }
     }
 
-    /** «Reintentar en línea»: the screens go back online at once, and the question is asked again. */
-    fun retryInternet() {
+    /**
+     * «Reintentar en línea»: the screens go back online at once, and the question is asked again. False when Android's own
+     * verdict (a captive portal) answered it at once: still no internet, so the player keeps its session too (row 952).
+     */
+    fun retryInternet(): Boolean {
         _lackedInternetEpoch.value = null
         checkInternet()
+        return _lackedInternetEpoch.value == null
     }
 
     /** The default network is one Android has not validated, off a VPN: only there may «no answer» be read as «no internet». */

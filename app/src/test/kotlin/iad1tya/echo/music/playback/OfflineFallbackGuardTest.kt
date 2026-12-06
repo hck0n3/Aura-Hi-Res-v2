@@ -470,6 +470,17 @@ class OfflineFallbackGuardTest {
         assertTrue(portal > 0 && portal < check.indexOf("YouTube.visitorData()"))
         assertTrue(state.contains("caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)"))
         assertTrue(state.contains("if (lost || portalFound) checkInternet()"))
+        // «Reintentar en línea» on a captive portal: the mark comes back in the same frame, so the player's collector never sees
+        // it go; the session is only ended when the question is really open again (one verdict for both layers).
+        val retry = state.substring(state.indexOf("fun retryInternet(): Boolean {")).substringBefore("\n    }\n")
+        assertTrue(retry.contains("_lackedInternetEpoch.value = null\n        checkInternet()\n        return _lackedInternetEpoch.value == null"))
+        assertTrue(
+            main("ui/screens/OfflineHome.kt").contains(
+                "if (iad1tya.echo.music.utils.NetworkState.retryInternet()) {\n" +
+                    "                        iad1tya.echo.music.playback.PlaybackOfflineSession.requestRetryOnline()\n" +
+                    "                    }",
+            ),
+        )
         val report = state.substring(state.indexOf("fun reportNoInternet() {")).substringBefore("\n    }\n")
         assertTrue(report.contains("if (PrefsBridge.peek(AutoOfflineModeKey) == false || PrefsBridge.peek(OfflineModeKey) == true) return"))
         assertTrue(report.contains("caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return"))
