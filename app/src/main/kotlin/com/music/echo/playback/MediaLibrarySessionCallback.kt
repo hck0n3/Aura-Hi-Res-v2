@@ -385,9 +385,10 @@ constructor(
                             downloadedSongsMediaItem(downloadedSongCount),
                             localSongsMediaItem(localAudioSongs().size),
                         ) +
-                            database.playlistsByCreateDateAsc().first().map { playlist ->
-                                playlist.toBrowsableMediaItem()
-                            } +
+                            // Row ROWNE4 (owner 2026-12-06): the two lists Aura builds live in Inicio only.
+                            database.playlistsByCreateDateAsc().first()
+                                .filterNot { it.id in iad1tya.echo.music.reco.AuraListHomePin.IDS }
+                                .map { playlist -> playlist.toBrowsableMediaItem() } +
                             youtubePlaylists.map { ytPlaylist ->
                                 ytPlaylist.toBrowsableMediaItem()
                             }

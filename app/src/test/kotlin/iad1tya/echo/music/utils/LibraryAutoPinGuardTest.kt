@@ -21,7 +21,7 @@ import org.junit.Test
  * ON, and the TV Library shows the pins too.
  *
  * SUPERSEDED for these two lists by row ROWNE4 (owner 2026-12-06: «Fijadas en Inicio, nada en Biblioteca»): the Library auto-pin is gone
- * and the pin it made is taken back once; they are pinned in Inicio instead (`AuraListHomePinGuardTest`). What stays: the weekly pin
+ * and any Library pin of these two lists is taken out at every cold start; they are pinned in Inicio instead (`AuraListHomePinGuardTest`). What stays: the weekly pin
  * follows its setting, the TV puts the pins first, and the two lists do not travel to other devices.
  */
 class LibraryAutoPinGuardTest {
@@ -35,18 +35,6 @@ class LibraryAutoPinGuardTest {
 
     private val weekly = LibraryPin(LibraryPinKind.PLAYLIST, "AURA_WEEKLY", "Descubrimiento semanal", local = true)
     private fun pin(id: String, kind: LibraryPinKind = LibraryPinKind.PLAYLIST) = LibraryPin(kind, id, id, pinnedAt = 1L)
-
-    @Test
-    fun `row ROWNE4 takes back once only the pin Aura made, and never a later one`() {
-        val mine = listOf(weekly.copy(pinnedAt = 5L), pin("a"))
-        val (gone, done) = LibraryPins.withoutAutoPinned(mine, setOf("P:AURA_WEEKLY", "P:AURA_AI_RECS"), weekly.key)
-        assertEquals(listOf("P:a"), gone.map { it.key })
-        assertEquals("the key leaves the mark: undone once", setOf("P:AURA_AI_RECS"), done)
-        // Not in the mark (pinned by the user, or already undone): untouched.
-        val (same, sameDone) = LibraryPins.withoutAutoPinned(mine, emptySet(), weekly.key)
-        assertSame(mine, same)
-        assertTrue(sameDone.isEmpty())
-    }
 
     @Test
     fun `the weekly pin follows its setting - off hides it, on brings it back`() {
@@ -75,20 +63,21 @@ class LibraryAutoPinGuardTest {
     }
 
     @Test
-    fun `row ROWNE4 - the workers no longer pin in the Library and take back the old pin at every cold start`() {
+    fun `row ROWNE4 - the workers no longer pin in the Library and take any pin of the list out at every cold start`() {
         for (file in listOf("reco/WeeklyDiscoveryWorker.kt", "reco/AutoRecoPlaylistWorker.kt")) {
             val w = main(file)
             assertTrue("$file: no Library auto-pin any more", !w.contains("autoPinOnce"))
             val kick = w.substringAfter("suspend fun enqueueIfStale(context: Context) {")
-            val drop = kick.indexOf("LibraryPinsStore.dropAutoPinned(context, LibraryPin.keyOf(LibraryPinKind.PLAYLIST, PLAYLIST_ID))")
-            assertTrue("$file: taken back before the switch's early return", drop >= 0 && drop < kick.indexOf(") return"))
+            val drop = kick.indexOf("LibraryPinsStore.dropPin(context, LibraryPin.keyOf(LibraryPinKind.PLAYLIST, PLAYLIST_ID))")
+            assertTrue("$file: taken out before the switch's early return", drop >= 0 && drop < kick.indexOf(") return"))
         }
         val pins = main("utils/LibraryPins.kt")
         assertTrue(!pins.contains("fun autoPinOnce(") && !pins.contains("fun autoPinnedOnce("))
-        val drop = pins.substringAfter("suspend fun dropAutoPinned(").substringBefore("fun updateDetached(")
-        assertTrue("pin and mark in one atomic edit", drop.contains("context.dataStore.edit { prefs ->"))
-        assertTrue("a plain read first: nothing to undo, nothing written", drop.contains("if (key !in context.dataStore.data.first()[LibraryAutoPinnedKey].orEmpty()) return"))
-        assertTrue(main("constants/LibraryPinKeys.kt").contains("stringSetPreferencesKey(\"libraryAutoPinnedV1\")"))
+        val drop = pins.substringAfter("suspend fun dropPin(").substringBefore("fun updateDetached(")
+        // By id, whoever pinned it (row 955 or the user by hand): no mark is read.
+        assertTrue("a plain read first: nothing to take out, nothing written", drop.contains("if (LibraryPins.parse(context.dataStore.data.first()[LibraryPinsKey]).none { it.key == key }) return"))
+        assertTrue("one atomic read-modify-write", drop.contains("update(context) { current -> LibraryPins.without(current, key) }"))
+        assertTrue("row 955's mark is no longer read", !pins.contains("LibraryAutoPinnedKey") && !main("constants/LibraryPinKeys.kt").contains("libraryAutoPinnedV1\")"))
     }
 
     @Test

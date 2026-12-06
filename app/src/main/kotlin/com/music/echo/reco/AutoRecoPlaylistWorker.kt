@@ -438,8 +438,8 @@ class AutoRecoPlaylistWorker(
          * enqueue [runNow]. Best-effort; never throws. Call from [iad1tya.echo.music.App] on IO.
          */
         suspend fun enqueueIfStale(context: Context) {
-            // Row ROWNE4: the Biblioteca ▸ Fijados pin row 955 made is taken back once, opt-in on or off.
-            LibraryPinsStore.dropAutoPinned(context, LibraryPin.keyOf(LibraryPinKind.PLAYLIST, PLAYLIST_ID))
+            // Row ROWNE4: no Biblioteca ▸ Fijados pin of this list (row 955's or a hand-made one), opt-in on or off.
+            LibraryPinsStore.dropPin(context, LibraryPin.keyOf(LibraryPinKind.PLAYLIST, PLAYLIST_ID))
             val prefs = context.dataStore.data.first()
             if (prefs[AiRecommendedPlaylistKey] != true) return
             val database = EntryPointAccessors

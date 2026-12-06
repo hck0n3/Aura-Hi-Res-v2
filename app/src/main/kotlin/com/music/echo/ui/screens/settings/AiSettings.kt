@@ -51,6 +51,7 @@ import iad1tya.echo.music.constants.OpenRouterModelKey
 import iad1tya.echo.music.constants.TranslateArtistAlbumInfoKey
 import iad1tya.echo.music.constants.TranslateLanguageKey
 import iad1tya.echo.music.constants.TranslateModeKey
+import iad1tya.echo.music.reco.AuraListHomePin
 import iad1tya.echo.music.reco.AutoRecoPlaylistWorker
 import iad1tya.echo.music.ui.component.EnumDialog
 import iad1tya.echo.music.ui.component.Material3SettingsGroup
@@ -458,14 +459,15 @@ fun AiSettings(
                         aiRecsEnabled = newValue
                         // Build the playlist right away when turned ON, so the user doesn't wait a day
                         // for the first refresh (mirrors the Last.fm taste toggle).
-                        if (newValue) AutoRecoPlaylistWorker.runNow(context)
+                        // Row ROWNE4: turned on, the list is pinned in Inicio again even if the user had unpinned it.
+                        if (newValue) AuraListHomePin.switchedOn(context, AutoRecoPlaylistWorker.PLAYLIST_ID) { AutoRecoPlaylistWorker.runNow(context) }
                     },
                     trailingContent = {
                         Switch(
                             checked = aiRecsEnabled,
                             onCheckedChange = { checked ->
                                 aiRecsEnabled = checked
-                                if (checked) AutoRecoPlaylistWorker.runNow(context)
+                                if (checked) AuraListHomePin.switchedOn(context, AutoRecoPlaylistWorker.PLAYLIST_ID) { AutoRecoPlaylistWorker.runNow(context) }
                             },
                         )
                     },

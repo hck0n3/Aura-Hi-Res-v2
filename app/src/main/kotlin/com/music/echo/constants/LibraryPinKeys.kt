@@ -21,15 +21,9 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 val LibraryPinsKey = stringPreferencesKey("libraryPinsV1")
 
 /**
- * Row 955: the pin keys Aura pinned BY ITSELF in Biblioteca ▸ Fijados («Descubrimiento semanal», «Recomendado para ti (IA)»).
- * Row ROWNE4 (owner 2026-12-06: «Fijadas en Inicio, nada en Biblioteca»): nothing writes it any more; a key still in it is a
- * pin Aura made, taken back once by `LibraryPinsStore.dropAutoPinned` (which also takes the key out).
- */
-val LibraryAutoPinnedKey = stringSetPreferencesKey("libraryAutoPinnedV1")
-
-/**
  * Row ROWNE4: the playlist ids Aura already pinned BY ITSELF once among the Inicio pins (`speed_dial_item`). A list the user
- * unpins afterwards stays unpinned: it is never pinned automatically again. See `reco/AuraListHomePin.kt`.
+ * unpins afterwards stays unpinned while its switch stays on; turning the switch back on clears its id (it is pinned again).
+ * See `reco/AuraListHomePin.kt`. (Row 955's `libraryAutoPinnedV1` is no longer read: the Library pin is dropped by id.)
  */
 val HomeAutoPinnedKey = stringSetPreferencesKey("homeAutoPinnedV1")
 

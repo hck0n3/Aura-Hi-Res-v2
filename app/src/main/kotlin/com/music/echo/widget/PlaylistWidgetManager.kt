@@ -504,8 +504,10 @@ class PlaylistWidgetManager @Inject constructor(
             if (seen.add(item.key)) result += item
         }
 
+        // Row ROWNE4 (owner 2026-12-06: the two lists Aura builds live in Inicio only): never in the widget.
+        val auraLists = iad1tya.echo.music.reco.AuraListHomePin.IDS
         snapshot.speedDial
-            .filter { it.type == "PLAYLIST" || it.type == "LOCAL_PLAYLIST" }
+            .filter { (it.type == "PLAYLIST" || it.type == "LOCAL_PLAYLIST") && it.id !in auraLists }
             .forEach { item ->
                 if (item.type == "LOCAL_PLAYLIST") {
                     add(
@@ -540,7 +542,7 @@ class PlaylistWidgetManager @Inject constructor(
             }
 
         snapshot.playlists
-            .filter { it.browseId == null || it.isLocal }
+            .filter { (it.browseId == null || it.isLocal) && it.id !in auraLists }
             .forEach { add(it.toQuickPick()) }
 
         snapshot.playlists

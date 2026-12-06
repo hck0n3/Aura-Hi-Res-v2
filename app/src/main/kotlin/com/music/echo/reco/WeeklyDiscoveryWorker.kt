@@ -359,6 +359,8 @@ class WeeklyDiscoveryWorker(
          * back on, it comes back (re-bookmarked now if it had none). The rows stay, so this week's list is there again at once.
          */
         suspend fun showInLibrary(context: Context, shown: Boolean) {
+            // Row ROWNE4: turned back on, a list the user had unpinned from Inicio is pinned there again.
+            if (shown) AuraListHomePin.forget(context, PLAYLIST_ID)
             val database = EntryPointAccessors
                 .fromApplication(context.applicationContext, WeeklyDiscoveryEntryPoint::class.java)
                 .database()
@@ -370,8 +372,8 @@ class WeeklyDiscoveryWorker(
 
         /** Cold-start kick when the setting is on and the list is from an earlier week (Doze can delay the periodic run). */
         suspend fun enqueueIfStale(context: Context) {
-            // Row ROWNE4: the Biblioteca ▸ Fijados pin row 955 made is taken back once, switch on or off.
-            LibraryPinsStore.dropAutoPinned(context, LibraryPin.keyOf(LibraryPinKind.PLAYLIST, PLAYLIST_ID))
+            // Row ROWNE4: no Biblioteca ▸ Fijados pin of this list (row 955's or a hand-made one), switch on or off.
+            LibraryPinsStore.dropPin(context, LibraryPin.keyOf(LibraryPinKind.PLAYLIST, PLAYLIST_ID))
             val prefs = context.dataStore.data.first()
             if (prefs[WeeklyDiscoveryKey] == false) return
             val database = EntryPointAccessors

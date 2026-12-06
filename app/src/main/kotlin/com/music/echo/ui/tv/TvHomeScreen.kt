@@ -144,7 +144,9 @@ internal fun TvHomeScreen(
     val aiSongs = if (aiRecsEnabled) aiRecommendedSongs else null
     val (weeklyEnabled) = rememberPreference(iad1tya.echo.music.constants.WeeklyDiscoveryKey, true)
     val weeklySongs = if (weeklyEnabled) weeklyDiscoverySongs else null
-    val pins = auraHomePins(speedDialItems, showSpeedDial, weeklyReady = !weeklySongs.isNullOrEmpty(), aiReady = !aiSongs.isNullOrEmpty())
+    val weeklyReady = !weeklySongs.isNullOrEmpty()
+    val aiReady = !aiSongs.isNullOrEmpty()
+    val pins = remember(speedDialItems, showSpeedDial, weeklyReady, aiReady) { auraHomePins(speedDialItems, showSpeedDial, weeklyReady, aiReady) }
     val pinCovers = rememberAuraPinnedCovers(pins)
     val homeSections = remember(
         randomizeHomeOrder, randomSeed, tasteOnlyHome, perfOn, ytmShelves, keepListening, newFromArtists, dailyMixes,

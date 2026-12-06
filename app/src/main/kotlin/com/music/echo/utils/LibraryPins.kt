@@ -7,7 +7,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.datastore.preferences.core.edit
-import iad1tya.echo.music.constants.LibraryAutoPinnedKey
 import iad1tya.echo.music.constants.LibraryPinsKey
 import java.text.Collator
 import java.util.Locale
@@ -151,13 +150,6 @@ object LibraryPins {
         if (pins.any { it.key == pin.key }) without(pins, pin.key) else withPin(pins, pin, now)
 
     /**
-     * Row ROWNE4 (owner 2026-12-06: «Fijadas en Inicio, nada en Biblioteca»), undoing row 955 once: the pin [key] goes away only
-     * if Aura itself put it there ([done], the row-955 mark), and the key leaves the mark, so a later pin is never touched.
-     */
-    fun withoutAutoPinned(pins: List<LibraryPin>, done: Set<String>, key: String): Pair<List<LibraryPin>, Set<String>> =
-        if (key in done) without(pins, key) to (done - key) else pins to done
-
-    /**
      * The pins in the order of [orderedKeys]. Keys that are not pinned are ignored; pins that are not listed (pinned while
      * the user was dragging, say) keep their relative order AFTER the listed ones — a reorder can never lose a pin.
      */
@@ -226,20 +218,12 @@ object LibraryPinsStore {
     }
 
     /**
-     * Row ROWNE4: [LibraryPins.withoutAutoPinned] in ONE edit (the pin and its mark go together). A plain read first, so the
-     * cold start that finds nothing to undo writes nothing.
+     * Row ROWNE4 (owner 2026-12-06: «Fijadas en Inicio, nada en Biblioteca»): takes [key] out of Biblioteca ▸ Fijados, whoever
+     * pinned it (row 955 or the user by hand). A plain read first, so a cold start with nothing to take out writes nothing.
      */
-    suspend fun dropAutoPinned(context: Context, key: String) {
-        if (key !in context.dataStore.data.first()[LibraryAutoPinnedKey].orEmpty()) return
-        context.dataStore.edit { prefs ->
-            val done = prefs[LibraryAutoPinnedKey].orEmpty()
-            val current = LibraryPins.parse(prefs[LibraryPinsKey])
-            val (next, nextDone) = LibraryPins.withoutAutoPinned(current, done, key)
-            if (next != current) {
-                if (next.isEmpty()) prefs.remove(LibraryPinsKey) else prefs[LibraryPinsKey] = LibraryPins.encode(next)
-            }
-            if (nextDone != done) prefs[LibraryAutoPinnedKey] = nextDone
-        }
+    suspend fun dropPin(context: Context, key: String) {
+        if (LibraryPins.parse(context.dataStore.data.first()[LibraryPinsKey]).none { it.key == key }) return
+        update(context) { current -> LibraryPins.without(current, key) }
     }
 
     fun updateDetached(context: Context, transform: (List<LibraryPin>) -> List<LibraryPin>) {
