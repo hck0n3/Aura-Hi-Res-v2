@@ -6171,7 +6171,7 @@ la búsqueda de la TV no cambia. Ningún control se quitó: cambia CUÁNDO se ve
 | Escribir | El panel ya estaba | El panel (sugerencias e historial en línea, resultados de la biblioteca o sin conexión) sale con la primera letra y tapa las pestañas, como antes |
 | ✕ o borrar el texto | Seguía el panel (historial) | Vuelven las pestañas y su contenido; el teclado sigue como estaba |
 | Atrás | Cerraba el panel | Con texto, lo borra (vuelve el contenido); con el campo vacío, cierra el campo como antes; luego sale |
-| Tocar o desplazar el contenido con el teclado abierto | — (no se veía) | El teclado se oculta y el mismo toque abre el género, la categoría o el elemento |
+| Tocar o desplazar el contenido con el teclado abierto | — (no se veía) | El campo vacío se cierra (se va el teclado; el siguiente Atrás sale de Buscar) y el mismo toque abre el género, la categoría o el elemento |
 | Flecha ‹ del campo, micrófono, fuente biblioteca/en línea, tecla «Buscar» | Igual | Igual |
 
 **Deja de verse con el campo vacío** (decisión S1: el panel solo con texto, en las tres fuentes):

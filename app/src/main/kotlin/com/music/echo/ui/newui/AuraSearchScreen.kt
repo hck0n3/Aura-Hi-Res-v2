@@ -80,6 +80,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.navigation.NavController
@@ -103,6 +104,8 @@ import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.rememberEnumPreference
 import iad1tya.echo.music.utils.rememberOfflineState
 import iad1tya.echo.music.utils.rememberPreference
+import iad1tya.echo.music.viewmodels.LiveSearchViewModel
+import iad1tya.echo.music.viewmodels.OnlineSearchSuggestionViewModel
 import timber.log.Timber
 import java.net.URLEncoder
 import java.util.Locale
@@ -182,6 +185,16 @@ fun AuraSearchScreen(
     val showSearchPanel = searchActive && query.text.isNotEmpty()
     // Row ROWN1B: a pasted link keeps the panel that resolves it; anything else shows results while typing.
     val pastedLink = remember(query.text) { YouTubeUrlParser.parse(query.text) != null }
+    // Row ROWN1A: an empty query takes the panel out of the screen before it can hand "" to its view model (scoped to this
+    // screen, it outlives the panel), so the screen does it: the old query's work stops and the next text never opens on it.
+    val liveSearchViewModel: LiveSearchViewModel = hiltViewModel()
+    val linkSuggestionViewModel: OnlineSearchSuggestionViewModel = hiltViewModel()
+    LaunchedEffect(query.text.isEmpty()) {
+        if (query.text.isEmpty()) {
+            liveSearchViewModel.query.value = ""
+            linkSuggestionViewModel.query.value = ""
+        }
+    }
 
     val closePanel = {
         searchActive = false
@@ -391,6 +404,7 @@ fun AuraSearchScreen(
                                         if (!offlineMode) closePanel()
                                     },
                                     onDismiss = { closePanel() },
+                                    viewModel = linkSuggestionViewModel,
                                 )
                             } else {
                                 AuraLiveSearchResults(
@@ -402,20 +416,22 @@ fun AuraSearchScreen(
                                         onSearch(picked)
                                         if (!offlineMode) closePanel()
                                     },
+                                    viewModel = liveSearchViewModel,
                                 )
                             }
                         }
                     } else {
                         // Row ROWN1A: the content now sits under an open keyboard. Touching it (a scroll, a genre, a
-                        // category sheet) hides the keyboard so it does not stay over what opens; observed on the
-                        // Initial pass without consuming (row 825's pattern), so the same tap still opens the genre.
+                        // category sheet) closes the empty field — the keyboard goes and the next Atrás leaves Buscar instead
+                        // of only dropping the focus; observed on the Initial pass without consuming (row 825's pattern), so
+                        // the same tap still opens the genre.
                         Box(
                             Modifier
                                 .fillMaxSize()
                                 .pointerInput(keyboardController) {
                                     awaitEachGesture {
                                         awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                                        keyboardController?.hide()
+                                        closePanel()
                                     }
                                 },
                         ) {

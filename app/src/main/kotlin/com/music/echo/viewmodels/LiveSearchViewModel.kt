@@ -132,6 +132,8 @@ constructor(
         val key = LiveSearchRules.key(text)
         val previous = _state.value
         if (key.isEmpty() || YouTubeUrlParser.parse(text) != null) {
+            // Cleared (row ROWN1A) or a link: whatever is typed next is another search, so it starts on «Todo».
+            if (previous.key.isNotEmpty()) filter.value = null
             _state.value = LiveSearchState(text = text, key = key)
             return
         }

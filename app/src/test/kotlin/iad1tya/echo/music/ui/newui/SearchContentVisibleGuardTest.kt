@@ -58,13 +58,32 @@ class SearchContentVisibleGuardTest {
     }
 
     @Test
-    fun `touching the content hides the keyboard without eating the tap`() {
+    fun `touching the content closes the empty field without eating the tap`() {
         val tabs = screen.substringAfter("if (showSearchPanel) {").substringAfter(PANEL_ELSE)
             .substringBefore("0 -> AuraExploreTab(navController)")
         assertTrue(tabs.contains(".pointerInput(keyboardController) {"))
         assertTrue("observado en Initial, sin consumir: el mismo toque abre el género", tabs.contains("awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)"))
-        assertTrue(tabs.contains("keyboardController?.hide()"))
+        // Hides the keyboard AND drops the focus: otherwise the next Atrás only drops the focus and looks dead.
+        assertTrue(tabs.contains("closePanel()"))
+        assertTrue(screen.contains("val closePanel = {\n        searchActive = false\n        keyboardController?.hide()\n        focusManager.clearFocus()\n    }"))
         assertFalse(tabs.contains("consume()"))
+    }
+
+    @Test
+    fun `clearing the query resets the panels' view models`() {
+        // The panel leaves the screen with the empty query before it can hand "" over: the screen does it, on the same
+        // instances the panels draw, so the next text never opens on the old query's results and its work stops.
+        assertTrue(screen.contains("val liveSearchViewModel: LiveSearchViewModel = hiltViewModel()"))
+        assertTrue(screen.contains("val linkSuggestionViewModel: OnlineSearchSuggestionViewModel = hiltViewModel()"))
+        val reset = screen.substringAfter("LaunchedEffect(query.text.isEmpty()) {").substringBefore("\n    }\n")
+        assertTrue(reset.contains("liveSearchViewModel.query.value = \"\""))
+        assertTrue(reset.contains("linkSuggestionViewModel.query.value = \"\""))
+        assertTrue(screen.contains("viewModel = liveSearchViewModel,"))
+        assertTrue(screen.contains("viewModel = linkSuggestionViewModel,"))
+        // The next search after a clear starts on «Todo», as any other new search.
+        val vm = main("viewmodels/LiveSearchViewModel.kt")
+        val cleared = vm.substringAfter("if (key.isEmpty() || YouTubeUrlParser.parse(text) != null) {").substringBefore("return\n")
+        assertTrue(cleared.contains("if (previous.key.isNotEmpty()) filter.value = null"))
     }
 
     @Test
