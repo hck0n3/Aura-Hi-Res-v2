@@ -2924,6 +2924,12 @@ class MusicService :
         scope.launch {
             PlaybackOfflineSession.userRetries.collect { onOfflineSessionExited("user_retry") }
         }
+        // Inicio's feed failed for lack of internet with a network present: ONE connectivity failure, like a song's (row 690).
+        scope.launch {
+            PlaybackOfflineSession.screenFailures.collect {
+                if (hasLiveInternetConnection()) noteOfflineConnectivityFailure(PlaybackOfflineSession.SCREEN_ITEM_ID)
+            }
+        }
         // Row 795: the players' «Sin conexión» sign follows the session, its parked queue and the manual switch as they change.
         // Row 853: and the device's own network state, so it is on as soon as the network is gone (event-driven, NetworkState).
         scope.launch {
@@ -4958,7 +4964,48 @@ class MusicService :
             ),
         )
         armOfflineSessionExpiry()
+        askOfflineSecondOpinion(mediaId)
         return PlaybackOfflineSession.isActive
+    }
+
+    private var offlineSecondOpinionJob: Job? = null
+
+    /** Main thread. After a lone failure, ONE background resolve of another network song of the queue is the second one (row 690). */
+    private fun askOfflineSecondOpinion(failedId: String?) {
+        if (failedId == null || offlineSecondOpinionJob?.isActive == true) return
+        if (!offlineQueueEditable() || dataStore.get(OfflineModeKey, false)) return
+        if (!PlaybackOfflineSession.shouldAskSecondOpinion(hasLiveInternetConnection())) return
+        val others = (listOfNotNull(player.currentMediaItem?.mediaId) +
+            indicesInPlayOrder(forward = true).orEmpty().map { player.getMediaItemAt(it).mediaId })
+            .filter { it != failedId && !it.isLocalMediaId() && !it.startsWith("http", ignoreCase = true) }
+        val askedEpoch = iad1tya.echo.music.utils.NetworkState.epoch.value
+        offlineSecondOpinionJob = scope.launch {
+            val probeId = withContext(Dispatchers.IO) {
+                runCatching {
+                    val playable = offlinePlayableMemo()
+                    others.firstOrNull { !playable(it) }
+                }.getOrNull()
+            } ?: return@launch
+            val outcome = withContext(Dispatchers.IO) {
+                runCatching {
+                    YTPlayerUtils.playerResponseForPlayback(
+                        videoId = probeId,
+                        audioQuality = audioQuality,
+                        connectivityManager = connectivityManager,
+                        context = this@MusicService,
+                    )
+                }.getOrElse { Result.failure(it) }
+            }
+            val error = outcome.exceptionOrNull()
+            if (error == null) {
+                noteNetworkResolveSucceeded()
+            } else if (PlaybackOfflineSession.hasEvidence() && PlaybackErrorClassifier.isConnectivityCause(error) &&
+                iad1tya.echo.music.utils.NetworkState.epoch.value == askedEpoch
+            ) {
+                // Only while the failure that asked still stands: a network change or a song that played voids both.
+                noteOfflineConnectivityFailure(probeId)
+            }
+        }
     }
 
     /** Main thread. Only call it right after checking, live, that the system has no network at all. */
@@ -4970,6 +5017,7 @@ class MusicService :
 
     /** Any thread: the resolver calls it after every fresh network resolve. */
     internal fun noteNetworkResolveSucceeded() {
+        iad1tya.echo.music.utils.NetworkState.noteLackedInternet(null)
         if (PlaybackOfflineSession.onNetworkWorked()) scope.launch { onOfflineSessionExited("resolved") }
         else if (offlineQueueParked) scope.launch { leaveParkedOfflineQueue("resolved") }
     }
@@ -4989,13 +5037,24 @@ class MusicService :
         }
     }
 
+    /** Main thread. The current song has been READY since it became the current one: it holds audio already loaded. */
+    private var currentSongWasReady = false
+
+    /** Main thread. A seek inside a song that had been READY: see [maybeEndOfflineSessionOnReady]. */
+    private var readyFollowsSeekInSong = false
+
     /**
      * Main thread, on STATE_READY. A NETWORK item that plays (a probe, a cached URL, a song resolved before the session)
      * proves the internet works: the session ends, and failures still counting toward one are cleared even with no session.
      * An item that plays offline proves nothing and keeps them. O(1) when there is nothing to clear; the cache lookups run
-     * on IO.
+     * on IO. The READY that follows a seek inside a song that had already been READY is the audio it had loaded (media3 goes
+     * through BUFFERING on every seek), whatever the network: no proof either.
      */
     private fun maybeEndOfflineSessionOnReady() {
+        val afterSeek = readyFollowsSeekInSong
+        readyFollowsSeekInSong = false
+        currentSongWasReady = true
+        if (afterSeek) return
         if (!PlaybackOfflineSession.hasEvidence()) return
         val mediaId = player.currentMediaItem?.mediaId ?: return
         scope.launch {
@@ -5007,6 +5066,8 @@ class MusicService :
             }.getOrDefault(true)
             if (player.currentMediaItem?.mediaId != mediaId || player.playbackState != Player.STATE_READY) return@launch
             if (playsOffline) return@launch
+            // With no network at all, READY is the audio already loaded (a seek inside it): no proof the internet works.
+            if (!hasLiveInternetConnection()) return@launch
             if (PlaybackOfflineSession.onNetworkWorked()) onOfflineSessionExited("network_item_ready")
             else leaveParkedOfflineQueue("network_item_ready")
         }
@@ -7610,6 +7671,8 @@ class MusicService :
         val previousMediaId = currentPlayingMediaId
         currentPlayingMediaId = mediaItem?.mediaId
         val trackChanged = previousMediaId != mediaItem?.mediaId
+        currentSongWasReady = player.playbackState == Player.STATE_READY
+        readyFollowsSeekInSong = false
         if (trackChanged) streamTierOpens.trackChanged(mediaItem?.mediaId)
         // Owner 2026-12-01: a trial that ends during a listening session stops at the next song.
         if (trackChanged && player.playWhenReady) refuseUnlicensedPlayback()
@@ -8611,6 +8674,10 @@ class MusicService :
         // on genuine engagement (real playback via EVENT_IS_PLAYING_CHANGED, a genuine playQueue/widget play,
         // or the app coming to the foreground).
         if (playbackState != Player.STATE_IDLE) mirrorUnprepared = false
+        if (playbackState == Player.STATE_IDLE) {
+            currentSongWasReady = false
+            readyFollowsSeekInSong = false
+        }
         // Review C1: the play-when-ready guard in onPlayWhenReadyChanged never sees a player that was ENDED (or IDLE) with
         // play-when-ready still true and is moved by a seek or a radio append: it starts to sound with no transition. Caught here.
         if (!remoteRedirectBypass && !inListenRoom &&
@@ -12602,6 +12669,7 @@ class MusicService :
         if (reason == Player.DISCONTINUITY_REASON_SEEK) {
             scheduleCrossfade()
             recordQuickSkip(oldPosition, newPosition)
+            if (currentSongWasReady && oldPosition.mediaItemIndex == newPosition.mediaItemIndex) readyFollowsSeekInSong = true
         }
     }
 

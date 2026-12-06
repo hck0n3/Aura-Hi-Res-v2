@@ -669,7 +669,7 @@ private fun PlayerOnlineSuggestionPanel(
             .drop(1)
             .collect { if (lazyListState.isScrollInProgress) keyboardController?.hide() }
     }
-    LaunchedEffect(query, viewState) {
+    LaunchedEffect(query, viewState.copy(suggestionArt = emptyMap())) {
         if (!lazyListState.isScrollInProgress) {
             lazyListState.scrollToItem(0)
         }
@@ -706,6 +706,7 @@ private fun PlayerOnlineSuggestionPanel(
                     onClick = { ActionLog.tap(ActionId.QSEARCH_SUGGESTION); onRunSearch(suggestion) },
                     onDelete = null,
                     onFill = { onFillQuery(suggestion) },
+                    art = viewState.suggestionArt[suggestion],
                 )
             }
         }
@@ -898,6 +899,7 @@ private fun AuraPlayerQueryRow(
     onClick: () -> Unit,
     onDelete: (() -> Unit)?,
     onFill: () -> Unit,
+    art: YTItem? = null,
 ) {
     AuraQueryRow(
         query = text,
@@ -907,6 +909,7 @@ private fun AuraPlayerQueryRow(
         onFillTextField = onFill,
         first = first,
         last = last,
+        art = art,
     )
 }
 

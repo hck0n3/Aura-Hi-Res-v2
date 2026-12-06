@@ -73,8 +73,11 @@ import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.viewmodels.ArtistViewModel
 
-/** One shelf of the TV artist page: its place in the Aura section list ([index]), the section and its de-duplicated items. */
-private class TvArtistShelf(val index: Int, val section: ArtistSection, val items: List<YTItem>)
+/**
+ * One shelf of the TV artist page: its place in the Aura section list ([index]), the section, the [items] it draws and [all] its
+ * de-duplicated items (its «ver todos»).
+ */
+private class TvArtistShelf(val index: Int, val section: ArtistSection, val items: List<YTItem>, val all: List<YTItem>)
 
 /**
  * The artist page on the TV (the reference): on the LEFT the round portrait, the name, the listeners line and the buttons
@@ -173,8 +176,9 @@ internal fun TvArtistScreen(
     // Keyed by title, as on the Aura page: a shelf that arrives late does not take over the others' keys.
     val sectionKeys = remember(onlineSections) { artistSectionKeys(onlineSections.map { it.title }) }
     val sections = remember(onlineSections) {
+        val drawn = ArtistDiscography.shelves(onlineSections.map { it.items })
         onlineSections.mapIndexedNotNull { index, section ->
-            ArtistDiscography.dedupe(section.items).takeIf { it.isNotEmpty() }?.let { TvArtistShelf(index, section, it) }
+            drawn[index].takeIf { it.isNotEmpty() }?.let { TvArtistShelf(index, section, it, ArtistDiscography.dedupe(section.items)) }
         }
     }
     val about = if (artistPage != null && showArtistDescription) artistAbout(artistPage, fallbackBio) else null
@@ -193,6 +197,7 @@ internal fun TvArtistScreen(
     // The chips jump to their shelf, as Spotify's do (Todo = the top): one list, never a filter that hides the rest.
     val shelvesState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    val wash = rememberTvCoverTint(portrait)
 
     Box(
         modifier = Modifier
@@ -208,7 +213,7 @@ internal fun TvArtistScreen(
             fromStart = true,
             modifier = Modifier.tvBleedUnderTopBar(),
         )
-        Row(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxSize().tvCoverWash(wash)) {
             // ── LEFT: who it is and what to do ──
             Column(
                 horizontalAlignment = Alignment.Start,
@@ -430,7 +435,7 @@ internal fun TvArtistScreen(
                                                     artistId = viewModel.artistId,
                                                     section = section,
                                                     sectionIndex = shelf.index,
-                                                    sectionItems = sectionItems,
+                                                    sectionItems = shelf.all,
                                                     artistExtras = artistExtras,
                                                     liveAlbumsTitle = liveAlbumsTitle,
                                                     onYtItemClick = openItem,

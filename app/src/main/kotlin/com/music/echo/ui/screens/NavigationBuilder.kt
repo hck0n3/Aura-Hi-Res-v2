@@ -15,6 +15,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -73,20 +74,28 @@ import iad1tya.echo.music.ui.newui.SearchScreenHost
 import iad1tya.echo.music.ui.newui.StatsScreenHost
 import iad1tya.echo.music.ui.newui.SettingsScreenHost
 import iad1tya.echo.music.ui.newui.TopPlaylistScreenHost
+import iad1tya.echo.music.ui.tv.TV_AUTO_PLAYLIST_MANAGE_ROUTE
+import iad1tya.echo.music.ui.tv.TV_CACHE_PLAYLIST_MANAGE_ROUTE
 import iad1tya.echo.music.ui.tv.TV_LIBRARY_MANAGE_ROUTE
+import iad1tya.echo.music.ui.tv.TV_PLAYLIST_MANAGE_ROUTE
+import iad1tya.echo.music.ui.tv.TV_TOP_PLAYLIST_MANAGE_ROUTE
 import iad1tya.echo.music.ui.tv.TvAlbumScreen
 import iad1tya.echo.music.ui.tv.TvArtistItemsScreen
 import iad1tya.echo.music.ui.tv.TvArtistScreen
 import iad1tya.echo.music.ui.tv.TvArtistSectionGridScreen
+import iad1tya.echo.music.ui.tv.TvAutoPlaylistScreen
 import iad1tya.echo.music.ui.tv.TvBrowseScreen
+import iad1tya.echo.music.ui.tv.TvCachePlaylistScreen
 import iad1tya.echo.music.ui.tv.TvHomeScreen
 import iad1tya.echo.music.ui.tv.TvLibraryScreen
+import iad1tya.echo.music.ui.tv.TvLocalPlaylistScreen
 import iad1tya.echo.music.ui.tv.TvMoodAndGenresScreen
 import iad1tya.echo.music.ui.tv.TvNovedadesScreen
 import iad1tya.echo.music.ui.tv.TvOnlinePlaylistScreen
 import iad1tya.echo.music.ui.tv.TvSearchResultScreen
 import iad1tya.echo.music.ui.tv.TvScaled
 import iad1tya.echo.music.ui.tv.TvSearchScreen
+import iad1tya.echo.music.ui.tv.TvTopPlaylistScreen
 import iad1tya.echo.music.ui.utils.rememberIsTvShell
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
@@ -190,7 +199,9 @@ fun NavGraphBuilder.navigationBuilder(
     }
 
     composable("account") {
-        AccountScreen(navController, scrollBehavior)
+        AuraSettingsPaneFrame(navController, it) {
+            AccountScreen(navController, scrollBehavior)
+        }
     }
 
     composable("new_release") {
@@ -341,8 +352,12 @@ fun NavGraphBuilder.navigationBuilder(
                 nullable = true
             },
         ),
-    ) {
-        if (rememberIsTvShell()) {
+    ) { backStackEntry ->
+        // A list brought from another platform keeps its playlist page on the TV too (AuraExternalListScreen.kt, 2.0.70-beta1):
+        // Aleatorio, Descargar, Buscar and Más, waiting while the list is matched, which the TV page has not.
+        val externalList = backStackEntry.arguments?.getString("browseId") ==
+            iad1tya.echo.music.ui.screens.artist.ArtistSectionBuffer.PLAYLIST_BUFFER_BROWSE_ID
+        if (rememberIsTvShell() && !externalList) {
             TvScaled { TvArtistItemsScreen(navController) }
         } else {
             iad1tya.echo.music.ui.newui.ArtistItemsScreenHost(navController, scrollBehavior)
@@ -384,6 +399,18 @@ fun NavGraphBuilder.navigationBuilder(
             },
         ),
     ) {
+        if (rememberIsTvShell()) TvScaled { TvLocalPlaylistScreen(navController) } else LocalPlaylistScreenHost(navController, scrollBehavior)
+    }
+
+    // TV shell: «Gestionar» of a list opens its full page (reorder, search, sort, the cover, «Mejorar», download, «Añadir música»).
+    composable(
+        route = "$TV_PLAYLIST_MANAGE_ROUTE/{playlistId}",
+        arguments = listOf(
+            navArgument("playlistId") {
+                type = NavType.StringType
+            },
+        ),
+    ) {
         LocalPlaylistScreenHost(navController, scrollBehavior)
     }
 
@@ -395,7 +422,7 @@ fun NavGraphBuilder.navigationBuilder(
             },
         ),
     ) {
-        AutoPlaylistScreenHost(navController, scrollBehavior)
+        if (rememberIsTvShell()) TvScaled { TvAutoPlaylistScreen(navController) } else AutoPlaylistScreenHost(navController, scrollBehavior)
     }
 
     composable(
@@ -406,7 +433,7 @@ fun NavGraphBuilder.navigationBuilder(
             },
         ),
     ) {
-        CachePlaylistScreenHost(navController, scrollBehavior)
+        if (rememberIsTvShell()) TvScaled { TvCachePlaylistScreen(navController) } else CachePlaylistScreenHost(navController, scrollBehavior)
     }
 
     composable(
@@ -417,7 +444,47 @@ fun NavGraphBuilder.navigationBuilder(
             },
         ),
     ) {
-        TopPlaylistScreenHost(navController, scrollBehavior)
+        if (rememberIsTvShell()) TvScaled { TvTopPlaylistScreen(navController) } else TopPlaylistScreenHost(navController, scrollBehavior)
+    }
+
+    // TV shell: «Gestionar» of an automatic list opens its full page (sort, search, selection, the list's menu, the period of «Mi top»).
+    composable(
+        route = "$TV_AUTO_PLAYLIST_MANAGE_ROUTE/{playlist}",
+        arguments = listOf(
+            navArgument("playlist") {
+                type = NavType.StringType
+            },
+        ),
+    ) {
+        AutoPlaylistScreenHost(navController, scrollBehavior)
+    }
+
+    composable(
+        route = "$TV_CACHE_PLAYLIST_MANAGE_ROUTE/{playlist}",
+        arguments = listOf(
+            navArgument("playlist") {
+                type = NavType.StringType
+            },
+        ),
+    ) {
+        CachePlaylistScreenHost(navController, scrollBehavior)
+    }
+
+    composable(
+        route = "$TV_TOP_PLAYLIST_MANAGE_ROUTE/{top}",
+        arguments = listOf(
+            navArgument("top") {
+                type = NavType.StringType
+            },
+        ),
+    ) {
+        // The TV page below is the same list: both read one view model, so the period chosen here is the TV page's too.
+        // The entry right below this one, not below the top of the stack: a page may still be above this one when it is drawn again.
+        val tvPage = remember(it) {
+            val stack = navController.currentBackStack.value
+            stack.getOrNull(stack.indexOfFirst { entry -> entry.id == it.id } - 1)?.takeIf { below -> below.destination.route == "top_playlist/{top}" }
+        }
+        if (tvPage != null) TopPlaylistScreenHost(navController, scrollBehavior, hiltViewModel(tvPage)) else TopPlaylistScreenHost(navController, scrollBehavior)
     }
 
     composable(

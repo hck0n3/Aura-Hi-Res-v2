@@ -15,6 +15,19 @@ object StatsFormat {
         }
     }
 
+    /**
+     * A headline that opens with a figure («12345 minutos», «23 %», «22:00», «5 días seguidos»): the figure — a whole number
+     * through [group], so the screen writes it as the phone writes numbers — and what follows it. Null when the headline
+     * opens with anything else (a language that puts the number later, or its own digits): it is then drawn whole.
+     */
+    fun figure(headline: String, group: (Long) -> String = { it.toString() }): Pair<String, String>? {
+        val text = headline.trim()
+        val figure = FIGURE.find(text)?.value ?: return null
+        return (figure.toLongOrNull()?.let(group) ?: figure) to text.substring(figure.length).trim()
+    }
+
+    private val FIGURE = Regex("""^\d[\d.,:]*(\s?%)?""")
+
     /** The bar heights of a chart, 0..1 against the largest value; all 0 when nothing was played. */
     fun fractions(values: List<Long>): List<Float> {
         val max = values.maxOrNull() ?: 0L

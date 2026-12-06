@@ -94,6 +94,7 @@ import iad1tya.echo.music.constants.SongSortTypeKey
 import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.playback.ExoDownloadService
+import iad1tya.echo.music.playback.PlayerConnection
 import iad1tya.echo.music.playback.ShuffleContexts
 import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.ui.component.DefaultDialog
@@ -106,10 +107,7 @@ import iad1tya.echo.music.ui.menu.CachePlaylistMenu
 import iad1tya.echo.music.ui.menu.SelectionSongMenu
 import iad1tya.echo.music.ui.menu.SongMenu
 import iad1tya.echo.music.ui.menu.TopPlaylistMenu
-import iad1tya.echo.music.ui.tv.TvScaled
-import iad1tya.echo.music.ui.tv.TvSongCollection
 import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
-import iad1tya.echo.music.ui.utils.rememberIsTvShell
 import iad1tya.echo.music.ui.utils.rememberIsWideLayout
 import iad1tya.echo.music.ui.utils.tvFocusable
 import iad1tya.echo.music.utils.makeTimeString
@@ -194,38 +192,6 @@ internal fun AuraSongCollectionScaffold(
     /** 16:9 header cover + full-width [AuraPosterCard] rows (exported videos). */
     videoPosterLayout: Boolean = false,
 ) {
-    // TV (owner 2026-12-05: «Canciones que me gustan, Descargado, Mi top… salen horribles, no con la apariencia de Spotify»):
-    // the TV page with this screen's own menus, sort and extra rows; «Gestionar» shows this page (search, selection, swipes…)
-    // and Back returns to the TV page.
-    val tvShell = rememberIsTvShell()
-    var tvManage by rememberSaveable { mutableStateOf(false) }
-    if (tvShell && !tvManage) {
-        TvScaled {
-            TvSongCollection(
-                title = title,
-                songs = songs,
-                contextId = contextId,
-                queueTitle = queueTitle,
-                coverUrl = coverUrl,
-                aboutTitle = stringResource(aboutTitleRes),
-                aboutText = aboutText,
-                onHeaderMenu = onHeaderMenu,
-                onSongMenu = onSongMenu,
-                onManage = { tvManage = true },
-                sortItem = sortItem,
-                extraItemsPresent = extraItemsPresent,
-                extraItems = extraItems,
-                emptyText = emptyText,
-                emptyActionLabel = emptyActionLabel,
-                onEmptyAction = onEmptyAction,
-                useVideoCount = useVideoCount,
-                videoPosterLayout = videoPosterLayout,
-            )
-        }
-        return
-    }
-    BackHandler(enabled = tvManage) { tvManage = false }
-
     val menuState = LocalMenuState.current
     val haptic = LocalHapticFeedback.current
     val focusManager = LocalFocusManager.current
@@ -600,7 +566,6 @@ internal fun AuraSongCollectionScaffold(
                         focusManager.clearFocus()
                     }
                     inSelectMode -> onExitSelectionMode()
-                    tvManage -> tvManage = false
                     else -> onBack()
                 }
             },
@@ -651,6 +616,41 @@ internal fun AuraSongCollectionScaffold(
 // ── Cabecera de la colección ──────────────────────────────────────────────────────────────────────
 
 /**
+ * «Aleatorio» of an automatic list, once its lap question is answered: the songs not heard in this lap first, as one
+ * shuffled queue on the list's shuffle context. Shared by the header below and the TV page of these lists (ui/tv).
+ */
+internal fun auraStartSongCollectionShuffle(
+    playerConnection: PlayerConnection,
+    queueTitle: String,
+    songs: List<Song>,
+    contextId: String?,
+    shufflePlayed: Set<String>,
+    resetMemory: Boolean,
+) {
+    val seedIds = ShuffleContexts.seedPlayedIds(
+        resetMemory = resetMemory,
+        songIds = songs.map { it.id },
+        shufflePlayed = shufflePlayed,
+        playTimeMs = { id -> songs.firstOrNull { it.id == id }?.song?.totalPlayTime ?: 0L },
+    )
+    val ordered = if (resetMemory) {
+        songs.shuffled()
+    } else {
+        val (unheard, heard) = songs.partition { it.id !in seedIds }
+        unheard.shuffled() + heard.shuffled()
+    }
+    playerConnection.playQueue(
+        ListQueue(
+            title = queueTitle,
+            items = ordered.map { it.toMediaItem() },
+            contextId = contextId,
+            startShuffled = true,
+            seedPlayedIds = seedIds,
+        ),
+    )
+}
+
+/**
  * Cover, title, Aleatorio / Reproducir / ⋯, the count line, the "Aleatorio mejorado" pill and the
  * "Acerca de" block — the classic headers' contents, in the new language.
  *
@@ -689,7 +689,12 @@ internal fun AuraCollectionHeader(
     // The first four DISTINCT covers of the collection (a song's thumbnail may repeat across an album); the caller's
     // [coverUrl] leads when it is set. Fewer than two → a single cover; none → the brand placeholder gradient (AuraCover
     // draws it from the seed), never an empty square.
-    val covers = remember(songs, coverUrl) { auraCollectionCovers(songs, coverUrl) }
+    val covers = remember(songs, coverUrl) {
+        buildList {
+            coverUrl?.let { add(it) }
+            songs.forEach { song -> song.song.thumbnailUrl?.let { add(it) } }
+        }.distinct().take(4)
+    }
 
     val cover: @Composable BoxScope.(Dp) -> Unit = { coverSize -> AuraCollectionCover(covers, coverSize, seed) }
 
@@ -746,7 +751,14 @@ internal fun AuraCollectionHeader(
             horizontalArrangement = rowArrangement,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val onShuffleClick = rememberAuraSongCollectionShuffle(songs, contextId, queueTitle)
+            val playedForStart = rememberPlayedShuffleSet(contextId)
+            val onShuffleClick = rememberShuffleMemoryPrompt(
+                contextId = contextId,
+                playedCount = songs.count { it.id in playedForStart },
+                totalCount = songs.size,
+            ) { resetMemory ->
+                auraStartSongCollectionShuffle(playerConnection, queueTitle, songs, contextId, playedForStart, resetMemory)
+            }
 
             AuraHeaderButton(
                 icon = AuraIcons.Shuffle,
@@ -847,18 +859,8 @@ internal fun AuraCollectionHeader(
 }
 
 /**
- * The first four DISTINCT covers of the collection (a song's thumbnail may repeat across an album); [coverUrl] leads when it
- * is set. Shared by [AuraCollectionHeader] and the TV page (ui/tv).
- */
-internal fun auraCollectionCovers(songs: List<Song>, coverUrl: String?): List<String> =
-    buildList {
-        coverUrl?.let { add(it) }
-        songs.forEach { song -> song.song.thumbnailUrl?.let { add(it) } }
-    }.distinct().take(4)
-
-/**
- * The collection's cover from [auraCollectionCovers]: fewer than two → a single cover; none → the brand placeholder gradient
- * (AuraCover draws it from the seed), never an empty square. Shared by [AuraCollectionHeader] and the TV page (ui/tv).
+ * The collection's cover from its first distinct [covers]: fewer than two → a single cover; none → the brand placeholder gradient
+ * (AuraCover draws it from the seed), never an empty square. Shared by [AuraCollectionHeader] and the TV artist list page (ui/tv).
  */
 @Composable
 internal fun AuraCollectionCover(covers: List<String>, coverSize: Dp, seed: String) {
@@ -888,44 +890,6 @@ internal fun AuraCollectionCover(covers: List<String>, coverSize: Dp, seed: Stri
                 }
             }
         }
-    }
-}
-
-/**
- * «Aleatorio» of a collection: the SAME [rememberShuffleMemoryPrompt] + unplayed-first ordering the classic headers use.
- * Shared by [AuraCollectionHeader] and the TV page (ui/tv), so the two can never shuffle differently.
- */
-@Composable
-internal fun rememberAuraSongCollectionShuffle(songs: List<Song>, contextId: String?, queueTitle: String): () -> Unit {
-    val playerConnection = LocalPlayerConnection.current
-    val playedForStart = rememberPlayedShuffleSet(contextId)
-    return rememberShuffleMemoryPrompt(
-        contextId = contextId,
-        playedCount = songs.count { it.id in playedForStart },
-        totalCount = songs.size,
-    ) { resetMemory ->
-        if (playerConnection == null) return@rememberShuffleMemoryPrompt
-        val seedIds = ShuffleContexts.seedPlayedIds(
-            resetMemory = resetMemory,
-            songIds = songs.map { it.id },
-            shufflePlayed = playedForStart,
-            playTimeMs = { id -> songs.firstOrNull { it.id == id }?.song?.totalPlayTime ?: 0L },
-        )
-        val ordered = if (resetMemory) {
-            songs.shuffled()
-        } else {
-            val (unheard, heard) = songs.partition { it.id !in seedIds }
-            unheard.shuffled() + heard.shuffled()
-        }
-        playerConnection.playQueue(
-            ListQueue(
-                title = queueTitle,
-                items = ordered.map { it.toMediaItem() },
-                contextId = contextId,
-                startShuffled = true,
-                seedPlayedIds = seedIds,
-            ),
-        )
     }
 }
 
@@ -1268,6 +1232,19 @@ internal fun AuraSongCountLabel(count: Int, useVideoCount: Boolean = false) {
 
 // ── En caché ──────────────────────────────────────────────────────────────────────────────────────
 
+/** «En caché» in the classic screen's ordering, term for term. Shared by the page below and its TV page (ui/tv). */
+internal fun auraSortedCachedSongs(cachedSongs: List<Song>, sortType: SongSortType, sortDescending: Boolean): List<Song> {
+    val sorted = when (sortType) {
+        SongSortType.CREATE_DATE -> cachedSongs.sortedBy { it.song.dateDownload ?: LocalDateTime.MIN }
+        SongSortType.NAME -> cachedSongs.sortedBy { it.song.title }
+        SongSortType.ARTIST -> cachedSongs.sortedBy { song ->
+            song.artists.joinToString(separator = "") { it.name }
+        }
+        SongSortType.PLAY_TIME -> cachedSongs.sortedBy { it.song.totalPlayTime }
+    }
+    return if (sortDescending) sorted.reversed() else sorted
+}
+
 /**
  * The redesigned `CachePlaylistScreen` (route `cache_playlist/{playlist}`).
  *
@@ -1296,18 +1273,7 @@ fun AuraCachePlaylistScreen(
     val (sortType, onSortTypeChange) = rememberEnumPreference(SongSortTypeKey, SongSortType.CREATE_DATE)
     val (sortDescending, onSortDescendingChange) = rememberPreference(SongSortDescendingKey, true)
 
-    // The classic screen's ordering, term for term.
-    val sortedSongs = remember(cachedSongs, sortType, sortDescending) {
-        val sorted = when (sortType) {
-            SongSortType.CREATE_DATE -> cachedSongs.sortedBy { it.song.dateDownload ?: LocalDateTime.MIN }
-            SongSortType.NAME -> cachedSongs.sortedBy { it.song.title }
-            SongSortType.ARTIST -> cachedSongs.sortedBy { song ->
-                song.artists.joinToString(separator = "") { it.name }
-            }
-            SongSortType.PLAY_TIME -> cachedSongs.sortedBy { it.song.totalPlayTime }
-        }
-        if (sortDescending) sorted.reversed() else sorted
-    }
+    val sortedSongs = remember(cachedSongs, sortType, sortDescending) { auraSortedCachedSongs(cachedSongs, sortType, sortDescending) }
 
     AuraSongCollectionScaffold(
         title = name,

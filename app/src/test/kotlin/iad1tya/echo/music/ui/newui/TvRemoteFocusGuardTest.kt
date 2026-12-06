@@ -57,6 +57,7 @@ class TvRemoteFocusGuardTest {
         "ui/newui/AuraAlbumGridScreens.kt",
         "ui/newui/AuraArtistScreen.kt",
         "ui/newui/AuraArtistItemsScreen.kt",
+        "ui/newui/AuraExternalListScreen.kt",
         "ui/newui/AuraCollectionScreens.kt",
         "ui/newui/AuraLocalPlaylistScreen.kt",
         "ui/newui/AuraOnlinePlaylistScreen.kt",
@@ -75,6 +76,8 @@ class TvRemoteFocusGuardTest {
         "ui/newui/AuraSleepTimer.kt",
         "ui/newui/AuraOfflinePlaybackNotice.kt",
         "ui/screens/ListenTogetherScreen.kt",
+        "ui/screens/MoodAndGenresScreen.kt",
+        "ui/screens/YouTubeBrowseScreen.kt",
     )
 
     /** Files of the Aura UI with no focus mark of their own, and why that is right. */

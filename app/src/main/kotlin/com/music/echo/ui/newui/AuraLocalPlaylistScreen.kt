@@ -110,6 +110,7 @@ import iad1tya.echo.music.db.entities.PlaylistSong
 import iad1tya.echo.music.extensions.move
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.playback.ExoDownloadService
+import iad1tya.echo.music.playback.PlayerConnection
 import iad1tya.echo.music.playback.ShuffleContexts
 import iad1tya.echo.music.playback.SmartMix
 import iad1tya.echo.music.playback.SmartMixWeave
@@ -1278,6 +1279,43 @@ fun AuraLocalPlaylistScreen(
     }
 }
 
+/**
+ * «Aleatorio» of a library list, once its lap question is answered: the songs not heard in this lap first, as one shuffled
+ * queue on the list's shuffle context. Shared by the header below and the TV list page (ui/tv).
+ */
+internal fun auraStartLocalPlaylistShuffle(
+    playerConnection: PlayerConnection,
+    playlist: Playlist,
+    songs: List<PlaylistSong>,
+    contextId: String,
+    shufflePlayed: Set<String>,
+    resetMemory: Boolean,
+) {
+    val seed = ShuffleContexts.seedPlayedIds(
+        resetMemory = resetMemory,
+        songIds = songs.map { it.song.id },
+        shufflePlayed = shufflePlayed,
+        playTimeMs = { id ->
+            songs.firstOrNull { it.song.id == id }?.song?.song?.totalPlayTime ?: 0L
+        },
+    )
+    val ordered = if (resetMemory) {
+        songs.shuffled()
+    } else {
+        val (unheard, heard) = songs.partition { it.song.id !in seed }
+        unheard.shuffled() + heard.shuffled()
+    }
+    playerConnection.playQueue(
+        ListQueue(
+            title = playlist.playlist.name,
+            items = ordered.map { it.song.toMediaItem() },
+            contextId = contextId,
+            startShuffled = true,
+            seedPlayedIds = seed,
+        ),
+    )
+}
+
 // ── Cabecera ──────────────────────────────────────────────────────────────────────────────────────
 
 /**
@@ -1408,29 +1446,7 @@ private fun AuraLocalPlaylistHeader(
 
         val playedForStart = rememberPlayedShuffleSet(contextId)
         val startShuffle: (Boolean) -> Unit = { resetMemory ->
-            val seed = ShuffleContexts.seedPlayedIds(
-                resetMemory = resetMemory,
-                songIds = songs.map { it.song.id },
-                shufflePlayed = playedForStart,
-                playTimeMs = { id ->
-                    songs.firstOrNull { it.song.id == id }?.song?.song?.totalPlayTime ?: 0L
-                },
-            )
-            val ordered = if (resetMemory) {
-                songs.shuffled()
-            } else {
-                val (unheard, heard) = songs.partition { it.song.id !in seed }
-                unheard.shuffled() + heard.shuffled()
-            }
-            playerConnection.playQueue(
-                ListQueue(
-                    title = playlist.playlist.name,
-                    items = ordered.map { it.song.toMediaItem() },
-                    contextId = contextId,
-                    startShuffled = true,
-                    seedPlayedIds = seed,
-                ),
-            )
+            auraStartLocalPlaylistShuffle(playerConnection, playlist, songs, contextId, playedForStart, resetMemory)
         }
         val onShuffleClick = rememberShuffleMemoryPrompt(
             contextId = contextId,
@@ -1844,7 +1860,7 @@ private fun AuraEnhanceSuggestionRow(
 
 /** [AuraIconButton] for a glyph that only exists as a drawable (the padlock). */
 @Composable
-private fun AuraDrawableIconButton(
+internal fun AuraDrawableIconButton(
     painterId: Int,
     contentDescription: String,
     onClick: () -> Unit,

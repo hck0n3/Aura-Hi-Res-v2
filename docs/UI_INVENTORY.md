@@ -5563,6 +5563,159 @@ tocarlas; solo cambia la portada.
 | TV ▸ Buscar ▸ Explorar y TV ▸ «Estado de ánimo y géneros» | La tarjeta de la TV (placa gris con la franja de color y el nombre) lleva además esa imagen en su extremo derecho cuando existe; sin imagen queda como antes. |
 | Buscar ▸ Explorar ▸ categorías de Spotify, «Tu año en Aura» ▸ géneros | Sin cambios: las de Spotify siguen con su propia imagen y «Tu año en Aura» con tus propias portadas. |
 
+## Anexo 2026-12-05: Inicio del teléfono sin «Tus listas de la nube» — orden del dueño
+
+| Pantalla | Qué cambia |
+|---|---|
+| Inicio (teléfono, tableta y plegable) ▸ estante «Tus listas de la nube» (filas de las listas de la cuenta: cabecera con avatar y nombre → `account`, tarjetas → `online_playlist/{id}`) | **Quitado de Inicio** (dueño: «en el apartado de Inicio no quiero el que dice Tus listas en nube»). Las listas de la cuenta siguen en Biblioteca ▸ Listas (sincronización de la cuenta) y la TV conserva su estante con «Ver todo» → `account`. La pantalla `account` (chips Listas / Álbumes / Artistas) queda sin puerta en el teléfono: su única entrada era la cabecera de ese estante. |
+
+## Anexo 2026-12-05 (b): «Canciones sugeridas» con la apariencia de Aura — orden del dueño (no se quitó ni se ocultó nada)
+
+| Pantalla | Qué cambia |
+|---|---|
+| Lista propia ▸ pie ▸ «Canciones sugeridas» | Mismo contenido y mismos gestos, dibujados con las piezas de Aura (dueño: «nada que ver con la apariencia de Aura»): título como el de las demás secciones, botón de actualizar, y cada canción en el renglón de las listas de Aura (portada, título, artista, línea fina entre renglones). Tocar la **portada** sigue siendo la vista previa, tocar el **renglón** la reproduce, y el «+» de la derecha la añade y pasa a ✓. El esqueleto de carga y el plegado cuando no hay sugerencias no cambian. |
+
+## Anexo 2026-12-05 (c): menú ⋮ del reproductor sin lo que el reproductor ya muestra — orden del dueño
+
+| Pantalla | Qué cambia |
+|---|---|
+| Reproductor a pantalla completa (teléfono, tableta, plegable) ▸ barra inferior ▸ ⋮ | El menú deja fuera las filas de los controles que ese mismo reproductor ya tiene a la vista (dueño: «no quiero nada que esté repetido en ese menú si son cosas que ya están visibles en el reproductor en pantalla completa»): «Ir al artista» y «Suscribirme» (chips bajo el título y la línea del artista), «Ver álbum» (chip, cuando la canción trae su álbum), «Aleatorio» y «Repetir» (botones del transporte), «Añadir a lista de reproducción», «Exportar MP3 o vídeo» y «Compartir» (fila de accesos rápidos: lista, descarga y compartir), «Vídeo» (chip Vídeo/Canción) y «Dispositivos de audio» (botón de salida de la misma barra). **Siguen en el menú:** volumen, temporizador, Ecualizador, Sonido, Detalles, Ajustes, Iniciar radio, Avanzado, Cargar de nuevo, biblioteca, tono de llamada, podcast, Escuchar juntos, Re sincronizar y Modo Ambiente. «Aleatorio» se conserva mientras se controla otro dispositivo (es su único mando remoto), «Ver álbum» cuando el álbum solo lo conoce la biblioteca, y «Vídeo» para un vídeo exportado que el chip no ofrece. |
+| Cola desplegada ▸ ⋮ y TV ▸ «Más opciones» | Sin cambios: ahí esos controles no están a la vista, así que el menú conserva todas sus filas. |
+
+## Anexo 2026-12-05 (d): portada en las sugerencias de búsqueda — orden del dueño (no se quitó ni se ocultó nada)
+
+| Pantalla | Qué cambia |
+|---|---|
+| Buscar ▸ panel de sugerencias mientras se escribe ▸ «Sugerencias», y la búsqueda rápida del reproductor ▸ «Sugerencias» | Cada sugerencia lleva delante la **portada** de lo que nombra (dueño: «cuando busco algo y sale la sugerencia quiero que también salga la portada, sea de canción, cantante, disco o playlist»): redonda si es un artista, cuadrada si es canción, disco o lista. Aparece al dejar de escribir un instante; mientras no se conoce (o si ese texto no nombra nada con portada) queda la lupa de siempre en el mismo hueco, así que el texto no se mueve. Tocar la fila sigue buscando ese texto y ↖ lo sigue copiando al campo. |
+| Buscar ▸ «Historial» y «Mejor resultado» | Sin cambios: el historial conserva su reloj, su ✕ y su ↖; «Mejor resultado» ya mostraba su portada. |
+
+## Anexo 2026-12-05 (e): página de artista sin repetidos y discografía sin álbumes ajenos — orden del dueño
+
+Orden: «no quiero nada repetido cuando entro a la página de un artista» y «en las discografías de los cantantes, no en todos pero
+en algunos, mete álbumes que nada que ver con el artista».
+
+| Pantalla | Qué cambia |
+|---|---|
+| Página de artista (móvil y TV), estantes | Un estante ya no dibuja lo que un estante anterior ya muestra: el «Último lanzamiento» fijado no se repite en su estante («Álbumes» / «Sencillos y EP») y un mismo elemento no sale en dos estantes. **No se pierde nada:** el «Ver todos» de cada estante conserva la lista completa, y un estante que se quedaría vacío conserva sus elementos para que su «Ver todos» siga a mano. |
+| Página de artista, «Álbumes» y «Sencillos y EP» | Un lanzamiento que Apple Music lista como álbum y como sencillo entra en un solo estante. El mismo lanzamiento que llega con dos ids (el de la página, sin artista en sus datos, y el encontrado por búsqueda) se muestra una vez. |
+| «Ver todos» de la discografía, fechas de «Último lanzamiento» y radar de Novedades por iTunes | Un lanzamiento de iTunes, o un álbum de YouTube Music que la discografía completa acepta, solo se atribuye al artista si el nombre es el mismo (número final aparte: «Juan Luis Guerra 4.40») o si encabeza un crédito conjunto («Bob Marley & The Wailers»). Un nombre más largo que solo empieza igual es otro artista («Selena Gomez» no es «Selena»). |
+| «Tu biblioteca» frente a «Canciones populares» | Sin cambios: una canción tuya que además es popular puede salir en los dos (son estantes de naturaleza distinta). |
+
+## Anexo 2026-12-05 (f): las listas de otras plataformas se abren con la página de playlist — orden del dueño
+
+Orden: «en las playlist que trae de otras plataformas, cuando entre a ellas tiene que ser la misma interfaz de las otras playlist,
+porque se ven muy básico».
+
+| Pantalla | Qué cambia |
+|---|---|
+| Lista traída de otra plataforma (Spotify / Apple Music): se abre desde la página del artista, desde las tarjetas de listas de Spotify y desde los lanzamientos de Inicio y Novedades | Deja de ser la lista plana de «ver todos» y pasa a la página de playlist (`AuraExternalListScreen.kt`): portada (la de la tarjeta desde la que se abrió; si no hay, mosaico 2×2 de las primeras carátulas encontradas), título, «Fuente: Spotify» / «Fuente: Apple Music», línea «N canciones • duración • Explícito» (solo las encontradas), botones «Aleatorio» y «Reproducir», y fila «Descargar o exportar» · «Buscar» · «Más opciones». Filas con el estilo de las playlists: carátula, corazón, marca de descarga, duración y ⋯ (columna de género en pantalla ancha). |
+| Ídem — lo nuevo | «Aleatorio» y «Reproducir» sobre las canciones encontradas; «Descargar o exportar» (hoja de descarga); «Buscar» dentro de la lista (campo en línea, «No se han encontrado resultados» si no hay coincidencias); «Más opciones» (menú de selección sobre las canciones encontradas, donde está «añadir a una lista»). |
+| Ídem — lo que se conserva | Abrir no reproduce. Orden de la plataforma de origen; las filas se van rellenando; fila atenuada e inerte «No se encontró…» mientras se busca; al terminar, «N canciones no disponibles» + «Reintentar»; carga «Por favor, espera»; fallo → «Reintentar». Tocar = reproducir desde esa canción (o pausar si es la que suena); pulsación larga y ⋯ = menú de la canción; deslizar = me gusta / añadir a una lista; foco de mando en TV. Las no encontradas no se reproducen, mezclan, descargan ni cuentan. |
+| Ídem — lo que NO tiene (decisión) | Sin «Guardar» ni «Compartir» (una lista externa no tiene fila de biblioteca ni enlace propio). Sin modo selección: la pulsación larga sigue abriendo el menú de la canción. |
+| Listas «ver todos» genéricas del artista (álbumes, sencillos, vídeos, canciones) | Sin cambios. |
+
+## Anexo 2026-12-05 (g): errores encontrados al revisar botones, puertas y algoritmos sin IA — orden del dueño
+
+Orden: «revisa cada función, botón y característica y todos sus algoritmos sin IA y cómo ordena y obtiene su contenido… y cualquier
+error repáralo».
+
+| Pantalla | Qué cambia |
+|---|---|
+| Enlaces `vnd.youtube:<id>` y `spotify:track:<id>` abiertos con Aura | Se abren (reproducen / buscan la canción) en vez de cerrar la app. |
+| Ajustes ▸ búsqueda | Dejan de ofrecerse «Calidad de sonido» y «Calidad de descarga»: esos controles ya no existían en Reproductor (los sustituyen «Calidad con Wi-Fi» y «Calidad con datos móviles», que siguen en la búsqueda). |
+| Biblioteca ▸ Canciones, «Me gusta», subidas y canciones exportadas — orden «Artista» | Ordena de verdad por artista y, dentro de cada artista, por álbum (antes reagrupaba por título de álbum). |
+| Biblioteca ▸ Artistas — orden «Nombre» | Usa el alfabeto del idioma: los nombres en minúscula o con acento ya no quedan después de la «Z». |
+| Biblioteca ▸ búsqueda | También encuentra los álbumes guardados con el corazón y los artistas seguidos sin canciones guardadas. |
+| Inicio ▸ «Favoritos olvidados» (y la bolsa de «Para ti») | Incluye también las canciones que llevan más de 30 días sin sonar, las más escuchadas primero. |
+| Inicio ▸ estantes que cargan al bajar y páginas de un chip de ánimo | Dejan fuera lo marcado «No me gusta», como la primera carga. |
+| Novedades ▸ «Todo» | Con exactamente 9 o 10 estrenos, el 9.º y el 10.º se muestran junto a los primeros (antes no se dibujaban). |
+
+## Anexo 2026-12-05 (h): gama baja — orden del dueño («lo más optimizada posible para… gama baja sin dar problemas»)
+
+No se añade, quita ni mueve ningún botón.
+
+| Pantalla | Qué cambia |
+|---|---|
+| Reproductor ▸ portada | Fuera de «Ahorro de datos» y del «Modo rendimiento», la portada se pide a 1200 px (misma calidad JPEG 95) cuando el lado menor de la ventana no pasa de 1200 px, y a 2048 px por encima; un plegable conserva siempre 2048 px. Nunca tiene menos píxeles de los que la ventana puede dibujar. La portada de la canción siguiente se descarga ya en ese mismo archivo, así está lista al empezar. «Ahorro de datos» (544 px) y «Modo rendimiento» (800 px) piden lo mismo que antes. |
+| Álbum, artista y lista en línea | Cuando Android avisa de que falta memoria, se sueltan las copias de la sesión que solo aceleran la siguiente visita (la página del álbum y sus estantes, la página del artista y sus populares ampliados, la lista ya reparada). Lo que está en pantalla no cambia; la siguiente visita vuelve a cargarlo (la página del artista guardada en el teléfono se sigue pintando al instante). |
+
+## Anexo 2026-12-05 (i): listas de otras plataformas — nunca vacías y más maneras de completarlas — orden del dueño
+
+No se añade ni se quita ningún botón: cambia lo que el motor de estas listas hace por dentro.
+
+| Pantalla | Qué cambia |
+|---|---|
+| Lista de otra plataforma (página de artista ▸ «This Is…», listas y lanzamientos de Spotify / Apple) | Una lista ya no queda vacía para siempre: si la plataforma responde sin canciones se vuelve a leer (reintentos y «Reintentar»), y una lista de Spotify que no se puede leer se toma de su página pública. |
+| Lista de otra plataforma | Mientras no se haya encontrado ninguna canción, no se oculta ninguna: se ven todas atenuadas como «No encontrada» con «Reintentar» al final; al volver a entrar o al tocar «Reintentar» se buscan todas otra vez. Con al menos una encontrada, la regla del 2026-12-04 (ocultar las no disponibles y mostrar «N canciones no disponibles») sigue igual. |
+| Lista de otra plataforma | Las canciones que faltan se buscan además por: las canciones propias del artista en YouTube Music, el álbum de origen, una lista de la comunidad que sea esa misma lista, la segunda página de resultados y la búsqueda «título álbum». Solo al abrir la lista, nunca en la precarga, y con la misma regla estricta de «es la misma grabación». |
+
+## Anexo 2026-12-05 (j): modo sin conexión con red conectada pero sin internet — orden del dueño («el modo offline no se activa cuando no hay internet»)
+
+| Pantalla | Qué cambia |
+|---|---|
+| Inicio | La tarjeta «Parece que no tienes conexión a internet. / Continuar sin conexión» sale también con Wi-Fi o datos conectados cuando el feed de Inicio no pudo cargar por falta de internet y Android marca esa red como sin internet (no validada). Nunca con VPN, y deja de valer al cambiar de red. Antes solo salía sin ninguna red. Mismos textos, mismo botón, misma acción. Mientras se ve, tapa el encabezado y los estantes locales de Inicio (igual que ya hacía sin ninguna red). |
+| Inicio / Biblioteca / Buscar | El cuerpo sin conexión automático entra también con red conectada sin internet cuando hay una cola con canciones de red: tras un primer fallo por falta de internet (una canción o el feed de Inicio) se comprueba en segundo plano otra canción de la cola y, si también falla, empieza la sesión sin conexión del reproductor. |
+| Reproductor / cola | Con red conectada sin internet la cola pasa a la música disponible sin conexión tras el fallo confirmado, en vez de reintentar la misma canción y pararse. Sin ninguna red, «Conexión recuperada» ya no aparece cuando la canción ya cargada vuelve a estar lista. |
+
+## Anexo 2026-12-05 (k): modo TV — fondos con el color de la portada y tus listas con página de TV — orden del dueño
+
+| Pantalla | Qué cambia |
+|---|---|
+| TV ▸ álbum, lista en línea y artista | Sobre el fondo #121212 se pinta un lavado estático con el color principal de su propia portada, más fuerte bajo la barra superior y desvanecido hacia abajo. Sin capas, sin desenfoque y sin animación continua; el color cambia con un fundido. |
+| TV ▸ Tu biblioteca, Buscar, resultados, géneros, Inicio y Novedades | El mismo lavado con el color de la portada de lo que está sonando; sin nada sonando, el fondo liso de antes. |
+| TV ▸ una lista tuya (`local_playlist/{id}`) | Se abre con la página de lista de la TV (la de álbum y lista en línea): portada, título, «Playlist • N canciones», reproducir, aleatorio (con la misma pregunta de vuelta), «Más» (el menú de la lista) y las canciones; una pulsación larga en una canción abre su menú (incluye quitarla de la lista). Bajo una lista seguida sale «Relacionado». **«Gestionar»** abre la página completa de Aura de esa lista (`tv_playlist_manage/{id}`): reordenar, quitar, buscar, ordenar, portada, «Mejorar», Mezcla inteligente, descargar, «Añadir música», sugerencias y artistas destacados siguen ahí, sin cambios. |
+| TV ▸ Tu biblioteca | «Listas» muestra primero las puertas que son listas de canciones (Me gusta, Exportado, Mi top, Descargado, En caché), como la pestaña de Aura; la tarjeta de cada lista dice «Playlist • N canciones»; al abrir la pantalla se piden a la cuenta las listas aún no traídas (mismo interruptor y cadencia que en el teléfono). Me gusta, Descargado, Mi top, En caché y Exportado conservan su página de Aura. |
+
+## Anexo 2026-12-05 (l): «Tu año en Aura» — cada historia suena con las canciones de su número uno — orden del dueño
+
+| Pantalla | Qué cambia |
+|---|---|
+| Inicio ▸ tarjeta «Tu año en Aura» ▸ «¡Vamos allá!» (también la de la TV) | Abre directamente las historias (antes abría el centro de «Tu año en Aura»); al cerrarlas quedas en el centro. Los chips de Estadísticas, el chip de Inicio y el «¡Vamos allá!» del propio centro no cambian. |
+| Tu año en Aura ▸ historias ▸ sonido | Bajo cada historia suenan, una tras otra (hasta 5), las canciones del número uno de esa historia: artistas, álbumes, géneros y descubrimientos → las de su nº 1; día top y racha → las de esos días; minutos y personalidad → las más repetidas; apertura, «Tus canciones» y resumen → tu top. Antes sonaba una sola canción por historia. Una canción que termina o no puede sonar da paso a la siguiente; las canciones del teléfono ahora también suenan (las de la nube no). Silenciar, cerrar y salir de la app se comportan igual. |
+
+## Anexo 2026-12-05 (m): «Tu año en Aura» — colores de la portada, cifras grandes, historias que avanzan solas y cuatro historias nuevas — orden del dueño
+
+| Pantalla | Qué cambia |
+|---|---|
+| Tu año en Aura ▸ historias ▸ aspecto | Cada historia toma sus colores de su propia portada (los tres acentos de Aura mientras no los tenga). Las historias que no son una lista van centradas y su cifra se escribe en grande (minutos, días seguidos, descubrimientos, porcentaje, hora, repeticiones); las listas siguen leyéndose desde el borde. |
+| Tu año en Aura ▸ historias ▸ avance | En el teléfono, el segmento de la historia se llena en 10 segundos y pasa sola a la siguiente (la última, el resumen, se queda). Un dedo apoyado la detiene y salir de la app también. Con «menos movimiento», ahorro de batería o mando (TV) no hay reloj: segmentos fijos y avance a mano, como antes. Tocar los tercios, deslizar y el mando no cambian. |
+| Tu año en Aura ▸ historias ▸ canción que suena | Bajo la historia se nombra la canción que está sonando (título · artista); nada mientras está silenciado. |
+| Tu año en Aura ▸ historias nuevas | Cuatro más, con datos que ya se calculaban: «Tu día de la semana», «Tu hora», «Tu número uno» (qué porcentaje de tu tiempo se llevó tu artista nº 1) y «Tu canción más repetida» (solo si alguna sonó 2 veces o más). Ninguna sale sin datos. 8 textos y 1 plural nuevos en `values` y `values-es`. |
+| Tu año en Aura ▸ centro ▸ cabecera | Toma los colores de la portada de la primera historia y su título es más grande. La tarjeta de Inicio y la de la TV conservan su degradado fijo. |
+
+## Anexo 2026-12-05 (n): «Estado de ánimo y géneros» con la apariencia de Aura — orden del dueño
+
+| Pantalla | Qué cambia |
+|---|---|
+| Inicio ▸ estante «Estado de ánimo y géneros» | Cada estado de ánimo o género es una tarjeta de portada con su imagen, del ancho de las tarjetas de álbum y con el nombre debajo (antes, la ficha ancha de Buscar ▸ Explorar). Sin imagen: color liso, nunca una letra. El toque y la cabecera con su acceso a la pantalla completa no cambian. |
+| «Estado de ánimo y géneros» (`mood_and_genres`) | Fondo Aura que sigue a la canción que suena. Cabecera Aura con «Atrás» como primer elemento de la lista; ya no hay barra encima (fila 518: nada tapa las filas). Columnas según el ancho del panel (2 en teléfono, 3 en horizontal, 3 a 5 en pantallas anchas). Esqueleto mientras carga. Si falla: «No se pudieron cargar las recomendaciones. Revisa tu conexión.» con «Reintentar» (`UI.MOODS.RETRY`); antes se quedaba en la línea de carga. Se conservan los títulos de sección, todas las fichas y su destino. |
+| Página de un estado de ánimo o género (`youtube_browse`) | Fondo Aura con los colores de la imagen de la página. Solo «Atrás» flotante, sin barra (fila 518). Cabecera con la imagen y el título (en panel ancho, imagen a la izquierda y título al lado). Cada sección de YouTube conserva su título sobre un estante de tarjetas de portada, agrupadas por tipo si se mezclan; antes era una única cuadrícula vertical. Esqueleto al cargar. Si falla: «No se pudo cargar. Revisa tu conexión e inténtalo de nuevo.» con «Reintentar» (`UI.YTBROWSE.RETRY`); antes cargaba para siempre. Se conservan: tocar, pulsación larga a los cuatro menús, marca de «sonando», «E», ▶ en portadas de álbum (ahora con la cola de álbum de Novedades), filtros de contenido y «Tamaño de la cuadrícula». **Deja de verse:** la insignia ♥/descargado y la línea «n canciones / duración» de la celda clásica (la tarjeta de portada de Aura no las tiene). |
+
+## Anexo 2026-12-05 (o): «Pedir música» y la cola inteligente sin IA — orden del dueño («quiero que actúe como si tuviera IA activada»; ningún elemento nuevo, movido ni oculto)
+
+| Pantalla | Qué cambia |
+|---|---|
+| Pedir música (sin IA) ▸ pedidos sobre ti | Entiende «lo que más escucho / mis favoritas» (tus canciones más reproducidas, sacadas del historial del teléfono, la más escuchada primero) y «algo diferente / que no haya escuchado / sorpréndeme» (música cercana a uno de tus artistas más escuchados, solo lo que nunca sonó y de artistas que tu perfil no conoce: el filtro «Descubrir», esté como esté el chip). Solo cuando no se pide nada más; se responden en el teléfono antes de consultar a la IA, haya clave o no. |
+| Pedir música ▸ chip «Lo más nuevo» | Trae las listas de éxitos de YouTube Music, lo más reciente primero, en vez de buscar canciones con ese título. |
+| Pedir música (sin IA) ▸ cómo lee el pedido | «Lo nuevo de X» fija al artista y ordena por lo más reciente; «30 minutos de…» o «2 horas de…» se convierten en número de canciones (una por cada tres minutos); «salsa para bailar» prioriza las listas que prueban el estilo y el momento; «sin reguetón» descarta las listas cuyo título nombra ese estilo; una palabra de relleno («que», «más») ya no fija una canción. |
+| Cola inteligente tras un pedido | Recuerda «sin X»: no entra una canción cuyo estilo conocido sea el excluido (nunca por familia, nunca una desconocida). Un pedido que solo excluye no cambia el carril que la cola detecta. |
+| Cola inteligente sin IA ▸ relleno | Cuando casi nada del lote está comprobado, la segunda opinión local ya no es todo o nada: solo se quedan las canciones sin comprobar que hacen falta para que queden dos, y entre ellas van primero las del artista del contexto y las del género de la misma familia antes que una desconocida. Sin cambios visibles; con el juez de IA encendido no cambia nada. |
+
+## Anexo 2026-12-05 (p): arreglos de la revisión con ojos frescos antes de la beta 2.0.70-beta1
+
+| Pantalla | Qué cambia |
+|---|---|
+| Lista traída de otra plataforma ▸ cabecera mientras la lista aún se completa | «Reproducir», «Aleatorio», «Descargar» y «Más» esperan apagados, con el indicador de carga en «Aleatorio», mientras a la lista le queden canciones de su origen sin fila (todavía sin leer o buscándose). Se encienden solos cuando todas tienen su fila o cuando la búsqueda se detiene («Reintentar»), y entonces actúan sobre todas las encontradas; también mientras solo espera para volver a preguntar porque las búsquedas no responden (hasta la siguiente respuesta), y entonces actúan sobre las encontradas hasta ese momento. Las búsquedas extra de las que faltan (canciones del artista, su álbum, listas parecidas) siguen unos segundos después de encenderse y aún pueden añadir alguna canción. Una canción encontrada después de pulsar un botón (tras esa espera o en esas búsquedas extra) sale en la lista, pero no llega a la cola ni a la descarga ya empezadas. Tocar una fila mientras la lista se completa reproduce esa canción con las encontradas hasta ese momento, como en la 2.0.69 (las que aparezcan después no llegan a esa cola); para la lista entera, «Reproducir» o «Aleatorio» cuando se encienden. «Buscar» sigue activo. Ningún elemento nuevo, movido ni oculto. |
+| Ajustes ▸ Cuentas ▸ Cuenta de Google (teléfono, tableta y plegable, con sesión iniciada) | Fila nueva «Tus listas de la nube» → pantalla `account` (chips Listas / Álbumes / Artistas de la cuenta). Es la puerta que esa pantalla perdió en el teléfono al quitar el estante de Inicio (anexo de 2026-12-05, «Tus listas de la nube»): Inicio sigue sin el estante, y la pantalla vuelve a tener entrada. La TV conserva la suya en su Inicio. Con Ajustes en dos paneles (tableta y plegable abierto), abierta desde Ajustes se queda en la pantalla dividida: panel derecho, con «Cuentas» resaltada a la izquierda y sin transición de pantalla; abierta desde cualquier otro sitio (el Inicio de la TV) conserva su pantalla completa. En la pantalla `account`, los chips y el comienzo de la cuadrícula ya no quedan debajo de su barra superior (también abierta desde la TV). |
+| Inicio / Biblioteca / Buscar / Novedades (teléfono y TV), con «que se ponga solo» encendido y Wi-Fi o datos conectados sin internet | El cuerpo sin conexión automático entra también aunque la cola esté vacía o sea toda descargada, en una red que Android no ha validado (nunca con VPN ni con el interruptor manual puesto). La app pregunta ella misma si internet responde —una petición mínima, y otra 2,5 s después (la misma espera de «sin red»)— cuando Inicio no puede cargar su feed por falta de internet, al volver a Inicio, al volver a la app en cualquier pestaña, cuando llega una red sin validar con la app a la vista (el Wi-Fi que se reconecta sin salida a internet) y cuando la red pierde su validación: también con el modo Rendimiento (que no carga el feed), con Inicio ya cargado, sin historial o con otra pestaña como inicial. Es una pregunta por evento, nunca un temporizador, y nunca con la app fuera de pantalla al llegar la red. Si las dos fallan por falta de internet en esa misma red, las cuatro pantallas pasan solas a lo descargado, con el mismo cartel «Sin conexión · Vuelve solo en cuanto haya red». Vuelve solo cuando Android valida la red (Inicio se recarga), al cambiar de red, cuando el feed o una canción de la red cargan, o cuando la pregunta recibe respuesta. El botón «Reintentar en línea» del cartel (el de la sesión sin conexión del reproductor) sale ahora también en este estado: vuelve en línea al instante y pregunta de nuevo. No escribe el interruptor manual ni toca al reproductor. Mientras Inicio espera su segunda mirada se ve la tarjeta «Continuar sin conexión» de siempre; con «que se ponga solo» apagado la tarjeta se queda, como antes. Ningún elemento movido ni oculto. |
+| TV ▸ Tu biblioteca ▸ «Me gusta», «Exportado», «Vídeos exportados», «Mi top», «Descargado» y «En caché» | Abren la página de lista de la TV (portada, título, «Playlist • N canciones», botón grande, «Aleatorio» y la lista de canciones a la derecha), como mis otras listas, en vez de la página de Aura del teléfono; sustituye a «conservan su página de Aura» del anexo (k). Misma cola, mismo título de cola y misma memoria de «Aleatorio mejorado» que la página de Aura (`AP:liked`, `AP:downloaded`, `AP:exported`, `AP:exported_videos`, `AP:cached`, `AP:top:<periodo>`); mantener pulsado una canción abre su mismo menú (con «Quitar de la caché» en «En caché» y solo las acciones de vídeo en «Vídeos exportados», que siguen abriéndose en modo vídeo); «Me gusta» sigue sincronizándose al abrirla con el mismo interruptor. Botón nuevo «Gestionar» → la página de Aura completa, donde sigue todo lo demás: ordenar, buscar, selección múltiple, el menú de la lista (descargar todo, quitar descargas, añadir a la cola, sincronizar), «Descargas en curso» y la tarjeta de almacenamiento de «Descargado», el periodo de «Mi top» y el diseño de póster de «Vídeos exportados». El periodo de «Mi top» elegido ahí es el de la página de TV al volver: lista y reproduce las canciones de ese periodo, con su memoria de «Aleatorio mejorado» (`AP:top:<periodo>`). Teléfono, tableta, plegable y coche: sin cambios. |
+| Tu año en Aura ▸ historias ▸ avance (teléfono, con reloj) | La pantalla ya no se apaga mientras las historias avanzan solas: queda encendida mientras a la historia le queda tiempo y se suelta al llenarse la última, al salir de la app y cuando no hay reloj («menos movimiento», ahorro de batería, mando). La historia espera también mientras la hoja de compartir del sistema está abierta (antes seguía avanzando por detrás). Un deslizamiento hecho desde un dedo apoyado vuelve a pasar la historia, y un dedo que sigue apoyado detiene la historia hasta que se levanta, aunque entretanto la tarjeta se deslice. La pantalla se mantiene encendida con una vista propia de las historias: no toca el «mantener la pantalla encendida» del reproductor, de la letra ni de Modo Ambiente. Cada historia dura 10 s con cualquier «Escala de duración de animador» del teléfono. Ningún elemento nuevo, movido ni oculto. |
+| Pedir música (sin IA) ▸ cómo lee el pedido | Precisa el anexo (o). Una frase sobre ti con un momento («algo diferente para estudiar», «mis favoritas para bailar») se responde como el momento, no como pedido personal. Un número de minutos u horas es duración solo tras un verbo de pedir («pon 30 minutos…»), cuando le sigue «de» / «of», o cuando el pedido no nombra nada más que estilos, momentos y lugares («rock 30 minutos», «rock argentino 1 hora», «cumbia colombiana 45 minutos»); junto a un nombre se busca como está escrito («20 min lil uzi vert»). «Algo diferente» se queda junto a un solo artista en toda la lista (primeras canciones, relleno y segunda opción). Ningún elemento nuevo, movido ni oculto. |
+| Cola inteligente tras un pedido | Un pedido que solo excluye («… sin reguetón») ya no toma del título de la cola el estilo excluido como carril: la cola sigue el carril de las canciones que sonaron, y mientras la app no se reinicia la cola del propio pedido además rechaza las canciones que se sabe que son de ese estilo; tras reiniciar la app su título se vuelve a leer con el lector de pedidos y sigue sin dar ese carril. Un pedido que excluye un estilo cristiano o la música cristiana («música tranquila sin gospel», «pop sin música cristiana») ya no vuelve cristiana la cola; «música cristiana sin rap» lo sigue siendo. El nombre de cualquier otra lista —también un pedido guardado con «Guardar como lista»— se lee tal cual, como en la versión publicada: «Mix sin pausa de cumbias» no excluye nada, y un «Pop sin reggaetón» guardado como lista vuelve a dar a la cola el estilo que nombra. |
+| Reproductor ▸ sesión sin conexión automática (Wi-Fi o datos conectados sin internet) | Adelantar o retroceder dentro de la canción que ya sonaba no cuenta como prueba de internet: por eso solo, la sesión no termina ni sale «Conexión recuperada». Sigue terminando cuando Android valida la red, cuando una canción de la red carga de nuevo, con la canción siguiente o a los 2 minutos. |
+| Página de artista ▸ lista de Spotify leída de su página pública («This Is…» cuando la lectura normal falla) | Su comprobación diaria vuelve a leer esa página pública (antes preguntaba solo a la vía que fallaba y la lista no se actualizaba); una comprobación sin respuesta no se repite en cada apertura: se vuelve a intentar al abrir la lista pasados unos 4 minutos (o tras reiniciar la app), y no se apunta en el teléfono como hecha. Ningún elemento nuevo ni oculto. |
+| Inicio ▸ «Favoritos olvidados» | Cuando «No me gusta» (o «Ocultar canciones de vídeo») deja el estante sin ninguna canción, el estante desaparece en la siguiente carga de Inicio, en vez de conservar la lista anterior con las canciones marcadas. Una lectura vacía de la base de datos sigue sin borrar un estante ya pintado. Ningún elemento nuevo ni oculto. |
+
 ## Anexo 2026-12-05: en una TV, la pantalla no se apaga mientras suena algo — orden del dueño (no se quitó ni se ocultó nada)
 
 Dueño (2026-12-05): «usando Aura en la TV, al pasar un tiempo la TV se apagó porque piensa que no se está haciendo nada. No debe
@@ -5639,24 +5792,24 @@ aspecto**: los mismos estantes, tarjetas, botones, ajustes y acciones (fila 940)
 | TV ▸ Inicio ▸ una tarjeta sin carátula (pódcast o canción local sin portada) | El fondo se queda con la última carátula en vez de desaparecer. El título de arriba sigue mostrando la tarjeta elegida. |
 | TV ▸ Inicio ▸ fondo | Toda la pantalla toma los colores de la carátula (los mismos tonos que el Inicio del móvil, quietos) y la carátula se funde en ellos por la izquierda y por abajo, sin bordes. Cambia con un fundido. |
 | TV ▸ reproductor | Con «Canvas (lienzo)» encendido (Ajustes ▸ Apariencia) y una canción que lo tenga, su vídeo corto en bucle se ve a pantalla completa detrás de los controles, como en Spotify, con el mismo oscurecido que la foto. Sin Canvas, con el ajuste apagado, en modo vídeo, con la letra, «Información» o la cola abiertas, o transmitiendo: la foto del artista como antes. |
-| TV ▸ álbum, lista, artista y Novedades | Sin cambios: su fondo es el de siempre. |
+| TV ▸ Inicio ▸ el lavado con el color de lo que suena (anexo (k) de la 2.0.70-beta1) | En Inicio lo sustituye este fondo: el color es el de la tarjeta que se muestra (haya música o no), no el de lo que suena, para no pintar dos colores uno encima del otro. **(cambio respecto a la 2.0.70-beta1)** |
+| TV ▸ álbum, lista, artista, Novedades, Tu biblioteca, Buscar y géneros | Sin cambios por este anexo: su fondo es el de la 2.0.70-beta1 (el lavado con el color de su portada o de lo que suena, anexo (k)). |
 | Móvil, tableta y plegable | Sin cambios. |
 
 ## Anexo 2026-12-05: en la TV, Me gusta, Descargado, Mi Top y las demás listas automáticas se abren con la página de la TV — orden del dueño (no se quitó ni se ocultó nada)
 
 Dueño (2026-12-05): «Modo TV: las opciones que salen en el Inicio (Canciones que me gustan, Descargado, Mi top) cuando entro a
 ellas salen horribles, no con la apariencia de Spotify». Decisión delegada del mismo día: toda pantalla de lista de la TV con el
-estilo Spotify (Ajustes se queda como está). Es un **cambio de aspecto** en la TV: los mismos datos, menús, órdenes y acciones
-(fila 941). Sustituye, solo para estas listas, la línea «Solo adaptadas» del anexo del 2026-12-03 y la fila «Listas propias,
-automáticas (Me gusta, Descargado…), Top, En caché…» de su tabla; las listas propias, Álbumes favoritos, Podcasts, Local,
-Historial, Estadísticas, Juntos, Ajustes, cuenta y «Gestionar» de la biblioteca siguen como allí.
+estilo Spotify (Ajustes se queda como está) (fila 941). **Lo cumple la página de lista de la TV que ya trae la 2.0.70-beta1**
+(anexo (p), fila «TV ▸ Tu biblioteca ▸ «Me gusta», «Exportado»…»): el Acceso rápido de Inicio abre esas mismas rutas. Al unir
+esta rama con la de la 2.0.70-beta1 (2026-12-06) se quedó esa página, la que el dueño ya usa; la que había hecho esta rama (con
+el mosaico, «Añadir a la cola», «Más opciones», el orden o el periodo, la tarjeta de almacenamiento de Descargado y «Acerca de»
+en la propia página de la TV) no se publica: todo eso sigue en «Gestionar», como en la 2.0.70-beta1.
 
 | Pantalla | Qué cambia |
 |---|---|
-| TV ▸ Inicio ▸ Acceso rápido ▸ Me gusta, Descargado, Mi Top; TV ▸ Tu biblioteca ▸ Me gusta, Exportado, Vídeos exportados, Mi Top, Descargado, En caché | La página del álbum de la TV: a la izquierda, la portada (el mismo mosaico de cuatro portadas del móvil), el título, «N canciones • duración» (o «N vídeos»), reproducir (el foco al entrar), añadir a la cola, aleatorio (la misma pregunta de «Aleatorio mejorado»), «Más opciones» (el mismo menú de la lista: descargar o quitar la descarga, añadir a la cola, sincronizar Me gusta) y «Gestionar»; a la derecha, el orden (Me gusta, Descargado, Exportado, En caché) o el periodo (Mi Top), las canciones (OK la reproduce desde ahí; en Vídeos exportados entra en vídeo; pulsación larga = su menú, con «Eliminar de la caché» en En caché) y «Acerca de» al final. En Descargado, la tarjeta de almacenamiento y las descargas en curso (cancelar, reintentar) van arriba de la lista, como en el móvil. |
-| TV ▸ esas listas ▸ «Gestionar» | La página de siempre (la del móvil) en su sitio: buscar en la lista, seleccionar varias y su menú, deslizar (me gusta, añadir a lista, cola), tirar para actualizar Me gusta. Atrás (o su flecha) vuelve a la página de la TV. **(cambio: un paso más en la TV para buscar y seleccionar)** |
-| TV ▸ esas listas, vacías | El mismo texto («La lista de reproducción está vacía» o el de Vídeos exportados) y, en Me gusta y Descargado, el mismo botón «Buscar música». Mientras cargan, «Cargando…». |
-| TV ▸ esas listas ▸ cada canción | La fila de la TV (portada, título, artista y ✓ si te gusta), como en el álbum de la TV; el aviso de descarga, «en biblioteca», explícito, formato, duración y género de la fila del móvil siguen en la página de «Gestionar». |
+| TV ▸ Inicio ▸ Acceso rápido ▸ Me gusta, Descargado, Mi Top | La página de lista de la TV del anexo (p) (portada, título, «Playlist • N canciones», reproducir, «Aleatorio» y «Gestionar»; las canciones a la derecha, pulsación larga = su menú), la misma que desde Tu biblioteca. |
+| TV ▸ esas listas ▸ «Gestionar» | La página de Aura completa del anexo (p); Atrás vuelve a la página de la TV. |
 | Móvil, tableta y plegable | Sin cambios. |
 
 ## Anexo 2026-12-05 (2): en la TV, «Ver todo» de las secciones del artista se abre con las páginas de la TV — orden del dueño (no se quitó ni se ocultó nada)
@@ -5669,8 +5822,9 @@ del artista (`artist/{id}/songs`) sigue como allí.
 
 | Pantalla | Qué cambia |
 |---|---|
-| TV ▸ artista ▸ «Ver todo» de una sección de canciones (Canciones populares…), una lista «This Is», «Se incluye en» o de Apple Music, o un lanzamiento armado con sus canciones | La página del álbum de la TV: a la izquierda, la portada (las cuatro primeras portadas distintas), el título, «N canciones», reproducir (el foco al entrar; empieza por la primera) y añadir a la cola; a la derecha, las canciones (portada, título, artista). OK en una canción la reproduce desde ahí con el resto de la página detrás (o la pausa / reanuda si ya suena), pulsación larga = su menú (me gusta, añadir a lista, cola…, lo que en el móvil está en el deslizamiento y en ⋯). Mientras carga, «Cargando…»; si falla, «No se pudo cargar el artista…» y «Reintentar». |
+| TV ▸ artista ▸ «Ver todo» de una sección de canciones (Canciones populares…) | La página del álbum de la TV: a la izquierda, la portada (las cuatro primeras portadas distintas), el título, «N canciones», reproducir (el foco al entrar; empieza por la primera) y añadir a la cola; a la derecha, las canciones (portada, título, artista). OK en una canción la reproduce desde ahí con el resto de la página detrás (o la pausa / reanuda si ya suena), pulsación larga = su menú (me gusta, añadir a lista, cola…, lo que en el móvil está en el deslizamiento y en ⋯). Mientras carga, «Cargando…»; si falla, «No se pudo cargar el artista…» y «Reintentar». |
 | TV ▸ esa página ▸ una canción que no está en el catálogo | Conserva su sitio, atenuada y sin poder elegirse, con «No se encontró en el catálogo de Aura»; al final, «N canciones no disponibles» y «Reintentar», como en el móvil. |
+| TV ▸ artista ▸ una lista «This Is», «Se incluye en» o de Apple Music, o un lanzamiento armado con sus canciones (listas traídas de otras plataformas) | La página de playlist de la 2.0.70-beta1 (anexo (f) y (p)), como en el teléfono: portada, «Aleatorio», «Reproducir», «Descargar o exportar», «Buscar» y «Más opciones», que esperan mientras la lista se completa. Al unir esta rama con la de la 2.0.70-beta1 (2026-12-06) se quedó esa página para estas listas, porque la página de la TV no tiene esos botones. **(cambio respecto a lo que hizo esta rama; igual que en la 2.0.70-beta1)** |
 | TV ▸ artista ▸ «Ver todo» de álbumes, sencillos y EP, vídeos, listas, artistas parecidos…; TV ▸ álbum ▸ «Ver todo» de «Más de <artista>» | Una cuadrícula de tarjetas como la de «Tu biblioteca», con el título de la sección y el número de elementos arriba; OK abre el álbum, artista o lista, o reproduce la canción / el vídeo (los «Videos musicales», en modo vídeo, como en el móvil); las listas y lanzamientos armados abren su lista sin reproducir; pulsación larga = su menú. Se cargan más al bajar. Vacía, «Los álbumes de la biblioteca aparecerán aquí» (el texto del móvil). |
 | TV ▸ esas páginas ▸ cada canción o tarjeta | Sin la duración, el explícito ni la portada 16:9 de los vídeos de las filas y pósteres del móvil (la fila y la tarjeta de la TV, como en el álbum y en Buscar de la TV). **(cambio de aspecto)** |
 | Móvil, tableta y plegable | Sin cambios. |

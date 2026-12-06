@@ -2807,6 +2807,7 @@ private fun AuraPlayerShape(
                             },
                             onDismiss = menuState::dismiss,
                             followDoor = followDoor,
+                            fromPlayer = true,
                         )
                     }
                 },

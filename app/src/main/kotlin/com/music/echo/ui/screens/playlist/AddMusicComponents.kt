@@ -2,6 +2,7 @@ package iad1tya.echo.music.ui.screens.playlist
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -10,7 +11,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -47,11 +50,21 @@ import iad1tya.echo.music.db.entities.ArtistEntity
 import iad1tya.echo.music.models.toMediaMetadata
 import iad1tya.echo.music.playback.PlayerConnection
 import iad1tya.echo.music.playback.queues.YouTubeQueue
-import iad1tya.echo.music.ui.component.SongListItem
 import iad1tya.echo.music.ui.component.shimmer.ShimmerHost
+import iad1tya.echo.music.ui.newui.AuraAppleCoverDividerInset
+import iad1tya.echo.music.ui.newui.AuraAppleListRowFrame
+import iad1tya.echo.music.ui.newui.AuraDefaultOverflow
 import iad1tya.echo.music.ui.newui.AuraDetailSkeletonRow
+import iad1tya.echo.music.ui.newui.AuraDrawableIconButton
+import iad1tya.echo.music.ui.newui.AuraIconButton
+import iad1tya.echo.music.ui.newui.AuraIconGlyph
+import iad1tya.echo.music.ui.newui.AuraIcons
+import iad1tya.echo.music.ui.newui.AuraPalette
+import iad1tya.echo.music.ui.newui.AuraShapes
+import iad1tya.echo.music.ui.newui.AuraSongRow
+import iad1tya.echo.music.ui.newui.AuraSpacing
+import iad1tya.echo.music.ui.newui.AuraType
 import iad1tya.echo.music.ui.utils.resize
-import iad1tya.echo.music.utils.listItemShape
 import iad1tya.echo.music.viewmodels.LocalPlaylistViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -115,27 +128,27 @@ fun SuggestedSongsSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
+                .padding(start = AuraSpacing.Gutter, end = 6.dp, top = AuraSpacing.SectionTop),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
                 text = stringResource(R.string.suggested_songs),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
+                style = AuraType.ContentSection,
+                color = AuraPalette.OnGround,
+                maxLines = 2,
+                overflow = AuraDefaultOverflow,
+                modifier = Modifier.weight(1f),
             )
             // ALWAYS clickable — never gated on isRefreshing. The initial auto-load's Phase-B network
             // top-up used to flip isRefreshing=true and disable the button, so a first tap in that
             // window was silently eaten (user had to tap twice). refreshSuggestions() already carries a
             // ~300ms debounce that stops rapid double-fire, so the button can stay live at all times.
-            IconButton(
+            AuraDrawableIconButton(
+                painterId = R.drawable.refresh,
+                contentDescription = stringResource(R.string.refresh),
                 onClick = { ActionLog.tap(ActionId.ADDMUSIC_SUGGESTIONS_REFRESH); viewModel.refreshSuggestions() },
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.refresh),
-                    contentDescription = stringResource(R.string.refresh),
-                )
-            }
+                tint = AuraPalette.OnGroundMuted,
+            )
         }
 
         if (showShimmer) {
@@ -148,61 +161,94 @@ fun SuggestedSongsSection(
 
         suggestions.forEachIndexed { index, song ->
             val isPreviewing = previewController.currentPreviewId == song.id
-            SongListItem(
-                song = song,
-                isActive = isPreviewing,
-                isPlaying = isPreviewing && !previewController.isLoading,
-                showDownloadIcon = false,
-                shape = listItemShape(index = index, count = suggestions.size),
-                trailingContent = {
-                    AddOrAddedButton(
-                        added = song.id in addedIds,
-                        onAdd = {
-                            viewModel.addLocalSongs(listOf(song.id)) { addedIds.add(song.id) }
-                        },
-                    )
-                },
-                // Artwork tap = PREVIEW (Apple behavior). Row/title tap = PLAY in the main player.
-                onThumbnailClick = { previewController.toggle(song.id) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                        ActionLog.tap(ActionId.ADDMUSIC_SUGGESTION_PLAY)
-                        // Real playback must stop any active preview so two songs don't play at once.
-                        previewController.stop()
-                        val videoId = song.id
-                        if (videoId.isNotBlank()) {
-                            // Play by videoId — reliable and seeds radio (footer items are real DB rows,
-                            // online-fallback ones already resolved to song.id == videoId before showing).
-                            playerConnection.playQueue(
-                                YouTubeQueue(WatchEndpoint(videoId = videoId), song.toMediaMetadata()),
-                            )
-                        } else {
-                            // Extremely rare (a DB row always has a videoId key); fall back to search.
-                            coroutineScope.launch(Dispatchers.IO) {
-                                val match = YouTube
-                                    .search(
-                                        "${song.title} ${song.artists.joinToString { it.name }}",
-                                        YouTube.SearchFilter.FILTER_SONG,
+            val added = song.id in addedIds
+            AuraAppleListRowFrame(
+                showDivider = index < suggestions.lastIndex,
+                dividerInset = AuraAppleCoverDividerInset,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        AuraSongRow(
+                            title = song.song.title,
+                            subtitle = song.artists.joinToString { it.name },
+                            thumbnailUrl = song.song.thumbnailUrl,
+                            seed = song.id,
+                            isActive = isPreviewing,
+                            isPlaying = isPreviewing && !previewController.isLoading,
+                            explicit = song.song.explicit,
+                            artworkSize = 50.dp,
+                            artworkRatio = 1f,
+                            artworkShape = AuraShapes.Artwork,
+                            showQualityBadge = false,
+                            appleLayout = true,
+                            onClick = {
+                                ActionLog.tap(ActionId.ADDMUSIC_SUGGESTION_PLAY)
+                                // Real playback must stop any active preview so two songs don't play at once.
+                                previewController.stop()
+                                val videoId = song.id
+                                if (videoId.isNotBlank()) {
+                                    // Play by videoId — reliable and seeds radio (footer items are real DB rows,
+                                    // online-fallback ones already resolved to song.id == videoId before showing).
+                                    playerConnection.playQueue(
+                                        YouTubeQueue(WatchEndpoint(videoId = videoId), song.toMediaMetadata()),
                                     )
-                                    .getOrNull()
-                                    ?.items
-                                    ?.filterIsInstance<SongItem>()
-                                    ?.firstOrNull()
-                                if (match != null) {
-                                    withContext(Dispatchers.Main) {
-                                        playerConnection.playQueue(
-                                            YouTubeQueue(
-                                                WatchEndpoint(videoId = match.id),
-                                                match.toMediaMetadata(),
-                                            ),
-                                        )
+                                } else {
+                                    // Extremely rare (a DB row always has a videoId key); fall back to search.
+                                    coroutineScope.launch(Dispatchers.IO) {
+                                        val match = YouTube
+                                            .search(
+                                                "${song.title} ${song.artists.joinToString { it.name }}",
+                                                YouTube.SearchFilter.FILTER_SONG,
+                                            )
+                                            .getOrNull()
+                                            ?.items
+                                            ?.filterIsInstance<SongItem>()
+                                            ?.firstOrNull()
+                                        if (match != null) {
+                                            withContext(Dispatchers.Main) {
+                                                playerConnection.playQueue(
+                                                    YouTubeQueue(
+                                                        WatchEndpoint(videoId = match.id),
+                                                        match.toMediaMetadata(),
+                                                    ),
+                                                )
+                                            }
+                                        }
                                     }
                                 }
-                            }
-                        }
-                    },
-            )
+                            },
+                        )
+                        // Artwork tap = PREVIEW (Apple behavior). Row/title tap = PLAY in the main player.
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .size(50.dp)
+                                .clip(AuraShapes.Artwork)
+                                .clickable { previewController.toggle(song.id) },
+                        )
+                    }
+                    if (added) {
+                        AuraIconGlyph(
+                            icon = AuraIcons.Check,
+                            contentDescription = stringResource(R.string.done),
+                            tint = AuraPalette.Teal,
+                            modifier = Modifier
+                                .sizeIn(minWidth = AuraSpacing.MinTouchTarget, minHeight = AuraSpacing.MinTouchTarget)
+                                .wrapContentSize(),
+                        )
+                    } else {
+                        AuraIconButton(
+                            icon = AuraIcons.Plus,
+                            contentDescription = stringResource(R.string.add_music),
+                            onClick = {
+                                ActionLog.tap(ActionId.ADDMUSIC_ADD_BUTTON)
+                                viewModel.addLocalSongs(listOf(song.id)) { addedIds.add(song.id) }
+                            },
+                            tint = AuraPalette.Teal,
+                        )
+                    }
+                }
+            }
         }
     }
 }

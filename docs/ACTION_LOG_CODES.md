@@ -847,6 +847,11 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.ARTITEMS.SONG_MENU` | Pulsación larga en una canción (lista de un artista): menú |
 | `UI.ARTITEMS.ITEM` | Tocar un elemento (cuadrícula de un artista) |
 | `UI.ARTITEMS.ITEM_MENU` | Pulsación larga en un elemento (cuadrícula de un artista): menú |
+| `UI.ARTITEMS.LIST_SHUFFLE` | Lista de otra plataforma: aleatorio |
+| `UI.ARTITEMS.LIST_PLAY` | Lista de otra plataforma: reproducir |
+| `UI.ARTITEMS.LIST_DOWNLOAD` | Lista de otra plataforma: descargar o exportar |
+| `UI.ARTITEMS.LIST_SEARCH` | «Buscar» en la lista de otra plataforma |
+| `UI.ARTITEMS.LIST_MENU` | «Más opciones» de la lista de otra plataforma |
 
 ### Listas Top y En caché
 
@@ -922,7 +927,7 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.HOME.MOMENT_SONG` | *(retirado 2026-12-02: Inicio ya no tiene «Canciones del momento»)* Tocar una canción del estante del momento |
 | `UI.HOME.MONTH_TOP_SONG` | Tocar una canción de «Lo más escuchado este mes» (Inicio) |
 | `UI.HOME.COMMUNITY` | Abrir una lista de la comunidad |
-| `UI.HOME.ACCOUNT_PLAYLISTS` | «Sus listas de reproducción de YouTube» |
+| `UI.HOME.ACCOUNT_PLAYLISTS` | *(retirado 2026-12-05: Inicio del teléfono ya no tiene «Tus listas de la nube»; siguen en Biblioteca ▸ Listas)* «Sus listas de reproducción de YouTube» |
 | `UI.HOME.AI_RECS` | Abrir la lista «Recomendadas por IA» |
 | `UI.HOME.WEEKLY` | Abrir la lista «Descubrimiento semanal» (cabecera del estante de Inicio) |
 | `UI.HOME.WEEKLY_SONG` | Tocar una canción de «Descubrimiento semanal» (Inicio) |
@@ -1238,6 +1243,7 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 |---|---|
 | `UI.MOODS.ITEM` | Tocar un ánimo o género |
 | `UI.MOODS.BACK` | Atrás (Ánimos y géneros) |
+| `UI.MOODS.RETRY` | «Reintentar» (Ánimos y géneros) |
 
 ### Lanzamientos nuevos
 
@@ -1403,6 +1409,7 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.YTBROWSE.ITEM` | Tocar un elemento (página de YouTube) |
 | `UI.YTBROWSE.ITEM_MENU` | Pulsación larga en un elemento (página de YouTube): menú |
 | `UI.YTBROWSE.BACK` | Atrás (página de YouTube) |
+| `UI.YTBROWSE.RETRY` | «Reintentar» (página de YouTube) |
 
 ### Artista: todas las canciones
 
@@ -2329,9 +2336,9 @@ aparece un botón nuevo sin código o si una exención ya no hace falta.
 | `UI.TV.ART_RETRY` | Artista de la TV ▸ «Reintentar» |
 | `UI.TV.ART_SEE_ALL` | Artista de la TV: «Ver todo» de una sección |
 | `UI.TV.ART_SHUFFLE` | Artista de la TV ▸ aleatorio |
-| `UI.TV.COL_ABOUT` | Álbum o lista automática de la TV ▸ «Acerca de» (desplegar o plegar) |
+| `UI.TV.COL_ABOUT` | Álbum de la TV ▸ «Acerca de este álbum» (desplegar o plegar) |
 | `UI.TV.COL_ARTIST` | Álbum / lista de la TV: el artista o autor (abre su página) |
-| `UI.TV.COL_MANAGE` | Lista automática de la TV (Me gusta, Descargado, Mi Top, En caché…) ▸ «Gestionar» (la página Aura: buscar, seleccionar) |
+| `UI.TV.COL_MANAGE` | Lista de la TV, propia o automática (Me gusta, Descargado, Exportado, Mi top, En caché…) ▸ «Gestionar» (la página completa de la lista) |
 | `UI.TV.COL_MENU` | Álbum / lista de la TV ▸ «Más opciones» |
 | `UI.TV.COL_PLAY` | Álbum / lista de la TV ▸ reproducir / pausar |
 | `UI.TV.COL_QUEUE` | Álbum / lista de la TV ▸ «Añadir a la cola» |

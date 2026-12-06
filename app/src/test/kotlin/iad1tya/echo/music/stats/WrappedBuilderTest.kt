@@ -52,6 +52,22 @@ class WrappedBuilderTest {
         assertEquals("Final", kinds.last())
         assertTrue(kinds.containsAll(listOf("Minutes", "TopArtists", "TopSongs", "TopAlbums", "TopDay", "LongestStreak", "PersonalityLine")))
         assertFalse("no genre known: no genre card", kinds.contains("TopGenres"))
+        // Owner 2026-12-05 («está muy básico»): the weekday, the hour, the #1 artist's share and the most repeated song.
+        assertEquals(
+            listOf("Intro", "Minutes", "TopWeekday", "TopHour", "TopArtists", "ArtistShare", "TopSongs", "MostRepeated", "TopAlbums"),
+            kinds.take(9),
+        )
+        assertEquals("every listen was at 15:00", Card.TopHour(15, 160 * min), story.cards.filterIsInstance<Card.TopHour>().single())
+        val weekday = story.cards.filterIsInstance<Card.TopWeekday>().single()
+        assertEquals("March 1, 8, 15 and 22 were Sundays: seven of the listens", java.time.DayOfWeek.SUNDAY, weekday.day)
+        assertEquals(7 * 4 * min, weekday.playTimeMs)
+        val share = story.cards.filterIsInstance<Card.ArtistShare>().single()
+        assertEquals("seven of the forty listens are the #1 artist's", 17, share.percent)
+        assertEquals(story.cards.filterIsInstance<Card.TopArtists>().single().entries.first(), share.artist)
+        assertEquals(7, story.cards.filterIsInstance<Card.MostRepeated>().single().song.plays)
+        val once = WrappedBuilder.build(summary((1..12).map { Play("s$it", LocalDateTime.of(2026, 3, it, 9, 0), 5 * min) }, songCount = 12)) as Story.Ready
+        assertTrue("no song heard twice: no «most repeated» story", once.cards.none { it is Card.MostRepeated })
+        assertEquals("one artist in twelve, a twelfth of the time", 8, once.cards.filterIsInstance<Card.ArtistShare>().single().percent)
         val minutes = story.cards.filterIsInstance<Card.Minutes>().single()
         assertEquals(160L, minutes.minutes)
         assertEquals(40, minutes.plays)
@@ -295,7 +311,11 @@ class WrappedBuilderTest {
             stories.contains("if (event == Lifecycle.Event.ON_STOP) {\n                requested = null\n                muted = true\n                preview.stop()"),
         )
         assertTrue("muted: no preview", stories.contains("        if (muted) {\n            requested = null\n            preview.silence()"))
-        assertTrue("no restart of the song already sounding", stories.contains("} else if (id != null && preview.currentPreviewId != id) {"))
+        // Owner 2026-12-05: under each card the songs of that card's #1, one after another (`WrappedHub.previewQueues`).
+        assertTrue(
+            "each card plays its own list of songs",
+            stories.contains("} else if (ids.isNotEmpty()) {\n            requested = ids.first()\n            preview.playList(ids)"),
+        )
         assertTrue("a failed preview is not retried card after card", stories.contains("if (current == null && requested != null) {"))
         assertTrue("Back closes the stories first", stories.contains("BackHandler(onBack = ::close)"))
         assertTrue("every card has its share button", stories.contains("spec = auraWrappedShareSpec(cards[pagerState.currentPage], period, summary, photos),"))
@@ -305,6 +325,7 @@ class WrappedBuilderTest {
         assertTrue("a card taller than the window scrolls", Regex("""\.verticalScroll\(rememberScrollState\(\)\)\s*\.heightIn\(min = viewport\)""").containsMatchIn(stories))
 
         val controller = code(main("ui/screens/playlist/SongPreviewController.kt"))
+        assertTrue("no restart of the song already sounding", controller.contains("if (currentPreviewId != first) startListed(first)"))
         assertTrue(controller.contains("fun silence() = teardown(resumeMain = false)"))
         assertTrue("stop still hands the music back", controller.contains("fun stop() = teardown(resumeMain = true)"))
         assertTrue("release resumes what the preview paused", controller.contains("if (resume) onResumeMain()"))
@@ -315,7 +336,10 @@ class WrappedBuilderTest {
         )
 
         val screen = code(main("ui/newui/AuraWrappedScreen.kt"))
-        assertTrue("only online songs are previewed", screen.contains("BestSourcePolicy.sourceOf(id) == BestSourcePolicy.Source.ONLINE"))
+        assertTrue(
+            "online and phone songs are previewed, a cloud song never (the preview player cannot read it)",
+            screen.contains("BestSourcePolicy.sourceOf(id) != BestSourcePolicy.Source.CLOUD"),
+        )
         assertTrue("the shared picture carries the card's artwork", screen.contains(
             "WrappedImage.render(spec.title, spec.subtitle, spec.lines, footer, top, bottom, accent, art, spec.artCircle)",
         ))

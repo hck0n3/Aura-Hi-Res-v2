@@ -85,6 +85,7 @@ constructor(
         val isPlayed: (MediaMetadata) -> Boolean,
         val familiarity: (MediaMetadata) -> Double,
         val total: Int,
+        val discoverSeed: String?,
     )
 
     private var alternateArgs: AlternateArgs? = null
@@ -144,6 +145,7 @@ constructor(
                         model = args.model,
                         taste = args.taste,
                         lockedArtist = iad1tya.echo.music.playlistimport.RequestArtistTargets.get(args.contextId)?.name,
+                        discoverSeed = args.discoverSeed,
                     )
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
@@ -295,6 +297,12 @@ constructor(
         if (prompt.isBlank()) return
         job = viewModelScope.launch(Dispatchers.IO) {
             _state.value = MusicRequestUiState.Working(0, 0)
+            // «Algo diferente / que no haya escuchado» IS the Discover filter and «lo que más escucho» is none, whatever the chip says.
+            val focus = when (iad1tya.echo.music.playlistimport.MusicRequestPersonal.parse(prompt)) {
+                iad1tya.echo.music.playlistimport.MusicRequestPersonal.Kind.DISCOVER -> MusicRequestFocus.Discover
+                iad1tya.echo.music.playlistimport.MusicRequestPersonal.Kind.MOST_PLAYED -> MusicRequestFocus.All
+                null -> focus
+            }
             // 🔴 SU GUSTO, CONSTRUIDO EN PARALELO (dueño, 2026-09-17: *"haz lo mejor de esa
             // recomendación"*).
             //
@@ -378,7 +386,7 @@ constructor(
             // sonar, el relleno no se mete ahí.
             val contextId = "MR:" + UUID.randomUUID()
             // Fila 361: the smart queue that continues this request keeps exactly what was asked.
-            if (intent.styles.isNotEmpty() || intent.language != null || intent.eraRange != null) {
+            if (intent.styles.isNotEmpty() || intent.language != null || intent.eraRange != null || intent.excludedStyles.isNotEmpty()) {
                 iad1tya.echo.music.reco.RequestStyleTargets.put(
                     contextId,
                     iad1tya.echo.music.reco.StyleContinuity.Target(
@@ -387,6 +395,7 @@ constructor(
                         christian = intent.christian,
                         // Row 435: the queue that continues the request keeps the YEARS too (it used to drift to any year).
                         era = intent.eraRange,
+                        excluded = intent.excludedStyles,
                     ),
                 )
             }
@@ -404,7 +413,7 @@ constructor(
             val fillWillRun = firstSongs.size < requestedTotal && !closedKaraoke
             alternateArgs = AlternateArgs(
                 contextId, prompt, provider, apiKey, baseUrl, model, focus, taste,
-                isFamiliar, isPlayed, familiarity, requestedTotal,
+                isFamiliar, isPlayed, familiarity, requestedTotal, produced.discoverSeed,
             )
             _last.value = LastMusicRequest(
                 produced.name, firstSongs, contextId, fillRunning = fillWillRun,
@@ -425,7 +434,7 @@ constructor(
                     try {
                         fillInBackground(
                             contextId, prompt, requestedTotal, provider, apiKey, baseUrl, model, taste, firstSongs,
-                            focus, isFamiliar, isPlayed, familiarity,
+                            focus, isFamiliar, isPlayed, familiarity, produced.discoverSeed,
                         )
                     } finally {
                         _last.update { current ->
@@ -457,6 +466,7 @@ constructor(
         isFamiliar: (MediaMetadata) -> Boolean,
         isPlayed: (MediaMetadata) -> Boolean,
         familiarity: (MediaMetadata) -> Double,
+        discoverSeed: String?,
     ) {
         val fuller = runCatching {
             AiPlaylistGenerator.produce(
@@ -472,6 +482,7 @@ constructor(
                 taste = taste,
                 context = context,
                 lockedArtist = iad1tya.echo.music.playlistimport.RequestArtistTargets.get(contextId)?.name,
+                discoverSeed = discoverSeed,
             )
         }.getOrNull()
         if (fuller == null || fuller.songs.isEmpty()) return

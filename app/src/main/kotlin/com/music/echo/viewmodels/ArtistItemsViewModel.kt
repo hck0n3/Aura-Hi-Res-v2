@@ -335,6 +335,10 @@ constructor(
     private val listKey = if (isSongPlaylist) iad1tya.echo.music.ui.screens.artist.ArtistLists.parseKey(params) else null
     private var listJob: kotlinx.coroutines.Job? = null
 
+    /** The artist-page list's own image as its opener gave it ([ArtistListResolver.registerCover]; null = none) and where its songs come from. */
+    val listCover: String? = listKey?.let { ArtistListResolver.coverOf(it) }
+    val listKind: iad1tya.echo.music.ui.screens.artist.ArtistLists.Kind? = listKey?.kind
+
     // The «Álbumes en vivo» of the artist page this list was opened from: shown there, so never repeated here — neither from YouTube
     // Music's list nor from the iTunes completion (owner 2026-12-03). Empty for any other list.
     private val liveAlbumsShown: List<AlbumItem> =
@@ -362,6 +366,9 @@ constructor(
     val listCanRetry = MutableStateFlow(false)
     // Tracks of an artist-page list left out of it once its matching settled ([ArtistListResolver.shownRows]): counted at its end.
     val listUnavailable = MutableStateFlow(0)
+    // An artist-page list whose run still has tracks of the source without a row: its header's actions wait for them — not while
+    // that run only waits to ask again after an unanswered search ([ArtistListResolver.State.retrying]).
+    val listFilling = MutableStateFlow(false)
 
     // The artist-page list's last state said its source could not be read at all (its «Reintentar» reads it again).
     private var listSourceFailed = false
@@ -473,6 +480,7 @@ constructor(
                     listSourceFailed = state.failed
                     hasFailed.value = state.songs.isEmpty() && !state.running && (state.failed || stopped)
                     listCanRetry.value = state.rows.isNotEmpty() && stopped && (state.stalled || state.songs.size < state.rows.size)
+                    listFilling.value = state.running && state.pending && !state.retrying
                 }
             }
             return
@@ -651,11 +659,7 @@ constructor(
         fun credited(a: AlbumItem): Boolean {
             val arts = a.artists
             if (arts.isNullOrEmpty()) return true
-            return arts.any {
-                it.id == artistId ||
-                    it.name.contains(artistName, ignoreCase = true) ||
-                    artistName.contains(it.name, ignoreCase = true)
-            }
+            return arts.any { it.id == artistId || iTunesDiscography.creditedTo(it.name, artistName) }
         }
         // titleMatch is now a top-level helper (see above): the community-playlist materialization must
         // apply the SAME title relation as the album search, and a local function is invisible to it.

@@ -15,6 +15,7 @@ import iad1tya.echo.music.models.MediaMetadata
 import iad1tya.echo.music.models.toMediaMetadata
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -194,6 +195,8 @@ object AiPlaylistGenerator {
         /** Row 651: the ONE artist the request named (and their channel, when known), for the queue that continues it. */
         val lockedArtist: String? = null,
         val lockedArtistId: String? = null,
+        /** «Algo diferente»: the most played artist this request drew ([personalFromHistory]), for its later passes. */
+        val discoverSeed: String? = null,
     )
 
     /**
@@ -242,6 +245,8 @@ object AiPlaylistGenerator {
         context: android.content.Context? = null,
         /** Row 651: the artist an earlier pass of THIS request confirmed (top-up, second option) — held even if the search fails. */
         lockedArtist: String? = null,
+        /** [Produced.discoverSeed] of an earlier pass of THIS request (top-up, second option): the list stays next to one artist. */
+        discoverSeed: String? = null,
     ): Produced? {
         // Fila 361: what was really asked (styles, faith, language, year, count, "sin…", "parecido a…").
         val intent = MusicRequestIntent.parse(prompt)
@@ -273,7 +278,7 @@ object AiPlaylistGenerator {
         }
         val soloArtist = AiPlaylistConstraints.extractSoloArtist(intent.cleanPrompt) ?: lockedArtist
         val startedAt = System.currentTimeMillis()
-        val racedRaw = produceRacing(
+        val racedRaw = personalFromHistory(database, prompt, count, taste, context, intent, discoverSeed) ?: produceRacing(
             database, prompt, count, soloArtist, provider, apiKey, baseUrl, model, onResolveProgress, taste,
             context, intent,
         )
@@ -587,6 +592,55 @@ object AiPlaylistGenerator {
             songs = fallback,
             fromAi = false,
         )
+    }
+
+    /**
+     * Requests about the LISTENER ([MusicRequestPersonal]) are answered from the phone's own play history, before the AI is asked
+     * (key or no key). The history never leaves the phone; «algo diferente» only searches YouTube Music for ONE of the most played
+     * artists by name, as opening that artist's radio does (the same one in every pass of a request: [discoverSeed]). Null = not such a request, or no history yet: the usual ladder answers.
+     *  · «lo que más escucho» — the most played songs, most played first; what was served a moment ago is left out, so the
+     *    background top-up and a repeated request go on down the list.
+     *  · «algo diferente» — music next to what is played most («parecido a» one of the most played artists); the caller keeps
+     *    of it only what was never played, by artists the taste profile does not know ([MusicRequestFocus.Discover]).
+     */
+    private suspend fun personalFromHistory(
+        database: MusicDatabase,
+        prompt: String,
+        count: Int,
+        taste: iad1tya.echo.music.reco.TasteProfile?,
+        context: android.content.Context?,
+        intent: MusicRequestIntent.Intent,
+        discoverSeed: String?,
+    ): Produced? {
+        var drawn: String? = null
+        val songs = when (MusicRequestPersonal.parse(prompt)) {
+            MusicRequestPersonal.Kind.MOST_PLAYED -> {
+                val top = runCatching { database.mostPlayedSongs(0L, limit = POOL_TARGET + count).first() }.getOrNull().orEmpty()
+                    .let { played -> MusicRequestInstrumental.filter(prompt, played.map { it.toMediaMetadata() }) }
+                top.filterNot { MusicRequestRecents.isRecent(it.id) }.ifEmpty { top }.take(count)
+                    .also { served -> MusicRequestRecents.markServed(served.map { it.id }) }
+            }
+            MusicRequestPersonal.Kind.DISCOVER -> {
+                val seed = discoverSeed ?: runCatching { database.mostPlayedArtists(0L).first() }.getOrNull().orEmpty()
+                    .map { it.artist.name }.filter { it.isNotBlank() }.randomOrNull()
+                    ?: return null
+                drawn = seed
+                val outcome = try {
+                    withTimeoutOrNull(MUSIC_REQUEST_SEARCH_BUDGET_MS) {
+                        searchFallbackPlaylist(prompt, null, count, taste, context, intent.copy(likeArtist = seed, cleanPrompt = ""))
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    null
+                }
+                outcome?.songs.orEmpty()
+            }
+            null -> return null
+        }
+        return songs.takeIf { it.isNotEmpty() }?.let {
+            Produced(name = prompt.trim().take(MAX_NAME_LENGTH), songs = it, fromAi = false, discoverSeed = drawn)
+        }
     }
 
     suspend fun generate(
@@ -1172,13 +1226,21 @@ object AiPlaylistGenerator {
             absorb(christianOnly(songs))
             if (requireChristian) for (idx in before until pool.size) listFaith.add(pool[idx].id)
         }
+        // «… sin reggaetón»: a list whose own TITLE names an excluded style or word («Reggaeton Workout») is not a source. Only
+        // the style the title names, never its family (rap and trap share one).
+        fun namesExcluded(title: String): Boolean =
+            iad1tya.echo.music.reco.MusicStyle.stylesIn(title).any { it in intent.excludedStyles } ||
+                MusicRequestIntent.mentionsExcluded(intent, title)
         // [words]: the sub-style / country words every list title has to prove (fila 497 — before, only «cumbia cristiana»
         // was searched and proved, so «cumbia villera / colombiana / mexicana cristiana» all returned the same lists).
-        suspend fun styleLists(words: List<String>, force: Boolean = false) {
-            val groups = words.map { MusicRequestRegion.group(it) }
+        // [moment]: «salsa para bailar» — the words any of which proves the moment in a list title; the search is then the
+        // request as it was said, since «para bailar» is not a word of the style.
+        suspend fun styleLists(words: List<String>, force: Boolean = false, moment: List<String> = emptyList()) {
+            val groups = words.map { MusicRequestRegion.group(it) } + listOfNotNull(moment.takeIf { it.isNotEmpty() })
             for (style in intent.styles.take(2)) {
                 if (pool.size >= POOL_TARGET || (!force && !inBudget())) break
-                val q = MusicRequestIntent.styleQuery(intent, style, words) ?: continue
+                val q = (if (moment.isEmpty()) MusicRequestIntent.styleQuery(intent, style, words) else query.takeIf { it.isNotBlank() })
+                    ?: continue
                 val found = ArrayList<PlaylistItem>()
                 YouTube.search(q, YouTube.SearchFilter.FILTER_FEATURED_PLAYLIST).getOrNull()
                     ?.items?.filterIsInstance<PlaylistItem>()?.take(PLAYLIST_CANDIDATES)?.let { found += it }
@@ -1186,7 +1248,7 @@ object AiPlaylistGenerator {
                     ?.items?.filterIsInstance<PlaylistItem>()?.take(PLAYLIST_CANDIDATES)?.let { found += it }
                 val year = intent.year?.toString()
                 found
-                    .filter { MusicRequestIntent.playlistMatches(it.title, style, intent.christian, groups) }
+                    .filter { MusicRequestIntent.playlistMatches(it.title, style, intent.christian, groups) && !namesExcluded(it.title) }
                     .distinctBy { it.id }
                     .sortedByDescending { year != null && it.title.contains(year) }
                     .take(PLAYLISTS_USED + 1)
@@ -1204,6 +1266,10 @@ object AiPlaylistGenerator {
         if (styleListsAllowed) {
             // The exact request first; each step down gives up ONE thing and only when the lists found are too few: the
             // country, then the sub-style. The plain style is the last resort, after the rest of the ladder (below).
+            // A moment named beside the style («salsa para bailar», «baladas románticas») leads: the lists that prove both
+            // come first and the plain style completes them.
+            val momentWords = MusicRequestMoods.momentWords(prompt)
+            if (momentWords.isNotEmpty() && qualifiers.isEmpty()) styleLists(emptyList(), moment = momentWords)
             styleLists(qualifiers)
             val placeWords = qualifiers.filter { MusicRequestRegion.isRegionWord(it) }
             val subWords = qualifiers.filterNot { MusicRequestRegion.isRegionWord(it) }
@@ -1268,6 +1334,13 @@ object AiPlaylistGenerator {
             absorb(christianOnly(MusicRequestEraYears.songsOfAlbumsIn(eraText, eraRange)))
         }
 
+        // «Lo más nuevo» with neither an artist nor a style is «what is out now»: YouTube Music's own charts answer it, not a song
+        // search of the phrase (it brought songs CALLED like that). The phrase is only searched if the charts give nothing.
+        val newestOnly = intent.era == MusicRequestIntent.Era.NEW && !parsed.preferPlaylists && intent.styles.isEmpty() &&
+            !requireChristian && eraRange == null && intent.likeArtist == null && effectiveSolo == null && pinned == null &&
+            !MusicRequestQuery.hasSubstance(residual)
+        if (newestOnly && inBudget()) absorb(trendingSongs())
+
         if ((parsed.preferPlaylists || intent.styles.isNotEmpty() || themeRequest) && effectiveSolo == null && inBudget()) {
             // Peldaño 0 — TENDENCIAS REALES (ronda 6, dueño: "lo que suena ahora"). Mismo espíritu que
             // el peldaño 1: no se le pide a la búsqueda ni a un LLM que ADIVINE qué está de moda —
@@ -1289,7 +1362,7 @@ object AiPlaylistGenerator {
             // categoría dedicada ("Bachata Cristiana"): una categoría genérica que matcheó por
             // género/década (p. ej. "Bachata") no garantiza que cada canción suya sea cristiana, así
             // que christianOnly se aplica igual que en el resto de peldaños sin verificación de tema.
-            moodCategoryPlaylists(prompt, parsed, qualifiers).take(PLAYLISTS_USED).forEach { pl ->
+            moodCategoryPlaylists(prompt, parsed, qualifiers).filterNot { namesExcluded(it.title) }.take(PLAYLISTS_USED).forEach { pl ->
                 if (pool.size < POOL_TARGET) {
                     YouTube.playlist(pl.id).getOrNull()?.songs?.let { absorb(christianOnly(it)) }
                 }
@@ -1308,6 +1381,7 @@ object AiPlaylistGenerator {
                     ?.let { candidates += it }
                 val conceptGroups = MusicRequestMoods.conceptGroupsFor(prompt, parsed, qualifiers)
                 MusicRequestMatch.rankedIndices(candidates.map { it.title }, parsed, conceptGroups)
+                    .filterNot { namesExcluded(candidates[it].title) }
                     .take(PLAYLISTS_USED)
                     .forEach { index ->
                         if (pool.size < POOL_TARGET) {
@@ -1318,7 +1392,7 @@ object AiPlaylistGenerator {
         }
 
         // Peldaño 3 — canciones sueltas del buscador (siempre, si todavía no hay nada).
-        if (query.isNotBlank() && pool.size < POOL_TARGET && (inBudget() || pool.isEmpty())) {
+        if (query.isNotBlank() && pool.size < POOL_TARGET && (inBudget() || pool.isEmpty()) && !(newestOnly && pool.isNotEmpty())) {
             (songSearchCache ?: YouTube.search(query, YouTube.SearchFilter.FILTER_SONG).getOrNull()
                 ?.items?.filterIsInstance<SongItem>())?.let { absorb(christianOnly(it)) }
         }
@@ -1335,7 +1409,7 @@ object AiPlaylistGenerator {
         // aficionado): en una petición de época o momento solo se tocan si no hay NADA.
         val videosAllowed = query.isNotBlank() &&
             (if (parsed.preferPlaylists || themeRequest) pool.isEmpty() else pool.size < target) &&
-            (inBudget() || pool.isEmpty())
+            (inBudget() || pool.isEmpty()) && !(newestOnly && pool.isNotEmpty())
         if (videosAllowed) {
             YouTube.search(query, YouTube.SearchFilter.FILTER_VIDEO).getOrNull()
                 ?.items?.filterIsInstance<SongItem>()?.let { absorb(christianOnly(it)) }
@@ -1467,6 +1541,16 @@ object AiPlaylistGenerator {
             pool.clear()
             pool.addAll(selection.kept)
         }
+        // «Lo nuevo de X» / «lo más nuevo»: newest first. The album's year is the only date YouTube Music gives; a song whose
+        // year is not known keeps its place behind the dated ones.
+        val newestFirst = intent.era == MusicRequestIntent.Era.NEW && eraRange == null &&
+            (newestOnly || artistLocked || soloArtist != null)
+        if (newestFirst && pool.size > 1) {
+            MusicRequestEraYears.prefetch(pool.mapNotNull { it.album?.id }, ERA_LOOKUP_BUDGET_MS)
+            val byYear = pool.sortedByDescending { MusicRequestEraYears.yearOf(it) ?: 0 }
+            pool.clear()
+            pool.addAll(byYear)
+        }
         val fresh = pool.filter { it.id == specificMatchId || !MusicRequestRecents.isRecent(it.id) }
         // Ronda 10 (dueño: "sin importar cuántas veces lo pida, la lista debe ser diferente" para un
         // TEMA en palabras naturales — sueño, ejercicio, género, década). Antes, si excluir lo
@@ -1487,7 +1571,9 @@ object AiPlaylistGenerator {
             target = if (head != null) target - 1 else target,
             artistOf = { it.artists.firstOrNull()?.name },
             tasteOf = { item ->
-                taste?.scoreNames(item.artists.map { a -> a.name }, item.title) ?: 0.0
+                val fit = taste?.scoreNames(item.artists.map { a -> a.name }, item.title) ?: 0.0
+                // Newest first: the taste still drops a «No me gusta», it does not move the years around.
+                if (newestFirst && fit > iad1tya.echo.music.reco.TasteProfile.AVOID / 2) 0.0 else fit
             },
             avoidScore = iad1tya.echo.music.reco.TasteProfile.AVOID,
         )
@@ -1679,6 +1765,10 @@ object AiPlaylistGenerator {
         //  · entre las que pasan gana la de más cobertura, y una versión (remix, en vivo, cover…) pierde
         //    frente a la original salvo que él pida esa versión. Empate → la que el buscador puso antes.
         val wantsVersion = words.any { it in VERSION_WORDS }
+        // «Pon lo que más escucho» pinned any song whose title holds «que» and «más». A filler word alone in the title proves
+        // nothing: the title needs one of the words that NAME something ([MusicRequestQuery.residualWords]), unless the song
+        // proves every word asked («Algo Más» de La Quinta Estación).
+        val naming = MusicRequestQuery.residualWords(fold(residual)).ifEmpty { words }
         var best: SongItem? = null
         var bestScore = Double.NEGATIVE_INFINITY
         candidates.forEachIndexed { index, candidate ->
@@ -1687,6 +1777,7 @@ object AiPlaylistGenerator {
             val titleHits = words.count { hasWord(title, it) }
             if (titleHits == 0) return@forEachIndexed
             val hits = words.count { hasWord(title, it) || hasWord(artists, it) }
+            if (hits < words.size && naming.none { hasWord(title, it) }) return@forEachIndexed
             val coverage = hits.toDouble() / words.size
             if (coverage < 0.6) return@forEachIndexed
             var score = coverage * 10.0 - index * 0.01

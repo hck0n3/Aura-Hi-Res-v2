@@ -341,6 +341,9 @@ fun AuraArtistScreen(
         )
     }
     val onlineSectionKeys = remember(onlineArtistSections) { artistSectionKeys(onlineArtistSections.map { it.title }) }
+    val onlineShelfItems = remember(onlineArtistSections) {
+        iad1tya.echo.music.ui.screens.artist.ArtistDiscography.shelves(onlineArtistSections.map { it.items })
+    }
 
     // The Apple-Music background clip. HOISTED out of the hero on purpose: the header needs the same
     // answer, because the classic screen hides the SMALL artist video whenever the big background video
@@ -892,7 +895,8 @@ fun AuraArtistScreen(
                             )
                             libraryPreviewAdded = true
                         }
-                        val sectionItems = iad1tya.echo.music.ui.screens.artist.ArtistDiscography.dedupe(section.items)
+                        val sectionAll = iad1tya.echo.music.ui.screens.artist.ArtistDiscography.dedupe(section.items)
+                        val sectionItems = onlineShelfItems[sectionIndex]
                         if (sectionItems.isEmpty()) return@forEachIndexed
                         val sectionKey = "aura_artist_section_${onlineSectionKeys[sectionIndex]}"
 
@@ -909,7 +913,7 @@ fun AuraArtistScreen(
                                         artistId = viewModel.artistId,
                                         section = section,
                                         sectionIndex = sectionIndex,
-                                        sectionItems = sectionItems,
+                                        sectionItems = sectionAll,
                                         artistExtras = artistExtras,
                                         liveAlbumsTitle = liveAlbumsTitle,
                                         onYtItemClick = onYtItemClick,
@@ -1644,6 +1648,7 @@ internal fun auraArtistOnlineSections(
 internal fun auraArtistOpenThisIs(navController: NavController, artistId: String, item: YTItem): Boolean {
     val key = ArtistLists.keyOf(item) ?: return false
     iad1tya.echo.music.viewmodels.ArtistListResolver.register(key, item.title)
+    iad1tya.echo.music.viewmodels.ArtistListResolver.registerCover(key, item.thumbnail)
     navController.navigate(
         "artist/$artistId/items?browseId=${ArtistSectionBuffer.PLAYLIST_BUFFER_BROWSE_ID}&params=${key.value}",
     )

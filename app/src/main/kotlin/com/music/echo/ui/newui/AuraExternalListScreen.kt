@@ -1,0 +1,685 @@
+package iad1tya.echo.music.ui.newui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.media3.exoplayer.offline.Download
+import androidx.navigation.NavController
+import com.music.innertube.models.SongItem
+import iad1tya.echo.music.LocalDatabase
+import iad1tya.echo.music.LocalDownloadUtil
+import iad1tya.echo.music.LocalPlayerAwareWindowInsets
+import iad1tya.echo.music.LocalPlayerConnection
+import iad1tya.echo.music.LocalSyncUtils
+import iad1tya.echo.music.R
+import iad1tya.echo.music.extensions.toMediaItem
+import iad1tya.echo.music.models.toMediaMetadata
+import iad1tya.echo.music.playback.queues.ListQueue
+import iad1tya.echo.music.ui.component.LocalMenuState
+import iad1tya.echo.music.ui.menu.AddToPlaylistDialog
+import iad1tya.echo.music.ui.menu.YouTubeSelectionSongMenu
+import iad1tya.echo.music.ui.menu.YouTubeSongMenu
+import iad1tya.echo.music.ui.screens.artist.ArtistLists
+import iad1tya.echo.music.ui.utils.rememberIsAppInForeground
+import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
+import iad1tya.echo.music.ui.utils.tvFocusRestorer
+import iad1tya.echo.music.ui.utils.tvFocusable
+import iad1tya.echo.music.utils.ActionId
+import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.utils.makeTimeString
+import iad1tya.echo.music.utils.rememberLeanMode
+import iad1tya.echo.music.viewmodels.ArtistItemsViewModel
+import iad1tya.echo.music.viewmodels.ArtistListResolver
+
+/**
+ * Owner 2026-12-05: a list Aura brings from another platform (an artist-page list, [ArtistLists.Key]) opens on the playlist
+ * page — cover, title, buttons and track rows — instead of a plain list. Presentation only: the rows, their order, the
+ * filling in and the retries are [ArtistItemsViewModel]'s. Opening never plays, and a track that was not found is never
+ * played, shuffled, downloaded or counted.
+ */
+@Composable
+internal fun AuraExternalListScreen(
+    navController: NavController,
+    viewModel: ArtistItemsViewModel,
+) {
+    val menuState = LocalMenuState.current
+    val haptic = LocalHapticFeedback.current
+    val focusManager = LocalFocusManager.current
+    val playerConnection = LocalPlayerConnection.current ?: return
+    val database = LocalDatabase.current
+    val syncUtils = LocalSyncUtils.current
+    val downloadUtil = LocalDownloadUtil.current
+    val isTvOrCar = rememberIsTvOrCar()
+
+    val isPlaying by playerConnection.isEffectivelyPlaying.collectAsState()
+    val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
+
+    val title by viewModel.title.collectAsState()
+    val itemsPage by viewModel.itemsPage.collectAsState()
+    val hasFailed by viewModel.hasFailed.collectAsState()
+    val listCanRetry by viewModel.listCanRetry.collectAsState()
+    val listUnavailable by viewModel.listUnavailable.collectAsState()
+    val listFilling by viewModel.listFilling.collectAsState()
+    // Between this destination's ON_START and ON_STOP: the list searches at the front only while it is seen.
+    val listVisible = rememberIsAppInForeground()
+    DisposableEffect(listVisible) {
+        viewModel.setListShown(listVisible)
+        onDispose { viewModel.setListShown(false) }
+    }
+
+    val page = itemsPage
+    val rows = remember(page) { page?.items.orEmpty().filterIsInstance<SongItem>().distinctBy { it.id } }
+    // What every action works on: a track still looked for ([ArtistListResolver.isMissingRow]) is not a song.
+    val songs = remember(rows) { rows.filterNot { ArtistListResolver.isMissingRow(it) } }
+
+    val lazyListState = rememberLazyListState()
+    // Row 876: in two columns the header has a list of its own.
+    val headerListState = rememberLazyListState()
+    // Opens on the cover, never scrolled past it (see AuraOpenAtTop).
+    AuraOpenAtTop(lazyListState)
+    // Registry row 196: freeze the shell chrome's haze sampling while the list is mid-gesture/fling.
+    ScrollStateBusReporter { lazyListState.isScrollInProgress }
+    LaunchedEffect(lazyListState) {
+        snapshotFlow {
+            lazyListState.layoutInfo.visibleItemsInfo.any { it.key == "loading" }
+        }.collect { shouldLoadMore ->
+            if (shouldLoadMore) viewModel.loadMore()
+        }
+    }
+
+    var isSearching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(isSearching) { if (isSearching) focusRequester.requestFocus() }
+    if (isSearching) {
+        BackHandler {
+            isSearching = false
+            query = ""
+        }
+    }
+    val shownRows = remember(rows, query) {
+        if (query.isEmpty()) rows
+        else rows.filter { it.title.contains(query, true) || it.artists.any { a -> a.name.contains(query, true) } }
+    }
+
+    var downloadState by remember { mutableIntStateOf(Download.STATE_STOPPED) }
+    LaunchedEffect(songs) {
+        if (songs.isEmpty()) return@LaunchedEffect
+        downloadUtil.downloads.collect { downloads ->
+            downloadState = when {
+                songs.all { downloads[it.id]?.state == Download.STATE_COMPLETED } ->
+                    Download.STATE_COMPLETED
+
+                songs.all {
+                    downloads[it.id]?.state == Download.STATE_QUEUED ||
+                        downloads[it.id]?.state == Download.STATE_DOWNLOADING ||
+                        downloads[it.id]?.state == Download.STATE_COMPLETED
+                } -> Download.STATE_DOWNLOADING
+
+                else -> Download.STATE_STOPPED
+            }
+        }
+    }
+
+    // Wide pane only: genre column. The genre is the ARTIST's (on-device GenreCache), never guessed.
+    val trackGenres = rememberAuraTrackGenres(
+        remember(songs) { songs.mapNotNull { it.artists.firstOrNull()?.name } },
+    )
+    val showGenreColumn = remember(trackGenres, shownRows) {
+        trackGenres.anyKnown(shownRows) { song -> song.artists.map { it.name } }
+    }
+
+    // Fila 360: this screen wears ITS cover's colours (the one its opener gave, else its first song's) while it is shown.
+    val screenCover = viewModel.listCover ?: songs.firstOrNull()?.thumbnail?.takeIf { it.isNotBlank() }
+    AuraCoverFocusEffect(screenCover)
+    val bloom = rememberAuraBloomForCover(screenCover, mediaMetadata?.id)
+    val headerWidth = rememberAuraDetailHeaderWidth()?.takeIf { page != null && !isSearching }
+    val heroListState = if (headerWidth != null) headerListState else lazyListState
+
+    val shownTitle = title.ifBlank { stringResource(R.string.songs) }
+    val origin = when (viewModel.listKind) {
+        ArtistLists.Kind.SPOTIFY_PLAYLIST, ArtistLists.Kind.SPOTIFY_RELEASE -> stringResource(R.string.artist_bio_source_spotify)
+        ArtistLists.Kind.APPLE_PLAYLIST, ArtistLists.Kind.APPLE_RELEASE -> stringResource(R.string.album_description_source_apple)
+        else -> null
+    }
+
+    val playFrom: (SongItem) -> Unit = { song ->
+        if (song.id == mediaMetadata?.id) {
+            playerConnection.togglePlayPause()
+        } else {
+            playerConnection.playQueue(
+                ListQueue(
+                    title = title,
+                    items = songs.map { it.toMediaItem() },
+                    startIndex = songs.indexOfFirst { it.id == song.id }.coerceAtLeast(0),
+                ),
+            )
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize().auraScreenBackground(bloom, intensity = 0.40f)) {
+        Column(Modifier.fillMaxSize()) {
+            if (isSearching) {
+                AuraInlineSearchField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = stringResource(R.string.search),
+                    focusRequester = focusRequester,
+                    onSearch = { focusManager.clearFocus() },
+                    modifier = Modifier
+                        .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
+                        .padding(start = 44.dp),
+                )
+            }
+            AuraDetailColumns(
+                headerWidth = headerWidth,
+                listState = lazyListState,
+                headerListState = headerListState,
+                contentPadding = if (isSearching || page != null) {
+                    // Top = 0: the hero is full-bleed and scrolls under the status bar, like a library playlist's.
+                    LocalPlayerAwareWindowInsets.current
+                        .union(WindowInsets.ime)
+                        .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+                        .asPaddingValues()
+                } else {
+                    LocalPlayerAwareWindowInsets.current.union(WindowInsets.ime).asPaddingValues()
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxSize()
+                    .tvFocusRestorer(),
+                header = {
+                    if (page == null) {
+                        if (!hasFailed) {
+                            item(key = "aura_xl_loading", contentType = "aura_xl_loading") {
+                                AuraEmpty(
+                                    text = stringResource(R.string.please_wait),
+                                    modifier = Modifier.padding(top = 72.dp),
+                                )
+                            }
+                        } else {
+                            item(key = "aura_xl_error", contentType = "aura_xl_error") {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 120.dp, start = AuraSpacing.Gutter, end = AuraSpacing.Gutter),
+                                ) {
+                                    AuraHeaderButton(
+                                        icon = AuraIcons.Radio,
+                                        label = stringResource(R.string.retry),
+                                        onClick = { ActionLog.tap(ActionId.ARTITEMS_RETRY); viewModel.load() },
+                                        accent = true,
+                                        modifier = Modifier.tvFocusable(isTvOrCar, scaleFocused = 1f),
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        if (!isSearching) {
+                            item(key = "aura_xl_header", contentType = "aura_xl_header") {
+                                AuraExternalListHeader(
+                                    title = shownTitle,
+                                    origin = origin,
+                                    coverUrl = viewModel.listCover,
+                                    songs = songs,
+                                    filling = listFilling,
+                                    downloadState = downloadState,
+                                    listState = heroListState,
+                                    onPlay = {
+                                        playerConnection.playQueue(
+                                            ListQueue(title = title, items = songs.map { it.toMediaItem() }),
+                                        )
+                                    },
+                                    onShuffle = {
+                                        playerConnection.playQueue(
+                                            ListQueue(
+                                                title = title,
+                                                items = songs.shuffled().map { it.toMediaItem() },
+                                                startShuffled = true,
+                                            ),
+                                        )
+                                    },
+                                    onSearch = { isSearching = true },
+                                    onMenu = {
+                                        menuState.show {
+                                            YouTubeSelectionSongMenu(
+                                                songSelection = songs,
+                                                onDismiss = menuState::dismiss,
+                                                clearAction = {},
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier.animateItem(),
+                                )
+                            }
+                        }
+                    }
+                },
+            ) {
+                if (page != null) {
+                    if (query.isNotEmpty() && shownRows.isEmpty()) {
+                        item(key = "aura_xl_no_results", contentType = "aura_xl_no_results") {
+                            AuraEmpty(
+                                text = stringResource(R.string.no_results_found),
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
+                    }
+                    itemsIndexed(
+                        items = shownRows,
+                        key = { _, it -> it.id },
+                    ) { index, song ->
+                        // Owner 2026-12-03: a track that is not found yet keeps its place, dimmed and inert.
+                        if (ArtistListResolver.isMissingRow(song)) {
+                            AuraAppleListRowFrame(
+                                showDivider = index < shownRows.lastIndex,
+                                dividerInset = AuraAppleCoverDividerInset,
+                            ) {
+                                AuraSongRow(
+                                    title = song.title,
+                                    subtitle = (song.artists.map { it.name } + stringResource(R.string.external_link_not_found))
+                                        .filter { it.isNotBlank() }
+                                        .joinToString(" · "),
+                                    seed = song.id,
+                                    dimContent = true,
+                                    durationLabel = auraAppleDurationLabel(song.duration),
+                                    showQualityBadge = false,
+                                    appleLayout = true,
+                                    genre = trackGenres.of(song.artists.map { it.name }),
+                                    showGenreColumn = showGenreColumn,
+                                )
+                            }
+                            return@itemsIndexed
+                        }
+                        var showAddToPlaylistDialog by rememberSaveable { mutableStateOf(false) }
+                        AddToPlaylistDialog(
+                            isVisible = showAddToPlaylistDialog,
+                            songIdsForMembership = listOf(song.id),
+                            onGetSong = {
+                                database.query {
+                                    insert(song.toMediaMetadata())
+                                }
+                                listOf(song.id)
+                            },
+                            onDismiss = { showAddToPlaylistDialog = false },
+                        )
+
+                        // A SongItem has no library row guaranteed: `liked` is observed by id, on the table the toggle writes.
+                        val likedSong by remember(song.id) { database.song(song.id) }
+                            .collectAsState(initial = null)
+                        AuraLibrarySwipeActionsBox(
+                            modifier = Modifier.animateItem(),
+                            liked = likedSong?.song?.liked == true,
+                            onToggleLike = {
+                                // Inserted first (IGNORE on conflict), then toggled through likeSong (row 622).
+                                database.query {
+                                    insert(song.toMediaMetadata())
+                                    getSongByIdBlocking(song.id)?.song?.let { entity ->
+                                        val toggled = entity.toggleLike()
+                                        update(toggled)
+                                        syncUtils.likeSong(toggled)
+                                    }
+                                }
+                            },
+                            onAddToPlaylist = { showAddToPlaylistDialog = true },
+                        ) {
+                            AuraAppleListRowFrame(
+                                showDivider = index < shownRows.lastIndex,
+                                dividerInset = AuraAppleCoverDividerInset,
+                            ) {
+                                AuraSongRow(
+                                    title = song.title,
+                                    subtitle = song.artists.joinToString { it.name },
+                                    thumbnailUrl = song.thumbnail,
+                                    seed = song.id,
+                                    isActive = mediaMetadata?.id == song.id,
+                                    isPlaying = isPlaying,
+                                    liked = likedSong?.song?.liked == true,
+                                    explicit = song.explicit,
+                                    downloadId = song.id,
+                                    durationLabel = auraAppleDurationLabel(song.duration),
+                                    showQualityBadge = false,
+                                    appleLayout = true,
+                                    genre = trackGenres.of(song.artists.map { it.name }),
+                                    showGenreColumn = showGenreColumn,
+                                    onClick = { ActionLog.tap(ActionId.ARTITEMS_SONG); playFrom(song) },
+                                    onLongClick = {
+                                        ActionLog.tap(ActionId.ARTITEMS_SONG_MENU)
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        menuState.show {
+                                            YouTubeSongMenu(
+                                                song = song,
+                                                navController = navController,
+                                                onDismiss = menuState::dismiss,
+                                            )
+                                        }
+                                    },
+                                    onMenuClick = {
+                                        menuState.show {
+                                            YouTubeSongMenu(
+                                                song = song,
+                                                navController = navController,
+                                                onDismiss = menuState::dismiss,
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier.tvFocusable(
+                                        isTvOrCar,
+                                        AuraShapes.Highlight,
+                                        scaleFocused = 1f,
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                    // The end of a list that is still filling: seeing it asks a paused one to go on (loadMore).
+                    if (page.continuation != null) {
+                        item(key = "loading", contentType = "loading") {
+                            Box(Modifier.height(72.dp))
+                        }
+                    }
+                    if (listCanRetry && page.continuation == null) {
+                        item(key = "aura_list_retry", contentType = "aura_list_retry") {
+                            Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                if (listUnavailable > 0) {
+                                    Text(
+                                        text = pluralStringResource(R.plurals.n_songs_unavailable, listUnavailable, listUnavailable),
+                                        style = AuraType.RowSubtitle,
+                                        color = AuraPalette.OnGroundMuted,
+                                        modifier = Modifier.padding(start = AuraSpacing.Gutter, end = AuraSpacing.Gutter, bottom = 8.dp),
+                                    )
+                                }
+                                AuraHeaderButton(
+                                    icon = AuraIcons.Radio,
+                                    label = stringResource(R.string.retry),
+                                    onClick = { ActionLog.tap(ActionId.ARTITEMS_RETRY); viewModel.retryList() },
+                                    accent = true,
+                                    modifier = Modifier
+                                        .padding(horizontal = AuraSpacing.Gutter)
+                                        .tvFocusable(isTvOrCar, scaleFocused = 1f),
+                                )
+                            }
+                        }
+                    }
+                    item(key = "aura_xl_tail", contentType = "aura_xl_tail") { Spacer(Modifier.height(50.dp)) }
+                }
+            }
+        }
+
+        AuraDetailTopBar(
+            listState = lazyListState,
+            title = shownTitle,
+            onBack = {
+                if (isSearching) {
+                    isSearching = false
+                    query = ""
+                    focusManager.clearFocus()
+                } else {
+                    navController.navigateUp()
+                }
+            },
+            // With no header yet (loading, failed) the bar is what shows the list's name.
+            forceOpaque = page == null,
+            pinTitleOnScroll = false,
+        )
+    }
+}
+
+@Composable
+private fun AuraExternalListHeader(
+    title: String,
+    origin: String?,
+    coverUrl: String?,
+    songs: List<SongItem>,
+    filling: Boolean,
+    downloadState: Int,
+    listState: LazyListState,
+    onPlay: () -> Unit,
+    onShuffle: () -> Unit,
+    onSearch: () -> Unit,
+    onMenu: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isTvOrCar = rememberIsTvOrCar()
+    var showDownloadSheet by remember { mutableStateOf(false) }
+    var sheetSongs by remember { mutableStateOf<List<SongItem>>(emptyList()) }
+    val totalDuration = remember(songs) { songs.sumOf { it.duration ?: 0 } }
+    val hasExplicitContent = remember(songs) { songs.any { it.explicit } }
+
+    // The image the list was opened from, or — with none — the first covers of its songs as the library lists' 2×2 mosaic.
+    val covers = remember(coverUrl, songs) {
+        if (!coverUrl.isNullOrBlank()) listOf(coverUrl)
+        else songs.map { it.thumbnail }.filter { it.isNotBlank() }.distinct().take(4)
+    }
+
+    val cover: @Composable BoxScope.(Dp) -> Unit = { coverSize ->
+        when (covers.size) {
+            0 -> AuraCover(thumbnailUrl = null, size = coverSize, seed = title, shape = AuraShapes.Artwork)
+            1 -> AuraCover(
+                thumbnailUrl = covers[0],
+                size = coverSize,
+                seed = title,
+                shape = AuraShapes.Artwork,
+                decodeTo = 512,
+            )
+            else -> Column(Modifier.fillMaxSize()) {
+                repeat(2) { rowIndex ->
+                    Row(Modifier.weight(1f)) {
+                        repeat(2) { columnIndex ->
+                            val index = rowIndex * 2 + columnIndex
+                            AuraCover(
+                                thumbnailUrl = covers.getOrNull(index) ?: covers[index % covers.size],
+                                size = coverSize / 2,
+                                seed = "$title#$index",
+                                shape = RectangleShape,
+                                decodeTo = 256,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    val info: @Composable ColumnScope.(Boolean) -> Unit = { wide ->
+        val sidePad = if (wide) 0.dp else AuraSpacing.Gutter
+        val textPad = if (wide) 0.dp else 32.dp
+        val rowArrangement = Arrangement.spacedBy(12.dp, if (wide) Alignment.Start else Alignment.CenterHorizontally)
+
+        Text(
+            text = title,
+            style = AuraType.ScreenTitle,
+            color = AuraPalette.OnGround,
+            maxLines = 2,
+            overflow = AuraDefaultOverflow,
+            modifier = Modifier.padding(horizontal = textPad),
+        )
+
+        if (origin != null) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = origin,
+                style = AuraType.RowSubtitle,
+                color = AuraPalette.Teal,
+                maxLines = 1,
+                overflow = AuraDefaultOverflow,
+                modifier = Modifier.padding(horizontal = textPad),
+            )
+        }
+
+        Spacer(Modifier.height(6.dp))
+
+        Text(
+            text = buildString {
+                append(pluralStringResource(R.plurals.n_song, songs.size, songs.size))
+                if (totalDuration > 0) {
+                    append(" • ")
+                    append(makeTimeString(totalDuration * 1000L))
+                }
+                if (hasExplicitContent) {
+                    append(" • ")
+                    append(stringResource(R.string.explicit))
+                }
+            },
+            style = AuraType.RowSubtitle,
+            color = AuraPalette.OnGroundMuted,
+            maxLines = 1,
+            overflow = AuraDefaultOverflow,
+        )
+
+        Spacer(Modifier.height(18.dp))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = sidePad),
+            horizontalArrangement = rowArrangement,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AuraHeaderButton(
+                icon = AuraIcons.Shuffle,
+                label = stringResource(R.string.shuffle_label),
+                onClick = { ActionLog.tap(ActionId.ARTITEMS_LIST_SHUFFLE); onShuffle() },
+                accent = false,
+                enabled = songs.isNotEmpty() && !filling,
+                modifier = Modifier.weight(1f).tvFocusable(isTvOrCar, scaleFocused = 1f),
+                busy = filling,
+            )
+            AuraHeaderButton(
+                icon = AuraIcons.Play,
+                label = stringResource(R.string.play),
+                onClick = { ActionLog.tap(ActionId.ARTITEMS_LIST_PLAY); onPlay() },
+                accent = true,
+                enabled = songs.isNotEmpty() && !filling,
+                modifier = Modifier.weight(1f).tvFocusable(isTvOrCar, scaleFocused = 1f),
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // Descargar · Buscar · Más. No «Guardar» nor «Compartir»: a list of another platform has no library row nor link of its own.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = sidePad),
+            horizontalArrangement = rowArrangement,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AuraHeaderCircleButton(
+                icon = if (downloadState == Download.STATE_COMPLETED) AuraIcons.Downloaded else AuraIcons.Download,
+                contentDescription = stringResource(R.string.download_or_export_title),
+                onClick = {
+                    ActionLog.tap(ActionId.ARTITEMS_LIST_DOWNLOAD)
+                    sheetSongs = songs
+                    showDownloadSheet = true
+                },
+                enabled = songs.isNotEmpty() && !filling,
+                modifier = Modifier.tvFocusable(isTvOrCar, scaleFocused = 1f),
+            )
+            AuraHeaderCircleButton(
+                icon = AuraIcons.Search,
+                contentDescription = stringResource(R.string.search),
+                onClick = { ActionLog.tap(ActionId.ARTITEMS_LIST_SEARCH); onSearch() },
+                modifier = Modifier.tvFocusable(isTvOrCar, scaleFocused = 1f),
+            )
+            AuraHeaderCircleButton(
+                icon = AuraIcons.More,
+                contentDescription = stringResource(R.string.more_options),
+                onClick = { ActionLog.tap(ActionId.ARTITEMS_LIST_MENU); onMenu() },
+                enabled = songs.isNotEmpty() && !filling,
+                modifier = Modifier.tvFocusable(isTvOrCar, scaleFocused = 1f),
+            )
+        }
+    }
+
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        if (maxWidth >= AURA_WIDE_HERO_MIN_WIDTH) {
+            AuraWideTop(
+                thumbnailUrl = covers.firstOrNull(),
+                seed = title,
+                // Never the blurred backdrop on a TV or in a car, whatever the performance setting says.
+                lean = rememberLeanMode() || isTvOrCar,
+                modifier = Modifier.padding(bottom = 8.dp),
+                coverContent = { cover(AURA_WIDE_TOP_COVER) },
+                info = { info(true) },
+            )
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                AuraAlbumHero(
+                    thumbnailUrl = covers.firstOrNull().takeIf { covers.size == 1 },
+                    albumId = null,
+                    canvasPrimaryUrl = null,
+                    canvasFallbackUrl = null,
+                    canvasEnabled = false,
+                    isPlaying = false,
+                    listState = listState,
+                    seed = title,
+                    // Cycled to four so 2–3 covers never leave an empty cell in the 2×2.
+                    mosaic = if (covers.size >= 2) List(4) { covers[it % covers.size] } else null,
+                )
+
+                info(false)
+            }
+        }
+    }
+
+    if (showDownloadSheet) {
+        val downloadItems = remember(sheetSongs) { sheetSongs.map { it.toAuraDownloadItem() } }
+        AuraDownloadSheet(
+            songs = downloadItems,
+            title = title,
+            offlineState = downloadState,
+            onDismiss = { showDownloadSheet = false },
+        )
+    }
+}

@@ -4,7 +4,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,9 +27,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.music.innertube.pages.MoodAndGenres
 import iad1tya.echo.music.R
 import iad1tya.echo.music.stats.GenreArt
+import iad1tya.echo.music.ui.utils.auraTvRing
 import iad1tya.echo.music.utils.discovery.DiscoveryRepository
 
 /**
@@ -107,4 +113,41 @@ internal fun rememberAuraGenreArtUrl(entry: MoodAndGenres.Item): String? {
     return produceState(DiscoveryRepository.peekCategoryTileArt(entry.title, browseId, params), entry.title, browseId, params) {
         value = DiscoveryRepository.categoryTileArt(context, entry.title, browseId, params)
     }.value
+}
+
+/** A genre tile's artwork for a big cover (a shelf card, the genre's page): Apple's own at 600 px, not the tile's 256. */
+internal fun auraGenreArtLarge(url: String?): String? = url?.replace("/256x256bb.", "/600x600bb.")
+
+/**
+ * A genre / mood as a shelf card (Inicio): its artwork as the cover, [width] wide like the shelf's other cover cards, and its
+ * name under it. Never a letter on the plain colour, as [AuraGenreTile].
+ */
+@Composable
+internal fun AuraGenreCoverCard(
+    label: String,
+    width: Dp,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    imageUrl: String? = null,
+    color: Color? = null,
+) {
+    val art = remember(imageUrl, label) { GenreArt.pick(emptyList(), auraGenreArtLarge(imageUrl), label) }
+    Column(
+        modifier = modifier
+            .auraTvRing(AuraShapes.Highlight)
+            .width(width)
+            .clip(AuraShapes.Highlight)
+            .auraClickableInternal(onClick = onClick, contentDescription = label)
+            .padding(vertical = 4.dp),
+    ) {
+        AuraGenreArt(art = art, size = width, seed = label, color = color, decodeTo = 512, showInitial = false)
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = label,
+            style = AuraType.CoverTitle,
+            color = AuraPalette.OnGround,
+            maxLines = 2,
+            overflow = AuraDefaultOverflow,
+        )
+    }
 }

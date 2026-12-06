@@ -1088,6 +1088,18 @@
     </plurals>
     <string name="wrapped_new_artists_title">New artists you found</string>
     <string name="wrapped_new_artists_detail">New: %1$d · the one you played most: %2$s</string>
+    <string name="wrapped_weekday_title">Your day of the week</string>
+    <string name="wrapped_weekday_detail">The day you listen the most: %1$s in total</string>
+    <string name="wrapped_hour_title">Your hour</string>
+    <string name="wrapped_hour_detail">The time of day you listen the most: %1$s in total</string>
+    <string name="wrapped_artist_share_title">Your number one</string>
+    <string name="wrapped_artist_share_percent">%1$d%%</string>
+    <string name="wrapped_artist_share_detail">%1$s took %2$d%% of all your listening time</string>
+    <string name="wrapped_repeat_title">Your most repeated song</string>
+    <plurals name="wrapped_repeat_times">
+        <item quantity="one">%d time</item>
+        <item quantity="other">%d times</item>
+    </plurals>
     <string name="wrapped_personality_title">Your listening personality</string>
     <string name="wrapped_personality_night_owl">Night owl</string>
     <string name="wrapped_personality_night_owl_desc">Your music comes alive after 10 p.m.</string>

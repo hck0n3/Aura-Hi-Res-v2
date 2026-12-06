@@ -195,6 +195,8 @@ class HomeViewModel @Inject constructor(
     val similarRecommendations = MutableStateFlow<List<SimilarRecommendation>?>(null)
     val accountPlaylists = MutableStateFlow<List<PlaylistItem>?>(null)
     val homePage = MutableStateFlow<HomePage?>(null)
+    /** NetworkState.epoch when the last feed load failed for lack of internet (a connectivity cause, never a timeout, off a VPN). */
+    val feedLackedInternetEpoch = MutableStateFlow<Long?>(null)
     val explorePage = MutableStateFlow<ExplorePage?>(null)
     val communityPlaylists = MutableStateFlow<List<CommunityPlaylistItem>?>(null)
     // "Novedades de tus artistas": new releases from followed/most-played artists, surfaced from the
@@ -308,6 +310,15 @@ class HomeViewModel @Inject constructor(
                     iad1tya.echo.music.reco.SongGraphCache.enrich(context, likedIds, onlyWifi = true)
                 }
             }
+        }
+    }
+
+    private suspend fun List<Song>.withoutDisliked(): List<Song> {
+        val disliked = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
+        return filter { s ->
+            s.id !in disliked.songs &&
+                (s.song.albumId == null || s.song.albumId !in disliked.albums) &&
+                s.artists.none { it.id in disliked.artists }
         }
     }
 
@@ -725,7 +736,7 @@ class HomeViewModel @Inject constructor(
         when (quickPicksEnum.first()) {
             QuickPicks.QUICK_PICKS -> {
                 val relatedSongs = database.quickPicks().first().filterVideoSongs(hideVideoSongs)
-                val forgotten = database.forgottenFavorites().first().filterVideoSongs(hideVideoSongs).take(8)
+                val forgotten = database.forgottenFavorites().first().filterVideoSongs(hideVideoSongs).withoutDisliked().take(8)
 
                 // Paint quick picks from LOCAL data immediately so the home appears fast — don't block the
                 // first paint on a YouTube "related" network call. Guard against blanking a populated
@@ -909,9 +920,11 @@ class HomeViewModel @Inject constructor(
             .take(15)
         if (newRecentlyPlayed.isNotEmpty() || recentlyPlayed.value == null) recentlyPlayed.value = newRecentlyPlayed
 
-        val newForgotten = database.forgottenFavorites().first()
-            .filterVideoSongs(hideVideoSongs).rankedByTaste().take(20)
-        if (newForgotten.isNotEmpty() || forgottenFavorites.value == null) forgottenFavorites.value = newForgotten
+        val forgottenRead = database.forgottenFavorites().first()
+        val newForgotten = forgottenRead
+            .filterVideoSongs(hideVideoSongs).withoutDisliked().rankedByTaste().take(20)
+        // Same guard, on the read itself: a list its filters emptied (every song «No me gusta») is published.
+        if (forgottenRead.isNotEmpty() || forgottenFavorites.value == null) forgottenFavorites.value = newForgotten
 
         val fromTimeStamp = System.currentTimeMillis() - 86400000L * 7 * 2
         val keepListeningSongs = database.mostPlayedSongs(fromTimeStamp, limit = 15, offset = 5).first()
@@ -1184,6 +1197,15 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    /** Whether "not VALIDATED" may be read as "no internet" on the active network: never on a VPN (see NetworkState), nor unread. */
+    private fun unvalidatedMeansNoInternet(): Boolean = runCatching {
+        val cm = context.getSystemService(android.net.ConnectivityManager::class.java) ?: return@runCatching false
+        cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) == false
+    }.getOrDefault(false)
+
+    private fun feedLacksInternet(): Boolean = feedLackedInternetEpoch.value != null ||
+        iad1tya.echo.music.utils.NetworkState.lackedInternetEpoch.value == iad1tya.echo.music.utils.NetworkState.epoch.value
+
     /**
      * The home feed (personalised when the account cookie is set). Kept as [homePage] (chips, the raw shelves) — or as the
      * page a mood chip goes back to when one is open — and, signed in, split by role into [ytmShelves].
@@ -1193,7 +1215,27 @@ class HomeViewModel @Inject constructor(
         val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
         val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, false)
         val dislikedNow = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
-        val page = YouTube.home().onFailure { reportException(it) }.getOrNull() ?: return
+        val page = YouTube.home().onFailure {
+            reportException(it)
+            val noInternet = iad1tya.echo.music.playback.PlaybackErrorClassifier.isConnectivityCause(it)
+            feedLackedInternetEpoch.value =
+                if (noInternet && unvalidatedMeansNoInternet()) iad1tya.echo.music.utils.NetworkState.epoch.value else null
+            if (noInternet) iad1tya.echo.music.playback.PlaybackOfflineSession.noteScreenConnectivityFailure()
+            // Asked outside this load's 25 s ceiling too: a failure that is slow to arrive still gets its second look.
+            if (noInternet) iad1tya.echo.music.utils.NetworkState.checkInternet()
+        }.getOrNull() ?: run {
+            val epoch = feedLackedInternetEpoch.value ?: return
+            delay(iad1tya.echo.music.utils.AutoOfflinePolicy.OFFLINE_DEBOUNCE_MS)
+            YouTube.home().onFailure {
+                if (iad1tya.echo.music.playback.PlaybackErrorClassifier.isConnectivityCause(it) && unvalidatedMeansNoInternet() &&
+                    epoch == iad1tya.echo.music.utils.NetworkState.epoch.value
+                ) {
+                    iad1tya.echo.music.utils.NetworkState.noteLackedInternet(epoch)
+                }
+            }.getOrNull() ?: return
+        }
+        feedLackedInternetEpoch.value = null
+        iad1tya.echo.music.utils.NetworkState.noteLackedInternet(null)
         val filtered = page.copy(
             sections = page.sections.mapNotNull { section ->
                 val filteredItems = section.items
@@ -1363,6 +1405,12 @@ class HomeViewModel @Inject constructor(
      * one check per return, no timer.
      */
     fun reloadFeedIfStale() {
+        // Also with the Performance mode on, a loaded feed or no play history: none of them loads the feed here.
+        iad1tya.echo.music.utils.NetworkState.checkInternet()
+        if (feedLacksInternet() && !iad1tya.echo.music.utils.NetworkState.validated.value) {
+            refresh()
+            return
+        }
         val now = System.currentTimeMillis()
         if (!auraHomeFeedIsStale(feedLoadedAtMs, now)) return
         if (feedReloading || isLoading.value || isRefreshing.value || !hasPlayHistory.value) return
@@ -1470,13 +1518,16 @@ class HomeViewModel @Inject constructor(
                 val hideExplicit = context.dataStore.get(HideExplicitKey, false)
                 val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
                 val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, false)
+                val dislikedNow = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
                 val nextSections = YouTube.home(continuation).getOrNull() ?: return@launch
                 if (homePage.value?.continuation != continuation) return@launch
 
+                val published = homePage.value?.sections.orEmpty()
                 homePage.value = nextSections.copy(
                     chips = homePage.value?.chips,
-                    sections = (homePage.value?.sections.orEmpty() + nextSections.sections).mapNotNull { section ->
+                    sections = (published + nextSections.sections).mapIndexedNotNull { index, section ->
                         val filteredItems = section.items.filterExplicit(hideExplicit).filterVideoSongs(hideVideoSongs).filterYoutubeShorts(hideYoutubeShorts)
+                            .let { if (index < published.size) it else it.filterDisliked(dislikedNow) }
                         if (filteredItems.isEmpty()) null else section.copy(items = filteredItems)
                     }
                 )
@@ -1508,6 +1559,7 @@ class HomeViewModel @Inject constructor(
                 val hideExplicit = context.dataStore.get(HideExplicitKey, false)
                 val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
                 val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, false)
+                val dislikedNow = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
                 val result = YouTube.home(params = chip.endpoint?.params)
                 val nextSections = result.getOrNull()
                 if (nextSections == null) {
@@ -1519,7 +1571,10 @@ class HomeViewModel @Inject constructor(
                 val chipPage = nextSections.copy(
                     chips = (previousHomePage.value ?: homePage.value)?.chips,
                     sections = nextSections.sections.map { section ->
-                        section.copy(items = section.items.filterExplicit(hideExplicit).filterVideoSongs(hideVideoSongs).filterYoutubeShorts(hideYoutubeShorts))
+                        section.copy(
+                            items = section.items.filterExplicit(hideExplicit).filterVideoSongs(hideVideoSongs).filterYoutubeShorts(hideYoutubeShorts)
+                                .filterDisliked(dislikedNow),
+                        )
                     }
                 )
                 // The chip first, then its page: the screen never draws a mood page as the feed.
@@ -1716,6 +1771,19 @@ class HomeViewModel @Inject constructor(
             syncUtils.tryAutoSync()
         }
 
+        viewModelScope.launch {
+            iad1tya.echo.music.utils.NetworkState.validated.drop(1).collect { validated ->
+                if (validated && feedLacksInternet()) refresh()
+            }
+        }
+
+        // The screens went back online by another proof (a song resolved, the check was answered, «Reintentar en línea»): the
+        // feed that failed is asked again.
+        viewModelScope.launch {
+            iad1tya.echo.music.utils.NetworkState.lackedInternetEpoch.drop(1).collect { lacked ->
+                if (lacked == null && feedLackedInternetEpoch.value != null) refresh()
+            }
+        }
 
         viewModelScope.launch(Dispatchers.IO) {
             context.dataStore.data

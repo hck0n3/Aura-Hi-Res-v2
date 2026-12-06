@@ -69,6 +69,29 @@ object iTunesDiscography {
         return hits.filter { it.artistId == null || it.artistId == majorityArtistId }
     }
 
+    private val CO_CREDIT = Regex("""\s*(?:[,&]|\b(?:y|and|x|with|con|feat|ft|featuring)\b\.?)\s*""", RegexOption.IGNORE_CASE)
+    private val NAME_BREAK = Regex("[^\\p{L}\\p{Nd}]+")
+
+    private fun nameWords(name: String): List<String> {
+        val words = name.lowercase().split(NAME_BREAK).filter { it.isNotEmpty() }
+        return words.dropLastWhile { word -> word.all(Char::isDigit) }.ifEmpty { words }
+    }
+
+    /**
+     * Whether a release credited to [credit] is [artistName]'s own: the same name (a trailing number aside: «Juan Luis Guerra 4.40»),
+     * or the name leading a joint credit on either side («Bob Marley & The Wailers» is Bob Marley's; «X & Juan Luis Guerra» is a
+     * guest spot, not his). A longer name that only starts the same is another artist («Selena Gomez» is not «Selena»): credited by
+     * prefix, the other artist's releases could outnumber the real one's and [filterHomonyms] then kept THEM. A credit naming nobody
+     * counts, as before.
+     */
+    internal fun creditedTo(credit: String, artistName: String): Boolean {
+        val credited = nameWords(credit)
+        if (credited.isEmpty()) return true
+        val wanted = nameWords(artistName)
+        fun lead(name: String) = nameWords(name.split(CO_CREDIT, limit = 2).first())
+        return credited == wanted || lead(credit) == wanted || credited == lead(artistName)
+    }
+
     private val client by lazy {
         HttpClient(OkHttp) {
             install(HttpTimeout) {
@@ -99,9 +122,7 @@ object iTunesDiscography {
                     // Keep the artist's OWN releases (primary credit) — including "...4.40" variants — but
                     // drop singles where they are only a guest ("X & Juan Luis Guerra") and tributes /
                     // "Various Artists" compilations.
-                    val credited = resultArtist.startsWith(artistName, ignoreCase = true) ||
-                        artistName.startsWith(resultArtist, ignoreCase = true)
-                    if (credited) title else null
+                    if (creditedTo(resultArtist, artistName)) title else null
                 }
                 ?.distinct()
                 .orEmpty()
@@ -134,9 +155,7 @@ object iTunesDiscography {
                     val o = el.jsonObject
                     val resultArtist = o["artistName"]?.jsonPrimitive?.contentOrNull ?: ""
                     val title = o["collectionName"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-                    val credited = resultArtist.startsWith(artistName, ignoreCase = true) ||
-                        artistName.startsWith(resultArtist, ignoreCase = true)
-                    if (!credited) return@mapNotNull null
+                    if (!creditedTo(resultArtist, artistName)) return@mapNotNull null
                     ItunesAlbumHit(
                         title = title,
                         trackCount = o["trackCount"]?.jsonPrimitive?.intOrNull ?: 0,

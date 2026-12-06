@@ -5,6 +5,11 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import androidx.core.content.getSystemService
+import com.music.innertube.YouTube
+import iad1tya.echo.music.constants.AutoOfflineModeKey
+import iad1tya.echo.music.constants.OfflineModeKey
+import iad1tya.echo.music.playback.PlaybackErrorClassifier
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -15,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.IOException
 
 /**
  * 🔴 ¿HAY RED AHORA MISMO? — una sola respuesta para todo el proceso, observable desde Compose.
@@ -64,6 +70,62 @@ object NetworkState {
     /** Bumped on every `onCapabilitiesChanged`, AFTER [validated] was re-read for it. */
     val capsEpoch: StateFlow<Long> = _capsEpoch.asStateFlow()
 
+    private val _lackedInternetEpoch = MutableStateFlow<Long?>(null)
+
+    /**
+     * The [epoch] on which the internet did not answer twice in a row (Inicio's feed, or [checkInternet]); null once it does
+     * (the feed loads, a song resolves from the network, the check is answered, «Reintentar en línea»). Screens only.
+     */
+    val lackedInternetEpoch: StateFlow<Long?> = _lackedInternetEpoch.asStateFlow()
+
+    fun noteLackedInternet(epoch: Long?) {
+        _lackedInternetEpoch.value = epoch
+    }
+
+    private var internetCheck: Job? = null
+    private var internetCheckEpoch = 0L
+
+    /**
+     * The screens' own question on a default network Android has not validated (never on a VPN, nor with the automatic mode off
+     * or the manual switch on): does the internet answer? Two failures for lack of internet [AutoOfflinePolicy.OFFLINE_DEBOUNCE_MS]
+     * apart on the same network set [lackedInternetEpoch]; an answer clears it. One check at a time (one for a newer network
+     * replaces the one still asking the old), asked by an event (the app or Inicio seen, its feed failing, a network arriving
+     * without validation while the app is seen or losing it, «Reintentar en línea»): never a timer.
+     */
+    @Synchronized
+    fun checkInternet() {
+        val asked = _epoch.value
+        if (internetCheck?.isActive == true && internetCheckEpoch == asked) return
+        if (PrefsBridge.peek(AutoOfflineModeKey) == false || PrefsBridge.peek(OfflineModeKey) == true) return
+        if (!unvalidatedOffVpn()) return
+        internetCheck?.cancel()
+        internetCheckEpoch = asked
+        internetCheck = scope.launch {
+            repeat(2) { attempt ->
+                if (attempt > 0) delay(AutoOfflinePolicy.OFFLINE_DEBOUNCE_MS)
+                val failure = YouTube.visitorData().exceptionOrNull()
+                if (_epoch.value != asked) return@launch
+                // An answer, also one that cannot be read, clears it; a timeout or a cancelled request proves nothing.
+                if (failure !is IOException && failure !is CancellationException) _lackedInternetEpoch.compareAndSet(asked, null)
+                if (failure == null || !PlaybackErrorClassifier.isConnectivityCause(failure) || !unvalidatedOffVpn()) return@launch
+            }
+            _lackedInternetEpoch.value = asked
+        }
+    }
+
+    /** «Reintentar en línea»: the screens go back online at once, and the question is asked again. */
+    fun retryInternet() {
+        _lackedInternetEpoch.value = null
+        checkInternet()
+    }
+
+    /** The default network is one Android has not validated, off a VPN: only there may «no answer» be read as «no internet». */
+    private fun unvalidatedOffVpn(): Boolean {
+        val cm = connectivityManager ?: return false
+        val caps = runCatching { cm.getNetworkCapabilities(cm.activeNetwork) }.getOrNull() ?: return false
+        return !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) && !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
+
     private var connectivityManager: ConnectivityManager? = null
     private var pendingOffline: Job? = null
     private var started = false
@@ -84,6 +146,7 @@ object NetworkState {
             override fun onAvailable(network: Network) {
                 _epoch.update { it + 1 }
                 refresh()
+                if (AppForeground.visible.value) checkInternet()
             }
             override fun onLost(network: Network) = refresh()
             override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
@@ -95,6 +158,7 @@ object NetworkState {
             override fun onBlockedStatusChanged(network: Network, blocked: Boolean) {
                 if (!blocked) _epoch.update { it + 1 }
                 refresh()
+                if (!blocked && AppForeground.visible.value) checkInternet()
             }
         }
         runCatching { cm.registerDefaultNetworkCallback(callback) }
@@ -108,10 +172,14 @@ object NetworkState {
     private fun updateValidation(cm: ConnectivityManager) {
         val validated = runCatching { cm.getNetworkCapabilities(cm.activeNetwork) }.getOrNull()
             ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+        val lost = _validated.value && !validated
         _validated.value = validated
+        if (lost) checkInternet()
     }
 
-    private fun refresh() {
+    /** One re-read of the system's state. Also called by the activity when it returns to the foreground: one thread at a time. */
+    @Synchronized
+    fun refresh() {
         val cm = connectivityManager ?: return
         updateValidation(cm)
         if (readNow(cm)) {

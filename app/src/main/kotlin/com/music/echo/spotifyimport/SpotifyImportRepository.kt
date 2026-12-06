@@ -937,6 +937,30 @@ class SpotifyImportRepository @Inject constructor(
         }
     }
 
+    /**
+     * Owner 2026-12-05 («busques todas las maneras posibles de completarlas»): two more searches for a track of a list the user opened
+     * that [matchListTrack] did not find — the second page of its song search, then the song search «title album»
+     * ([ListTrackQueries.albumQuery]). The same strict matching decides ([searchAndScore]); the caller holds the search permit.
+     */
+    suspend fun matchListTrackMore(track: SpotifyTrack): ListMatch {
+        if (track.isLocal || track.name.isBlank()) return ListMatch.Missing
+        val result = try {
+            val paged = searchAndScore(track, 0, SpotifyMapper.buildSearchQuery(track), strict = true, secondPage = true)
+            val albumQuery = ListTrackQueries.albumQuery(track.name, track.album?.name)
+            if (paged is MatchResult.Success || paged.isTransient() || albumQuery == null) paged else searchAndScore(track, 0, albumQuery, strict = true)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            reportException(error)
+            MatchResult.Failure(SpotifyImportFailureReason.SEARCH_ERROR)
+        }
+        return when {
+            result is MatchResult.Success -> ListMatch.Found(result.matched.metadata)
+            result.isTransient() -> ListMatch.Retry
+            else -> ListMatch.Missing
+        }
+    }
+
     /** The song of the user's library (not a local file nor an upload) the strict matching takes for [track]; null when none is. */
     private suspend fun libraryMatch(track: SpotifyTrack): MediaMetadata? {
         val title = ListTrackQueries.cleanTitle(track.name).take(MAX_LIBRARY_QUERY_CHARS)
@@ -975,6 +999,8 @@ class SpotifyImportRepository @Inject constructor(
         strict: Boolean = false,
         /** Gets every candidate the search brought (the uploads' last pass picks among them: [videoPasses]). */
         collect: MutableList<SongItem>? = null,
+        /** The results past the first screenful are candidates too ([matchListTrackMore]). */
+        secondPage: Boolean = false,
     ): MatchResult {
         val searchResult = searchWithRateLimitBackoff {
             YouTube.search(
@@ -991,7 +1017,15 @@ class SpotifyImportRepository @Inject constructor(
                 MatchResult.Failure(SpotifyImportFailureReason.SEARCH_ERROR)
             }
         }
-        val candidates = searchResult.items
+        val more = searchResult.continuation?.takeIf { secondPage }?.let { continuation ->
+            searchWithRateLimitBackoff { YouTube.searchContinuation(continuation) }.getOrElse { error ->
+                if (error is CancellationException) {
+                    throw error
+                }
+                return MatchResult.Failure(if (error.isRateLimited()) SpotifyImportFailureReason.RATE_LIMIT else SpotifyImportFailureReason.SEARCH_ERROR)
+            }
+        }
+        val candidates = (searchResult.items + more?.items.orEmpty())
             .filterIsInstance<SongItem>()
             .distinctBy { it.id }
         collect?.addAll(candidates)

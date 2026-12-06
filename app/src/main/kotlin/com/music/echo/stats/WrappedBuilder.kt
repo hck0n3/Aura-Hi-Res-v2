@@ -1,5 +1,6 @@
 package iad1tya.echo.music.stats
 
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -37,8 +38,20 @@ object WrappedBuilder {
     sealed interface Card {
         data object Intro : Card
         data class Minutes(val minutes: Long, val plays: Int, val listeningDays: Int, val songs: Int, val artists: Int) : Card
+
+        /** The day of the week with the most listening time, and that time. */
+        data class TopWeekday(val day: DayOfWeek, val playTimeMs: Long) : Card
+
+        /** The hour of the day (0..23) with the most listening time, and that time. */
+        data class TopHour(val hour: Int, val playTimeMs: Long) : Card
         data class TopArtists(val entries: List<ListeningStats.Entry>) : Card
+
+        /** How much of the listening time went to the #1 artist: [percent] is 1..100. */
+        data class ArtistShare(val artist: ListeningStats.Entry, val percent: Int) : Card
         data class TopSongs(val entries: List<ListeningStats.Entry>) : Card
+
+        /** The song with the most listens, at least two (the one with the most time leads [TopSongs]). */
+        data class MostRepeated(val song: ListeningStats.Entry) : Card
         data class TopAlbums(val entries: List<ListeningStats.Entry>) : Card
         data class TopGenres(val entries: List<ListeningStats.Entry>) : Card
         data class TopDay(val day: ListeningStats.DayTotal) : Card
@@ -70,8 +83,18 @@ object WrappedBuilder {
         val cards = buildList {
             add(Card.Intro)
             add(Card.Minutes(summary.minutes, summary.plays, summary.listeningDays, summary.songs, summary.artists))
+            // Owner 2026-12-05 («está muy básico»): four more stories, from numbers the summary already has. Never an empty one.
+            summary.playTimeByDayOfWeek.take(7).withIndex().maxByOrNull { it.value }?.takeIf { it.value > 0L }
+                ?.let { add(Card.TopWeekday(DayOfWeek.of(it.index + 1), it.value)) }
+            summary.playTimeByHour.take(24).withIndex().maxByOrNull { it.value }?.takeIf { it.value > 0L }
+                ?.let { add(Card.TopHour(it.index, it.value)) }
             if (summary.topArtists.isNotEmpty()) add(Card.TopArtists(summary.topArtists.take(CARD_TOP)))
+            summary.topArtists.firstOrNull()?.let { artist ->
+                val percent = (artist.playTimeMs * 100 / summary.playTimeMs).toInt().coerceAtMost(100)
+                if (percent >= 1) add(Card.ArtistShare(artist, percent))
+            }
             if (summary.topSongs.isNotEmpty()) add(Card.TopSongs(summary.topSongs.take(CARD_TOP)))
+            summary.topSongsByPlays.firstOrNull()?.takeIf { it.plays >= 2 }?.let { add(Card.MostRepeated(it)) }
             if (summary.topAlbums.isNotEmpty()) add(Card.TopAlbums(summary.topAlbums.take(CARD_TOP)))
             if (summary.topGenres.isNotEmpty()) add(Card.TopGenres(summary.topGenres.take(CARD_TOP)))
             summary.topDay?.let { add(Card.TopDay(it)) }

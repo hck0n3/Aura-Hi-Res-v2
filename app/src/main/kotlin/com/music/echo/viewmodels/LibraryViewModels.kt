@@ -96,15 +96,10 @@ internal fun List<Song>.sortedAsExported(
 
         SongSortType.ARTIST ->
             sortedWith(
-                compareBy(collator) { song ->
+                compareBy<Song, String>(collator) { song ->
                     song.artists.joinToString("") { it.name }
-                },
-            ).groupBy { it.album?.title }
-                .flatMap { (_, songsByAlbum) ->
-                    songsByAlbum.sortedBy { album ->
-                        album.artists.joinToString("") { it.name }
-                    }
-                }
+                }.thenBy(collator) { it.album?.title.orEmpty() },
+            )
 
         SongSortType.PLAY_TIME -> sortedBy { it.song.totalPlayTime }
     }

@@ -109,6 +109,7 @@ internal fun TvNovedadesScreen(
     // backdrop shows it while that button has the remote.
     val featured = releases.firstOrNull()
     val featuredTile = featured?.toTvTile(kinds)
+    val wash = rememberTvPlayingTint()
 
     Box(
         modifier = Modifier
@@ -116,7 +117,7 @@ internal fun TvNovedadesScreen(
             .tvGround(),
     ) {
         TvNovedadesBackdrop(focus)
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().tvCoverWash(wash)) {
             TvNovedadesHero(focus, Modifier.height(180.dp))
             if (offline.offline) {
                 TvMessage(stringResource(R.string.offline_auto_novedades))

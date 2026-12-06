@@ -80,6 +80,11 @@ object MusicRequestIntent {
         "canciones", "cancion", "temas", "tema", "songs", "song", "tracks", "exitos", "rolas", "cantos",
         "alabanzas", "coros", "himnos", "videos",
     )
+    private val MINUTE_NOUNS = setOf("minutos", "minuto", "min", "mins", "minutes", "minute")
+    private val HOUR_NOUNS = setOf("hora", "horas", "hour", "hours")
+
+    /** «30 minutos de salsa»: how many minutes of music one song stands for (rounded up, so the list never ends early). */
+    private const val MINUTES_PER_SONG = 3
     private val CHRISTIAN_WORDS = setOf(
         "cristiano", "cristiana", "cristianos", "cristianas", "christian", "gospel", "alabanza", "alabanzas",
         "adoracion", "worship", "evangelico", "evangelica", "iglesia", "congregacional", "louvor", "adoracao",
@@ -98,7 +103,7 @@ object MusicRequestIntent {
     private val NEW_WORDS = listOf(
         "nuevas", "nuevos", "recientes", "estrenos", "lo ultimo", "lo mas nuevo", "actuales", "de ahora",
         "latest", "novedades", "nuevos lanzamientos", "new releases", "new music", "new songs", "new hits",
-        "del momento", "lo recien salido",
+        "del momento", "lo recien salido", "lo nuevo", "lo mas reciente",
     )
     private val REQUEST_VERBS = setOf(
         "pon", "ponme", "dame", "quiero", "play", "genera", "generame", "crea", "creame", "hazme", "armame", "arma", "pasame",
@@ -250,6 +255,25 @@ object MusicRequestIntent {
                 // (salvo «los 80 de…», que es una década), también es una cantidad. Dueño (2026-10-19): «rock en español
                 // 2000-2010 pon 30» dejaba «pon 30» pegado a la búsqueda.
                 val afterVerb = prev in REQUEST_VERBS
+                // «pon 30 minutos de salsa», «2 horas de rock»: a length of time is a number of songs, not «30 canciones» plus
+                // the word «minutos» left in the search. Under ten minutes it stays as written («5 Minutos» is a song), and so
+                // it does beside a name («20 Min» of Lil Uzi Vert): a length only after a request verb, when «de» / «of»
+                // follows it, or when the request names nothing else but styles, moments and places («rock argentino 1 hora»).
+                val minutes = if (next in MINUTE_NOUNS) n else if (next in HOUR_NOUNS) n * 60 else null
+                if (minutes != null && minutes in 10..600 && (
+                        afterVerb || next2 == "de" || next2 == "of" ||
+                            folded.filterIndexed { j, _ -> !drop[j] && j != k && j != k + 1 }.joinToString(" ").let { rest ->
+                                MusicRequestQuery.isThemeOnly(rest) ||
+                                    !MusicRequestQuery.hasSubstance(MusicRequestQuery.residualBeyondCategory(rest))
+                            }
+                    )
+                ) {
+                    count = (minutes + MINUTES_PER_SONG - 1) / MINUTES_PER_SONG
+                    drop[k] = true
+                    drop[k + 1] = true
+                    if (afterVerb) drop[k - 1] = true
+                    continue
+                }
                 val beforeDe = next == "de" && prev !in setOf("los", "las", "anos", "ano", "the", "de") && n >= 5
                 val countLike = n in 1..200 && (
                     next in COUNT_NOUNS || next2 in COUNT_NOUNS || prev == "top" ||

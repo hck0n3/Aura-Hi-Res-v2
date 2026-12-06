@@ -207,11 +207,14 @@ fun AuraHomeScreen(
     val isChipLoading by viewModel.isChipLoading.collectAsState()
     val chipError by viewModel.chipError.collectAsState()
     val accountName by viewModel.accountName.collectAsState()
-    val accountAvatarUrl by viewModel.accountImageUrl.collectAsState()
 
     val isLoading by viewModel.isLoading.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     val hasPlayHistory by viewModel.hasPlayHistory.collectAsState()
+    // The feed's failure for lack of internet is evidence only on the network it happened on, and until that one is VALIDATED.
+    val feedLackedInternetEpoch by viewModel.feedLackedInternetEpoch.collectAsState()
+    val networkEpoch by iad1tya.echo.music.utils.NetworkState.epoch.collectAsState()
+    val networkValidated by iad1tya.echo.music.utils.NetworkState.validated.collectAsState()
 
     val perfOn by rememberPreference(HighPerformanceModeKey, false)
     // 🔴 SIN CONEXIÓN = el interruptor manual **o** el automático cuando no hay red (punto 4 del
@@ -342,7 +345,7 @@ fun AuraHomeScreen(
             hasMonthTop = monthTop.isNotEmpty(),
             hasAiRecommended = !aiSongs.isNullOrEmpty(),
             hasPodcasts = pinnedPodcasts.isNotEmpty(),
-            hasAccountPlaylists = !accountPlaylists.isNullOrEmpty(),
+            hasAccountPlaylists = false,
             hasCommunity = !communityPlaylists.isNullOrEmpty(),
             homePageSectionIndexes = homePage?.sections.orEmpty().indices.filter { it !in used },
             hasMoodAndGenres = explorePage?.moodAndGenres != null,
@@ -431,7 +434,7 @@ fun AuraHomeScreen(
             discoveryViewModel.findAlbum(
                 AuraDiscoveryTapKeys.chartAlbum(album), album.title, album.artist, appleReleaseId = null,
                 onAlbum = { navController.navigateOnce("album/$it") },
-                onReleaseList = { key -> auraOpenDiscoveryList(navController, key, album.title) },
+                onReleaseList = { key -> auraOpenDiscoveryList(navController, key, album.title, album.artworkUrl) },
             )
         },
         openRelease = { entry ->
@@ -439,7 +442,7 @@ fun AuraHomeScreen(
                 discoveryViewModel.findAlbum(
                     AuraDiscoveryTapKeys.release(entry), entry.title, entry.artist, appleReleaseId = entry.appleId,
                     onAlbum = { navController.navigateOnce("album/$it") },
-                    onReleaseList = { key -> auraOpenDiscoveryList(navController, key, entry.title) },
+                    onReleaseList = { key -> auraOpenDiscoveryList(navController, key, entry.title, entry.artworkUrl) },
                 )
             } else {
                 discoveryViewModel.findSong(AuraDiscoveryTapKeys.release(entry), entry.title, entry.artist, entry.durationMs) {
@@ -1445,48 +1448,7 @@ fun AuraHomeScreen(
                             }
                         }
 
-                        HomeSection.AccountPlaylists -> {
-                            feed.accountPlaylists?.let { playlists ->
-                                item(key = "aura_account_playlists", contentType = "aura_account_playlists") {
-                                    Column(Modifier.animateItem()) {
-                                        AuraSectionHeader(
-                                            title = stringResource(R.string.your_youtube_playlists),
-                                            label = accountName,
-                                            onClick = { ActionLog.tap(ActionId.HOME_ACCOUNT_PLAYLISTS); navController.navigate("account") },
-                                            // Row 349 (C2 decision 5): the account avatar next to its name,
-                                            // as on the classic Home.
-                                            leading = accountAvatarUrl?.let { url ->
-                                                {
-                                                    coil3.compose.AsyncImage(
-                                                        model = url,
-                                                        contentDescription = null,
-                                                        modifier = Modifier
-                                                            .size(32.dp)
-                                                            .clip(CircleShape),
-                                                    )
-                                                }
-                                            },
-                                        )
-                                        val playlistW = auraTypeVisual(AuraContentKind.Playlist).shelfWidth * cardScale
-                                        val uniquePlaylists = remember(playlists) { playlists.distinctBy { it.id } }
-                                        AuraDoubleRowShelf(
-                                            rowHeight = auraShelfCardStackHeight(playlistW),
-                                            itemCount = uniquePlaylists.size,
-                                            cardWidth = playlistW,
-                                        ) {
-                                            lazyGridItems(uniquePlaylists, key = { it.id }) { item ->
-                                                AuraTypedYtCoverCard(
-                                                    item = item,
-                                                    cardScale = cardScale,
-                                                    onClick = { openYtItem(item) },
-                                                    onLongClick = { ytItemMenu(item) },
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        HomeSection.AccountPlaylists -> Unit
 
                         HomeSection.FromTheCommunity -> {
                             feed.community?.let { playlists ->
@@ -1615,25 +1577,17 @@ fun AuraHomeScreen(
                                             title = stringResource(R.string.mood_and_genres),
                                             onClick = { ActionLog.tap(ActionId.HOME_MOODS); navController.navigate("mood_and_genres") },
                                         )
-                                        LazyRow(
-                                            contentPadding = PaddingValues(horizontal = AuraSpacing.Gutter),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            modifier = Modifier
-                                                .padding(top = AuraSpacing.SectionGap)
-                                                .tvFocusRestorer(),
-                                        ) {
+                                        AuraShelf {
                                             items(moodAndGenres, key = { it.title }) {
-                                                // Owner 2026-12-02 («ese estilo de las tarjetas no tiene nada que ver con el
-                                                // diseño del app»): the same Aura tile as Buscar ▸ Explorar.
-                                                AuraGenreTile(
+                                                AuraGenreCoverCard(
                                                     label = it.title,
+                                                    width = AuraAlbumShelfWidth * cardScale,
                                                     onClick = {
                                                         ActionLog.tap(ActionId.HOME_MOOD)
                                                         navController.navigate(
                                                             "youtube_browse/${it.endpoint.browseId}?params=${it.endpoint.params}",
                                                         )
                                                     },
-                                                    modifier = Modifier.width(180.dp * cardScale),
                                                     imageUrl = rememberAuraGenreArtUrl(it),
                                                     color = Color(it.stripeColor),
                                                 )
@@ -1678,7 +1632,9 @@ fun AuraHomeScreen(
         }
 
         // No internet + the network home never loaded: offer to continue offline (downloads only).
-        if (!isLoading && homePage == null && !isInternetAvailable(context)) {
+        if (!isLoading && homePage == null &&
+            (!isInternetAvailable(context) || (feedLackedInternetEpoch == networkEpoch && !networkValidated))
+        ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1922,7 +1878,7 @@ internal fun buildAuraHomeFeed(
  * never share one DoubleRow grid — mixed cell heights left huge empty gaps between cards.
  */
 @Composable
-private fun AuraGroupedYtItemShelves(
+internal fun AuraGroupedYtItemShelves(
     items: List<YTItem>,
     cardScale: Float,
     isPlaying: Boolean,
@@ -1931,6 +1887,8 @@ private fun AuraGroupedYtItemShelves(
     onClick: (YTItem) -> Unit,
     onLongClick: (YTItem) -> Unit,
     modifier: Modifier = Modifier,
+    /** Row 348: the ▶ on an album's cover (see [AuraCoverCard.onPlay]). Null = none, as Inicio. */
+    onPlay: ((AlbumItem) -> Unit)? = null,
 ) {
     val groups = remember(items) { items.groupedByAuraKind { auraContentKind(it) } }
     val showGroupLabels = groups.size > 1
@@ -1986,6 +1944,7 @@ private fun AuraGroupedYtItemShelves(
                                     imageModifier = if (item is AlbumItem) {
                                         Modifier.auraSharedAlbumCoverElement(item.id)
                                     } else Modifier,
+                                    onPlay = if (item is AlbumItem && onPlay != null) ({ onPlay(item) }) else null,
                                 )
                             }
                         }
@@ -2002,6 +1961,7 @@ private fun AuraGroupedYtItemShelves(
                                     imageModifier = if (item is AlbumItem) {
                                         Modifier.auraSharedAlbumCoverElement(item.id)
                                     } else Modifier,
+                                    onPlay = if (item is AlbumItem && onPlay != null) ({ onPlay(item) }) else null,
                                 )
                             }
                         }
@@ -2446,6 +2406,8 @@ internal fun AuraTypedYtCoverCard(
     imageModifier: Modifier = Modifier,
     /** Localized text for the type pill; when set it is shown for every kind (Novedades). Null = unchanged. */
     typeLabel: String? = null,
+    /** See [AuraCoverCard.onPlay] (row 348): the ▶ on the cover. Null = none. */
+    onPlay: (() -> Unit)? = null,
 ) {
     // Premium identity from [auraTypeVisual]: Apple release sizes + YTM 16:9 videos / soft playlists.
     val visual = auraTypeVisual(item)
@@ -2471,6 +2433,7 @@ internal fun AuraTypedYtCoverCard(
         imageModifier = imageModifier,
         fillBleed = fillBleed,
         decodeTo = decodeTo,
+        onPlay = onPlay,
         badge = {
             badge?.invoke(this)
             // Hybrid badge: videos/EP/Single show a YTM text pill; albums/playlists/artists

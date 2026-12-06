@@ -1,6 +1,10 @@
 package iad1tya.echo.music.ui.newui
 
+import android.view.View
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -9,7 +13,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -38,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -46,9 +53,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -60,14 +71,19 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -77,6 +93,7 @@ import iad1tya.echo.music.stats.GenreArt
 import iad1tya.echo.music.stats.ListeningStats
 import iad1tya.echo.music.stats.StatsFormat
 import iad1tya.echo.music.stats.WrappedBuilder
+import iad1tya.echo.music.stats.WrappedHub
 import iad1tya.echo.music.ui.screens.playlist.rememberSongPreviewController
 import iad1tya.echo.music.ui.utils.isWideLayoutWindow
 import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
@@ -84,6 +101,8 @@ import iad1tya.echo.music.ui.utils.tvFocusable
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.rememberReducedMotion
+import java.text.NumberFormat
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
@@ -97,14 +116,21 @@ import kotlinx.coroutines.launch
  * and close buttons. Every card carries real artwork (the #1 artist's photo, the covers, the discovered artist) and moves
  * in when it settles; on a wide window the story keeps a phone-like column in the middle and the artwork fills the sides.
  *
- * SOUND. Under each card a preview of one of the user's own top songs plays ([previewIds], chosen by `WrappedHub`) through
- * the separate preview player of «Añadir música» ([rememberSongPreviewController]): opening the stories pauses what was
+ * LOOK (owner 2026-12-05: «está muy básico, no lo siento pro, inspírate de Spotify»). Each card takes its colours from its
+ * own artwork, its figure is written large, the cards that are not a list are centred, and the song that is sounding is
+ * named under the card. On a phone the card's segment fills while the card is read and the next one comes by itself;
+ * a finger resting on the card holds it.
+ *
+ * SOUND. Under each card the songs of that card's #1 play, one after another ([previewQueues], chosen by `WrappedHub`),
+ * through the separate preview player of «Añadir música» ([rememberSongPreviewController]): opening the stories pauses what was
  * playing, the mute button silences the preview without handing the music back, and closing the stories (or leaving the
  * screen) releases the preview player and resumes the user's music. Leaving the app (ON_STOP) stops the preview and hands
  * the music back as closing does; back in the app the stories stay muted until the user unmutes.
  *
- * BATTERY. Animations are short tweens started when a card settles (none with reduced motion); nothing loops, nothing
- * runs while a card stands still, the backdrops are static images under a fixed gradient (no blur).
+ * BATTERY. Animations are short tweens started when a card settles (none with reduced motion); nothing loops, the
+ * backdrops are static images under a fixed gradient (no blur). The card's clock is ONE finite linear animation per
+ * settled card, read only where its 3 dp segment is drawn; it does not exist with reduced motion or a remote, and it
+ * stands still under a finger and while the app is not in front.
  */
 @Composable
 internal fun AuraWrappedStories(
@@ -112,7 +138,7 @@ internal fun AuraWrappedStories(
     cards: List<WrappedBuilder.Card>,
     summary: ListeningStats.Summary,
     photos: Map<String, String>,
-    previewIds: List<String?>,
+    previewQueues: List<List<String>>,
     startIndex: Int,
     onClose: () -> Unit,
 ) {
@@ -138,9 +164,11 @@ internal fun AuraWrappedStories(
 
     // ── Preview sound ────────────────────────────────────────────────────────────────────────────────────────────────
     val preview = rememberSongPreviewController()
-    val hasPreview = remember(previewIds) { previewIds.any { it != null } }
+    val hasPreview = remember(previewQueues) { previewQueues.any { it.isNotEmpty() } }
     var muted by rememberSaveable { mutableStateOf(false) }
     var requested by remember { mutableStateOf<String?>(null) }
+    // The app is not in front (ON_PAUSE … ON_RESUME: off screen, or under the share sheet): the card's clock stands still.
+    var away by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
     // Done in the callback itself, not through a state read by an effect, so it happens as the app leaves.
     DisposableEffect(lifecycleOwner, preview) {
@@ -150,12 +178,14 @@ internal fun AuraWrappedStories(
                 muted = true
                 preview.stop()
             }
+            if (event == Lifecycle.Event.ON_PAUSE) away = true else if (event == Lifecycle.Event.ON_RESUME) away = false
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    // The preview player clears its id when a song ends or cannot be played (it then resumes the main player itself and
-    // says so): the stories show that as muted instead of trying the next card's song again (no retry loop offline).
+    // The preview player clears its id when the last song of a card's list ends or none of them can be played (it then
+    // resumes the main player itself and says so): the stories show that as muted instead of trying the next card's songs
+    // again (no retry loop offline). One song that fails only gives way to the next of the list.
     LaunchedEffect(preview) {
         snapshotFlow { preview.currentPreviewId }.collect { current ->
             if (current == null && requested != null) {
@@ -181,15 +211,46 @@ internal fun AuraWrappedStories(
     }
     val settledPage = pagerState.settledPage
     LaunchedEffect(settledPage, muted) {
-        val id = previewIds.getOrNull(settledPage)
+        val ids = previewQueues.getOrNull(settledPage).orEmpty()
         if (muted) {
             requested = null
             preview.silence()
-        } else if (id != null && preview.currentPreviewId != id) {
-            requested = id
-            preview.toggle(id)
+        } else if (ids.isNotEmpty()) {
+            requested = ids.first()
+            preview.playList(ids)
         }
     }
+
+    // ── The card's clock ─────────────────────────────────────────────────────────────────────────────────────────────
+    // With reduced motion, or with a remote (nothing to hold a card with), there is none: static segments, cards by hand.
+    val timed = !reducedMotion && !isTvOrCar
+    val clock = remember { Animatable(0f) }
+    var clockPage by remember { mutableIntStateOf(-1) }
+    var held by remember { mutableStateOf(false) }
+    var clockDone by remember { mutableStateOf(false) }
+    val turning = timed && pagerState.isScrollInProgress
+    LaunchedEffect(timed, settledPage, held, away, turning) {
+        if (!timed) return@LaunchedEffect
+        if (clockPage != settledPage) {
+            clockPage = settledPage
+            clock.snapTo(0f)
+            clockDone = false
+        }
+        if (held || away || turning) return@LaunchedEffect
+        val left = ((1f - clock.value) * AURA_WRAPPED_STORY_MILLIS).toInt()
+        if (left <= 0) {
+            clockDone = true
+            return@LaunchedEffect
+        }
+        // Compose runs an animation at the system's «Animator duration scale»: undone here, so a card lasts the same at any.
+        val scale = coroutineContext[MotionDurationScale]?.scaleFactor?.takeIf { it > 0f } ?: 1f
+        clock.animateTo(1f, tween(durationMillis = (left / scale).toInt(), easing = LinearEasing))
+        // The last card stays: the summary is the one the user shares.
+        if (settledPage < cards.size - 1) go(1) else clockDone = true
+    }
+    // The cards turn by themselves, so the screen must not sleep on them: kept on while a card's clock has time left, and
+    // let go once the last one is full.
+    val awake = timed && !away && !clockDone
 
     // The D-pad lands here, so left / right turn the cards from the first press. Once, at entry.
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
@@ -199,6 +260,9 @@ internal fun AuraWrappedStories(
             .fillMaxSize()
             .background(AuraPalette.Ground),
     ) {
+        // A view of the stories' own holds the screen on, never the window's flag: the lyrics, Modo Ambiente and the player's
+        // own switch share that one and would lose their hold with it. Only where the cards have a clock: never on a TV.
+        if (timed) AndroidView(factory = { View(it) }, update = { it.keepScreenOn = awake }, modifier = Modifier.size(0.dp))
         // The wide shell's own rule: never a phone on its side, which keeps the whole width and a smaller artwork instead.
         val window = auraWindowInfo()
         val wide = isWideLayoutWindow(window.widthDp, window.heightDp) && maxWidth >= AURA_MEDIUM_MIN_WIDTH_DP.dp
@@ -234,7 +298,19 @@ internal fun AuraWrappedStories(
                                 .weight(1f)
                                 .height(3.dp)
                                 .clip(CircleShape)
-                                .background(if (index <= pagerState.currentPage) AuraPalette.Teal else AuraPalette.TrackEmpty),
+                                .background(AuraPalette.TrackEmpty)
+                                // The clock is read here and nowhere else: a running card redraws its segment only.
+                                .drawBehind {
+                                    val filled = when {
+                                        !timed -> if (index <= pagerState.currentPage) 1f else 0f
+                                        index < clockPage -> 1f
+                                        index == clockPage -> clock.value
+                                        else -> 0f
+                                    }
+                                    val w = size.width * filled
+                                    val x = if (layoutDirection == LayoutDirection.Rtl) size.width - w else 0f
+                                    drawRect(AuraPalette.Teal, topLeft = Offset(x, 0f), size = Size(w, size.height))
+                                },
                         )
                     }
                 }
@@ -309,11 +385,38 @@ internal fun AuraWrappedStories(
                         label = "wrappedCard",
                     )
                     val card = cards[page]
+                    val art = auraWrappedArt(card, summary, photos)
+                    // The card's own colours, from its artwork; the three Aura accents in turn while it has none.
+                    val colors = rememberAuraWrappedColors(if (art?.circle == true) art.url else art?.coverUrl)
+                    val fade = if (reducedMotion) snap<Color>() else tween(durationMillis = 600)
+                    val tint by animateColorAsState(colors?.accentSeed ?: auraWrappedTint(page), fade, label = "wrappedTint")
+                    val glow by animateColorAsState(colors?.coverSecondary ?: Color.Transparent, fade, label = "wrappedGlow")
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .pointerInput(cards.size) {
-                                detectTapGestures { offset ->
+                            .pointerInput(cards.size, timed) {
+                                awaitEachGesture {
+                                    val down = awaitFirstDown()
+                                    down.consume()
+                                    // A finger resting on the card holds its clock; lifted after a long hold, it turns nothing
+                                    // (without a clock it still turns the card, as it always did). The moves stay with the
+                                    // pager, so a swipe made from that hold turns the card.
+                                    held = true
+                                    val up = try {
+                                        val lifted = waitForUpOrCancellation()
+                                        // A press another handler takes over (the card's own scroll, the pager's swipe)
+                                        // still holds the clock while a finger is down.
+                                        if (lifted == null) while (currentEvent.changes.any { it.pressed }) awaitPointerEvent()
+                                        lifted
+                                    } finally {
+                                        held = false
+                                    }
+                                    if (up == null) return@awaitEachGesture
+                                    up.consume()
+                                    if (timed && up.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis) {
+                                        return@awaitEachGesture
+                                    }
+                                    val offset = up.position
                                     if (offset.x < size.width / 3f) {
                                         ActionLog.tap(ActionId.WRAPPED_PREVIOUS)
                                         go(-1)
@@ -325,7 +428,7 @@ internal fun AuraWrappedStories(
                             }
                             .semantics { contentDescription = nextLabel },
                     ) {
-                        AuraWrappedBackdrop(url = auraWrappedArt(card, summary, photos)?.url, alpha = 0.34f, tint = auraWrappedTint(page))
+                        AuraWrappedBackdrop(url = art?.url, alpha = 0.34f, tint = tint, glow = glow)
                         BoxWithConstraints(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -358,6 +461,60 @@ internal fun AuraWrappedStories(
                     }
                 }
             }
+            // The song that is sounding, named. Its room is kept while none is, so the card above does not jump; the id is
+            // read inside it, so a new song redraws that line and not the stories.
+            if (hasPreview) AuraWrappedSounding { WrappedHub.songNamed(summary, preview.currentPreviewId.takeUnless { muted }) }
+        }
+    }
+}
+
+/** How long a card stays before the next one comes by itself (the stories of Spotify's recap: about ten seconds). */
+private const val AURA_WRAPPED_STORY_MILLIS = 10_000
+
+/** A card's figure: the minutes, the share, the hour. */
+private val AuraWrappedHuge = AuraType.ScreenTitle.copy(fontSize = 64.sp, lineHeight = 68.sp)
+
+/**
+ * The colours of [coverUrl]'s artwork — the extraction the rest of the app uses, cached per cover ([AuraBloomCache]) — or
+ * null while it has none or they are not in yet. Asked once per cover, through the very request the story's artwork
+ * makes (row 910: nothing else goes out); nothing is sampled or drawn per frame.
+ */
+@Composable
+internal fun rememberAuraWrappedColors(coverUrl: String?): AuraBloomEntry? {
+    val request = coverUrl?.takeIf { it.isNotBlank() }?.let(::auraWrappedShareArtRequest)
+    val context = LocalContext.current
+    LaunchedEffect(request) {
+        if (request != null) AuraBloomCache.ensure(context, AuraCoverFocus.keyOf(request), request)
+    }
+    return AuraBloomCache.entry(request?.let { AuraCoverFocus.keyOf(it) })
+}
+
+/** The song that is sounding under the stories: its name and its artist on one line; empty, same height, when none is. */
+@Composable
+private fun AuraWrappedSounding(sounding: () -> ListeningStats.Entry?) {
+    val song = sounding()
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(36.dp)
+            .padding(horizontal = 28.dp),
+    ) {
+        if (song != null) {
+            Icon(
+                painter = painterResource(R.drawable.music_note),
+                contentDescription = null,
+                tint = AuraPalette.Teal,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = listOfNotNull(song.name, song.subtitle?.takeIf { it.isNotBlank() }).joinToString(" · "),
+                style = AuraType.RowSubtitle,
+                color = AuraPalette.OnGround,
+                maxLines = 1,
+                overflow = AuraDefaultOverflow,
+            )
         }
     }
 }
@@ -365,7 +522,7 @@ internal fun AuraWrappedStories(
 /** Widest a story gets on a tablet or an unfolded foldable: a phone-like column in the middle of the window. */
 internal val AURA_WRAPPED_STORY_MAX_WIDTH = 520.dp
 
-/** The three Aura accents in turn, one per card: the tint of the card's backdrop. */
+/** The three Aura accents in turn, one per card: the tint of the backdrop of a card whose artwork has no colours (yet). */
 private fun auraWrappedTint(page: Int): Color = when (page % 3) {
     0 -> AuraPalette.Violet
     1 -> AuraPalette.Teal
@@ -395,13 +552,19 @@ internal fun auraWrappedArt(
         is WrappedBuilder.Card.TopSongs -> cover(card.entries.firstOrNull())
         is WrappedBuilder.Card.TopAlbums -> cover(card.entries.firstOrNull())
         is WrappedBuilder.Card.NewArtists -> artist(card.first)
-        is WrappedBuilder.Card.Minutes, is WrappedBuilder.Card.TopDay -> cover(topSong)
+        is WrappedBuilder.Card.ArtistShare -> artist(card.artist)
+        is WrappedBuilder.Card.MostRepeated -> cover(card.song)
+        is WrappedBuilder.Card.Minutes, is WrappedBuilder.Card.TopDay,
+        is WrappedBuilder.Card.TopWeekday, is WrappedBuilder.Card.TopHour -> cover(topSong)
     }
 }
 
-/** A static full-bleed artwork under a fixed gradient: the card reads on any cover, and nothing is drawn per frame. */
+/**
+ * A static full-bleed artwork under a fixed gradient: the card reads on any cover, and nothing is drawn per frame. [tint]
+ * comes down from one top corner and [glow] (the artwork's second colour; transparent = none) from the other.
+ */
 @Composable
-private fun AuraWrappedBackdrop(url: String?, alpha: Float, tint: Color = AuraPalette.Violet) {
+private fun AuraWrappedBackdrop(url: String?, alpha: Float, tint: Color = AuraPalette.Violet, glow: Color = Color.Transparent) {
     Box(Modifier.fillMaxSize()) {
         if (url != null) {
             AuraStableCoverImage(
@@ -418,6 +581,13 @@ private fun AuraWrappedBackdrop(url: String?, alpha: Float, tint: Color = AuraPa
             Modifier
                 .fillMaxSize()
                 .background(Brush.linearGradient(listOf(tint.copy(alpha = 0.40f), Color.Transparent)))
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(glow.copy(alpha = glow.alpha * 0.30f), Color.Transparent),
+                        start = Offset(Float.POSITIVE_INFINITY, 0f),
+                        end = Offset(0f, Float.POSITIVE_INFINITY),
+                    ),
+                )
                 .background(
                     Brush.verticalGradient(
                         listOf(AuraPalette.Ground.copy(alpha = 0.25f), AuraPalette.Ground.copy(alpha = 0.70f), AuraPalette.Ground),
@@ -465,7 +635,13 @@ private fun AuraWrappedHeroArt(art: AuraWrappedArt, size: Dp, settled: Boolean, 
 }
 
 /** The texts of a card that is not a list: what the story shows and the shared image repeats. */
-private data class AuraWrappedTexts(val label: String, val headline: String, val details: List<String>)
+private data class AuraWrappedTexts(
+    val label: String,
+    val headline: String,
+    val details: List<String>,
+    /** The headline opens with a figure, which the story writes large ([AuraWrappedFigure]). */
+    val figure: Boolean = false,
+)
 
 @Composable
 private fun auraWrappedTexts(card: WrappedBuilder.Card, period: WrappedBuilder.Period): AuraWrappedTexts? = when (card) {
@@ -500,12 +676,49 @@ private fun auraWrappedTexts(card: WrappedBuilder.Card, period: WrappedBuilder.P
             stringResource(R.string.wrapped_streak_title),
             pluralStringResource(R.plurals.wrapped_streak_days, card.streak.days, card.streak.days),
             listOf(span),
+            figure = true,
         )
     }
     is WrappedBuilder.Card.NewArtists -> AuraWrappedTexts(
         stringResource(R.string.wrapped_new_artists_title),
         card.count.toString(),
         listOf(stringResource(R.string.wrapped_new_artists_detail, card.count, card.first.name)),
+        figure = true,
+    )
+    is WrappedBuilder.Card.TopWeekday -> {
+        val locale = Locale.getDefault()
+        val day = remember(card.day, locale) {
+            card.day.getDisplayName(java.time.format.TextStyle.FULL, locale).replaceFirstChar { it.titlecase(locale) }
+        }
+        AuraWrappedTexts(
+            stringResource(R.string.wrapped_weekday_title),
+            day,
+            listOf(stringResource(R.string.wrapped_weekday_detail, StatsFormat.hoursMinutes(card.playTimeMs))),
+        )
+    }
+    is WrappedBuilder.Card.TopHour -> {
+        val locale = Locale.getDefault()
+        val hour = remember(card.hour, locale) {
+            DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale).format(LocalTime.of(card.hour, 0))
+        }
+        AuraWrappedTexts(
+            stringResource(R.string.wrapped_hour_title),
+            hour,
+            listOf(stringResource(R.string.wrapped_hour_detail, StatsFormat.hoursMinutes(card.playTimeMs))),
+            figure = true,
+        )
+    }
+    is WrappedBuilder.Card.ArtistShare -> AuraWrappedTexts(
+        stringResource(R.string.wrapped_artist_share_title),
+        stringResource(R.string.wrapped_artist_share_percent, card.percent),
+        listOf(stringResource(R.string.wrapped_artist_share_detail, card.artist.name, card.percent)),
+        figure = true,
+    )
+    is WrappedBuilder.Card.MostRepeated -> AuraWrappedTexts(
+        stringResource(R.string.wrapped_repeat_title),
+        pluralStringResource(R.plurals.wrapped_repeat_times, card.song.plays, card.song.plays),
+        listOfNotNull(card.song.name, card.song.subtitle?.takeIf { it.isNotBlank() }),
+        figure = true,
     )
     is WrappedBuilder.Card.PersonalityLine -> AuraWrappedTexts(
         stringResource(R.string.wrapped_personality_title),
@@ -569,17 +782,24 @@ private fun AuraWrappedStoryCard(
     reducedMotion: Boolean,
     artSize: Dp,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
+    // A list reads from its edge, as does the summary with its button; every other card is centred on its figure.
+    val centred = when (card) {
+        is WrappedBuilder.Card.TopArtists, is WrappedBuilder.Card.TopSongs, is WrappedBuilder.Card.TopAlbums,
+        is WrappedBuilder.Card.TopGenres, is WrappedBuilder.Card.Final -> false
+        else -> true
+    }
+    Column(
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalAlignment = if (centred) Alignment.CenterHorizontally else Alignment.Start,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
         when (card) {
             WrappedBuilder.Card.Intro -> {
                 val artists = summary.topArtists.take(WrappedBuilder.CARD_TOP)
                 if (artists.isNotEmpty()) {
                     AuraWrappedIn(0, settled, reducedMotion) { AuraWrappedFaces(artists, photos, size = 72.dp) }
                 }
-                val texts = auraWrappedTexts(card, period)!!
-                AuraWrappedIn(1, settled, reducedMotion) { AuraWrappedStoryLabel(texts.label) }
-                AuraWrappedIn(2, settled, reducedMotion) { AuraWrappedStoryHeadline(texts.headline) }
-                AuraWrappedIn(3, settled, reducedMotion) { AuraWrappedStoryDetail(texts.details.first()) }
+                AuraWrappedTextBlock(auraWrappedTexts(card, period)!!, settled, reducedMotion)
             }
 
             is WrappedBuilder.Card.Minutes -> {
@@ -593,11 +813,14 @@ private fun AuraWrappedStoryCard(
                     label = "wrappedMinutes",
                 )
                 val shown = counted.toInt()
-                AuraWrappedIn(1, settled, reducedMotion) { AuraWrappedStoryLabel(stringResource(R.string.wrapped_minutes_title)) }
-                AuraWrappedStoryHeadline(pluralStringResource(R.plurals.wrapped_minutes, shown, shown))
+                AuraWrappedIn(1, settled, reducedMotion) {
+                    AuraWrappedStoryLabel(stringResource(R.string.wrapped_minutes_title), TextAlign.Center)
+                }
+                AuraWrappedFigure(pluralStringResource(R.plurals.wrapped_minutes, shown, shown))
                 AuraWrappedIn(2, settled, reducedMotion) {
                     AuraWrappedStoryDetail(
                         stringResource(R.string.wrapped_minutes_detail, card.plays, card.listeningDays, card.songs, card.artists),
+                        TextAlign.Center,
                     )
                 }
             }
@@ -618,7 +841,7 @@ private fun AuraWrappedStoryCard(
                                 Column(Modifier.weight(1f)) {
                                     Text(
                                         text = "1",
-                                        style = AuraType.ScreenTitle,
+                                        style = AuraWrappedBig,
                                         color = AuraPalette.Teal,
                                         maxLines = 1,
                                         overflow = AuraDefaultOverflow,
@@ -657,14 +880,14 @@ private fun AuraWrappedStoryCard(
                 }
             }
 
-            is WrappedBuilder.Card.NewArtists -> {
+            is WrappedBuilder.Card.NewArtists, is WrappedBuilder.Card.ArtistShare, is WrappedBuilder.Card.MostRepeated -> {
                 auraWrappedArt(card, summary, photos)?.let { art ->
                     AuraWrappedIn(0, settled, reducedMotion) { AuraWrappedHeroArt(art, artSize, settled, reducedMotion) }
                 }
                 AuraWrappedTextBlock(auraWrappedTexts(card, period)!!, settled, reducedMotion)
             }
 
-            is WrappedBuilder.Card.TopDay -> {
+            is WrappedBuilder.Card.TopDay, is WrappedBuilder.Card.TopWeekday, is WrappedBuilder.Card.TopHour -> {
                 auraWrappedArt(card, summary, photos)?.let { art ->
                     AuraWrappedIn(0, settled, reducedMotion) { AuraWrappedHeroArt(art, artSize * 0.8f, settled, reducedMotion) }
                 }
@@ -714,10 +937,31 @@ private fun AuraWrappedStoryCard(
 
 @Composable
 private fun AuraWrappedTextBlock(texts: AuraWrappedTexts, settled: Boolean, reducedMotion: Boolean) {
-    AuraWrappedIn(1, settled, reducedMotion) { AuraWrappedStoryLabel(texts.label) }
-    AuraWrappedIn(2, settled, reducedMotion) { AuraWrappedStoryHeadline(texts.headline) }
+    AuraWrappedIn(1, settled, reducedMotion) { AuraWrappedStoryLabel(texts.label, TextAlign.Center) }
+    AuraWrappedIn(2, settled, reducedMotion) {
+        if (texts.figure) AuraWrappedFigure(texts.headline) else AuraWrappedStoryHeadline(texts.headline, TextAlign.Center)
+    }
     texts.details.forEachIndexed { i, detail ->
-        AuraWrappedIn(3 + i, settled, reducedMotion) { AuraWrappedStoryDetail(detail) }
+        AuraWrappedIn(3 + i, settled, reducedMotion) { AuraWrappedStoryDetail(detail, TextAlign.Center) }
+    }
+}
+
+/**
+ * A headline that opens with a figure («12345 minutos», «23 %», «22:00»): the figure large, written as the phone writes
+ * numbers, and the rest under it. A headline that opens with anything else is drawn as it always was.
+ */
+@Composable
+private fun AuraWrappedFigure(headline: String) {
+    val parts = remember(headline) { StatsFormat.figure(headline) { NumberFormat.getIntegerInstance().format(it) } }
+    if (parts == null) {
+        AuraWrappedStoryHeadline(headline, TextAlign.Center)
+        return
+    }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(text = parts.first, style = AuraWrappedHuge, color = AuraPalette.OnGround, textAlign = TextAlign.Center)
+        if (parts.second.isNotEmpty()) {
+            Text(text = parts.second, style = AuraType.SheetTitle, color = AuraPalette.OnGround, textAlign = TextAlign.Center)
+        }
     }
 }
 
@@ -787,18 +1031,18 @@ private fun AuraWrappedStoryRow(
 }
 
 @Composable
-internal fun AuraWrappedStoryLabel(text: String) {
-    Text(text = text, style = AuraType.CalloutTitle, color = AuraPalette.OnGroundMuted)
+internal fun AuraWrappedStoryLabel(text: String, align: TextAlign? = null) {
+    Text(text = text, style = AuraType.CalloutTitle, color = AuraPalette.OnGroundMuted, textAlign = align)
 }
 
 @Composable
-internal fun AuraWrappedStoryHeadline(text: String) {
-    Text(text = text, style = AuraWrappedBig, color = AuraPalette.OnGround)
+internal fun AuraWrappedStoryHeadline(text: String, align: TextAlign? = null) {
+    Text(text = text, style = AuraWrappedBig, color = AuraPalette.OnGround, textAlign = align)
 }
 
 @Composable
-internal fun AuraWrappedStoryDetail(text: String) {
-    Text(text = text, style = AuraType.CalloutSubtitle, color = AuraPalette.OnGround)
+internal fun AuraWrappedStoryDetail(text: String, align: TextAlign? = null) {
+    Text(text = text, style = AuraType.CalloutSubtitle, color = AuraPalette.OnGround, textAlign = align)
 }
 
 /** The summary card: the same lines as before plus «Compartir como imagen» and its note. */

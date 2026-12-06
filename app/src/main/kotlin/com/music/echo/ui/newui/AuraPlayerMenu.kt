@@ -118,6 +118,8 @@ fun AuraPlayerMenu(
     onShowDetailsDialog: () -> Unit,
     onDismiss: () -> Unit,
     followDoor: PlayerFollowDoor? = null,
+    /** Opened from the full-screen player's own ⋮: the rows for controls that player already shows are left out. */
+    fromPlayer: Boolean = false,
 ) {
     mediaMetadata ?: return
     val context = LocalContext.current
@@ -292,10 +294,12 @@ fun AuraPlayerMenu(
     val isInLibrary = librarySong?.song?.inLibrary != null
     // Owner 2026-10-20: no «Canción» way out for a video whose song audio is refused (SongModePlanning).
     val songBlockedIds by SongModeAvailability.blocked.collectAsState()
-    val hasVideo = (mediaMetadata.hasCompatibleVideo &&
+    val videoChipOnPlayer = (mediaMetadata.hasCompatibleVideo &&
         SongModePlanning.offerSongOption(videoMode, mediaMetadata.isVideoSong, mediaMetadata.id in songBlockedIds)) ||
-        isExportedVideo ||
         !mediaMetadata.podcastVideoUrl.isNullOrEmpty()
+    val hasVideo = videoChipOnPlayer || isExportedVideo
+    // The player's chips («Ver álbum», «Ir al artista», «Suscribirme») are drawn whenever the song names an artist.
+    val artistChipsOnPlayer = fromPlayer && mediaMetadata.artists.any { it.name.isNotBlank() }
     // Sheet already paints FrostFill ([BottomSheetMenu] + LocalAuraFloatingChrome).
     val floatingChrome = LocalAuraFloatingChrome.current
 
@@ -404,7 +408,7 @@ fun AuraPlayerMenu(
         item {
             AuraGlassSlab(modifier = Modifier.padding(horizontal = AuraSpacing.Gutter)) {
                 SlabRowsColumn {
-                    if (artists.isNotEmpty()) {
+                    if (artists.isNotEmpty() && !artistChipsOnPlayer) {
                         row(
                             icon = AuraIcons.Artist,
                             label = stringResource(R.string.go_to_artist),
@@ -440,7 +444,8 @@ fun AuraPlayerMenu(
                     // chip's own door: same tap, same state, same chooser. Only for the song still playing, as the chip.
                     val followable = mediaMetadata.artists.filter { it.name.isNotBlank() }.distinctBy { it.id to it.name }
                     if (followDoor != null && followable.isNotEmpty() &&
-                        followDoor.songId == mediaMetadata.id && playingMetadata?.id == mediaMetadata.id
+                        followDoor.songId == mediaMetadata.id && playingMetadata?.id == mediaMetadata.id &&
+                        !artistChipsOnPlayer
                     ) {
                         val followedEach = followable.map { artist ->
                             androidx.compose.runtime.key(PlayerArtistFollow.key(artist)) {
@@ -474,7 +479,7 @@ fun AuraPlayerMenu(
                             },
                         )
                     }
-                    resolvedAlbum?.let { album ->
+                    if (!(artistChipsOnPlayer && mediaMetadata.album != null)) resolvedAlbum?.let { album ->
                         row(
                             icon = AuraIcons.Album,
                             label = stringResource(R.string.view_album),
@@ -558,7 +563,7 @@ fun AuraPlayerMenu(
                 onToggle = { toggleSection(SECTION_PLAYBACK) },
             ) {
                 if (!isListenTogetherGuest) {
-                    row(
+                    if (!fromPlayer || remoteActive) row(
                         icon = AuraIcons.Shuffle,
                         label = stringResource(R.string.shuffle),
                         iconTint = if (if (remoteActive) remoteShuffle else shuffleModeEnabled) AuraPalette.Teal
@@ -587,7 +592,7 @@ fun AuraPlayerMenu(
                             )
                         },
                     )
-                    row(
+                    if (!fromPlayer) row(
                         icon = AuraIcons.Repeat,
                         label = stringResource(R.string.repeat),
                         iconTint = if (repeatMode != Player.REPEAT_MODE_OFF) AuraPalette.Teal
@@ -655,7 +660,7 @@ fun AuraPlayerMenu(
                         onDismiss()
                     },
                 )
-                row(
+                if (!fromPlayer) row(
                     icon = AuraIcons.PlaylistAdd,
                     label = stringResource(R.string.add_to_playlist),
                     onClick = { ActionLog.tap(ActionId.PMENU_ADD_TO_PLAYLIST); showChoosePlaylistDialog = true },
@@ -663,7 +668,7 @@ fun AuraPlayerMenu(
                 // Row 348 (C2 audit, UI_INVENTORY §3/§5): export a song that is ALREADY downloaded (or not) as
                 // MP3/video. The dialog was wired here but no row opened it, and the player's download
                 // button only offers export for songs that are not downloaded yet.
-                if (enableExportAsMp3 && !isLocalTrack) {
+                if (enableExportAsMp3 && !isLocalTrack && !fromPlayer) {
                     if (isExporting) {
                         row(
                             icon = AuraIcons.Export,
@@ -725,7 +730,7 @@ fun AuraPlayerMenu(
                         },
                     )
                 }
-                if (hasVideo) {
+                if (hasVideo && !(fromPlayer && videoChipOnPlayer)) {
                     row(
                         icon = AuraIcons.Video,
                         label = "Vídeo",
@@ -741,7 +746,7 @@ fun AuraPlayerMenu(
                 // AUDIT FIX (2026-09-04): this was a DUPLICATE "Sonido" row (the fixed section
                 // above already navigates to settings/sound) with its icon swapped with the
                 // Equalizer's — removed; the fixed row keeps Volume + "Sonido".
-                row(
+                if (!fromPlayer) row(
                     icon = AuraIcons.Volume,
                     label = stringResource(R.string.audio_devices),
                     onClick = { ActionLog.tap(ActionId.PMENU_AUDIO_DEVICES); showAudioDeviceSheet = true },
@@ -789,7 +794,7 @@ fun AuraPlayerMenu(
                     },
                 )
                 // Row 893: a cloud song has nothing to share (no link, no phone file).
-                if (!mediaMetadata.id.isCloudMediaId()) row(
+                if (!fromPlayer) if (!mediaMetadata.id.isCloudMediaId()) row(
                     icon = AuraIcons.Share,
                     label = stringResource(R.string.share),
                     onClick = {

@@ -2,6 +2,7 @@ package iad1tya.echo.music.viewmodels
 
 import com.music.innertube.models.SongItem
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -29,5 +30,14 @@ class ArtistListShownRowsTest {
         assertEquals(listOf(found1, looking, found2), ArtistListResolver.shownRows(state))
         assertEquals(listOf(found1, looking, found2), ArtistListResolver.shownRows(state.copy(stalled = true, running = false)))
         assertEquals(rows, ArtistListResolver.shownRows(ArtistListResolver.State(rows = rows, done = true)))
+    }
+
+    /** Owner 2026-12-05: a general failure never hides a whole list (registry row 327). */
+    @Test
+    fun `no missing track settles while no song of the list was found`() {
+        assertFalse(ArtistListResolver.maySettle(emptyList()))
+        assertFalse(ArtistListResolver.maySettle(listOf(settled, null, looking)))
+        // One song found: the owner's rule of 2026-12-04 applies as it was.
+        assertTrue(ArtistListResolver.maySettle(listOf(settled, found1, null)))
     }
 }

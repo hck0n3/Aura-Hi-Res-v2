@@ -264,6 +264,36 @@ internal class FillCursor {
 private class Judged(val verdict: StyleContinuity.Verdict, val candidate: ContextLane.Candidate)
 
 /**
+ * The queue's title for the readers that take a STYLE from its words: none for a request that rules styles out («… sin reggaetón»), whose
+ * title names what is not wanted. The request's own words say so too (its queue keeps its id and its text as its title; its target is
+ * only kept in memory). Any other list's name is read as it is: «mix sin pausa de cumbias» rules nothing out.
+ */
+internal fun MusicService.radioSeedStyleTitle(): String? =
+    radioSeedTitle?.takeIf {
+        iad1tya.echo.music.reco.RequestStyleTargets.get(radioOriginContextId)?.excluded.isNullOrEmpty() &&
+            (!iad1tya.echo.music.reco.QuickSkipLog.isMusicRequestContext(radioOriginContextId) ||
+                runCatching { iad1tya.echo.music.playlistimport.MusicRequestIntent.parse(it).excludedStyles.isEmpty() }.getOrDefault(true))
+    }
+
+/**
+ * Whether the queue's title names the Christian lane; for a request that rules a style or the faith itself out («… sin gospel», «… sin
+ * música cristiana»), by what is left of it.
+ */
+internal fun MusicService.radioSeedTitleIsChristian(): Boolean {
+    val title = radioSeedTitle ?: return false
+    val intent = if (!iad1tya.echo.music.reco.QuickSkipLog.isMusicRequestContext(radioOriginContextId)) {
+        null
+    } else {
+        runCatching { iad1tya.echo.music.playlistimport.MusicRequestIntent.parse(title) }.getOrNull()
+    }
+    return if (intent == null || (intent.excludedStyles.isEmpty() && intent.excludedTerms.none { GenreLane.laneOf(it) == GenreLane.CHRISTIAN })) {
+        GenreLane.laneOf(title) == GenreLane.CHRISTIAN
+    } else {
+        intent.christian
+    }
+}
+
+/**
  * Filters [items] to the continuation's exact style and language. [anchor] is the song the continuation
  * comes from (single-song case); [collection] says the continuation is a finished album/playlist's
  * ([MusicService.radioSeedPool]), whose styles then rule. With [allowSearch], when fewer than [minMatches]
@@ -385,7 +415,7 @@ internal suspend fun MusicService.exactStyleFilter(
     val seedArtists: List<Pair<String, String?>>
     var laneMixed = false
     if (collection && pool.isNotEmpty()) {
-        val nameStyle = MusicStyle.fromText(radioSeedTitle)
+        val nameStyle = MusicStyle.fromText(radioSeedStyleTitle())
         // Row 554: the faith of the context also counts what is KNOWN of the artist (Last.fm tags learned before), not only the words
         // of the title/album. A Christian rapper whose song titles say nothing about it made the target «not Christian», and the
         // queue drifted to secular rap (owner log 2026-10-30).
@@ -403,7 +433,7 @@ internal suspend fun MusicService.exactStyleFilter(
         detected = StyleContinuity.Target(
             styles = StyleContinuity.collectionStyles(trackStyles, nameStyle) ?: ContextLane.fewKnownStyles(trackStyles),
             language = titleLanguage ?: contextLanguage.code,
-            christian = christianTracks * 2 >= pool.size || GenreLane.laneOf(radioSeedTitle) == GenreLane.CHRISTIAN,
+            christian = christianTracks * 2 >= pool.size || radioSeedTitleIsChristian(),
         )
         laneMixed = titleLanguage == null && contextLanguage.mixed
         trackFamilies = poolTexts.mapIndexed { i, t -> familyFor(t, trackStyles[i]) }
@@ -430,7 +460,9 @@ internal suspend fun MusicService.exactStyleFilter(
         return@withContext null
     }
     // Fila 361: a "Pedir música" queue continues what was ASKED (styles, language, faith), not a guess.
-    val requested = iad1tya.echo.music.reco.RequestStyleTargets.get(radioOriginContextId)
+    val requestTarget = iad1tya.echo.music.reco.RequestStyleTargets.get(radioOriginContextId)
+    // «… sin reggaetón» alone names nothing to follow: the queue keeps its own lane and only the exclusion travels (see `rejected`).
+    val requested = requestTarget?.takeIf { !it.styles.isNullOrEmpty() || it.language != null || it.era != null }
     // Row 605: a context that is itself children's music (a third of its songs say so, or the song it continues, or the user asked for it)
     // keeps taking children's songs; any other context leaves them out.
     val contextKids = "infantil" in (requested?.styles.orEmpty()) || (
@@ -449,7 +481,8 @@ internal suspend fun MusicService.exactStyleFilter(
         heardToTheEnd = st.confirmedStyles.toSet(),
     )
     if (stable != null && st.lockedStyles == null) st.lockedStyles = stable
-    val base = requested ?: if (stable != null) detected.copy(styles = stable) else detected
+    val base = requested
+        ?: (if (stable != null) detected.copy(styles = stable) else detected).copy(excluded = requestTarget?.excluded.orEmpty())
     val override = st.override
     val target = StyleContinuity.applyOverride(base, override)
     st.follow.value = StyleContinuity.Follow(
@@ -604,6 +637,8 @@ internal suspend fun MusicService.exactStyleFilter(
                 !t.artists.any { it.trim().lowercase() in ownArtists }) ||
             (!languageOnly && known != null && known !in target.styles.orEmpty() && known !in st.confirmedStyles &&
                 (st.skippedStyles[known] ?: 0) >= STYLE_SKIPS_TO_REJECT) ||
+            // «Sin reggaetón»: what is KNOWN to be a style the request ruled out; an unknown one says nothing, and never by family.
+            (known != null && known in target.excluded) ||
             (secularContext && provenChristian(t) && !t.artists.any { it.trim().lowercase() in ownArtists })
         val evidence = languageEvidence(t)
         val verdict = when {
@@ -776,7 +811,7 @@ internal suspend fun MusicService.exactStyleFilter(
             // KNOWN and fits the lane (relatedOk alone answers yes for an unknown artist); the rest leave — but only when enough
             // songs stay, so the queue never runs dry. Steps 0-1 (style proven) are untouched, as the AI never removed them either.
             val enoughLocal = minOf(minMatches, StyleContinuity.ENOUGH_TO_DROP_UNKNOWN)
-            val localDrop = doubtful.filter { i ->
+            val weak = doubtful.filter { i ->
                 val step = ContextLane.tier(lane, judged[i].candidate) ?: return@filter false
                 if (step < 2) return@filter false
                 val t = all[i].trackText()
@@ -784,6 +819,16 @@ internal suspend fun MusicService.exactStyleFilter(
                 val knownFit = artistStyle(t.primary) != null && relatedOk(t.primary.orEmpty())
                 !ownContext && !knownFit
             }
+            // Owner 2026-12-05 («… sin IA, quiero que actúe como si estuviera activa la IA»): graded, no longer all or nothing —
+            // see [ContextLane.weakestToDrop]. A candidate whose known genre family is the lane's stays before a total unknown.
+            val localDrop = ContextLane.weakestToDrop(
+                steps = weak.map { i -> ContextLane.tier(lane, judged[i].candidate) ?: ContextLane.MAX_TIER },
+                familyFit = weak.map { i -> judged[i].candidate.family?.let { it in lane.families } == true },
+                staying = judged.indices.count { i ->
+                    i !in weak && all[i].mediaId !in heardInBatch && ContextLane.tier(lane, judged[i].candidate) != null
+                },
+                enough = enoughLocal,
+            ).map { weak[it] }
             val remaining = judged.indices.count { i ->
                 i !in localDrop && all[i].mediaId !in heardInBatch && ContextLane.tier(lane, judged[i].candidate) != null
             }

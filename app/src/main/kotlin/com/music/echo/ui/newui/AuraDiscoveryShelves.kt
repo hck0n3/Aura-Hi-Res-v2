@@ -229,12 +229,13 @@ internal class AuraDiscoveryActions(
  */
 internal fun auraOpenSpotifyList(navController: NavController, playlist: DiscoveryParsers.SpotifyPlaylistCard) {
     val key = ArtistLists.spotifyKey(playlist.id) ?: return
-    auraOpenDiscoveryList(navController, key, playlist.title)
+    auraOpenDiscoveryList(navController, key, playlist.title, playlist.imageUrl)
 }
 
-/** Opens [key] (a Spotify playlist or an Apple release) as the artist page's song list, without playback. */
-internal fun auraOpenDiscoveryList(navController: NavController, key: ArtistLists.Key, title: String) {
+/** Opens [key] (a Spotify playlist or an Apple release) as the artist page's song list, without playback; [cover] is the image of its card. */
+internal fun auraOpenDiscoveryList(navController: NavController, key: ArtistLists.Key, title: String, cover: String? = null) {
     ArtistListResolver.register(key, title)
+    ArtistListResolver.registerCover(key, cover)
     navController.navigateOnce(
         "artist/$AURA_DISCOVERY_ROUTE_OWNER/items?browseId=${ArtistSectionBuffer.PLAYLIST_BUFFER_BROWSE_ID}&params=${key.value}",
     )

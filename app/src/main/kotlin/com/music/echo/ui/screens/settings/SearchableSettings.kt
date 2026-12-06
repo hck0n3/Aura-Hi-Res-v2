@@ -86,6 +86,7 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             Triple("Last.fm", "Cuentas", "settings/accounts"),
             Triple("ListenBrainz", "Cuentas", "settings/accounts"),
             Triple("Scrobbling", "Cuentas", "settings/accounts"),
+            Triple(stringResource(R.string.your_youtube_playlists), "Cuentas", "settings/accounts"),
             Triple("Importar de Spotify", "Cuentas", "settings/spotify_import"),
             // --- Scrobbling (settings/lastfm) ---
             Triple(stringResource(R.string.lastfm_integration), "Scrobbling", "settings/lastfm"),
@@ -373,8 +374,6 @@ fun getAllSearchableSettings(): List<Triple<String, String, String>> {
             // Registry 811 (owner H6b): streaming quality per network, in the same «Ahorro de datos» group.
             Triple(stringResource(R.string.stream_quality_wifi), "Reproductor", "settings/player"),
             Triple(stringResource(R.string.stream_quality_mobile), "Reproductor", "settings/player"),
-            Triple(stringResource(R.string.audio_quality), "Reproductor", "settings/player"),
-            Triple(stringResource(R.string.download_quality_title), "Reproductor", "settings/player"),
             Triple(stringResource(R.string.crossfade_beta_title), "Reproductor", "settings/player"),
             Triple(stringResource(R.string.crossfade_beta_message), "Reproductor", "settings/player"),
             Triple(stringResource(R.string.player), "Reproductor", "settings/player"),

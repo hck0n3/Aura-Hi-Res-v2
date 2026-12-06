@@ -260,4 +260,52 @@ class OfflineSessionMachineTest {
         assertFalse(m.hasEvidence())
         assertNull(m.onConnectivityFailure("p", systemHasNetwork = true, epoch = 1, nowMs = expiredAt + 1))
     }
+
+    // ---- the second opinion: after a lone failure, ONE other item is resolved in the background ---------------------
+
+    @Test
+    fun `a lone failure with a network present asks for a second opinion once per window`() {
+        val m = machine()
+        assertFalse("no failure, nothing to confirm", m.shouldAskSecondOpinion(systemHasNetwork = true, nowMs = 0))
+        m.onConnectivityFailure("a", systemHasNetwork = true, epoch = 1, nowMs = 0)
+        assertTrue(m.shouldAskSecondOpinion(systemHasNetwork = true, nowMs = 1))
+        m.onConnectivityFailure("a", systemHasNetwork = true, epoch = 1, nowMs = 3_000)
+        assertFalse("the retry of the same song does not ask again", m.shouldAskSecondOpinion(systemHasNetwork = true, nowMs = 3_001))
+        assertFalse("asking is not evidence", m.active)
+    }
+
+    @Test
+    fun `the second opinion that fails for lack of internet is the second song`() {
+        val m = machine()
+        m.onConnectivityFailure("a", systemHasNetwork = true, epoch = 1, nowMs = 0)
+        assertTrue(m.shouldAskSecondOpinion(systemHasNetwork = true, nowMs = 1))
+        assertEquals(
+            OfflineSessionReason.REPEATED_FAILURE,
+            m.onConnectivityFailure("probe", systemHasNetwork = true, epoch = 1, nowMs = 2_000),
+        )
+        assertFalse("a session needs no second opinion", m.shouldAskSecondOpinion(systemHasNetwork = true, nowMs = 2_001))
+    }
+
+    @Test
+    fun `a second opinion that works clears the failure and is not asked again inside the window`() {
+        val m = machine()
+        m.onConnectivityFailure("a", systemHasNetwork = true, epoch = 1, nowMs = 0)
+        assertTrue(m.shouldAskSecondOpinion(systemHasNetwork = true, nowMs = 1))
+        assertFalse(m.onNetworkWorked())
+        assertNull(m.onConnectivityFailure("a", systemHasNetwork = true, epoch = 1, nowMs = 5_000))
+        assertFalse("one resolve per window, even on a working network", m.shouldAskSecondOpinion(systemHasNetwork = true, nowMs = 5_001))
+        assertNull(m.onConnectivityFailure("a", systemHasNetwork = true, epoch = 1, nowMs = window + 2))
+        assertTrue(m.shouldAskSecondOpinion(systemHasNetwork = true, nowMs = window + 3))
+    }
+
+    @Test
+    fun `no network or an old failure asks nothing, and a refusal does not spend the window`() {
+        val m = machine()
+        m.onConnectivityFailure("a", systemHasNetwork = true, epoch = 1, nowMs = 0)
+        assertFalse("no network at all is the system's own answer", m.shouldAskSecondOpinion(systemHasNetwork = false, nowMs = 1))
+        assertTrue("the refusal spent nothing", m.shouldAskSecondOpinion(systemHasNetwork = true, nowMs = 2))
+        val old = machine()
+        old.onConnectivityFailure("a", systemHasNetwork = true, epoch = 1, nowMs = 0)
+        assertFalse("a failure outside the window is no evidence", old.shouldAskSecondOpinion(systemHasNetwork = true, nowMs = window))
+    }
 }

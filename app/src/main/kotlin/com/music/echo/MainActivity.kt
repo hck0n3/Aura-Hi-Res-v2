@@ -445,6 +445,10 @@ class MainActivity : ComponentActivity() {
         iad1tya.echo.music.ui.newui.AuraVisualizerHub.setAppVisible(true)
         // Battery/heat (audit 2026-10-20): UI-feeding loops without a frame clock (see AppForeground) park while off screen.
         iad1tya.echo.music.utils.AppForeground.set(true)
+        // A network change the callback did not deliver while the app was off screen is read once on return (no polling).
+        iad1tya.echo.music.utils.NetworkState.refresh()
+        // On any tab: a network that arrived without validation while the app was off screen (or before it started) is asked.
+        iad1tya.echo.music.utils.NetworkState.checkInternet()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -3347,7 +3351,8 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        val listenCode = uri.getQueryParameter("code")
+        // vnd.youtube:<id> and spotify:track:<id> are opaque: reading a query parameter of one throws.
+        val listenCode = if (!uri.isHierarchical) null else uri.getQueryParameter("code")
             ?: uri.getQueryParameter("room")
             ?: uri.pathSegments.getOrNull(1)
         val isListenLink = uri.pathSegments.firstOrNull() == "listen" || uri.host?.equals("listen", ignoreCase = true) == true
@@ -3366,7 +3371,7 @@ class MainActivity : ComponentActivity() {
                 ssp.startsWith("//") -> ssp.removePrefix("//").substringAfterLast('/').substringBefore('?').substringBefore('&')
                 else -> ssp.substringBefore('?').substringBefore('&')
             }.trim()
-            if (videoId.isNotBlank()) playVideo(videoId, uri.getQueryParameter("list"))
+            if (videoId.isNotBlank()) playVideo(videoId, if (uri.isHierarchical) uri.getQueryParameter("list") else null)
             return
         }
 

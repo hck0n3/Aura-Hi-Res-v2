@@ -59,11 +59,15 @@ class TvHomeBackdropGuardTest {
         assertFalse(components.contains("AuraAmbientMotion") || components.contains("auraBloom("))
         assertEquals(256, TV_WASH_RASTER_PX)
         assertTrue(main("ui/newui/AuraBloom.kt").contains("internal suspend fun extractAuraBloom("))
-        // Only Inicio washes: the album, list, artist and Novedades backdrops are as they were.
+        // Only Inicio's backdrop washes: the album, list, artist and Novedades backdrops are as they were (their pages keep the
+        // playing / own cover's tint of the 2.0.70-beta1, `Modifier.tvCoverWash`).
         val washers = File(root, "app/src/main/kotlin/com/music/echo/ui/tv").listFiles().orEmpty()
             .filter { it.extension == "kt" && it.readText().contains("wash = true") }
             .map { it.name }
         assertEquals(listOf("TvHomeScreen.kt"), washers)
+        // Merged with that branch: Inicio has ONE colour, this one; never the playing cover's tint painted over it.
+        val home = main("ui/tv/TvHomeScreen.kt")
+        assertFalse(home.contains(".tvCoverWash(") || home.contains("rememberTvPlayingTint()"))
     }
 
     @Test

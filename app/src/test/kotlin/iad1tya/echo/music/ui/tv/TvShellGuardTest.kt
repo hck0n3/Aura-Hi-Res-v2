@@ -299,8 +299,12 @@ class TvShellGuardTest {
         val col = main("ui/tv/TvCollectionScreens.kt")
         assertTrue(col.contains("FlowRow(") && col.contains("actions()"))
         assertTrue("the cover gives way, the play never", col.contains("BoxWithConstraints(Modifier.weight(1f, fill = false)) {"))
-        for (screen in listOf("TvAlbumScreen(", "TvOnlinePlaylistScreen(", "TvSongCollection(")) {
-            val actions = col.substringAfter("internal fun $screen").substringAfter("actions = {").substringBefore("content = {")
+        for (screen in listOf(
+            "internal fun TvAlbumScreen(", "internal fun TvOnlinePlaylistScreen(", "internal fun TvLocalPlaylistScreen(",
+            "private fun TvSongListPage(",
+        )) {
+            assertTrue(screen, col.contains(screen))
+            val actions = col.substringAfter(screen).substringAfter("actions = {").substringBefore("content = {")
             assertTrue("$screen: the play first", actions.indexOf("TvPlayButton(") in 0 until actions.indexOf("TvCircleButton("))
             assertTrue(actions.contains("modifier = Modifier.focusRequester(memory.fallback),"))
         }
@@ -500,38 +504,43 @@ class TvShellGuardTest {
     @Test
     fun `the automatic lists draw the TV page on the TV form and keep every action of the Aura page`() {
         // Row 941: Me gusta, Descargado, Exportado, Mi Top and En caché opened from Inicio drew the phone page under the TV bar.
+        // Merged with the 2.0.70-beta1 branch: ONE TV page for them, drawn by their routes; «Gestionar» opens the Aura page.
+        val nav = main("ui/screens/NavigationBuilder.kt")
+        for ((tvScreen, host) in listOf(
+            "TvAutoPlaylistScreen" to "AutoPlaylistScreenHost", "TvCachePlaylistScreen" to "CachePlaylistScreenHost",
+            "TvTopPlaylistScreen" to "TopPlaylistScreenHost",
+        )) {
+            assertTrue(tvScreen, nav.contains("if (rememberIsTvShell()) TvScaled { $tvScreen(navController) } else $host(navController, scrollBehavior)"))
+        }
+        for (route in listOf(
+            "\$TV_AUTO_PLAYLIST_MANAGE_ROUTE/{playlist}", "\$TV_CACHE_PLAYLIST_MANAGE_ROUTE/{playlist}", "\$TV_TOP_PLAYLIST_MANAGE_ROUTE/{top}",
+        )) {
+            assertTrue(route, nav.contains("route = \"$route\","))
+        }
+        // No second TV page inside the Aura scaffold: on the TV it is what «Gestionar» shows.
         val collections = main("ui/newui/AuraCollectionScreens.kt")
-        val scaffold = collections.substringAfter("internal fun AuraSongCollectionScaffold(").substringBefore("// ── Cabecera de la colección")
-        assertTrue(scaffold.contains("val tvShell = rememberIsTvShell()"))
-        val gate = scaffold.indexOf("if (tvShell && !tvManage) {")
-        assertTrue("the TV page first, on the design screen", gate > 0 && scaffold.indexOf("TvScaled {\n            TvSongCollection(") > gate)
-        assertTrue("the phone page after the gate, as it was", scaffold.indexOf("val menuState = LocalMenuState.current") > gate)
-        // Each screen's own menus, sort, extra rows and empty step pass through; nothing is re-derived for the TV.
-        for (arg in listOf(
-            "onHeaderMenu = onHeaderMenu,", "onSongMenu = onSongMenu,", "sortItem = sortItem,", "extraItems = extraItems,",
-            "extraItemsPresent = extraItemsPresent,", "onEmptyAction = onEmptyAction,", "videoPosterLayout = videoPosterLayout,",
-        )) {
-            assertTrue(arg, scaffold.contains(arg))
-        }
-        // «Gestionar»: the Aura page in place (search, selection, swipes); Back and its back arrow return to the TV page.
-        assertTrue(scaffold.contains("onManage = { tvManage = true },"))
-        assertTrue(scaffold.contains("BackHandler(enabled = tvManage) { tvManage = false }"))
-        assertTrue(scaffold.contains("tvManage -> tvManage = false"))
-        val tv = main("ui/tv/TvCollectionScreens.kt").substringAfter("internal fun TvSongCollection(")
+        assertFalse(collections.contains("rememberIsTvShell()") || collections.contains("TvSongCollection("))
+        val tv = main("ui/tv/TvCollectionScreens.kt")
+        assertFalse(tv.contains("TvSongCollection("))
+        val page = tv.substringAfter("private fun TvSongListPage(").substringBefore("internal fun TvAutoPlaylistScreen(")
         for (call in listOf(
-            "rememberAuraSongCollectionShuffle(songs, contextId, queueTitle)", "auraCollectionCovers(songs, coverUrl)",
-            "AuraCollectionCover(covers, size, seed)", "extraItems?.invoke(this, false)", "sortItem(songs)", "onHeaderMenu()",
-            "onSongMenu(song)", "TvAboutCard(", "ActionLog.tap(ActionId.TV_COL_MANAGE); onManage()",
-            "TvPillButton(text = emptyActionLabel, onClick = onEmptyAction",
-            "if (videoPosterLayout) playerConnection.enterVideoModeIfNeeded(forceFromUserTap = true)",
+            "auraStartSongCollectionShuffle(playerConnection, title, list, contextId, shufflePlayedSet, resetMemory)",
+            "ActionLog.tap(ActionId.TV_COL_MANAGE); navController.navigateOnce(manageRoute)",
+            "onSongMenu(song)",
+            "if (videos) playerConnection.enterVideoModeIfNeeded(forceFromUserTap = true)",
         )) {
-            assertTrue(call, tv.contains(call))
+            assertTrue(call, page.contains(call))
         }
-        // The phone header shuffles and draws its mosaic through the very same functions.
-        val header = collections.substringAfter("internal fun AuraCollectionHeader(").substringBefore("internal fun auraCollectionCovers(")
-        assertTrue(header.contains("val onShuffleClick = rememberAuraSongCollectionShuffle(songs, contextId, queueTitle)"))
-        assertTrue(header.contains("AuraCollectionCover(covers, coverSize, seed)"))
-        assertEquals("one shuffle body", 1, Regex("""rememberShuffleMemoryPrompt\(""").findAll(collections).count())
+        // Each list keeps the Aura page's context id, order, song-menu flags and the sync of «Me gusta» on opening.
+        assertTrue(tv.contains("contextId = \"AP:\$playlistId\","))
+        assertTrue(tv.contains("auraSortedCachedSongs(cachedSongs, sortType, sortDescending)"))
+        assertTrue(tv.contains("contextId = \"AP:top:\" + period.name,"))
+        assertTrue(tv.contains("isFromCache = true,") && tv.contains("exportedVideoActionsOnly = videos,"))
+        assertTrue(tv.contains("if (ytmSync && playlistId == \"liked\") viewModel.syncLikedSongs()"))
+        // The phone header shuffles through the very same function.
+        val header = collections.substringAfter("internal fun AuraCollectionHeader(").substringBefore("internal fun AuraCollectionCover(")
+        assertTrue(header.contains("auraStartSongCollectionShuffle(playerConnection, queueTitle, songs, contextId, playedForStart, resetMemory)"))
+        assertEquals("one shuffle body", 1, Regex("""ShuffleContexts\.seedPlayedIds\(""").findAll(collections).count())
     }
 
     @Test
@@ -540,6 +549,17 @@ class TvShellGuardTest {
         val tv = main("ui/tv/TvArtistItemsScreen.kt")
         val items = main("ui/newui/AuraArtistItemsScreen.kt")
         val grid = main("ui/newui/AuraAlbumGridScreens.kt")
+        // Merged with the 2.0.70-beta1 branch: a list brought from another platform keeps that branch's playlist page on the TV
+        // too (Aleatorio, Descargar, Buscar, Más, buttons that wait while the list is matched); every other section, the TV page.
+        val nav = main("ui/screens/NavigationBuilder.kt")
+        assertTrue(
+            nav.contains(
+                "val externalList = backStackEntry.arguments?.getString(\"browseId\") ==\n" +
+                    "            iad1tya.echo.music.ui.screens.artist.ArtistSectionBuffer.PLAYLIST_BUFFER_BROWSE_ID",
+            ),
+        )
+        assertTrue(nav.contains("if (rememberIsTvShell() && !externalList) {\n            TvScaled { TvArtistItemsScreen(navController) }"))
+        assertTrue(items.contains("if (viewModel.isSongPlaylist) {\n        AuraExternalListScreen(navController, viewModel)"))
         // The same data and rules as the Aura page: the view model, the list's front-of-queue searches, the song-list test.
         assertTrue(tv.contains("viewModel: ArtistItemsViewModel = hiltViewModel(),"))
         assertTrue(tv.contains("viewModel.setListShown(listVisible)") && items.contains("viewModel.setListShown(listVisible)"))

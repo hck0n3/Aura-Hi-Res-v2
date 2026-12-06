@@ -22,6 +22,10 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
@@ -42,6 +46,11 @@ constructor(
     val query = MutableStateFlow("")
     private val _viewState = MutableStateFlow(SearchSuggestionViewState())
     val viewState = _viewState.asStateFlow()
+
+    // The cover already looked up for a suggestion text (null = it names nothing with one): no text is asked twice.
+    private val suggestionArtMemory = object : LinkedHashMap<String, YTItem?>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, YTItem?>?) = size > SUGGESTION_ART_MEMORY
+    }
 
     init {
         viewModelScope.launch {
@@ -102,7 +111,7 @@ constructor(
                                             YouTube.searchSuggestions(query).getOrNull()
                                         }
 
-                                    emit(
+                                    val suggested =
                                         SearchSuggestionViewState(
                                             history = history,
                                             suggestions =
@@ -122,7 +131,29 @@ constructor(
                                                 .orEmpty(),
                                             isFromLink = parsedUrl != null
                                         )
-                                    )
+                                    emit(suggested)
+
+                                    val rows = suggested.suggestions.take(SUGGESTION_ART_ROWS)
+                                    val ownByTitle = suggested.items.associateBy { it.title.lowercase() }
+                                    val art = HashMap<String, YTItem>()
+                                    rows.forEach { text ->
+                                        (suggestionArtMemory[text] ?: ownByTitle[text.lowercase()])?.let { art[text] = it }
+                                    }
+                                    if (art.isNotEmpty()) emit(suggested.copy(suggestionArt = art.toMap()))
+                                    val unknown = rows.filter { it !in art && !suggestionArtMemory.containsKey(it) }
+                                    if (unknown.isNotEmpty()) {
+                                        // Only once the typing pauses: the next key cancels this coroutine (flatMapLatest above).
+                                        delay(SUGGESTION_ART_PAUSE_MS)
+                                        unknown.chunked(SUGGESTION_ART_PARALLEL).forEach { chunk ->
+                                            val found = coroutineScope {
+                                                chunk.map { text ->
+                                                    async { text to suggestionArt(text, hideExplicit, hideVideoSongs) }
+                                                }.awaitAll()
+                                            }
+                                            found.forEach { (text, item) -> if (item != null) art[text] = item }
+                                            emit(suggested.copy(suggestionArt = art.toMap()))
+                                        }
+                                    }
                                 }
                             }
                     }
@@ -130,6 +161,16 @@ constructor(
                     _viewState.value = it
                 }
         }
+    }
+
+    private suspend fun suggestionArt(text: String, hideExplicit: Boolean, hideVideoSongs: Boolean): YTItem? {
+        val result = YouTube.searchSuggestions(text).getOrNull() ?: return null
+        val item = result.recommendedItems
+            .filterExplicit(hideExplicit)
+            .filterVideoSongs(hideVideoSongs)
+            .firstOrNull()
+        suggestionArtMemory[text] = item
+        return item
     }
 
     private suspend fun fetchParsedUrlItem(parsedUrl: YouTubeUrlParser.ParsedUrl): YTItem? {
@@ -161,4 +202,10 @@ data class SearchSuggestionViewState(
     val suggestions: List<String> = emptyList(),
     val items: List<YTItem> = emptyList(),
     val isFromLink: Boolean = false,
+    val suggestionArt: Map<String, YTItem> = emptyMap(),
 )
+
+private const val SUGGESTION_ART_ROWS = 8
+private const val SUGGESTION_ART_PARALLEL = 4
+private const val SUGGESTION_ART_PAUSE_MS = 350L
+private const val SUGGESTION_ART_MEMORY = 200

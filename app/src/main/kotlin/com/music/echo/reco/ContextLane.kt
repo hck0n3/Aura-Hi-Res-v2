@@ -357,6 +357,21 @@ object ContextLane {
         }
     }
 
+    /**
+     * Owner 2026-12-05 («la cola infinita… cuando actúa sin IA, quiero que actúe como si estuviera activa la IA»): which of the
+     * style-unproven candidates the LOCAL second opinion found no reason to keep it removes. It was all or nothing: every one of
+     * them left, or — when that would leave fewer than [enough] songs — none did, and the filler was whatever came first, even
+     * with the context's own artist one step below. Now they leave one by one: only as many stay as are needed for [enough] songs
+     * to be left ([staying] = the candidates that stay whatever is decided here), best step first ([steps], as [choose] takes
+     * them) and, inside a step, one whose genre family is known to be the lane's ([familyFit]) before one nothing is known about,
+     * then the caller's order. Returns the positions to remove. It only ever removes, and never below [enough]. Pure.
+     */
+    fun weakestToDrop(steps: List<Int>, familyFit: List<Boolean>, staying: Int, enough: Int): Set<Int> {
+        require(steps.size == familyFit.size)
+        val room = (enough - staying).coerceAtLeast(0)
+        return steps.indices.sortedWith(compareBy({ steps[it] }, { if (familyFit[it]) 0 else 1 })).drop(room).toSet()
+    }
+
     fun <T> choose(items: List<T>, tiers: List<Int?>, christianFirst: List<Boolean>, enough: Int): List<T> {
         require(items.size == tiers.size && items.size == christianFirst.size)
         var cutoff = 0

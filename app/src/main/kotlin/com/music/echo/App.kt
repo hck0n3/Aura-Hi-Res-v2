@@ -513,6 +513,10 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
                     level == android.content.ComponentCallbacks2.TRIM_MEMORY_MODERATE ||
                     level == android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE,
             )
+            // 2026-12-05 (low-end devices): the album, artist and playlist pages' session copies that only make the next visit faster.
+            iad1tya.echo.music.viewmodels.AlbumViewModel.trimMemory()
+            iad1tya.echo.music.viewmodels.ArtistViewModel.trimMemory()
+            iad1tya.echo.music.viewmodels.OnlinePlaylistViewModel.trimMemory()
         }
         if (level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
             level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||

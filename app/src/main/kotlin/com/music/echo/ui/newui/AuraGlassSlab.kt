@@ -100,6 +100,7 @@ internal fun AuraGlassRow(
     iconTint: Color = AuraPalette.OnGround,
     enabled: Boolean = true,
     trailing: (@Composable () -> Unit)? = null,
+    leading: (@Composable () -> Unit)? = null,
 ) {
     // Row 897: the remote reaches a control in [trailing] by key (it sits inside the row's own focus target).
     val tvTrailing = if (trailing != null) rememberTvRowTrailingFocus() else null
@@ -116,7 +117,10 @@ internal fun AuraGlassRow(
             .heightIn(min = AuraGlassRowMinHeight)
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
-        if (icon != null) {
+        if (leading != null) {
+            leading()
+            Spacer(Modifier.width(16.dp))
+        } else if (icon != null) {
             Icon(
                 painter = painterResource(icon),
                 contentDescription = null,

@@ -500,7 +500,9 @@ fun Thumbnail(
     // each queue change — a burst of N full-size downloads when only the next few will be seen.
     // Prewarm a small window ahead of the current song; distant covers load on scroll (the disk
     // cache serves repeats). Keyed on currentMediaIndex too so the window slides with the song.
-    LaunchedEffect(mediaItems, currentMediaIndex) {
+    val coverWindowPx = playerCoverWindowPx()
+    val dataSaverForCover by rememberPreference(iad1tya.echo.music.constants.DataSaverEnabledKey, false)
+    LaunchedEffect(mediaItems, currentMediaIndex, coverWindowPx, dataSaverForCover, hidePlayerThumbnail) {
         for (i in prewarmIndices(mediaItems.size, currentMediaIndex, PREWARM_AHEAD)) {
             val artworkUri = mediaItems[i].mediaMetadata.artworkUri?.toString()?.resize(1200, 1200) ?: continue
             val request = ImageRequest.Builder(context)
@@ -509,6 +511,12 @@ fun Thumbnail(
                 .diskCachePolicy(CachePolicy.ENABLED)
                 .build()
             SingletonImageLoader.get(context).enqueue(request)
+            // The NEXT song's cover in the rendition the cover itself asks for (one function); the current one is already loading there.
+            // Never under Data Saver (nothing new is fetched ahead there); in Lean mode both are the same file.
+            val coverUri = playerCoverUrl(artworkUri, dataSaverForCover, iad1tya.echo.music.utils.LeanMode.isOn(), coverWindowPx)
+            if (i != currentMediaIndex && !hidePlayerThumbnail && !dataSaverForCover && coverUri != artworkUri) {
+                SingletonImageLoader.get(context).enqueue(request.newBuilder().data(coverUri).build())
+            }
         }
     }
 
@@ -715,6 +723,7 @@ fun Thumbnail(
                                 currentMediaId = mediaMetadata?.id,
                                 currentMediaThumbnail = mediaMetadata?.thumbnailUrl,
                                 currentIsVideoSong = mediaMetadata?.isVideoSong == true,
+                                coverWindowPx = coverWindowPx,
                                 playerBackground = playerBackground,
                                 host = host,
                                 appleMusicCoverStyle = appleMusicCoverStyle,
@@ -801,6 +810,8 @@ private fun ThumbnailItem(
     currentMediaThumbnail: String? = null,
     /** HALLAZGO-057: is the CURRENT song a video? Video covers always fill their frame. */
     currentIsVideoSong: Boolean = false,
+    /** See [playerCoverWindowPx]. The default keeps the 2048 px rendition. */
+    coverWindowPx: Float = Float.MAX_VALUE,
     playerBackground: PlayerBackgroundStyle = PlayerBackgroundStyle.DEFAULT,
     /** See [ThumbnailHost]. */
     host: ThumbnailHost = ThumbnailHost.OPAQUE_DARK,
@@ -1005,11 +1016,11 @@ private fun ThumbnailItem(
                 // Owner 2026-12-02 («en la más alta calidad posible»): outside Data Saver and Lean mode the player asks for a
                 // 2048 px rendition (the list bucket of 1200 px was below the Fold's unfolded cover) and, for a video, the
                 // 1280×720 maxresdefault instead of the 480×360 hqdefault (see ThumbnailImage for its fallback).
+                // 2026-12-05: 2048 px only where the window can draw more than 1200 px; never fewer pixels than the cover shows ([playerCoverPx]).
                 val lean = iad1tya.echo.music.utils.LeanMode.isOn()
                 val highQualityCover = !dataSaverForCover && !lean
-                val coverPx = if (dataSaverForCover) 544 else if (lean) 800 else PLAYER_COVER_MAX_PX
                 ThumbnailImage(
-                    artworkUri = if (highQualityCover) artworkUriToUse?.resizePlayerCover(coverPx) else artworkUriToUse?.resize(coverPx, coverPx),
+                    artworkUri = artworkUriToUse?.let { playerCoverUrl(it, dataSaverForCover, lean, coverWindowPx) },
                     highQuality = highQualityCover,
                     cropArtwork = cropAlbumArt || isVideoCover,
                     backdrop = artworkBackdrop
@@ -1451,6 +1462,30 @@ fun prewarmIndices(queueSize: Int, currentIndex: Int, ahead: Int): List<Int> {
     val start = currentIndex.coerceIn(0, queueSize - 1)
     val end = minOf(start + ahead, queueSize - 1)
     return (start..end).toList()
+}
+
+/** The smaller side, in pixels, of the window the cover is drawn in. A foldable counts as unbounded, so unfolding never swaps the rendition. */
+@Composable
+private fun playerCoverWindowPx(): Float {
+    val context = LocalContext.current
+    val foldable = remember(context) { iad1tya.echo.music.ui.screens.settings.hasHingeSensor(context) }
+    val window = iad1tya.echo.music.ui.newui.auraWindowInfo()
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    return if (foldable) Float.MAX_VALUE else minOf(window.widthDp, window.heightDp) * density
+}
+
+/** Pure, for tests: the cover's rendition. Outside Data Saver / Lean mode it is never below what the window can draw (2048 px at most, as before). */
+internal fun playerCoverPx(dataSaver: Boolean, lean: Boolean, windowMinSidePx: Float): Int = when {
+    dataSaver -> 544
+    lean -> 800
+    windowMinSidePx <= iad1tya.echo.music.ui.utils.COVER_PLAYER_BUCKET -> iad1tya.echo.music.ui.utils.COVER_PLAYER_BUCKET
+    else -> PLAYER_COVER_MAX_PX
+}
+
+/** The cover's URL: ONE function for the cover and its prewarm, so both ask for the same file. */
+internal fun playerCoverUrl(artworkUri: String, dataSaver: Boolean, lean: Boolean, windowMinSidePx: Float): String {
+    val px = playerCoverPx(dataSaver, lean, windowMinSidePx)
+    return if (!dataSaver && !lean) artworkUri.resizePlayerCover(px) else artworkUri.resize(px, px)
 }
 
 

@@ -564,7 +564,22 @@ private fun OfflineStatusCard(
         val playbackOffline by iad1tya.echo.music.playback.PlaybackOfflineSession.active.collectAsState()
         val online by iad1tya.echo.music.utils.NetworkState.online.collectAsState()
         if (automatic && playbackOffline && online) {
-            TextButton(onClick = { ActionLog.tap(ActionId.OFFHOME_RETRY_ONLINE); iad1tya.echo.music.playback.PlaybackOfflineSession.requestRetryOnline() }) {
+            TextButton(
+                onClick = {
+                    ActionLog.tap(ActionId.OFFHOME_RETRY_ONLINE)
+                    iad1tya.echo.music.playback.PlaybackOfflineSession.requestRetryOnline()
+                    iad1tya.echo.music.utils.NetworkState.retryInternet()
+                },
+            ) {
+                Text(
+                    text = stringResource(R.string.offline_retry_online),
+                    style = AuraType.RowSubtitle,
+                    color = AuraPalette.Teal,
+                )
+            }
+        } else if (automatic && online) {
+            // The screens' own «no internet» ([iad1tya.echo.music.utils.NetworkState.lackedInternetEpoch]) can be wrong too.
+            TextButton(onClick = { ActionLog.tap(ActionId.OFFHOME_RETRY_ONLINE); iad1tya.echo.music.utils.NetworkState.retryInternet() }) {
                 Text(
                     text = stringResource(R.string.offline_retry_online),
                     style = AuraType.RowSubtitle,

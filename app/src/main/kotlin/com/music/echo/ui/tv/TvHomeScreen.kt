@@ -365,6 +365,7 @@ internal fun TvHomeScreen(
         // Away from the first row the hero folds away (Android TV's immersive list): a 540 dp screen shows more shelves.
         // Shown while the remote is on «Tu año en Aura» or on the first row ([topKey]).
         val heroHeight = animateDpAsState(if (heroOpen) TvHomeHeroHeight else 0.dp, tween(TV_FOCUS_ENTER_MS, easing = TvEase), label = "tvHeroHeight")
+        // Inicio's colour is its backdrop's own wash (row 940), never a second one from the playing cover on top of it.
         Column(Modifier.fillMaxSize()) {
             TvHomeHero(focus, Modifier.tvFoldedHeight(TvHomeHeroHeight) { heroHeight.value })
             LazyColumn(

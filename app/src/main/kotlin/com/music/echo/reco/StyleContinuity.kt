@@ -36,6 +36,8 @@ object StyleContinuity {
          * any year once the generated list ended (owner 2026-10-18).
          */
         val era: iad1tya.echo.music.playlistimport.MusicRequestEra.Range? = null,
+        /** Styles the request ruled out («sin reggaetón»). Carried only: it never makes the target [active] nor changes a lane. */
+        val excluded: Set<String> = emptySet(),
     ) {
         val families: Set<String> = styles.orEmpty().mapNotNull { MusicStyle.familyOf(it) }.toSet()
         /** Row 503: [families] plus the neighbourhood the queue may widen into ([MusicStyle.neighbourFamilies]). */

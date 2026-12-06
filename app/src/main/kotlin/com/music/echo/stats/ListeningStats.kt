@@ -112,6 +112,20 @@ object ListeningStats {
         val genreCovers: Map<String, List<String>> = emptyMap(),
         /** [Entry.key] of an artist -> the cover of that artist's most listened song in the range (their stand-in photo). */
         val artistCovers: Map<String, String> = emptyMap(),
+        /**
+         * Owner 2026-12-05 («que salgan las canciones del artista que está de primero en cada sección»): [Entry.key] of an
+         * artist / an album / a genre -> the ids of its songs heard in the range, most listened first (ids as in [topSongs]).
+         * Kept for the rows of [topArtists], [topAlbums] and [topGenres] and for the first of [newArtists]. Ids only:
+         * nothing is fetched.
+         */
+        val artistSongs: Map<String, List<String>> = emptyMap(),
+        val albumSongs: Map<String, List<String>> = emptyMap(),
+        val genreSongs: Map<String, List<String>> = emptyMap(),
+        /** The songs heard on [topDay] / on the days of [longestStreak], the most listened on those days first. */
+        val topDaySongs: List<String> = emptyList(),
+        val longestStreakSongs: List<String> = emptyList(),
+        /** The first [NAMED_PER_LIST] songs of each list above, by id: what a screen needs to name the one that is sounding. */
+        val listedSongs: Map<String, Entry> = emptyMap(),
     ) {
         val minutes: Long get() = playTimeMs / 60_000L
     }
@@ -136,6 +150,9 @@ object ListeningStats {
     /** Covers kept per genre for its artwork (a 2×2 mosaic, [GenreArt.MOSAIC]). */
     const val COVERS_PER_ENTRY = 4
 
+    /** How many songs of each kept list [Summary.listedSongs] can name. */
+    const val NAMED_PER_LIST = 30
+
     /** The distinct covers of [groupIds] in [songAcc], most listened song first, at most [COVERS_PER_ENTRY]. */
     private fun coversOf(groupIds: Collection<String>, songAcc: Map<String, Acc>): List<String> = groupIds
         .mapNotNull { songAcc[it] }
@@ -143,6 +160,17 @@ object ListeningStats {
         .mapNotNull { it.thumbnailUrl?.takeIf(String::isNotBlank) }
         .distinct()
         .take(COVERS_PER_ENTRY)
+
+    /** The song ids of [groupIds] in [songAcc], most listened first (the order of [coversOf]). */
+    private fun rankedSongs(groupIds: Collection<String>, songAcc: Map<String, Acc>): List<String> = groupIds
+        .mapNotNull { songAcc[it] }
+        .sortedWith(compareByDescending<Acc> { it.timeMs }.thenByDescending { it.count }.thenBy { it.key })
+        .map { it.id }
+
+    /** The song ids of [msById], the one with the most time first. */
+    private fun rankedByTime(msById: Map<String, Long>): List<String> = msById.entries
+        .sortedWith(compareByDescending<Map.Entry<String, Long>> { it.value }.thenBy { it.key })
+        .map { it.key }
 
     /**
      * Everything the screens show for [range]. Plays outside [range] are ignored, so a caller may pass more.
@@ -182,6 +210,8 @@ object ListeningStats {
         val genreAcc = LinkedHashMap<String, Acc>()
         val genreSongs = HashMap<String, MutableSet<String>>()
         val artistSongs = HashMap<String, MutableSet<String>>()
+        val albumSongs = HashMap<String, MutableSet<String>>()
+        val daySongs = HashMap<LocalDate, HashMap<String, Long>>()
         val byHour = LongArray(24)
         val byDow = LongArray(7)
         val byDay = java.util.TreeMap<LocalDate, Long>()
@@ -201,6 +231,7 @@ object ListeningStats {
             songAcc.getOrPut(groupId) {
                 Acc(groupId, groupId, lead?.title ?: groupId, lead?.artists?.firstOrNull()?.name, lead?.thumbnailUrl)
             }.apply { timeMs += t; count++ }
+            daySongs.getOrPut(day) { HashMap() }.let { it[groupId] = (it[groupId] ?: 0L) + t }
 
             if (song == null) continue
             for (artist in song.artists.distinctBy { StatsDedupe.artistKey(it.id, it.name) }) {
@@ -223,6 +254,7 @@ object ListeningStats {
                     albumAcc.getOrPut(albumKey) {
                         Acc(albumKey, song.albumId ?: albumKey, albumTitle, firstArtist, song.thumbnailUrl)
                     }.apply { timeMs += t; count++ }
+                    albumSongs.getOrPut(albumKey) { HashSet() } += groupId
                 }
             }
 
@@ -263,6 +295,26 @@ object ListeningStats {
             .sortedWith(compareByDescending<Acc> { it.timeMs }.thenBy { it.name.lowercase() })
             .map { it.entry() }
 
+        val topArtists = top(artistAcc.values, limit, byPlays = false)
+        val topAlbums = top(albumAcc.values, limit, byPlays = false)
+        val topGenres = top(genreAcc.values, limit, byPlays = false)
+        fun songsOf(sets: Map<String, Set<String>>, entries: List<Entry>): Map<String, List<String>> =
+            entries.associate { it.key to rankedSongs(sets[it.key].orEmpty(), songAcc) }
+        val streakSongs = HashMap<String, Long>()
+        longest?.let { streak ->
+            var d = streak.first
+            while (!d.isAfter(streak.last)) {
+                daySongs[d]?.forEach { (id, t) -> streakSongs[id] = (streakSongs[id] ?: 0L) + t }
+                d = d.plusDays(1)
+            }
+        }
+
+        val artistLists = songsOf(artistSongs, topArtists + newArtists.take(1))
+        val albumLists = songsOf(albumSongs, topAlbums)
+        val genreLists = songsOf(genreSongs, topGenres)
+        val topDayList = topDay?.let { rankedByTime(daySongs[it.day].orEmpty()) }.orEmpty()
+        val streakList = rankedByTime(streakSongs)
+
         return Summary(
             range = range,
             playTimeMs = total,
@@ -272,11 +324,11 @@ object ListeningStats {
             albums = albumAcc.size,
             topSongs = top(songAcc.values, limit, byPlays = false),
             topSongsByPlays = top(songAcc.values, limit, byPlays = true),
-            topArtists = top(artistAcc.values, limit, byPlays = false),
+            topArtists = topArtists,
             topArtistsByPlays = top(artistAcc.values, limit, byPlays = true),
-            topAlbums = top(albumAcc.values, limit, byPlays = false),
+            topAlbums = topAlbums,
             topAlbumsByPlays = top(albumAcc.values, limit, byPlays = true),
-            topGenres = top(genreAcc.values, limit, byPlays = false),
+            topGenres = topGenres,
             playTimeByHour = byHour.toList(),
             playTimeByDayOfWeek = byDow.toList(),
             listeningDays = byDay.size,
@@ -286,6 +338,16 @@ object ListeningStats {
             newArtists = newArtists,
             genreCovers = genreSongs.mapValues { (_, ids) -> coversOf(ids, songAcc) }.filterValues { it.isNotEmpty() },
             artistCovers = artistSongs.mapNotNull { (key, ids) -> coversOf(ids, songAcc).firstOrNull()?.let { key to it } }.toMap(),
+            artistSongs = artistLists,
+            albumSongs = albumLists,
+            genreSongs = genreLists,
+            topDaySongs = topDayList,
+            longestStreakSongs = streakList,
+            listedSongs = (artistLists.values + albumLists.values + genreLists.values + listOf(topDayList, streakList))
+                .flatMap { it.take(NAMED_PER_LIST) }
+                .distinct()
+                .mapNotNull { songAcc[it] }
+                .associate { it.id to it.entry() },
         )
     }
 

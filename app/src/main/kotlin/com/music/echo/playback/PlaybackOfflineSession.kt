@@ -59,6 +59,7 @@ internal class OfflineSessionMachine(
     private var epochAtEvidence = Long.MIN_VALUE
     private var expiredAtMs: Long? = null
     private var epochAtExpiry = Long.MIN_VALUE
+    private var secondOpinionAtMs: Long? = null
 
     private fun recentFailure(nowMs: Long): Boolean =
         lastFailureAtMs?.let { nowMs - it < probeAfterMs } == true
@@ -110,6 +111,14 @@ internal class OfflineSessionMachine(
             else -> null
         } ?: return null
         return enter(reason)
+    }
+
+    /** A lone recent failure with a network present: true when ONE other item should be resolved now, once per [probeAfterMs]. */
+    fun shouldAskSecondOpinion(systemHasNetwork: Boolean, nowMs: Long): Boolean {
+        if (active || !systemHasNetwork || consecutiveFailures != 1 || !recentFailure(nowMs)) return false
+        if (secondOpinionAtMs?.let { nowMs - it < probeAfterMs } == true) return false
+        secondOpinionAtMs = nowMs
+        return true
     }
 
     /** The system itself says there is no network at all — the caller checked it live, at this moment. */
@@ -205,6 +214,9 @@ internal object PlaybackOfflineSession {
     /** Row 717: after the hard cap, one connectivity failure on the same network brings the session back. Chosen, not measured. */
     const val REENTRY_AFTER_EXPIRY_MS = 10 * 60_000L
 
+    /** The item id of Inicio's feed when its load fails for lack of internet: one failure like a song's, never a song id. */
+    const val SCREEN_ITEM_ID = "screen:home_feed"
+
     private val machine = OfflineSessionMachine(PROBE_AFTER_MS, MAX_AGE_MS, REENTRY_AFTER_EXPIRY_MS)
     private val _active = MutableStateFlow(false)
 
@@ -218,6 +230,11 @@ internal object PlaybackOfflineSession {
     /** Emitted when the user's «Reintentar en línea» ended the session (MusicService re-prepares a waiting queue). */
     val userRetries: SharedFlow<Unit> = _userRetries.asSharedFlow()
 
+    private val _screenFailures = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /** Emitted by [noteScreenConnectivityFailure]; with a network present, MusicService counts one failure of [SCREEN_ITEM_ID]. */
+    val screenFailures: SharedFlow<Unit> = _screenFailures.asSharedFlow()
+
     private fun now() = android.os.SystemClock.elapsedRealtime()
 
     private inline fun <T> locked(block: (OfflineSessionMachine) -> T): T = synchronized(machine) {
@@ -228,6 +245,9 @@ internal object PlaybackOfflineSession {
 
     fun onConnectivityFailure(itemId: String?, systemHasNetwork: Boolean, epoch: Long): OfflineSessionReason? =
         locked { it.onConnectivityFailure(itemId, systemHasNetwork, epoch, now()) }
+
+    fun shouldAskSecondOpinion(systemHasNetwork: Boolean): Boolean =
+        locked { it.shouldAskSecondOpinion(systemHasNetwork, now()) }
 
     fun hasEvidence(): Boolean = locked { it.hasEvidence() }
 
@@ -254,5 +274,10 @@ internal object PlaybackOfflineSession {
     /** «Reintentar en línea» (offline banner). Ends the session at once, even with no MusicService running. */
     fun requestRetryOnline() {
         if (forceExit()) _userRetries.tryEmit(Unit)
+    }
+
+    /** Inicio's feed could not load for lack of internet. Dropped when no MusicService is collecting: nothing waits. */
+    fun noteScreenConnectivityFailure() {
+        _screenFailures.tryEmit(Unit)
     }
 }
