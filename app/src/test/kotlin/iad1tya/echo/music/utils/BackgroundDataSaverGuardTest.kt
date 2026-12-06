@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Registry row ROWND4B — owner 2026-12-06 («…si no los usuarios que utilizan datos se quedarán sin su plan o recarga rápido»): with
+ * Registry row 994 — owner 2026-12-06 («…si no los usuarios que utilizan datos se quedarán sin su plan o recarga rápido»): with
  * «Ahorro de datos» on, the periodic background refreshes wait for Wi-Fi; re-scheduled when the switch changes, never polled.
  */
 class BackgroundDataSaverGuardTest {

@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Registry row ROWND2 (owner 2026-12-06, data saving): the covers' disk cache lives in filesDir/coil, because Android
+ * Registry row 990 (owner 2026-12-06, data saving): the covers' disk cache lives in filesDir/coil, because Android
  * empties cacheDir when storage runs low and every cover was then downloaded again. The old cacheDir/coil is moved
  * once, never on the main thread at startup; the recognizer widget, the lyrics card and the shared lyrics image use the app's loader.
  */

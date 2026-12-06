@@ -10,7 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Row ROWND1 — owner 2026-12-06 («las portadas cargadas guardarlas en caché para no volver a gastar más datos»). Each song's
+ * Row 989 — owner 2026-12-06 («las portadas cargadas guardarlas en caché para no volver a gastar más datos»). Each song's
  * cover used to cost three files on a phone: the 544 px list one (mini player, queue, notification), the 1200 px player one at
  * quality 95, and a 1200 px one at quality 90 that nothing showed — read only by the colours, the dynamic theme and the widget,
  * and prewarmed for five songs. Everything that needs only a small bitmap of the song playing now reads the list file, and the

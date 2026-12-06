@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Registry row ROWND4A — owner 2026-12-06 («que se quede en caché a menos que algo cambie… para ahorrar datos»): «this album has no
+ * Registry row 993 — owner 2026-12-06 («que se quede en caché a menos que algo cambie… para ahorrar datos»): «this album has no
  * animated cover» is kept a day on disk, but ONLY when every provider asked answered; anything else keeps row 523's 20 minutes.
  */
 class CanvasLastingNoneGuardTest {

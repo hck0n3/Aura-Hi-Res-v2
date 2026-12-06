@@ -782,7 +782,7 @@ fun Thumbnail(
  *    Always false below API 29 / while cool, so a cool device is byte-identical.
  *  · [RotatingThumbnailKey] — the rotating cover and the canvas are the same surface; the canvas yields.
  *  · `rememberPowerSaveMode()` — owner 2026-11-22: with the phone's battery saver on, no animated cover plays.
- *  · [iad1tya.echo.music.constants.DataSaverEnabledKey] — row ROWND4A (owner 2026-12-06, «ahorrar datos al máximo»): «Modo ahorro
+ *  · [iad1tya.echo.music.constants.DataSaverEnabledKey] — row 993 (owner 2026-12-06, «ahorrar datos al máximo»): «Modo ahorro
  *    de datos» promises «desactiva … canvas»; no lookup and no video with it on (the album page and the TV already did).
  */
 @Composable
@@ -1113,7 +1113,7 @@ internal suspend fun canvasLookupWithoutNetwork(item: MediaItem, memoContext: an
         album = (item.metadata?.album?.title ?: item.mediaMetadata.albumTitle)?.toString(),
         song = item.mediaMetadata.title?.toString(),
     )
-    // Row ROWND4A: on IO (the memo's first read loads its files). A lasting «none» was found with «Canvas de Spotify» off: with the
+    // Row 993: on IO (the memo's first read loads its files). A lasting «none» was found with «Canvas de Spotify» off: with the
     // switch on it counts as no answer, so the shared cache below is asked before Spotify's search.
     val memo = memoKey?.let {
         withContext(Dispatchers.IO) {
@@ -1151,7 +1151,7 @@ internal suspend fun canvasLookupOverNetwork(
     cheap: CanvasCheapLookup,
 ): CanvasArtwork? {
     val memoKey = cheap.memoKey
-    // Row ROWND4A: a lasting «none» was found with «Canvas de Spotify» off, so with the switch on it does not stop Spotify's search.
+    // Row 993: a lasting «none» was found with «Canvas de Spotify» off, so with the switch on it does not stop Spotify's search.
     val memo = cheap.memo.takeUnless { it is CanvasAlbumMemo.Answer.None && it.lasting && enableSpotifyCanvas }
     val failuresBefore = iad1tya.echo.music.canvas.AppleCanvasDiagnostics.failures
 
@@ -1324,7 +1324,7 @@ internal suspend fun canvasLookupOverNetwork(
     // A cover the providers DID return but this check rejected is not «there is none» (row 578): remembering it as none
     // froze the player for 20 minutes while the album page, which accepts it, kept animating.
     if (memoKey != null && memo == null && lookupAnswered && !albumRetryTimedOut && (validated != null || fetched == null || albumRetryRan)) {
-        // Row ROWND4A: every provider asked answered «none» (none failed meanwhile, Spotify not in play, not cancelled): kept a day on
+        // Row 993: every provider asked answered «none» (none failed meanwhile, Spotify not in play, not cancelled): kept a day on
         // disk. Anything less (a cover rejected by the check, a failed request) keeps the 20 min in memory.
         val lastingNone = validated == null && fetched == null && !enableSpotifyCanvas &&
             iad1tya.echo.music.canvas.AppleCanvasDiagnostics.failures == failuresBefore && currentCoroutineContext().isActive

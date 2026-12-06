@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.map
 import timber.log.Timber
 
 /**
- * Row ROWND4B (owner 2026-12-06: «…si no los usuarios que utilizan datos se quedarán sin su plan o recarga rápido»): the periodic
+ * Row 994 (owner 2026-12-06: «…si no los usuarios que utilizan datos se quedarán sin su plan o recarga rápido»): the periodic
  * background refreshes (Release Radar, «Recomendado para ti», «Descubrimiento semanal», the ListenBrainz taste, the YouTube Music
  * and Spotify syncs) only needed «a network». With «Ahorro de datos» on they wait for an unmetered one (Wi-Fi); with it off,
  * nothing changes. So do the cold-start kicks that stand in for a missed daily run; the manual «refresh now» runs keep any

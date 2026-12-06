@@ -273,7 +273,7 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
             runCatching { iad1tya.echo.music.utils.UnavailableSongs.init(applicationContext) }
         }
 
-        // Row ROWND2: move the covers out of cacheDir here, off the main thread, before the first image needs them.
+        // Row 990: move the covers out of cacheDir here, off the main thread, before the first image needs them.
         applicationScope.launch(Dispatchers.IO) { if (imageCacheSizeMb() != 0) imageDiskCacheDir() }
 
         // Best-effort background refresh of the self-healing player configs (owner-hosted JSON). Idempotent
@@ -379,7 +379,7 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         // The default process still calls this on every start, so nothing is skipped for the user.
         if (!isDefaultProcess()) return
 
-        // Row ROWND4B: «Ahorro de datos» on = the periodic refreshes below wait for Wi-Fi. This re-schedules them once the switch is
+        // Row 994: «Ahorro de datos» on = the periodic refreshes below wait for Wi-Fi. This re-schedules them once the switch is
         // read, and again only when it changes (until then the calls below keep what the last session scheduled).
         applicationScope.launch(Dispatchers.IO) {
             runCatching { iad1tya.echo.music.utils.BackgroundNetwork.follow(this@App) }
@@ -2557,7 +2557,7 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
     private val imageDiskCacheDirLock = Any()
 
     /**
-     * Row ROWND2 (owner 2026-12-06, data saving): the covers' disk cache lives in filesDir/coil, not cacheDir/coil —
+     * Row 990 (owner 2026-12-06, data saving): the covers' disk cache lives in filesDir/coil, not cacheDir/coil —
      * Android empties cacheDir when storage runs low and every cover was then downloaded again (same reason as the
      * song cache and the animated covers, CanvasVideoCache). The old folder is MOVED once (a rename on the same
      * volume, no copy) so nobody re-downloads; if it cannot be moved, the old one is deleted off the main thread and
@@ -2826,7 +2826,7 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
                     iad1tya.echo.music.utils.LibraryUploadOptIn.onAccountDetached()
             }
             Timber.d("forgetAccount: DataStore preferences cleared")
-            // Row ROWND3A: the online lists kept on the phone and in memory («Me gusta» and other private ones) go with the account —
+            // Row 991: the online lists kept on the phone and in memory («Me gusta» and other private ones) go with the account —
             // after its email is gone, so a repair pass still running keeps nothing more (OnlinePlaylistViewModel.keep).
             iad1tya.echo.music.viewmodels.OnlinePlaylistViewModel.trimMemory()
             runCatching {

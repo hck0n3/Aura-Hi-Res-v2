@@ -31,7 +31,7 @@ import kotlinx.serialization.json.Json
 object CanvasAlbumMemo {
     sealed interface Answer {
         data class Hit(val artwork: CanvasArtwork) : Answer
-        /** [lasting] = the 24 h answer kept on disk (row ROWND4A), found with «Canvas de Spotify» off: it says nothing about Spotify. */
+        /** [lasting] = the 24 h answer kept on disk (row 993), found with «Canvas de Spotify» off: it says nothing about Spotify. */
         data class None(val lasting: Boolean = false) : Answer
     }
 
@@ -43,7 +43,7 @@ object CanvasAlbumMemo {
     private const val HIT_TTL_MS = 7L * 24 * 60 * 60 * 1000
     private const val NONE_TTL_MS = 20L * 60 * 1000
     /**
-     * Row ROWND4A (owner 2026-12-06: «que se quede en caché a menos que algo cambie»): «this album has none» from a lookup that
+     * Row 993 (owner 2026-12-06: «que se quede en caché a menos que algo cambie»): «this album has none» from a lookup that
      * every provider answered (no timeout, no error, no offline, Spotify off) is kept a day, on disk in [LASTING_FILE], so an album
      * without one stops repeating its dozen searches every 20 minutes and after every restart. Anything less stays 20 min in memory.
      */
@@ -97,7 +97,7 @@ object CanvasAlbumMemo {
 
     /**
      * [artwork] null = the lookup ANSWERED «none» (never call this for a timeout). [lasting] = every provider asked answered «none»
-     * (row ROWND4A): kept on disk a day instead of 20 min in memory. The files are written later, on IO ([writeLater]).
+     * (row 993): kept on disk a day instead of 20 min in memory. The files are written later, on IO ([writeLater]).
      */
     @Synchronized
     fun remember(
@@ -165,7 +165,7 @@ object CanvasAlbumMemo {
     private val writeLock = Mutex()
 
     /**
-     * Row ROWND4A: the memo files are written on IO, never on the caller's thread (the player and the album page call from Main)
+     * Row 993: the memo files are written on IO, never on the caller's thread (the player and the album page call from Main)
      * and never while holding this object's lock. One write at a time; each copies the map under the lock WHEN IT RUNS, so the last
      * write always carries the latest state, whatever order the writes were asked in.
      */
