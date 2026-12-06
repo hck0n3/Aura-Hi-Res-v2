@@ -35,7 +35,7 @@ class TvSpotifySizesGuardTest {
         val nav = main("ui/screens/NavigationBuilder.kt")
         for (screen in listOf(
             "TvHomeScreen", "TvNovedadesScreen", "TvSearchScreen", "TvLibraryScreen", "TvSearchResultScreen", "TvAlbumScreen",
-            "TvArtistScreen", "TvOnlinePlaylistScreen",
+            "TvArtistScreen", "TvOnlinePlaylistScreen", "TvArtistItemsScreen", "TvArtistSectionGridScreen",
         )) {
             assertTrue(screen, nav.contains("TvScaled { $screen(navController) }"))
         }
