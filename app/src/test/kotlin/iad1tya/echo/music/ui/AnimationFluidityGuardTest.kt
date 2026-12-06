@@ -41,6 +41,24 @@ class AnimationFluidityGuardTest {
     }
 
     @Test
+    fun `the mini pill keeps its glass while it shows during its gestures`() {
+        // Registry row 939 (owner 2026-12-05): «no tiene que perder el efecto de cristal líquido… de arriba hacia abajo o a
+        // los lados». The tint waits until the pill has faded out (miniAlpha 0, progress 0.25), not 1 dp of sheet travel.
+        val player = main("ui/newui/AuraPlayer.kt")
+        assertTrue(player.contains("val miniGlassLive by remember(state) { derivedStateOf { BottomSheetVisuals.miniAlpha(state.progress) > 0f } }"))
+        assertTrue(player.contains("gesturesEnabled = state.isCollapsed,\n                glassLive = miniGlassLive,"))
+        val mini = main("ui/newui/AuraShell.kt").substringAfter("fun AuraMiniPlayer(").substringBefore("private fun Modifier.pointerInputSwipe(")
+        assertTrue(mini.contains("glassLive: Boolean = true,"))
+        assertFalse("the glass no longer follows the touch gate", mini.contains("if (!gesturesEnabled && (pillInteractiveGlass ||"))
+        // Touch stays on the sheet's rest (row 372); the glass that now outlives the drag gets a fresh press state, so it
+        // never comes back to rest stuck «pressed».
+        assertTrue(mini.contains("key(gesturesEnabled) {\n                            Modifier.liquidGlassInteractive("))
+        assertTrue(mini.contains("val swipeEnabled = swipeThumbnailPref && !isListenTogetherGuest && gesturesEnabled"))
+        // Sideways: the ground and the glass row ride the same offset before their clip, nothing gates the glass on the swipe.
+        assertTrue(mini.split(".offset { IntOffset(offsetX.value.roundToInt(), 0) }\n                .clip(pillShape)").size - 1 == 2)
+    }
+
+    @Test
     fun `dragging the scrubber does not recompose the artwork block`() {
         val player = main("ui/newui/AuraPlayer.kt")
         val artwork = player.substringAfter("val artworkContent: @Composable (Modifier) -> Unit =")

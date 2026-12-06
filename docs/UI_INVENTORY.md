@@ -5610,3 +5610,18 @@ mismos controles (fila 937).
 | TV ▸ reproductor en modo vídeo, al pasar al siguiente vídeo de una lista | *(efecto invisible)* El enlace del siguiente vídeo se prepara mientras suena el actual, así que entra antes. Mientras entra, la foto con la ruleta en vez del último fotograma congelado. |
 | TV ▸ reproductor abierto, antes del primer «Vídeo» de cada arranque | *(efecto invisible)* En un televisor con Wi-Fi o cable, el vídeo de la canción se prepara aunque el aparato sea de gama baja o tenga el Modo alto rendimiento, así que el primer toque de «Vídeo» es más rápido. |
 | Móvil, tableta y plegable | Sin cambios: el reproductor del móvil no se tocó. Una tableta con «Tipo de aparato» = TV ve la foto con la ruleta del reproductor de la TV, pero las dos precargas solo corren en un televisor de verdad. |
+
+## Anexo 2026-12-05: el mini reproductor conserva el cristal líquido mientras se arrastra — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-05): «Mientras hago los gestos en el mini reproductor no tiene que perder el efecto de cristal líquido, porque se
+ve como un fallo, sin importar si lo deslizo de arriba hacia abajo o a los lados». Es un **cambio de aspecto durante el gesto**:
+los mismos botones, gestos, ajustes y acciones (fila 939). Sustituye, solo para el mini reproductor, la entrada del 2026-12-02
+(«verifica que todas las animaciones sean fluidas») del «Anexo 2026-12-02: mismo diseño Aura en toda la app».
+
+| Pantalla | Qué cambia |
+|---|---|
+| Mini reproductor ▸ subirlo para abrir el reproductor, soltarlo a medio camino o cerrar el reproductor | Con cristal (interactivo o no), la píldora conserva su cristal mientras se ve; solo cuando ya se ha desvanecido con el reproductor abriéndose pasa a su tinte (antes lo perdía en cuanto se movía 1 dp y volvía de golpe al reposo). |
+| Mini reproductor ▸ deslizar a los lados (cambiar de canción) | Conserva el cristal como desde el 2026-12-03, también si el dedo empieza algo hacia arriba y mueve la hoja. |
+| Mini reproductor ▸ deslizar hacia abajo (quitarlo: para la música) | Sin cambios: ya conservaba el cristal. |
+| Barra de navegación, cápsula flotante y cápsula ancha | Sin cambios: mientras el reproductor se abre o se cierra siguen mostrando el tinte de su cristal. |
+| Ajustes ▸ «Cristal interactivo», «Mini reproductor de cristal», «Liquid Glass», Modo alto rendimiento | Sin cambios: mandan igual que antes (sin cristal, la píldora conserva su fondo de siempre). |
