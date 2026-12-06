@@ -40,6 +40,32 @@ class VideoModePlanningTest {
         assertEquals(360, VideoModePlanning.bandwidthAwareVideoHeight(0L))
     }
 
+    // Registry row 936 (owner 2026-12-05: «en pantallas grandes, vídeo en 1080p FHD»).
+    @Test
+    fun `a full hd tv on an unmetered link asks for 1080 - metered links and smaller panels keep the table`() {
+        // media3 1.11.1 cold Wi-Fi/Ethernet estimates per country group: none of them may keep a Full HD TV below 1080.
+        for (cold in listOf(4_300_000L, 3_200_000L, 2_400_000L, 1_700_000L, 860_000L)) {
+            assertEquals(1080, VideoModePlanning.tvVideoTargetHeight(cold, metered = false, displayShortSidePx = 1080))
+            assertEquals(1080, VideoModePlanning.tvVideoTargetHeight(cold, metered = false, displayShortSidePx = 2160))
+        }
+        // Metered link: the bandwidth table exactly as before.
+        assertEquals(480, VideoModePlanning.tvVideoTargetHeight(2_400_000L, metered = true, displayShortSidePx = 2160))
+        assertEquals(1080, VideoModePlanning.tvVideoTargetHeight(8_000_000L, metered = true, displayShortSidePx = 2160))
+        // A 720p panel, or a display that could not be read (0): the bandwidth table exactly as before.
+        assertEquals(720, VideoModePlanning.tvVideoTargetHeight(4_300_000L, metered = false, displayShortSidePx = 720))
+        assertEquals(480, VideoModePlanning.tvVideoTargetHeight(2_400_000L, metered = false, displayShortSidePx = 0))
+    }
+
+    @Test
+    fun `the coordinator feeds the tv height from the link and the panel - phones keep their own cap`() {
+        val src = java.io.File("src/main/kotlin/com/music/echo/playback/VideoModeCoordinator.kt").readText()
+        assertTrue(src.contains("return VideoModePlanning.tvVideoTargetHeight(estimate, metered, displayShortSidePx)"))
+        assertTrue(src.contains("val metered = runCatching { service.connectivityManager.isActiveNetworkMetered }.getOrDefault(true)"))
+        assertTrue(src.contains("minOf(mode.physicalWidth, mode.physicalHeight)"))
+        // Phones/tablets still pass null → YTPlayerUtils keeps its 720 Wi-Fi / 360 data cap.
+        assertTrue(src.contains("get() = if (iad1tya.echo.music.utils.DeviceForm.isTelevision(service)) bandwidthAwareVideoHeight() else null"))
+    }
+
     // ── region 3: tier maxVideoDim ──────────────────────────────────────────────────────────────
 
     @Test
