@@ -833,6 +833,19 @@ class ArtistViewModel @Inject constructor(
     private val _includedInTiles = MutableStateFlow(includedInTilesOf(spotifyInfoCache[artistId]?.info))
     val includedInTiles: StateFlow<List<com.music.innertube.models.PlaylistItem>> = _includedInTiles
 
+    // Owner 2026-12-06 (X1): the foot of one of this page's lists of another platform offers its other lists and related artists.
+    init {
+        viewModelScope.launch {
+            combine(_thisIsTile, _includedInTiles, _artistExtras, _spotifyInfo) { thisIs, includedIn, extras, info ->
+                ExternalListFooter.ArtistContext(
+                    lists = listOfNotNull(thisIs) + includedIn + extras?.playlists.orEmpty(),
+                    spotifyRelated = info?.relatedArtists.orEmpty(),
+                    appleSimilar = extras?.similarArtists.orEmpty().map { it.title },
+                )
+            }.distinctUntilChanged().collect { ExternalListFooter.registerArtist(artistId, it) }
+        }
+    }
+
     private fun includedInTilesOf(info: iad1tya.echo.music.spotify.SpotifyArtistInfo.Info?) =
         info?.includedIn.orEmpty().mapNotNull { playlist ->
             val key = iad1tya.echo.music.ui.screens.artist.ArtistLists.spotifyKey(playlist.id) ?: return@mapNotNull null

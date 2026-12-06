@@ -17,6 +17,8 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -65,6 +67,7 @@ import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.auraArtistItemsPlayFrom
 import iad1tya.echo.music.ui.newui.auraArtistOpenThisIs
 import iad1tya.echo.music.ui.newui.auraArtistSectionPlaySong
+import iad1tya.echo.music.ui.newui.auraExternalFooterOpen
 import iad1tya.echo.music.ui.newui.auraExternalListRows
 import iad1tya.echo.music.ui.newui.auraExternalListShuffle
 import iad1tya.echo.music.ui.newui.auraExternalListVideosFirst
@@ -78,6 +81,7 @@ import iad1tya.echo.music.ui.utils.rememberIsAppInForeground
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.viewmodels.ArtistItemsViewModel
+import iad1tya.echo.music.viewmodels.ExternalListFooter
 import iad1tya.echo.music.viewmodels.ArtistListResolver
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -179,6 +183,12 @@ internal fun TvArtistItemsScreen(
         val covers = remember(pageSongs) {
             viewModel.listCover?.takeIf { it.isNotBlank() }?.let { listOf(it) } ?: pageSongs.mapNotNull { it.thumbnail }.distinct().take(4)
         }
+        // X1: the foot of its Aura page (AuraExternalListScreen.kt) with the TV's cards.
+        val footer = viewModel.footer
+        val footerState = footer?.state?.collectAsState()?.value ?: ExternalListFooter.State()
+        val footerListsTitle = stringResource(R.string.album_you_might_also_like)
+        val footerArtistsTitle = stringResource(R.string.featured_artists)
+        val kinds = rememberTvKinds()
         TvCollectionLayout(
             coverUrl = covers.firstOrNull(),
             seed = listTitle,
@@ -319,6 +329,24 @@ internal fun TvArtistItemsScreen(
                                 onClick = { ActionLog.tap(ActionId.TV_COL_RETRY); viewModel.retryList() },
                             )
                         }
+                    }
+                }
+                if (footer != null && !searching && itemsPage?.continuation == null) {
+                    item(key = "tv_list_footer") { LaunchedEffect(pageSongs) { footer.load(pageSongs) } }
+                    tvExternalFooterShelf("tv_list_footer_lists", footerListsTitle, footerState.ownLists + footerState.otherLists, kinds, memory) {
+                        ActionLog.tap(ActionId.TV_COL_RELATED)
+                        auraExternalFooterOpen(navController, footer, it)
+                    }
+                    tvExternalFooterShelf(
+                        "tv_list_footer_artists",
+                        footerArtistsTitle,
+                        footerState.artists,
+                        kinds,
+                        memory,
+                        onLongClick = { ActionLog.tap(ActionId.TV_COL_RELATED_MENU); actions.menuYt(it) },
+                    ) {
+                        ActionLog.tap(ActionId.TV_COL_RELATED)
+                        actions.openYt(it)
                     }
                 }
             },
@@ -491,5 +519,37 @@ internal fun TvGridPage(
                 .focusRestorer(),
             content = content,
         )
+    }
+}
+
+/** X1: one shelf of the foot of a list of another platform — the TV's related shelf (TvCollectionScreens.kt), with its own taps. */
+private fun LazyListScope.tvExternalFooterShelf(
+    key: String,
+    title: String,
+    list: List<YTItem>,
+    kinds: TvKinds,
+    memory: TvFocusMemory,
+    onLongClick: ((YTItem) -> Unit)? = null,
+    onClick: (YTItem) -> Unit,
+) {
+    if (list.isEmpty()) return
+    item(key = key) {
+        Column(Modifier.padding(top = TvSpacing.ShelfGap)) {
+            Text(title, style = TvType.Shelf, color = TvColors.OnGround, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 10.dp, bottom = 8.dp))
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(TvSpacing.CardGap),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                modifier = Modifier.focusRestorer(),
+            ) {
+                itemsIndexed(list.distinctBy { it.id }, key = { _, yt -> yt.id }) { _, yt ->
+                    TvCard(
+                        tile = yt.toTvTile(kinds),
+                        memory = memory,
+                        onClick = { onClick(yt) },
+                        onLongClick = onLongClick?.let { longClick -> { longClick(yt) } },
+                    )
+                }
+            }
+        }
     }
 }

@@ -264,7 +264,16 @@ fun FeaturedArtistsSection(
     modifier: Modifier = Modifier,
 ) {
     val artists by viewModel.featuredArtists.collectAsState()
+    FeaturedArtistsSection(artists = artists, navController = navController, modifier = modifier)
+}
 
+/** The same section for any [artists] (X1: the foot of a list brought from another platform). */
+@Composable
+fun FeaturedArtistsSection(
+    artists: List<ArtistEntity>,
+    navController: NavController,
+    modifier: Modifier = Modifier,
+) {
     if (artists.isEmpty()) return
 
     Column(modifier = modifier.fillMaxWidth()) {

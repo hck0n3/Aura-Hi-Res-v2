@@ -1,0 +1,214 @@
+package iad1tya.echo.music.viewmodels
+
+import android.content.Context
+import com.music.innertube.YouTube
+import com.music.innertube.models.ArtistItem
+import com.music.innertube.models.PlaylistItem
+import com.music.innertube.models.SongItem
+import iad1tya.echo.music.db.MusicDatabase
+import iad1tya.echo.music.spotify.Spotify
+import iad1tya.echo.music.spotify.SpotifyArtistInfo
+import iad1tya.echo.music.ui.screens.artist.ArtistDiscography
+import iad1tya.echo.music.ui.screens.artist.ArtistExtraSources
+import iad1tya.echo.music.ui.screens.artist.ArtistLists
+import iad1tya.echo.music.ui.screens.artist.ArtistThisIs
+import iad1tya.echo.music.utils.AppleMusicArtistPage
+import iad1tya.echo.music.utils.discovery.DiscoveryParsers
+import iad1tya.echo.music.utils.resolveAppLanguageTag
+import iad1tya.echo.music.utils.systemRegionCode
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Owner 2026-12-06 (X1): «al final de la playlist de Spotify en Aura y de las de Apple Music, dentro del artista, no hay nada abajo de
+ * ellas que haga que se comporten como las otras playlist, en base a su contenido de Apple Music y de Spotify de esa misma parte». The
+ * foot of a list brought from another platform ([ArtistLists.Key]), like the other list pages' foot:
+ * - «Quizá te interese»: the artist's other lists of the SAME platform that his page shows ([ownLists], from [registerArtist]) and the
+ *   «This Is» (Spotify) or first playlist (Apple) of a few of his related artists on that platform ([otherLists]);
+ * - «Artistas destacados»: the artists of its songs, most credited first, with their photo.
+ * Nothing is read before the user reaches the foot ([load]); then one request at a time, only while the list is on screen ([shown]),
+ * at most [RELATED_ARTISTS] related artists and [FEATURED_ARTISTS] photos, each answer kept for the session. Nothing is logged.
+ */
+class ExternalListFooter internal constructor(
+    private val context: Context,
+    private val database: MusicDatabase,
+    private val key: ArtistLists.Key,
+    private val artistId: String?,
+    private val scope: CoroutineScope,
+) {
+    /** [ownLists] open in the artist's context (their foot offers his lists again); [otherLists] are other artists'. */
+    data class State(
+        val ownLists: List<PlaylistItem> = emptyList(),
+        val otherLists: List<PlaylistItem> = emptyList(),
+        val artists: List<ArtistItem> = emptyList(),
+    )
+
+    /** What an artist page shows of its lists of other platforms and its related artists there ([registerArtist]). */
+    data class ArtistContext(
+        val lists: List<PlaylistItem> = emptyList(),
+        val spotifyRelated: List<DiscoveryParsers.RelatedArtist> = emptyList(),
+        val appleSimilar: List<String> = emptyList(),
+    )
+
+    private val _state = MutableStateFlow(State())
+    val state: StateFlow<State> = _state
+
+    /** The route owner the artist's own lists open with ([iad1tya.echo.music.ui.newui.auraArtistOpenThisIs]). */
+    val ownerId: String = artistId ?: "aura"
+
+    /** The list's screen is visible (its ON_START … ON_STOP): the foot's requests wait while it is not. */
+    val shown = MutableStateFlow(false)
+
+    private var listsJob: Job? = null
+    private var photosJob: Job? = null
+
+    /** The user reached the foot of the list with these [songs]: its artists now, the rest as it is read. */
+    fun load(songs: List<SongItem>) {
+        val artists = featuredOf(songs, FEATURED_ARTISTS).map { artist -> photos[artist.id]?.let { artist.copy(thumbnail = it) } ?: artist }
+        _state.update { it.copy(artists = artists) }
+        photosJob?.cancel()
+        photosJob = scope.launch(Dispatchers.IO) { fillPhotos(artists) }
+        if (listsJob == null) listsJob = scope.launch(Dispatchers.IO) { loadLists() }
+    }
+
+    private suspend fun fillPhotos(artists: List<ArtistItem>) {
+        for (artist in artists) {
+            if (!artist.thumbnail.isNullOrBlank()) continue
+            val photo = photoOf(artist.id) ?: continue
+            _state.update { s -> s.copy(artists = s.artists.map { if (it.id == artist.id) it.copy(thumbnail = photo) else it }) }
+        }
+    }
+
+    /** The library's own photo of the artist, else (once per artist and session, a YouTube Music channel only) its page's header. */
+    private suspend fun photoOf(id: String): String? {
+        photos[id]?.let { return it }
+        database.artist(id).first()?.artist?.thumbnailUrl?.takeIf { it.isNotBlank() }?.let { return it }
+        if (!id.startsWith("UC") || id in photoMisses) return null
+        shown.first { it }
+        val page = YouTube.artist(id).getOrNull() ?: return null
+        val photo = page.artist.thumbnail?.takeIf { it.isNotBlank() }
+        if (photo == null) capped(photoMisses).add(id) else capped(photos)[id] = photo
+        return photo
+    }
+
+    private suspend fun loadLists() {
+        val spotify = isSpotify(key.kind)
+        val artist = artistId?.let { synchronized(artistContexts) { artistContexts[it] } } ?: return
+        val own = ownListsOf(artist.lists, key)
+        _state.update { it.copy(ownLists = own) }
+        val seen = own.mapNotNullTo(hashSetOf(key.value)) { ArtistLists.keyOf(it)?.value }
+        if (spotify) {
+            for (related in artist.spotifyRelated.take(RELATED_ARTISTS)) add(seen, spotifyThisIsOf(related))
+        } else {
+            for (name in artist.appleSimilar.take(RELATED_ARTISTS)) add(seen, appleListOf(name))
+        }
+    }
+
+    private fun add(seen: MutableSet<String>, tile: PlaylistItem?) {
+        val value = tile?.let { ArtistLists.keyOf(it)?.value } ?: return
+        if (!seen.add(value)) return
+        _state.update { it.copy(otherLists = it.otherLists + tile) }
+    }
+
+    /** A related artist's «This Is» on Spotify (one `queryArtistOverview` with his Spotify id); null when he has none or no answer. */
+    private suspend fun spotifyThisIsOf(related: DiscoveryParsers.RelatedArtist): PlaylistItem? {
+        spotifyThisIs[related.spotifyId]?.let { return it.firstOrNull() }
+        shown.first { it }
+        val overview = SpotifyArtistInfo.withReadToken(context) { Spotify.artistOverview(related.spotifyId) } ?: return null
+        val thisIs = SpotifyArtistInfo.parseOverview(overview, related.spotifyId, related.name)?.thisIs
+        val tile = thisIs?.let(ArtistThisIs::tileOf)
+        thisIs?.let { playlist -> ArtistLists.spotifyKey(playlist.id)?.let { ArtistListResolver.register(it, playlist.name) } }
+        capped(spotifyThisIs)[related.spotifyId] = listOfNotNull(tile)
+        return tile
+    }
+
+    /** The first playlist of a similar artist's Apple page («Esenciales» and the like); null when he has none or no answer. */
+    private suspend fun appleListOf(name: String): PlaylistItem? {
+        val folded = ArtistDiscography.fold(name)
+        appleLists[folded]?.let { return it.firstOrNull() }
+        val caller = AppleMusicArtistPage.ItunesCaller(urgent = false, visible = shown)
+        val sections = withContext(caller) {
+            AppleMusicArtistPage.fetch(name, systemRegionCode(), resolveAppLanguageTag(context))
+        } ?: return null
+        val playlist = sections.playlists.firstOrNull()
+        val tile = playlist?.let { ArtistExtraSources.playlistTiles(sections.copy(playlists = listOf(it))).firstOrNull() }
+        if (playlist != null && tile != null) {
+            ArtistLists.keyOf(tile)?.let { ArtistListResolver.register(it, playlist.title, playlist.url) }
+        }
+        capped(appleLists)[folded] = listOfNotNull(tile)
+        return tile
+    }
+
+    companion object {
+        /** Related artists of the list's platform looked at for [State.otherLists] (one request each, Apple two). */
+        internal const val RELATED_ARTISTS = 4
+
+        /** Artists shown in «Artistas destacados» (each may cost one request for its photo). */
+        internal const val FEATURED_ARTISTS = 10
+
+        /** Artists' context kept ([registerArtist]) and answers kept per map before it is emptied (rule 7: bounded). */
+        private const val MAX_ARTISTS = 16
+        private const val MAX_ANSWERS = 500
+
+        private val artistContexts = LinkedHashMap<String, ArtistContext>(16, 0.75f, true)
+        private val photos = ConcurrentHashMap<String, String>()
+        private val photoMisses: MutableSet<String> = ConcurrentHashMap.newKeySet()
+        private val spotifyThisIs = ConcurrentHashMap<String, List<PlaylistItem>>()
+        private val appleLists = ConcurrentHashMap<String, List<PlaylistItem>>()
+
+        private fun <K, V> capped(map: ConcurrentHashMap<K, V>): ConcurrentHashMap<K, V> = map.also { if (it.size >= MAX_ANSWERS) it.clear() }
+        private fun <T> capped(set: MutableSet<T>): MutableSet<T> = set.also { if (it.size >= MAX_ANSWERS) it.clear() }
+
+        /** The artist page [artistId] shows [context] (it updates it as its parts arrive); the last [MAX_ARTISTS] artists are kept. */
+        fun registerArtist(artistId: String, context: ArtistContext) = synchronized(artistContexts) {
+            artistContexts[artistId] = context
+            val oldestFirst = artistContexts.keys.iterator()
+            while (artistContexts.size > MAX_ARTISTS && oldestFirst.hasNext()) {
+                oldestFirst.next()
+                oldestFirst.remove()
+            }
+        }
+
+        internal fun isSpotify(kind: ArtistLists.Kind): Boolean =
+            kind == ArtistLists.Kind.SPOTIFY_PLAYLIST || kind == ArtistLists.Kind.SPOTIFY_RELEASE
+
+        /** The artist's [lists] of [key]'s platform, without [key] itself, each once. Pure. */
+        internal fun ownListsOf(lists: List<PlaylistItem>, key: ArtistLists.Key): List<PlaylistItem> {
+            val seen = hashSetOf(key.value)
+            return lists.filter { tile ->
+                val tileKey = ArtistLists.keyOf(tile) ?: return@filter false
+                isSpotify(tileKey.kind) == isSpotify(key.kind) && seen.add(tileKey.value)
+            }
+        }
+
+        /**
+         * The artists of [songs] the way a library list's «Artistas destacados» counts them: each credited artist with an id, the most
+         * credited first, one per name, at most [max]. Without a photo (filled later). Pure.
+         */
+        internal fun featuredOf(songs: List<SongItem>, max: Int): List<ArtistItem> {
+            val byId = LinkedHashMap<String, String>()
+            val count = HashMap<String, Int>()
+            for (song in songs) {
+                for (artist in song.artists) {
+                    val id = artist.id?.takeIf { it.isNotBlank() } ?: continue
+                    if (artist.name.isBlank()) continue
+                    byId.putIfAbsent(id, artist.name)
+                    count[id] = (count[id] ?: 0) + 1
+                }
+            }
+            return byId.entries
+                .sortedByDescending { count[it.key] ?: 0 }
+                .distinctBy { it.value.trim().lowercase() }
+                .take(max)
+                .map { (id, name) -> ArtistItem(id = id, title = name, thumbnail = null, shuffleEndpoint = null, radioEndpoint = null) }
+        }
+    }
+}

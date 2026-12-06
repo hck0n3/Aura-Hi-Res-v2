@@ -50,12 +50,14 @@ import androidx.compose.ui.unit.dp
 import androidx.media3.exoplayer.offline.Download
 import androidx.navigation.NavController
 import com.music.innertube.models.SongItem
+import com.music.innertube.models.YTItem
 import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.LocalDownloadUtil
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.LocalSyncUtils
 import iad1tya.echo.music.R
+import iad1tya.echo.music.db.entities.ArtistEntity
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.models.toMediaMetadata
 import iad1tya.echo.music.playback.PlayerConnection
@@ -65,6 +67,7 @@ import iad1tya.echo.music.ui.menu.AddToPlaylistDialog
 import iad1tya.echo.music.ui.menu.YouTubeSelectionSongMenu
 import iad1tya.echo.music.ui.menu.YouTubeSongMenu
 import iad1tya.echo.music.ui.screens.artist.ArtistLists
+import iad1tya.echo.music.ui.screens.playlist.FeaturedArtistsSection
 import iad1tya.echo.music.ui.utils.rememberIsAppInForeground
 import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
 import iad1tya.echo.music.ui.utils.tvFocusRestorer
@@ -75,6 +78,7 @@ import iad1tya.echo.music.utils.makeTimeString
 import iad1tya.echo.music.utils.rememberLeanMode
 import iad1tya.echo.music.viewmodels.ArtistItemsViewModel
 import iad1tya.echo.music.viewmodels.ArtistListResolver
+import iad1tya.echo.music.viewmodels.ExternalListFooter
 
 /**
  * Owner 2026-12-05: a list Aura brings from another platform (an artist-page list, [ArtistLists.Key]) opens on the playlist
@@ -104,6 +108,8 @@ internal fun AuraExternalListScreen(
     val listCanRetry by viewModel.listCanRetry.collectAsState()
     val listUnavailable by viewModel.listUnavailable.collectAsState()
     val listFilling by viewModel.listFilling.collectAsState()
+    val footer = viewModel.footer
+    val footerState = footer?.state?.collectAsState()?.value ?: ExternalListFooter.State()
     // Between this destination's ON_START and ON_STOP: the list searches at the front only while it is seen.
     val listVisible = rememberIsAppInForeground()
     DisposableEffect(listVisible) {
@@ -426,6 +432,28 @@ internal fun AuraExternalListScreen(
                             }
                         }
                     }
+                    // Owner 2026-12-06 (X1): the foot the other list pages have, from the list's own platform — once it is filled, not
+                    // while searching; read when it is reached ([ExternalListFooter.load]).
+                    if (footer != null && !isSearching && page.continuation == null) {
+                        item(key = "aura_xl_footer", contentType = "aura_xl_footer") {
+                            LaunchedEffect(songs) { footer.load(songs) }
+                            AuraRelatedShelf(
+                                items = footerState.ownLists + footerState.otherLists,
+                                navController = navController,
+                                modifier = Modifier.animateItem(),
+                                onOpen = { auraExternalFooterOpen(navController, footer, it) },
+                            )
+                        }
+                        item(key = "aura_xl_featured", contentType = "aura_xl_featured") {
+                            FeaturedArtistsSection(
+                                artists = remember(footerState.artists) {
+                                    footerState.artists.map { ArtistEntity(id = it.id, name = it.title, thumbnailUrl = it.thumbnail) }
+                                },
+                                navController = navController,
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
+                    }
                     item(key = "aura_xl_tail", contentType = "aura_xl_tail") { Spacer(Modifier.height(50.dp)) }
                 }
             }
@@ -458,6 +486,17 @@ internal fun AuraExternalListScreen(
 internal fun <T> auraExternalListVideosFirst(kind: ArtistLists.Kind?, items: List<T>): List<T> =
     if (kind == ArtistLists.Kind.APPLE_RELEASE || kind == ArtistLists.Kind.SPOTIFY_RELEASE) items
     else iad1tya.echo.music.utils.VideosFirst.order(items) { it is SongItem && it.isVideoSong }
+
+/**
+ * X1: a list of the foot opens its song list without playing — the artist's own in his context (its foot offers his lists again), another
+ * artist's like any other list of another platform. False for anything else. Shared with ui/tv.
+ */
+internal fun auraExternalFooterOpen(navController: NavController, footer: ExternalListFooter, item: YTItem): Boolean {
+    if (item in footer.state.value.ownLists) return auraArtistOpenThisIs(navController, footer.ownerId, item)
+    val key = ArtistLists.keyOf(item) ?: return false
+    auraOpenDiscoveryList(navController, key, item.title, item.thumbnail)
+    return true
+}
 
 /** The rows «Buscar» leaves of a list of another platform: title or artist matching [query] (all rows with none). Shared with ui/tv. */
 internal fun auraExternalListRows(rows: List<SongItem>, query: String): List<SongItem> =

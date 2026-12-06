@@ -339,6 +339,9 @@ constructor(
     val listCover: String? = listKey?.let { ArtistListResolver.coverOf(it) }
     val listKind: iad1tya.echo.music.ui.screens.artist.ArtistLists.Kind? = listKey?.kind
 
+    /** Owner 2026-12-06 (X1): the foot of an artist-page list — its platform's other lists and its artists; null for any other list. */
+    val footer: ExternalListFooter? = listKey?.let { ExternalListFooter(context, database, it, artistId, viewModelScope) }
+
     // The «Álbumes en vivo» of the artist page this list was opened from: shown there, so never repeated here — neither from YouTube
     // Music's list nor from the iTunes completion (owner 2026-12-03). Empty for any other list.
     private val liveAlbumsShown: List<AlbumItem> =
@@ -1457,6 +1460,7 @@ constructor(
         val key = listKey ?: return
         if (shown == listShown) return
         listShown = shown
+        footer?.shown?.value = shown
         ArtistListResolver.setShown(key, shown)
     }
 

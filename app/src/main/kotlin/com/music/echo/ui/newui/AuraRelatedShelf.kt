@@ -40,6 +40,8 @@ internal fun AuraRelatedShelf(
     items: List<YTItem>,
     navController: NavController,
     modifier: Modifier = Modifier,
+    /** X1: opens an item its own way first (a list of another platform); false leaves it to the routing below. */
+    onOpen: ((YTItem) -> Boolean)? = null,
 ) {
     if (items.isEmpty()) return
     val playerConnection = LocalPlayerConnection.current ?: return
@@ -67,7 +69,7 @@ internal fun AuraRelatedShelf(
                 modifier = Modifier.tvFocusable(isTvOrCar, AuraShapes.Highlight, scaleFocused = 1f),
                 onClick = {
                     ActionLog.tap(ActionId.RELATED_ITEM)
-                    when (item) {
+                    if (onOpen?.invoke(item) != true) when (item) {
                         is PlaylistItem -> navController.navigateOnce("online_playlist/${item.id}")
                         is AlbumItem -> navController.navigateOnce("album/${item.browseId}")
                         is ArtistItem -> navController.navigateOnce("artist/${item.id}")
