@@ -6085,3 +6085,19 @@ TV, pantalla de la notificación)». Decisiones delegadas (filas ROWN9A y ROWN9B
 | Radar clásico «Novedades» (el que abre la notificación) ▸ entrar y ↻ | Se actualiza en primer plano como Novedades (antes se encargaba a un trabajo en segundo plano que el sistema cortaba); abrir un álbum desde una fila y volver ya no hace desaparecer el estreno escuchado bajo el dedo (se va en la siguiente visita, como en la pestaña). El aviso «Actualizando…» sigue. |
 | Notificación del radar («Novedades de tus artistas seguidos») | No sale por una actualización que estás mirando (entrar, deslizar, ↻); sigue saliendo por la semanal en segundo plano. Un artista oculto con «No recomendar» tampoco cuenta en ella ni en Inicio ▸ «Novedades de tus artistas», aunque el estreno no traiga su id (se compara el nombre). |
 | Ajustes ▸ Acerca de ▸ «Radar de novedades» | El texto cuenta cómo funciona hoy: 60 días acumulados hasta verlos y escucharlos, «Estás al día», cuándo se actualiza, de dónde salen las fechas y «Guardar al estrenarse». Ya no habla de la tanda de cada viernes. |
+
+## Anexo 2026-12-06 (NOVB): los controles de Novedades en el móvil — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-06): «Verifica toda la pantalla de Novedades: todo debe funcionar correctamente (controles de la pantalla del
+móvil)». Decisiones delegadas (fila ROWN9C). Código: `ui/newui/AuraNovedadesScreen.kt`, `viewmodels/NovedadesViewModel.kt`,
+`ui/menu/YouTubeAlbumMenu.kt`, `ui/newui/AuraDiscoveryShelves.kt`, `viewmodels/DiscoveryViewModel.kt`, `ui/tv/TvNovedadesScreen.kt`.
+
+| Dónde | Qué cambia |
+|---|---|
+| Novedades ▸ estreno grande, cuadrículas y carrusel ancho | Un estreno que ocupa un hueco ya en pantalla (tras actualizar) cuenta como visto, como en los estantes. |
+| Menú ⋯ / pulsación larga de un estreno (y de cualquier álbum aún no guardado) | Reproducir, Aleatorio, Reproducir a continuación, Añadir a la cola, Me gusta, Añadir a lista y Exportar ya no se quedan sin hacer nada si el álbum no había cargado: lo cargan al tocar; si no se puede, avisa «No se pudo cargar el álbum» y el menú sigue abierto. |
+| Novedades ▸ al entrar | El esqueleto de carga se ve hasta que se leen los estrenos guardados; «Aún no hay novedades» ya no parpadea antes (también en la TV). |
+| Novedades ▸ deslizar hacia abajo mientras se actualiza al entrar | Ya no se pierde: espera a la actualización en curso o la sustituye por la completa; el círculo de carga sigue hasta que acaba. |
+| Novedades ▸ píldora «Hoy» / «Esta semana» / «Este mes» | No sale en los estrenos de los que solo se sabe el año (antes salía todo enero); el año sigue. |
+| Novedades ▸ «Ver todo» y filtros | Enseñan todas las tarjetas, no solo las 60 primeras. |
+| Novedades ▸ «Lanzamientos por género» | Mientras carga un género, un círculo de carga; si no se pudo cargar, «No se pudieron cargar los lanzamientos de este género. Toca para reintentar.» (tocarlo lo pide otra vez, igual que su chip). |
