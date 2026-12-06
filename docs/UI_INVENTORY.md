@@ -5597,3 +5597,16 @@ aspecto**: la misma letra, el mismo botón «Letra», los mismos estilos y ajust
 | TV ▸ reproductor ▸ «Cola» ▸ Letra | Sin cambios. |
 | Ajustes ▸ Apariencia ▸ «Tamaño del texto de la letra», interlineado, alineación y estilo de animación de la letra | Sin cambios: siguen mandando; en la TV el tamaño elegido se multiplica por 1,3. |
 | Móvil, tableta, plegable, pantalla de Letra, Modo ambiente | Sin cambios. |
+
+## Anexo 2026-12-05: en la TV, el modo vídeo avisa mientras carga y la siguiente llega antes — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-05): «Modo TV: cuando elijo el modo vídeo le cuesta cargar; quiero que esté bien optimizado para TV en todos los
+aspectos». Es un **cambio de aspecto mientras carga** más una precarga invisible: el mismo botón «Vídeo», la misma imagen y los
+mismos controles (fila 937).
+
+| Pantalla | Qué cambia |
+|---|---|
+| TV ▸ reproductor ▸ «Vídeo» | Mientras el vídeo se prepara, se queda la foto del artista con una ruleta blanca en el centro (como la ruleta del móvil sobre la portada), y la foto sigue hasta que el vídeo pinta su primer fotograma: ya no hay pantalla negra ni un fotograma congelado. Con la letra abierta no sale la ruleta. Con Cast no sale. |
+| TV ▸ reproductor en modo vídeo, al pasar al siguiente vídeo de una lista | *(efecto invisible)* El enlace del siguiente vídeo se prepara mientras suena el actual, así que entra antes. Mientras entra, la foto con la ruleta en vez del último fotograma congelado. |
+| TV ▸ reproductor abierto, antes del primer «Vídeo» de cada arranque | *(efecto invisible)* En un televisor con Wi-Fi o cable, el vídeo de la canción se prepara aunque el aparato sea de gama baja o tenga el Modo alto rendimiento, así que el primer toque de «Vídeo» es más rápido. |
+| Móvil, tableta y plegable | Sin cambios: el reproductor del móvil no se tocó. Una tableta con «Tipo de aparato» = TV ve la foto con la ruleta del reproductor de la TV, pero las dos precargas solo corren en un televisor de verdad. |

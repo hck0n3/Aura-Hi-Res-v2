@@ -469,4 +469,27 @@ class TvShellGuardTest {
         assertTrue(shell.contains("if (!sheet.isCollapsed && !sheet.isDismissed) cancelFocusChange()"))
         assertTrue(shell.contains("if (playerOpen && requestedFocusDirection == FocusDirection.Down) {"))
     }
+
+    @Test
+    fun `turning video on keeps the photo and a spinner until the picture really starts`() {
+        // Row 937: «cuando elijo el modo vídeo le cuesta cargar» — nothing said it was loading, then black until the first frame.
+        val player = main("ui/tv/TvNowPlaying.kt")
+        assertTrue(player.contains("var videoFrameShown by remember(videoUrl) { mutableStateOf(false) }"))
+        assertTrue(player.contains("DisposableEffect(playerConnection.player, videoUrl) {"))
+        assertTrue("a warm decoder already drew (row 148: never an endless cover)", player.contains("videoFrameShown = p.videoSize.width > 0"))
+        assertTrue(player.contains("override fun onRenderedFirstFrame() {\n                videoFrameShown = true"))
+        assertTrue("media3's unknown size = the video renderer stopped", player.contains("videoFrameShown = videoSize.width > 0"))
+        assertTrue(player.contains("onDispose { p.removeListener(listener) }"))
+        val video = player.substringAfter("if (showVideo) {\n            PlayerVideoSurface(").substringBefore("Column(")
+        assertTrue("over the picture until its first frame", video.contains("if (!videoFrameShown) TvPlayerBackdrop(url = backdropUrl)"))
+        // The spinner never turns on its own for a whole song: resolving, or buffering before the first frame; never under Cast.
+        assertTrue(
+            player.contains(
+                "val videoLoading = videoMode && !isCasting &&\n        (!showVideo || !videoFrameShown && playbackState == Player.STATE_BUFFERING)",
+            ),
+        )
+        assertTrue(player.contains("if (videoLoading && !showLyrics) {"))
+        // The surface is the shared one, bound by its own rules (row 43).
+        assertTrue(player.contains("PlayerVideoSurface(\n                playerConnection = playerConnection,"))
+    }
 }
