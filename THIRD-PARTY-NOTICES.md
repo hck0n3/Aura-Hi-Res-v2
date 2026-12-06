@@ -113,6 +113,16 @@ Source: <https://github.com/LUC4N3X/Levyra-deepsound> (GPL-3.0), `app/src/main/j
 The timing (75 ms before the suggestion call, the full search when they arrive or at 525 ms) follows that app's search; the
 network calls, the layout and the rows are Aura's own. Same licence as Aura, so this component **is** redistributable with the
 rest of the repository.
+## Levyra-deepsound queue warm-up — GPL-3.0
+
+| Path | Contents |
+| --- | --- |
+| `app/src/main/kotlin/com/music/echo/playback/HeadPrefetchPlanning.kt` (`headBytes`) | Head sizes of the next songs (384 / 192 / 64 KB), adapted from `queuePrefetchPrimeBytes` with `PlaybackWarmup`'s default prime |
+
+Source: <https://github.com/LUC4N3X/Levyra-deepsound> (GPL-3.0), `app/src/main/java/com/luc4n3x/levyra/player/QueuePrefetchPolicy.kt`
+and `PlaybackWarmup.kt` (`DEFAULT_PRIME_BYTES`) at commit `257240b`. The idea (the first bytes of the next songs in the player cache)
+is Levyra's; Aura's writer (`MusicService.writeStreamHead`) is its own: its key factory and network chain, after its own URL preload,
+a short locked commit, and never whole tracks. Same licence as Aura, so this component **is** redistributable with the rest of the repository.
 
 ---
 

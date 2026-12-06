@@ -1,0 +1,100 @@
+package iad1tya.echo.music.playback
+
+/**
+ * ROWN6A (owner 2026-12-06, adopted from Levyra: «Que la siguiente canción empiece al instante: se descargan por
+ * adelantado los primeros segundos de las 1–3 canciones siguientes»). Pure decisions of the head prefetch that
+ * MusicService.preloadUpcomingItems runs after [PreloadPlanning]'s URL preload: which upcoming songs get the first
+ * bytes of their stream written into playerCache — under the key the player itself reads — how many, and when
+ * nothing is written at all.
+ *
+ * Byte tiers adapted from LUC4N3X/Levyra-deepsound@257240b (GPL-3.0): `QueuePrefetchPolicy.queuePrefetchPrimeBytes`
+ * applied to `PlaybackWarmup`'s default prime of 384 KB — the next song 384 KB, the 2nd 192 KB, the 3rd 64 KB.
+ */
+object HeadPrefetchPlanning {
+
+    /** At most the next three songs, and never more than the user's preload limit (the plan is already cut to it). */
+    const val MAX_ITEMS = 3
+
+    /** The next song's head (Levyra's default prime). Also the most a key written only by this prefetch can hold. */
+    const val NEXT_HEAD_BYTES = 384L * 1024L
+    private const val NEAR_DIVISOR = 2L
+    private const val NEAR_MIN_BYTES = 128L * 1024L
+    private const val FAR_BYTES = 64L * 1024L
+
+    /**
+     * Content-metadata name (media3's `custom_` namespace) stamped on a cache key before the prefetch writes its head.
+     * A key that carries it and holds no more than [NEXT_HEAD_BYTES] was never played past its head: «En caché» must
+     * not list it ([headOnly]).
+     */
+    const val HEAD_MARKER = "custom_aura_head_prefetch"
+
+    /** Bytes for the song at [distanceIndex] among the planned ones (0 = the next). */
+    fun headBytes(distanceIndex: Int): Long = when {
+        distanceIndex < 0 -> 0L
+        distanceIndex == 0 -> NEXT_HEAD_BYTES
+        distanceIndex == 1 -> (NEXT_HEAD_BYTES / NEAR_DIVISOR).coerceAtLeast(NEAR_MIN_BYTES).coerceAtMost(NEXT_HEAD_BYTES)
+        else -> FAR_BYTES.coerceAtMost(NEXT_HEAD_BYTES)
+    }
+
+    /**
+     * Session gates: nothing is written with Data Saver on, under battery saver or High-Performance Mode (the preload
+     * is url-only there), offline (manual or the player's offline session), without a validated network, in video
+     * mode (the next songs play as video, not from this audio key) or with the song cache turned off (size 0, every
+     * byte written would be evicted at once). Metered mobile data is allowed: the heads are small.
+     */
+    fun allowed(
+        dataSaver: Boolean,
+        urlOnlyPreload: Boolean,
+        offline: Boolean,
+        networkValidated: Boolean,
+        videoMode: Boolean,
+        songCacheDisabled: Boolean,
+    ): Boolean = !dataSaver && !urlOnlyPreload && !offline && networkValidated && !videoMode && !songCacheDisabled
+
+    /**
+     * The live URL the resolver would serve for a song, as the prefetch sees it. [deliveredAsRequested]: the URL's
+     * container is the quality the user asked for — otherwise the container guard may refuse that URL at play time
+     * and the head would be wasted, or change which stream plays (registry #35/#40/#206).
+     */
+    data class Stream(
+        val host: String?,
+        val itag: String?,
+        val contentLength: Long?,
+        val deliveredAsRequested: Boolean,
+    )
+
+    data class Target(val mediaId: String, val bytes: Long)
+
+    /**
+     * [planned] = the ids [PreloadPlanning.planItems] planned this pass, in queue order (already cut to the user's
+     * limit, without fully downloaded songs). [streamFor] returns the song's live, reusable URL, or null (never
+     * resolved for the prefetch). Only YouTube streams (googlevideo with an itag: the key `yt-stream-<id>-<itag>`)
+     * qualify; local songs never; a song whose whole stream fits in its head is skipped (never whole tracks).
+     */
+    fun targets(
+        planned: List<String>,
+        isLocalMediaId: (String) -> Boolean,
+        streamFor: (String) -> Stream?,
+    ): List<Target> = planned
+        .take(MAX_ITEMS)
+        .mapIndexedNotNull { index, mediaId ->
+            if (isLocalMediaId(mediaId)) return@mapIndexedNotNull null
+            val stream = streamFor(mediaId) ?: return@mapIndexedNotNull null
+            if (!stream.deliveredAsRequested) return@mapIndexedNotNull null
+            if (stream.host?.endsWith("googlevideo.com") != true || stream.itag.isNullOrBlank()) return@mapIndexedNotNull null
+            val bytes = headBytes(index)
+            if (bytes <= 0L) return@mapIndexedNotNull null
+            if (stream.contentLength != null && stream.contentLength in 1..bytes) return@mapIndexedNotNull null
+            Target(mediaId, bytes)
+        }
+
+    /**
+     * Write when the key holds nothing yet, or only a shorter head this prefetch wrote (the 2nd song became the next).
+     * A key with bytes the player wrote (a listen copy, marked or not past its head) is never touched.
+     */
+    fun shouldWrite(cachedFromStart: Long, cachedTotal: Long, marked: Boolean, bytes: Long): Boolean =
+        cachedFromStart < bytes && (cachedTotal == 0L || (marked && cachedTotal <= NEXT_HEAD_BYTES))
+
+    /** True for a key that holds only what this prefetch wrote: not a song the user has cached. */
+    fun headOnly(marked: Boolean, cachedTotal: () -> Long): Boolean = marked && cachedTotal() <= NEXT_HEAD_BYTES
+}

@@ -13491,7 +13491,155 @@ class MusicService :
                     }
                 }
             }
+            // ROWN6A: with the URLs in place, the first seconds of the next songs go to disk (inside preloadJob, so a
+            // new track or queue change cancels it like the rest of this pass).
+            prefetchUpcomingHeads(planned.map { it.mediaId }, urlOnlyPreload)
         }
+    }
+
+    /**
+     * ROWN6A (owner 2026-12-06, from Levyra: «que la siguiente canción empiece al instante»). Writes the first bytes of
+     * the next 1–3 songs' already-resolved streams into [playerCache] under the key the player reads them with, so a
+     * skip or a crossfade starts from disk instead of waiting for the first network bytes. Never resolves a URL, never
+     * retries, one song at a time; decisions in [HeadPrefetchPlanning]. IO, called from [preloadUpcomingItems].
+     */
+    private suspend fun prefetchUpcomingHeads(planned: List<String>, urlOnlyPreload: Boolean) {
+        val allowed = HeadPrefetchPlanning.allowed(
+            dataSaver = dataSaverEnabled,
+            urlOnlyPreload = urlOnlyPreload,
+            offline = PlaybackOfflineSession.isActive || dataStore.get(OfflineModeKey, false),
+            networkValidated = runCatching {
+                connectivityManager.activeNetwork?.let { connectivityManager.getNetworkCapabilities(it) }
+                    ?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+            }.getOrDefault(false),
+            videoMode = _videoMode.value,
+            songCacheDisabled = iad1tya.echo.music.App.songCacheSizeMb(this) == 0,
+        )
+        if (!allowed) return
+        val saverNow by lazy(LazyThreadSafetyMode.NONE) { NetworkStreamQuality.saverForCurrentNetwork(connectivityManager) }
+        val targets = HeadPrefetchPlanning.targets(planned, isLocalMediaId = { it.isLocalMediaId() }) { mediaId ->
+            // The same live-and-reusable test as the preload's hasCachedUrl: the URL the resolver will serve.
+            songUrlCache[mediaId]?.takeIf { entry ->
+                entry.expiresAt > System.currentTimeMillis() &&
+                    NetworkStreamQuality.reusable(entry.networkSaver, mediaId == currentPlayingMediaId) { saverNow }
+            }?.let { entry ->
+                val uri = entry.url.toUri()
+                HeadPrefetchPlanning.Stream(
+                    host = uri.host,
+                    itag = uri.getQueryParameter("itag"),
+                    contentLength = uri.getQueryParameter("clen")?.toLongOrNull(),
+                    deliveredAsRequested = entry.delivered != null && entry.delivered == entry.requested &&
+                        entry.requested == audioQuality,
+                )
+            }
+        }
+        for (target in targets) {
+            // The song playing now always wins: only while it is READY, the target is still ahead in the queue and no
+            // stream resolve of the player is running. Checked once per song, never waited for.
+            val stillAhead = withContext(Dispatchers.Main) {
+                val index = player.currentMediaItemIndex
+                player.playbackState == Player.STATE_READY && index != C.INDEX_UNSET &&
+                    (1..PreloadPlanning.upcomingLookahead(player.mediaItemCount, index))
+                        .any { player.getMediaItemAt(index + it).mediaId == target.mediaId }
+            }
+            if (!stillAhead || audioStreamResolveInFlight.get() > 0 || YTPlayerUtils.isStreamResolveBusy) return
+            val url = songUrlCache[target.mediaId]?.url ?: continue
+            writeStreamHead(target.mediaId, url, target.bytes)
+        }
+    }
+
+    /**
+     * ROWN6A: the first [bytes] of [url] into [playerCache] under the key the player's own factory derives
+     * (`yt-stream-<id>-<itag>`), fetched through the player's network chain (shared client, chunker). The bytes go to
+     * memory first and are committed in one short locked write: a slow or stalled download never holds a cache lock the
+     * player could run into while it loads the same song (it would then skip caching that stretch and leave a hole in
+     * the listen copy). No content length is recorded, so the head never counts as a complete copy (a stream shorter
+     * than its head is skipped by [HeadPrefetchPlanning.targets] when the URL states its length). Marked with
+     * [HeadPrefetchPlanning.HEAD_MARKER] so «En caché» never lists a song that only has its head.
+     */
+    private suspend fun writeStreamHead(mediaId: String, url: String, bytes: Long) {
+        try {
+            val uri = url.toUri()
+            val key = stableStreamCacheKeyFactory.buildCacheKey(
+                androidx.media3.datasource.DataSpec.Builder().setUri(uri).setKey(mediaId).build(),
+            )
+            val marked = playerCache.getContentMetadata(key).get(HeadPrefetchPlanning.HEAD_MARKER, 0L) == 1L
+            val from = playerCache.getCachedLength(key, 0L, bytes).coerceAtLeast(0L)
+            val write = HeadPrefetchPlanning.shouldWrite(
+                cachedFromStart = from,
+                cachedTotal = playerCache.getCachedSpans(key).sumOf { it.length },
+                marked = marked,
+                bytes = bytes,
+            )
+            // The player is loading this song itself (it holds the range while it writes): left to the player.
+            if (!write || !headRangeFree(key, from, bytes - from)) return
+            val head = downloadHead(uri, from, bytes - from)
+            // A stream that ended before its head is a whole track: never cached by the prefetch.
+            if (head.size.toLong() < bytes - from || !commitHead(uri, key, from, head, marked)) return
+            Timber.tag(TAG).i("Head prefetched for $mediaId (${(from + head.size) / 1024} KB)")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!coroutineContext.isActive) throw kotlinx.coroutines.CancellationException("head prefetch cancelled")
+            // Expired URL, 403, no network, cache error: silently skipped, never retried (the reason class only).
+            Timber.tag(TAG).i("Head prefetch skipped for $mediaId: ${e.javaClass.simpleName}")
+        }
+    }
+
+    /** ROWN6A: true when nobody holds [position, position + length) of [key] now (the player locks what it writes). */
+    private fun headRangeFree(key: String, position: Long, length: Long): Boolean {
+        val span = playerCache.startReadWriteNonBlocking(key, position, length) ?: return false
+        if (span.isHoleSpan) playerCache.releaseHoleSpan(span)
+        return span.isHoleSpan
+    }
+
+    /** ROWN6A: up to [length] bytes of [uri] from [position] through the player's network chain; stops when cancelled. */
+    private suspend fun downloadHead(uri: android.net.Uri, position: Long, length: Long): ByteArray {
+        val source = ChunkingDataSourceFactory(OkHttpDataSource.Factory(audioOkHttpClient)).createDataSource()
+        val out = java.io.ByteArrayOutputStream(length.toInt())
+        try {
+            source.open(androidx.media3.datasource.DataSpec.Builder().setUri(uri).setPosition(position).setLength(length).build())
+            val buffer = ByteArray(32 * 1024)
+            while (out.size() < length) {
+                if (!coroutineContext.isActive) throw kotlinx.coroutines.CancellationException("head prefetch cancelled")
+                val read = source.read(buffer, 0, minOf(buffer.size.toLong(), length - out.size()).toInt())
+                if (read == C.RESULT_END_OF_INPUT) break
+                out.write(buffer, 0, read)
+            }
+        } finally {
+            runCatching { source.close() }
+        }
+        return out.toByteArray()
+    }
+
+    /** ROWN6A: [data] at [position] of [key] in one short locked write; false when the player took the range meanwhile. */
+    private fun commitHead(uri: android.net.Uri, key: String, position: Long, data: ByteArray, marked: Boolean): Boolean {
+        val span = playerCache.startReadWriteNonBlocking(key, position, data.size.toLong()) ?: return false
+        if (!span.isHoleSpan) return false
+        try {
+            if (!marked) {
+                playerCache.applyContentMetadataMutations(
+                    key,
+                    androidx.media3.datasource.cache.ContentMetadataMutations().set(HeadPrefetchPlanning.HEAD_MARKER, 1L),
+                )
+            }
+            val length = if (span.isOpenEnded) data.size.toLong() else minOf(data.size.toLong(), span.length)
+            val sink = androidx.media3.datasource.cache.CacheDataSink(
+                playerCache,
+                androidx.media3.datasource.cache.CacheDataSink.DEFAULT_FRAGMENT_SIZE,
+            )
+            sink.open(
+                androidx.media3.datasource.DataSpec.Builder().setUri(uri).setKey(key).setPosition(position).setLength(length).build(),
+            )
+            try {
+                sink.write(data, 0, length.toInt())
+            } finally {
+                sink.close()
+            }
+        } finally {
+            playerCache.releaseHoleSpan(span)
+        }
+        return true
     }
 }
 

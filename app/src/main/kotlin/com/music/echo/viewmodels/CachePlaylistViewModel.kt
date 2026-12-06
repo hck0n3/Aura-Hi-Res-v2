@@ -14,6 +14,7 @@ import iad1tya.echo.music.di.DownloadCache
 import iad1tya.echo.music.di.PlayerCache
 import iad1tya.echo.music.extensions.filterExplicit
 import iad1tya.echo.music.extensions.filterVideoSongs
+import iad1tya.echo.music.playback.HeadPrefetchPlanning
 import iad1tya.echo.music.playback.StreamCacheKeys
 import iad1tya.echo.music.utils.dataStore
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -55,6 +56,11 @@ class CachePlaylistViewModel @Inject constructor(
                     .let { length -> length > 0 && playerCache.isCached(key, 0, length) }
         }
 
+    private fun isPrefetchedHeadOnly(key: String): Boolean =
+        HeadPrefetchPlanning.headOnly(
+            marked = playerCache.getContentMetadata(key).get(HeadPrefetchPlanning.HEAD_MARKER, 0L) == 1L,
+        ) { playerCache.getCachedSpans(key).sumOf { it.length } }
+
     init {
         // Run off the main thread: the DataStore reads and SimpleCache key-scans below
         // must not block the UI thread. Tied to viewModelScope so it is cancelled when the
@@ -94,6 +100,8 @@ class CachePlaylistViewModel @Inject constructor(
                 // yt-stream-* parse to their videoId; non-googlevideo keys (Qobux/podcasts) ARE
                 // the mediaId already, so they pass through unchanged.
                 val cachedIds = playerCache.keys
+                    // ROWN6A: the first seconds the queue prefetch wrote for an upcoming song are not a cached song.
+                    .filterNot { key -> isPrefetchedHeadOnly(key) }
                     .mapNotNull { StreamCacheKeys.songIdOf(it) ?: it }
                     .toSet()
                 val downloadedIds = downloadCache.keys.toSet()
