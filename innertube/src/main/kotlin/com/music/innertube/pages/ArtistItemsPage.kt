@@ -10,6 +10,7 @@ import com.music.innertube.models.SongItem
 import com.music.innertube.models.YTItem
 import com.music.innertube.models.oddElements
 import com.music.innertube.models.splitBySeparator
+import com.music.innertube.models.viewCountText
 import com.music.innertube.utils.parseTime
 
 data class ArtistItemsPage(
@@ -78,6 +79,8 @@ data class ArtistItemsPage(
                 libraryAddToken = libraryTokens.addToken,
                 libraryRemoveToken = libraryTokens.removeToken,
                 unavailable = renderer.isGreyedOut,
+                viewCountText = renderer.flexColumns.getOrNull(1)
+                    ?.musicResponsiveListItemFlexColumnRenderer?.text?.runs?.viewCountText(),
             )
         }
 
@@ -110,7 +113,8 @@ data class ArtistItemsPage(
                     duration = null,
                     musicVideoType = renderer.musicVideoType,
                     thumbnail = renderer.thumbnailUrlOrFallback ?: return null,
-                    endpoint = renderer.navigationEndpoint.watchEndpoint
+                    endpoint = renderer.navigationEndpoint.watchEndpoint,
+                    viewCountText = renderer.subtitle?.runs?.viewCountText(),
                 )
                 renderer.isPlaylist -> PlaylistItem(
                     id = renderer.navigationEndpoint.browseEndpoint?.browseId?.removePrefix("VL") ?: return null,

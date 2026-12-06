@@ -46,6 +46,11 @@ data class SongItem(
      * Parsers set it; the app hides/skips such songs instead of failing to play them (owner 2026-10-06).
      */
     val unavailable: Boolean = false,
+    /**
+     * The «N views» part of the item's subtitle, as YouTube Music wrote it in the client's language («1382 M de
+     * visualizaciones»); null when the answer carried none. Shown under a video of an artist's videos grid (owner 2026-12-06).
+     */
+    val viewCountText: String? = null,
 ) : YTItem() {
     val isVideoSong: Boolean
         get() = musicVideoType != null && musicVideoType != MUSIC_VIDEO_TYPE_ATV

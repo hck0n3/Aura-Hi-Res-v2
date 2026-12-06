@@ -216,7 +216,9 @@ fun AuraArtistSectionGridScreen(
             .auraScreenBackground(bloom, intensity = 0.42f),
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val columns = auraSeeAllColumns(maxWidth, videoHeavy)
+            val columns = auraSeeAllColumns(maxWidth)
+            // Owner 2026-12-06 (row ROWN4A): a grid of videos draws YouTube's video card in each cell.
+            val videoCellWidth = auraSeeAllCellWidth(maxWidth, columns).takeIf { videoHeavy }
             LazyVerticalGrid(
                 state = gridState,
                 columns = GridCells.Fixed(columns),
@@ -300,6 +302,7 @@ fun AuraArtistSectionGridScreen(
                                 modifier = Modifier
                                     .animateItem()
                                     .tvFocusable(isTvOrCar, AuraShapes.Highlight, scaleFocused = 1f),
+                                videoCellWidth = videoCellWidth,
                             )
                         }
                     }

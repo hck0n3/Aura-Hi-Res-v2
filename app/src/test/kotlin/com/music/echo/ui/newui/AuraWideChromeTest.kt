@@ -26,11 +26,15 @@ class AuraWideChromeTest {
     }
 
     @Test
-    fun `video lists are one wide column on a phone and never fewer than one`() {
-        assertEquals(1, auraSeeAllColumns(360.dp, videoHeavy = true))
-        assertEquals(1, auraSeeAllColumns(430.dp, videoHeavy = true))
-        assertEquals(1, auraSeeAllColumns(10.dp, videoHeavy = true))
-        assertTrue(auraSeeAllColumns(1000.dp, videoHeavy = true) >= 2)
+    fun `a grid of videos has the same columns, two on a phone, and its cells fill the row`() {
+        // Row ROWN4A (owner 2026-12-06, «como la captura»): no more one 300 dp poster per row on a phone.
+        assertEquals(2, auraSeeAllColumns(10.dp))
+        for (pane in listOf(360.dp, 411.dp, 430.dp, 645.dp, 1000.dp)) {
+            val columns = auraSeeAllColumns(pane)
+            val cell = auraSeeAllCellWidth(pane, columns)
+            assertEquals(pane.value, (cell * columns + 14.dp * (columns - 1) + AuraSpacing.Gutter * 2).value, 0.01f)
+        }
+        assertTrue(auraSeeAllCellWidth(1000.dp, auraSeeAllColumns(1000.dp)) >= 168.dp)
     }
 
     @Test

@@ -41,6 +41,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
@@ -362,7 +363,9 @@ fun AuraArtistItemsScreen(
                     val videoHeavy = pageItems.any { it is SongItem && it.isVideoSong }
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     // Two wide columns (Apple/YTM “see all”) — never a dense postage stamp wall.
-                    val columns = auraSeeAllColumns(maxWidth, videoHeavy)
+                    val columns = auraSeeAllColumns(maxWidth)
+                    // Owner 2026-12-06 (row ROWN4A): a grid of videos draws YouTube's video card in each cell.
+                    val videoCellWidth = auraSeeAllCellWidth(maxWidth, columns).takeIf { videoHeavy }
                     LazyVerticalGrid(
                         state = lazyGridState,
                         columns = GridCells.Fixed(columns),
@@ -435,6 +438,7 @@ fun AuraArtistItemsScreen(
                                 modifier = Modifier
                                     .animateItem()
                                     .tvFocusable(isTvOrCar, AuraShapes.Highlight, scaleFocused = 1f),
+                                videoCellWidth = videoCellWidth,
                             )
                         }
                         if (itemsPage?.continuation != null) {
@@ -507,6 +511,12 @@ internal fun AuraYtPosterGridItem(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
+    /**
+     * A grid of videos (owner 2026-12-06, row ROWN4A): the width of one cell. A song or video then takes YouTube's video card —
+     * the thumbnail across the cell with rounded corners, then the title (two lines at most) and «artist • N views» UNDER it.
+     * Null = the poster (albums, singles…).
+     */
+    videoCellWidth: Dp? = null,
 ) {
     val visual = auraTypeVisual(item)
     val subtitle = when (item) {
@@ -519,6 +529,24 @@ internal fun AuraYtPosterGridItem(
         is SongItem -> mediaMetadataId == item.id
         is AlbumItem -> mediaAlbumId == item.id
         else -> false
+    }
+    if (videoCellWidth != null && item is SongItem) {
+        AuraCoverCard(
+            title = item.title,
+            subtitle = auraVideoGridSubtitle(item),
+            thumbnailUrl = item.thumbnail,
+            seed = item.id,
+            width = videoCellWidth,
+            ratio = visual.ratio,
+            shape = visual.shape,
+            isActive = active,
+            isPlaying = isPlaying,
+            onClick = onClick,
+            onLongClick = onLongClick,
+            explicit = item.explicit,
+            modifier = modifier,
+        )
+        return
     }
     AuraPosterCard(
         title = item.title,
@@ -537,3 +565,9 @@ internal fun AuraYtPosterGridItem(
         modifier = modifier,
     )
 }
+
+/** «artist • N views» under a video of the grid: the count as YouTube wrote it, or the artist alone when it sent none. */
+internal fun auraVideoGridSubtitle(item: SongItem): String =
+    listOf(item.artists.joinToString { it.name }, item.viewCountText.orEmpty())
+        .filter { it.isNotBlank() }
+        .joinToString(" • ")

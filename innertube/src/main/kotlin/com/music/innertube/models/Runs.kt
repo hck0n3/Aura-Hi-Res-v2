@@ -53,6 +53,20 @@ fun List<Run>.splitBySeparator(): List<List<Run>> {
     return res
 }
 
+/**
+ * The view count of a song / video subtitle («Coldplay • 1382 M de visualizaciones»), as YouTube wrote it: the first part after
+ * the first bullet that is one plain run (no link, so no artist nor album) holding a digit and a letter (a year «2024» or a
+ * duration «4:26» is not one). Null when there is none.
+ */
+fun List<Run>.viewCountText(): String? =
+    splitBySeparator().drop(1).firstNotNullOfOrNull { part ->
+        part.singleOrNull()
+            ?.takeIf { it.navigationEndpoint == null }
+            ?.text
+            ?.trim()
+            ?.takeIf { text -> text.any { it.isDigit() } && text.any { it.isLetter() } }
+    }
+
 fun List<List<Run>>.clean(): List<List<Run>> =
     if (getOrNull(0)?.getOrNull(0)?.navigationEndpoint != null ||
         (getOrNull(0)?.getOrNull(0)?.text?.contains(regex = Regex("[&,]"))) != false

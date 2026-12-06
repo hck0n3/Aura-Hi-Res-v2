@@ -110,15 +110,20 @@ internal val AURA_HOME_REFERENCE_MAX_WIDTH = 430.dp
 /**
  * Columnas de una cuadrícula «ver todo» (álbumes favoritos, álbumes/vídeos de un artista…). Dos en un móvil — lo
  * que ya se enviaba — y más según crece el panel, para que una tarjeta mantenga el tamaño del móvil en lugar de
- * estirarse a 300 dp en un plegable abierto. Pura, para test.
+ * estirarse a 300 dp en un plegable abierto. Los vídeos también (dueño 2026-12-06, fila ROWN4A: «como la captura», dos
+ * columnas de miniaturas 16:9 con el título debajo); antes eran una sola columna de pósteres de 300 dp en el móvil. Pura, para test.
  */
-internal fun auraSeeAllColumns(paneWidth: Dp, videoHeavy: Boolean = false): Int {
+internal fun auraSeeAllColumns(paneWidth: Dp): Int {
     val spacing = 14.dp
     val available = paneWidth - AuraSpacing.Gutter * 2
-    val minCard = if (videoHeavy) 300.dp else 168.dp
+    val minCard = 168.dp
     val fit = ((available + spacing) / (minCard + spacing)).toInt()
-    return fit.coerceAtLeast(if (videoHeavy) 1 else 2)
+    return fit.coerceAtLeast(2)
 }
+
+/** Ancho de una celda de esa cuadrícula con [columns] columnas (los mismos márgenes y huecos de 14 dp). Pura, para test. */
+internal fun auraSeeAllCellWidth(paneWidth: Dp, columns: Int): Dp =
+    ((paneWidth - AuraSpacing.Gutter * 2 - 14.dp * (columns - 1)) / columns).coerceAtLeast(0.dp)
 
 // ── Tarjetas, como Spotify ────────────────────────────────────────────────────────────────────────
 

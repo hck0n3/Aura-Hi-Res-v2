@@ -17,6 +17,7 @@ import com.music.innertube.models.YTItem
 import com.music.innertube.models.getItems
 import com.music.innertube.models.oddElements
 import com.music.innertube.models.splitBySeparator
+import com.music.innertube.models.viewCountText
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -126,6 +127,8 @@ data class ArtistPage(
                 libraryAddToken = libraryTokens.addToken,
                 libraryRemoveToken = libraryTokens.removeToken,
                 unavailable = renderer.isGreyedOut,
+                viewCountText = renderer.flexColumns.getOrNull(1)
+                    ?.musicResponsiveListItemFlexColumnRenderer?.text?.runs?.viewCountText(),
             )
         }
 
@@ -155,7 +158,8 @@ data class ArtistPage(
                         thumbnail = renderer.thumbnailUrlOrFallback ?: return null,
                         explicit = renderer.subtitleBadges?.find {
                             it.musicInlineBadgeRenderer?.icon?.iconType == "MUSIC_EXPLICIT_BADGE"
-                        } != null
+                        } != null,
+                        viewCountText = renderer.subtitle?.runs?.viewCountText(),
                     )
                 }
 
