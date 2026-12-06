@@ -555,7 +555,7 @@ class OfflineFallbackGuardTest {
         // Saved with the queue (the same save, so the pair belongs together), deleted with it, heard kept by the 10 s checkpoint.
         val save = body("private fun saveQueueToDisk(synchronous: Boolean = false) {")
         assertTrue(save.contains("val swapNow = if (keepSavedSwap) null else offlineQueueSwap?.takeIf { it.generation == queueGeneration }"))
-        assertTrue(save.indexOf("if (!keepSavedSwap) writeOfflineSwapFiles(persistSwap, persistSwapProgress)") >
+        assertTrue(save.indexOf("if (!keepSavedSwap) writeOfflineSwapFiles(persistSwap, persistSwapProgress, seq)") >
             save.indexOf("writePersistedFileAtomically(PERSISTENT_QUEUE_FILE, persistQueue)"))
         assertTrue(service.contains("runCatching { savePlaybackPositionToDisk() }\n                        if (offlineSwapPersistDirty) saveOfflineSwapToDisk()"))
         assertTrue(body("private fun dropOfflineQueueSwap() {").contains("if (offlineQueueSwap != null) queueDirty = true"))
@@ -567,14 +567,30 @@ class OfflineFallbackGuardTest {
         assertTrue(save.contains("OfflineQueuePlan.queueFingerprint(persistQueue.items.map { it.id })"))
         assertTrue(save.contains("if (synchronous) writeAll() else scope.launch(queueWriteDispatcher) { writeAll() }"))
         assertTrue(service.contains("private val queueWriteDispatcher = Dispatchers.IO.limitedParallelism(1)"))
-        val writeFiles = body("private fun writeOfflineSwapFiles(swap: PersistOfflineSwap?, progress: PersistOfflineSwapProgress?) {")
-        assertTrue(writeFiles.indexOf("synchronized(persistFileWriteLock) {") in 0 until writeFiles.indexOf("PERSISTENT_OFFLINE_SWAP_FILE).takeIf { it.exists() }?.delete()"))
+        val writeFiles = body("private fun writeOfflineSwapFiles(swap: PersistOfflineSwap?, progress: PersistOfflineSwapProgress?, seq: Long) {")
+        assertTrue(writeFiles.indexOf("writeQueueSaveFile(seq) {") in 0 until writeFiles.indexOf("PERSISTENT_OFFLINE_SWAP_FILE).takeIf { it.exists() }?.delete()"))
+        // Review of row 953 (4): the final synchronous save (onDestroy, shutdown) is not on queueWriteDispatcher — an older save
+        // still queued or running there (queue, originals, progress or delete) never lands after it: every write carries the
+        // number of its save, checked under the lock of the writes.
+        val ordered = body("private fun writeQueueSaveFile(seq: Long, write: () -> Unit) {")
+        assertTrue(ordered.indexOf("synchronized(persistFileWriteLock) {") in 0 until ordered.indexOf("if (seq < queueSaveWrittenSeq) return"))
+        assertTrue(ordered.indexOf("queueSaveWrittenSeq = seq") in 0 until ordered.indexOf("write()"))
+        assertTrue(save.indexOf("val seq = ++queueSaveSeq") in 0 until save.indexOf("val writeAll: () -> Unit = {"))
+        for (file in listOf("PERSISTENT_QUEUE_FILE, persistQueue", "PERSISTENT_AUTOMIX_FILE, persistAutomix", "PERSISTENT_PLAYER_STATE_FILE, persistPlayerState")) {
+            assertTrue(file, save.contains("writeQueueSaveFile(seq) { writePersistedFileAtomically($file) }"))
+        }
+        assertFalse("no unordered write left in the queue save", save.contains("\n                    writePersistedFileAtomically("))
+        assertTrue(writeFiles.indexOf("writeQueueSaveFile(seq) {") in 0 until writeFiles.indexOf("writePersistedFileAtomically(PERSISTENT_OFFLINE_SWAP_FILE, swap)"))
+        // Review of row 953 (5): the originals count as saved only once written — a failed write is written again by the next
+        // queue save (never assumed on disk while only the progress file follows).
+        assertTrue(writeFiles.contains("if (swap != null) offlineSwapWriteFailed.set(true)"))
+        assertTrue(save.contains("val retrySwapWrite = swapNow != null && offlineSwapWriteFailed.getAndSet(false)"))
         // Review of row 953 (2): no megabytes per song — the originals are written again only when the switch or its queue
         // changed (or in the last, synchronous save); the 10 s checkpoint writes only the small progress file.
-        assertTrue(save.contains("?.takeIf { synchronous || it !== savedOfflineSwap || queueFingerprint != savedOfflineSwapFingerprint }"))
+        assertTrue(save.contains("?.takeIf { synchronous || retrySwapWrite || it !== savedOfflineSwap || queueFingerprint != savedOfflineSwapFingerprint }"))
         val checkpoint = body("private fun saveOfflineSwapToDisk() {")
         assertFalse("never the originals per song", checkpoint.contains("offlineSwapSnapshot("))
-        assertTrue(checkpoint.contains("scope.launch(queueWriteDispatcher) { writeOfflineSwapFiles(null, progress) }"))
+        assertTrue(checkpoint.contains("val seq = ++queueSaveSeq\n        scope.launch(queueWriteDispatcher) { writeOfflineSwapFiles(null, progress, seq) }"))
         // Read on IO at the restore, taken back parked once the queue landed and the saved index applied; nothing else
         // switches or tops up that queue meanwhile.
         assertTrue(service.contains("read.complete(runCatching { readSavedOfflineSwap(OfflineQueuePlan.queueFingerprint(queue.items.map { it.id })) }.getOrNull())"))
@@ -588,7 +604,12 @@ class OfflineFallbackGuardTest {
         assertTrue(adopt.contains("val waits = PlaybackOfflineSession.isActive || dataStore.get(OfflineModeKey, false)"))
         assertTrue(adopt.contains("if (parkOfflineQueue(probe = !waits && !validated && hasLiveInternetConnection()) && !waits && validated) {"))
         assertTrue(adopt.contains("leaveParkedOfflineQueue(\"restart\")"))
-        assertTrue("its originals are on disk already", adopt.contains("savedOfflineSwap = swap\n                savedOfflineSwapFingerprint = saved.queueFingerprint"))
+        // Review of row 953 (3): never assumed on disk at the take-back — the restore's own filters (hidden explicit/videos,
+        // Enhanced shuffle duplicates, unavailable songs) may have saved another queue meanwhile, a damaged automix file clears
+        // the files: the pair is written again once the switch is back, or a second restart would drop it.
+        assertFalse(adopt.contains("savedOfflineSwap = "))
+        assertTrue(adopt.indexOf("if (offlineQueueSwap === swap && persistentQueueHint) {\n                    queueDirty = false\n                    saveQueueToDisk()") >
+            adopt.indexOf("leaveParkedOfflineQueue(\"restart\")"))
         assertFalse("rule 7: no timer, no loop", adopt.contains("delay(") || adopt.contains("while"))
         assertTrue(body("private fun startOfflineQueueSwap(notify: Boolean): Boolean {").contains("offlineSwapAdoptionPending()) return false"))
         assertTrue(body("internal fun extendOfflineQueue(resume: Boolean, force: Boolean = false): Boolean {").contains("offlineSwapAdoptionPending()) return false"))

@@ -4528,6 +4528,7 @@ class MusicService :
      */
     private var savedOfflineSwap: OfflineQueueSwap? = null
     private var savedOfflineSwapFingerprint = 0L
+    private val offlineSwapWriteFailed = java.util.concurrent.atomic.AtomicBoolean(false)
 
     /** Only the user's own queue: never another device's mirror, a Listen Together room's, a Cast session's, or an empty one. */
     private fun offlineQueueEditable(): Boolean =
@@ -5024,20 +5025,24 @@ class MusicService :
 
     /**
      * On [queueWriteDispatcher] (or onDestroy's synchronous save). [progress] null: this queue has no switch, both saved files
-     * go (under the lock of the writes). Otherwise [swap] when its originals or its queue changed, then [progress].
+     * go (under the lock of the writes). Otherwise [swap] when its originals or its queue changed, then [progress]. Skipped
+     * when a newer save ([seq]) already wrote; a failed [swap] is written again by the next queue save.
      */
-    private fun writeOfflineSwapFiles(swap: PersistOfflineSwap?, progress: PersistOfflineSwapProgress?) {
+    private fun writeOfflineSwapFiles(swap: PersistOfflineSwap?, progress: PersistOfflineSwapProgress?, seq: Long) {
         runCatching {
-            if (progress == null) {
-                synchronized(persistFileWriteLock) {
+            writeQueueSaveFile(seq) {
+                if (progress == null) {
                     filesDir.resolve(PERSISTENT_OFFLINE_SWAP_FILE).takeIf { it.exists() }?.delete()
                     filesDir.resolve(PERSISTENT_OFFLINE_SWAP_PROGRESS_FILE).takeIf { it.exists() }?.delete()
+                } else {
+                    if (swap != null) writePersistedFileAtomically(PERSISTENT_OFFLINE_SWAP_FILE, swap)
+                    writePersistedFileAtomically(PERSISTENT_OFFLINE_SWAP_PROGRESS_FILE, progress)
                 }
-            } else {
-                if (swap != null) writePersistedFileAtomically(PERSISTENT_OFFLINE_SWAP_FILE, swap)
-                writePersistedFileAtomically(PERSISTENT_OFFLINE_SWAP_PROGRESS_FILE, progress)
             }
-        }.onFailure { Timber.tag(TAG).w("OFFLINE_QUEUE save failed: %s", privacySafeSummary(it)) }
+        }.onFailure {
+            if (swap != null) offlineSwapWriteFailed.set(true)
+            Timber.tag(TAG).w("OFFLINE_QUEUE save failed: %s", privacySafeSummary(it))
+        }
     }
 
     /** Main thread, the 10 s position checkpoint: only what was heard offline since, in the small progress file. */
@@ -5046,7 +5051,8 @@ class MusicService :
         if (offlineSwapAdoptionPending()) return
         val swap = offlineQueueSwap?.takeIf { it.generation == queueGeneration && it === savedOfflineSwap } ?: return
         val progress = PersistOfflineSwapProgress(savedOfflineSwapFingerprint, ArrayList(swap.heard), swap.lastCurrentId)
-        scope.launch(queueWriteDispatcher) { writeOfflineSwapFiles(null, progress) }
+        val seq = ++queueSaveSeq
+        scope.launch(queueWriteDispatcher) { writeOfflineSwapFiles(null, progress, seq) }
     }
 
     /**
@@ -5111,14 +5117,17 @@ class MusicService :
                 swap.heard.addAll(saved.heard)
                 swap.removed.addAll(saved.removed)
                 offlineQueueSwap = swap
-                // Its originals are on disk already: what is heard from now on goes to the progress file.
-                savedOfflineSwap = swap
-                savedOfflineSwapFingerprint = saved.queueFingerprint
                 Timber.tag(TAG).i("OFFLINE_QUEUE switch kept across a restart: originals=%d", swap.original.size)
                 val waits = PlaybackOfflineSession.isActive || dataStore.get(OfflineModeKey, false)
                 val validated = iad1tya.echo.music.utils.NetworkState.validated.value
                 if (parkOfflineQueue(probe = !waits && !validated && hasLiveInternetConnection()) && !waits && validated) {
                     leaveParkedOfflineQueue("restart")
+                }
+                // Review of row 953: never assumed on disk (the restore's own filters may have saved another queue in the
+                // meantime, a damaged automix file clears them): the pair is written again now, once per restart.
+                if (offlineQueueSwap === swap && persistentQueueHint) {
+                    queueDirty = false
+                    saveQueueToDisk()
                 }
             }
             // What the wait held back: a session already on switches this queue (or takes the parked one back) now.
@@ -12368,6 +12377,22 @@ class MusicService :
     private val queueWriteDispatcher = Dispatchers.IO.limitedParallelism(1)
 
     /**
+     * Main thread: the number of the last queue save made. The final synchronous save (onDestroy, shutdown) is not on
+     * [queueWriteDispatcher]: an older save still queued or running there is skipped once a newer one wrote
+     * ([queueSaveWrittenSeq], under [persistFileWriteLock]), as [saveNoRepeatMemory] does with its version.
+     */
+    private var queueSaveSeq = 0L
+    private var queueSaveWrittenSeq = 0L
+
+    private fun writeQueueSaveFile(seq: Long, write: () -> Unit) {
+        synchronized(persistFileWriteLock) {
+            if (seq < queueSaveWrittenSeq) return
+            queueSaveWrittenSeq = seq
+            write()
+        }
+    }
+
+    /**
      * C3 — writes [value] to a sibling temp file and renames it over [fileName], so a process kill mid-write
      * (an app update, an OEM kill, a swipe-away during the ~10 s position checkpoint) leaves the PREVIOUS
      * complete file instead of a truncated one, which the restore treats as corrupt and clears. Same files,
@@ -12468,8 +12493,9 @@ class MusicService :
             // one), and its originals are written again only when the switch or its queue changed — or in the last, synchronous
             // save, which cannot count on an earlier one still queued; what was heard, always.
             val queueFingerprint = if (swapNow == null) 0L else OfflineQueuePlan.queueFingerprint(persistQueue.items.map { it.id })
+            val retrySwapWrite = swapNow != null && offlineSwapWriteFailed.getAndSet(false)
             val persistSwap = swapNow
-                ?.takeIf { synchronous || it !== savedOfflineSwap || queueFingerprint != savedOfflineSwapFingerprint }
+                ?.takeIf { synchronous || retrySwapWrite || it !== savedOfflineSwap || queueFingerprint != savedOfflineSwapFingerprint }
                 ?.let { offlineSwapSnapshot(it, queueFingerprint) }
             val persistSwapProgress = swapNow?.let { PersistOfflineSwapProgress(queueFingerprint, ArrayList(it.heard), it.lastCurrentId) }
             if (!keepSavedSwap) {
@@ -12477,11 +12503,12 @@ class MusicService :
                 savedOfflineSwapFingerprint = queueFingerprint
             }
             offlineSwapPersistDirty = false
+            val seq = ++queueSaveSeq
 
             // Snapshot is built above on the calling (player) thread; only the file IO runs off it.
             val writeAll: () -> Unit = {
                 runCatching {
-                    writePersistedFileAtomically(PERSISTENT_QUEUE_FILE, persistQueue)
+                    writeQueueSaveFile(seq) { writePersistedFileAtomically(PERSISTENT_QUEUE_FILE, persistQueue) }
                     Timber.tag(TAG).d("Queue saved successfully")
                 }.onFailure {
                     Timber.tag(TAG).e(it, "Failed to save queue")
@@ -12489,7 +12516,7 @@ class MusicService :
                 }
 
                 runCatching {
-                    writePersistedFileAtomically(PERSISTENT_AUTOMIX_FILE, persistAutomix)
+                    writeQueueSaveFile(seq) { writePersistedFileAtomically(PERSISTENT_AUTOMIX_FILE, persistAutomix) }
                     Timber.tag(TAG).d("Automix saved successfully")
                 }.onFailure {
                     Timber.tag(TAG).e(it, "Failed to save automix")
@@ -12497,14 +12524,14 @@ class MusicService :
                 }
 
                 runCatching {
-                    writePersistedFileAtomically(PERSISTENT_PLAYER_STATE_FILE, persistPlayerState)
+                    writeQueueSaveFile(seq) { writePersistedFileAtomically(PERSISTENT_PLAYER_STATE_FILE, persistPlayerState) }
                     Timber.tag(TAG).d("Player state saved successfully")
                 }.onFailure {
                     Timber.tag(TAG).e(it, "Failed to save player state")
                     reportException(it)
                 }
 
-                if (!keepSavedSwap) writeOfflineSwapFiles(persistSwap, persistSwapProgress)
+                if (!keepSavedSwap) writeOfflineSwapFiles(persistSwap, persistSwapProgress, seq)
             }
             // onDestroy must write SYNCHRONOUSLY: it cancels the service scope right after, which would abort
             // an async write and lose the final queue save. Everywhere else writes off the player thread.
