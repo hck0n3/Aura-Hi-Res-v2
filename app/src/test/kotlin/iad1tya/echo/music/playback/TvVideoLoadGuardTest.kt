@@ -40,7 +40,19 @@ class TvVideoLoadGuardTest {
             schedule.contains("service._videoUrl.first { !it.isNullOrEmpty() && service.videoModeMediaId == currentId }"),
         )
         assertTrue("still fresh when the next starts", schedule.contains("duration - service.player.currentPosition - VideoModePlanning.URL_CACHE_TTL_MS"))
-        assertTrue(schedule.contains("if (service.player.currentMediaItem?.mediaId == currentId) prefetchNextVideoUrl()"))
+        // Review fix: a rebuilt source has no duration yet (the song's own length stands in, neither → no prefetch), and the time
+        // left is read again after every wait (a pause stops the clock; it then looks again only once a URL's life has passed).
+        assertTrue(schedule.contains("while (service.player.currentMediaItem?.mediaId == currentId) {"))
+        val unknown = schedule.indexOf("?: return@launch")
+        assertTrue(schedule.contains("val duration = service.player.duration.takeIf { it != C.TIME_UNSET }"))
+        assertTrue(schedule.contains("?: service.player.currentMetadata?.duration?.takeIf { it > 0 }?.let { it * 1000L }"))
+        assertTrue("an unknown length never fires it", unknown in 0 until schedule.indexOf("prefetchNextVideoUrl()"))
+        assertTrue(schedule.contains("if (wait <= 0) {\n                    prefetchNextVideoUrl()\n                    return@launch"))
+        assertEquals(1, Regex("""prefetchNextVideoUrl\(\)""").findAll(schedule).count())
+        assertTrue(
+            "no tight loop while paused (row 899)",
+            schedule.contains("delay(if (service.player.isPlaying) wait else maxOf(wait, VideoModePlanning.URL_CACHE_TTL_MS))"),
+        )
         // Wired where video starts (after the Cast branch) and where it carries on to another track — nowhere else.
         val enter = coordinator.substringAfter("private fun enterVideoModeInternal(").substringBefore("// NOTE (historical)")
         assertTrue(enter.indexOf("armVideoForCast()") in 0 until enter.indexOf("scheduleNextVideoPrefetch()"))
@@ -72,6 +84,22 @@ class TvVideoLoadGuardTest {
         }
         assertTrue(prefetch.contains("MusicService.videoUrlCache[id] = resolved to VideoModePlanning.videoUrlCacheExpiry("))
         assertTrue("the in-flight mark is always released", prefetch.contains("} finally {\n                prebuildingIds.remove(id)"))
+        // Review fix: a skip while that prefetch still resolves waits for it and takes its URL, never a second extraction.
+        assertTrue(prefetch.contains("nextVideoResolve = id to service.scope.launch(Dispatchers.IO) {"))
+        val await = coordinator.substringAfter("private suspend fun awaitNextVideoPrefetch(id: String): ResolvedVideo? {")
+            .substringBefore("\n    }\n")
+        assertTrue(await.contains("if (prefetchId != id) return null"))
+        assertTrue(await.indexOf("job.join()") in 0 until await.indexOf("MusicService.videoUrlCache[id]"))
+        assertTrue(
+            "read as the cache HIT reads it",
+            await.contains("SongModePlanning.cachedVideoUsable(SongModeAvailability.isBlocked(id), id in newPipeMuxedVideoIds)"),
+        )
+        val live = coordinator.substringAfter("internal fun applyVideoToCurrent(").substringBefore("/** Un formato de video resuelto.")
+        assertTrue(
+            "only the first try of an id; a retry with another format keeps the ladder",
+            live.indexOf("val prefetched = if (attempt == 0) awaitNextVideoPrefetch(id) else null") in 0 until
+                live.indexOf("?: resolveVideoDownTheLadder(id, maxH, attempt)"),
+        )
         // The queue and the player are never touched: the soft «Música» exit (row 389) needs a single tracked video item.
         for (banned in listOf("replaceMediaItem", "videoModeItems[", "prepare(", "_videoUrl.value =", "_videoMode.value =")) {
             assertFalse(banned, prefetch.contains(banned))

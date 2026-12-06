@@ -5760,7 +5760,7 @@ mismos controles (fila 937).
 | Pantalla | Qué cambia |
 |---|---|
 | TV ▸ reproductor ▸ «Vídeo» | Mientras el vídeo se prepara, se queda la foto del artista con una ruleta blanca en el centro (como la ruleta del móvil sobre la portada), y la foto sigue hasta que el vídeo pinta su primer fotograma: ya no hay pantalla negra ni un fotograma congelado. Con la letra abierta no sale la ruleta. Con Cast no sale. |
-| TV ▸ reproductor en modo vídeo, al pasar al siguiente vídeo de una lista | *(efecto invisible)* El enlace del siguiente vídeo se prepara mientras suena el actual, así que entra antes. Mientras entra, la foto con la ruleta en vez del último fotograma congelado. |
+| TV ▸ reproductor en modo vídeo, al pasar al siguiente vídeo de una lista | *(efecto invisible)* El enlace del siguiente vídeo se prepara mientras suena el actual, así que entra antes. Mientras entra, la foto en vez del último fotograma congelado; la ruleta solo sale si el sonido también está cargando (como en el móvil), para que no gire sola toda la canción si ese vídeo no llegara. |
 | TV ▸ reproductor abierto, antes del primer «Vídeo» de cada arranque | *(efecto invisible)* En un televisor con Wi-Fi o cable, el vídeo de la canción se prepara aunque el aparato sea de gama baja o tenga el Modo alto rendimiento, así que el primer toque de «Vídeo» es más rápido. |
 | Móvil, tableta y plegable | Sin cambios: el reproductor del móvil no se tocó. Una tableta con «Tipo de aparato» = TV ve la foto con la ruleta del reproductor de la TV, pero las dos precargas solo corren en un televisor de verdad. |
 

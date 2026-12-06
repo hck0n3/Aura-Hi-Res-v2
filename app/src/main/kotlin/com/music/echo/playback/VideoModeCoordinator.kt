@@ -616,7 +616,9 @@ class VideoModeCoordinator(private val service: MusicService) {
         service.scope.launch(Dispatchers.IO) {
             val maxH = videoModeMaxHeight
             val attempt = videoFormatAttempts[id] ?: 0
-            val outcome = resolveVideoDownTheLadder(id, maxH, attempt)
+            // T14: the first try of an id the next video's prefetch is resolving right now takes that prefetch's URL.
+            val prefetched = if (attempt == 0) awaitNextVideoPrefetch(id) else null
+            val outcome = prefetched?.let { LadderOutcome(it, null) } ?: resolveVideoDownTheLadder(id, maxH, attempt)
             val resolved = outcome.resolved
             withContext(Dispatchers.Main) {
                 videoFallbackInFlight.remove(id)
@@ -1258,6 +1260,24 @@ class VideoModeCoordinator(private val service: MusicService) {
     /** T14: the wait for this track's picture before the next video's URL is resolved; replaced on every new schedule. */
     private var nextVideoPrefetchJob: Job? = null
 
+    /** T14: the next video's URL resolve last launched (its id and job), so the live resolve of that id waits for it. */
+    @Volatile private var nextVideoResolve: Pair<String, Job>? = null
+
+    /**
+     * T14: a skip to the next video while its prefetch is still resolving would extract the same video twice at once. Waits
+     * for that prefetch instead and hands back its URL — read as [applyVideoToCurrent]'s cache HIT reads it — or null (other
+     * id, or nothing usable came of it) so the ladder runs as before.
+     */
+    private suspend fun awaitNextVideoPrefetch(id: String): ResolvedVideo? {
+        val (prefetchId, job) = nextVideoResolve ?: return null
+        if (prefetchId != id) return null
+        job.join()
+        val url = VideoModePlanning.cachedVideoUrl(MusicService.videoUrlCache[id], System.currentTimeMillis())
+            ?.takeIf { SongModePlanning.cachedVideoUsable(SongModeAvailability.isBlocked(id), id in newPipeMuxedVideoIds) }
+            ?: return null
+        return ResolvedVideo(url, isMuxed = id in newPipeMuxedVideoIds, itag = videoItagForId[id])
+    }
+
     /**
      * T14 (owner 2026-12-05, «Modo TV: cuando elijo el modo vídeo le cuesta cargar»): on a television, once THIS track's
      * video is up (its own resolve is over, so the two never run at once) and the next track starts within
@@ -1272,12 +1292,20 @@ class VideoModeCoordinator(private val service: MusicService) {
         val currentId = service.player.currentMediaItem?.mediaId ?: return
         nextVideoPrefetchJob = service.scope.launch {
             service._videoUrl.first { !it.isNullOrEmpty() && service.videoModeMediaId == currentId }
-            val duration = service.player.duration
-            if (duration != C.TIME_UNSET) {
+            // The time left is read again after every wait: a rebuilt source has no duration until its header is read (the
+            // song's own length stands in; neither known → no prefetch), and a pause stops the clock (then it looks again
+            // only once a URL's life has passed, never in a tight loop).
+            while (service.player.currentMediaItem?.mediaId == currentId) {
+                val duration = service.player.duration.takeIf { it != C.TIME_UNSET }
+                    ?: service.player.currentMetadata?.duration?.takeIf { it > 0 }?.let { it * 1000L }
+                    ?: return@launch
                 val wait = duration - service.player.currentPosition - VideoModePlanning.URL_CACHE_TTL_MS
-                if (wait > 0) delay(wait)
+                if (wait <= 0) {
+                    prefetchNextVideoUrl()
+                    return@launch
+                }
+                delay(if (service.player.isPlaying) wait else maxOf(wait, VideoModePlanning.URL_CACHE_TTL_MS))
             }
-            if (service.player.currentMediaItem?.mediaId == currentId) prefetchNextVideoUrl()
         }
     }
 
@@ -1308,7 +1336,7 @@ class VideoModeCoordinator(private val service: MusicService) {
             prebuildingIds.remove(id)
             return
         }
-        service.scope.launch(Dispatchers.IO) {
+        nextVideoResolve = id to service.scope.launch(Dispatchers.IO) {
             try {
                 val maxH = videoModeMaxHeight
                 var url: String? = null
