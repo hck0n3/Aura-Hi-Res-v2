@@ -5910,3 +5910,28 @@ TV, «Sin … la portada 16:9 de los vídeos de las filas» del anexo 2026-12-05
 | Tu biblioteca ▸ «Vídeos exportados» | Filas con miniatura 16:9, título, artista, duración, sus marcas (me gusta, descargada) y ⋯ en lugar de pósteres a todo el ancho. Tocar reproduce en modo vídeo como antes; la pulsación larga y ⋯ abren su menú de siempre (el de los vídeos exportados: compartir, exportar…); sin deslizar, como antes. |
 | TV ▸ lista de YouTube, tu lista, Me gusta / Descargado / Mi top / En caché / «Vídeos exportados», lista de otras plataformas | La fila de un vídeo muestra su miniatura 16:9 del mismo alto que la portada de una canción (en «Vídeos exportados», todas). Lo demás, igual. |
 | Álbum, «Tu biblioteca» del artista, «Ver todo» en cuadrícula, Buscar, historial | Sin cambios. |
+
+## Anexo 2026-12-06 (2): en la TV, Historial, Local, Podcasts, Estadísticas, Cuenta e Historial de reconocimiento con las páginas de la TV — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-06): «Modo TV: todas las pantallas que ofrece el modo TV deben estar con el estilo Spotify y esa modalidad de
+exploración, sin importar nada (excepto Ajustes, que se queda normal)» (fila ROWL6A). Es un **cambio de aspecto** en la TV: los
+mismos datos, órdenes, colas, menús y acciones. Sustituye, para estas seis pantallas, la línea «Solo adaptadas» del anexo del
+2026-12-03. Siguen como allí: Ajustes, «Escuchar juntos» (adaptada, con el anillo del mando) y las pantallas de lista que
+cambian aparte (Álbumes favoritos y «Tu biblioteca» del artista). Lo que la página de la TV no pone a la vista está en la página
+completa de siempre, a un botón: **«Gestionar»** (o **«Buscar»** en Podcasts); Atrás vuelve a la página de la TV.
+
+| Pantalla | Qué cambia |
+|---|---|
+| TV ▸ Tu biblioteca ▸ Historial | Página de lista de la TV: a la izquierda el icono del historial, «Historial», «N canciones», el aleatorio (el botón flotante del móvil; el foco al entrar) y «Gestionar»; a la derecha los chips **Local** / **Remoto** (Remoto solo con la cuenta iniciada), los títulos de fecha (Hoy, Ayer, Esta semana…) o de sección de YouTube y las canciones. OK reproduce como en el móvil (el día desde esa canción; en Remoto, su radio) o pausa / reanuda la que suena; pulsación larga = su menú (en Local con «Quitar del historial»; en Remoto, el de YouTube, y la lista se recarga al quitar). |
+| TV ▸ Historial ▸ «Gestionar» | La página del móvil completa: búsqueda, selección múltiple y su menú. |
+| TV ▸ Tu biblioteca ▸ Local | Página de lista de la TV: icono del aparato, «Local», «N canciones», reproducir (pausa / reanuda si ya suena esta lista) y «Gestionar»; a la derecha los chips **Descargado** y **En caché** (si están activados en el móvil) y las canciones en el orden elegido en el móvil. OK reproduce desde esa canción (misma cola que el móvil y Android Auto), pulsación larga = su menú. Vacía, el texto del móvil. |
+| TV ▸ Local ▸ «Gestionar» | La página del móvil completa: búsqueda, orden, escaneo del aparato y sus carpetas. |
+| TV ▸ Tu biblioteca ▸ Podcasts | Estantes de la TV: «Continuar escuchando» (OK sigue donde se quedó), «Tus podcasts» y uno por categoría; OK en un programa lo abre. Arriba, «Buscar». Mientras carga, «Cargando…». |
+| TV ▸ Podcasts ▸ un programa | Página de lista de la TV: portada, título, autor, reproducir (el primer episodio) y **Guardar** (corazón; lo añade o quita de «Tus podcasts»); a la derecha los episodios con «Ep. N · M min» y ✓ o «▶ min N». OK reproduce desde ese episodio en su punto de reanudación. Atrás vuelve a los estantes si se abrió desde ellos. |
+| TV ▸ Podcasts ▸ «Buscar» | La página del móvil completa: búsqueda y región de las listas. |
+| TV ▸ Tu biblioteca ▸ Estadísticas (también desde Ajustes) | Página de la TV: «Estadísticas», chips del periodo (Continuo / Semanas / Meses / Años y sus rangos), «Tu año en Aura <año>», «Tu mes», aleatorio de las más escuchadas y «Gestionar»; luego estantes de canciones, artistas (redondos) y álbumes con su número, veces y tiempo. OK como en el móvil (la canción suena o pausa; artista y álbum se abren), pulsación larga = su menú. Abierta desde Ajustes en la TV ya no sale dentro de las dos columnas de Ajustes: Estadísticas no es Ajustes. **(cambio de aspecto)** |
+| TV ▸ Estadísticas ▸ «Gestionar» | La página Aura completa: el resumen, «Tus hábitos» y todo lo demás de siempre. |
+| TV ▸ Inicio ▸ «Tus listas de la nube» ▸ «Ver todo» (Cuenta) | «Cuenta», chips **Listas** / **Álbumes** / **Artistas** y una cuadrícula de tarjetas como la de «Tu biblioteca»; OK abre, pulsación larga = el menú de YouTube de cada tipo. |
+| TV ▸ ventana de reconocimiento ▸ historial | Página de lista de la TV: icono del micrófono, «Historial de reconocimiento», «N canciones» y «Gestionar»; a la derecha las canciones por fecha. OK busca la canción (como tocarla en el móvil), pulsación larga pide borrarla (el diálogo del móvil). Vacío, el texto del móvil. |
+| TV ▸ historial de reconocimiento ▸ «Gestionar» | La página del móvil completa: búsqueda y «Borrar todo». |
+| Móvil, tableta y plegable | Sin cambios. |
