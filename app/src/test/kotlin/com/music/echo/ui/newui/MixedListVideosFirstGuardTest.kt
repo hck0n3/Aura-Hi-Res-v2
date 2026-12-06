@@ -65,6 +65,30 @@ class MixedListVideosFirstGuardTest {
     }
 
     @Test
+    fun `a later page's videos go above the songs without changing which song each row key shows`() {
+        // A YouTube playlist arrives page by page; each page's videos are placed above the songs already shown.
+        val page1 = listOf("s1", "v1", "s2", "s1", "v2")
+        val page2 = listOf("v3", "s3", "s1", "v1")
+        fun keyed(items: List<String>): Map<String, String> {
+            val shown = VideosFirst.order(items) { it.startsWith("v") }
+            val keys = VideosFirst.rowKeys(shown) { it }
+            assertEquals("unique keys", keys.size, keys.toSet().size)
+            return keys.zip(shown).toMap()
+        }
+        val before = keyed(page1)
+        val after = keyed(page1 + page2)
+        // Every row already on screen keeps its key and its song (the list then keeps it in place, and the TV its focus).
+        before.forEach { (key, id) -> assertEquals(key, id, after[key]) }
+        // The source of the rows: the phone and the TV key them by the song, never by the place in the list.
+        val phone = main("ui/newui/AuraOnlinePlaylistScreen.kt")
+        assertTrue(phone.contains("val rowKeys = remember(songs) { iad1tya.echo.music.utils.VideosFirst.rowKeys(songs) { it.id } }"))
+        assertTrue(phone.contains("key = { _, entry -> \"aura_op_song_\${rowKeys[entry.first]}\" },"))
+        val tv = main("ui/tv/TvCollectionScreens.kt")
+        assertTrue(tv.contains("val rowKeys = remember(allSongs) { iad1tya.echo.music.utils.VideosFirst.rowKeys(allSongs) { it.id } }"))
+        assertTrue(tv.contains("itemsIndexed(allSongs, key = { index, _ -> rowKeys[index] }) { index, song ->"))
+    }
+
+    @Test
     fun `a playlist of another platform lists its videos first, an album keeps its track order`() {
         fun song(id: String, video: Boolean) = SongItem(
             id = id, title = id, artists = listOf(Artist("A", "a")), thumbnail = "t",

@@ -626,6 +626,8 @@ internal fun TvOnlinePlaylistScreen(
     val saved = dbPlaylist?.playlist?.bookmarkedAt != null
     val playingThis = isPlaying && mediaMetadata?.album?.id == current.id
     val meta = listOfNotNull(kinds.playlist, pluralStringResource(R.plurals.n_song, allSongs.size, allSongs.size)).joinToString(" • ")
+    // Row ROWN4B: rows keyed by the song, not its place, so a later page's videos above it never move the focus to another song.
+    val rowKeys = remember(allSongs) { iad1tya.echo.music.utils.VideosFirst.rowKeys(allSongs) { it.id } }
     val playFrom: (Int) -> Unit = { index ->
         playerConnection.playQueue(
             YouTubePlaylistQueue(
@@ -701,10 +703,10 @@ internal fun TvOnlinePlaylistScreen(
             )
         },
         content = {
-            itemsIndexed(allSongs, key = { index, s -> "${s.id}_$index" }) { index, song ->
+            itemsIndexed(allSongs, key = { index, _ -> rowKeys[index] }) { index, song ->
                 // Hide explicit: the Aura list shows the row but will not play it; on the TV it is simply not offered.
                 if (hideExplicit && song.explicit) return@itemsIndexed
-                val rowKey = "${song.id}_$index"
+                val rowKey = rowKeys[index]
                 TvTrackRow(
                     title = song.title,
                     subtitle = song.artists.joinToString { it.name },

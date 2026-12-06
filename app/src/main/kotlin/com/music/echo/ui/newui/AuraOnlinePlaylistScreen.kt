@@ -207,8 +207,10 @@ fun AuraOnlinePlaylistScreen(
         }
     }
 
-    // Pairs of (position in the full list, song) — the position is what the queue's startIndex needs,
-    // and it is also what keys the rows: unique BY CONSTRUCTION, unlike a video id.
+    // Pairs of (position in the full list, song) — the position is what the queue's startIndex needs.
+    // Row ROWN4B: the rows are keyed by the song (its id and which copy of it), unique by construction too; a later page
+    // places its videos above the songs, and a key by position would show another song in the row under the finger.
+    val rowKeys = remember(songs) { iad1tya.echo.music.utils.VideosFirst.rowKeys(songs) { it.id } }
     val filteredSongs = remember(songs, query) {
         if (query.isEmpty()) songs.mapIndexed { i, s -> i to s }
         else songs.mapIndexed { i, s -> i to s }.filter {
@@ -383,9 +385,8 @@ fun AuraOnlinePlaylistScreen(
             if (currentPlaylist != null) {
                 itemsIndexed(
                     items = filteredSongs,
-                    // The song's POSITION in the full list. Unique by construction; a video id is not
-                    // (a playlist may legitimately hold the same track twice).
-                    key = { _, entry -> "aura_op_song_${entry.first}" },
+                    // The song and which copy of it (a playlist may legitimately hold the same track twice).
+                    key = { _, entry -> "aura_op_song_${rowKeys[entry.first]}" },
                 ) { filteredIndex, entry ->
                     val index = entry.first
                     val songItem = entry.second
