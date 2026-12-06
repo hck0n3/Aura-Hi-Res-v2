@@ -38,9 +38,13 @@ class TvSpotifySizesGuardTest {
             "TvArtistScreen", "TvOnlinePlaylistScreen", "TvArtistItemsScreen", "TvArtistSectionGridScreen",
             // The automatic lists (row 941), on the same design screen.
             "TvAutoPlaylistScreen", "TvCachePlaylistScreen", "TvTopPlaylistScreen",
+            // The library's playlists and «Álbumes favoritos» (row ROWL2A).
+            "TvLocalPlaylistScreen", "TvFavoriteAlbumsScreen",
         )) {
             assertTrue(screen, nav.contains("TvScaled { $screen(navController) }"))
         }
+        // An artist's «Tu biblioteca» takes its route's arguments (row ROWL2A).
+        assertTrue(nav.contains("TvScaled {\n                TvArtistSongsScreen("))
         val shell = main("ui/tv/TvShell.kt")
         assertTrue(shell.contains("    TvScaled {\n        TvShellChromeContent("))
         // The screens' container is not scaled: it leaves the bar's scaled height.

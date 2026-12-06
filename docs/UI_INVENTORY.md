@@ -5876,3 +5876,22 @@ Listas como antes.
 | Biblioteca ▸ Fijados, con Ajustes ▸ IA ▸ «Recomendado para ti (IA)» encendido | La lista de la IA aparece fijada sola, al principio, una vez. Con la opción apagada no se fija nunca. |
 | Biblioteca ▸ Fijados sin nada fijado antes | Ya no sale la tarjeta de «cómo fijar», porque ya hay algo fijado; los atajos y «Ver todo» siguen igual. |
 | TV ▸ Tu biblioteca (chips Todo, Listas, Álbumes, Artistas) | Lo fijado en Biblioteca que esté en la cuadrícula del chip sale primero (después de las puertas Me gusta, Descargado…), en el orden de Fijados; el resto, en su orden de siempre. Lo fijado que no está en la Biblioteca se sigue viendo solo en «Más». |
+
+## Anexo 2026-12-06 (T7a): en la TV, todas las listas se abren con la página de la TV — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-05): «Modo TV: las listas en las que entro, de cualquier tipo, deben salir todas con la interfaz de Spotify (todas
+las pantallas del modo TV con ese estilo, salvo Ajustes)» (fila ROWL2A). Es un **cambio de aspecto** en la TV: los mismos datos,
+órdenes, menús y acciones. Sustituye la fila «TV ▸ artista ▸ una lista «This Is»…» del anexo 2026-12-05 (2) y, en la línea
+«Solo adaptadas» del anexo del 2026-12-03, «Álbumes favoritos» y «Tu biblioteca» del artista (`local_playlist`, las listas
+automáticas, Mi Top y En caché ya eran de la TV desde la 2.0.70-beta1). Ajustes, como siempre.
+
+| Pantalla | Qué cambia |
+|---|---|
+| TV ▸ artista ▸ una lista «This Is», «Se incluye en» o de Apple Music, o un lanzamiento armado con sus canciones (listas traídas de otras plataformas, también desde Inicio y Novedades) | La página de lista de la TV: a la izquierda la portada con la que se abrió (si no hay, las primeras carátulas encontradas), el título, «N canciones», «Fuente: Spotify» / «Fuente: Apple Music», y los botones **reproducir** (el foco al entrar), **añadir a la cola**, **«Aleatorio»**, **«Descargar o exportar»** (la hoja de descarga de la 2.0.70-beta1), **«Buscar»** y **«Más opciones»** (el menú de selección sobre las canciones encontradas, donde está «añadir a una lista»); a la derecha, las canciones. Mientras la lista se completa los botones esperan atenuados (reproducir conserva el foco pero no hace nada hasta entonces), como en el teléfono. |
+| TV ▸ esa página ▸ «Buscar» | Debajo de los botones sale un campo de texto; la lista de la derecha muestra solo las canciones cuyo título o artista lo contienen, o «No se han encontrado resultados». Atrás cierra la búsqueda y deja el mando en «Buscar». |
+| TV ▸ esa página ▸ las canciones | OK reproduce desde ahí (o pausa / reanuda si ya suena); pulsación larga = su menú (me gusta, añadir a lista, cola, descargar…, lo que en el teléfono está en el deslizamiento y en ⋯). Una canción no encontrada conserva su sitio atenuada y sin poder elegirse («No se encontró…»); al final, «N canciones no disponibles» y «Reintentar». Sin la duración total ni «Explícito» en la cabecera, ni el corazón, la marca de descarga, la duración y la columna de género en las filas (la fila de la TV, como en el álbum de la TV). **(cambio de aspecto)** |
+| TV ▸ artista ▸ «Tu biblioteca» (`artist/{id}/songs`) | La página de lista de la TV: la foto del artista, su nombre, «N canciones», **reproducir** (todas, en el orden elegido), **«Aleatorio»** (con la misma memoria de lo ya escuchado y la misma pregunta de vuelta que el botón flotante) y **«Gestionar»**; a la derecha, las canciones (OK reproduce o pausa, pulsación larga = su menú). |
+| TV ▸ «Tu biblioteca» del artista ▸ «Gestionar» | La página clásica de siempre (el orden de las canciones, cada canción con su menú y el botón flotante de aleatorio); Atrás vuelve a la página de la TV. |
+| TV ▸ Tu biblioteca ▸ «Álbumes favoritos» | Una cuadrícula de tarjetas como la de «Tu biblioteca», con «Álbumes favoritos» y el número de álbumes arriba; OK abre el álbum, pulsación larga = su menú; vacía, «Los álbumes de la biblioteca aparecerán aquí». |
+| TV ▸ artista ▸ «Ver todo» en cuadrícula (álbumes, sencillos, vídeos, listas…) y «Ver todo» de «Más de <artista>» | El fondo toma el color de lo que está sonando, como «Tu biblioteca» de la 2.0.70-beta1 (anexo (k)); sin nada sonando, el fondo liso de antes. |
+| Móvil, tableta y plegable | Sin cambios (las listas de otras plataformas siguen en la página de playlist de la 2.0.70-beta1). |

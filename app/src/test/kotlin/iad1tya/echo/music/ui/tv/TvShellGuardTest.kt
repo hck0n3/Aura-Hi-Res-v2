@@ -154,6 +154,8 @@ class TvShellGuardTest {
             "TvLibraryScreen(navController)", "TvSearchResultScreen(navController)", "TvAlbumScreen(navController)",
             "TvArtistScreen(navController)", "TvOnlinePlaylistScreen(navController)", "TvArtistItemsScreen(navController)",
             "TvArtistSectionGridScreen(navController)",
+            // ROWL2A: the lists that still drew the phone page on the TV.
+            "TvLocalPlaylistScreen(navController)", "TvFavoriteAlbumsScreen(navController)", "TvArtistSongsScreen(",
         )) {
             val at = nav.indexOf(screen)
             assertTrue(screen, at > 0)
@@ -161,7 +163,8 @@ class TvShellGuardTest {
         }
         // Every other form keeps its screen on the same route (the else branch).
         for (host in listOf("HomeScreenHost(", "NovedadesScreenHost(", "SearchScreenHost(", "LibraryScreenHost(", "SearchResultHost(",
-            "AlbumScreenHost(", "ArtistScreenHost(", "OnlinePlaylistScreenHost(", "ArtistItemsScreenHost(", "ArtistSectionGridScreenHost(")) {
+            "AlbumScreenHost(", "ArtistScreenHost(", "OnlinePlaylistScreenHost(", "ArtistItemsScreenHost(", "ArtistSectionGridScreenHost(",
+            "LocalPlaylistScreenHost(", "FavoriteAlbumsScreenHost(navController)", "ArtistSongsScreen(navController, scrollBehavior)")) {
             assertTrue(host, nav.contains(host))
         }
         val activity = main("MainActivity.kt")
@@ -562,16 +565,11 @@ class TvShellGuardTest {
         val tv = main("ui/tv/TvArtistItemsScreen.kt")
         val items = main("ui/newui/AuraArtistItemsScreen.kt")
         val grid = main("ui/newui/AuraAlbumGridScreens.kt")
-        // Merged with the 2.0.70-beta1 branch: a list brought from another platform keeps that branch's playlist page on the TV
-        // too (Aleatorio, Descargar, Buscar, Más, buttons that wait while the list is matched); every other section, the TV page.
+        // Every section on the TV page, a list brought from another platform too (ROWL2A: the TV page has that list's Aura buttons);
+        // the phone keeps 2.0.70-beta1's playlist page for it.
         val nav = main("ui/screens/NavigationBuilder.kt")
-        assertTrue(
-            nav.contains(
-                "val externalList = backStackEntry.arguments?.getString(\"browseId\") ==\n" +
-                    "            iad1tya.echo.music.ui.screens.artist.ArtistSectionBuffer.PLAYLIST_BUFFER_BROWSE_ID",
-            ),
-        )
-        assertTrue(nav.contains("if (rememberIsTvShell() && !externalList) {\n            TvScaled { TvArtistItemsScreen(navController) }"))
+        assertFalse(nav.contains("externalList"))
+        assertTrue(nav.contains("if (rememberIsTvShell()) {\n            TvScaled { TvArtistItemsScreen(navController) }"))
         assertTrue(items.contains("if (viewModel.isSongPlaylist) {\n        AuraExternalListScreen(navController, viewModel)"))
         // The same data and rules as the Aura page: the view model, the list's front-of-queue searches, the song-list test.
         assertTrue(tv.contains("viewModel: ArtistItemsViewModel = hiltViewModel(),"))
@@ -600,5 +598,65 @@ class TvShellGuardTest {
         }
         assertEquals("one load-more body", 1, Regex("""loadArtistVideoSearchContinuation\(""").findAll(grid).count())
         assertFalse(tv.contains("loadArtistVideoSearchContinuation("))
+    }
+
+    @Test
+    fun `every list of the TV opens a TV page and keeps every action of its Aura page`() {
+        // Row ROWL2A (owner 2026-12-05: «las listas en las que entro, de cualquier tipo, deben salir todas con la interfaz de Spotify»).
+        val tv = main("ui/tv/TvArtistItemsScreen.kt")
+        val external = main("ui/newui/AuraExternalListScreen.kt")
+        // (1) A list of another platform: the Aura page's Aleatorio, Descargar, Buscar and Más, through the Aura page's own functions.
+        val actions = tv.substringAfter("if (external) {").substringBefore("content = {")
+        for (call in listOf(
+            "auraExternalListShuffle(playerConnection, title, pageSongs)",
+            "ActionLog.tap(ActionId.TV_COL_DOWNLOAD); downloadSongs = pageSongs",
+            "ActionLog.tap(ActionId.TV_COL_SEARCH)",
+            "YouTubeSelectionSongMenu(songSelection = pageSongs, onDismiss = menuState::dismiss, clearAction = {})",
+            "TvSearchField(",
+        )) {
+            assertTrue(call, actions.contains(call))
+        }
+        assertTrue(tv.contains("AuraDownloadSheet(songs = downloadItems, title = listTitle, offlineState = downloadState"))
+        assertTrue(tv.contains("rememberAuraSongItemsDownloadState(") && external.contains("val downloadState = rememberAuraSongItemsDownloadState(songs)"))
+        assertTrue(tv.contains("auraExternalListRows(pageItems.filterIsInstance<SongItem>(), query.text)"))
+        assertTrue(external.contains("val shownRows = remember(rows, query) { auraExternalListRows(rows, query) }"))
+        assertTrue(external.contains("onShuffle = { auraExternalListShuffle(playerConnection, title, songs) },"))
+        assertEquals("one shuffle body", 1, Regex("""startShuffled = true""").findAll(external).count())
+        // Back closes the search first (the Aura page's rule), the remote back on «Buscar».
+        assertTrue(tv.contains("if (searching) {\n        BackHandler {\n            tvRequestFocus(searchButton)"))
+        // The buttons wait while the list is matched (beta1's rule); the play keeps the first focus but does nothing until then.
+        assertTrue(tv.contains("val listFilling by viewModel.listFilling.collectAsState()"))
+        assertTrue(tv.contains("val ready = pageSongs.isNotEmpty() && !listFilling"))
+        assertEquals("play, queue, shuffle, download, more", 5, Regex("""enabled = ready,""").findAll(tv).count())
+        val play = main("ui/tv/TvComponents.kt").substringAfter("internal fun TvPlayButton(").substringBefore("internal fun TvBackdrop(")
+        assertTrue(play.contains("onClick = { if (enabled) onClick() },"))
+        assertFalse("still focusable while it waits", play.contains("enabled = enabled,"))
+        // Its own cover and where it comes from, as on its Aura page; the dimmed rows and «Reintentar» stay (row 942).
+        assertTrue(tv.contains("viewModel.listCover?.takeIf { it.isNotBlank() }?.let { listOf(it) }"))
+        assertTrue(tv.contains("R.string.artist_bio_source_spotify") && tv.contains("R.string.album_description_source_apple"))
+        // (2) The TV grids wear the colour of what is playing, as beta1's «Tu biblioteca».
+        val gridPage = tv.substringAfter("internal fun TvGridPage(")
+        assertTrue(gridPage.contains("val wash = rememberTvPlayingTint()") && gridPage.contains(".tvGround()\n            .tvCoverWash(wash),"))
+        assertTrue(tv.substringAfter("private fun TvArtistGrid(").substringBefore("internal fun TvGridPage(").contains("TvGridPage("))
+        // (3) An artist's «Tu biblioteca»: the classic page's view model, queue and shuffle; «Gestionar» opens that page (its order).
+        val lists = main("ui/tv/TvLibraryListScreens.kt")
+        val classic = main("ui/screens/artist/ArtistSongsScreen.kt")
+        assertTrue(lists.contains("viewModel: ArtistSongsViewModel = hiltViewModel(),"))
+        assertTrue(lists.contains("artistSongsShuffle(playerConnection, name, songs, contextId, playedForStart, resetMemory)"))
+        assertTrue(classic.contains("artistSongsShuffle(playerConnection, artist?.artist?.name, songs, artistShuffleContextId, artistPlayedForStart, resetMemory)"))
+        assertTrue(lists.contains("val contextId = artist?.id?.let { \"AR:\$it\" }") && classic.contains("val artistShuffleContextId = artist?.id?.let { \"AR:\$it\" }"))
+        assertTrue(lists.contains("navController.navigateOnce(\"\$TV_ARTIST_SONGS_MANAGE_ROUTE/\$artistId?ownLibrary=\$ownLibrary\")"))
+        val nav = main("ui/screens/NavigationBuilder.kt")
+        assertTrue(
+            nav.contains(
+                "route = \"\$TV_ARTIST_SONGS_MANAGE_ROUTE/{artistId}?ownLibrary={ownLibrary}\",",
+            ),
+        )
+        assertTrue(nav.substringAfter("route = \"\$TV_ARTIST_SONGS_MANAGE_ROUTE/").substringBefore("composable(").contains("ArtistSongsScreen(navController, scrollBehavior)"))
+        // (4) «Álbumes favoritos»: the Aura grid's view model; OK opens the album, the long press its menu (the Aura grid's AlbumMenu).
+        assertTrue(lists.contains("viewModel: FavoriteAlbumsViewModel = hiltViewModel(),"))
+        assertTrue(lists.contains("actions.openLocal(album)") && lists.contains("actions.menuLocal(album)"))
+        assertTrue(lists.contains("TvGridPage("))
+        assertTrue(main("ui/tv/TvTiles.kt").contains("is Album -> AlbumMenu(originalAlbum = item, navController = navController, onDismiss = menuState::dismiss)"))
     }
 }
