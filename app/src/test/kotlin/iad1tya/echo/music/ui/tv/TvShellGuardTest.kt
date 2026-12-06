@@ -394,10 +394,14 @@ class TvShellGuardTest {
 
     @Test
     fun `a television keeps the screen on while anything plays, on every screen of the shell`() {
-        // Row 933: the view's flag (the lyrics and the expanded-player switch clear the window's), on a real TV only (a tablet
-        // set to «TV» keeps the video-only rule), in the host the shell always composes, not only while the player is open.
+        // Row 933: the view's flag (the lyrics and the expanded-player switch clear the window's), on a real TV or a box without
+        // a touchscreen set to «TV» (a tablet or phone set to «TV» keeps the video-only rule), in the host the shell always
+        // composes, not only while the player is open.
         val host = main("ui/tv/TvNowPlaying.kt").substringAfter("internal fun TvPlayerHost(").substringBefore("if (open) {")
-        assertTrue(host.contains("val realTv = LocalDeviceForm.current?.detected == DeviceFormFactor.TV"))
+        assertTrue(host.contains("!context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TOUCHSCREEN)"))
+        assertTrue(host.contains("val realTv = LocalDeviceForm.current?.detected == DeviceFormFactor.TV || noTouchscreen"))
+        // Read before the `||`, never behind a short circuit.
+        assertTrue(host.indexOf("val noTouchscreen = remember(context) {") in 0 until host.indexOf("val realTv = "))
         assertTrue(host.contains("DisposableEffect(videoMode, isPlaying, realTv) {"))
         assertTrue(host.contains("view.keepScreenOn = videoMode && isPlaying || realTv && isPlaying"))
         assertTrue(host.contains("onDispose { view.keepScreenOn = false }"))

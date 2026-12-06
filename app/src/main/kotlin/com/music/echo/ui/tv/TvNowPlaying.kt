@@ -138,7 +138,8 @@ internal const val TV_SEEK_STEP_MS = 10_000L
  *
  * The effects the phone player ran for as long as it was composed run here, always (the phone player is not composed on the
  * TV): the automix top-up, the sheet's expanded state mirrored into the service, «keep the screen on» while the player is up
- * and while a video plays — and, on a real television, while anything plays, on every screen of the shell.
+ * and while a video plays — and, on a real television or a box without a touchscreen, while anything plays, on every screen
+ * of the shell.
  */
 @Composable
 internal fun TvPlayerHost(
@@ -176,7 +177,11 @@ internal fun TvPlayerHost(
         currentMediaId = mediaMetadata?.id,
     )
     val view = LocalView.current
-    val realTv = LocalDeviceForm.current?.detected == DeviceFormFactor.TV
+    val context = LocalContext.current
+    val noTouchscreen = remember(context) {
+        !context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TOUCHSCREEN)
+    }
+    val realTv = LocalDeviceForm.current?.detected == DeviceFormFactor.TV || noTouchscreen
     DisposableEffect(videoMode, isPlaying, realTv) {
         view.keepScreenOn = videoMode && isPlaying || realTv && isPlaying
         onDispose { view.keepScreenOn = false }

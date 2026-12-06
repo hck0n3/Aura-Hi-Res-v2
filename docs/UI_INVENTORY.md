@@ -5723,7 +5723,7 @@ pasar». Es un **efecto invisible añadido**: ningún botón, texto ni ajuste ca
 
 | Pantalla | Qué cambia |
 |---|---|
-| Modo TV en un televisor (cualquier pantalla: Inicio, Buscar, Tu biblioteca, álbum, artista, Ajustes, el reproductor abierto o cerrado) | *(efecto invisible)* Mientras suena música o vídeo y Aura está en pantalla, el salvapantallas y el reposo del televisor no saltan (`ui/tv/TvNowPlaying.kt` `TvPlayerHost`). En pausa, al terminar la cola o con Aura en segundo plano, vuelve el apagado normal del televisor. |
+| Modo TV en un televisor, o en una caja sin pantalla táctil con «Tipo de aparato» = TV (cualquier pantalla: Inicio, Buscar, Tu biblioteca, álbum, artista, Ajustes, el reproductor abierto o cerrado) | *(efecto invisible)* Mientras suena música o vídeo y Aura está en pantalla, el salvapantallas y el apagado normal por inactividad no saltan (`ui/tv/TvNowPlaying.kt` `TvPlayerHost`). En pausa, al terminar la cola o con Aura en segundo plano, vuelve el apagado normal del televisor. **Límite:** si en el televisor está activado Ahorro de energía ▸ «Permitir apagar la pantalla» durante la reproducción multimedia (Android TV), el sistema apaga la pantalla al cumplirse «Apagar la pantalla» sin tocar el mando aunque suene música, y ninguna app puede impedirlo: el remedio es desactivar ese ajuste o poner «Apagar la pantalla» en «Nunca». |
 | Tableta o móvil con «Tipo de aparato» = TV | Sin cambios: la pantalla solo se mantiene encendida con un vídeo sonando, como antes. |
 | Ajustes ▸ Reproductor ▸ «Mantener la pantalla encendida cuando el reproductor está expandido» y la letra | Sin cambios: siguen haciendo lo mismo en todos los aparatos. |
 
