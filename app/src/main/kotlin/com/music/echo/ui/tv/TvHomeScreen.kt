@@ -381,7 +381,7 @@ internal fun TvHomeScreen(
             ) {
                 // «Tu año en Aura» like Spotify's Wrapped (owner 2026-12-03): the Aura Inicio's own banner (December 1 – January 16,
                 // nothing otherwise), the FIRST row under the hero, centred and at most TvWrappedMaxWidth wide; the remote reaches it.
-                // Its rule and actions, drawn as a TV banner (row ROWL3A: TV buttons and focus, not the phone's hero).
+                // Its rule and actions, drawn as a TV banner (row 963: TV buttons and focus, not the phone's hero).
                 item(key = "tv_home_wrapped") {
                     Box(
                         contentAlignment = Alignment.TopCenter,

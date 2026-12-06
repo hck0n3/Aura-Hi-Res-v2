@@ -156,7 +156,7 @@ class TvShellGuardTest {
             "TvArtistSectionGridScreen(navController)",
             // 956: the lists that still drew the phone page on the TV.
             "TvLocalPlaylistScreen(navController)", "TvFavoriteAlbumsScreen(navController)", "TvArtistSongsScreen(",
-            // «Tu año en Aura» (row ROWL3A).
+            // «Tu año en Aura» (row 963).
             "TvWrappedScreen(navController)",
         )) {
             val at = nav.indexOf(screen)

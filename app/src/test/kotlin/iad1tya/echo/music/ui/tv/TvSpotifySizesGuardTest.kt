@@ -40,7 +40,7 @@ class TvSpotifySizesGuardTest {
             "TvAutoPlaylistScreen", "TvCachePlaylistScreen", "TvTopPlaylistScreen",
             // The library's playlists and «Álbumes favoritos» (row 956).
             "TvLocalPlaylistScreen", "TvFavoriteAlbumsScreen",
-            // «Tu año en Aura» (row ROWL3A).
+            // «Tu año en Aura» (row 963).
             "TvWrappedScreen",
         )) {
             assertTrue(screen, nav.contains("TvScaled { $screen(navController) }"))

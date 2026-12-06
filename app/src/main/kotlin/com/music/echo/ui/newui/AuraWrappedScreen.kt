@@ -947,7 +947,7 @@ private suspend fun auraWrappedLoadArt(context: Context, url: String): Bitmap? =
  * only when that year has enough listens for a summary (the screen's own [WrappedBuilder.hasEnough]), and gone for that
  * year once the user hides it (the year is kept in [WrappedHomeDismissedYearKey]; next December it comes back). One
  * COUNT and one SUM on the local database when Inicio opens in those weeks; nothing at all the rest of the year.
- * [banner] draws it in another shell's own look (the TV Inicio, registry row ROWL3A) with this card's rule and actions:
+ * [banner] draws it in another shell's own look (the TV Inicio, registry row 963) with this card's rule and actions:
  * (modifier, year, «¡Vamos allá!», hide). Without it, the phone's hero.
  */
 @Composable

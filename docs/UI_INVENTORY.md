@@ -5999,7 +5999,7 @@ debajo de lo de YouTube Music (fila 962). Lo de YouTube Music, la cabecera, el f
 ## Anexo 2026-12-06: «Tu año en Aura» y «Tu mes» en la TV, con la interfaz de la TV — orden del dueño (no se quitó ni se ocultó nada)
 
 Dueño (2026-12-06): «Modo TV: la parte de Tu año en Aura se ve horrible en modo TV, no va de acuerdo a la interfaz de TV».
-Decisión del dueño: en la TV, todo lo que no sea Ajustes con la interfaz de TV estilo Spotify (fila ROWL3A). Es un **cambio de
+Decisión del dueño: en la TV, todo lo que no sea Ajustes con la interfaz de TV estilo Spotify (fila 963). Es un **cambio de
 aspecto** en la TV: los mismos datos, historias, listas, menús y acciones de la 2.0.70-beta1 (anexo y fila 910).
 
 | Pantalla | Qué cambia |
@@ -6014,7 +6014,7 @@ aspecto** en la TV: los mismos datos, historias, listas, menús y acciones de la
 ## Anexo 2026-12-06 (2): «Tu año en Aura» y «Tu mes» rediseñados, un dibujo propio por tarjeta — orden del dueño (no se quitó ni se ocultó nada)
 
 Dueño (2026-12-06): «Siento que en el apartado en tu año en aura es muy repetitivo y aburrido y simple en general para todos
-los dispositivos». El dueño delegó el diseño (fila ROWL3B). Es un **cambio de aspecto** de las historias: los mismos datos,
+los dispositivos». El dueño delegó el diseño (fila 964). Es un **cambio de aspecto** de las historias: los mismos datos,
 la misma página, la misma lista, los mismos botones de arriba (silenciar / compartir / cerrar), la misma música bajo cada
 historia, el mismo avance y el mismo «Compartir como imagen» (anexos del 2026-12-03 y 2026-12-05 (p), fila 910). Código:
 `ui/newui/AuraWrappedStories.kt` (`AuraWrappedStoryCard`), `ui/newui/AuraWrappedCharts.kt` (gráficos), `stats/WrappedBuilder.kt`.

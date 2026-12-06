@@ -1169,7 +1169,7 @@
     <string name="wrapped_story_mute">Mute the preview</string>
     <string name="wrapped_story_unmute">Turn the preview on</string>
     <string name="wrapped_story_share">Share this card</string>
-    <!-- Registry row ROWL3B, owner 2026-12-06: «Tu año en Aura» redesigned (charts, podium, calendar, poster). -->
+    <!-- Registry row 964, owner 2026-12-06: «Tu año en Aura» redesigned (charts, podium, calendar, poster). -->
     <string name="wrapped_new_artists_most">The one you played most: %1$s</string>
     <string name="wrapped_first_song_title_year">How your year began</string>
     <string name="wrapped_first_song_title_month">How your month began</string>

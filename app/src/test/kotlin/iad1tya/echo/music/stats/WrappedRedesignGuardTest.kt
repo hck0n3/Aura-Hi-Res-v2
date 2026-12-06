@@ -18,7 +18,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Registry row ROWL3B. Owner 2026-12-06: «Siento que en el apartado en tu año en aura es muy repetitivo y aburrido y simple en
+ * Registry row 964. Owner 2026-12-06: «Siento que en el apartado en tu año en aura es muy repetitivo y aburrido y simple en
  * general para todos los dispositivos». Root cause: four list stories in a row drew ONE template (label, the #1's artwork,
  * rows), every other story the same label / headline / detail block, the same artwork on several cards, and none of the
  * numbers the summary already had (hours, days, weekdays) as a picture. Now each card has its own picture, from numbers the

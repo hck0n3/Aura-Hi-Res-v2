@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Registry row ROWL3A. Owner 2026-12-06: «Modo TV: la parte de Tu año en Aura se ve horrible en modo TV, no va de acuerdo a la
+ * Registry row 963. Owner 2026-12-06: «Modo TV: la parte de Tu año en Aura se ve horrible en modo TV, no va de acuerdo a la
  * interfaz de TV». Root cause: the `wrapped/{period}` route had no TV gate, so the TV drew the phone page (its violet
  * gradient, phone cards, a ✕ in the corner) under the TV bar, its stories cut at the bottom where a remote cannot scroll, and
  * Inicio showed the phone's hero. The TV now has its own page, built on the phone page's data, stories, queue and menu.
@@ -104,7 +104,7 @@ class TvWrappedGuardTest {
 
     @Test
     fun `the stories' ground and side artwork run up under the TV bar, never a band at its edge`() {
-        // Fresh-eyes review of ROWL3A: the TV page paints #121212 under the bar (tvGround) and the stories began their own
+        // Fresh-eyes review of 963: the TV page paints #121212 under the bar (tvGround) and the stories began their own
         // ground and side artwork at the bar's lower edge — a straight cut across the screen on every card.
         val stories = code(main("ui/newui/AuraWrappedStories.kt"))
         assertTrue("off by default: the phone is unchanged", stories.contains("    underTvTopBar: Boolean = false,\n    fitToRoom: Boolean = false,"))

@@ -53,7 +53,7 @@ class WrappedBuilderTest {
         assertTrue(kinds.containsAll(listOf("Minutes", "TopArtists", "TopSongs", "TopAlbums", "TopDay", "LongestStreak", "PersonalityLine")))
         assertFalse("no genre known: no genre card", kinds.contains("TopGenres"))
         // Owner 2026-12-05 («está muy básico»): the weekday, the hour, the #1 artist's share and the most repeated song.
-        // Owner 2026-12-06 (row ROWL3B, «muy repetitivo y aburrido»): the story opens with how the period began.
+        // Owner 2026-12-06 (row 964, «muy repetitivo y aburrido»): the story opens with how the period began.
         assertEquals(
             listOf("Intro", "FirstSong", "Minutes", "TopWeekday", "TopHour", "TopArtists", "ArtistShare", "TopSongs", "MostRepeated", "TopAlbums"),
             kinds.take(10),

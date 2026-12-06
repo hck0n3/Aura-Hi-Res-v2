@@ -46,7 +46,7 @@ import kotlin.math.sin
 
 /*
  * «Tu año en Aura» — the stories' charts (owner 2026-12-06: «siento que el apartado de tu año en aura es muy repetitivo y
- * aburrido y simple en general para todos los dispositivos»; registry row ROWL3B).
+ * aburrido y simple en general para todos los dispositivos»; registry row 964).
  *
  * Static drawings of the user's own numbers, nothing else: no image is loaded here and nothing leaves the phone. Each chart
  * grows once when its card settles: [progress] is the card's finite entry animation (snapped with reduced motion), read only

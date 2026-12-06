@@ -82,7 +82,7 @@ import iad1tya.echo.music.viewmodels.WrappedViewModel
 
 /**
  * «Tu año en Aura» / «Tu mes» on the TV (owner 2026-12-06: «la parte de Tu año en Aura se ve horrible en modo TV, no va de
- * acuerdo a la interfaz de TV»; registry row ROWL3A). The route drew the phone page under the TV bar. Here it is a TV page laid
+ * acuerdo a la interfaz de TV»; registry row 963). The route drew the phone page under the TV bar. Here it is a TV page laid
  * out like the artist's: the #1 artist's photo faded in the upper left behind the faces, «Tu año en Aura AAAA», its line and
  * «¡Vamos allá!» (the first focus); on the right the shortcuts and the shelves (top songs, artists, albums, genres) as TV tiles
  * and cards. The data, the stories, the playable list's queue and the song menu are the phone page's own ([WrappedViewModel],

@@ -1111,7 +1111,7 @@
     <string name="wrapped_story_mute">Silenciar la vista previa</string>
     <string name="wrapped_story_unmute">Activar el sonido de la vista previa</string>
     <string name="wrapped_story_share">Compartir esta tarjeta</string>
-    <!-- Fila ROWL3B del registro, dueño 2026-12-06: «Tu año en Aura» rediseñado (gráficos, podio, calendario, póster). -->
+    <!-- Fila 964 del registro, dueño 2026-12-06: «Tu año en Aura» rediseñado (gráficos, podio, calendario, póster). -->
     <string name="wrapped_new_artists_most">El que más pusiste: %1$s</string>
     <string name="wrapped_first_song_title_year">Así empezó tu año</string>
     <string name="wrapped_first_song_title_month">Así empezó tu mes</string>

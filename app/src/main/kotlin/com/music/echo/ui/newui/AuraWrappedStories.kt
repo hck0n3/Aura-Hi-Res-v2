@@ -131,7 +131,7 @@ import kotlinx.coroutines.launch
  * a finger resting on the card holds it.
  *
  * REDESIGN (owner 2026-12-06: «siento que en el apartado en tu año en aura es muy repetitivo y aburrido y simple en general
- * para todos los dispositivos»; registry row ROWL3B). No two cards share a template: a collage of covers with the year, how
+ * para todos los dispositivos»; registry row 964). No two cards share a template: a collage of covers with the year, how
  * the period began, the minutes with their numbers and a bar per month (and the period before, when it had a summary), a
  * week of bars, a clock of the day, a podium, a ring for the #1's share, a countdown with bars, an album collage, a bar of
  * genres, a calendar sheet with what played, a calendar with the streak lit, a grid of discovered artists, where the music
@@ -149,9 +149,9 @@ import kotlinx.coroutines.launch
  * settled card, read only where its 3 dp segment is drawn; it does not exist with reduced motion or a remote, and it
  * stands still under a finger and while the app is not in front.
  *
- * [fitToRoom] (the TV, registry row ROWL3A): a remote cannot scroll a card, so the artwork takes the short window's size
+ * [fitToRoom] (the TV, registry row 963): a remote cannot scroll a card, so the artwork takes the short window's size
  * and a card still taller than its room is drawn smaller, whole, instead of cut. The phone keeps the scroll.
- * [underTvTopBar] (the TV, row ROWL3A): the ground and the sides' artwork run up under the TV's top bar, as its pages' do.
+ * [underTvTopBar] (the TV, row 963): the ground and the sides' artwork run up under the TV's top bar, as its pages' do.
  */
 @Composable
 internal fun AuraWrappedStories(
@@ -303,7 +303,7 @@ internal fun AuraWrappedStories(
         val artMax = if (isAuraCompactHeight(window.heightDp)) min(220.dp, maxHeight * 0.3f) else 220.dp
         // The TV: the room under its bar is a short window whatever the screen says.
         val artCap = if (fitToRoom) min(artMax, maxHeight * 0.3f) else artMax
-        // Row ROWL3B: a window wider than tall and wide enough (a TV, a tablet, a phone on its side) puts each card's picture
+        // Row 964: a window wider than tall and wide enough (a TV, a tablet, a phone on its side) puts each card's picture
         // beside its words.
         val twoColumns = storyWidth >= AURA_WRAPPED_TWO_COLUMNS_MIN && maxHeight < storyWidth
         if (wide) {
@@ -591,7 +591,7 @@ private fun AuraWrappedSounding(sounding: () -> ListeningStats.Entry?) {
 
 /**
  * Widest a story gets on a tablet, an unfolded foldable or a TV, in the middle of the window. Wide enough for two columns
- * (row ROWL3B); a card on one column keeps its words and charts to [AURA_WRAPPED_COLUMN_MAX].
+ * (row 964); a card on one column keeps its words and charts to [AURA_WRAPPED_COLUMN_MAX].
  */
 internal val AURA_WRAPPED_STORY_MAX_WIDTH = 960.dp
 
@@ -887,7 +887,7 @@ private fun AuraWrappedStoryCard(
     twoColumns: Boolean,
     accent: Color,
 ) {
-    // Owner 2026-12-06 (row ROWL3B: «muy repetitivo y aburrido y simple»): every card has a picture of its own — a collage,
+    // Owner 2026-12-06 (row 964: «muy repetitivo y aburrido y simple»): every card has a picture of its own — a collage,
     // a chart, a clock, a podium, a calendar — beside its words on a wide window. The charts grow once, after the words,
     // when the card settles (finite, none with reduced motion), read only where they are drawn.
     val grown by animateFloatAsState(
@@ -1967,7 +1967,7 @@ internal fun AuraWrappedStoryDetail(text: String, align: TextAlign? = null) {
 }
 
 /**
- * The summary card, a poster (row ROWL3B): the #1 artist's photo and the #1 song's cover, the period, the top five artists
+ * The summary card, a poster (row 964): the #1 artist's photo and the #1 song's cover, the period, the top five artists
  * and songs side by side, the minutes, the genre and the personality; then «Compartir como imagen» and its note. The shared
  * picture keeps the same lines as before ([auraWrappedFinalLines]).
  */

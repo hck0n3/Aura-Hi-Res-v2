@@ -231,7 +231,7 @@ fun NavGraphBuilder.navigationBuilder(
         StatsScreenHost(navController, hiltViewModel(statsEntry))
     }
 
-    // Registry row 910: «Tu año en Aura» («2026») / «Tu mes» («2026-11»). On the TV, its own page (row ROWL3A).
+    // Registry row 910: «Tu año en Aura» («2026») / «Tu mes» («2026-11»). On the TV, its own page (row 963).
     composable(
         route = "wrapped/{period}",
         arguments = listOf(navArgument("period") { type = NavType.StringType }),
