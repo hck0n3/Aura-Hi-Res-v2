@@ -320,7 +320,7 @@
     <string name="smart_mix_started">Mezcla inteligente: tu lista en aleatorio con canciones nuevas que encajan con ella. Las sugerencias van marcadas en la cola.</string>
     <string name="weekly_discovery_title">Descubrimiento semanal</string>
     <string name="weekly_discovery_subtitle">Nueva cada lunes</string>
-    <string name="weekly_discovery_setting_desc">Una lista en Inicio y en tu Biblioteca con unas 30 canciones que aún no conoces, renovada cada lunes. Necesita conexión; deja fuera lo que ya escuchaste, te gusta o guardaste.</string>
+    <string name="weekly_discovery_setting_desc">Una lista fijada en Inicio con unas 30 canciones que aún no conoces, renovada cada lunes. Necesita conexión; deja fuera lo que ya escuchaste, te gusta o guardaste.</string>
     <string name="weekly_discovery_refresh">Actualizar ahora</string>
     <string name="weekly_discovery_refresh_desc">Vuelve a crear la lista de esta semana en segundo plano.</string>
     <string name="weekly_discovery_refreshing">Actualizando «Descubrimiento semanal» en segundo plano…</string>

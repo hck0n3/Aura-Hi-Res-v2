@@ -12,6 +12,9 @@ import org.junit.Test
  * quick access (with the pinned playlists) and the «Para ti» hero are drawn above this list, «Top diario», «Canciones del
  * momento», «Reproducido recientemente» and «Tu mix de %s» are no longer shelves of their own, and the order is the owner's.
  * The row-432 rule (personal before generic) is unchanged.
+ *
+ * Updated 2026-12-06 by row ROWNE4 (owner: «Fijadas en Inicio, nada en Biblioteca»): «Recomendado para ti (IA)» and
+ * «Descubrimiento semanal» are no sections any more — they are pinned first in the quick access (`auraHomePins`).
  */
 class HomeSectionOrderTest {
     private fun order(
@@ -30,7 +33,6 @@ class HomeSectionOrderTest {
         hasDiscover = true,
         hasForgottenFavorites = true,
         hasMonthTop = true,
-        hasAiRecommended = true,
         hasPodcasts = true,
         hasAccountPlaylists = true,
         hasCommunity = true,
@@ -40,7 +42,7 @@ class HomeSectionOrderTest {
 
     private val personal = listOf(
         HomeSection.KeepListening, HomeSection.NewFromArtists, HomeSection.Mixes, HomeSection.Discover,
-        HomeSection.ForgottenFavorites, HomeSection.MonthTop, HomeSection.AiRecommended, HomeSection.Podcasts,
+        HomeSection.ForgottenFavorites, HomeSection.MonthTop, HomeSection.Podcasts,
         HomeSection.AccountPlaylists,
     )
     private val generic = listOf(

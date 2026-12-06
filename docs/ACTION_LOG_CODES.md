@@ -929,9 +929,9 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.HOME.MONTH_TOP_SONG` | Tocar una canción de «Lo más escuchado este mes» (Inicio) |
 | `UI.HOME.COMMUNITY` | Abrir una lista de la comunidad |
 | `UI.HOME.ACCOUNT_PLAYLISTS` | *(retirado 2026-12-05: Inicio del teléfono ya no tiene «Tus listas de la nube»; siguen en Biblioteca ▸ Listas)* «Sus listas de reproducción de YouTube» |
-| `UI.HOME.AI_RECS` | Abrir la lista «Recomendadas por IA» |
-| `UI.HOME.WEEKLY` | Abrir la lista «Descubrimiento semanal» (cabecera del estante de Inicio) |
-| `UI.HOME.WEEKLY_SONG` | Tocar una canción de «Descubrimiento semanal» (Inicio) |
+| `UI.HOME.AI_RECS` | *(retirado 2026-12-06, fila ROWNE4: la lista ya no es una sección de Inicio; se abre desde su acceso fijado, `UI.HOME.ITEM`)* Abrir la lista «Recomendadas por IA» |
+| `UI.HOME.WEEKLY` | *(retirado 2026-12-06, fila ROWNE4: la lista ya no es un estante de Inicio; se abre desde su acceso fijado, `UI.HOME.ITEM`)* Abrir la lista «Descubrimiento semanal» (cabecera del estante de Inicio) |
+| `UI.HOME.WEEKLY_SONG` | *(retirado 2026-12-06, fila ROWNE4)* Tocar una canción de «Descubrimiento semanal» (Inicio) |
 | `UI.HOME.VIDEO_SONG` | Tocar una canción (estante de vídeos) |
 | `UI.HOME.MOODS` | «Estado de ánimo y géneros» (ver todos) |
 | `UI.HOME.MOOD` | Tocar un ánimo o género (Inicio) |

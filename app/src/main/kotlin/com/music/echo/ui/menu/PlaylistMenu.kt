@@ -1017,8 +1017,9 @@ fun PlaylistMenu(
                             }
                         )
                     )
-                    // Biblioteca ▸ Fijados (owner 2026-10-20). Not for the automatic lists (Me gusta, Descargado…).
-                    if (autoPlaylist != true && downloadPlaylist != true) {
+                    // Biblioteca ▸ Fijados (owner 2026-10-20). Not for the automatic lists (Me gusta, Descargado…), nor for the two
+                    // Aura builds, which live in Inicio only (row ROWNE4).
+                    if (autoPlaylist != true && downloadPlaylist != true && playlist.id !in iad1tya.echo.music.reco.AuraListHomePin.IDS) {
                         add(
                             playlistPinMenuItem(
                                 id = playlist.id,

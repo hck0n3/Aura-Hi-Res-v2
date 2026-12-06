@@ -56,12 +56,12 @@ import iad1tya.echo.music.constants.RandomizeHomeOrderKey
 import iad1tya.echo.music.constants.ShowSpeedDialKey
 import iad1tya.echo.music.constants.TopSize
 import iad1tya.echo.music.db.entities.Song
-import iad1tya.echo.music.reco.AutoRecoPlaylistWorker
 import iad1tya.echo.music.ui.newui.AuraHeroKind
 import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.AuraMusicRequestCard
 import iad1tya.echo.music.ui.newui.AuraWrappedHomeCard
 import iad1tya.echo.music.ui.newui.auraPlayAllSongs
+import iad1tya.echo.music.ui.newui.auraHomePins
 import iad1tya.echo.music.ui.newui.auraPlayAllYtSongs
 import iad1tya.echo.music.ui.newui.buildAuraHomeFeed
 import iad1tya.echo.music.ui.newui.rememberAuraPinnedCovers
@@ -141,15 +141,15 @@ internal fun TvHomeScreen(
     }
     if (selectedChip != null) BackHandler { viewModel.toggleChip(selectedChip) }
 
-    val pins = if (showSpeedDial) speedDialItems else emptyList()
-    val pinCovers = rememberAuraPinnedCovers(pins)
     val aiSongs = if (aiRecsEnabled) aiRecommendedSongs else null
     val (weeklyEnabled) = rememberPreference(iad1tya.echo.music.constants.WeeklyDiscoveryKey, true)
     val weeklySongs = if (weeklyEnabled) weeklyDiscoverySongs else null
+    val pins = auraHomePins(speedDialItems, showSpeedDial, weeklyReady = !weeklySongs.isNullOrEmpty(), aiReady = !aiSongs.isNullOrEmpty())
+    val pinCovers = rememberAuraPinnedCovers(pins)
     val homeSections = remember(
         randomizeHomeOrder, randomSeed, tasteOnlyHome, perfOn, ytmShelves, keepListening, newFromArtists, dailyMixes,
-        genreMix, similarRecommendations, forgottenFavorites, monthTop, aiSongs, pinnedPodcasts, accountPlaylists,
-        communityPlaylists, homePage?.sections, explorePage?.moodAndGenres, weeklySongs,
+        genreMix, similarRecommendations, forgottenFavorites, monthTop, pinnedPodcasts, accountPlaylists,
+        communityPlaylists, homePage?.sections, explorePage?.moodAndGenres,
     ) {
         val used = ytmShelves?.usedSections.orEmpty()
         computeHomeSections(
@@ -163,19 +163,17 @@ internal fun TvHomeScreen(
             hasDiscover = ytmShelves?.discover.orEmpty().any { it.isNotEmpty() } || !similarRecommendations.isNullOrEmpty(),
             hasForgottenFavorites = !forgottenFavorites.isNullOrEmpty(),
             hasMonthTop = monthTop.isNotEmpty(),
-            hasAiRecommended = !aiSongs.isNullOrEmpty(),
             hasPodcasts = pinnedPodcasts.isNotEmpty(),
             hasAccountPlaylists = !accountPlaylists.isNullOrEmpty(),
             hasCommunity = !communityPlaylists.isNullOrEmpty(),
             homePageSectionIndexes = homePage?.sections.orEmpty().indices.filter { it !in used },
             hasMoodAndGenres = explorePage?.moodAndGenres != null,
-            hasWeeklyDiscovery = !weeklySongs.isNullOrEmpty(),
         )
     }
     val feed = remember(
-        homeSections, pins, ytmShelves, quickPicks, timeOfDayMix, aiRecommendedSongs, aiSongs, recentlyPlayed,
+        homeSections, pins, ytmShelves, quickPicks, timeOfDayMix, aiRecommendedSongs, recentlyPlayed,
         keepListening, newFromArtists, dailyMixes, genreMix, similarRecommendations, forgottenFavorites, monthTop,
-        accountPlaylists, communityPlaylists, homePage?.sections, perfOn, weeklySongs,
+        accountPlaylists, communityPlaylists, homePage?.sections, perfOn,
     ) {
         buildAuraHomeFeed(
             sections = homeSections,
@@ -184,7 +182,6 @@ internal fun TvHomeScreen(
             quickPicks = quickPicks,
             timeOfDayMix = timeOfDayMix,
             aiHeroSongs = aiRecommendedSongs,
-            aiSongs = aiSongs,
             recents = recentlyPlayed,
             keepListening = keepListening,
             newFromArtists = newFromArtists,
@@ -197,7 +194,6 @@ internal fun TvHomeScreen(
             community = communityPlaylists,
             homePageSections = homePage?.sections,
             perfOn = perfOn,
-            weeklySongs = weeklySongs,
         )
     }
 
@@ -346,7 +342,6 @@ internal fun TvHomeScreen(
     val similarTitle = stringResource(R.string.similar_to)
     val forgottenTitle = stringResource(R.string.forgotten_favorites)
     val monthTitle = stringResource(R.string.home_month_top)
-    val weeklyTitle = stringResource(R.string.weekly_discovery_title)
     val podcastsTitle = stringResource(R.string.home_your_podcasts)
     val accountTitle = stringResource(R.string.your_youtube_playlists)
     val communityTitle = stringResource(R.string.from_the_community)
@@ -536,18 +531,6 @@ internal fun TvHomeScreen(
                         }
                         HomeSection.ForgottenFavorites -> feed.forgotten?.let { songShelf("tv_forgotten", forgottenTitle, it, null) }
                         HomeSection.MonthTop -> feed.monthTop?.let { songShelf("tv_month_top", monthTitle, it, null) }
-                        HomeSection.AiRecommended -> feed.ai?.let { songs ->
-                            songShelf("tv_ai", AutoRecoPlaylistWorker.PLAYLIST_NAME, songs) {
-                                ActionLog.tap(ActionId.TV_HOME_SEE_ALL)
-                                navController.navigate("local_playlist/${AutoRecoPlaylistWorker.PLAYLIST_ID}")
-                            }
-                        }
-                        HomeSection.WeeklyDiscovery -> feed.weekly?.let { songs ->
-                            songShelf("tv_weekly", weeklyTitle, songs) {
-                                ActionLog.tap(ActionId.TV_HOME_SEE_ALL)
-                                navController.navigate("local_playlist/${iad1tya.echo.music.reco.WeeklyDiscoveryWorker.PLAYLIST_ID}")
-                            }
-                        }
                         HomeSection.Podcasts -> if (pinnedPodcasts.isNotEmpty()) {
                             item(key = "tv_podcasts", contentType = TV_HOME_SHELF) {
                                 TvShelf(title = podcastsTitle, modifier = Modifier.padding(bottom = TvSpacing.ShelfGap)) {

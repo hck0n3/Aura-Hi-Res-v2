@@ -1216,7 +1216,7 @@
     <string name="smart_mix_started">Smart mix: your list shuffled with new songs that fit it. Suggestions are marked in the queue.</string>
     <string name="weekly_discovery_title">Weekly discovery</string>
     <string name="weekly_discovery_subtitle">New every Monday</string>
-    <string name="weekly_discovery_setting_desc">A list on Home and in your Library with about 30 songs you don\'t know yet, renewed every Monday. Needs a connection; it leaves out what you\'ve played, liked or saved.</string>
+    <string name="weekly_discovery_setting_desc">A list pinned on Home with about 30 songs you don\'t know yet, renewed every Monday. Needs a connection; it leaves out what you\'ve played, liked or saved.</string>
     <string name="weekly_discovery_refresh">Refresh now</string>
     <string name="weekly_discovery_refresh_desc">Builds this week\'s list again in the background.</string>
     <string name="weekly_discovery_refreshing">Updating \"Weekly discovery\" in the background…</string>

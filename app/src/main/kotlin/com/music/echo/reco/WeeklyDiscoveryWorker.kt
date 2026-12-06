@@ -249,7 +249,7 @@ class WeeklyDiscoveryWorker(
             "WEEKLY refreshed week=%s songs=%d new_artists=%d yt=%d yt_hop2=%d ai=%d requests=%d",
             week, planned.size, planned.count { c -> c.artistNames.none(isKnownArtist) }, fromYouTube, fromSecondHop, fromAi, requests,
         )
-        LibraryPinsStore.autoPinOnce(applicationContext, libraryPin(name))
+        AuraListHomePin.pinOnce(applicationContext, database, PLAYLIST_ID, name)
     }
 
     /** YouTube's own relatedness for one seed: the watch queue (`next`) and the related shelf. Two requests at most. */
@@ -295,9 +295,6 @@ class WeeklyDiscoveryWorker(
 
         /** FIXED id of the single weekly playlist — always looked up by id, never by name. */
         const val PLAYLIST_ID = "AURA_WEEKLY"
-
-        /** Row 955: the list in Biblioteca ▸ Fijados (pinned by itself once, see [LibraryPinsStore.autoPinOnce]). */
-        private fun libraryPin(name: String) = LibraryPin(LibraryPinKind.PLAYLIST, PLAYLIST_ID, name, local = true)
 
         /** Fewer planned songs than this keep last week's list (chosen, not measured). */
         private const val MIN_SONGS = 10
@@ -368,19 +365,21 @@ class WeeklyDiscoveryWorker(
             val existing = database.getPlaylistById(PLAYLIST_ID)?.playlist ?: return
             val bookmarkedAt = if (shown) existing.bookmarkedAt ?: LocalDateTime.now() else null
             if (bookmarkedAt != existing.bookmarkedAt) database.withTransaction { update(existing.copy(bookmarkedAt = bookmarkedAt)) }
-            if (shown) LibraryPinsStore.autoPinOnce(context, libraryPin(existing.name))
+            if (shown) AuraListHomePin.pinOnce(context, database, PLAYLIST_ID, existing.name)
         }
 
         /** Cold-start kick when the setting is on and the list is from an earlier week (Doze can delay the periodic run). */
         suspend fun enqueueIfStale(context: Context) {
+            // Row ROWNE4: the Biblioteca ▸ Fijados pin row 955 made is taken back once, switch on or off.
+            LibraryPinsStore.dropAutoPinned(context, LibraryPin.keyOf(LibraryPinKind.PLAYLIST, PLAYLIST_ID))
             val prefs = context.dataStore.data.first()
             if (prefs[WeeklyDiscoveryKey] == false) return
             val database = EntryPointAccessors
                 .fromApplication(context.applicationContext, WeeklyDiscoveryEntryPoint::class.java)
                 .database()
             val existing = database.getPlaylistById(PLAYLIST_ID)?.playlist
-            // Row 955: a list that is already in the Library gets its pin now, not at next Monday's rebuild.
-            if (existing?.bookmarkedAt != null) LibraryPinsStore.autoPinOnce(context, libraryPin(existing.name))
+            // Row ROWNE4: a list that already exists gets its Inicio pin now, not at next Monday's rebuild.
+            if (existing != null) AuraListHomePin.pinOnce(context, database, PLAYLIST_ID, existing.name)
             val last = existing?.lastUpdateTime
             // Row 994: an automatic kick: Wi-Fi only with «Ahorro de datos» on.
             val networkType = iad1tya.echo.music.utils.BackgroundNetwork.networkTypeFor(prefs[iad1tya.echo.music.constants.DataSaverEnabledKey] == true)

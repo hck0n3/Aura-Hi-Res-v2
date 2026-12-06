@@ -329,7 +329,7 @@ class AutoRecoPlaylistWorker(
             }
         }
         Timber.tag(TAG).d("AI recommended playlist refreshed with ${resolved.size} songs")
-        LibraryPinsStore.autoPinOnce(context, libraryPin())
+        AuraListHomePin.pinOnce(context, database, PLAYLIST_ID, PLAYLIST_NAME)
     }
 
     /**
@@ -378,9 +378,6 @@ class AutoRecoPlaylistWorker(
 
         /** Display name (the entity's name is re-asserted on every refresh). */
         const val PLAYLIST_NAME = "Recomendado para ti (IA)"
-
-        /** Row 955: the list in Biblioteca ▸ Fijados (pinned by itself once, only with the opt-in ON). */
-        private fun libraryPin() = LibraryPin(LibraryPinKind.PLAYLIST, PLAYLIST_ID, PLAYLIST_NAME, local = true)
 
         /** Size of the rebuilt playlist. */
         private const val TARGET_SONGS = 20
@@ -441,14 +438,16 @@ class AutoRecoPlaylistWorker(
          * enqueue [runNow]. Best-effort; never throws. Call from [iad1tya.echo.music.App] on IO.
          */
         suspend fun enqueueIfStale(context: Context) {
+            // Row ROWNE4: the Biblioteca ▸ Fijados pin row 955 made is taken back once, opt-in on or off.
+            LibraryPinsStore.dropAutoPinned(context, LibraryPin.keyOf(LibraryPinKind.PLAYLIST, PLAYLIST_ID))
             val prefs = context.dataStore.data.first()
             if (prefs[AiRecommendedPlaylistKey] != true) return
             val database = EntryPointAccessors
                 .fromApplication(context.applicationContext, AutoRecoEntryPoint::class.java)
                 .database()
             val existing = database.getPlaylistById(PLAYLIST_ID)?.playlist
-            // Row 955: a list that is already in the Library gets its pin now, not at the next daily rebuild.
-            if (existing?.bookmarkedAt != null) LibraryPinsStore.autoPinOnce(context, libraryPin())
+            // Row ROWNE4: a list that already exists gets its Inicio pin now, not at the next daily rebuild.
+            if (existing != null) AuraListHomePin.pinOnce(context, database, PLAYLIST_ID, PLAYLIST_NAME)
             val last = existing?.lastUpdateTime
             val stale = last == null || last.isBefore(LocalDateTime.now().minusHours(STALE_HOURS))
             // Row 994: an automatic kick, not the user's «Refrescar ahora»: Wi-Fi only with «Ahorro de datos» on.

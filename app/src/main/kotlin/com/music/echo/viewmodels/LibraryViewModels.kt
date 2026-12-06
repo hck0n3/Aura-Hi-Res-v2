@@ -326,7 +326,10 @@ constructor(
                 )
             }.distinctUntilChanged()
             .flatMapLatest { (sortType, descending, hideYoutubeShorts) ->
-                database.playlists(sortType, descending).map { it.filterYoutubeShorts(hideYoutubeShorts) }
+                // Row ROWNE4 (owner 2026-12-06: «Fijadas en Inicio, nada en Biblioteca»): the two lists Aura builds live in Inicio only.
+                database.playlists(sortType, descending).map { list ->
+                    list.filterNot { it.id in iad1tya.echo.music.reco.AuraListHomePin.IDS }.filterYoutubeShorts(hideYoutubeShorts)
+                }
             }
             .conflate() // collapse mid-sync emission bursts (see LibrarySongsViewModel)
             .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())

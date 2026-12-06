@@ -17,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -150,21 +151,11 @@ object LibraryPins {
         if (pins.any { it.key == pin.key }) without(pins, pin.key) else withPin(pins, pin, now)
 
     /**
-     * Row 955 (owner 2026-12-05): a list Aura generates is pinned by itself ONCE, at the HEAD so it is seen. [done] = the pin
-     * keys already pinned this way: one the user unpinned afterwards is never pinned again. One the user already pinned is only
-     * marked. A full list ([MAX_PINS]) pins and marks nothing, so it is pinned once there is room.
+     * Row ROWNE4 (owner 2026-12-06: «Fijadas en Inicio, nada en Biblioteca»), undoing row 955 once: the pin [key] goes away only
+     * if Aura itself put it there ([done], the row-955 mark), and the key leaves the mark, so a later pin is never touched.
      */
-    fun autoPinnedOnce(
-        pins: List<LibraryPin>,
-        done: Set<String>,
-        pin: LibraryPin,
-        now: Long = System.currentTimeMillis(),
-    ): Pair<List<LibraryPin>, Set<String>> = when {
-        pin.key in done -> pins to done
-        pins.any { it.key == pin.key } -> pins to (done + pin.key)
-        !canAdd(pins) -> pins to done
-        else -> (listOf(pin.copy(pinnedAt = if (pin.pinnedAt != 0L) pin.pinnedAt else now)) + pins) to (done + pin.key)
-    }
+    fun withoutAutoPinned(pins: List<LibraryPin>, done: Set<String>, key: String): Pair<List<LibraryPin>, Set<String>> =
+        if (key in done) without(pins, key) to (done - key) else pins to done
 
     /**
      * The pins in the order of [orderedKeys]. Keys that are not pinned are ignored; pins that are not listed (pinned while
@@ -234,14 +225,19 @@ object LibraryPinsStore {
         }
     }
 
-    /** Row 955: [LibraryPins.autoPinnedOnce] in ONE edit, so the pin and its «already pinned once» mark land together. */
-    suspend fun autoPinOnce(context: Context, pin: LibraryPin) {
+    /**
+     * Row ROWNE4: [LibraryPins.withoutAutoPinned] in ONE edit (the pin and its mark go together). A plain read first, so the
+     * cold start that finds nothing to undo writes nothing.
+     */
+    suspend fun dropAutoPinned(context: Context, key: String) {
+        if (key !in context.dataStore.data.first()[LibraryAutoPinnedKey].orEmpty()) return
         context.dataStore.edit { prefs ->
             val done = prefs[LibraryAutoPinnedKey].orEmpty()
-            if (pin.key in done) return@edit
             val current = LibraryPins.parse(prefs[LibraryPinsKey])
-            val (next, nextDone) = LibraryPins.autoPinnedOnce(current, done, pin)
-            if (next != current) prefs[LibraryPinsKey] = LibraryPins.encode(next)
+            val (next, nextDone) = LibraryPins.withoutAutoPinned(current, done, key)
+            if (next != current) {
+                if (next.isEmpty()) prefs.remove(LibraryPinsKey) else prefs[LibraryPinsKey] = LibraryPins.encode(next)
+            }
             if (nextDone != done) prefs[LibraryAutoPinnedKey] = nextDone
         }
     }

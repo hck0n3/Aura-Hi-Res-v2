@@ -210,10 +210,8 @@ sealed class HomeSection(val id: String) {
     data object ForgottenFavorites : HomeSection("forgotten_favorites")
     // «Lo más escuchado este mes».
     data object MonthTop : HomeSection("month_top")
-    // "Recomendado para ti (IA)": the persistent daily AI playlist (AutoRecoPlaylistWorker).
-    data object AiRecommended : HomeSection("ai_recommended")
-    // «Descubrimiento semanal»: songs the user does not know yet, renewed every Monday (WeeklyDiscoveryWorker).
-    data object WeeklyDiscovery : HomeSection("weekly_discovery")
+    // Row ROWNE4 (owner 2026-12-06): «Recomendado para ti (IA)» and «Descubrimiento semanal» are no sections: they are pinned
+    // first among the quick-access pins (`auraHomePins`).
     data object Podcasts : HomeSection("podcasts")
     data object AccountPlaylists : HomeSection("account_playlists")
     data object FromTheCommunity : HomeSection("from_the_community")
@@ -241,13 +239,11 @@ internal fun computeHomeSections(
     hasDiscover: Boolean,
     hasForgottenFavorites: Boolean,
     hasMonthTop: Boolean,
-    hasAiRecommended: Boolean,
     hasPodcasts: Boolean,
     hasAccountPlaylists: Boolean,
     hasCommunity: Boolean,
     homePageSectionIndexes: List<Int>,
     hasMoodAndGenres: Boolean,
-    hasWeeklyDiscovery: Boolean = false,
 ): List<HomeSection> {
     // Perf mode (ULTRA): cap the home to the light shelves (the quick access and the hero above, and the first mix) so a
     // weak / TV / car GPU doesn't choke scrolling a long tail of carousels.
@@ -262,9 +258,6 @@ internal fun computeHomeSections(
         if (hasDiscover) add(HomeSection.Discover)
         if (hasForgottenFavorites) add(HomeSection.ForgottenFavorites)
         if (hasMonthTop) add(HomeSection.MonthTop)
-        // Built from the user's own history: shown even in taste-only mode.
-        if (hasAiRecommended) add(HomeSection.AiRecommended)
-        if (hasWeeklyDiscovery) add(HomeSection.WeeklyDiscovery)
         if (hasPodcasts) add(HomeSection.Podcasts)
         if (hasAccountPlaylists) add(HomeSection.AccountPlaylists)
     }

@@ -130,8 +130,10 @@ class AuraLibraryPinsLayoutTest {
         }
         val playlistMenu = main("ui/menu/PlaylistMenu.kt")
         assertTrue(
+            // Row ROWNE4: nor the two lists Aura builds («Fijadas en Inicio, nada en Biblioteca»).
             "the automatic lists (Me gusta, Descargado…) are not pinnable",
-            playlistMenu.contains("if (autoPlaylist != true && downloadPlaylist != true)") && playlistMenu.contains("playlistPinMenuItem("),
+            playlistMenu.contains("if (autoPlaylist != true && downloadPlaylist != true && playlist.id !in iad1tya.echo.music.reco.AuraListHomePin.IDS)") &&
+                playlistMenu.contains("playlistPinMenuItem("),
         )
     }
 

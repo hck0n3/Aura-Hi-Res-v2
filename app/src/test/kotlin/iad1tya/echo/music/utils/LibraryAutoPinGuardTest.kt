@@ -19,6 +19,10 @@ import org.junit.Test
  * Row 955 (owner 2026-12-05): «Las listas de Descubrimiento semanal y Recomendaciones por IA las quiero fijadas de forma automática en
  * el apartado de Biblioteca». Delegated decisions: pinned ONCE (unpinned by the user = stays unpinned), the AI one only once its opt-in is
  * ON, and the TV Library shows the pins too.
+ *
+ * SUPERSEDED for these two lists by row ROWNE4 (owner 2026-12-06: «Fijadas en Inicio, nada en Biblioteca»): the Library auto-pin is gone
+ * and the pin it made is taken back once; they are pinned in Inicio instead (`AuraListHomePinGuardTest`). What stays: the weekly pin
+ * follows its setting, the TV puts the pins first, and the two lists do not travel to other devices.
  */
 class LibraryAutoPinGuardTest {
     private val root: File by lazy {
@@ -33,29 +37,15 @@ class LibraryAutoPinGuardTest {
     private fun pin(id: String, kind: LibraryPinKind = LibraryPinKind.PLAYLIST) = LibraryPin(kind, id, id, pinnedAt = 1L)
 
     @Test
-    fun `a generated list is pinned at the head once, and an unpin is respected`() {
-        val mine = listOf(pin("a"), pin("b"))
-        val (pinned, done) = LibraryPins.autoPinnedOnce(mine, emptySet(), weekly, now = 99L)
-        assertEquals(listOf("P:AURA_WEEKLY", "P:a", "P:b"), pinned.map { it.key })
-        assertEquals(99L, pinned.first().pinnedAt)
-        assertEquals(setOf("P:AURA_WEEKLY"), done)
-        // The user unpins it: the next run (the daily check, a cold start, next Monday) does not bring it back.
-        val unpinned = LibraryPins.without(pinned, weekly.key)
-        val (again, doneAgain) = LibraryPins.autoPinnedOnce(unpinned, done, weekly)
-        assertSame(unpinned, again)
-        assertEquals(done, doneAgain)
-    }
-
-    @Test
-    fun `a list the user already pinned is only marked, and a full list pins and marks nothing`() {
-        val mine = listOf(pin("a"), weekly.copy(pinnedAt = 5L))
-        val (same, done) = LibraryPins.autoPinnedOnce(mine, emptySet(), weekly)
-        assertEquals(mine, same)
-        assertEquals(setOf("P:AURA_WEEKLY"), done)
-        val full = (1..LibraryPins.MAX_PINS).map { pin("p$it") }
-        val (stillFull, notDone) = LibraryPins.autoPinnedOnce(full, emptySet(), weekly)
-        assertSame(full, stillFull)
-        assertTrue("pinned once there is room", notDone.isEmpty())
+    fun `row ROWNE4 takes back once only the pin Aura made, and never a later one`() {
+        val mine = listOf(weekly.copy(pinnedAt = 5L), pin("a"))
+        val (gone, done) = LibraryPins.withoutAutoPinned(mine, setOf("P:AURA_WEEKLY", "P:AURA_AI_RECS"), weekly.key)
+        assertEquals(listOf("P:a"), gone.map { it.key })
+        assertEquals("the key leaves the mark: undone once", setOf("P:AURA_AI_RECS"), done)
+        // Not in the mark (pinned by the user, or already undone): untouched.
+        val (same, sameDone) = LibraryPins.withoutAutoPinned(mine, emptySet(), weekly.key)
+        assertSame(mine, same)
+        assertTrue(sameDone.isEmpty())
     }
 
     @Test
@@ -85,26 +75,19 @@ class LibraryAutoPinGuardTest {
     }
 
     @Test
-    fun `the two workers pin after the list exists, the AI one only past its opt-in`() {
-        val w = main("reco/WeeklyDiscoveryWorker.kt")
-        val refresh = w.substringAfter("private suspend fun refresh(").substringBefore("private suspend fun youTubeRelated(")
-        assertTrue(refresh.indexOf("LibraryPinsStore.autoPinOnce(applicationContext, libraryPin(name))") > refresh.indexOf("database.withTransaction {"))
-        val kick = w.substringAfter("suspend fun enqueueIfStale(context: Context) {")
-        assertTrue(kick.indexOf("if (existing?.bookmarkedAt != null) LibraryPinsStore.autoPinOnce(") > kick.indexOf("[WeeklyDiscoveryKey] == false) return"))
-        val show = w.substringAfter("suspend fun showInLibrary(").substringBefore("suspend fun enqueueIfStale(")
-        val reBookmark = show.indexOf("database.withTransaction { update(existing.copy(bookmarkedAt = bookmarkedAt)) }")
-        assertTrue("on: back in the Library first, then pinned", reBookmark >= 0 && show.indexOf("if (shown) LibraryPinsStore.autoPinOnce(context, libraryPin(existing.name))") > reBookmark)
-        assertTrue("no early return skips the pin of a list already in the Library", !show.contains("if (bookmarkedAt == existing.bookmarkedAt) return"))
-
-        val ai = main("reco/AutoRecoPlaylistWorker.kt")
-        assertTrue(ai.contains("if (prefs[AiRecommendedPlaylistKey] != true) return@withContext Result.success()"))
-        val aiRefresh = ai.substringAfter("private suspend fun refresh(").substringBefore("private suspend fun buildTasteFallback(")
-        assertTrue(aiRefresh.indexOf("LibraryPinsStore.autoPinOnce(context, libraryPin())") > aiRefresh.indexOf("database.withTransaction {"))
-        val aiKick = ai.substringAfter("suspend fun enqueueIfStale(context: Context) {")
-        assertTrue(aiKick.indexOf("if (existing?.bookmarkedAt != null) LibraryPinsStore.autoPinOnce(context, libraryPin())") > aiKick.indexOf("[AiRecommendedPlaylistKey] != true) return"))
-
+    fun `row ROWNE4 - the workers no longer pin in the Library and take back the old pin at every cold start`() {
+        for (file in listOf("reco/WeeklyDiscoveryWorker.kt", "reco/AutoRecoPlaylistWorker.kt")) {
+            val w = main(file)
+            assertTrue("$file: no Library auto-pin any more", !w.contains("autoPinOnce"))
+            val kick = w.substringAfter("suspend fun enqueueIfStale(context: Context) {")
+            val drop = kick.indexOf("LibraryPinsStore.dropAutoPinned(context, LibraryPin.keyOf(LibraryPinKind.PLAYLIST, PLAYLIST_ID))")
+            assertTrue("$file: taken back before the switch's early return", drop >= 0 && drop < kick.indexOf(") return"))
+        }
         val pins = main("utils/LibraryPins.kt")
-        assertTrue("pin and mark in one atomic edit", pins.substringAfter("suspend fun autoPinOnce(").substringBefore("fun updateDetached(").contains("context.dataStore.edit { prefs ->"))
+        assertTrue(!pins.contains("fun autoPinOnce(") && !pins.contains("fun autoPinnedOnce("))
+        val drop = pins.substringAfter("suspend fun dropAutoPinned(").substringBefore("fun updateDetached(")
+        assertTrue("pin and mark in one atomic edit", drop.contains("context.dataStore.edit { prefs ->"))
+        assertTrue("a plain read first: nothing to undo, nothing written", drop.contains("if (key !in context.dataStore.data.first()[LibraryAutoPinnedKey].orEmpty()) return"))
         assertTrue(main("constants/LibraryPinKeys.kt").contains("stringSetPreferencesKey(\"libraryAutoPinnedV1\")"))
     }
 

@@ -111,7 +111,8 @@ class AuraHomeLayoutTest {
     @Test
     fun `song rows of Inicio go through the two-column helper and the greeting carries the first name`() {
         val home = main("ui/newui/AuraHomeScreen.kt")
-        assertEquals("los cuatro bloques de filas de canciones", 4, Regex("AuraRowsInColumns\\(").findAll(home).count())
+        // Row ROWNE4 (owner 2026-12-06): the AI list's rows left Inicio (it is pinned in the quick access now): four blocks → three.
+        assertEquals("los tres bloques de filas de canciones", 3, Regex("AuraRowsInColumns\\(").findAll(home).count())
         assertTrue(main("ui/newui/AuraHomeLayout.kt").contains("AURA_ROWS_TWO_COLUMNS_MIN_WIDTH"))
         assertTrue(home.contains("auraGreetingFor(accountName)"))
     }
@@ -138,7 +139,8 @@ class AuraHomeLayoutTest {
         assertTrue("the pins of the quick access are claimed first", home.contains("shown.markAll(pins.map { it.id })"))
         val heroClaim = home.indexOf("val heroFeed = shown.claim(ytm?.forYou)")
         assertTrue("the hero is claimed before every section", heroClaim > 0 && heroClaim < home.indexOf("for (section in sections)"))
-        assertTrue("la lista IA no sale dos veces: es un estante más del mismo conjunto", home.contains("aiShown = shown.claim(aiSongs, limit = AURA_AI_ROWS_SHOWN) { it.id }"))
+        // Row ROWNE4 (owner 2026-12-06): the AI list is no shelf any more (it is pinned first in the quick access), so it cannot show twice.
+        assertFalse("la lista IA ya no es un estante de Inicio", home.contains("HomeSection.AiRecommended") || home.contains("aiShown"))
         assertFalse(home.contains("auraDedupedAgainst") || home.contains("heroIds"))
         val vm = main("viewmodels/HomeViewModel.kt")
         assertFalse("no `ifEmpty` fallback that shows a duplicate again", vm.contains(".ifEmpty { picks }") || vm.contains(".ifEmpty { keep }") || vm.contains(".ifEmpty { mix.songs }"))
