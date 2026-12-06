@@ -219,6 +219,8 @@ fun AuraArtistSectionGridScreen(
             val columns = auraSeeAllColumns(maxWidth)
             // Owner 2026-12-06 (row ROWN4A): a grid of videos draws YouTube's video card in each cell.
             val videoCellWidth = auraSeeAllCellWidth(maxWidth, columns).takeIf { videoHeavy }
+            // Owner 2026-12-06 (row ROWN12A): albums, singles, EPs and lists too, the square cover with the title under it.
+            val coverCellWidth = auraSeeAllCellWidth(maxWidth, columns)
             LazyVerticalGrid(
                 state = gridState,
                 columns = GridCells.Fixed(columns),
@@ -303,6 +305,7 @@ fun AuraArtistSectionGridScreen(
                                     .animateItem()
                                     .tvFocusable(isTvOrCar, AuraShapes.Highlight, scaleFocused = 1f),
                                 videoCellWidth = videoCellWidth,
+                                coverCellWidth = coverCellWidth,
                             )
                         }
                     }

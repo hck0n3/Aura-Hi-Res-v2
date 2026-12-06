@@ -366,6 +366,8 @@ fun AuraArtistItemsScreen(
                     val columns = auraSeeAllColumns(maxWidth)
                     // Owner 2026-12-06 (row ROWN4A): a grid of videos draws YouTube's video card in each cell.
                     val videoCellWidth = auraSeeAllCellWidth(maxWidth, columns).takeIf { videoHeavy }
+                    // Owner 2026-12-06 (row ROWN12A): albums, singles, EPs and lists too, the square cover with the title under it.
+                    val coverCellWidth = auraSeeAllCellWidth(maxWidth, columns)
                     LazyVerticalGrid(
                         state = lazyGridState,
                         columns = GridCells.Fixed(columns),
@@ -439,6 +441,7 @@ fun AuraArtistItemsScreen(
                                     .animateItem()
                                     .tvFocusable(isTvOrCar, AuraShapes.Highlight, scaleFocused = 1f),
                                 videoCellWidth = videoCellWidth,
+                                coverCellWidth = coverCellWidth,
                             )
                         }
                         if (itemsPage?.continuation != null) {
@@ -517,6 +520,11 @@ internal fun AuraYtPosterGridItem(
      * Null = the poster (albums, singles…).
      */
     videoCellWidth: Dp? = null,
+    /**
+     * An artist's «Ver todo» (owner 2026-12-06, row ROWN12A): the width of one cell. An album, single, EP or list then takes the
+     * square cover across the cell with rounded corners, then the title and «Álbum • 2026» UNDER it. Null = the poster.
+     */
+    coverCellWidth: Dp? = null,
 ) {
     val visual = auraTypeVisual(item)
     val subtitle = when (item) {
@@ -537,6 +545,24 @@ internal fun AuraYtPosterGridItem(
             thumbnailUrl = item.thumbnail,
             seed = item.id,
             width = videoCellWidth,
+            ratio = visual.ratio,
+            shape = visual.shape,
+            isActive = active,
+            isPlaying = isPlaying,
+            onClick = onClick,
+            onLongClick = onLongClick,
+            explicit = item.explicit,
+            modifier = modifier,
+        )
+        return
+    }
+    if (coverCellWidth != null && (item is AlbumItem || item is PlaylistItem)) {
+        AuraCoverCard(
+            title = item.title,
+            subtitle = auraReleaseGridSubtitle(item, if (item is AlbumItem) novedadesTypeLabel(visual.kind) else visual.label),
+            thumbnailUrl = item.thumbnail,
+            seed = item.id,
+            width = coverCellWidth,
             ratio = visual.ratio,
             shape = visual.shape,
             isActive = active,
@@ -571,3 +597,16 @@ internal fun auraVideoGridSubtitle(item: SongItem): String =
     listOf(item.artists.joinToString { it.name }, item.viewCountText.orEmpty())
         .filter { it.isNotBlank() }
         .joinToString(" • ")
+
+/**
+ * The line under a release or a list of the grid (row ROWN12A): [typeLabel] and the year under an album, single or EP
+ * («Álbum • 2026»); under a list, its own line (its author, else [typeLabel]) and the year a release built from its songs carries.
+ */
+internal fun auraReleaseGridSubtitle(item: YTItem, typeLabel: String?): String = when (item) {
+    is AlbumItem -> listOfNotNull(typeLabel, item.year?.toString())
+    is PlaylistItem -> listOfNotNull(
+        item.author?.name?.takeIf { it.isNotBlank() } ?: typeLabel,
+        ArtistExtraSources.releaseYear(item)?.toString(),
+    )
+    else -> emptyList()
+}.filter { it.isNotBlank() }.joinToString(" • ")
