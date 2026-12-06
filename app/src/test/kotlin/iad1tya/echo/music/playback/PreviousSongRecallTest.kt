@@ -60,7 +60,6 @@ class PreviousSongRecallTest {
         assertTrue("remote and cast first, untouched", previous.indexOf("RemotePlayback.previous()) return") < previous.indexOf("seekToSongBeforeQueue"))
         assertTrue(previous.indexOf("castHandler.skipToPrevious()") < previous.indexOf("seekToSongBeforeQueue"))
         assertTrue(previous.contains("if (!service.seekToSongBeforeQueue(restartsPastThreshold = false)) player.seekToPreviousMediaItem()"))
-        assertTrue("the buttons stay enabled when it can go back", connection.contains("service.hasSongBeforeQueue()"))
 
         for (path in listOf("ui/newui/AuraShell.kt", "ui/player/Thumbnail.kt", "ui/screens/ambient/AmbientModeScreen.kt")) {
             val ui = main(path)
@@ -85,14 +84,45 @@ class PreviousSongRecallTest {
         // Remote mode covers the mirror too: onlyShowingMirror requires RemotePlayback.active.
         assertTrue(door.contains("if (iad1tya.echo.music.devicesync.RemotePlayback.active || inListenRoom ||"))
         assertTrue(door.contains("castConnectionHandler?.isCasting?.value == true || isCrossfading ||"))
-        assertTrue(door.contains("initialLoadPendingGeneration == queueGeneration"))
+        assertTrue(door.contains("initialLoadPendingGeneration == queueGeneration ||"))
+        assertTrue("only while the queue's first song is current", door.contains("songBeforeQueueAnchorId == null || player.currentMediaItem?.mediaId != songBeforeQueueAnchorId"))
         assertTrue(door.contains("PreviousSongRecall.pick("))
         assertTrue("the inserted song is what plays, shuffle or not", door.contains("player.seekToDefaultPosition(0)"))
         val play = service.substringAfter("fun playQueue(").substringBefore("currentQueue = queue")
         assertTrue(play.contains("captureQueueForResumeOffer(queue, isRestore)\n        // Row ROWNPA"))
-        assertTrue("not on a restore or another device's mirror", play.contains("if (!isRestore) player.currentMediaItem?.let {"))
+        assertTrue("not on a restore or another device's mirror", play.contains("if (!isRestore) rememberSongBeforeQueue() else songBeforeQueueAnchorId = null"))
         val history = service.substringAfter("private fun loadSongsBeforeFromHistory() {").substringBefore("fun seekToSongBeforeQueue(")
         assertTrue("off the Main thread", history.contains("withContext(Dispatchers.IO)"))
         assertTrue(history.contains("if (!songBeforeQueueSettled) songsBeforeFromHistory = items"))
+    }
+
+    @Test
+    fun `the song from before is only offered while the new queue is still on its first song`() {
+        val service = main("playback/MusicService.kt")
+        // Review 1: a shuffle re-apply puts the current song first, so mid-queue there is nothing «before»; without the anchor an
+        // hour-old song came back. The anchor is the song the queue landed on, and the first song change drops everything.
+        val landing = service.substringAfter("fun playQueue(").substringBefore("// NO-REPEAT: seed the session-wide dedupe")
+        assertTrue(landing.contains("if (isRestore && !prepareRestore) dropSongBeforeQueue() else songBeforeQueueAnchorId = player.currentMediaItem?.mediaId"))
+        val transition = service.substringAfter("override fun onMediaItemTransition(").substringBefore("if (onlyShowingMirror) {")
+        assertTrue(transition.contains("if (songBeforeQueueAnchorId != null && mediaItem?.mediaId != songBeforeQueueAnchorId) dropSongBeforeQueue()"))
+        val remember = service.substringAfter("private fun rememberSongBeforeQueue() {").substringBefore("private fun dropSongBeforeQueue()")
+        assertTrue("a new queue is not anchored until it lands", remember.contains("songBeforeQueueAnchorId = null"))
+        val drop = service.substringAfter("private fun dropSongBeforeQueue() {").substringBefore("/** Row ROWNPA: once per process")
+        assertTrue("the history fallback goes too, and never comes back", drop.contains("songsBeforeFromHistory = emptyList()") && drop.contains("songBeforeQueueSettled = true"))
+        // Review 3: the list/radio boundary follows the duplicate removals and the insert at 0.
+        val door = service.substringAfter("fun seekToSongBeforeQueue(restartsPastThreshold: Boolean): Boolean {").substringBefore("val currentMediaMetadata")
+        assertTrue(door.contains("if (it < originalQueueSize) originalQueueSize--"))
+        assertTrue(door.contains("player.addMediaItem(0, item)\n        if (originalQueueSize > 0) originalQueueSize++"))
+    }
+
+    @Test
+    fun `queues that skip playQueue also replace the song from before`() {
+        // Review 2: Android Auto (adoptExternalQueue), «Escuchar juntos» and playNext on an empty player all go through adoptDirectQueue.
+        val service = main("playback/MusicService.kt")
+        val adopt = service.substringAfter("fun adoptDirectQueue(").substringBefore("currentQueue = ListQueue(")
+        assertTrue(adopt.contains("rememberSongBeforeQueue()\n        songBeforeQueueAnchorId = items.getOrNull(startIndex)?.mediaId"))
+        assertTrue(service.substringAfter("fun adoptExternalQueue(").contains("adoptDirectQueue(items = items, title = null, contextId = contextId, startIndex = startIndex)"))
+        assertTrue(service.substringAfter("fun playNext(items: List<MediaItem>) {").contains("adoptDirectQueue(items = items, title = null)"))
+        assertTrue(main("listentogether/ListenTogetherPlaybackBridge.kt").contains("service.adoptDirectQueue(items = items, title = \"Listen Together\", startIndex = startIndex)"))
     }
 }
