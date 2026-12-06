@@ -111,6 +111,8 @@ class WrappedRedesignGuardTest {
         assertEquals("not «10 % more than in February»", 0, WrappedBuilder.changePercent(911L, before))
         // A month that is over: April's 30 days against March's 31, at the same pace.
         assertEquals(900L, WrappedBuilder.atSamePace(930L, WrappedBuilder.parse("2026-04")!!, LocalDateTime.of(2026, 5, 3, 12, 0), null))
+        // Scaled before rounding: 46.5 minutes of March (31 days) are 45 of April's 30, not «2 % more».
+        assertEquals(45L * 60_000L, WrappedBuilder.atSamePace(2_790_000L, WrappedBuilder.parse("2026-04")!!, LocalDateTime.of(2026, 5, 3, 12, 0), null))
         // The same length: nothing changes.
         assertEquals(300L, WrappedBuilder.atSamePace(300L, WrappedBuilder.parse("2026-12")!!, LocalDateTime.of(2026, 12, 10, 15, 0), null))
         // The history begins on November 20: a few days of November are not November.
@@ -252,11 +254,11 @@ class WrappedRedesignGuardTest {
     fun `the new numbers come from the phone - the period before is read once, and only shown with enough music`() {
         val vm = code(main("viewmodels/WrappedViewModel.kt"))
         assertTrue("the same stretch while the period runs", vm.contains("val now = LocalDateTime.now()\n        val range = WrappedBuilder.previousRange(p, now)"))
-        assertTrue("at the same pace, only when the history covers it", vm.contains("minutes.takeIf { WrappedBuilder.hasEnough(plays, it) }?.let { WrappedBuilder.atSamePace(it, p, now, historyStart) }"))
+        assertTrue("at the same pace, scaled before rounding to minutes, only when the history covers it", vm.contains("?.let { WrappedBuilder.atSamePace(it, p, now, historyStart) }?.div(60_000L)"))
         assertTrue(vm.contains("previousMinutes(p, summary.historyStart)"))
         assertTrue(vm.contains("database.statsPlayCountInRange(range.startStored, range.endStored)"))
-        assertTrue(vm.contains("database.statsPlayTimeInRange(range.startStored, range.endStored) / 60_000L"))
-        assertTrue("only when that period had its own summary", vm.contains("minutes.takeIf { WrappedBuilder.hasEnough(plays, it) }"))
+        assertTrue(vm.contains("val playTimeMs = database.statsPlayTimeInRange(range.startStored, range.endStored)"))
+        assertTrue("only when that period had its own summary", vm.contains("playTimeMs.takeIf { WrappedBuilder.hasEnough(plays, it / 60_000L) }"))
         assertTrue("logs the class name only", vm.contains("Timber.w(\"Wrapped previous period failed: %s\", e.javaClass.simpleName)"))
         assertTrue("the source of each song, from its id", vm.contains("when (BestSourcePolicy.sourceOf(id)) {"))
         assertTrue("the discovered artists' pictures, still capped", vm.contains("summary.newArtists.take(WrappedHub.NEW_ARTISTS_SHOWN)") && vm.contains("val missing = WrappedHub.artistsNeedingPhoto("))
@@ -265,6 +267,7 @@ class WrappedRedesignGuardTest {
             for (key in listOf(
                 "wrapped_first_song_title_year", "wrapped_first_song_title_month", "wrapped_first_song_at", "wrapped_stat_plays",
                 "wrapped_minutes_since", "wrapped_minutes_more", "wrapped_minutes_less", "wrapped_minutes_same", "wrapped_minutes_peak_month",
+                "wrapped_minutes_more_so_far", "wrapped_minutes_less_so_far", "wrapped_minutes_same_so_far",
                 "wrapped_sound_title", "wrapped_sound_line", "wrapped_evidence_night", "wrapped_evidence_per_day", "wrapped_new_artists_most",
                 "wrapped_final_artists", "wrapped_final_songs",
             )) {

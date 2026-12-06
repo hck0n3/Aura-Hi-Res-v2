@@ -231,8 +231,9 @@ constructor(
         val range = WrappedBuilder.previousRange(p, now)
         return try {
             val plays = database.statsPlayCountInRange(range.startStored, range.endStored)
-            val minutes = database.statsPlayTimeInRange(range.startStored, range.endStored) / 60_000L
-            minutes.takeIf { WrappedBuilder.hasEnough(plays, it) }?.let { WrappedBuilder.atSamePace(it, p, now, historyStart) }
+            val playTimeMs = database.statsPlayTimeInRange(range.startStored, range.endStored)
+            playTimeMs.takeIf { WrappedBuilder.hasEnough(plays, it / 60_000L) }
+                ?.let { WrappedBuilder.atSamePace(it, p, now, historyStart) }?.div(60_000L)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

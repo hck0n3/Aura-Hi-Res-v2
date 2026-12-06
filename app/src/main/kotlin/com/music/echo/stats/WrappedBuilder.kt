@@ -44,8 +44,8 @@ object WrappedBuilder {
         data class FirstSong(val song: ListeningStats.Entry, val at: LocalDateTime) : Card
 
         /**
-         * [previousMinutes]: the period before's minutes (only up to the same point while this one runs, [previousRange]), only
-         * when that stretch had enough music ([hasEnough]); [since]: the day the phone's history begins, when it begins inside
+         * [previousMinutes]: the period before's minutes (only up to the same point while this one runs, [previousRange]) at
+         * this period's pace ([atSamePace]), only when that stretch had enough music ([hasEnough]); [since]: the day the phone's history begins, when it begins inside
          * this period after its first day.
          */
         data class Minutes(
@@ -234,17 +234,18 @@ object WrappedBuilder {
     }
 
     /**
-     * [previousMinutes] (of [previousRange]) at the length of the stretch of [period] it is weighed against (up to [now] while
-     * it runs), so the same pace is no change: 28 days against 31, or March 31 against February 28. Null when the phone's
-     * history ([historyStart]) begins after the first day of the period before: a few days of it are not that period.
+     * [previousTime] (the listening time of [previousRange], in any unit) at the length of the stretch of [period] it is
+     * weighed against (up to [now] while it runs), so the same pace is no change: 28 days against 31, or March 31 against
+     * February 28. Null when the phone's history ([historyStart]) begins after the first day of the period before: a few days
+     * of it are not that period.
      */
-    fun atSamePace(previousMinutes: Long, period: Period, now: LocalDateTime, historyStart: LocalDateTime?): Long? {
+    fun atSamePace(previousTime: Long, period: Period, now: LocalDateTime, historyStart: LocalDateTime?): Long? {
         val before = previousRange(period, now)
         if (historyStart != null && historyStart.toLocalDate().isAfter(before.start.toLocalDate())) return null
         val current = Duration.between(period.range.start, minOf(now, period.range.endExclusive)).seconds
         val previous = Duration.between(before.start, before.endExclusive).seconds
         if (current <= 0L || previous <= 0L) return null
-        return previousMinutes * current / previous
+        return Math.multiplyExact(previousTime, current) / previous
     }
 
     /** The bars of the minutes card: the listening time of each month of a year, or of each day of a month. */
