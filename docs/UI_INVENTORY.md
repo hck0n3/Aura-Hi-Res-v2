@@ -5562,3 +5562,14 @@ tocarlas; solo cambia la portada.
 | Buscar ▸ Explorar (géneros y estados de ánimo de YouTube Music), Inicio ▸ «Estado de ánimo y géneros» y la pantalla «Estado de ánimo y géneros» | La portada de cada tarjeta es la imagen de Apple Music de ese género, estado de ánimo o década (sus salas «Browse by Genre», «Decades» y «Moods and Activities» del país de contenido, leídas una vez al día); si Apple no tiene ese género, la portada de la primera lista de la página de YouTube Music que abre la tarjeta (una vez al día por tarjeta, solo las que se ven). Mientras carga, o si no hay imagen, la portada es solo el color del género, **sin letra** (dueño: «sin letras»); «Tu año en Aura» conserva la inicial. |
 | TV ▸ Buscar ▸ Explorar y TV ▸ «Estado de ánimo y géneros» | La tarjeta de la TV (placa gris con la franja de color y el nombre) lleva además esa imagen en su extremo derecho cuando existe; sin imagen queda como antes. |
 | Buscar ▸ Explorar ▸ categorías de Spotify, «Tu año en Aura» ▸ géneros | Sin cambios: las de Spotify siguen con su propia imagen y «Tu año en Aura» con tus propias portadas. |
+
+## Anexo 2026-12-05: en una TV, la pantalla no se apaga mientras suena algo — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-05): «usando Aura en la TV, al pasar un tiempo la TV se apagó porque piensa que no se está haciendo nada. No debe
+pasar». Es un **efecto invisible añadido**: ningún botón, texto ni ajuste cambia.
+
+| Pantalla | Qué cambia |
+|---|---|
+| Modo TV en un televisor (cualquier pantalla: Inicio, Buscar, Tu biblioteca, álbum, artista, Ajustes, el reproductor abierto o cerrado) | *(efecto invisible)* Mientras suena música o vídeo y Aura está en pantalla, el salvapantallas y el reposo del televisor no saltan (`ui/tv/TvNowPlaying.kt` `TvPlayerHost`). En pausa, al terminar la cola o con Aura en segundo plano, vuelve el apagado normal del televisor. |
+| Tableta o móvil con «Tipo de aparato» = TV | Sin cambios: la pantalla solo se mantiene encendida con un vídeo sonando, como antes. |
+| Ajustes ▸ Reproductor ▸ «Mantener la pantalla encendida cuando el reproductor está expandido» y la letra | Sin cambios: siguen haciendo lo mismo en todos los aparatos. |

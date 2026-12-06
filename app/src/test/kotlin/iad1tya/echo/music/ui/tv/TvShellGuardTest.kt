@@ -366,6 +366,19 @@ class TvShellGuardTest {
     }
 
     @Test
+    fun `a television keeps the screen on while anything plays, on every screen of the shell`() {
+        // Row 933: the view's flag (the lyrics and the expanded-player switch clear the window's), on a real TV only (a tablet
+        // set to «TV» keeps the video-only rule), in the host the shell always composes, not only while the player is open.
+        val host = main("ui/tv/TvNowPlaying.kt").substringAfter("internal fun TvPlayerHost(").substringBefore("if (open) {")
+        assertTrue(host.contains("val realTv = LocalDeviceForm.current?.detected == DeviceFormFactor.TV"))
+        assertTrue(host.contains("DisposableEffect(videoMode, isPlaying, realTv) {"))
+        assertTrue(host.contains("view.keepScreenOn = videoMode && isPlaying || realTv && isPlaying"))
+        assertTrue(host.contains("onDispose { view.keepScreenOn = false }"))
+        val chrome = main("ui/tv/TvShell.kt").substringAfter("private fun TvShellChromeContent(").substringBefore("if (showTopBar) {")
+        assertTrue("composed whatever the screen", chrome.contains("TvPlayerHost("))
+    }
+
+    @Test
     fun `focus retries look at the answer, and the queue closes whatever its animation did`() {
         val memory = main("ui/tv/TvFocusMemory.kt")
         assertTrue(memory.contains("runCatching { requester.requestFocus(FocusDirection.Enter) }.getOrDefault(false)"))
