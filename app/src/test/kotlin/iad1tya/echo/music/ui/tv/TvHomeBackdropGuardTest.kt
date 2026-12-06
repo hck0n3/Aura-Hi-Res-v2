@@ -143,5 +143,8 @@ class TvHomeBackdropGuardTest {
         )
         // The lookup (and its network) only runs while the Canvas is wanted.
         assertTrue(player.contains("LaunchedEffect(mediaMetadata?.id, canvasWanted) {\n        if (!canvasWanted) return@LaunchedEffect"))
+        // On every TV now: the lookup and its loop wait for the chosen song to be ready, never competing with its start.
+        val lookup = player.substringAfter("LaunchedEffect(mediaMetadata?.id, canvasWanted) {").substringBefore("canvasLookupOverNetwork(")
+        assertTrue(lookup.indexOf("playerConnection.playbackState.first { it == Player.STATE_READY }") in 0 until lookup.indexOf("CanvasArtworkPlaybackCache.get(id)"))
     }
 }

@@ -366,6 +366,7 @@ private fun TvNowPlaying(
     LaunchedEffect(mediaMetadata?.id, canvasWanted) {
         if (!canvasWanted) return@LaunchedEffect
         val id = mediaMetadata?.id ?: return@LaunchedEffect
+        playerConnection.playbackState.first { it == Player.STATE_READY }
         val item = playerConnection.player.currentMediaItem?.takeIf { it.mediaId == id } ?: return@LaunchedEffect
         canvas = CanvasArtworkPlaybackCache.get(id)
             ?: canvasLookupWithoutNetwork(item, context.applicationContext).let { cheap ->
