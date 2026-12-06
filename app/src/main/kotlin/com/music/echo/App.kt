@@ -2536,7 +2536,8 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         }
         val perfMode = iad1tya.echo.music.utils.DeviceCapabilities.tier(this) == iad1tya.echo.music.utils.DeviceTier.LOW ||
             lean
-        val memCachePercent = if (perfMode) 0.15 else 0.40
+        // A television keeps the full look but the small in-RAM share (owner 2026-12-05: a TV closing while Inicio loads).
+        val memCachePercent = if (perfMode || iad1tya.echo.music.utils.DeviceForm.isTelevision(this)) 0.15 else 0.40
         return ImageLoader.Builder(this).apply {
             // Perf mode: no fade animation on image load + RGB_565 (16-bit) bitmaps = HALF the memory per image
             // (a touch of gradient banding, invisible on album art) — a real win on low-RAM boxes.
