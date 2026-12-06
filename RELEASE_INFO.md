@@ -1,43 +1,52 @@
-# Aura Hi-Res v2.0.70-beta2 — modo TV completo, «Tu año en Aura» renovado y sin conexión automático
+# Aura Hi-Res v2.0.70-beta3 — ahorro de datos, búsqueda al escribir y «Anterior» desde cualquier lado
 
-Beta de prueba sobre la 2.0.70-beta1 (trae todo lo de la beta1). Conserva tus datos y tu sesión; llega por el actualizador a quien tenga encendido «Recibir versiones beta».
+Beta de prueba sobre la 2.0.70-beta2 (trae todo lo de la beta2). Conserva tus datos y tu sesión; llega por el actualizador a quien tenga encendido «Recibir versiones beta».
 
-## Modo TV
+## Ahorro de datos
 
-- 1. **Sin cierres al abrir:** arreglado el cierre mientras carga Inicio o Buscar, y el arranque usa menos memoria.
-- 2. **La TV ya no se apaga:** mientras suena música la pantalla sigue encendida; en pausa vuelve el apagado normal.
-- 3. **Artistas primero:** al buscar, los artistas salen arriba en los resultados.
-- 4. **Búsquedas recientes con portada:** cada búsqueda reciente muestra la portada de lo que buscaste.
-- 5. **Letra que se lee bien:** fondo más oscuro, letra blanca y más grande.
-- 6. **Vídeos en 1080p:** en televisores Full HD o 4K.
-- 7. **Vídeos que cargan antes:** mientras carga sale la foto del artista y el siguiente vídeo de la lista llega antes.
-- 8. **Inicio con color:** fondo con degradados de la portada desde que abres la app; el reproductor muestra el Canvas si lo tienes activado.
-- 9. **Todo con el estilo de la TV:** «Ver todo» del artista, listas de Spotify y Apple Music, «Álbumes favoritos», Historial, Local, Podcasts, Estadísticas, Cuenta e historial de reconocimiento; «Gestionar» abre la página completa.
-- 10. **Menús con el mando:** los tres puntos y sus ventanas salen en una tarjeta a la derecha; Atrás los cierra.
-- 11. **Pedir música en la TV:** con el estilo de la TV, arriba en Inicio.
-- 12. **«Tu año en Aura» en la TV:** con el aspecto de la TV y manejado con el mando.
-- 13. **Activarlo a voluntad:** en Ajustes ▸ Apariencia ▸ «Tipo de aparato» elige «TV» (o busca «modo tv»).
+- 1. **Portadas una sola vez:** cada canción descarga su portada una vez, con la misma calidad que ves; antes la bajaba hasta tres veces.
+- 2. **Portadas que se quedan:** Android ya no las borra cuando falta espacio; se borran desde Ajustes ▸ Almacenamiento.
+- 3. **Listas al instante:** una lista de YouTube que ya abriste sale enseguida y solo se descarga de nuevo lo que cambió.
+- 4. **Artistas sin repetir:** la página de un artista que viste en las últimas 24 horas no se vuelve a descargar.
+- 5. **Portadas animadas:** si un álbum no tiene, la app lo recuerda un día en vez de buscarla cada 20 minutos.
+- 6. **«Ahorro de datos» de verdad:** apaga la portada animada en el móvil y las actualizaciones automáticas esperan al Wi-Fi.
 
-## Tu año en Aura
+## Buscar
 
-- 14. **Cada historia distinta:** gráficos, podio, reloj, calendario, la comparación con el periodo anterior y un póster final; en tableta y TV usa toda la pantalla.
-- 15. **Dos historias nuevas:** tu primera canción del periodo y de dónde salió tu música.
-
-## Listas y Biblioteca
-
-- 16. **Portadas nuevas:** las listas que prepara YouTube Music y las que crea Aura estrenan portada con sus colores y su nombre.
-- 17. **Vídeos como en Apple Music:** en las listas con vídeos, cada vídeo sale en una fila con su miniatura, título, artista y duración.
-- 18. **Fijadas solas:** «Descubrimiento semanal» y «Recomendado para ti (IA)» se fijan solas en Biblioteca; si las quitas, no vuelven.
-- 19. **Géneros y estados de ánimo:** dentro de cada uno salen también las listas de Apple Music de ese tema.
-
-## Sin conexión
-
-- 20. **Automático de verdad:** si te quedas sin internet la música pasa sola a lo descargado, y vuelve sola cuando regresa internet.
-- 21. **Tu cola vuelve como estaba:** también en aleatorio, aunque se haya cerrado la app y con lo que añadiste o quitaste mientras tanto.
+- 7. **Resultados mientras escribes:** sin pulsar Enter.
+- 8. **El contenido no se tapa:** con el teclado abierto siguen a la vista los géneros y las pestañas.
+- 9. **Búsquedas recientes en una fila:** bajo la barra; mantén pulsada una para quitarla o borrar todo.
 
 ## Reproducción
 
-- 22. **Canciones que arrancan antes:** reaprovechan la conexión de la anterior, con algo menos de batería y la misma calidad.
-- 23. **Huawei y móviles antiguos:** las canciones ya no tardan medio minuto en sonar cuando YouTube cambia su reproductor.
-- 24. **Sesiones muy largas:** si la app va justa de memoria, se salta la mezcla entre canciones en vez de cerrarse.
-- 25. **Mini reproductor:** no pierde el efecto de cristal al arrastrarlo.
+- 10. **«Anterior» desde cualquier lado:** si empezaste algo nuevo, vuelve a la canción que sonaba antes.
+- 11. **Canciones que empiezan antes:** las siguientes se preparan por adelantado y nada compite con la que eliges.
+- 12. **Mezcla inteligente:** tiene su propio icono y al empezar te dice qué hace.
+
+## Artistas y listas
+
+- 13. **Vídeos del artista:** «Ver todo» en dos columnas con título y visualizaciones.
+- 14. **Álbumes, EP, sencillos y listas:** «Ver todo» con portadas cuadradas y el título debajo.
+- 15. **«A los fans también podría gustarles»:** carrusel de fotos grandes y redondas.
+- 16. **«Tu biblioteca» del artista:** solo tus «Me gusta» y tus MP3 exportados.
+- 17. **Vídeos primero:** en listas con vídeos y canciones, los vídeos salen arriba.
+- 18. **Portadas de listas:** las tuyas y las de los artistas estrenan marco; «Aparece en» vuelve a su estilo.
+- 19. **Listas de Spotify y Apple Music:** al final, listas parecidas y artistas destacados.
+- 20. **Explícito delante:** la «E» sale al principio del título.
+
+## Novedades
+
+- 21. **«No recomendar» funciona:** lo quita al momento y no vuelve.
+- 22. **Todo revisado:** se actualiza al entrar, «Reintentar» y «Guardar al estrenarse» funcionan.
+
+## Tu año en Aura
+
+- 23. **Una lista por género:** con tus canciones más escuchadas de cada uno.
+
+## Modo TV
+
+- 24. **Portada animada de fondo:** en el reproductor, en todas las TV, cuando la canción ya está sonando.
+- 25. **Más fluida:** Inicio se desplaza mejor y su fondo vuelve antes al regresar.
+- 26. **Búsquedas recientes con portada:** también las más antiguas.
+- 27. **«Pedir música» a pantalla completa:** con el estilo de la TV.
+- 28. **Ventanas con el estilo de la TV:** las que se abren desde las pantallas de la TV.
