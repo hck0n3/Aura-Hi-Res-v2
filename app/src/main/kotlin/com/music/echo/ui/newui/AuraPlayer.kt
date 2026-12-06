@@ -72,6 +72,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -172,6 +173,7 @@ import iad1tya.echo.music.playback.removeSongDownloads
 import iad1tya.echo.music.playback.videoDownloadMediaId
 import iad1tya.echo.music.ui.component.BottomSheet
 import iad1tya.echo.music.ui.component.BottomSheetState
+import iad1tya.echo.music.ui.component.BottomSheetVisuals
 import iad1tya.echo.music.ui.component.CAST_TOUCH_TARGET
 import iad1tya.echo.music.devicesync.RemotePlayback
 import iad1tya.echo.music.ui.component.CastButton
@@ -1191,6 +1193,9 @@ private fun AuraPlayerShape(
             // high-tier migration in App.kt:810-822 had set that key to LIQUID_GLASS. [AuraMiniPlayer]
             // is the render's `.mi` pill and samples no glass at all. Same position/duration state,
             // same single-video-surface contract.
+            // Owner 2026-12-05: the pill keeps its glass for as long as it shows during the sheet drag. Derived, so
+            // this content recomposes twice per gesture, not once per frame (HALLAZGO-027).
+            val miniGlassLive by remember(state) { derivedStateOf { BottomSheetVisuals.miniAlpha(state.progress) > 0f } }
             AuraMiniPlayer(
                 positionState = positionState,
                 durationState = durationState,
@@ -1199,6 +1204,7 @@ private fun AuraPlayerShape(
                 // píldora es una franja invisible arriba, y sus gestos no deben existir. Ver
                 // [AuraMiniPlayer.gesturesEnabled].
                 gesturesEnabled = state.isCollapsed,
+                glassLive = miniGlassLive,
             )
         },
     ) {

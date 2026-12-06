@@ -985,6 +985,11 @@ fun AuraMiniPlayer(
      * Con la hoja expandida ninguno de esos botones debe existir para el tacto.
      */
     gesturesEnabled: Boolean = true,
+    /**
+     * Owner 2026-12-05: «mientras hago los gestos en el mini reproductor no tiene que perder el efecto de cristal
+     * líquido». false only once the pill has faded out with the opening player sheet: then it is its glass's tint.
+     */
+    glassLive: Boolean = true,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
 
@@ -1205,21 +1210,25 @@ fun AuraMiniPlayer(
                 // SCROLL FREEZE (row 196): mid-gesture the film is REPLACED by the frozen tint, not
                 // painted over — the swap is exclusive, the ground recipe underneath is unchanged.
                 .then(
-                    if (!gesturesEnabled && (pillInteractiveGlass || (pillHazeState != null && pillGlassConfig.miniPlayerEnabled))) {
-                        // While the player sheet opens or closes (gesturesEnabled = the sheet rests
-                        // collapsed): the glass's own tint, not a glass re-blurring the screen on every frame.
+                    if (!glassLive && (pillInteractiveGlass || (pillHazeState != null && pillGlassConfig.miniPlayerEnabled))) {
+                        // The pill has faded out with the opening player sheet: the glass's own tint, not a
+                        // glass re-blurring the screen on every frame for a pill nobody sees.
                         Modifier.background(shellGlassTint)
                     } else if (pillInteractiveGlass) {
-                        Modifier.liquidGlassInteractive(
-                            config = pillGlassConfig,
-                            shape = pillShape,
-                            pressedScale = 1.04f,
-                            backgroundLuminance = rememberShellBackdropLuminance(),
-                            // Its `pointerInput` is a hit-test target: left on, the invisible strip of the
-                            // expanded sheet would own the whole top 64 dp (header, Cast) and give the
-                            // player under it none of those touches.
-                            interactive = gesturesEnabled,
-                        )
+                        // The glass now stays through the sheet drag, so its press state outlives the touch
+                        // it was cut off from: a fresh one whenever the pill starts or stops answering.
+                        key(gesturesEnabled) {
+                            Modifier.liquidGlassInteractive(
+                                config = pillGlassConfig,
+                                shape = pillShape,
+                                pressedScale = 1.04f,
+                                backgroundLuminance = rememberShellBackdropLuminance(),
+                                // Its `pointerInput` is a hit-test target: left on, the invisible strip of the
+                                // expanded sheet would own the whole top 64 dp (header, Cast) and give the
+                                // player under it none of those touches.
+                                interactive = gesturesEnabled,
+                            )
+                        }
                     } else if (pillHazeState != null && pillGlassConfig.miniPlayerEnabled) {
                         // ALWAYS-SAMPLING chrome (owner 2026-08-31) — same contract as the nav
                         // bar: live glass through scrolls. No source → SurfaceFill, byte-identical.
