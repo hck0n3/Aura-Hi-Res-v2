@@ -7,6 +7,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.datastore.preferences.core.edit
+import iad1tya.echo.music.constants.LibraryAutoPinnedKey
 import iad1tya.echo.music.constants.LibraryPinsKey
 import java.text.Collator
 import java.util.Locale
@@ -149,6 +150,23 @@ object LibraryPins {
         if (pins.any { it.key == pin.key }) without(pins, pin.key) else withPin(pins, pin, now)
 
     /**
+     * Row ROWL1B (owner 2026-12-05): a list Aura generates is pinned by itself ONCE, at the HEAD so it is seen. [done] = the pin
+     * keys already pinned this way: one the user unpinned afterwards is never pinned again. One the user already pinned is only
+     * marked. A full list ([MAX_PINS]) pins and marks nothing, so it is pinned once there is room.
+     */
+    fun autoPinnedOnce(
+        pins: List<LibraryPin>,
+        done: Set<String>,
+        pin: LibraryPin,
+        now: Long = System.currentTimeMillis(),
+    ): Pair<List<LibraryPin>, Set<String>> = when {
+        pin.key in done -> pins to done
+        pins.any { it.key == pin.key } -> pins to (done + pin.key)
+        !canAdd(pins) -> pins to done
+        else -> (listOf(pin.copy(pinnedAt = if (pin.pinnedAt != 0L) pin.pinnedAt else now)) + pins) to (done + pin.key)
+    }
+
+    /**
      * The pins in the order of [orderedKeys]. Keys that are not pinned are ignored; pins that are not listed (pinned while
      * the user was dragging, say) keep their relative order AFTER the listed ones — a reorder can never lose a pin.
      */
@@ -213,6 +231,18 @@ object LibraryPinsStore {
             } else {
                 prefs[LibraryPinsKey] = LibraryPins.encode(next)
             }
+        }
+    }
+
+    /** Row ROWL1B: [LibraryPins.autoPinnedOnce] in ONE edit, so the pin and its «already pinned once» mark land together. */
+    suspend fun autoPinOnce(context: Context, pin: LibraryPin) {
+        context.dataStore.edit { prefs ->
+            val done = prefs[LibraryAutoPinnedKey].orEmpty()
+            if (pin.key in done) return@edit
+            val current = LibraryPins.parse(prefs[LibraryPinsKey])
+            val (next, nextDone) = LibraryPins.autoPinnedOnce(current, done, pin)
+            if (next != current) prefs[LibraryPinsKey] = LibraryPins.encode(next)
+            if (nextDone != done) prefs[LibraryAutoPinnedKey] = nextDone
         }
     }
 

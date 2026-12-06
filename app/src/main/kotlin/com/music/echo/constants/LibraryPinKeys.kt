@@ -2,6 +2,7 @@ package iad1tya.echo.music.constants
 
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 
 /**
  * Biblioteca ▸ «Fijados» (owner 2026-10-20): the playlists, albums and artists the user pinned to the
@@ -18,6 +19,12 @@ import androidx.datastore.preferences.core.stringPreferencesKey
  * other streams that append to that shared file.
  */
 val LibraryPinsKey = stringPreferencesKey("libraryPinsV1")
+
+/**
+ * Row ROWL1B: the pin keys Aura already pinned BY ITSELF once («Descubrimiento semanal», «Recomendado para ti (IA)»). A list
+ * the user unpins afterwards stays unpinned: it is never pinned automatically again.
+ */
+val LibraryAutoPinnedKey = stringSetPreferencesKey("libraryAutoPinnedV1")
 
 /** How the pinned section is ordered: `LibraryPinSort` (MANUAL by default = the user's drag order). */
 val LibraryPinSortKey = stringPreferencesKey("libraryPinSort")

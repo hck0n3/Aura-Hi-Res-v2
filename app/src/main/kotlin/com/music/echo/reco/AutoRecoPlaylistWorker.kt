@@ -33,6 +33,9 @@ import iad1tya.echo.music.models.MediaMetadata
 import iad1tya.echo.music.models.toMediaMetadata
 import iad1tya.echo.music.playlistimport.AiPlaylistGenerator
 import iad1tya.echo.music.playlistimport.SongResolver
+import iad1tya.echo.music.utils.LibraryPin
+import iad1tya.echo.music.utils.LibraryPinKind
+import iad1tya.echo.music.utils.LibraryPinsStore
 import iad1tya.echo.music.utils.dataStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -326,6 +329,7 @@ class AutoRecoPlaylistWorker(
             }
         }
         Timber.tag(TAG).d("AI recommended playlist refreshed with ${resolved.size} songs")
+        LibraryPinsStore.autoPinOnce(context, libraryPin())
     }
 
     /**
@@ -374,6 +378,9 @@ class AutoRecoPlaylistWorker(
 
         /** Display name (the entity's name is re-asserted on every refresh). */
         const val PLAYLIST_NAME = "Recomendado para ti (IA)"
+
+        /** Row ROWL1B: the list in Biblioteca ▸ Fijados (pinned by itself once, only with the opt-in ON). */
+        private fun libraryPin() = LibraryPin(LibraryPinKind.PLAYLIST, PLAYLIST_ID, PLAYLIST_NAME, local = true)
 
         /** Size of the rebuilt playlist. */
         private const val TARGET_SONGS = 20
@@ -438,7 +445,10 @@ class AutoRecoPlaylistWorker(
             val database = EntryPointAccessors
                 .fromApplication(context.applicationContext, AutoRecoEntryPoint::class.java)
                 .database()
-            val last = database.getPlaylistById(PLAYLIST_ID)?.playlist?.lastUpdateTime
+            val existing = database.getPlaylistById(PLAYLIST_ID)?.playlist
+            // Row ROWL1B: a list that is already in the Library gets its pin now, not at the next daily rebuild.
+            if (existing?.bookmarkedAt != null) LibraryPinsStore.autoPinOnce(context, libraryPin())
+            val last = existing?.lastUpdateTime
             val stale = last == null || last.isBefore(LocalDateTime.now().minusHours(STALE_HOURS))
             if (stale) runNow(context)
         }

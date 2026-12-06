@@ -18,6 +18,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -38,10 +39,16 @@ import iad1tya.echo.music.constants.ShowLikedPlaylistKey
 import iad1tya.echo.music.constants.ShowTopPlaylistKey
 import iad1tya.echo.music.constants.TopSize
 import iad1tya.echo.music.constants.YtmSyncKey
+import iad1tya.echo.music.db.entities.Album
+import iad1tya.echo.music.db.entities.Artist
 import iad1tya.echo.music.db.entities.LocalItem
+import iad1tya.echo.music.db.entities.Playlist
 import iad1tya.echo.music.ui.newui.AuraIcons
+import iad1tya.echo.music.ui.newui.resolveLibraryPins
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.utils.LibraryPin
+import iad1tya.echo.music.utils.rememberLibraryPins
 import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.viewmodels.LibraryAlbumsViewModel
 import iad1tya.echo.music.viewmodels.LibraryArtistsViewModel
@@ -90,6 +97,24 @@ internal fun tvLibraryShortcuts(
 internal fun tvLibrarySongListDoors(shortcuts: List<TvLibraryShortcut>): List<TvLibraryShortcut> =
     shortcuts.filter { it.route.substringBefore('/').endsWith("_playlist") }
 
+/**
+ * Row ROWL1B: what is pinned in Biblioteca ▸ Fijados (by the user, or by Aura itself: «Descubrimiento semanal», «Recomendado para
+ * ti (IA)») comes first, in the pin order, matched like the phone's Fijados ([resolveLibraryPins]); the rest keeps its order. A pin
+ * that is not among [items] (another chip, or not in the library) adds nothing. Pure, for test.
+ */
+internal fun tvPinnedFirst(items: List<LocalItem>, pins: List<LibraryPin>): List<LocalItem> {
+    if (pins.isEmpty() || items.isEmpty()) return items
+    val pinned = resolveLibraryPins(
+        pins,
+        items.filterIsInstance<Playlist>(),
+        items.filterIsInstance<Album>(),
+        items.filterIsInstance<Artist>(),
+    ).mapNotNull { it.playlist ?: it.album ?: it.artist }.distinct()
+    if (pinned.isEmpty()) return items
+    val pinnedSet = pinned.toHashSet()
+    return pinned + items.filterNot { it in pinnedSet }
+}
+
 /** The glyph of a library door: the one the Aura library's shortcut tile draws for the same place (AuraLibraryTabs.kt). */
 internal fun tvLibraryDoorIcon(key: String): ImageVector = when (key) {
     "liked" -> AuraIcons.HeartFilled
@@ -127,6 +152,7 @@ internal fun TvLibraryScreen(
     val playlists by playlistsViewModel.allPlaylists.collectAsState()
     val albums by albumsViewModel.allAlbums.collectAsState()
     val artists by artistsViewModel.allArtists.collectAsState()
+    val pins by rememberLibraryPins()
     val topSize by rememberPreference(TopSize, "50")
     val (showLiked) = rememberPreference(ShowLikedPlaylistKey, true)
     val (showExported) = rememberPreference(ShowExportedPlaylistKey, true)
@@ -155,12 +181,17 @@ internal fun TvLibraryScreen(
     )
     val shortcuts = tvLibraryShortcuts(showLiked, showExported, showExportedVideos, showTop, showDownloaded, showCached, topSize, labels)
 
-    val libraryItems: List<LocalItem> = when (filter) {
-        TvLibraryFilter.ALL -> playlists + albums + artists
-        TvLibraryFilter.PLAYLISTS -> playlists
-        TvLibraryFilter.PODCASTS -> emptyList()
-        TvLibraryFilter.ALBUMS -> albums
-        TvLibraryFilter.ARTISTS -> artists
+    val libraryItems: List<LocalItem> = remember(filter, playlists, albums, artists, pins) {
+        tvPinnedFirst(
+            when (filter) {
+                TvLibraryFilter.ALL -> playlists + albums + artists
+                TvLibraryFilter.PLAYLISTS -> playlists
+                TvLibraryFilter.PODCASTS -> emptyList()
+                TvLibraryFilter.ALBUMS -> albums
+                TvLibraryFilter.ARTISTS -> artists
+            },
+            pins,
+        )
     }
     val doors = when (filter) {
         TvLibraryFilter.ALL -> shortcuts

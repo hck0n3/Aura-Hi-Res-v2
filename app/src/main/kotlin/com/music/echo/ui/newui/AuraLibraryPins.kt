@@ -36,6 +36,7 @@ import iad1tya.echo.music.constants.LibraryFilter
 import iad1tya.echo.music.db.entities.Album
 import iad1tya.echo.music.db.entities.Artist
 import iad1tya.echo.music.db.entities.Playlist
+import iad1tya.echo.music.reco.WeeklyDiscoveryWorker
 import iad1tya.echo.music.utils.LibraryPin
 import iad1tya.echo.music.utils.LibraryPinKind
 import java.time.ZoneId
@@ -157,6 +158,17 @@ internal fun resolveLibraryPins(
         }
     }
 }
+
+/**
+ * Row ROWL1B: «Descubrimiento semanal» is pinned by itself, so its setting must take it out of Fijados too — off, its row stays but
+ * leaves the Library (`WeeklyDiscoveryWorker.showInLibrary`), and the pin hides with it instead of opening a hidden list. On, it is back.
+ */
+internal fun withoutHiddenWeeklyPin(resolved: List<AuraResolvedPin>, weeklyShown: Boolean): List<AuraResolvedPin> =
+    if (weeklyShown) {
+        resolved
+    } else {
+        resolved.filterNot { it.pin.kind == LibraryPinKind.PLAYLIST && it.pin.id == WeeklyDiscoveryWorker.PLAYLIST_ID }
+    }
 
 /** «Playlist · 12 canciones», «Álbum · Artista», «Artista · 34 canciones»: the type first, so a mixed grid reads at a glance. */
 @Composable

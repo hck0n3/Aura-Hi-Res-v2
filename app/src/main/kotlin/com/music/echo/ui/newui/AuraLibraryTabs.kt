@@ -117,6 +117,7 @@ import iad1tya.echo.music.constants.SongSortDescendingKey
 import iad1tya.echo.music.constants.SongSortType
 import iad1tya.echo.music.constants.SongSortTypeKey
 import iad1tya.echo.music.constants.SongViewTypeKey
+import iad1tya.echo.music.constants.WeeklyDiscoveryKey
 import iad1tya.echo.music.constants.YtmSyncKey
 import iad1tya.echo.music.db.entities.Album
 import iad1tya.echo.music.db.entities.Artist
@@ -399,14 +400,15 @@ fun AuraLibraryHub(
     val artists by viewModel.artists.collectAsState()
     val playlists by viewModel.playlists.collectAsState()
     val pins by rememberLibraryPins()
+    val (weeklyShown) = rememberPreference(WeeklyDiscoveryKey, true)
 
     var editing by rememberSaveable { mutableStateOf(false) }
     var kindFilterOrdinal by rememberSaveable { mutableIntStateOf(0) }
     BackHandler(enabled = editing) { editing = false }
     LaunchedEffect(pins.isEmpty()) { if (pins.isEmpty()) editing = false }
 
-    val resolved = remember(pins, playlists, albums, artists) {
-        resolveLibraryPins(pins, playlists, albums, artists)
+    val resolved = remember(pins, playlists, albums, artists, weeklyShown) {
+        withoutHiddenWeeklyPin(resolveLibraryPins(pins, playlists, albums, artists), weeklyShown)
     }
     val byKey = remember(resolved) { resolved.associateBy { it.key } }
     val presentKinds = remember(resolved) { resolved.mapTo(HashSet()) { it.pin.kind } }

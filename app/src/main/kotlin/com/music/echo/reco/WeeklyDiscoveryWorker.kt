@@ -43,6 +43,9 @@ import iad1tya.echo.music.playback.NoRepeatKey
 import iad1tya.echo.music.playlistimport.AiPlaylistGenerator
 import iad1tya.echo.music.playlistimport.MusicRequestFocusFilter
 import iad1tya.echo.music.playlistimport.SongResolver
+import iad1tya.echo.music.utils.LibraryPin
+import iad1tya.echo.music.utils.LibraryPinKind
+import iad1tya.echo.music.utils.LibraryPinsStore
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.privacySafeSummary
 import kotlinx.coroutines.CancellationException
@@ -247,6 +250,7 @@ class WeeklyDiscoveryWorker(
             "WEEKLY refreshed week=%s songs=%d new_artists=%d yt=%d yt_hop2=%d ai=%d requests=%d",
             week, planned.size, planned.count { c -> c.artistNames.none(isKnownArtist) }, fromYouTube, fromSecondHop, fromAi, requests,
         )
+        LibraryPinsStore.autoPinOnce(applicationContext, libraryPin(name))
     }
 
     /** YouTube's own relatedness for one seed: the watch queue (`next`) and the related shelf. Two requests at most. */
@@ -292,6 +296,9 @@ class WeeklyDiscoveryWorker(
 
         /** FIXED id of the single weekly playlist — always looked up by id, never by name. */
         const val PLAYLIST_ID = "AURA_WEEKLY"
+
+        /** Row ROWL1B: the list in Biblioteca ▸ Fijados (pinned by itself once, see [LibraryPinsStore.autoPinOnce]). */
+        private fun libraryPin(name: String) = LibraryPin(LibraryPinKind.PLAYLIST, PLAYLIST_ID, name, local = true)
 
         /** Fewer planned songs than this keep last week's list (chosen, not measured). */
         private const val MIN_SONGS = 10
@@ -345,6 +352,7 @@ class WeeklyDiscoveryWorker(
                 .fromApplication(context.applicationContext, WeeklyDiscoveryEntryPoint::class.java)
                 .database()
             val existing = database.getPlaylistById(PLAYLIST_ID)?.playlist ?: return
+            if (shown) LibraryPinsStore.autoPinOnce(context, libraryPin(existing.name))
             val bookmarkedAt = if (shown) existing.bookmarkedAt ?: LocalDateTime.now() else null
             if (bookmarkedAt == existing.bookmarkedAt) return
             database.withTransaction { update(existing.copy(bookmarkedAt = bookmarkedAt)) }
@@ -356,7 +364,10 @@ class WeeklyDiscoveryWorker(
             val database = EntryPointAccessors
                 .fromApplication(context.applicationContext, WeeklyDiscoveryEntryPoint::class.java)
                 .database()
-            val last = database.getPlaylistById(PLAYLIST_ID)?.playlist?.lastUpdateTime
+            val existing = database.getPlaylistById(PLAYLIST_ID)?.playlist
+            // Row ROWL1B: a list that is already in the Library gets its pin now, not at next Monday's rebuild.
+            if (existing?.bookmarkedAt != null) LibraryPinsStore.autoPinOnce(context, libraryPin(existing.name))
+            val last = existing?.lastUpdateTime
             if (WeekKey.isStale(last, LocalDateTime.now())) runNow(context, force = false)
         }
     }
