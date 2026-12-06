@@ -1060,10 +1060,11 @@ private fun AuraOnlinePlaylistHeader(
             // marcos»): a list that wears the frame shows it whole, name and mark, as a centred card; any other keeps the hero.
             val generated = auraGeneratedCoverFor(playlist)
             if (generated != null) {
-                AuraFramedHeaderCard {
+                // The list's padding already holds the status bar (LocalPlayerAwareWindowInsets, top included).
+                AuraFramedHeaderCard(statusBarInset = false) { side ->
                     AuraCover(
                         thumbnailUrl = playlist.thumbnail,
-                        size = AURA_WIDE_TOP_COVER,
+                        size = side,
                         seed = playlist.id,
                         shape = AuraShapes.Artwork,
                         decodeTo = if (rememberLeanMode()) 640 else 900,

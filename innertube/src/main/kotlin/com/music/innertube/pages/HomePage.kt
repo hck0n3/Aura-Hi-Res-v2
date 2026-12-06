@@ -131,6 +131,7 @@ data class HomePage(
                                 name = renderer.subtitle?.runs?.firstOrNull()?.text ?: return null,
                                 id = null
                             ),
+                            subtitleRuns = renderer.subtitle?.runs?.map { it.text },
                             songCountText = null,
                             thumbnail = renderer.thumbnailUrlOrFallback ?: return null,
                             playEndpoint = renderer.thumbnailOverlay

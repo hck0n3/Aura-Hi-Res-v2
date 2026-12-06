@@ -1,11 +1,15 @@
 package iad1tya.echo.music.playlistimport
 
+import android.content.Context
+import androidx.datastore.preferences.core.edit
 import com.music.innertube.YouTube
 import com.music.innertube.models.SongItem
+import iad1tya.echo.music.constants.ImportedPlaylistIdsKey
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.PlaylistEntity
 import iad1tya.echo.music.db.entities.PlaylistSongMap
 import iad1tya.echo.music.models.MediaMetadata
+import iad1tya.echo.music.utils.dataStore
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -47,7 +51,7 @@ object JrPlaylistImporter {
     fun parse(content: String): JrPlaylistFile = json.decodeFromString(content)
 
     /** Resolves and persists [file] into a new playlist. Returns counts for a result toast. */
-    suspend fun import(database: MusicDatabase, file: JrPlaylistFile): Result {
+    suspend fun import(context: Context, database: MusicDatabase, file: JrPlaylistFile): Result {
         // Batch-resolve embedded video ids up front to cut request count.
         val videoIds = file.tracks.mapNotNull { it.youtubeVideoId?.takeIf(String::isNotBlank) }.distinct()
         val byVideoId = HashMap<String, SongItem>()
@@ -83,6 +87,7 @@ object JrPlaylistImporter {
             }
         }
 
+        markImported(context, playlist.id)
         return Result(playlistName = playlistName, total = file.tracks.size, resolved = ordered.size)
     }
 
@@ -94,7 +99,7 @@ object JrPlaylistImporter {
      * keeps its full row (thumbnail/album/liked/inLibrary) untouched; only unknown tracks get a minimal row
      * (title + artist), which fills in its artwork/metadata the first time it's played. No network, works offline.
      */
-    suspend fun importDirect(database: MusicDatabase, file: JrPlaylistFile): Result {
+    suspend fun importDirect(context: Context, database: MusicDatabase, file: JrPlaylistFile): Result {
         val tracks = file.tracks.filter { !it.youtubeVideoId.isNullOrBlank() }
         val playlistName = file.name.ifBlank { "JR Playlist" }
         // bookmarkedAt MUST be set or the playlist is invisible in the library (every playlist query filters
@@ -123,7 +128,13 @@ object JrPlaylistImporter {
                 insert(PlaylistSongMap(playlistId = playlist.id, songId = id, position = position++))
             }
         }
+        markImported(context, playlist.id)
         return Result(playlistName = playlistName, total = file.tracks.size, resolved = seen.size)
+    }
+
+    /** Row ROWNE8: an imported copy keeps its cover instead of the list frame of the user's own lists. */
+    private suspend fun markImported(context: Context, playlistId: String) {
+        context.dataStore.edit { it[ImportedPlaylistIdsKey] = it[ImportedPlaylistIdsKey].orEmpty() + playlistId }
     }
 
     // Resolution is shared with the AI playlist generator via SongResolver (same package).

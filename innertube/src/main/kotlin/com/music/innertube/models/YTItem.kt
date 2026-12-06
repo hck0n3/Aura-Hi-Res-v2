@@ -86,6 +86,11 @@ data class PlaylistItem(
     val shuffleEndpoint: WatchEndpoint?,
     val radioEndpoint: WatchEndpoint?,
     val isEditable: Boolean = false,
+    /**
+     * Every text run of the card's subtitle, where the card has one («Playlist», the channel, the count…); [author] keeps its own
+     * parser-specific run. The app reads it to tell the lists YouTube Music publishes itself (row ROWNE8).
+     */
+    val subtitleRuns: List<String>? = null,
 ) : YTItem() {
     override val explicit: Boolean
         get() = false

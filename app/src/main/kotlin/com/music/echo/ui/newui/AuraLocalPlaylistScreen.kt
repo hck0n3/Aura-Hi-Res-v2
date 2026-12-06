@@ -1721,7 +1721,11 @@ private fun AuraLocalPlaylistHeader(
                 // Row ROWNE8 (owner 2026-12-06: «Cuando entre dentro de las playlist quiero que siempre mantenga el mismo diseño
                 // con marcos»): a list that wears the frame shows it whole, name, mark and ✎, as a centred card.
                 if (generated != null) {
-                    AuraFramedHeaderCard { cover(AURA_WIDE_TOP_COVER) }
+                    // The list's top padding is 0 exactly when it has songs (see its contentPadding): then the card holds the bar.
+                    AuraFramedHeaderCard(
+                        statusBarInset = playlist.songCount > 0 || playlist.playlist.remoteSongCount != 0,
+                        content = cover,
+                    )
                 } else AuraAlbumHero(
                     thumbnailUrl = when {
                         playlist.thumbnails.size == 1 -> coverEditor.displayThumbnail

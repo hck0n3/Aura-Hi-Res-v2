@@ -29,6 +29,7 @@ import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.DataSaverEnabledKey
 import iad1tya.echo.music.constants.ImportFollowsAwaitingConfirmKey
 import iad1tya.echo.music.constants.ImportFollowsWrittenByImportKey
+import iad1tya.echo.music.constants.ImportedPlaylistIdsKey
 import iad1tya.echo.music.constants.InnerTubeCookieKey
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.ArtistEntity
@@ -714,6 +715,8 @@ class MigrationViewModel @Inject constructor(
             isEditable = true,
         )
         database.withTransaction { insert(entity) }
+        // Row ROWNE8: an imported copy keeps its cover instead of the list frame of the user's own lists.
+        context.dataStore.edit { it[ImportedPlaylistIdsKey] = it[ImportedPlaylistIdsKey].orEmpty() + localId + ytmPlaylistId }
         return localId
     }
 

@@ -369,9 +369,7 @@ fun AuraArtistItemsScreen(
                     val videoCellWidth = auraSeeAllCellWidth(maxWidth, columns).takeIf { videoHeavy }
                     // Owner 2026-12-06 (row 973): albums, singles, EPs and lists too, the square cover with the title under it.
                     val coverCellWidth = auraSeeAllCellWidth(maxWidth, columns)
-                    val appearsOn = remember(title, pageItems) {
-                        auraArtistShelfKind(ArtistSection(title, pageItems, null)) == AuraArtistShelfKind.Guest
-                    }
+                    val coverShelf = remember(title, pageItems) { auraArtistShelfKind(ArtistSection(title, pageItems, null)) }
                     LazyVerticalGrid(
                         state = lazyGridState,
                         columns = GridCells.Fixed(columns),
@@ -446,7 +444,7 @@ fun AuraArtistItemsScreen(
                                     .tvFocusable(isTvOrCar, AuraShapes.Highlight, scaleFocused = 1f),
                                 videoCellWidth = videoCellWidth,
                                 coverCellWidth = coverCellWidth,
-                                appearsOn = appearsOn,
+                                coverShelf = coverShelf,
                             )
                         }
                         if (itemsPage?.continuation != null) {
@@ -532,8 +530,11 @@ internal fun AuraYtPosterGridItem(
      * [AuraSimilarArtistCard] (row 974). Null = the poster.
      */
     coverCellWidth: Dp? = null,
-    /** Row ROWNE8 (2.0.70-beta4, owner: «Aparece en» → «Con marco también»): the grid is that shelf, its lists wear the frame. */
-    appearsOn: Boolean = false,
+    /**
+     * Row ROWNE8 (2.0.70-beta4, owner: «Aparece en» → «Con marco también»): the artist-page shelf the grid shows, which decides a
+     * list's cover as on the page and the TV ([auraArtistShelfCover]); an album, EP or single keeps its artwork. Null = none.
+     */
+    coverShelf: AuraArtistShelfKind? = null,
 ) {
     val visual = auraTypeVisual(item)
     val subtitle = when (item) {
@@ -580,7 +581,7 @@ internal fun AuraYtPosterGridItem(
             onLongClick = onLongClick,
             explicit = item.explicit,
             modifier = modifier,
-            generated = if (appearsOn) auraArtistShelfCover(item, AuraArtistShelfKind.Guest) else null,
+            generated = coverShelf?.let { auraArtistShelfCover(item, it) },
         )
         return
     }

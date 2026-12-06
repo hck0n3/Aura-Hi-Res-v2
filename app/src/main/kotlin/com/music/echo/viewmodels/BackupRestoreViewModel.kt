@@ -584,7 +584,7 @@ class BackupRestoreViewModel @Inject constructor(
                 )
                 // Playlists: DIRECT import (no network re-resolution) so tracks actually land, offline too.
                 bundle.playlists.forEach {
-                    iad1tya.echo.music.playlistimport.JrPlaylistImporter.importDirect(database, it)
+                    iad1tya.echo.music.playlistimport.JrPlaylistImporter.importDirect(context, database, it)
                 }
                 bundle.artists.forEach { a ->
                     val entity = ArtistEntity(

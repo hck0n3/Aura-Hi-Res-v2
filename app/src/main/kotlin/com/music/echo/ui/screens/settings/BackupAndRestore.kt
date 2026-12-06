@@ -213,7 +213,7 @@ fun BackupAndRestore(
                         it.readBytes().decodeToString()
                     } ?: return@runCatching null
                     val file = iad1tya.echo.music.playlistimport.JrPlaylistImporter.parse(content)
-                    iad1tya.echo.music.playlistimport.JrPlaylistImporter.import(database, file)
+                    iad1tya.echo.music.playlistimport.JrPlaylistImporter.import(context, database, file)
                 }.getOrNull()
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                     val msg = if (result == null) {

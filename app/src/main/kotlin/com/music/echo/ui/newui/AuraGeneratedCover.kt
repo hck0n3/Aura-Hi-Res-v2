@@ -8,21 +8,26 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.YTItem
 import iad1tya.echo.music.LocalDatabase
+import iad1tya.echo.music.constants.ImportedPlaylistIdsKey
 import iad1tya.echo.music.db.entities.PlaylistEntity
 import iad1tya.echo.music.reco.AutoRecoPlaylistWorker
 import iad1tya.echo.music.reco.WeeklyDiscoveryWorker
 import iad1tya.echo.music.releaseradar.RadarPlaylist
 import iad1tya.echo.music.utils.LibraryPinKind
+import iad1tya.echo.music.utils.dataStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
@@ -92,23 +97,32 @@ internal fun auraListCover(origin: AuraCoverOrigin, title: String, listId: Strin
 
 /**
  * A YouTube list: YouTube Music's (`RD…`, or published by its own channel), Aura's pinned by its library id, the account's own,
- * or one saved in the library ([saved], the user's or someone else's).
+ * or one saved in the library ([AuraListMarks.framed], the user's or someone else's). Never one whose saved row has a cover the
+ * user chose ([AuraListMarks.custom]); an imported copy ([AuraListMarks.imported]) is not framed as the user's own.
  */
-internal fun auraGeneratedCoverFor(playlist: PlaylistItem, saved: Set<String> = AuraSavedLists.framed): AuraGeneratedCover? {
+internal fun auraGeneratedCoverFor(playlist: PlaylistItem, marks: AuraListMarks = AuraSavedLists.marks): AuraGeneratedCover? {
+    val key = playlist.id.removePrefix("VL")
+    if (key in marks.custom) return null
     val origin = auraListOriginById(playlist.id, playlist.thumbnail)
-        ?: AuraCoverOrigin.YouTubeMusic.takeIf { auraYtMusicAuthor(playlist.author?.name) }
+        ?: AuraCoverOrigin.YouTubeMusic.takeIf {
+            auraYtMusicAuthor(playlist.author?.name) || playlist.subtitleRuns.orEmpty().any { auraYtMusicAuthor(it.trim()) }
+        }
         ?: AuraCoverOrigin.Frame.takeIf {
-            auraOwnYtListFramed(playlist.id, playlist.isEditable, playlist.thumbnail) ||
-                (playlist.id.removePrefix("VL") in saved && auraFrameArtFromYoutube(playlist.thumbnail))
+            key !in marks.imported && (
+                auraOwnYtListFramed(playlist.id, playlist.isEditable, playlist.thumbnail) ||
+                    (key in marks.framed && auraFrameArtFromYoutube(playlist.thumbnail))
+                )
         }
     return origin?.let { auraListCover(it, playlist.title, playlist.id) }
 }
 
-internal fun auraGeneratedCoverFor(playlist: PlaylistEntity): AuraGeneratedCover? =
+internal fun auraGeneratedCoverFor(playlist: PlaylistEntity, imported: Set<String> = AuraSavedLists.marks.imported): AuraGeneratedCover? =
     auraLocalListOrigin(playlist.id, playlist.browseId, playlist.thumbnailUrl)
         ?.let { auraListCover(it, playlist.name, playlist.browseId ?: playlist.id) }
-        ?: auraFramedCover(playlist.name, playlist.browseId ?: playlist.id)
-            .takeIf { auraOwnListFramed(playlist.id, playlist.isEditable, playlist.browseId, playlist.thumbnailUrl) }
+        ?: auraFramedCover(playlist.name, playlist.browseId ?: playlist.id).takeIf {
+            playlist.id !in imported && playlist.browseId?.removePrefix("VL") !in imported &&
+                auraOwnListFramed(playlist.id, playlist.isEditable, playlist.browseId, playlist.thumbnailUrl)
+        }
 
 /** Biblioteca ▸ Fijados: the library list the pin is, or a YouTube Music list pinned from its own menu without saving it. */
 internal fun auraGeneratedCoverFor(resolved: AuraResolvedPin): AuraGeneratedCover? = when {
@@ -171,24 +185,45 @@ internal fun AuraGeneratedArt(
 }
 
 /**
- * Registry ROWNE8: the YouTube ids of the lists saved in the library (the user's own and other people's) that wear the frame
- * there, so the same list wears it on Inicio, Buscar and its own page, where YouTube does not say it is saved. Snapshot state:
- * a screen that reads it is drawn again when it changes.
+ * Registry ROWNE8, what the library knows about a list that YouTube does not say on Inicio, Buscar or its own page: [framed], the
+ * YouTube ids of the saved lists (the user's own and other people's) that wear the frame; [custom], those whose saved row has a
+ * cover the user chose with the ✎ (a local crop, kept when its upload failed, or a custom upload); [imported], the library and
+ * YouTube ids of the copies made by an import ([ImportedPlaylistIdsKey]), which are not framed as the user's own.
  */
+@Immutable
+internal data class AuraListMarks(
+    val framed: Set<String> = emptySet(),
+    val custom: Set<String> = emptySet(),
+    val imported: Set<String> = emptySet(),
+)
+
+/** Snapshot state: a screen that reads [marks] is drawn again when it changes. */
 internal object AuraSavedLists {
-    var framed: Set<String> by mutableStateOf(emptySet())
+    var marks: AuraListMarks by mutableStateOf(AuraListMarks())
 }
 
-/** Keeps [AuraSavedLists] in step with the library: one query on the playlist table, read again only when that table changes. */
+/**
+ * Keeps [AuraSavedLists] in step with the library: one query on the playlist table (read again only when that table changes) and
+ * the imported-ids preference, worked off the main thread.
+ */
 @Composable
 internal fun AuraSavedListsSync() {
     val database = LocalDatabase.current
-    LaunchedEffect(database) {
-        database.savedOnlinePlaylists()
-            .map { rows ->
-                rows.filter { auraGeneratedCoverFor(it) != null }.mapNotNullTo(HashSet()) { it.browseId?.removePrefix("VL") }
-            }
+    val context = LocalContext.current
+    LaunchedEffect(database, context) {
+        val imported = context.dataStore.data.map { it[ImportedPlaylistIdsKey].orEmpty() }.distinctUntilChanged()
+        combine(database.savedOnlinePlaylists(), imported) { rows, importedIds ->
+            AuraListMarks(
+                framed = rows.filter { auraGeneratedCoverFor(it, importedIds) != null }
+                    .mapNotNullTo(HashSet()) { it.browseId?.removePrefix("VL") },
+                custom = rows.filter { row ->
+                    row.thumbnailUrl?.let { it.contains("content://") || it.contains("studio_square_thumbnail") } == true
+                }.mapNotNullTo(HashSet()) { it.browseId?.removePrefix("VL") },
+                imported = importedIds,
+            )
+        }
+            .flowOn(Dispatchers.Default)
             .distinctUntilChanged()
-            .collect { AuraSavedLists.framed = it }
+            .collect { AuraSavedLists.marks = it }
     }
 }

@@ -222,7 +222,7 @@ fun AuraArtistSectionGridScreen(
             val videoCellWidth = auraSeeAllCellWidth(maxWidth, columns).takeIf { videoHeavy }
             // Owner 2026-12-06 (row 973): albums, singles, EPs and lists too, the square cover with the title under it.
             val coverCellWidth = auraSeeAllCellWidth(maxWidth, columns)
-            val appearsOn = remember(title, items) { auraArtistShelfKind(ArtistSection(title, items, null)) == AuraArtistShelfKind.Guest }
+            val coverShelf = remember(title, items) { auraArtistShelfKind(ArtistSection(title, items, null)) }
             LazyVerticalGrid(
                 state = gridState,
                 columns = GridCells.Fixed(columns),
@@ -308,7 +308,7 @@ fun AuraArtistSectionGridScreen(
                                     .tvFocusable(isTvOrCar, AuraShapes.Highlight, scaleFocused = 1f),
                                 videoCellWidth = videoCellWidth,
                                 coverCellWidth = coverCellWidth,
-                                appearsOn = appearsOn,
+                                coverShelf = coverShelf,
                             )
                         }
                     }

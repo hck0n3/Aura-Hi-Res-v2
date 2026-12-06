@@ -4,9 +4,11 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -57,8 +59,8 @@ import kotlin.math.roundToInt
  *
  * Who wears it: the user's own lists whose cover comes from YouTube ([auraOwnListFramed], [auraOwnYtListFramed], through
  * [auraGeneratedCoverFor], so every screen of row 961 draws it), and on an artist's page the YouTube lists of the artist's own
- * playlists shelf ([auraArtistShelfCover]); the «Aparece en» shelf goes back to YouTube's own artwork. A cover the user chose with
- * the ✎ and a Spotify/Apple artwork keep theirs.
+ * playlists shelf ([auraArtistShelfCover]). A cover the user chose with the ✎ and a Spotify/Apple artwork keep theirs. Row
+ * ROWNE8 (below) widens who wears it, «Aparece en» included.
  *
  * Registry ROWNE8 — owner 2026-12-06: «Todos los estilos de las listas que yo cree más las que crea YouTube Music las quiero con
  * los marcos que te pedí» and «Cuando entre dentro de las playlist quiero que siempre mantenga el mismo diseño con marcos»; asked,
@@ -82,7 +84,10 @@ internal fun auraOwnListFramed(id: String, isEditable: Boolean, browseId: String
     (isEditable || browseId != null) && LibrarySyncCore.isOwnPlaylistId(id) && !PlaylistEntity.isAuraPlaylistId(id) &&
         auraFrameArtFromYoutube(thumbnailUrl)
 
-/** YouTube's channel names on the lists it publishes itself, as HomeViewModel reads them (not UI text). Pure, for test. */
+/**
+ * YouTube's channel names on the lists it publishes itself, as HomeViewModel reads them (not UI text); checked against the
+ * author and every subtitle run of a card ([PlaylistItem.subtitleRuns]). Pure, for test.
+ */
 internal fun auraYtMusicAuthor(name: String?): Boolean = name == "YouTube Music" || name == "YouTube"
 
 /** The user's own list as YouTube gives it (its page, the account's library): editable and not an automatic one. Pure, for test. */
@@ -282,20 +287,27 @@ private fun Modifier.auraReadsUpward(): Modifier = layout { measurable, constrai
 }
 
 /**
- * Row ROWNE8, a list's page on the phone: the frame whole, with its name and mark, as a card centred under the top bar (the
- * wide pane's size, [AURA_WIDE_TOP_COVER]). The full-bleed hero would start the name inside the band that blurs and dissolves
- * into the page, and put the mark under the status bar.
+ * Row ROWNE8, a list's page on the phone: the frame whole, with its name and mark, as a square card centred under the top bar,
+ * the wide pane's size ([AURA_WIDE_TOP_COVER]) or the pane's width when that is narrower; [content] gets that side. The
+ * full-bleed hero would start the name inside the band that blurs and dissolves into the page, and put the mark under the status
+ * bar. [statusBarInset]: the list's own padding does not already hold the status bar (a local list with songs).
  */
 @Composable
-internal fun AuraFramedHeaderCard(content: @Composable BoxScope.() -> Unit) {
-    Box(
+internal fun AuraFramedHeaderCard(statusBarInset: Boolean, content: @Composable BoxScope.(Dp) -> Unit) {
+    BoxWithConstraints(
         modifier = Modifier
-            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
+            .fillMaxWidth()
+            .then(if (statusBarInset) Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top)) else Modifier)
             // The top bar's height (its back button and padding), the spacer the phone's centred cover always had.
-            .padding(top = 56.dp)
-            .size(AURA_WIDE_TOP_COVER)
-            .clip(AuraShapes.Artwork)
-            .auraArtworkEdge(AuraShapes.Artwork),
-        content = content,
-    )
+            .padding(top = 56.dp),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        val side = minOf(maxWidth, AURA_WIDE_TOP_COVER)
+        Box(
+            modifier = Modifier
+                .size(side)
+                .clip(AuraShapes.Artwork)
+                .auraArtworkEdge(AuraShapes.Artwork),
+        ) { content(side) }
+    }
 }

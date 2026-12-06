@@ -126,6 +126,7 @@ data class ArtistItemsPage(
                         )
                     },
                     songCountText = renderer.subtitle?.runs?.getOrNull(4)?.text,
+                    subtitleRuns = renderer.subtitle?.runs?.map { it.text },
                     thumbnail = renderer.thumbnailUrlOrFallback ?: return null,
                     playEndpoint = renderer.thumbnailOverlay
                         ?.musicItemThumbnailOverlayRenderer?.content
