@@ -315,7 +315,7 @@ class TvShellGuardTest {
             assertTrue(actions.contains("modifier = Modifier.focusRequester(memory.fallback),"))
         }
         val artist = main("ui/tv/TvArtistScreen.kt")
-        val buttons = artist.substringAfter("FlowRow(").substringBefore("if (allLibrarySongs.isNotEmpty()) {")
+        val buttons = artist.substringAfter("FlowRow(").substringBefore("if (artistPageLibrarySongs.isNotEmpty()) {")
         assertTrue("the play first", buttons.indexOf("TvPlayButton(") in 0 until buttons.indexOf("TvPillButton("))
         assertTrue(buttons.contains("modifier = Modifier.focusRequester(memory.fallback),"))
         assertTrue("no play: the first focus on «Suscribirme»", buttons.contains("if (canPlay) Modifier else Modifier.focusRequester(memory.fallback)"))

@@ -25,16 +25,22 @@ class ArtistPageLibrarySongsGuardTest {
     private fun query(dao: String, fn: String) = dao.substringBefore("fun $fn(").substringAfterLast("@Query(")
 
     @Test
-    fun `the artist page query keeps only likes and exported MP3s`() {
-        // Owner 2026-12-06 (row 965, replaces 2026-12-01's «me gusta, descargado o exportado MP3»): «quiero los me gusta más
-        // las descargadas a MP3» — a download without a like no longer counts.
+    fun `the artist page query keeps only likes`() {
+        // Owner 2026-12-06 (row 965, replaces 2026-12-01's «me gusta, descargado o exportado MP3» and the same day's «me gusta
+        // más las descargadas a MP3»): «solo se tiene que rellenar si le he dado me gusta … de lo contrario no tiene que haber
+        // nada allí» — a download or an exported MP3 without a like no longer counts.
         val q = query(main("db/DatabaseDao.kt"), "artistPageLibrarySongs")
         val where = q.substringAfter("WHERE").substringBefore("ORDER BY")
         assertTrue(where.contains("song.liked = 1"))
         for (gone in listOf("inLibrary IS NOT NULL", "playlist_song_map", "song.isLocal", "song.isDownloaded")) {
             assertFalse("vuelve a contar $gone", where.contains(gone))
         }
-        assertTrue(main("viewmodels/ArtistViewModel.kt").contains(".withExportedOfArtist(database, exportedIdsOnDevice, artistId, name)"))
+        // No exported MP3s added on top, in the section nor in its «Ver todo».
+        for (path in listOf("viewmodels/ArtistViewModel.kt", "viewmodels/LibraryViewModels.kt", "utils/ExportedSongsOnDevice.kt")) {
+            assertFalse("$path vuelve a sumar los MP3 exportados", main(path).contains("withExportedOfArtist"))
+        }
+        val section = main("viewmodels/ArtistViewModel.kt").substringAfter("val artistPageLibrarySongs = ").substringBefore(".stateIn(")
+        assertTrue(section.contains("database.artistPageLibrarySongs(artistId, name)\n                .map { songs ->"))
         // Same name bridging as before (YouTube channel id vs local LA######## row).
         assertTrue(where.contains("OR (:artistName != '' AND LOWER(artist.name) = LOWER(:artistName))"))
     }
@@ -75,6 +81,30 @@ class ArtistPageLibrarySongsGuardTest {
         assertTrue(nav.substringAfter("navArgument(\"ownLibrary\")").substringBefore("}").contains("defaultValue = false"))
         val vm = main("viewmodels/LibraryViewModels.kt").substringAfter("class ArtistSongsViewModel").substringBefore("class LibraryMixViewModel")
         assertTrue(vm.contains("private val ownLibrary = savedStateHandle.get<Boolean>(\"ownLibrary\") ?: false"))
-        assertTrue(vm.contains("(if (ownLibrary) database.artistPageLibrarySongs(artistId, name).withExportedOfArtist(database, exportedIdsOnDevice, artistId, name) else database.artistLibraryOrLikedSongs(artistId, name))"))
+        assertTrue(vm.contains("(if (ownLibrary) database.artistPageLibrarySongs(artistId, name) else database.artistLibraryOrLikedSongs(artistId, name))"))
+    }
+
+    @Test
+    fun `YouTube's own library shelf never shows on the artist page, phone or TV`() {
+        // Row 965: with no likes YouTube Music's «De tu biblioteca» (the account's library) came back on the phone and always
+        // showed on the TV. Now the shelf builder shared by both drops it without a condition.
+        val screen = main("ui/newui/AuraArtistScreen.kt")
+        val fn = screen.substringAfter("internal fun auraArtistOnlineSections(").substringBefore("return pinLatestArtistRelease(")
+        assertFalse(fn.contains("showedLocalLibraryPreview"))
+        assertTrue(fn.contains("if (isArtistLibrarySectionTitle(title, yourLibraryTitle, fromYourLibraryTitle)) return@filter false"))
+        assertFalse(main("ui/tv/TvArtistScreen.kt").contains("showedLocalLibraryPreview"))
+        // Row 140/146: Aura's own shelf still only with songs, after albums and videos.
+        assertTrue(screen.contains("val showedLocalLibraryPreview = !showLocal && filteredLibrarySongsYt.isNotEmpty()"))
+        assertTrue(screen.substringAfter("private fun LazyListScope.auraArtistLibraryPreviewItems(").substringBefore("item(").contains("if (songs.isEmpty()) return"))
+    }
+
+    @Test
+    fun `the TV «Tu biblioteca» button shows only with liked songs`() {
+        val tv = main("ui/tv/TvArtistScreen.kt")
+        assertTrue(tv.contains("val artistPageLibrarySongs by viewModel.artistPageLibrarySongs.collectAsState()"))
+        val button = tv.substringAfter("if (artistPageLibrarySongs.isNotEmpty()) {").substringBefore("if (hasFailed && artistPage == null) {")
+        assertTrue(button.contains("text = stringResource(R.string.your_library)"))
+        assertTrue(button.contains("navController.navigate(\"artist/\${viewModel.artistId}/songs?ownLibrary=true\")"))
+        assertFalse(tv.contains("if (allLibrarySongs.isNotEmpty()) {"))
     }
 }
