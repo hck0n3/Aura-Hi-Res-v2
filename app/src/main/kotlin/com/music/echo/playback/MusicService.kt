@@ -10098,6 +10098,90 @@ class MusicService :
             }
         }
 
+    // Row 938 (owner 2026-12-05, «el streaming lo más optimizado posible sin sacrificar la calidad»): ONE audio
+    // client for every player — the main one, the crossfade secondary built on each transition and the instant-video
+    // pre-player. It used to be built inside createCacheDataSource(), i.e. once per player, so each song re-did TCP+TLS
+    // in a fresh connection pool and left the old pools' sockets idle until OkHttp's 5-minute cleanup. Same bytes,
+    // format and timeouts; only connections and TLS sessions are now reused.
+    private val audioOkHttpClient: OkHttpClient by lazy {
+        OkHttpClient
+            .Builder()
+            // 2026-08-23: same per-client UA replay as videoOkHttpClient below.
+            // googlevideo URLs resolved by an android persona (MAIN_CLIENT is
+            // ANDROID_VR 1.65.10) 403 when fetched with OkHttp's default UA;
+            // the byte fetch must impersonate the same client that resolved.
+            .addInterceptor { chain ->
+                val req = chain.request()
+                val host = req.url.host
+                val isYt = host.endsWith("googlevideo.com") || host.endsWith("youtube.com") ||
+                    host.endsWith("googleusercontent.com") || host.endsWith("youtube-nocookie.com") ||
+                    host.endsWith("ytimg.com")
+                if (!isYt) return@addInterceptor chain.proceed(req)
+                val c = req.url.queryParameter("c")?.trim().orEmpty()
+                val agent = when {
+                    c.startsWith("WEB", true) -> com.music.innertube.models.YouTubeClient.USER_AGENT_WEB
+                    c.startsWith("TV", true) -> com.music.innertube.models.YouTubeClient.TVHTML5.userAgent
+                    c.startsWith("IOS", true) -> com.music.innertube.models.YouTubeClient.IOS.userAgent
+                    c.startsWith("VISIONOS", true) -> com.music.innertube.models.YouTubeClient.VISIONOS.userAgent
+                    c.startsWith("ANDROID_VR", true) -> com.music.innertube.models.YouTubeClient.ANDROID_VR_NO_AUTH.userAgent
+                    c.startsWith("ANDROID", true) -> com.music.innertube.models.YouTubeClient.MOBILE.userAgent
+                    else -> com.music.innertube.models.YouTubeClient.ANDROID_VR_NO_AUTH.userAgent
+                }
+                // DIAGNOSTIC (2026-08-23): fresh-resolved+validated URLs still
+                // 403 here in the byte fetch. Log host/client-param/Range/UA/status —
+                // NEVER the query string or body contents (owner data rule).
+                val newReq = req.newBuilder().header("User-Agent", agent).build()
+                val response = chain.proceed(newReq)
+                if (!response.isSuccessful) {
+                    Timber.tag("AudioFetch").w(
+                        "FETCH ${response.code} host=$host c=$c range=${newReq.header("Range")} ua=${agent.takeLast(28)}"
+                    )
+                } else {
+                    Timber.tag("AudioFetch").d(
+                        "FETCH ${response.code} host=$host c=$c range=${newReq.header("Range")}"
+                    )
+                }
+                response
+            }
+            .dns(object : Dns {
+                override fun lookup(hostname: String): List<InetAddress> {
+                    val addresses = Dns.SYSTEM.lookup(hostname)
+                    return when (this@MusicService.ipVersion) {
+                        IpVersion.IPV4 -> addresses.filter { it is Inet4Address }.ifEmpty { addresses }
+                        IpVersion.IPV6 -> addresses.filter { it is Inet6Address }.ifEmpty { addresses }
+                        IpVersion.AUTO -> addresses
+                    }
+                }
+            })
+            // Was `.proxy(YouTube.proxy)`, read each time a player was built. A client built once would freeze the value
+            // of its first use (App sets YouTube.proxy asynchronously at start-up), so the proxy is read on every new
+            // connection instead, with the same fallback OkHttp applied to `.proxy(null)`: the system's default selector.
+            .proxySelector(object : java.net.ProxySelector() {
+                override fun select(uri: java.net.URI?): List<java.net.Proxy> =
+                    YouTube.proxy?.let { listOf(it) }
+                        ?: java.net.ProxySelector.getDefault()?.select(uri)
+                        ?: listOf(java.net.Proxy.NO_PROXY)
+
+                override fun connectFailed(uri: java.net.URI?, sa: java.net.SocketAddress?, ioe: java.io.IOException?) {
+                    if (YouTube.proxy == null) java.net.ProxySelector.getDefault()?.connectFailed(uri, sa, ioe)
+                }
+            })
+            .proxyAuthenticator { _, response ->
+                YouTube.proxyAuth?.let { auth ->
+                    response.request.newBuilder()
+                        .header("Proxy-Authorization", auth)
+                        .build()
+                } ?: response.request
+            }
+            // HALLAZGO-019 (FASE 22): explicit per-phase timeouts. Deliberately NO
+            // callTimeout: this call lives for the whole song stream, and a whole-call
+            // cap would kill playback mid-song. The 30s read bound still caps an
+            // indefinite packet stall without starving slow/throttled googlevideo links.
+            .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+    }
+
     internal fun createCacheDataSource(): CacheDataSource.Factory =
         CacheDataSource
             .Factory()
@@ -10137,72 +10221,7 @@ class MusicService :
                         // podcasts) through byte-identical. Order matches DownloadUtil's proven chain:
                         // resolver OUTSIDE, caches, chunker INSIDE — resolution still runs once per open.
                         ChunkingDataSourceFactory(
-                            OkHttpDataSource.Factory(
-                                OkHttpClient
-                                        .Builder()
-                                        // 2026-08-23: same per-client UA replay as videoOkHttpClient below.
-                                        // googlevideo URLs resolved by an android persona (MAIN_CLIENT is
-                                        // ANDROID_VR 1.65.10) 403 when fetched with OkHttp's default UA;
-                                        // the byte fetch must impersonate the same client that resolved.
-                                        .addInterceptor { chain ->
-                                            val req = chain.request()
-                                            val host = req.url.host
-                                            val isYt = host.endsWith("googlevideo.com") || host.endsWith("youtube.com") ||
-                                                host.endsWith("googleusercontent.com") || host.endsWith("youtube-nocookie.com") ||
-                                                host.endsWith("ytimg.com")
-                                            if (!isYt) return@addInterceptor chain.proceed(req)
-                                            val c = req.url.queryParameter("c")?.trim().orEmpty()
-                                            val agent = when {
-                                                c.startsWith("WEB", true) -> com.music.innertube.models.YouTubeClient.USER_AGENT_WEB
-                                                c.startsWith("TV", true) -> com.music.innertube.models.YouTubeClient.TVHTML5.userAgent
-                                                c.startsWith("IOS", true) -> com.music.innertube.models.YouTubeClient.IOS.userAgent
-                                                c.startsWith("VISIONOS", true) -> com.music.innertube.models.YouTubeClient.VISIONOS.userAgent
-                                                c.startsWith("ANDROID_VR", true) -> com.music.innertube.models.YouTubeClient.ANDROID_VR_NO_AUTH.userAgent
-                                                c.startsWith("ANDROID", true) -> com.music.innertube.models.YouTubeClient.MOBILE.userAgent
-                                                else -> com.music.innertube.models.YouTubeClient.ANDROID_VR_NO_AUTH.userAgent
-                                            }
-                                            // DIAGNOSTIC (2026-08-23): fresh-resolved+validated URLs still
-                                            // 403 here in the byte fetch. Log host/client-param/Range/UA/status —
-                                            // NEVER the query string or body contents (owner data rule).
-                                            val newReq = req.newBuilder().header("User-Agent", agent).build()
-                                            val response = chain.proceed(newReq)
-                                            if (!response.isSuccessful) {
-                                                Timber.tag("AudioFetch").w(
-                                                    "FETCH ${response.code} host=$host c=$c range=${newReq.header("Range")} ua=${agent.takeLast(28)}"
-                                                )
-                                            } else {
-                                                Timber.tag("AudioFetch").d(
-                                                    "FETCH ${response.code} host=$host c=$c range=${newReq.header("Range")}"
-                                                )
-                                            }
-                                            response
-                                        }
-                                        .dns(object : Dns {
-                                            override fun lookup(hostname: String): List<InetAddress> {
-                                                val addresses = Dns.SYSTEM.lookup(hostname)
-                                                return when (this@MusicService.ipVersion) {
-                                                    IpVersion.IPV4 -> addresses.filter { it is Inet4Address }.ifEmpty { addresses }
-                                                    IpVersion.IPV6 -> addresses.filter { it is Inet6Address }.ifEmpty { addresses }
-                                                    IpVersion.AUTO -> addresses
-                                                }
-                                            }
-                                        })
-                                        .proxy(YouTube.proxy)
-                                        .proxyAuthenticator { _, response ->
-                                            YouTube.proxyAuth?.let { auth ->
-                                                response.request.newBuilder()
-                                                    .header("Proxy-Authorization", auth)
-                                                    .build()
-                                            } ?: response.request
-                                        }
-                                        // HALLAZGO-019 (FASE 22): explicit per-phase timeouts. Deliberately NO
-                                        // callTimeout: this call lives for the whole song stream, and a whole-call
-                                        // cap would kill playback mid-song. The 30s read bound still caps an
-                                        // indefinite packet stall without starving slow/throttled googlevideo links.
-                                        .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
-                                        .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
-                                        .build()
-                                )
+                            OkHttpDataSource.Factory(audioOkHttpClient)
                         )
                     )
             )
