@@ -2,6 +2,7 @@ package iad1tya.echo.music.utils
 
 import com.music.innertube.models.ArtistItem
 import com.music.innertube.pages.ArtistPage
+import iad1tya.echo.music.spotify.models.SpotifyArtist
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -70,7 +71,7 @@ class ArtistMonthlyListenersGuardTest {
     }
 
     @Test
-    fun `the artist page header gives its monthly count, its own wording first`() {
+    fun `a card counts only a wording it knows, a header keeps the number it already showed`() {
         fun page(text: String?, count: String?) = ArtistPage(
             artist = ArtistItem(id = "UCx", title = "x", thumbnail = null, shuffleEndpoint = null, radioEndpoint = null),
             sections = emptyList(),
@@ -81,10 +82,16 @@ class ArtistMonthlyListenersGuardTest {
         )
         // The old cut count («489» of «489 M») gives way to the header's own text.
         assertEquals("489${nbsp}M", ArtistMonthlyListeners.pageCount(page("489${nbsp}M usuarios mensuales", "489")))
-        // A wording not known yet: the header field IS the monthly audience, so its number stays.
-        assertEquals("489", ArtistMonthlyListeners.pageCount(page("489 kuukausikuulijaa", "489")))
+        assertEquals("489${nbsp}M", ArtistMonthlyListeners.headerCount(page("489${nbsp}M usuarios mensuales", "489")))
+        // A wording not known yet: the cards never guess (they go on to Spotify, else nothing); the artist's own header keeps the
+        // number it showed before this row, so no language loses its chip.
+        assertNull(ArtistMonthlyListeners.pageCount(page("489 kuukausikuulijaa", "489")))
+        assertEquals("489", ArtistMonthlyListeners.headerCount(page("489 kuukausikuulijaa", "489")))
         assertNull(ArtistMonthlyListeners.pageCount(page(null, null)))
+        assertNull(ArtistMonthlyListeners.headerCount(page(null, null)))
         assertNull(ArtistMonthlyListeners.pageCount(null))
+        assertFalse(main("utils/ArtistMonthlyListeners.kt").substringAfter("private suspend fun ask(").substringBefore("private suspend fun download(")
+            .contains("headerCount("))
         // Never the subscribers.
         assertFalse(main("utils/ArtistMonthlyListeners.kt").contains("subscriberCountText"))
     }
@@ -97,19 +104,63 @@ class ArtistMonthlyListenersGuardTest {
         assertTrue(ArtistMonthlyListeners.MAX_ENTRIES in 1..2000)
         assertTrue(resolver.contains("private val lookups = Semaphore(MAX_PARALLEL)"))
         assertTrue(resolver.contains("private const val FILE = \"artist_monthly_listeners.json\""))
-        assertTrue(resolver.contains("if (context.dataStore.getNonBlocking(DataSaverEnabledKey, false) || !online(context)) return@withLock null"))
+        // «Ahorro de datos» stops lookups on mobile data only (row 992's rule); none offline.
+        assertTrue(resolver.contains("if (onMobile && context.dataStore.getNonBlocking(DataSaverEnabledKey, false)) return@withLock held"))
+        assertTrue(resolver.contains("if (cm?.activeNetwork == null && cm != null) return@withLock held"))
         assertTrue(resolver.contains("val show = remember { context.dataStore.getNonBlocking(ShowMonthlyListenersKey, true) }"))
         assertTrue(resolver.contains("delay(ArtistMonthlyListeners.LOOKUP_DELAY_MS)"))
-        // The chain, in the owner's order.
-        val ask = resolver.substringAfter("private suspend fun ask(").substringBefore("fun countText(")
-        val youTube = ask.indexOf("YouTube.artist(artistId)")
-        val spotify = ask.indexOf("DiscoveryRepository.artistFacts(context, name)")
-        assertTrue(youTube in 0 until spotify)
-        assertTrue(ask.indexOf("pageCount(page)") in youTube until spotify)
+        // The chain, in the owner's order: the page already on the phone, else the light artist search, else one page download;
+        // then Spotify.
+        val ask = resolver.substringAfter("private suspend fun ask(").substringBefore("private suspend fun download(")
+        val kept = ask.indexOf("ArtistPageCache.load(context, artistId)")
+        val search = ask.indexOf("YouTube.search(name, YouTube.SearchFilter.FILTER_ARTIST)")
+        val download = ask.indexOf("download(context, artistId, onMobile)")
+        val spotify = ask.indexOf("return askSpotify(spotifyName)")
+        assertTrue(kept in 0 until search && search < download && download < spotify)
+        assertTrue(ask.contains("if (kept == null && name.isNotEmpty()) {"))
+        assertTrue(ask.indexOf("pageCount(page)") in download until spotify)
+        // The page downloaded is kept for the artist page (row 992), and only so many a day on mobile data.
+        val download2 = resolver.substringAfter("private suspend fun download(").substringBefore("private suspend fun askSpotify(")
+        assertTrue(download2.contains("if (!pageAllowed(onMobile, pageDay, pagesThatDay, today)) return null"))
+        assertTrue(download2.contains("ArtistPageCache.save(context, artistId, page)"))
+        assertEquals(40, ArtistMonthlyListeners.MAX_PAGES_PER_DAY_ON_MOBILE)
+        assertTrue(ArtistMonthlyListeners.pageAllowed(onMobile = false, pageDay = 9, pagesThatDay = 999, today = 9))
+        assertTrue(ArtistMonthlyListeners.pageAllowed(onMobile = true, pageDay = 9, pagesThatDay = 39, today = 9))
+        assertFalse(ArtistMonthlyListeners.pageAllowed(onMobile = true, pageDay = 9, pagesThatDay = 40, today = 9))
+        assertTrue(ArtistMonthlyListeners.pageAllowed(onMobile = true, pageDay = 8, pagesThatDay = 40, today = 9))
+        // «YouTube has none», the retry times, the Spotify pause and the day's count survive a restart; the file is replaced whole.
+        val stored = resolver.substringAfter("private data class Stored(").substringBefore(")\n")
+        for (field in listOf("val known:", "val retryAt:", "val spotifyPausedUntil:", "val pageDay:", "val pagesThatDay:")) {
+            assertTrue(field, stored.contains(field))
+        }
+        assertTrue(resolver.contains("val spotifyPending: Boolean = false,"))
+        assertTrue(resolver.contains("if (!temp.renameTo(File(dir, FILE))) temp.delete()"))
+        assertTrue(resolver.contains("loadLock.withLock {"))
+        // A pending artist goes straight to Spotify: YouTube is not asked again.
+        assertTrue(resolver.contains("if (held != null) askSpotify(held.spotifyName.orEmpty()) else ask(context, artistId, artistName, onMobile)"))
         // Nothing about the user's artists reaches the shared log.
         assertFalse(resolver.contains("Timber") || resolver.contains("AppLogger"))
         assertTrue(ArtistMonthlyListeners.asksFor("UCIaFw5VBEK8qaW6nRpx_qnw"))
+        // Spotify: the anonymous token DiscoveryRepository holds, and one pause for every read of this line.
+        val spotifyRead = resolver.substringAfter("private suspend fun <T> spotifyRead(").substringBefore("fun countText(")
+        assertTrue(spotifyRead.contains("DiscoveryRepository.anonymousRead {"))
+        assertTrue(spotifyRead.contains("if (!called || status == 401 || status == 429 || spotifyFailures >= SPOTIFY_FAILURES_TO_PAUSE) {"))
+        assertEquals(30L * 60 * 1000, ArtistMonthlyListeners.SPOTIFY_PAUSE_MS)
+        assertFalse(resolver.contains("SpotifyArtistInfo.fetch") || resolver.contains("spotifyInfoCache"))
         assertFalse(ArtistMonthlyListeners.asksFor("apple:123"))
+    }
+
+    @Test
+    fun `Spotify counts only for its top hit, and only when no other hit has that exact name`() {
+        fun a(id: String, name: String) = SpotifyArtist(id = id, name = name)
+        assertEquals("1", ArtistMonthlyListeners.spotifyArtistFor(listOf(a("1", "Coldplay"), a("2", "Coldplay Tribute")), "coldplay"))
+        assertEquals("1", ArtistMonthlyListeners.spotifyArtistFor(listOf(a("1", "Beyoncé")), "Beyonce"))
+        // Two artists of that exact name: whose listeners they are is unknown, so none.
+        assertNull(ArtistMonthlyListeners.spotifyArtistFor(listOf(a("1", "Luna"), a("2", "Luna")), "Luna"))
+        // The exact name is not Spotify's top hit: a namesake's millions are not taken.
+        assertNull(ArtistMonthlyListeners.spotifyArtistFor(listOf(a("1", "Luna Llena"), a("2", "Luna")), "Luna"))
+        assertNull(ArtistMonthlyListeners.spotifyArtistFor(emptyList(), "Luna"))
+        assertNull(ArtistMonthlyListeners.spotifyArtistFor(listOf(a("1", "Luna")), " "))
     }
 
     @Test
@@ -141,16 +192,20 @@ class ArtistMonthlyListenersGuardTest {
         assertTrue(main("ui/tv/TvComponents.kt").contains("tile.artist?.let { ${call}it).orEmpty() } ?: tile.subtitle"))
         assertEquals(2, Regex(Regex.escape("is ArtistItem -> ${call}item)")).findAll(main("ui/component/Items.kt")).count())
 
-        // Headers: «N oyentes mensuales», never the old «N Mensuales».
-        for (path in listOf(
-            "ui/newui/AuraArtistScreen.kt", "ui/newui/AuraPlayerInfo.kt", "ui/newui/AuraSearchDetailPane.kt",
-            "ui/tv/TvArtistScreen.kt", "ui/tv/TvArtistInfo.kt",
-        )) {
+        // Headers: «N oyentes mensuales», never the old «N Mensuales», behind «Ver oyentes mensuales».
+        for (path in listOf("ui/newui/AuraArtistScreen.kt", "ui/newui/AuraPlayerInfo.kt", "ui/tv/TvArtistScreen.kt", "ui/tv/TvArtistInfo.kt")) {
             val text = main(path)
             assertFalse(path, text.contains("R.string.monthly_listeners)"))
             assertTrue(path, text.contains("R.string.artist_monthly_listeners"))
-            assertTrue(path, text.contains("ArtistMonthlyListeners.pageCount("))
+            assertTrue(path, text.contains("ArtistMonthlyListeners.headerCount("))
+            assertTrue(path, text.contains("rememberPreference(ShowMonthlyListenersKey, defaultValue = true)"))
         }
+        assertTrue(main("ui/tv/TvArtistInfo.kt").contains("ArtistMonthlyListeners.headerCount(page)?.takeIf { showMonthlyListeners }"))
+        // The wide search pane: the card's own line (its switch, then Spotify), never the subscribers.
+        val pane = main("ui/newui/AuraSearchDetailPane.kt").substringAfter("private fun PaneYtArtist(").substringBefore("\n}\n")
+        assertTrue(pane.contains("${call}\n        artist.id, artist.title, page?.monthlyListenerText ?: item.audienceText,"))
+        assertTrue(pane.contains("val lines = listOfNotNull(listeners)"))
+        assertFalse(pane.contains("subscriberCountText"))
         // The Spotify line of the artist page stays.
         assertTrue(main("ui/newui/AuraArtistScreen.kt").contains("R.string.artist_spotify_monthly_listeners"))
 
