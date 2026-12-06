@@ -247,6 +247,11 @@ object ContextLane {
         val families: Set<String>,
         /** Row 649: the context's concrete styles are known, so [families] is only a fence, never proof of the style. */
         val stylesKnown: Boolean = false,
+        /**
+         * Row ROWNE9A (owner 2026-12-06: «se desvía siempre»): [families] came from the queue's SEED (its songs, its styles), not from
+         * the consensus of a batch YouTube handed over. Only then does a family-only candidate count as a match; a batch's family is a fence.
+         */
+        val familyFromSeed: Boolean = true,
     ) {
         /** True when the lane asks anything of a candidate that [StyleContinuity.Target] does not already. */
         val extra: Boolean get() = language != null || families.isNotEmpty()
@@ -314,7 +319,7 @@ object ContextLane {
         if (wanted != null && code != null && code != wanted && c.language.strong) return null
         if (lane.families.isNotEmpty() && c.family != null && c.family !in lane.families) return null
         // Row 649: with the styles known, a family-only candidate (iTunes «Salsa y Tropical» under vallenato) is unproven, not a match.
-        val familySame = lane.families.isNotEmpty() && c.family != null && !lane.stylesKnown
+        val familySame = lane.families.isNotEmpty() && c.family != null && !lane.stylesKnown && lane.familyFromSeed
         // Owner 2026-12-02 («rap cristiano y me puso salsa»): a song a generic search brought, of unknown family, is unproven
         // (filler only) — the radio of the context, its own artists and a style or family search keep their match.
         val exact = (c.verdict == StyleContinuity.Verdict.MATCH && !c.genericUnknown) || familySame

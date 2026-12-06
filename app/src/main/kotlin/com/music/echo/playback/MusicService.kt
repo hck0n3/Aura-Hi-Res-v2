@@ -6510,8 +6510,25 @@ class MusicService :
                 if (items.isEmpty()) return@launch
                 // Genre-aware continuation: a chip is an EXPLICIT user steer — it wins over the finished
                 // context, so stop context steering before this batch (and its pagination) is ordered.
+                val steeredBefore = contextSteerActive to exactStyle.chipSteered
                 contextSteerActive = false
                 exactStyle.chipSteered = true // fila 354: an explicit steer — the exact-style gate stands down
+                // Row ROWNE9A (owner 2026-12-06): ...for the STYLE only; the faith and language of the queue's seed still hold. A chip
+                // that leaves nothing in them changes nothing (the steer is undone and the chip reverts).
+                val chipAnchor = radioAnchorMetadata ?: player.currentMetadata
+                val gated = exactStyleFilter(
+                    items = items,
+                    anchor = chipAnchor,
+                    collection = iad1tya.echo.music.reco.CollectionContinuation.isCollection(radioAnchorId != null, radioSeedPool.size),
+                    site = "chip",
+                    minMatches = iad1tya.echo.music.reco.StyleContinuity.MIN_MATCHES,
+                    allowSearch = false,
+                ) ?: items
+                if (gated.isEmpty()) {
+                    contextSteerActive = steeredBefore.first
+                    exactStyle.chipSteered = steeredBefore.second
+                    return@launch
+                }
                 // Same append semantics as appendSeed in startRadioSeamlessly: recompute the index from the
                 // LIVE player at append time, replace only the tail AFTER the current item (the tail is
                 // radio/autoplay content), and keep the current song playing untouched.
@@ -6520,7 +6537,7 @@ class MusicService :
                 // Order FIRST, then decide (same reason as appendSeed): orderedByTaste() can return EMPTY when
                 // every candidate is hard-disliked, and truncating the tail before knowing that leaves the queue
                 // with nothing after the current track.
-                val toAppend = items.orderedByTaste(strictNoRepeat = true, queued = liveQueueSnapshot())
+                val toAppend = gated.orderedByTaste(strictNoRepeat = true, queued = liveQueueSnapshot())
                 if (toAppend.isEmpty()) return@launch
                 if (queueGeneration != chipGeneration) {
                     Timber.tag(TAG).i("QUEUE_RACE_GUARD selectAutoplayChip aborted stale mine=%d now=%d", chipGeneration, queueGeneration)
@@ -7147,8 +7164,42 @@ class MusicService :
         val items = automixItems.value
         if (items.isEmpty()) return
         val queued = liveQueueSnapshot(afterCurrent = false)
+        // Row ROWNE9A (owner 2026-12-06: «en todos los lados que se use la cola infinita»): the top-up goes through the same gate as the
+        // smart queue's own batches (style, family, language, faith of the seed); what it turns away is never added.
+        if (keepGenreLaneHint) {
+            topUpAutomixThroughGate(items.filter { !it.isHeardForSmartQueue(queued) })
+            return
+        }
         val index = items.indexOfFirst { !it.isHeardForSmartQueue(queued) }
         if (index >= 0) addToQueueAutomix(items[index], index)
+    }
+
+    @Volatile private var automixTopUpInFlight = false
+
+    private fun topUpAutomixThroughGate(unheard: List<MediaItem>) {
+        if (unheard.isEmpty() || automixTopUpInFlight) return
+        automixTopUpInFlight = true
+        val anchor = radioAnchorMetadata ?: player.currentMetadata
+        val collection = iad1tya.echo.music.reco.CollectionContinuation.isCollection(radioAnchorId != null, radioSeedPool.size)
+        val generation = queueGeneration
+        scope.launch(SilentHandler) {
+            try {
+                val kept = exactStyleFilter(
+                    items = unheard,
+                    anchor = anchor,
+                    collection = collection,
+                    site = "automix",
+                    minMatches = iad1tya.echo.music.reco.StyleContinuity.MIN_MATCHES,
+                    allowSearch = false,
+                ) ?: unheard
+                val pick = kept.firstOrNull() ?: return@launch
+                if (queueGeneration != generation || player.hasNextMediaItem()) return@launch
+                val index = automixItems.value.indexOfFirst { it.mediaId == pick.mediaId }
+                if (index >= 0) addToQueueAutomix(automixItems.value[index], index)
+            } finally {
+                automixTopUpInFlight = false
+            }
+        }
     }
 
     internal fun MediaItem.isHeardForSmartQueue(queued: LiveQueueSnapshot?): Boolean {

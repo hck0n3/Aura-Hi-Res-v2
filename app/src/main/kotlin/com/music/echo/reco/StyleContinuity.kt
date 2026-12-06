@@ -115,7 +115,11 @@ object StyleContinuity {
         // was trusted whole — a "drum and bass" playlist added its 100 songs, intruders included. What we KNOW about its
         // artist now counts first when it plainly says another style; a parent/related style or no knowledge stays a match.
         if (c.fromSearch) {
-            return if (known != null && known !in styles && !isParentOf(known, styles)) Verdict.OFF else Verdict.MATCH
+            if (known != null && known !in styles && !isParentOf(known, styles)) return Verdict.OFF
+            // Row ROWNE9B (owner 2026-12-06: «pedí dembow… la que seguía era de otro género»): the list proves the style only for a song
+            // whose artist is not known to be of another FAMILY (a salsa artist in a «dembow cristiano» list).
+            val searchFamily = c.genre.family
+            return if (known == null && searchFamily != null && searchFamily !in target.neighbourFamilies) Verdict.OFF else Verdict.MATCH
         }
         if (known != null) {
             return when {

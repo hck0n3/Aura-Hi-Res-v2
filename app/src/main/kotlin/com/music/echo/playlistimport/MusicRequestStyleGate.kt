@@ -62,6 +62,8 @@ internal object MusicRequestStyleGate {
         val excluded: Int,
         /** 0 = strict; higher = how far [judgeWithFallback] had to relax to find songs. */
         val relaxed: Int = 0,
+        /** Row ROWNE9B: the kept songs CONFIRMED in style (or named by the user); the rest of [keptIds] is only filler. */
+        val confirmedIds: Set<String> = emptySet(),
     )
 
     /** How the real-artist check judges an artist Last.fm has no entry for. */
@@ -189,6 +191,7 @@ internal object MusicRequestStyleGate {
         val selected = StyleContinuity.select(kept, verdicts, minMatches)
         return Outcome(
             keptIds = selected.map { it.id },
+            confirmedIds = kept.filterIndexed { i, _ -> verdicts[i] == StyleContinuity.Verdict.MATCH }.mapTo(HashSet()) { it.id },
             match = verdicts.count { it == StyleContinuity.Verdict.MATCH },
             unknown = verdicts.count { it == StyleContinuity.Verdict.UNKNOWN },
             off = verdicts.count { it == StyleContinuity.Verdict.OFF },

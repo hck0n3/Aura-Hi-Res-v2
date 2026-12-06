@@ -104,6 +104,12 @@ internal class ExactStyleState {
 
     /** The filter level the continuation search last landed at (0 = every filter, 1 = without the «already served after this list» memory). */
     @Volatile var continuationLevel = 0
+
+    /** Row ROWNE9A — the seed artist's own page was looked at in this queue ([iad1tya.echo.music.reco.SeedArtistStudy]). */
+    @Volatile var seedStudied = false
+
+    /** Row ROWNE9A — that page (browse id → page), so the lane fill does not ask for it a second time. */
+    @Volatile var seedArtistPage: Pair<String, com.music.innertube.pages.ArtistPage>? = null
     val skippedArtists: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
     val skippedStyles: ConcurrentHashMap<String, Int> = ConcurrentHashMap()
     val confirmedStyles: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
@@ -133,6 +139,8 @@ internal class ExactStyleState {
         fallbackLanded = false
         laneFamilies = emptySet()
         continuationLevel = 0
+        seedStudied = false
+        seedArtistPage = null
         continuationFill.reset()
         skippedArtists.clear()
         skippedStyles.clear()
@@ -326,10 +334,15 @@ internal suspend fun MusicService.exactStyleFilter(
     // The caller is a strict smart-queue one: what its no-repeat drops afterwards does not count (row 655). The searching
     // callers are; the artist radio's pages are strict without searching (owner-approved «Radio de artista mejorada»).
     excludeHeard: Boolean = allowSearch,
+    // Row ROWNE9A: the batch comes from a Home mood the user chose (an autoplay chip is read from [ExactStyleState.chipSteered]).
+    moodChosen: Boolean = false,
 ): List<MediaItem>? = withContext(Dispatchers.IO) {
-    if (!keepGenreLaneHint || exactStyle.chipSteered) return@withContext null
+    if (!keepGenreLaneHint) return@withContext null
     val service = this@exactStyleFilter
     val st = exactStyle
+    // Row ROWNE9A (owner 2026-12-06: «ese arreglo lo quiero en general en todos los lados que se use la cola infinita»): a chip or a
+    // mood is the user's choice of STYLE; the faith and the language of the queue's seed still hold, and nothing else is judged.
+    val styleFree = st.chipSteered || moodChosen
     val pool = if (collection) radioSeedPool else emptyList()
     if (!collection && anchor == null) return@withContext null
     val genres = runCatching { GenreCache.snapshot(service) }.getOrDefault(emptyMap())
@@ -371,6 +384,36 @@ internal suspend fun MusicService.exactStyleFilter(
     val poolTexts = pool.map { it.trackText() }
     learnFrom(poolTexts + items.map { it.trackText() })
 
+    // Row ROWNE9A: once per queue, what the SEED artist's own page says — its songs and albums teach its style and language like any
+    // title, and its description or titles may say it is Christian. One page, kept for a week; none offline or new under Data Saver.
+    if (!st.seedStudied) {
+        st.seedStudied = true
+        val seed = if (collection && pool.isNotEmpty()) {
+            pool.mapNotNull { it.artists.firstOrNull() }.filter { it.id?.startsWith("UC") == true }
+                .groupBy { it.name.trim().lowercase() }.maxByOrNull { it.value.size }?.value?.first()
+        } else {
+            anchor?.artists?.firstOrNull()?.takeIf { it.id?.startsWith("UC") == true }
+        }
+        val seedId = seed?.id
+        val page = if (seed != null && seedId != null) seedArtistPageToStudy(seedId) else null
+        if (seed != null && seedId != null && page != null) {
+            val catalogue = page.sections.flatMap { it.items }.mapNotNull { item ->
+                when (item) {
+                    is SongItem -> TrackText(item.id, seed.name, listOf(seed.name), listOfNotNull(item.title, item.album?.name).joinToString(" "))
+                    is com.music.innertube.models.AlbumItem -> TrackText(item.browseId, seed.name, listOf(seed.name), item.title)
+                    else -> null
+                }
+            }
+            learnFrom(catalogue)
+            val christian = iad1tya.echo.music.reco.SeedArtistStudy.christianBio(page.description) ||
+                iad1tya.echo.music.reco.SeedArtistStudy.christianCatalogue(catalogue.map { it.text })
+            runCatching { iad1tya.echo.music.reco.SeedArtistStudy.record(service, seedId, seed.name, christian) }
+            // Counts only (AGENTS.md rule 4).
+            Timber.tag(TAG).i("STYLE_GATE seed artist studied: titles=%d christian=%b", catalogue.size, christian)
+        }
+    }
+    val seedChristian = runCatching { iad1tya.echo.music.reco.SeedArtistStudy.christianSnapshot(service) }.getOrDefault(emptyMap())
+
     val tags = runCatching { ArtistTagStyles.snapshot(service) }.getOrDefault(emptyMap())
     val memory = runCatching { ArtistStyleMemory.snapshot(service) }.getOrDefault(emptyMap())
     // Row 459 — what else is known about the artists: the language they sing in (learned), the family / language
@@ -407,7 +450,16 @@ internal suspend fun MusicService.exactStyleFilter(
     // POSITIVE evidence that a track is Christian (its words, an iTunes «Christian & Gospel», Last.fm tags).
     fun christianEvidence(t: TrackText): Boolean =
         GenreLane.laneOfTrack(genres, t.primary, t.text, null) == GenreLane.CHRISTIAN ||
-            ArtistStyleMemory.key(t.primary)?.let { christianTags[it] } == true
+            ArtistStyleMemory.key(t.primary)?.let { christianTags[it] == true || seedChristian[it] == true } == true
+
+    // Row ROWNE9A (owner 2026-12-06): what SAYS a track is secular — its artist's iTunes genre is known and is not a Christian one, or
+    // the Last.fm tags stored before 2026-12-04 said not Christian — and nothing says it is Christian. Nothing known is unknown, not secular.
+    fun knownSecular(t: TrackText): Boolean {
+        if (christianEvidence(t)) return false
+        if (ArtistStyleMemory.key(t.primary)?.let { christianTags[it] } == false) return true
+        val genre = GenreLane.lookupGenre(genres, t.primary) ?: return false
+        return GenreLane.normalizeGenre(genre) != GenreLane.CHRISTIAN && GenreLane.styleFamily(genre) != GenreLane.STYLE_WORSHIP
+    }
 
     val detected: StyleContinuity.Target
     val ownArtists: Set<String>
@@ -485,7 +537,8 @@ internal suspend fun MusicService.exactStyleFilter(
         ?: (if (stable != null) detected.copy(styles = stable) else detected).copy(excluded = requestTarget?.excluded.orEmpty())
     val override = st.override
     val target = StyleContinuity.applyOverride(base, override)
-    st.follow.value = StyleContinuity.Follow(
+    // Row ROWNE9A: under a chip or a mood the queue does not «follow» the seed's style, so it does not say it does.
+    if (!styleFree) st.follow.value = StyleContinuity.Follow(
         detected = base.styles.orEmpty().sorted(),
         applied = target.styles.orEmpty().sorted(),
         christian = target.christian,
@@ -500,7 +553,7 @@ internal suspend fun MusicService.exactStyleFilter(
     if (languageOnly && target.language == null && !target.christian &&
         target.neighbourFamilies.isEmpty() && st.lockedFamilies.isNullOrEmpty()
     ) return@withContext null
-    val gateTarget = if (languageOnly) StyleContinuity.Target(null, target.language, target.christian) else target
+    val gateTarget = if (languageOnly || styleFree) StyleContinuity.Target(null, target.language, target.christian) else target
     // Row 459 — the lane: the language (null = unknown or MIXED: nothing judged), the faith and, when the concrete
     // style is unknown, the genre FAMILY (a user's «cualquier estilo» or a request's own target is never narrowed).
     // Row 503 (owner 2026-10-29: «terminó Luis Miguel, siguió con cantantes de la misma época… y de la nada cumbia»):
@@ -508,14 +561,15 @@ internal suspend fun MusicService.exactStyleFilter(
     // (a cumbia included) is Spanish. The family fence now survives the first relaxation level (the families of the
     // styles and their neighbours), and the normal levels fence a context whose styles are known too, with what is
     // KNOWN of the candidate (its iTunes genre or Last.fm tags); a candidate nothing is known about stays eligible.
-    val baseFamilies = when {
-        override != null -> emptySet<String>()
-        // Review 2026-12-02: a family the queue locked by consensus (rows 527/580) is still a fence at this level.
-        languageOnly ->
-            target.neighbourFamilies.ifEmpty { ContextLane.familyHint(null, trackFamilies) }.ifEmpty { st.lockedFamilies.orEmpty() }
+    // Row ROWNE9A: the families the SEED says (its songs, its styles); only these prove a family-only candidate.
+    val seedFamilies = when {
+        override != null || styleFree -> emptySet<String>()
+        languageOnly -> target.neighbourFamilies.ifEmpty { ContextLane.familyHint(null, trackFamilies) }
         requested != null -> emptySet<String>()
         else -> ContextLane.familyHint(target.styles, trackFamilies).ifEmpty { target.neighbourFamilies }
     }
+    // Review 2026-12-02: a family the queue locked by consensus (rows 527/580) is still a fence at this level.
+    val baseFamilies = if (languageOnly && override == null && !styleFree) seedFamilies.ifEmpty { st.lockedFamilies.orEmpty() } else seedFamilies
     // Row 527 (owner 2026-10-29: «después de la salsa me puso rap»): a Christian salsa album has NO style and NO family the
     // tags can name (iTunes says «Christian & Gospel»), so the lane asked only for Spanish + faith and every Spanish Christian
     // song — a rap included — was a match. When the context itself says nothing, what the queue's OWN first candidates
@@ -529,7 +583,7 @@ internal suspend fun MusicService.exactStyleFilter(
         return ContextLane.consensusFamilies(known, CONSENSUS_MIN_KNOWN, CONSENSUS_SHARE)
     }
     val inferredFamilies = if (baseFamilies.isEmpty() && override == null && requested == null && !languageOnly &&
-        target.styles.isNullOrEmpty()
+        target.styles.isNullOrEmpty() && !styleFree
     ) {
         // Row 580: the batch YouTube hands over is the weakest evidence there is; it decides ONCE, and the queue keeps that
         // decision until the user starts another one. Before, every refill voted again and a drifted batch moved the target.
@@ -547,8 +601,9 @@ internal suspend fun MusicService.exactStyleFilter(
         christian = gateTarget.christian,
         families = families,
         stylesKnown = !gateTarget.styles.isNullOrEmpty(),
+        familyFromSeed = seedFamilies.isNotEmpty(),
     )
-    if (!languageOnly) st.laneFamilies = lane.families
+    if (!languageOnly && !styleFree) st.laneFamilies = lane.families
     if (!gateTarget.active && lane.families.isEmpty() && !lane.christian) {
         Timber.tag(TAG).i("STYLE_GATE %s: style and language unknown, no filter applied", site)
         return@withContext null
@@ -570,7 +625,7 @@ internal suspend fun MusicService.exactStyleFilter(
     // Not the title either: «(feat. Christian Nodal)», «Adiós es…» or a video titled with the artist's name read as markers.
     fun provenChristian(t: TrackText): Boolean =
         GenreLane.lookupGenre(genres, t.primary)?.let { GenreLane.normalizeGenre(it) } == GenreLane.CHRISTIAN ||
-            ArtistStyleMemory.key(t.primary)?.let { christianTags[it] } == true
+            ArtistStyleMemory.key(t.primary)?.let { christianTags[it] == true || seedChristian[it] == true } == true
     // The CONTEXT decides, once per queue (rows 580/599: the batch is the weakest evidence and does not re-vote): a context with a
     // twentieth of its songs Christian (or a Christian anchor) is not secular. A batch that is itself mostly PROVABLY Christian
     // stands the rule down for that batch only.
@@ -580,7 +635,11 @@ internal suspend fun MusicService.exactStyleFilter(
         )
     if (contextFaith) st.faithSeen = true
     val batchFaith = items.isNotEmpty() && items.count { provenChristian(it.trackText()) } * 2 >= items.size
-    val secularContext = requested == null && !st.faithSeen && !batchFaith && items.isNotEmpty()
+    // Row ROWNE9A (owner 2026-12-06): only a seed KNOWN to be secular (most of the context's songs, or the song it continues) is secular;
+    // a seed nothing is known about is unknown — before, it was secular, and the proven-Christian songs were the ones turned away.
+    val seedSecular = if (collection) poolTexts.isNotEmpty() && poolTexts.count { knownSecular(it) } * 2 >= poolTexts.size
+    else anchor != null && knownSecular(anchor.trackText())
+    val secularContext = requested == null && !st.faithSeen && !batchFaith && items.isNotEmpty() && seedSecular
     // Owner 2026-12-02 («también debe evaluar … año»): the era of the context (see [contextEraOf]). Album years are asked once,
     // bounded, and cached; a song whose year is unknown is never judged by it.
     // Decided ONCE per queue from the context it started from (rows 580/599: what leads a queue is not re-voted batch after
@@ -714,7 +773,7 @@ internal suspend fun MusicService.exactStyleFilter(
     fun exactCount(): Int = judged.indices.count { i -> all[i].mediaId !in heardInBatch && ContextLane.tier(lane, judged[i].candidate) == 0 }
     // Row 503: a Christian context may still SEARCH at the relaxed levels (it asks for Christian songs, never for
     // anything else), so the faith gate never starves the queue.
-    if (allowSearch && (!languageOnly || lane.christian) && exactCount() < minMatches) {
+    if (allowSearch && !styleFree && (!languageOnly || lane.christian) && exactCount() < minMatches) {
         val originContextId = radioOriginContextId
         val playedBefore = if (originContextId != null) {
             runCatching { database.radioContinuationPlayedIds(originContextId) }.getOrDefault(emptyList()).toHashSet()
@@ -789,7 +848,7 @@ internal suspend fun MusicService.exactStyleFilter(
     // opinion from the AI of the Aura server; the ones it does not keep leave. Titles and artists only. Any failure (switch off, no network, slow,
     // quota) returns null and the queue goes on exactly as before, so the AI can only ever REMOVE a doubtful song, never add one.
     run {
-        if (languageOnly || requested?.let { it.styles.isNullOrEmpty() && it.language == null } == true) return@run
+        if (languageOnly || styleFree || requested?.let { it.styles.isNullOrEmpty() && it.language == null } == true) return@run
         val doubtful = judged.indices.filter { i ->
             val step = ContextLane.tier(lane, judged[i].candidate)
             all[i].mediaId !in heardInBatch && step != null && step >= 1
@@ -860,7 +919,7 @@ internal suspend fun MusicService.exactStyleFilter(
         )
     }
     // With the second-to-last relaxation (languageOnly) every non-excluded candidate is welcome, best step first.
-    val enough = if (languageOnly) Int.MAX_VALUE else minOf(minMatches, StyleContinuity.ENOUGH_TO_DROP_UNKNOWN)
+    val enough = if (languageOnly || styleFree) Int.MAX_VALUE else minOf(minMatches, StyleContinuity.ENOUGH_TO_DROP_UNKNOWN)
     val tierById = HashMap<String, Int?>()
     all.forEachIndexed { i, mi -> tierById[mi.mediaId] = tiers.getOrNull(i) }
     // Row 588: the style-unproven songs (tiers 2-3) are only the filler up to `enough`, not the whole step.
@@ -917,6 +976,8 @@ private suspend fun MusicService.laneFillPage(
         suspend fun page(browseId: String): com.music.innertube.pages.ArtistPage? {
             if (st.laneFillRequests >= LANE_FILL_REQUEST_BUDGET || spent >= LANE_FILL_REQUESTS_PER_CALL) return null
             if (!st.laneFillFetched.add(browseId)) return null
+            // Row ROWNE9A: the seed artist's page read for its style in this queue is not asked for again.
+            st.seedArtistPage?.takeIf { it.first == browseId }?.let { return it.second }
             st.laneFillRequests++
             spent++
             return YouTube.artist(browseId).getOrNull()
@@ -944,6 +1005,18 @@ private suspend fun MusicService.laneFillPage(
     val out = ArrayList<MediaItem>()
     while (out.size < LANE_FILL_TAKE) out.add(st.laneFillPool.poll() ?: break)
     return out
+}
+
+/**
+ * Row ROWNE9A — the seed artist's page to learn from, or null: read already this week ([iad1tya.echo.music.reco.SeedArtistStudy]),
+ * offline, Data Saver on (it would be a new request), or no answer within [MusicService.ENRICH_BEFORE_SCORE_MS] (asked again next queue).
+ */
+private suspend fun MusicService.seedArtistPageToStudy(browseId: String): com.music.innertube.pages.ArtistPage? {
+    if (runCatching { iad1tya.echo.music.reco.SeedArtistStudy.isFresh(this, browseId) }.getOrDefault(true)) return null
+    if (!isNetworkConnected.value || dataStore.get(iad1tya.echo.music.constants.DataSaverEnabledKey, false)) return null
+    val page = kotlinx.coroutines.withTimeoutOrNull(MusicService.ENRICH_BEFORE_SCORE_MS) { YouTube.artist(browseId).getOrNull() } ?: return null
+    exactStyle.seedArtistPage = browseId to page
+    return page
 }
 
 /**

@@ -1467,6 +1467,8 @@ object AiPlaylistGenerator {
             "MUSIC_REQUEST specific=%b artist=%b theme=%b qualifiers=%d versionsDropped=%d pool=%d",
             pinned != null, artistLocked, themeRequest, qualifiers.size, versionsDropped, pool.size,
         )
+        // Row ROWNE9B: the ids kept only as filler (style or faith not confirmed); they go after the confirmed ones.
+        val unconfirmed = HashSet<String>()
         // Fila 361 — LA COMPROBACIÓN POR CANCIÓN ([MusicRequestStyleGate]): estilo, idioma, exclusiones y artista
         // real. Lo que él nombró (la canción fijada, el artista confirmado) nunca se juzga.
         if (context != null && pool.isNotEmpty()) {
@@ -1493,6 +1495,12 @@ object AiPlaylistGenerator {
             MusicRequestStyleGate.log("search", intent, outcome)
             val keep = outcome.keptIds.toHashSet()
             pool.retainAll { it.id in keep }
+            // Row ROWNE9B (owner 2026-12-06: «me puso dembow, pero la que seguía era de otro género»): the confirmed songs first, the
+            // unconfirmed filler after them — it used to keep its shuffled place among them.
+            unconfirmed += pool.filter { it.id !in outcome.confirmedIds }.map { it.id }
+            val confirmedFirst = pool.sortedBy { if (it.id in unconfirmed) 1 else 0 }
+            pool.clear()
+            pool.addAll(confirmedFirst)
         }
         // Fila 365: the songs whose artist was unknown when found stay only if that artist proved Christian now.
         if (faithPending.isNotEmpty()) {
@@ -1510,11 +1518,20 @@ object AiPlaylistGenerator {
             }
             // Fila 493: when almost nothing is CONFIRMED Christian, the songs of a list whose title said so stay (a small
             // Christian artist Last.fm does not know) rather than leaving the request empty.
+            // Row ROWNE9B: ...unless what is known of the song's own artist (its iTunes genre) says it is not Christian; and they only fill.
             val mercy = if (pool.size - unproven.size < MusicRequestStyleGate.MIN_RESULT) {
-                unproven.filter { it.id in listFaith }.map { it.id }.toSet()
+                unproven.filter { item ->
+                    item.id in listFaith && item.artists.none { a ->
+                        iad1tya.echo.music.reco.GenreLane.lookupGenre(genresNow, a.name)?.let { g ->
+                            iad1tya.echo.music.reco.GenreLane.normalizeGenre(g) != iad1tya.echo.music.reco.GenreLane.CHRISTIAN &&
+                                iad1tya.echo.music.reco.GenreLane.styleFamily(g) != iad1tya.echo.music.reco.GenreLane.STYLE_WORSHIP
+                        } == true
+                    }
+                }.map { it.id }.toSet()
             } else {
                 emptySet()
             }
+            unconfirmed += mercy
             val unprovenIds = unproven.map { it.id }.toSet() - mercy
             pool.removeAll { it.id in unprovenIds }
             // Counts only (AGENTS.md rule 4).
@@ -1577,6 +1594,7 @@ object AiPlaylistGenerator {
                 if (newestFirst && fit > iad1tya.echo.music.reco.TasteProfile.AVOID / 2) 0.0 else fit
             },
             avoidScore = iad1tya.echo.music.reco.TasteProfile.AVOID,
+            tierOf = { if (it.id in unconfirmed) 1 else 0 },
         )
         // Lo que nombró, primero y siempre — ni el gusto, ni "No me gusta", ni la variedad entre
         // pedidos pueden moverlo: es literalmente lo que pidió.

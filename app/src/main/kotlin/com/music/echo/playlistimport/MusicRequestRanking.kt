@@ -35,6 +35,8 @@ object MusicRequestRanking {
      * @param artistOf el artista principal, para la separación. null o vacío = desconocido, y dos
      *   desconocidos seguidos sí se permiten (no se puede afirmar que sean el mismo).
      * @param tasteOf afinidad del usuario, 0.0 cuando no hay perfil; [avoidScore] = marcado.
+     * @param tierOf fila ROWNE9B (dueño 2026-12-06: «pedí dembow… la que seguía era de otro género»): 0 = confirmada, 1 = relleno
+     *   sin confirmar. Ni el gusto ni la separación por artista adelantan un relleno a una confirmada.
      */
     fun <T> pick(
         candidates: List<T>,
@@ -42,6 +44,7 @@ object MusicRequestRanking {
         artistOf: (T) -> String?,
         tasteOf: (T) -> Double,
         avoidScore: Double,
+        tierOf: (T) -> Int = { 0 },
     ): List<T> {
         if (candidates.isEmpty() || target <= 0) return emptyList()
         val kept = candidates.filter { tasteOf(it) > avoidScore / 2 }
@@ -53,10 +56,10 @@ object MusicRequestRanking {
                 val pull = (tasteOf(item) * TASTE_WEIGHT).coerceIn(-PULL_CAP, PULL_CAP)
                 item to (index.toDouble() - pull)
             }
-            .sortedBy { it.second }
+            .sortedWith(compareBy({ tierOf(it.first) }, { it.second }))
             .map { it.first }
 
-        return spacedByArtist(ordered, artistOf).take(target)
+        return ordered.groupBy { tierOf(it) }.toSortedMap().values.flatMap { spacedByArtist(it, artistOf) }.take(target)
     }
 
     /**

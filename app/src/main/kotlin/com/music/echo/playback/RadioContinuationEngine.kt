@@ -769,7 +769,9 @@ fun MusicService.startRadioSeamlessly(
             // holds (languageOnly); only level 3 plays anything, and only after every coherent source came back empty.
             // Owner 2026-12-02 («no quiero que la cola sea cristiana en general… si la cola es secular continúa secular»):
             // level 2 is the LAST level — the genre family, language and faith always hold; there is no level 3 any more.
-            val styled = if (contextSteerActive && keepGenreLaneHint) {
+            // Row ROWNE9A (owner 2026-12-06: «en todos los lados que se use la cola infinita»): a Home mood's batch (tryMood stops the
+            // context steering) is judged too — the mood chooses the style; the seed's faith and language still hold.
+            val styled = if (keepGenreLaneHint && (contextSteerActive || activeMoodParams != null)) {
                 exactStyleFilter(
                     items = languageOrdered.first,
                     anchor = radioAnchorMetadata ?: currentMediaMetadata,
@@ -780,6 +782,7 @@ fun MusicService.startRadioSeamlessly(
                     minMatches = iad1tya.echo.music.reco.StyleContinuity.MIN_MATCHES,
                     allowSearch = true,
                     languageOnly = relaxLevel >= 2,
+                    moodChosen = !contextSteerActive,
                 )
             } else {
                 null
