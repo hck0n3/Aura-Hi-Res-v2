@@ -44,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
@@ -109,7 +110,7 @@ import iad1tya.echo.music.viewmodels.OnlinePlaylistViewModel
  * faded behind on the right. Every action is the Aura page's own call (shared functions in the Aura screens, never copies).
  */
 @Composable
-private fun TvCollectionLayout(
+internal fun TvCollectionLayout(
     coverUrl: String?,
     seed: String,
     title: String,
@@ -231,7 +232,7 @@ private fun TvArtistChip(name: String, avatar: String?, onClick: (() -> Unit)?) 
 
 /** One track of the right list: cover, title, artist, and the check of a saved song. Focused = a light plate and an outline. */
 @Composable
-private fun TvTrackRow(
+internal fun TvTrackRow(
     title: String,
     subtitle: String?,
     thumbnailUrl: String?,
@@ -241,6 +242,8 @@ private fun TvTrackRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
+    /** False: a track of a list that is not in the catalogue keeps its place, dimmed and inert (the Aura row's rule). */
+    enabled: Boolean = true,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -249,12 +252,14 @@ private fun TvTrackRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
+            .then(if (enabled) Modifier else Modifier.alpha(0.6f))
             .clip(shape)
             .background(if (focused) TvColors.OnGround.copy(alpha = 0.12f) else Color.Transparent)
             .then(if (focused) Modifier.border(2.dp, TvColors.FocusOutline, shape) else Modifier)
             .combinedClickable(
                 interactionSource = interaction,
                 indication = null,
+                enabled = enabled,
                 role = Role.Button,
                 onLongClick = onLongClick,
                 onClick = onClick,

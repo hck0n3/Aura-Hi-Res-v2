@@ -75,7 +75,9 @@ import iad1tya.echo.music.ui.newui.SettingsScreenHost
 import iad1tya.echo.music.ui.newui.TopPlaylistScreenHost
 import iad1tya.echo.music.ui.tv.TV_LIBRARY_MANAGE_ROUTE
 import iad1tya.echo.music.ui.tv.TvAlbumScreen
+import iad1tya.echo.music.ui.tv.TvArtistItemsScreen
 import iad1tya.echo.music.ui.tv.TvArtistScreen
+import iad1tya.echo.music.ui.tv.TvArtistSectionGridScreen
 import iad1tya.echo.music.ui.tv.TvBrowseScreen
 import iad1tya.echo.music.ui.tv.TvHomeScreen
 import iad1tya.echo.music.ui.tv.TvLibraryScreen
@@ -340,7 +342,11 @@ fun NavGraphBuilder.navigationBuilder(
             },
         ),
     ) {
-        iad1tya.echo.music.ui.newui.ArtistItemsScreenHost(navController, scrollBehavior)
+        if (rememberIsTvShell()) {
+            TvScaled { TvArtistItemsScreen(navController) }
+        } else {
+            iad1tya.echo.music.ui.newui.ArtistItemsScreenHost(navController, scrollBehavior)
+        }
     }
 
     // NOT "artist/section_buffer": that collides with the "artist/{artistId}" pattern above, and
@@ -348,7 +354,11 @@ fun NavGraphBuilder.navigationBuilder(
     // order — so "see all" on a section with no moreEndpoint could open ArtistScreen with
     // artistId = "section_buffer" instead of this grid. A route with no slash cannot collide.
     composable("artist_section_buffer") {
-        iad1tya.echo.music.ui.newui.ArtistSectionGridScreenHost(navController, scrollBehavior)
+        if (rememberIsTvShell()) {
+            TvScaled { TvArtistSectionGridScreen(navController) }
+        } else {
+            iad1tya.echo.music.ui.newui.ArtistSectionGridScreenHost(navController, scrollBehavior)
+        }
     }
 
     composable(

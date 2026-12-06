@@ -2316,6 +2316,8 @@ aparece un botón nuevo sin código o si una exención ya no hace falta.
 | Código | Botón |
 |---|---|
 | `UI.TV.ART_ABOUT` | Artista de la TV ▸ «Acerca de» (desplegar o plegar la biografía) |
+| `UI.TV.ART_ALL_ITEM` | «Ver todo» de una sección del artista en la TV (cuadrícula): abrir o reproducir una tarjeta |
+| `UI.TV.ART_ALL_ITEM_MENU` | «Ver todo» de una sección del artista en la TV (cuadrícula): pulsación larga en una tarjeta (su menú) |
 | `UI.TV.ART_CHIP` | Artista de la TV: chip Todo / sección |
 | `UI.TV.ART_FOLLOW` | Artista de la TV ▸ «Suscribirme / Suscrito» |
 | `UI.TV.ART_ITEM` | Artista de la TV: abrir o reproducir una tarjeta |
