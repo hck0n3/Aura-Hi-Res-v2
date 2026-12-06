@@ -1711,7 +1711,7 @@ private fun AuraWrappedRankLine(rank: Int, text: String, detail: String?, time: 
             overflow = AuraDefaultOverflow,
             modifier = Modifier.weight(1f, fill = false),
         )
-        Text(time, style = AuraType.RowSubtitle, color = AuraPalette.OnGroundMuted, maxLines = 1)
+        Text(time, style = AuraType.RowSubtitle, color = AuraPalette.OnGroundMuted, maxLines = 1, overflow = AuraDefaultOverflow)
     }
 }
 
