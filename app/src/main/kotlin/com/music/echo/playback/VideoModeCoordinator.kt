@@ -190,6 +190,8 @@ class VideoModeCoordinator(private val service: MusicService) {
     // stalling like the network is failing (a single fixed-resolution ProgressiveMediaSource can't drop). The
     // chosen video-only stream is MERGED with a separate audio track (see createMediaSourceFactory). Phones/
     // tablets get null → YTPlayerUtils keeps its existing metered-aware cap (720p WiFi / 360p data), unchanged.
+    // Exception (owner 2026-12-05): a Full HD (or bigger) TV on an unmetered link always asks for 1080 — see
+    // VideoModePlanning.tvVideoTargetHeight; the format ladder below still catches a 1080 stream that fails.
     private val videoModeMaxHeight: Int?
         get() = if (iad1tya.echo.music.utils.DeviceForm.isTelevision(service)) bandwidthAwareVideoHeight() else null
 
@@ -204,8 +206,15 @@ class VideoModeCoordinator(private val service: MusicService) {
         val estimate = runCatching {
             androidx.media3.exoplayer.upstream.DefaultBandwidthMeter.getSingletonInstance(service).bitrateEstimate
         }.getOrDefault(0L)
-        // Tier table characterization-locked in VideoModePlanning.bandwidthAwareVideoHeight.
-        return VideoModePlanning.bandwidthAwareVideoHeight(estimate)
+        val metered = runCatching { service.connectivityManager.isActiveNetworkMetered }.getOrDefault(true)
+        val displayShortSidePx = runCatching {
+            val mode = service.getSystemService(android.hardware.display.DisplayManager::class.java)!!
+                .getDisplay(android.view.Display.DEFAULT_DISPLAY)!!.mode
+            minOf(mode.physicalWidth, mode.physicalHeight)
+        }.getOrDefault(0)
+        // Tier table characterization-locked in VideoModePlanning.bandwidthAwareVideoHeight / tvVideoTargetHeight
+        // (a Full HD TV on Wi-Fi/Ethernet asks for 1080 — owner 2026-12-05, «en pantallas grandes, vídeo en 1080p»).
+        return VideoModePlanning.tvVideoTargetHeight(estimate, metered, displayShortSidePx)
     }
 
     /** True while a Cast session owns playback: the picture then goes to the TV, never to this phone. */

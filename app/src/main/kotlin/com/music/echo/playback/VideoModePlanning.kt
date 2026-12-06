@@ -17,7 +17,8 @@ import iad1tya.echo.music.utils.DeviceTier
  *  1. entry gate — High-Performance Mode blocks implicit entries but NEVER an explicit user tap,
  *     and TV/car devices are exempt from the block.
  *  2. TV bandwidth-aware height — 1080 only for a genuinely strong MEASURED link (≥8 Mbps; the
- *     cold synthetic estimate is ~4-8 Mbps and must land ≤720), ceiling 1080.
+ *     cold synthetic estimate is ~4-8 Mbps and must land ≤720), ceiling 1080 — except a Full HD (or bigger) TV on an
+ *     unmetered link, which always asks for 1080 ([tvVideoTargetHeight]).
  *  3. tier maxVideoDim — aligned with (2): TV ULTRA/LOW raise the cap to 1920 so the 1080 track
  *     (1920 wide) is never silently REJECTED by the track selector (looked like an endless stall).
  *  4. applyVideoToCurrent tree — podcast → exported → missing-exported-file → http/local →
@@ -64,6 +65,16 @@ object VideoModePlanning {
         estimateBps >= 1_500_000L -> 480
         else -> 360
     }.coerceAtMost(TV_HEIGHT_CEILING)
+
+    /**
+     * Region 2b — owner 2026-12-05: «Modo TV: cuando las pantallas son grandes, reproducir los vídeos en 1080p FHD».
+     * A TV whose panel is Full HD or more ([displayShortSidePx] ≥ [TV_HEIGHT_CEILING]) on an unmetered link
+     * (Wi-Fi/Ethernet) asks for 1080: [bandwidthAwareVideoHeight] alone kept it at 720 or lower, because before a
+     * real measurement media3 1.11.1 hands back its synthetic per-country Wi-Fi estimate (0.86-4.3 Mbps), far below
+     * the 8 Mbps gate. A metered link or a smaller/unknown panel keeps [bandwidthAwareVideoHeight] exactly as before.
+     */
+    fun tvVideoTargetHeight(estimateBps: Long, metered: Boolean, displayShortSidePx: Int): Int =
+        if (!metered && displayShortSidePx >= TV_HEIGHT_CEILING) TV_HEIGHT_CEILING else bandwidthAwareVideoHeight(estimateBps)
 
     /**
      * Region 3 — maxVideoDim for the video track selector. On TV the video path can request up to
