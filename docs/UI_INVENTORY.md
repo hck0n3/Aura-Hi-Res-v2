@@ -5950,3 +5950,16 @@ igual que antes. Mismas opciones, en el mismo orden, con los mismos textos (fila
 | Modo TV ▸ un menú ▸ «Detalles» (y las demás páginas que abre un menú) | La misma tarjeta a la derecha, con el mismo contenido. Las páginas a pantalla completa y Spotlight siguen como estaban. |
 | Modo TV ▸ un menú ▸ un diálogo (temporizador, añadir a una lista, crear lista, confirmaciones…) | El diálogo es una ventana encima del menú con el gris plano de la tarjeta, letra blanca y sin filetes; sus opciones y botones, los mismos. Los tiempos del temporizador se iluminan en blanco con el foco. |
 | Móvil, tableta, plegable; Ajustes en la TV | Sin cambios. |
+
+## Anexo 2026-12-06 (T9): en la TV, «Pedir música» con el estilo de la TV — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-06): «Modo TV: la de Pedir música en modo TV tiene que estar adecuada a la interfaz de TV». Solo en la forma TV
+(una TV en «Automático» o «Tipo de aparato» = TV). Móvil, tableta y plegable: igual que antes. Mismas funciones y mismos textos
+(fila ROWL5B).
+
+| Pantalla | Qué cambia |
+|---|---|
+| Modo TV ▸ Inicio ▸ «Pedir música» | Ya no es la tarjeta del móvil en la última fila, debajo de todos los estantes: es una baldosa gris de la TV a lo ancho de la fila, justo encima del Acceso rápido (Me gusta, Descargado, Mi Top, Aleatorio, fijadas), con la chispa, «Pedir música», «Describe un momento y empieza a sonar» y el giro mientras busca. Con el foco, borde blanco. Como antes, no sale con un chip de estado de ánimo abierto ni sin conexión. Sustituye a «"Pedir música" … al final» de la fila «Inicio (Aura)» de la tabla de la TV. |
+| Modo TV ▸ «Pedir música» (OK) | En vez de la hoja del móvil (cristal o la que sube desde abajo, con asa), la tarjeta gris de los menús de la TV, a la derecha. El mando empieza en el micrófono y el teclado NO sale solo: sale al pulsar OK sobre el campo (o al tocarlo) y se va al salir del campo o al enviar; después de enviar desde el campo o «Empezar», el mando vuelve al micrófono. Mismo contenido y en el mismo orden: campo, micrófono, «Empezar», resultado (Pequeña/Grande, canciones con portada, «Ver las N», ✕, «Guardar como lista»), «Todo / Conocido / Descubrir», «Pedir de nuevo» (repetir, ✕, «Borrar todo»), sugerencias, «Buscando… · Cancelar». Las filas, chips y canciones con el foco se ven con fondo blanco y letra oscura. Atrás (o tocar fuera) la cierra. |
+| Modo TV ▸ «Pedir música» ▸ resultado ▸ otra opción | El mando no puede deslizar: debajo de los puntos de página, en lugar de «Desliza para ver otra opción», una chip «Otra opción: …» que la muestra con OK; en la otra opción, «Sonando: …» vuelve a la primera. |
+| Móvil, tableta, plegable | Sin cambios. |

@@ -1,6 +1,7 @@
 package iad1tya.echo.music.ui
 
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -90,5 +91,57 @@ class MusicRequestCardGuardTest {
         assertTrue("y se desplaza por dentro", column.contains(".verticalScroll(rememberScrollState())"))
         assertTrue("el tope va ANTES del desplazamiento (sin él, verticalScroll con alto infinito se rompe)", column.indexOf(".heightIn(") < column.indexOf(".verticalScroll("))
         assertTrue("el relleno de abajo va dentro del desplazamiento", column.indexOf(".verticalScroll(") < column.indexOf(".padding(bottom = 24.dp)"))
+    }
+
+    @Test
+    fun `on the TV, Pedir musica is a TV tile and the TV menu panel, and the keyboard waits for OK`() {
+        // Row ROWL5B (T9, owner 2026-12-06): «Modo TV: la de Pedir música en modo TV tiene que estar adecuada a la interfaz de TV».
+        // The TV's Inicio drew the phone's card under its last shelf and opened the phone's sheet, the TV keyboard up at once.
+        val ui = main("ui/newui/AuraMusicRequest.kt")
+        val card = ui.substringAfter("fun AuraMusicRequestCard(").substringBefore("private fun AuraMusicRequestSheet(")
+        assertTrue("the TV entrance", card.contains("if (tv) {\n        TvMusicRequestTile("))
+        assertTrue("the phone keeps its card", card.contains("} else AuraHomeInviteCard("))
+        assertTrue(card.contains("tv = tv,"))
+        val sheet = ui.substringAfter("private fun AuraMusicRequestSheet(").substringBefore("private fun AuraMusicRequestSheetBody(")
+        val tvBranch = sheet.indexOf("if (tv) {")
+        assertTrue("the TV panel comes before the phone's glass window and bottom sheet", tvBranch in 0 until sheet.indexOf("AuraInWindowDialog("))
+        assertTrue(sheet.contains("TvMenuPanel("))
+        assertTrue("the remote lands on the microphone", sheet.contains("initialFocus = micFocus,") && sheet.contains("tvMicFocus = micFocus)"))
+
+        val body = ui.substringAfter("private fun AuraMusicRequestSheetBody(").substringBefore("private fun AuraMusicRequestResultCard(")
+        assertTrue("no field focus on opening on the TV", body.contains("LaunchedEffect(Unit) { if (!tv) runCatching { focus.requestFocus() } }"))
+        assertTrue("the remote is never left on nothing", body.contains("if (last != null && !tv) focusManager.clearFocus()"))
+        assertTrue("the keyboard waits for OK", body.contains("readOnly = tv && !tvEditing,") && body.contains("Modifier.tvKeyboardOnOk(tvEditing) { tvEditing = true }"))
+        assertTrue(body.contains("LaunchedEffect(fieldFocused) { if (!fieldFocused) tvEditing = false }"))
+        assertTrue(body.contains("modifier = if (tvMicFocus != null) Modifier.focusRequester(tvMicFocus) else Modifier,"))
+        assertEquals("sending from the field or «Empezar» lands on the microphone", 2, Regex("""tvToMic\(\); send\(prompt\)""").findAll(body).count())
+
+        // A remote cannot swipe: on the TV the other option (and back) is a chip; the phone keeps its swipe hint.
+        val result = ui.substringAfter("private fun AuraMusicRequestResultCard(").substringBefore("private fun AuraMusicRequestOptionHeader(")
+        assertTrue(result.contains("ActionLog.tap(ActionId.REQ_OTHER_OPTION)"))
+        assertTrue(result.contains("pagerState.animateScrollToPage(if (toOther) 1 else 0)"))
+        assertTrue(result.contains("} else if (pagerState.currentPage == 0) {\n            Text(\n                text = stringResource(R.string.music_request_swipe_hint),"))
+        // The song rows light up as the TV menu's rows; the ring everywhere else.
+        val row = ui.substringAfter("private fun AuraRequestSongRow(").substringBefore("private fun Modifier.auraRequestOptionSurface()")
+        assertTrue(row.contains("it.tvMenuRowPlate(tvMenuFocus, RoundedCornerShape(10.dp)) else it.auraTvRing(RoundedCornerShape(10.dp))"))
+
+        // The tile: Inicio's quick tile, its title and line, the spinner while it searches; its own tap code.
+        val tile = main("ui/tv/TvMusicRequest.kt")
+        for (part in listOf(".height(TvQuickTileHeight)", ".background(TvColors.GroundRaised)", "TvColors.FocusOutline", "ActionLog.tap(ActionId.TV_HOME_REQUEST)", "if (loading) {")) {
+            assertTrue(part, tile.contains(part))
+        }
+        assertFalse("no glass or blur on a TV GPU", tile.contains("haze") || tile.contains("blur("))
+
+        // TV Inicio: right above the quick tiles, no longer under the last shelf; the phone's Inicio unchanged.
+        val tvHome = main("ui/tv/TvHomeScreen.kt")
+        val request = tvHome.indexOf("AuraMusicRequestCard(modifier = Modifier.fillMaxWidth(), tv = true)")
+        assertTrue(request > tvHome.indexOf("item(key = \"tv_home_quick\")") && request < tvHome.indexOf("quick.chunked(TV_QUICK_COLUMNS)"))
+        assertFalse(tvHome.contains("tv_home_request"))
+        assertFalse(main("ui/newui/AuraHomeScreen.kt").substringAfter("AuraMusicRequestCard(").substringBefore("\n                    }").contains("tv ="))
+
+        // The panel lands on the given control instead of its first one, on a remote only.
+        val host = main("ui/tv/TvMenuHost.kt")
+        assertTrue(host.contains("if (initialFocus != null && rememberAuraTvFocus()) {"))
+        assertTrue(host.contains(".then(if (initialFocus == null) Modifier.tvInitialFocus(content) else Modifier)"))
     }
 }
