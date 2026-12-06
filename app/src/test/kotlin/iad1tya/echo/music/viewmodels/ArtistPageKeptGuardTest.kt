@@ -9,7 +9,9 @@ import org.junit.Test
 /**
  * Row ROWND3B (owner 2026-12-06): «que se quede en caché a menos que algo cambie». The artist page kept on the phone stands without
  * asking YouTube again while younger than a day ([ArtistCompletedData.CHECK_EVERY_MS], the same check as the page's other kept parts),
- * or always on mobile data with Data Saver on; «Reintentar» and a hide setting changed on the page still ask YouTube.
+ * or always on mobile data with Data Saver on; «Reintentar» and a hide setting changed on the page still ask YouTube. The page is kept
+ * as YouTube sent it, so today's hide settings and unavailable marks apply to it as to a live page, and a «Videos oficiales» shelf the
+ * app built is never taken from it (its search runs again, so «Ver todos» pages with this artist's continuation).
  */
 class ArtistPageKeptGuardTest {
 
@@ -40,8 +42,19 @@ class ArtistPageKeptGuardTest {
         assertTrue(fetch.contains("ArtistPageCache.keptIsEnough(at, System.currentTimeMillis(), ArtistCompletedData.CHECK_EVERY_MS, saverOnMobile)"))
         assertTrue(fetch.contains("iad1tya.echo.music.playback.NetworkStreamQuality.Network.MOBILE"))
         assertTrue(fetch.contains("(kept?.let { Result.success(it) } ?: YouTube.artist(effectiveArtistId))"))
-        assertTrue(fetch.contains("if (kept == null) launch { ArtistPageCache.save(context, artistId, filteredPage) }"))
-        assertTrue(fetch.contains("ArtistPageCache.save(context, artistId, updated, savedAtMs = keptAt.takeIf { kept != null })"))
+        // Kept unfiltered: read from disk (not the filtered page on screen) and filtered below like a live answer.
+        assertTrue(fetch.contains("ArtistPageCache.load(context, artistId)?.let { p ->\n                        p.copy(sections = p.sections.filterNot { it.title.equals(\"Videos oficiales\", ignoreCase = true) })"))
+        assertFalse(fetch.contains("artistPage?.takeIf {\n                    ArtistPageCache.keptIsEnough("))
+        assertTrue(fetch.contains("if (kept == null) launch { ArtistPageCache.save(context, artistId, page) }"))
+        assertFalse(fetch.contains("ArtistPageCache.save(context, artistId, filteredPage)"))
+        assertFalse(fetch.contains("ArtistPageCache.save(context, artistId, updated"))
+        assertTrue(fetch.contains("sections = page.sections.filterNot { isAppearsOnSectionTitle(it.title) } +"))
+        assertTrue(fetch.contains("ArtistPageCache.save(context, artistId, keptWithGuests, savedAtMs = keptAt.takeIf { kept != null })"))
+        val filter = fetch.substringAfter(".onSuccess { page ->").substringBefore("val filteredPage = page.copy(sections = filteredSections)")
+        assertTrue(filter.contains("UnavailableSongs.playableOnly(section.items.filterExplicit(hideExplicit).filterVideoSongs(hideVideoSongs).filterYoutubeShorts(hideYoutubeShorts))"))
+        // The single «Videos oficiales» search still sets «Ver todos»' continuation for the artist shown.
+        assertTrue(fetch.contains("if (page.sections.any { isNativeOrOfficialVideosSection(it) }) return@launch"))
+        assertTrue(fetch.contains("ArtistSectionBuffer.videoSearchContinuation =\n                                searchResult.continuation"))
         val cache = main("utils/ArtistPageCache.kt")
         assertTrue(cache.contains("savedAtMs?.let { file.setLastModified(it) }"))
         assertTrue(cache.contains("suspend fun savedAt(context: Context, artistId: String): Long? = withContext(Dispatchers.IO)"))
