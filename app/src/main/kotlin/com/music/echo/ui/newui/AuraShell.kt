@@ -1215,20 +1215,16 @@ fun AuraMiniPlayer(
                         // glass re-blurring the screen on every frame for a pill nobody sees.
                         Modifier.background(shellGlassTint)
                     } else if (pillInteractiveGlass) {
-                        // The glass now stays through the sheet drag, so its press state outlives the touch
-                        // it was cut off from: a fresh one whenever the pill starts or stops answering.
-                        key(gesturesEnabled) {
-                            Modifier.liquidGlassInteractive(
-                                config = pillGlassConfig,
-                                shape = pillShape,
-                                pressedScale = 1.04f,
-                                backgroundLuminance = rememberShellBackdropLuminance(),
-                                // Its `pointerInput` is a hit-test target: left on, the invisible strip of the
-                                // expanded sheet would own the whole top 64 dp (header, Cast) and give the
-                                // player under it none of those touches.
-                                interactive = gesturesEnabled,
-                            )
-                        }
+                        Modifier.liquidGlassInteractive(
+                            config = pillGlassConfig,
+                            shape = pillShape,
+                            pressedScale = 1.04f,
+                            backgroundLuminance = rememberShellBackdropLuminance(),
+                            // Its `pointerInput` is a hit-test target, so it lives only while the pill shows: the
+                            // invisible strip of the expanded sheet takes the tint branch above (row 372). Through
+                            // the sheet drag it keeps the press under the finger instead of dropping it in one frame.
+                            interactive = glassLive,
+                        )
                     } else if (pillHazeState != null && pillGlassConfig.miniPlayerEnabled) {
                         // ALWAYS-SAMPLING chrome (owner 2026-08-31) — same contract as the nav
                         // bar: live glass through scrolls. No source → SurfaceFill, byte-identical.

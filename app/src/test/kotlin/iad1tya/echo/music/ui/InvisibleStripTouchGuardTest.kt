@@ -37,7 +37,7 @@ class InvisibleStripTouchGuardTest {
         assertEquals(
             "los cinco botones de la píldora deben llevar `interactive = gesturesEnabled`",
             5,
-            Regex("interactive = gesturesEnabled,").findAll(shell).count() - 1, // minus the glass recipe's own
+            Regex("interactive = gesturesEnabled,").findAll(shell).count(),
         )
         assertTrue(shell.contains("if (gesturesEnabled) Modifier.shieldTapsFromAncestorDrags() else Modifier"))
         assertTrue(shell.contains("if (gesturesEnabled) {\n                            Modifier.unstealableClick"))
@@ -48,7 +48,12 @@ class InvisibleStripTouchGuardTest {
         val shell = source("AuraShell.kt")
         val glass = shell.indexOf("Modifier.liquidGlassInteractive(")
         assertTrue(glass > 0)
-        assertTrue(shell.substring(glass, glass + 900).contains("interactive = gesturesEnabled"))
+        assertTrue(shell.substring(glass, glass + 900).contains("interactive = glassLive,"))
+        // Row 939: the pill keeps its press through the sheet drag. The pointer input is still gone from the invisible
+        // strip, because an invisible pill (miniAlpha 0, the same alpha the sheet draws it with) never reaches the glass.
+        val tint = shell.indexOf("if (!glassLive && (pillInteractiveGlass ||")
+        assertTrue(tint in 1 until glass)
+        assertTrue(source("AuraPlayer.kt").contains("derivedStateOf { BottomSheetVisuals.miniAlpha(state.progress) > 0f }"))
     }
 
     @Test

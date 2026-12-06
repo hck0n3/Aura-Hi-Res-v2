@@ -5773,7 +5773,7 @@ los mismos botones, gestos, ajustes y acciones (fila 939). Sustituye, solo para 
 
 | Pantalla | Qué cambia |
 |---|---|
-| Mini reproductor ▸ subirlo para abrir el reproductor, soltarlo a medio camino o cerrar el reproductor | Con cristal (interactivo o no), la píldora conserva su cristal mientras se ve; solo cuando ya se ha desvanecido con el reproductor abriéndose pasa a su tinte (antes lo perdía en cuanto se movía 1 dp y volvía de golpe al reposo). |
+| Mini reproductor ▸ subirlo para abrir el reproductor, soltarlo a medio camino o cerrar el reproductor | Con cristal (interactivo o no), la píldora conserva su cristal mientras se ve; solo cuando ya se ha desvanecido con el reproductor abriéndose pasa a su tinte (antes lo perdía en cuanto se movía 1 dp y volvía de golpe al reposo). Con «Cristal interactivo», sigue «pulsada» bajo el dedo mientras sube y vuelve suave al soltarla. |
 | Mini reproductor ▸ deslizar a los lados (cambiar de canción) | Conserva el cristal como desde el 2026-12-03, también si el dedo empieza algo hacia arriba y mueve la hoja. |
 | Mini reproductor ▸ deslizar hacia abajo (quitarlo: para la música) | Sin cambios: ya conservaba el cristal. |
 | Barra de navegación, cápsula flotante y cápsula ancha | Sin cambios: mientras el reproductor se abre o se cierra siguen mostrando el tinte de su cristal. |

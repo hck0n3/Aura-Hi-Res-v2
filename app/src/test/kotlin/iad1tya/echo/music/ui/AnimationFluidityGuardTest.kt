@@ -50,9 +50,12 @@ class AnimationFluidityGuardTest {
         val mini = main("ui/newui/AuraShell.kt").substringAfter("fun AuraMiniPlayer(").substringBefore("private fun Modifier.pointerInputSwipe(")
         assertTrue(mini.contains("glassLive: Boolean = true,"))
         assertFalse("the glass no longer follows the touch gate", mini.contains("if (!gesturesEnabled && (pillInteractiveGlass ||"))
-        // Touch stays on the sheet's rest (row 372); the glass that now outlives the drag gets a fresh press state, so it
-        // never comes back to rest stuck «pressed».
-        assertTrue(mini.contains("key(gesturesEnabled) {\n                            Modifier.liquidGlassInteractive("))
+        // Touch stays on the sheet's rest (row 372). The interactive glass's press follows the finger through the sheet
+        // drag and springs back on release: no fresh press state and no `interactive` flip the frame the sheet moves 1 dp
+        // (that dropped the 1.04 swell and the highlight in one frame, mid-gesture).
+        assertTrue(mini.contains("                        Modifier.liquidGlassInteractive("))
+        assertFalse(mini.contains("key(gesturesEnabled)"))
+        assertTrue(mini.contains("interactive = glassLive,"))
         assertTrue(mini.contains("val swipeEnabled = swipeThumbnailPref && !isListenTogetherGuest && gesturesEnabled"))
         // Sideways: the ground and the glass row ride the same offset before their clip, nothing gates the glass on the swipe.
         assertTrue(mini.split(".offset { IntOffset(offsetX.value.roundToInt(), 0) }\n                .clip(pillShape)").size - 1 == 2)
