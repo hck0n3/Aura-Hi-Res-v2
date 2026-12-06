@@ -60,6 +60,18 @@ object FunctionNameExtractor {
      * - N-transform: GU(6, 6010, n) with 87-element self-referential array
      */
     private val KNOWN_PLAYER_CONFIGS = mapOf(
+        // player_ias 05692067 (2026-12-06): sig=Ea(9,1545,Fa(25,7487,sig)); n=g.Ca URL round-trip trick. Same values as the
+        // entry published in player_configs.json on main, run through scripts/verify/player_verify.mjs (sig PASS, n PASS).
+        "05692067" to HardcodedPlayerConfig(
+            sigFuncName = "_expr_sig",
+            sigConstantArg = null,
+            sigJsExpression = "Ea(9,1545,Fa(25,7487,INPUT))",
+            nFuncName = "_expr_n",
+            nArrayIndex = null,
+            nConstantArgs = null,
+            nJsExpression = "(function(n){try{var u=new g.Ca('https://x.googlevideo.com/videoplayback?n='+n,true);var t=u.get('n');return(t&&t!==n)?t:n;}catch(e){return n;}})(INPUT)",
+            signatureTimestamp = 20788
+        ),
         // player_ias b485e332 (2026-11-26): sig=Yo(3,7911,Zo(2,253,sig)); n=g.Xo URL round-trip trick. Built by
         // scripts/player_extract.py from the live base.js and run through scripts/verify/player_verify.mjs (sig PASS, n PASS).
         "b485e332" to HardcodedPlayerConfig(
