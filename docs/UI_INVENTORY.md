@@ -6209,3 +6209,20 @@ resultados (sección 11.2, Enter) tampoco.
 - la cabecera «Sugerencias» y la cabecera «Mejor resultado» (la tarjeta del resultado principal ocupa su lugar);
 - tocar una canción ya no empieza la «radio automática» de esa canción ni cierra el panel: suena como desde la pantalla de
   resultados.
+## Anexo 2026-12-06 (S2): la «E» de explícito, en recuadro y al inicio del título — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-06): «Las canciones explícita tiene que salirme como ese estilo que te mandé el indicador. Tiene que salir al
+inicio» (captura de Apple Music). Fila ROWN2A. La «E» es siempre el mismo recuadro gris redondeado, delante del título y centrado
+en su primera línea; un título largo sigue terminando en «…» y un título no explícito no se sangra. TalkBack sigue diciendo
+«Explícito».
+
+| Pantalla | Qué cambia |
+|---|---|
+| Toda fila de canción o vídeo de la interfaz Aura (Biblioteca, Inicio, artista, Buscar y sus sugerencias, Historial, Tu año en Aura, listas, álbumes, colecciones) | La «E» pasa del final de la fila (texto tenue) o de detrás del título (listas al estilo Apple) al recuadro delante del título. |
+| Panel ancho (columnas título · artista · género · duración) | El recuadro, delante del título dentro de su columna. |
+| Tarjetas y pósteres de álbum o canción; Buscar a lo ancho y su panel de detalle | El recuadro pasa de detrás a delante del título. |
+| Novedades ▸ el estreno destacado | La «E» sale de la fila de fecha y año y va delante del título. La «E» de la esquina de las portadas sigue igual. |
+| Minirreproductor | La «E» de texto delante del artista pasa a ser el recuadro delante del título. |
+| Cola (Sonando, siguientes, Automix y la cola ancha) | **Nuevo:** el recuadro delante del título de las explícitas; el chip de la mezcla inteligente sigue detrás del título. |
+| Modo TV ▸ filas de canciones (álbum, listas en línea y locales, biblioteca, locales, artista y su «Ver todo», historial, Tu año en Aura) | **Nuevo:** el recuadro, algo más grande, delante del título. |
+| Reproductor completo, interfaz clásica, cabecera del álbum | Sin cambios. |
