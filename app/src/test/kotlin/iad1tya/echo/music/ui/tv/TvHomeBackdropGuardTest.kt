@@ -1,8 +1,11 @@
 package iad1tya.echo.music.ui.tv
 
+import androidx.compose.runtime.saveable.SaverScope
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -27,14 +30,36 @@ class TvHomeBackdropGuardTest {
         val home = main("ui/tv/TvHomeScreen.kt")
         // Seeded from the hero shelf, whatever its kind; a newer feed's first card while the remote has chosen none.
         assertTrue(home.contains("val heroSeed = feed.hero?.firstOrNull()?.toTvTile(kinds)"))
-        assertTrue(home.contains("val focus = remember { mutableStateOf(heroSeed) }"))
-        assertTrue(home.contains("if (focus.value == null || focus.value == seeded.value) focus.value = heroSeed"))
+        assertTrue(home.contains("if (heroSeed != null && !chosen) focus.value = heroSeed"))
         assertFalse("the focus never starts empty again", home.contains("mutableStateOf<TvTile?>(null)"))
+        // Review: «chosen» is its own flag, never «the focus equals the seed» (the remote on the first card would be moved by a
+        // newer feed); every card that writes the focus sets it.
+        assertFalse(home.contains("seeded"))
+        val cardWrites = home.lines().filter { it.contains("onFocused") && it.contains("focus.value = ") }
+        assertTrue(cardWrites.isNotEmpty())
+        assertTrue(cardWrites.joinToString("\n"), cardWrites.all { it.contains("; chosen = true }") })
+        // Review: both kept across navigation, so coming back draws the card the remote left from the first frame, never the
+        // seed and then a jump to the restored card.
+        assertTrue(home.contains("val focus = rememberSaveable(stateSaver = TvFocusTileSaver) { mutableStateOf(heroSeed) }"))
+        assertTrue(home.contains("var chosen by rememberSaveable { mutableStateOf(false) }"))
         // A card without artwork keeps the one behind it.
         assertTrue(home.contains("LaunchedEffect(heroTile?.artworkUrl) { heroTile?.artworkUrl?.let { lastArt = it } }"))
         assertTrue(home.contains("TvBackdrop(url = heroTile?.artworkUrl ?: lastArt, modifier = Modifier.tvBleedUnderTopBar(), wash = true)"))
         // The hero still reads the same focus (the fold, row of TvHomeHeroFoldGuardTest, is untouched).
         assertTrue(home.contains("TvHomeHero(focus, Modifier.tvFoldedHeight(TvHomeHeroHeight) { heroHeight.value })"))
+    }
+
+    @Test
+    fun `the focused card survives navigation with what the backdrop and the hero draw`() {
+        val scope = object : SaverScope {
+            override fun canBeSaved(value: Any) = true
+        }
+        val tile = TvTile(key = "k", title = "t", subtitle = null, artworkUrl = "https://a/b", round = true, description = "d")
+        val saved = with(TvFocusTileSaver) { scope.save(tile) }
+        assertNotNull(saved)
+        assertEquals(tile, TvFocusTileSaver.restore(saved!!))
+        // No card yet: nothing saved, so the screen starts again from the seed.
+        assertNull(with(TvFocusTileSaver) { scope.save(null) })
     }
 
     @Test

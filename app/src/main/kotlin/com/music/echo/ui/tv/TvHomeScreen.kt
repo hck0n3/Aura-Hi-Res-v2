@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -230,14 +231,12 @@ internal fun TvHomeScreen(
     // two, never the whole screen.
     // Inicio is never bare (owner 2026-12-05: «el Inicio está sin fondo hasta que paso por la sección de Para ti»): until the
     // remote rests on a card, the first card of the hero shelf, whatever its kind — and a newer feed's first card, while the
-    // remote still has not chosen one.
+    // remote still has not chosen one. Both kept across navigation: back on Inicio, the card the remote left, from the first frame.
     val heroSeed = feed.hero?.firstOrNull()?.toTvTile(kinds)
-    val focus = remember { mutableStateOf(heroSeed) }
-    val seeded = remember { mutableStateOf(heroSeed) }
+    val focus = rememberSaveable(stateSaver = TvFocusTileSaver) { mutableStateOf(heroSeed) }
+    var chosen by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(heroSeed) {
-        if (heroSeed == null) return@LaunchedEffect
-        if (focus.value == null || focus.value == seeded.value) focus.value = heroSeed
-        seeded.value = heroSeed
+        if (heroSeed != null && !chosen) focus.value = heroSeed
     }
     val listState = rememberLazyListState()
     // The hero folds by the FOCUS, never by the scroll: folding it by the list's own scroll resized the list, which scrolled it
@@ -300,7 +299,7 @@ internal fun TvHomeScreen(
                         tile = tile,
                         memory = memory,
                         active = yt.id == mediaMetadata?.id || yt.id == mediaMetadata?.album?.id,
-                        onFocused = { focus.value = tile },
+                        onFocused = { focus.value = tile; chosen = true },
                         onClick = { ActionLog.tap(ActionId.TV_HOME_ITEM); actions.openYt(yt) },
                         onLongClick = { ActionLog.tap(ActionId.TV_HOME_ITEM_MENU); actions.menuYt(yt) },
                     )
@@ -322,7 +321,7 @@ internal fun TvHomeScreen(
                         tile = tile,
                         memory = memory,
                         active = song.id == mediaMetadata?.id,
-                        onFocused = { focus.value = tile },
+                        onFocused = { focus.value = tile; chosen = true },
                         onClick = { ActionLog.tap(ActionId.TV_HOME_ITEM); actions.openLocal(song) },
                         onLongClick = { ActionLog.tap(ActionId.TV_HOME_ITEM_MENU); actions.menuLocal(song) },
                     )
@@ -473,7 +472,7 @@ internal fun TvHomeScreen(
                                         memory = memory,
                                         active = entry.active,
                                         modifier = Modifier.weight(1f),
-                                        onFocused = if (entry.followsFocus) ({ focus.value = entry.tile }) else null,
+                                        onFocused = if (entry.followsFocus) ({ focus.value = entry.tile; chosen = true }) else null,
                                         onClick = entry.onClick,
                                         onLongClick = entry.onLongClick,
                                     )
@@ -500,7 +499,7 @@ internal fun TvHomeScreen(
                                             TvCard(
                                                 tile = tile,
                                                 memory = memory,
-                                                onFocused = { focus.value = tile },
+                                                onFocused = { focus.value = tile; chosen = true },
                                                 onClick = { ActionLog.tap(ActionId.TV_HOME_ITEM); actions.openLocal(li) },
                                                 onLongClick = { ActionLog.tap(ActionId.TV_HOME_ITEM_MENU); actions.menuLocal(li) },
                                             )
@@ -549,7 +548,7 @@ internal fun TvHomeScreen(
                                         TvCard(
                                             tile = tile,
                                             memory = memory,
-                                            onFocused = { focus.value = tile },
+                                            onFocused = { focus.value = tile; chosen = true },
                                             onClick = {
                                                 ActionLog.tap(ActionId.TV_HOME_ITEM)
                                                 navController.navigate(
@@ -622,6 +621,23 @@ internal fun TvHomeScreen(
 
 /** Inicio's hero, at its full height (folded to 0 when the list leaves the top). */
 internal val TvHomeHeroHeight = 200.dp
+
+/** Inicio's focused card across navigation: what the backdrop and the hero draw of it (its glyph is drawn by the card only). */
+internal val TvFocusTileSaver = listSaver<TvTile?, Any?>(
+    save = { tile ->
+        if (tile == null) emptyList() else listOf(tile.key, tile.title, tile.subtitle, tile.artworkUrl, tile.round, tile.description)
+    },
+    restore = {
+        TvTile(
+            key = it[0] as String,
+            title = it[1] as String,
+            subtitle = it[2] as String?,
+            artworkUrl = it[3] as String?,
+            round = it[4] as Boolean,
+            description = it[5] as String?,
+        )
+    },
+)
 
 /**
  * The backdrop of Inicio: the focused card's artwork once the focus rests ([rememberTvDebounced]), over its colours; reads the

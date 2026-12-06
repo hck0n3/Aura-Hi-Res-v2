@@ -5788,7 +5788,7 @@ aspecto**: los mismos estantes, tarjetas, botones, ajustes y acciones (fila 940)
 
 | Pantalla | Qué cambia |
 |---|---|
-| TV ▸ Inicio, al abrir la app o al volver desde otra pestaña | Desde el primer momento, el fondo y el título grande de arriba muestran la primera tarjeta de «Para ti» (o del estante que ocupe su lugar: «Escuchado recientemente», la mezcla del momento o la de la IA). Al mover el mando a otra tarjeta, el fondo la sigue como antes. |
+| TV ▸ Inicio, al abrir la app o al volver desde otra pestaña | Desde el primer momento, el fondo y el título grande de arriba muestran la primera tarjeta de «Para ti» (o del estante que ocupe su lugar: «Escuchado recientemente», la mezcla del momento o la de la IA). Al mover el mando a otra tarjeta, el fondo la sigue como antes. Al volver a Inicio, si el mando ya había elegido una tarjeta, se ve esa desde el primer momento (sin pasar antes por la de «Para ti»). |
 | TV ▸ Inicio ▸ una tarjeta sin carátula (pódcast o canción local sin portada) | El fondo se queda con la última carátula en vez de desaparecer. El título de arriba sigue mostrando la tarjeta elegida. |
 | TV ▸ Inicio ▸ fondo | Toda la pantalla toma los colores de la carátula (los mismos tonos que el Inicio del móvil, quietos) y la carátula se funde en ellos por la izquierda y por abajo, sin bordes. Cambia con un fundido. |
 | TV ▸ reproductor | Con «Canvas (lienzo)» encendido (Ajustes ▸ Apariencia) y una canción que lo tenga, su vídeo corto en bucle se ve a pantalla completa detrás de los controles, como en Spotify, con el mismo oscurecido que la foto. Sin Canvas, con el ajuste apagado, en modo vídeo, con la letra, «Información» o la cola abiertas, o transmitiendo: la foto del artista como antes. |
