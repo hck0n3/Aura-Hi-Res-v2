@@ -2155,6 +2155,8 @@ class MainActivity : ComponentActivity() {
                             (glassEffectConfig.navBarEnabled || glassEffectConfig.miniPlayerEnabled) &&
                             !playerBottomSheetState.isExpanded,
                     )
+                    // Row ROWNE8: the saved lists wear the list frame on every screen, phone and TV.
+                    iad1tya.echo.music.ui.newui.AuraSavedListsSync()
 
                     // SHELL GLASS (A1): the one haze source the shell chrome samples — nav bar, mini
                     // pill and (2026-08-29) the global top bar. Provided only while the Liquid Glass

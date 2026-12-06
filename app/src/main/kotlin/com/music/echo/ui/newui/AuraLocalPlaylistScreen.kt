@@ -1718,7 +1718,11 @@ private fun AuraLocalPlaylistHeader(
                     .padding(bottom = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                AuraAlbumHero(
+                // Row ROWNE8 (owner 2026-12-06: «Cuando entre dentro de las playlist quiero que siempre mantenga el mismo diseño
+                // con marcos»): a list that wears the frame shows it whole, name, mark and ✎, as a centred card.
+                if (generated != null) {
+                    AuraFramedHeaderCard { cover(AURA_WIDE_TOP_COVER) }
+                } else AuraAlbumHero(
                     thumbnailUrl = when {
                         generated != null -> coverEditor.displayThumbnail
                         playlist.thumbnails.size == 1 -> coverEditor.displayThumbnail
@@ -1732,7 +1736,6 @@ private fun AuraLocalPlaylistHeader(
                     listState = listState,
                     seed = contextId,
                     mosaic = if (playlist.thumbnails.size >= 2) playlist.thumbnails else null,
-                    generated = generated?.copy(lettering = false),
                     overlay = if (editable) {
                         {
                             OverlayEditButton(

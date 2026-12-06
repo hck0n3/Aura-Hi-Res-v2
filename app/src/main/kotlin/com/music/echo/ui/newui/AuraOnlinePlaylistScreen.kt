@@ -1056,6 +1056,22 @@ private fun AuraOnlinePlaylistHeader(
                     .padding(bottom = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+            // Row ROWNE8 (owner 2026-12-06: «Cuando entre dentro de las playlist quiero que siempre mantenga el mismo diseño con
+            // marcos»): a list that wears the frame shows it whole, name and mark, as a centred card; any other keeps the hero.
+            val generated = auraGeneratedCoverFor(playlist)
+            if (generated != null) {
+                AuraFramedHeaderCard {
+                    AuraCover(
+                        thumbnailUrl = playlist.thumbnail,
+                        size = AURA_WIDE_TOP_COVER,
+                        seed = playlist.id,
+                        shape = AuraShapes.Artwork,
+                        decodeTo = if (rememberLeanMode()) 640 else 900,
+                        ratio = 1f,
+                        generated = generated,
+                    )
+                }
+            } else {
             // 🔴 LA PORTADA, DE LADO A LADO (dueño, 2026-09-17, punto 6: *"hacer que la portada ocupe
             // todo el ancho de la pantalla, de lado a lado, sin orillas, manteniendo el efecto de cristal
             // borroso en la parte inferior para crear un diseño en armonía y que se vea completa, similar
@@ -1097,7 +1113,6 @@ private fun AuraOnlinePlaylistHeader(
                             shape = RectangleShape,
                             decodeTo = if (lean) 640 else 1200,
                             ratio = 1f,
-                            generated = auraGeneratedCoverFor(playlist)?.copy(lettering = false),
                         )
                     }
 
@@ -1135,6 +1150,7 @@ private fun AuraOnlinePlaylistHeader(
                             ),
                     )
                 }
+            }
             }
 
                 Spacer(Modifier.height(18.dp))

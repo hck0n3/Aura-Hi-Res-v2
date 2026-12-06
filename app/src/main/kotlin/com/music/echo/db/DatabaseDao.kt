@@ -1244,6 +1244,10 @@ interface DatabaseDao {
     @Query("SELECT *, (SELECT COUNT(*) FROM playlist_song_map WHERE playlistId = playlist.id) AS songCount FROM playlist WHERE browseId = :browseId ORDER BY bookmarkedAt IS NULL, rowId LIMIT 1")
     fun playlistByBrowseId(browseId: String): Flow<Playlist?>
 
+    /** Row ROWNE8: the library's lists saved from YouTube (the playlist table only, so a song added to a list does not re-run it). */
+    @Query("SELECT * FROM playlist WHERE browseId IS NOT NULL AND bookmarkedAt IS NOT NULL")
+    fun savedOnlinePlaylists(): Flow<List<PlaylistEntity>>
+
     /**
      * EVERY local row for a remote playlist, including rows the user un-saved/removed (bookmarkedAt
      * NULL) and any accidental duplicates. The sync MUST look here, not through the Library-filtered

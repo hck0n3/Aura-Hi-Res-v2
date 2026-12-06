@@ -3,9 +3,15 @@ package iad1tya.echo.music.ui.newui
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
@@ -53,21 +59,31 @@ import kotlin.math.roundToInt
  * [auraGeneratedCoverFor], so every screen of row 961 draws it), and on an artist's page the YouTube lists of the artist's own
  * playlists shelf ([auraArtistShelfCover]); the «Aparece en» shelf goes back to YouTube's own artwork. A cover the user chose with
  * the ✎ and a Spotify/Apple artwork keep theirs.
+ *
+ * Registry ROWNE8 — owner 2026-12-06: «Todos los estilos de las listas que yo cree más las que crea YouTube Music las quiero con
+ * los marcos que te pedí» and «Cuando entre dentro de las playlist quiero que siempre mantenga el mismo diseño con marcos»; asked,
+ * «Aparece en» → «Con marco también», and also «Las que crea Aura» and «Guardadas de otras personas». Every list of row 961 wears
+ * this frame (YouTube Music's, Aura's: the mark in the corner is Aura's own), plus the lists YouTube Music's channel publishes,
+ * the lists saved in the library and «Aparece en»; below [AURA_GENERATED_TEXT_MIN] the mark stays and only the name goes; a
+ * list's page on the phone draws it whole as a card ([AuraFramedHeaderCard]).
  */
 
 /** YouTube's automatic lists of the account (Liked Music, Episodes for later), left out like the library sync does. */
 private val YT_AUTOMATIC_LISTS = setOf("LM", "SE")
 
-internal fun auraFramedCover(title: String, listId: String) =
-    AuraGeneratedCover(AuraCoverOrigin.Frame, title, frameKey = listId.removePrefix("VL"))
+internal fun auraFramedCover(title: String, listId: String) = auraListCover(AuraCoverOrigin.Frame, title, listId)
 
 /**
- * A library list made by the user, in Aura or on their YouTube account: editable, with the app's own id (`LP` + 8 letters, so not
- * Me gusta, Descargado, the Spotify copies nor Aura's automatic lists) that is not Aura's mark (row 961), and a cover from YouTube.
- * Pure, for test.
+ * A library list made by the user, in Aura or on their YouTube account (editable), or someone else's list saved from YouTube
+ * (its [browseId], row ROWNE8): the app's own id (`LP` + 8 letters, so not Me gusta, Descargado, the Spotify copies nor Aura's
+ * automatic lists) that is not Aura's mark (row 961), and a cover from YouTube. Pure, for test.
  */
-internal fun auraOwnListFramed(id: String, isEditable: Boolean, thumbnailUrl: String?): Boolean =
-    isEditable && LibrarySyncCore.isOwnPlaylistId(id) && !PlaylistEntity.isAuraPlaylistId(id) && auraFrameArtFromYoutube(thumbnailUrl)
+internal fun auraOwnListFramed(id: String, isEditable: Boolean, browseId: String?, thumbnailUrl: String?): Boolean =
+    (isEditable || browseId != null) && LibrarySyncCore.isOwnPlaylistId(id) && !PlaylistEntity.isAuraPlaylistId(id) &&
+        auraFrameArtFromYoutube(thumbnailUrl)
+
+/** YouTube's channel names on the lists it publishes itself, as HomeViewModel reads them (not UI text). Pure, for test. */
+internal fun auraYtMusicAuthor(name: String?): Boolean = name == "YouTube Music" || name == "YouTube"
 
 /** The user's own list as YouTube gives it (its page, the account's library): editable and not an automatic one. Pure, for test. */
 internal fun auraOwnYtListFramed(id: String, isEditable: Boolean, thumbnail: String?): Boolean =
@@ -104,15 +120,15 @@ internal fun auraArtistShelfKind(section: ArtistSection): AuraArtistShelfKind {
 }
 
 /**
- * A list's cover on an artist's page: «Aparece en» keeps YouTube's own artwork, the artist's playlists shelf draws the frame on the
- * lists that come from YouTube (Spotify, Apple and «This Is» tiles keep theirs), any other shelf as everywhere else (row 961).
- * Pure, for test.
+ * A list's cover on an artist's page: «Aparece en» (row ROWNE8, reversing row 979's «leave it alone») and the artist's playlists
+ * shelf draw the frame on the lists that come from YouTube (Spotify, Apple and «This Is» tiles keep theirs), any other shelf as
+ * everywhere else (row 961). Pure, for test.
  */
 internal fun auraArtistShelfCover(item: YTItem, kind: AuraArtistShelfKind): AuraGeneratedCover? {
     if (item !is PlaylistItem) return null
     return when (kind) {
-        AuraArtistShelfKind.Guest -> null
-        AuraArtistShelfKind.Playlists -> if (ArtistLists.isListTile(item)) null else auraFramedCover(item.title, item.id)
+        AuraArtistShelfKind.Guest, AuraArtistShelfKind.Playlists ->
+            if (ArtistLists.isListTile(item)) null else auraFramedCover(item.title, item.id)
         AuraArtistShelfKind.Other -> auraGeneratedCoverFor(item)
     }
 }
@@ -172,8 +188,8 @@ internal object AuraFrameGeometry {
 }
 
 /**
- * The frame, drawn inside [AuraCover]'s frame like [AuraGeneratedArt] (which hands it [AuraCoverOrigin.Frame]). Below
- * [AURA_GENERATED_TEXT_MIN], or without [AuraGeneratedCover.lettering] (a page's full-bleed hero), only the colour and the photo.
+ * The frame, drawn inside [AuraCover]'s frame by [AuraGeneratedArt]. Below [AURA_GENERATED_TEXT_MIN] the colour, the photo and
+ * the mark (the name would not be legible); without [AuraGeneratedCover.lettering], only the colour and the photo.
  */
 @Composable
 internal fun AuraFramedArt(
@@ -188,6 +204,8 @@ internal fun AuraFramedArt(
     val ground = remember(colourKey) { AuraFrameColours.ground(colourKey) }
     val ink = remember(ground) { Color(AuraFrameColours.ink(ground)) }
     val lettering = cover.lettering && frame >= AURA_GENERATED_TEXT_MIN
+    // Row ROWNE8: a small cover (a list row, a small tile) keeps the mark, so it reads as the same frame.
+    val mark = cover.lettering
     val margin = frame * AuraFrameGeometry.MARGIN
     val photo = frame * AuraFrameGeometry.PHOTO
     Box(modifier = modifier.fillMaxSize().background(Color(ground))) {
@@ -209,13 +227,15 @@ internal fun AuraFramedArt(
                 )
             }
         }
-        if (lettering) {
+        if (mark) {
             Image(
                 painter = painterResource(R.drawable.ic_launcher_aura_mono),
                 contentDescription = null,
                 colorFilter = ColorFilter.tint(ink),
                 modifier = Modifier.align(Alignment.TopEnd).size(frame * AuraFrameGeometry.MARK_BOX),
             )
+        }
+        if (lettering) {
             // The name runs up beside the photo, from its foot to its top; above the ✎ when the card draws one there.
             val band = AuraFrameGeometry.band(frame)
             val bottom = if (cover.buttonBottomEnd) margin.coerceAtLeast(AURA_GENERATED_BUTTON_CLEAR) else margin
@@ -259,4 +279,23 @@ private fun Modifier.auraReadsUpward(): Modifier = layout { measurable, constrai
             y = (placeable.width - placeable.height) / 2,
         ) { rotationZ = -90f }
     }
+}
+
+/**
+ * Row ROWNE8, a list's page on the phone: the frame whole, with its name and mark, as a card centred under the top bar (the
+ * wide pane's size, [AURA_WIDE_TOP_COVER]). The full-bleed hero would start the name inside the band that blurs and dissolves
+ * into the page, and put the mark under the status bar.
+ */
+@Composable
+internal fun AuraFramedHeaderCard(content: @Composable BoxScope.() -> Unit) {
+    Box(
+        modifier = Modifier
+            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
+            // The top bar's height (its back button and padding), the spacer the phone's centred cover always had.
+            .padding(top = 56.dp)
+            .size(AURA_WIDE_TOP_COVER)
+            .clip(AuraShapes.Artwork)
+            .auraArtworkEdge(AuraShapes.Artwork),
+        content = content,
+    )
 }
