@@ -82,7 +82,7 @@ object DiagnosticHeader {
                 "Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}) " +
                 "abi=${field { Build.SUPPORTED_ABIS.firstOrNull() ?: "?" }}"
         )
-        // Row 992: the cipher and EJS pages run in the system WebView; an old one that cannot update explains a lot.
+        // Row 946: the cipher and EJS pages run in the system WebView; an old one that cannot update explains a lot.
         appendLine("WebView  : ${runCatching { webViewLine() }.getOrDefault("unknown")}")
         appendLine(
             "Locale   : app=${field { resolveAppLanguageTag(context) }} " +

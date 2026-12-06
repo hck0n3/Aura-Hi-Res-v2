@@ -15,12 +15,12 @@ internal object MemoryReport {
     const val WARN_PERCENT = 85
     const val REARM_PERCENT = 70
 
-    /** Row 995: the periodic line is due on elapsed time — the 5 s tick restarts on every pause or rebuffer. */
+    /** Row 949: the periodic line is due on elapsed time — the 5 s tick restarts on every pause or rebuffer. */
     const val REPORT_EVERY_MS = REPORT_EVERY_TICKS * 5_000L
 
     private const val MB = 1024L * 1024L
 
-    /** The last MEM line written (row 995), for the crash report: an OOM may leave no app.log to read. */
+    /** The last MEM line written (row 949), for the crash report: an OOM may leave no app.log to read. */
     @Volatile
     var lastLine: String? = null
 
@@ -33,7 +33,7 @@ internal object MemoryReport {
             "Last MEM: " + (lastLine ?: "none") + "\n"
 
     /**
-     * Row 995: connected media-session controllers as counts — all of them, those from another package, and the
+     * Row 949: connected media-session controllers as counts — all of them, those from another package, and the
      * remote ones by kind. Never a package name in the line.
      */
     fun controllerCounts(packages: List<String>, ownPackage: String): List<Pair<String, Int>> {
@@ -65,7 +65,7 @@ internal object MemoryReport {
         )
     }
 
-    // Row 995: every MainActivity this process created, held WEAKLY — a count that stays above 1 is a leaked activity.
+    // Row 949: every MainActivity this process created, held WEAKLY — a count that stays above 1 is a leaked activity.
     private val activityRefs = ArrayList<java.lang.ref.WeakReference<Any>>()
     private var activitiesCreated = 0
 

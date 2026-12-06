@@ -8595,11 +8595,11 @@ class MusicService :
     /** [iad1tya.echo.music.utils.MemoryReport]: false once the high-heap line was written, until the heap goes back down. */
     private var memoryWarnArmed = true
 
-    /** elapsedRealtime of the last periodic MEM line; null until the first one (row 995). */
+    /** elapsedRealtime of the last periodic MEM line; null until the first one (row 949). */
     private var memoryTickAtMs: Long? = null
 
     /** Main thread (the playback tick). Sizes and counts only (AGENTS.md rule 4). */
-    @Suppress("UNUSED_PARAMETER") // row 995: due on elapsed time now; the tick restarts on every pause or rebuffer
+    @Suppress("UNUSED_PARAMETER") // row 949: due on elapsed time now; the tick restarts on every pause or rebuffer
     private fun reportMemory(tick: Int) {
         val runtime = Runtime.getRuntime()
         val used = runtime.totalMemory() - runtime.freeMemory()
@@ -8614,7 +8614,7 @@ class MusicService :
         writeMemoryLine(if (warn) "high" else "tick", warn)
     }
 
-    /** Main thread: the playback tick, and the crossfade swap and cleanup (row 995). Sizes and counts only (AGENTS.md rule 4). */
+    /** Main thread: the playback tick, and the crossfade swap and cleanup (row 949). Sizes and counts only (AGENTS.md rule 4). */
     internal fun writeMemoryLine(event: String, warn: Boolean = false) {
         val runtime = Runtime.getRuntime()
         val live = listOfNotNull(player, secondaryPlayer, fadingPlayer, instantVideoPlayer)

@@ -55,7 +55,7 @@ class CrashHandler private constructor(
         // likely did — blow up INSIDE the handler before anything was persisted, leaving zero trace.
         // This tiny write needs almost no memory and guarantees the next launch has something to show.
         runCatching {
-            // Row 995: a fresh heap reading and the last MEM line; empty if even that cannot be built.
+            // Row 949: a fresh heap reading and the last MEM line; empty if even that cannot be built.
             val rt = Runtime.getRuntime()
             val mem = runCatching { MemoryReport.crashLines(rt.totalMemory() - rt.freeMemory(), rt.maxMemory()) }.getOrDefault("")
             // Self-contained: writeCrash REPLACES the file, and if buildCrashLog succeeds it overwrites
@@ -134,7 +134,7 @@ class CrashHandler private constructor(
             // before the crash could even be classified. Guarded so a missing system service still
             // leaves the stack trace intact.
             runCatching { append(DiagnosticHeader.build(applicationContext, "crash")) }
-            // Row 995: the full report replaces the preliminary one, so the last MEM line goes here too.
+            // Row 949: the full report replaces the preliminary one, so the last MEM line goes here too.
             runCatching { appendLine("Last MEM: ${MemoryReport.lastLine ?: "none"}") }
             appendLine()
             appendLine("Thread: ${thread?.name ?: Thread.currentThread().name}")

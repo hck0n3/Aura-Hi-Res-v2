@@ -8,7 +8,7 @@ import org.junit.Test
 import java.io.File
 
 /**
- * Row 991 (Huawei, 2026-12-06): a cipher WebView that loaded fine and solves neither sig nor n for one player is
+ * Row 945 (Huawei, 2026-12-06): a cipher WebView that loaded fine and solves neither sig nor n for one player is
  * skipped for 10 min instead of being rebuilt (~7 s) for every song. Only that proven outcome counts, and only
  * while iframe_api still names that player (review 2026-12-06: a rotated player is retried at once).
  */
@@ -86,7 +86,7 @@ class UnusableCipherPolicyTest {
     @Test
     fun noAnswerFromIframeApiKeepsTheRetryAndRecordsNothing() {
         val p = UnusableCipherPolicy()
-        assertFalse("a network failure behaves as before row 991", p.onLiveCheck("05692067", 3, null, 1_000L))
+        assertFalse("a network failure behaves as before row 945", p.onLiveCheck("05692067", 3, null, 1_000L))
         assertFalse(p.hasEntry)
     }
 

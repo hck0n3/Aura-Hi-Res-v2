@@ -152,7 +152,7 @@ object PlayerJsFetcher {
     }.getOrNull()
 
     /**
-     * Row 991: the player hash iframe_api names right now — one small GET, no player download, no cache write — or
+     * Row 945: the player hash iframe_api names right now — one small GET, no player download, no cache write — or
      * null on any failure. Tells the cipher path "YouTube rotated" from "same player" without the 3 MB file.
      */
     suspend fun fetchLivePlayerHash(): String? = withContext(Dispatchers.IO) {

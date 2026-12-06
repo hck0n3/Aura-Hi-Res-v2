@@ -926,7 +926,7 @@ internal fun MusicService.prepareSecondaryPlayer(targetIndex: Int) {
     if (secondaryPlayer != null || isCrossfading) return
     if (targetIndex == C.INDEX_UNSET) return
 
-    // Row 994 (OOM after 3.8 h, 2026-12-06): with the Java heap already at the MEM re-arm mark, a second player and its
+    // Row 948 (OOM after 3.8 h, 2026-12-06): with the Java heap already at the MEM re-arm mark, a second player and its
     // buffer is the one allocation this path can avoid. No blend: the single player advances to the next item, as
     // with an album played in order.
     val runtime = Runtime.getRuntime()
@@ -1200,7 +1200,7 @@ internal fun MusicService.performCrossfadeSwap() {
     }
     // Row 723: external equalizers follow the incoming player's session; the outgoing one stays announced while it fades.
     syncAudioEffectSessions()
-    runCatching { writeMemoryLine("xfade-swap") } // row 995: both players alive, counts only
+    runCatching { writeMemoryLine("xfade-swap") } // row 949: both players alive, counts only
 
     crossfadeJob = scope.launch {
         val configured = crossfadeDuration.toLong()
@@ -1373,5 +1373,5 @@ internal fun MusicService.cleanupCrossfade() {
             persistSongUrlCache()
         }
     }
-    runCatching { writeMemoryLine("xfade-end") } // row 995: the outgoing player is released, counts only
+    runCatching { writeMemoryLine("xfade-end") } // row 949: the outgoing player is released, counts only
 }

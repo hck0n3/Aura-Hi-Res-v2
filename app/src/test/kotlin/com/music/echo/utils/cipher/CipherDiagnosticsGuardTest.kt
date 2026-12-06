@@ -6,7 +6,7 @@ import org.junit.Test
 import java.io.File
 
 /**
- * Row 992 (Huawei, 2026-12-06): the shared log said only `preprocess: TypeError` and `usable for neither`, and
+ * Row 946 (Huawei, 2026-12-06): the shared log said only `preprocess: TypeError` and `usable for neither`, and
  * nothing named the WebView. These pin the three diagnostics without letting a challenge value into the log.
  */
 class CipherDiagnosticsGuardTest {

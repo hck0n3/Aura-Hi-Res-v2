@@ -453,7 +453,7 @@ object CipherDeobfuscator {
     }
 
     /**
-     * Row 991: the WebView in hand LOADED, solves neither sig nor n and was built under the current config epoch. If
+     * Row 945: the WebView in hand LOADED, solves neither sig nor n and was built under the current config epoch. If
      * iframe_api still names its player (one small GET), a fresh download is the very same file and would fail the
      * same way: the skip is (re)recorded and nothing is downloaded or rebuilt. Another live player (YouTube rotated)
      * or no answer from iframe_api keeps the fresh-JS retry and records nothing.
@@ -470,11 +470,11 @@ object CipherDeobfuscator {
     }
 
     /**
-     * Row 991: while the WebView is proven unusable for the cached player hash and the current config epoch (at
+     * Row 945: while the WebView is proven unusable for the cached player hash and the current config epoch (at
      * most 10 min), a song goes straight to the next client instead of paying the ~7 s rebuild. While that hash has
      * NO remote config, forceRefresh fetches player_configs.json (at most once per 5 min) and a config published for
      * it moves the epoch and ends the skip in this same call. A CORRECTED config for a hash that already has one is
-     * not fetched here (forceRefresh answers true without a GET): as before row 991, it arrives on a process restart
+     * not fetched here (forceRefresh answers true without a GET): as before row 945, it arrives on a process restart
      * (App start refresh / prewarm) or with the manual refresh in Ajustes ▸ Descifrado de reproducción. There is no
      * hourly timer (1 h only throttles refresh()), and the re-test after the 10 min does not bring it either.
      */

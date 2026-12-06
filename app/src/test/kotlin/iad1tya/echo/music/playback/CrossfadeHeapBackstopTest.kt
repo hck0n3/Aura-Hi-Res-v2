@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Row 994 (OutOfMemoryError after 3.8 h, 2026-12-06): the crossfade secondary — a second ExoPlayer with its own
+ * Row 948 (OutOfMemoryError after 3.8 h, 2026-12-06): the crossfade secondary — a second ExoPlayer with its own
  * buffer — is not built while the Java heap is at or above the MEM re-arm mark. The threshold is MemoryReport's,
  * not a second number, and the skip leaves the single player to advance on its own.
  */

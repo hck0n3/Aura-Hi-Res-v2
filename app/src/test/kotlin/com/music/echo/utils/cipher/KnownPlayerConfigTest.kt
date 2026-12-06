@@ -5,7 +5,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Test
 
 /**
- * Row 990: player 05692067 ships inside the app with the values verified against the real player file
+ * Row 944: player 05692067 ships inside the app with the values verified against the real player file
  * (scripts/verify/player_verify.mjs, sig PASS, n PASS) and published in player_configs.json on main.
  * They are never edited by hand: a different player gets a different entry.
  */

@@ -70,7 +70,7 @@ class EjsSolverWiringGuardTest {
         assertTrue(core.contains("var location = new URL("))
         assertTrue(page.contains("<script src=\"yt.solver.lib.js\"></script>"))
         assertTrue("la lib se publica como globales antes del core", page.indexOf("Object.assign(globalThis, lib)") in 1 until page.indexOf("yt.solver.core.js"))
-        // Row 993: WebViews of Chromium 85-92 lack Object.hasOwn, which the lib's parser calls on every parse; the guarded
+        // Row 947: WebViews of Chromium 85-92 lack Object.hasOwn, which the lib's parser calls on every parse; the guarded
         // polyfill must run before any solver script loads.
         assertTrue("polyfill de Object.hasOwn antes de la lib", page.indexOf("if (!Object.hasOwn) Object.hasOwn = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };") in 1 until page.indexOf("<script src=\"yt.solver.lib.js\"></script>"))
         assertTrue(page.contains("function solve(id, kind, value)") && page.contains("EjsBridge.onSolved(id, kind, String(r))"))
