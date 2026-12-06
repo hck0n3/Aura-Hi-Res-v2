@@ -58,6 +58,7 @@ import iad1tya.echo.music.LocalSyncUtils
 import iad1tya.echo.music.R
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.models.toMediaMetadata
+import iad1tya.echo.music.playback.PlayerConnection
 import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.ui.component.LocalMenuState
 import iad1tya.echo.music.ui.menu.AddToPlaylistDialog
@@ -92,7 +93,6 @@ internal fun AuraExternalListScreen(
     val playerConnection = LocalPlayerConnection.current ?: return
     val database = LocalDatabase.current
     val syncUtils = LocalSyncUtils.current
-    val downloadUtil = LocalDownloadUtil.current
     val isTvOrCar = rememberIsTvOrCar()
 
     val isPlaying by playerConnection.isEffectivelyPlaying.collectAsState()
@@ -141,29 +141,9 @@ internal fun AuraExternalListScreen(
             query = ""
         }
     }
-    val shownRows = remember(rows, query) {
-        if (query.isEmpty()) rows
-        else rows.filter { it.title.contains(query, true) || it.artists.any { a -> a.name.contains(query, true) } }
-    }
+    val shownRows = remember(rows, query) { auraExternalListRows(rows, query) }
 
-    var downloadState by remember { mutableIntStateOf(Download.STATE_STOPPED) }
-    LaunchedEffect(songs) {
-        if (songs.isEmpty()) return@LaunchedEffect
-        downloadUtil.downloads.collect { downloads ->
-            downloadState = when {
-                songs.all { downloads[it.id]?.state == Download.STATE_COMPLETED } ->
-                    Download.STATE_COMPLETED
-
-                songs.all {
-                    downloads[it.id]?.state == Download.STATE_QUEUED ||
-                        downloads[it.id]?.state == Download.STATE_DOWNLOADING ||
-                        downloads[it.id]?.state == Download.STATE_COMPLETED
-                } -> Download.STATE_DOWNLOADING
-
-                else -> Download.STATE_STOPPED
-            }
-        }
-    }
+    val downloadState = rememberAuraSongItemsDownloadState(songs)
 
     // Wide pane only: genre column. The genre is the ARTIST's (on-device GenreCache), never guessed.
     val trackGenres = rememberAuraTrackGenres(
@@ -275,15 +255,7 @@ internal fun AuraExternalListScreen(
                                             ListQueue(title = title, items = songs.map { it.toMediaItem() }),
                                         )
                                     },
-                                    onShuffle = {
-                                        playerConnection.playQueue(
-                                            ListQueue(
-                                                title = title,
-                                                items = songs.shuffled().map { it.toMediaItem() },
-                                                startShuffled = true,
-                                            ),
-                                        )
-                                    },
+                                    onShuffle = { auraExternalListShuffle(playerConnection, title, songs) },
                                     onSearch = { isSearching = true },
                                     onMenu = {
                                         menuState.show {
@@ -468,6 +440,47 @@ internal fun AuraExternalListScreen(
             pinTitleOnScroll = false,
         )
     }
+}
+
+/** The rows «Buscar» leaves of a list of another platform: title or artist matching [query] (all rows with none). Shared with ui/tv. */
+internal fun auraExternalListRows(rows: List<SongItem>, query: String): List<SongItem> =
+    if (query.isEmpty()) rows
+    else rows.filter { it.title.contains(query, true) || it.artists.any { a -> a.name.contains(query, true) } }
+
+/** «Aleatorio» of a list of another platform: its found songs, shuffled, in shuffle mode. Shared by the Aura page and the TV one. */
+internal fun auraExternalListShuffle(playerConnection: PlayerConnection, title: String, songs: List<SongItem>) {
+    playerConnection.playQueue(
+        ListQueue(
+            title = title,
+            items = songs.shuffled().map { it.toMediaItem() },
+            startShuffled = true,
+        ),
+    )
+}
+
+/** `Download.STATE_*` of the whole set of [songs], for the download button and its sheet. Shared with the TV list page. */
+@Composable
+internal fun rememberAuraSongItemsDownloadState(songs: List<SongItem>): Int {
+    val downloadUtil = LocalDownloadUtil.current
+    var downloadState by remember { mutableIntStateOf(Download.STATE_STOPPED) }
+    LaunchedEffect(songs) {
+        if (songs.isEmpty()) return@LaunchedEffect
+        downloadUtil.downloads.collect { downloads ->
+            downloadState = when {
+                songs.all { downloads[it.id]?.state == Download.STATE_COMPLETED } ->
+                    Download.STATE_COMPLETED
+
+                songs.all {
+                    downloads[it.id]?.state == Download.STATE_QUEUED ||
+                        downloads[it.id]?.state == Download.STATE_DOWNLOADING ||
+                        downloads[it.id]?.state == Download.STATE_COMPLETED
+                } -> Download.STATE_DOWNLOADING
+
+                else -> Download.STATE_STOPPED
+            }
+        }
+    }
+    return downloadState
 }
 
 @Composable

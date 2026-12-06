@@ -309,7 +309,7 @@ internal fun TvSearchScreen(navController: NavController) {
  * read-only when the remote leaves it.
  */
 @Composable
-private fun TvSearchField(
+internal fun TvSearchField(
     value: TextFieldValue,
     onValueChange: (TextFieldValue) -> Unit,
     placeholder: String,

@@ -453,6 +453,8 @@ internal fun TvPlayButton(
     size: Dp = TvPlaySize,
     playIcon: ImageVector,
     pauseIcon: ImageVector,
+    /** False (a list still being filled): dimmed and OK does nothing, but it keeps the focus the screen's first focus waits on. */
+    enabled: Boolean = true,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -464,13 +466,13 @@ internal fun TvPlayButton(
             .then(if (focused) Modifier.border(3.dp, TvColors.FocusOutline, CircleShape) else Modifier)
             .padding(if (focused) 5.dp else 0.dp)
             .clip(CircleShape)
-            .background(AuraPalette.Teal)
+            .background(if (enabled) AuraPalette.Teal else AuraPalette.Teal.copy(alpha = 0.4f))
             .clickable(
                 interactionSource = interaction,
                 indication = null,
                 role = Role.Button,
                 onClickLabel = contentDescription,
-                onClick = onClick,
+                onClick = { if (enabled) onClick() },
             ),
     ) {
         Icon(

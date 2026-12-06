@@ -74,6 +74,7 @@ import iad1tya.echo.music.ui.newui.SearchScreenHost
 import iad1tya.echo.music.ui.newui.StatsScreenHost
 import iad1tya.echo.music.ui.newui.SettingsScreenHost
 import iad1tya.echo.music.ui.newui.TopPlaylistScreenHost
+import iad1tya.echo.music.ui.tv.TV_ARTIST_SONGS_MANAGE_ROUTE
 import iad1tya.echo.music.ui.tv.TV_AUTO_PLAYLIST_MANAGE_ROUTE
 import iad1tya.echo.music.ui.tv.TV_CACHE_PLAYLIST_MANAGE_ROUTE
 import iad1tya.echo.music.ui.tv.TV_LIBRARY_MANAGE_ROUTE
@@ -83,9 +84,11 @@ import iad1tya.echo.music.ui.tv.TvAlbumScreen
 import iad1tya.echo.music.ui.tv.TvArtistItemsScreen
 import iad1tya.echo.music.ui.tv.TvArtistScreen
 import iad1tya.echo.music.ui.tv.TvArtistSectionGridScreen
+import iad1tya.echo.music.ui.tv.TvArtistSongsScreen
 import iad1tya.echo.music.ui.tv.TvAutoPlaylistScreen
 import iad1tya.echo.music.ui.tv.TvBrowseScreen
 import iad1tya.echo.music.ui.tv.TvCachePlaylistScreen
+import iad1tya.echo.music.ui.tv.TvFavoriteAlbumsScreen
 import iad1tya.echo.music.ui.tv.TvHomeScreen
 import iad1tya.echo.music.ui.tv.TvLibraryScreen
 import iad1tya.echo.music.ui.tv.TvLocalPlaylistScreen
@@ -173,7 +176,7 @@ fun NavGraphBuilder.navigationBuilder(
     }
 
     composable("favorite_albums") {
-        iad1tya.echo.music.ui.newui.FavoriteAlbumsScreenHost(navController)
+        if (rememberIsTvShell()) TvScaled { TvFavoriteAlbumsScreen(navController) } else iad1tya.echo.music.ui.newui.FavoriteAlbumsScreenHost(navController)
     }
 
     composable("release_radar") {
@@ -322,6 +325,32 @@ fun NavGraphBuilder.navigationBuilder(
                 defaultValue = false
             },
         ),
+    ) { backStackEntry ->
+        if (rememberIsTvShell()) {
+            TvScaled {
+                TvArtistSongsScreen(
+                    navController = navController,
+                    artistId = backStackEntry.arguments?.getString("artistId").orEmpty(),
+                    ownLibrary = backStackEntry.arguments?.getBoolean("ownLibrary") == true,
+                )
+            }
+        } else {
+            ArtistSongsScreen(navController, scrollBehavior)
+        }
+    }
+
+    // TV shell: «Gestionar» of an artist's «Tu biblioteca» opens its full page (the order of the songs).
+    composable(
+        route = "$TV_ARTIST_SONGS_MANAGE_ROUTE/{artistId}?ownLibrary={ownLibrary}",
+        arguments = listOf(
+            navArgument("artistId") {
+                type = NavType.StringType
+            },
+            navArgument("ownLibrary") {
+                type = NavType.BoolType
+                defaultValue = false
+            },
+        ),
     ) {
         ArtistSongsScreen(navController, scrollBehavior)
     }
@@ -352,12 +381,9 @@ fun NavGraphBuilder.navigationBuilder(
                 nullable = true
             },
         ),
-    ) { backStackEntry ->
-        // A list brought from another platform keeps its playlist page on the TV too (AuraExternalListScreen.kt, 2.0.70-beta1):
-        // Aleatorio, Descargar, Buscar and Más, waiting while the list is matched, which the TV page has not.
-        val externalList = backStackEntry.arguments?.getString("browseId") ==
-            iad1tya.echo.music.ui.screens.artist.ArtistSectionBuffer.PLAYLIST_BUFFER_BROWSE_ID
-        if (rememberIsTvShell() && !externalList) {
+    ) {
+        // A list brought from another platform too: the TV page has its Aleatorio, Descargar, Buscar and Más, waiting while it is matched.
+        if (rememberIsTvShell()) {
             TvScaled { TvArtistItemsScreen(navController) }
         } else {
             iad1tya.echo.music.ui.newui.ArtistItemsScreenHost(navController, scrollBehavior)

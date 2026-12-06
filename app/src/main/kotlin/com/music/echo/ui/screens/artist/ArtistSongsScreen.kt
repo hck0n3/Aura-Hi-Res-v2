@@ -51,7 +51,9 @@ import iad1tya.echo.music.constants.ArtistSongSortType
 import iad1tya.echo.music.constants.ArtistSongSortTypeKey
 import iad1tya.echo.music.constants.CONTENT_TYPE_HEADER
 import iad1tya.echo.music.constants.HideExplicitKey
+import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.extensions.toMediaItem
+import iad1tya.echo.music.playback.PlayerConnection
 import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.ui.component.HideOnScrollFAB
 import iad1tya.echo.music.ui.component.IconButton
@@ -268,27 +270,39 @@ fun ArtistSongsScreen(
                 playedCount = songs.count { it.id in artistPlayedForStart },
                 totalCount = songs.size,
             ) { resetMemory ->
-                // UNPLAYED-FIRST start: the opener is guaranteed to be an unheard song while any
-                // remain (a uniform scramble could re-open with something just heard).
-                // After a reset the memory is empty, so a plain shuffle IS the unplayed-first order.
-                val ordered = if (resetMemory) {
-                    songs.shuffled()
-                } else {
-                    val (unheard, heard) = songs.partition { it.id !in artistPlayedForStart }
-                    unheard.shuffled() + heard.shuffled()
-                }
-                playerConnection.playQueue(
-                    ListQueue(
-                        title = artist?.artist?.name,
-                        items = ordered.map { it.toMediaItem() },
-                        contextId = artistShuffleContextId,
-                        // Turn shuffle MODE on so Enhanced Shuffle actually drives the order and
-                        // records plays. Pre-shuffling alone left the mode off: the icon stayed
-                        // off and the order was a frozen scramble.
-                        startShuffled = true,
-                    ),
-                )
+                artistSongsShuffle(playerConnection, artist?.artist?.name, songs, artistShuffleContextId, artistPlayedForStart, resetMemory)
             },
         )
     }
+}
+
+/** The artist's songs shuffled with the artist's no-repeat memory ([contextId] "AR:<id>"). Shared with the TV page (ui/tv). */
+internal fun artistSongsShuffle(
+    playerConnection: PlayerConnection,
+    title: String?,
+    songs: List<Song>,
+    contextId: String?,
+    artistPlayedForStart: Set<String>,
+    resetMemory: Boolean,
+) {
+    // UNPLAYED-FIRST start: the opener is guaranteed to be an unheard song while any
+    // remain (a uniform scramble could re-open with something just heard).
+    // After a reset the memory is empty, so a plain shuffle IS the unplayed-first order.
+    val ordered = if (resetMemory) {
+        songs.shuffled()
+    } else {
+        val (unheard, heard) = songs.partition { it.id !in artistPlayedForStart }
+        unheard.shuffled() + heard.shuffled()
+    }
+    playerConnection.playQueue(
+        ListQueue(
+            title = title,
+            items = ordered.map { it.toMediaItem() },
+            contextId = contextId,
+            // Turn shuffle MODE on so Enhanced Shuffle actually drives the order and
+            // records plays. Pre-shuffling alone left the mode off: the icon stayed
+            // off and the order was a frozen scramble.
+            startShuffled = true,
+        ),
+    )
 }

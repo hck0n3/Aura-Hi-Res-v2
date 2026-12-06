@@ -2338,7 +2338,8 @@ aparece un botón nuevo sin código o si una exención ya no hace falta.
 | `UI.TV.ART_SHUFFLE` | Artista de la TV ▸ aleatorio |
 | `UI.TV.COL_ABOUT` | Álbum de la TV ▸ «Acerca de este álbum» (desplegar o plegar) |
 | `UI.TV.COL_ARTIST` | Álbum / lista de la TV: el artista o autor (abre su página) |
-| `UI.TV.COL_MANAGE` | Lista de la TV, propia o automática (Me gusta, Descargado, Exportado, Mi top, En caché…) ▸ «Gestionar» (la página completa de la lista) |
+| `UI.TV.COL_DOWNLOAD` | Lista de otra plataforma en la TV ▸ «Descargar o exportar» |
+| `UI.TV.COL_MANAGE` | Lista de la TV, propia o automática (Me gusta, Descargado, Exportado, Mi top, En caché…), o «Tu biblioteca» de un artista ▸ «Gestionar» (la página completa de la lista) |
 | `UI.TV.COL_MENU` | Álbum / lista de la TV ▸ «Más opciones» |
 | `UI.TV.COL_PLAY` | Álbum / lista de la TV ▸ reproducir / pausar |
 | `UI.TV.COL_QUEUE` | Álbum / lista de la TV ▸ «Añadir a la cola» |
@@ -2347,9 +2348,12 @@ aparece un botón nuevo sin código o si una exención ya no hace falta.
 | `UI.TV.COL_MORE_FROM_ARTIST_ALL` | Álbum de la TV: «Ver todo» de «Más de <artista>» (abre su discografía) |
 | `UI.TV.COL_RETRY` | Álbum / lista de la TV ▸ «Reintentar» |
 | `UI.TV.COL_SAVE` | Álbum / lista de la TV ▸ «Guardar / Guardado» |
+| `UI.TV.COL_SEARCH` | Lista de otra plataforma en la TV ▸ «Buscar» (el campo para filtrar sus canciones) |
 | `UI.TV.COL_SHUFFLE` | Álbum / lista de la TV ▸ aleatorio |
 | `UI.TV.COL_SONG` | Álbum / lista de la TV: reproducir una canción |
 | `UI.TV.COL_SONG_MENU` | Álbum / lista de la TV: pulsación larga en una canción (su menú) |
+| `UI.TV.FAV_ALBUM` | Álbumes favoritos de la TV: abrir un álbum |
+| `UI.TV.FAV_ALBUM_MENU` | Álbumes favoritos de la TV: pulsación larga en un álbum (su menú) |
 | `UI.TV.HOME_CHIP` | Inicio de la TV: chip de estado de ánimo o de género |
 | `UI.TV.HOME_ITEM` | Inicio de la TV: abrir o reproducir una tarjeta |
 | `UI.TV.HOME_ITEM_MENU` | Inicio de la TV: pulsación larga en una tarjeta (su menú) |
