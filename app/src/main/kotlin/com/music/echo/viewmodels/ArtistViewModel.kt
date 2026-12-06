@@ -1440,7 +1440,9 @@ class ArtistViewModel @Inject constructor(
                     ?: pageCache[artistId]?.sections?.find { it.title.equals("Aparece en", ignoreCase = true) }
 
             // Data saving (owner 2026-12-06): the page kept on the phone stands without asking YouTube again while younger than a day
-            // (as this page's other kept parts, [ArtistCompletedData.CHECK_EVERY_MS]), or always on mobile data with Data Saver on.
+            // (as this page's other kept parts, [ArtistCompletedData.CHECK_EVERY_MS]), or always on mobile data with Data Saver on. It is
+            // kept as YouTube sent it, so today's hide settings and unavailable marks are applied below as to a live page; a «Videos
+            // oficiales» shelf the app built (kept by an older version) is left out so its search runs again for «Ver todos».
             val keptAt = if (forceLive || artistPage == null) null else ArtistPageCache.savedAt(context, artistId)
             val kept = keptAt?.let { at ->
                 val saverOnMobile = withContext(Dispatchers.IO) {
@@ -1450,8 +1452,12 @@ class ArtistViewModel @Inject constructor(
                                 iad1tya.echo.music.playback.NetworkStreamQuality.Network.MOBILE
                         } == true
                 }
-                artistPage?.takeIf {
-                    ArtistPageCache.keptIsEnough(at, System.currentTimeMillis(), ArtistCompletedData.CHECK_EVERY_MS, saverOnMobile)
+                if (!ArtistPageCache.keptIsEnough(at, System.currentTimeMillis(), ArtistCompletedData.CHECK_EVERY_MS, saverOnMobile)) {
+                    null
+                } else {
+                    ArtistPageCache.load(context, artistId)?.let { p ->
+                        p.copy(sections = p.sections.filterNot { it.title.equals("Videos oficiales", ignoreCase = true) })
+                    }
                 }
             }
 
@@ -1473,7 +1479,7 @@ class ArtistViewModel @Inject constructor(
                     loaded = true
                     loadFallbackBio(filteredPage)
                     loadSpotify(filteredPage)
-                    if (kept == null) launch { ArtistPageCache.save(context, artistId, filteredPage) }
+                    if (kept == null) launch { ArtistPageCache.save(context, artistId, page) }
                     val popularExpansion = launch(Dispatchers.IO) {
                         expandPopularSongsSection(
                             page = filteredPage,
@@ -1570,7 +1576,11 @@ class ArtistViewModel @Inject constructor(
                             )
                             artistPage = updated
                             pageCache[artistId] = updated
-                            launch { ArtistPageCache.save(context, artistId, updated, savedAtMs = keptAt.takeIf { kept != null }) }
+                            val keptWithGuests = page.copy(
+                                sections = page.sections.filterNot { isAppearsOnSectionTitle(it.title) } +
+                                    com.music.innertube.pages.ArtistSection(title = "Aparece en", items = items, moreEndpoint = null),
+                            )
+                            launch { ArtistPageCache.save(context, artistId, keptWithGuests, savedAtMs = keptAt.takeIf { kept != null }) }
                         }
                     }
                     loadArtistExtras(filteredPage, guestShelf)
