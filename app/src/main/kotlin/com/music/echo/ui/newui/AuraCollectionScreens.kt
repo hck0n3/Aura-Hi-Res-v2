@@ -106,7 +106,10 @@ import iad1tya.echo.music.ui.menu.CachePlaylistMenu
 import iad1tya.echo.music.ui.menu.SelectionSongMenu
 import iad1tya.echo.music.ui.menu.SongMenu
 import iad1tya.echo.music.ui.menu.TopPlaylistMenu
+import iad1tya.echo.music.ui.tv.TvScaled
+import iad1tya.echo.music.ui.tv.TvSongCollection
 import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
+import iad1tya.echo.music.ui.utils.rememberIsTvShell
 import iad1tya.echo.music.ui.utils.rememberIsWideLayout
 import iad1tya.echo.music.ui.utils.tvFocusable
 import iad1tya.echo.music.utils.makeTimeString
@@ -191,6 +194,38 @@ internal fun AuraSongCollectionScaffold(
     /** 16:9 header cover + full-width [AuraPosterCard] rows (exported videos). */
     videoPosterLayout: Boolean = false,
 ) {
+    // TV (owner 2026-12-05: «Canciones que me gustan, Descargado, Mi top… salen horribles, no con la apariencia de Spotify»):
+    // the TV page with this screen's own menus, sort and extra rows; «Gestionar» shows this page (search, selection, swipes…)
+    // and Back returns to the TV page.
+    val tvShell = rememberIsTvShell()
+    var tvManage by rememberSaveable { mutableStateOf(false) }
+    if (tvShell && !tvManage) {
+        TvScaled {
+            TvSongCollection(
+                title = title,
+                songs = songs,
+                contextId = contextId,
+                queueTitle = queueTitle,
+                coverUrl = coverUrl,
+                aboutTitle = stringResource(aboutTitleRes),
+                aboutText = aboutText,
+                onHeaderMenu = onHeaderMenu,
+                onSongMenu = onSongMenu,
+                onManage = { tvManage = true },
+                sortItem = sortItem,
+                extraItemsPresent = extraItemsPresent,
+                extraItems = extraItems,
+                emptyText = emptyText,
+                emptyActionLabel = emptyActionLabel,
+                onEmptyAction = onEmptyAction,
+                useVideoCount = useVideoCount,
+                videoPosterLayout = videoPosterLayout,
+            )
+        }
+        return
+    }
+    BackHandler(enabled = tvManage) { tvManage = false }
+
     val menuState = LocalMenuState.current
     val haptic = LocalHapticFeedback.current
     val focusManager = LocalFocusManager.current
@@ -565,6 +600,7 @@ internal fun AuraSongCollectionScaffold(
                         focusManager.clearFocus()
                     }
                     inSelectMode -> onExitSelectionMode()
+                    tvManage -> tvManage = false
                     else -> onBack()
                 }
             },
@@ -653,42 +689,9 @@ internal fun AuraCollectionHeader(
     // The first four DISTINCT covers of the collection (a song's thumbnail may repeat across an album); the caller's
     // [coverUrl] leads when it is set. Fewer than two → a single cover; none → the brand placeholder gradient (AuraCover
     // draws it from the seed), never an empty square.
-    val covers = remember(songs, coverUrl) {
-        buildList {
-            coverUrl?.let { add(it) }
-            songs.forEach { song -> song.song.thumbnailUrl?.let { add(it) } }
-        }.distinct().take(4)
-    }
+    val covers = remember(songs, coverUrl) { auraCollectionCovers(songs, coverUrl) }
 
-    val cover: @Composable BoxScope.(Dp) -> Unit = { coverSize ->
-        when (covers.size) {
-            0 -> AuraCover(thumbnailUrl = null, size = coverSize, seed = seed, shape = AuraShapes.Artwork)
-            1 -> AuraCover(
-                thumbnailUrl = covers[0],
-                size = coverSize,
-                seed = seed,
-                shape = AuraShapes.Artwork,
-                decodeTo = 512,
-            )
-            // The 2×2 mosaic of the first covers, as in the own lists.
-            else -> Column(Modifier.fillMaxSize()) {
-                repeat(2) { rowIndex ->
-                    Row(Modifier.weight(1f)) {
-                        repeat(2) { columnIndex ->
-                            val index = rowIndex * 2 + columnIndex
-                            AuraCover(
-                                thumbnailUrl = covers.getOrNull(index) ?: covers[index % covers.size],
-                                size = coverSize / 2,
-                                seed = "$seed#$index",
-                                shape = RectangleShape,
-                                decodeTo = 256,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
+    val cover: @Composable BoxScope.(Dp) -> Unit = { coverSize -> AuraCollectionCover(covers, coverSize, seed) }
 
     val info: @Composable ColumnScope.(Boolean) -> Unit = { wide ->
         val sidePad = if (wide) 0.dp else AuraSpacing.Gutter
@@ -743,34 +746,7 @@ internal fun AuraCollectionHeader(
             horizontalArrangement = rowArrangement,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val playedForStart = rememberPlayedShuffleSet(contextId)
-            val onShuffleClick = rememberShuffleMemoryPrompt(
-                contextId = contextId,
-                playedCount = songs.count { it.id in playedForStart },
-                totalCount = songs.size,
-            ) { resetMemory ->
-                val seedIds = ShuffleContexts.seedPlayedIds(
-                    resetMemory = resetMemory,
-                    songIds = songs.map { it.id },
-                    shufflePlayed = playedForStart,
-                    playTimeMs = { id -> songs.firstOrNull { it.id == id }?.song?.totalPlayTime ?: 0L },
-                )
-                val ordered = if (resetMemory) {
-                    songs.shuffled()
-                } else {
-                    val (unheard, heard) = songs.partition { it.id !in seedIds }
-                    unheard.shuffled() + heard.shuffled()
-                }
-                playerConnection.playQueue(
-                    ListQueue(
-                        title = queueTitle,
-                        items = ordered.map { it.toMediaItem() },
-                        contextId = contextId,
-                        startShuffled = true,
-                        seedPlayedIds = seedIds,
-                    ),
-                )
-            }
+            val onShuffleClick = rememberAuraSongCollectionShuffle(songs, contextId, queueTitle)
 
             AuraHeaderButton(
                 icon = AuraIcons.Shuffle,
@@ -867,6 +843,89 @@ internal fun AuraCollectionHeader(
                 info(false)
             }
         }
+    }
+}
+
+/**
+ * The first four DISTINCT covers of the collection (a song's thumbnail may repeat across an album); [coverUrl] leads when it
+ * is set. Shared by [AuraCollectionHeader] and the TV page (ui/tv).
+ */
+internal fun auraCollectionCovers(songs: List<Song>, coverUrl: String?): List<String> =
+    buildList {
+        coverUrl?.let { add(it) }
+        songs.forEach { song -> song.song.thumbnailUrl?.let { add(it) } }
+    }.distinct().take(4)
+
+/**
+ * The collection's cover from [auraCollectionCovers]: fewer than two → a single cover; none → the brand placeholder gradient
+ * (AuraCover draws it from the seed), never an empty square. Shared by [AuraCollectionHeader] and the TV page (ui/tv).
+ */
+@Composable
+internal fun AuraCollectionCover(covers: List<String>, coverSize: Dp, seed: String) {
+    when (covers.size) {
+        0 -> AuraCover(thumbnailUrl = null, size = coverSize, seed = seed, shape = AuraShapes.Artwork)
+        1 -> AuraCover(
+            thumbnailUrl = covers[0],
+            size = coverSize,
+            seed = seed,
+            shape = AuraShapes.Artwork,
+            decodeTo = 512,
+        )
+        // The 2×2 mosaic of the first covers, as in the own lists.
+        else -> Column(Modifier.fillMaxSize()) {
+            repeat(2) { rowIndex ->
+                Row(Modifier.weight(1f)) {
+                    repeat(2) { columnIndex ->
+                        val index = rowIndex * 2 + columnIndex
+                        AuraCover(
+                            thumbnailUrl = covers.getOrNull(index) ?: covers[index % covers.size],
+                            size = coverSize / 2,
+                            seed = "$seed#$index",
+                            shape = RectangleShape,
+                            decodeTo = 256,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * «Aleatorio» of a collection: the SAME [rememberShuffleMemoryPrompt] + unplayed-first ordering the classic headers use.
+ * Shared by [AuraCollectionHeader] and the TV page (ui/tv), so the two can never shuffle differently.
+ */
+@Composable
+internal fun rememberAuraSongCollectionShuffle(songs: List<Song>, contextId: String?, queueTitle: String): () -> Unit {
+    val playerConnection = LocalPlayerConnection.current
+    val playedForStart = rememberPlayedShuffleSet(contextId)
+    return rememberShuffleMemoryPrompt(
+        contextId = contextId,
+        playedCount = songs.count { it.id in playedForStart },
+        totalCount = songs.size,
+    ) { resetMemory ->
+        if (playerConnection == null) return@rememberShuffleMemoryPrompt
+        val seedIds = ShuffleContexts.seedPlayedIds(
+            resetMemory = resetMemory,
+            songIds = songs.map { it.id },
+            shufflePlayed = playedForStart,
+            playTimeMs = { id -> songs.firstOrNull { it.id == id }?.song?.totalPlayTime ?: 0L },
+        )
+        val ordered = if (resetMemory) {
+            songs.shuffled()
+        } else {
+            val (unheard, heard) = songs.partition { it.id !in seedIds }
+            unheard.shuffled() + heard.shuffled()
+        }
+        playerConnection.playQueue(
+            ListQueue(
+                title = queueTitle,
+                items = ordered.map { it.toMediaItem() },
+                contextId = contextId,
+                startShuffled = true,
+                seedPlayedIds = seedIds,
+            ),
+        )
     }
 }
 

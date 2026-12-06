@@ -53,6 +53,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
@@ -64,9 +65,11 @@ import iad1tya.echo.music.constants.DataSaverEnabledKey
 import iad1tya.echo.music.constants.HideExplicitKey
 import iad1tya.echo.music.constants.HideVideoSongsKey
 import iad1tya.echo.music.db.entities.Album
+import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.models.toMediaMetadata
 import iad1tya.echo.music.playback.ShuffleContexts
+import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.playback.queues.LocalAlbumRadio
 import iad1tya.echo.music.playback.queues.YouTubePlaylistQueue
 import iad1tya.echo.music.ui.component.LocalMenuState
@@ -76,6 +79,7 @@ import iad1tya.echo.music.ui.menu.AlbumMenu
 import iad1tya.echo.music.ui.menu.SongMenu
 import iad1tya.echo.music.ui.menu.YouTubePlaylistMenu
 import iad1tya.echo.music.ui.menu.YouTubeSongMenu
+import iad1tya.echo.music.ui.newui.AuraCollectionCover
 import iad1tya.echo.music.ui.newui.AuraCover
 import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.AuraPalette
@@ -83,14 +87,17 @@ import iad1tya.echo.music.ui.newui.albumReleaseType
 import iad1tya.echo.music.ui.newui.appleAudioLabel
 import iad1tya.echo.music.ui.newui.appleReleaseDateText
 import iad1tya.echo.music.ui.newui.albumStaticDescription
+import iad1tya.echo.music.ui.newui.auraCollectionCovers
 import iad1tya.echo.music.ui.newui.auraToggleAlbumSaved
 import iad1tya.echo.music.ui.newui.auraToggleOnlinePlaylistSaved
 import iad1tya.echo.music.ui.newui.navigateOnce
 import iad1tya.echo.music.ui.newui.openArtistDiscography
 import iad1tya.echo.music.ui.newui.rememberAuraAlbumShuffle
 import iad1tya.echo.music.ui.newui.rememberAuraOnlinePlaylistShuffle
+import iad1tya.echo.music.ui.newui.rememberAuraSongCollectionShuffle
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.utils.makeTimeString
 import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.viewmodels.AlbumViewModel
 import iad1tya.echo.music.viewmodels.OnlinePlaylistViewModel
@@ -117,6 +124,8 @@ private fun TvCollectionLayout(
     onNearEnd: (() -> Unit)? = null,
     /** Lines under [meta] (the album's Apple Music ℗ line and audio label), at most two. */
     metaNote: String? = null,
+    /** Drawn instead of the [coverUrl] cover, at the size the column gives it (the automatic lists' 2×2 mosaic). */
+    cover: (@Composable (Dp) -> Unit)? = null,
 ) {
     val listState = rememberLazyListState()
     if (onNearEnd != null) {
@@ -145,13 +154,17 @@ private fun TvCollectionLayout(
                 // The cover takes the height the text and the actions leave, never more than Spotify's 146 dp: everything of the
                 // column stays on screen and the play button keeps its size.
                 BoxWithConstraints(Modifier.weight(1f, fill = false)) {
-                    AuraCover(
-                        thumbnailUrl = coverUrl,
-                        size = minOf(maxWidth, maxHeight, TvPageCoverSize),
-                        seed = seed,
-                        shape = TvShapes.Card,
-                        decodeTo = TV_BACKDROP_DECODE_PX,
-                    )
+                    if (cover != null) {
+                        cover(minOf(maxWidth, maxHeight, TvPageCoverSize))
+                    } else {
+                        AuraCover(
+                            thumbnailUrl = coverUrl,
+                            size = minOf(maxWidth, maxHeight, TvPageCoverSize),
+                            seed = seed,
+                            shape = TvShapes.Card,
+                            decodeTo = TV_BACKDROP_DECODE_PX,
+                        )
+                    }
                 }
                 Spacer(Modifier.height(16.dp))
                 Text(title, style = TvType.Title, color = TvColors.OnGround, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -679,6 +692,165 @@ internal fun TvOnlinePlaylistScreen(
                 )
             }
             tvRelatedShelf("related", context.getString(R.string.tv_related), relatedItems, kinds, memory, actions)
+        },
+    )
+}
+
+/**
+ * The automatic lists on the TV (Me gusta, Descargado, Exportado, Vídeos exportados, Mi Top, En caché): the album page's shape
+ * with the Aura scaffold's own data and actions ([iad1tya.echo.music.ui.newui.AuraSongCollectionScaffold] passes them through):
+ * the same queue, shuffle, header menu, song menu, sort control and extra rows (storage, downloads in flight); «Acerca de» at
+ * the end. [onManage] shows the Aura page (search, selection, swipes) in its place.
+ */
+@Composable
+internal fun TvSongCollection(
+    title: String,
+    songs: List<Song>?,
+    contextId: String?,
+    queueTitle: String,
+    coverUrl: String?,
+    aboutTitle: String,
+    aboutText: String,
+    onHeaderMenu: () -> Unit,
+    onSongMenu: (Song) -> Unit,
+    onManage: () -> Unit,
+    sortItem: (@Composable (List<Song>) -> Unit)?,
+    extraItemsPresent: Boolean,
+    extraItems: (LazyListScope.(isSearching: Boolean) -> Unit)?,
+    emptyText: String?,
+    emptyActionLabel: String?,
+    onEmptyAction: (() -> Unit)?,
+    useVideoCount: Boolean,
+    videoPosterLayout: Boolean,
+) {
+    val playerConnection = LocalPlayerConnection.current ?: return
+    val memory = rememberTvFocusMemory()
+    val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
+    var aboutExpanded by rememberSaveable { mutableStateOf(false) }
+
+    memory.RestoreFocus(ready = songs != null)
+    if (songs == null || songs.isEmpty() && !extraItemsPresent) {
+        Box(Modifier.fillMaxSize().tvGround(), contentAlignment = Alignment.Center) {
+            if (songs == null) {
+                TvMessage(stringResource(R.string.tv_loading))
+            } else {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    TvMessage(emptyText ?: stringResource(R.string.playlist_is_empty))
+                    if (emptyActionLabel != null && onEmptyAction != null) {
+                        TvPillButton(text = emptyActionLabel, onClick = onEmptyAction, modifier = Modifier.focusRequester(memory.fallback))
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    val seed = contextId ?: title
+    val covers = remember(songs, coverUrl) { auraCollectionCovers(songs, coverUrl) }
+    val onShuffle = rememberAuraSongCollectionShuffle(songs, contextId, queueTitle)
+    val length = remember(songs) { songs.sumOf { it.song.duration } }
+    val count = pluralStringResource(if (useVideoCount) R.plurals.n_video else R.plurals.n_song, songs.size, songs.size)
+    val meta = listOfNotNull(count, makeTimeString(length * 1000L).takeIf { length > 0 }).joinToString(" • ")
+
+    TvCollectionLayout(
+        coverUrl = covers.firstOrNull(),
+        seed = seed,
+        title = title,
+        artistName = null,
+        artistAvatar = null,
+        onArtistClick = null,
+        meta = meta,
+        backdropUrl = covers.firstOrNull(),
+        memory = memory,
+        cover = { size ->
+            Box(Modifier.size(size).clip(TvShapes.Card)) { AuraCollectionCover(covers, size, seed) }
+        },
+        actions = {
+            TvPlayButton(
+                playing = false,
+                contentDescription = stringResource(R.string.play),
+                playIcon = AuraIcons.Play,
+                pauseIcon = AuraIcons.Pause,
+                modifier = Modifier.focusRequester(memory.fallback),
+                onClick = {
+                    ActionLog.tap(ActionId.TV_COL_PLAY)
+                    if (songs.isNotEmpty()) {
+                        playerConnection.playQueue(
+                            ListQueue(title = queueTitle, items = songs.map { it.toMediaItem() }, contextId = contextId),
+                        )
+                    }
+                },
+            )
+            TvCircleButton(
+                icon = AuraIcons.Queue,
+                contentDescription = stringResource(R.string.add_to_queue),
+                enabled = songs.isNotEmpty(),
+                onClick = { ActionLog.tap(ActionId.TV_COL_QUEUE); playerConnection.addToQueue(songs.map { it.toMediaItem() }) },
+            )
+            TvCircleButton(
+                icon = AuraIcons.Shuffle,
+                contentDescription = stringResource(R.string.shuffle),
+                enabled = songs.isNotEmpty(),
+                onClick = { ActionLog.tap(ActionId.TV_COL_SHUFFLE); onShuffle() },
+            )
+            TvCircleButton(
+                icon = AuraIcons.More,
+                contentDescription = stringResource(R.string.more_options),
+                onClick = { ActionLog.tap(ActionId.TV_COL_MENU); onHeaderMenu() },
+            )
+            TvPillButton(
+                text = stringResource(R.string.tv_library_manage),
+                onClick = { ActionLog.tap(ActionId.TV_COL_MANAGE); onManage() },
+            )
+        },
+        content = {
+            extraItems?.invoke(this, false)
+            if (songs.isNotEmpty() && sortItem != null) {
+                item(key = "aura_coll_sort") { sortItem(songs) }
+            }
+            items(songs, key = { it.id }) { song ->
+                TvTrackRow(
+                    title = song.song.title,
+                    subtitle = song.artists.joinToString { it.name },
+                    thumbnailUrl = song.song.thumbnailUrl,
+                    seed = song.id,
+                    saved = song.song.liked,
+                    active = song.id == mediaMetadata?.id,
+                    modifier = Modifier.tvRemembered(memory, song.id),
+                    onClick = {
+                        ActionLog.tap(ActionId.TV_COL_SONG)
+                        memory.key = song.id
+                        if (song.id == mediaMetadata?.id) {
+                            playerConnection.togglePlayPause()
+                        } else {
+                            playerConnection.playQueue(
+                                ListQueue(
+                                    title = queueTitle,
+                                    items = songs.map { it.toMediaItem() },
+                                    startIndex = songs.indexOfFirst { it.id == song.id },
+                                    contextId = contextId,
+                                ),
+                            )
+                        }
+                        // Exported videos open in video mode, as their Aura rows do.
+                        if (videoPosterLayout) playerConnection.enterVideoModeIfNeeded(forceFromUserTap = true)
+                    },
+                    onLongClick = {
+                        ActionLog.tap(ActionId.TV_COL_SONG_MENU)
+                        memory.key = song.id
+                        onSongMenu(song)
+                    },
+                )
+            }
+            item(key = "about") {
+                TvAboutCard(
+                    title = aboutTitle,
+                    text = aboutText,
+                    expanded = aboutExpanded,
+                    onClick = { ActionLog.tap(ActionId.TV_COL_ABOUT); aboutExpanded = !aboutExpanded },
+                    modifier = Modifier.padding(top = TvSpacing.ShelfGap),
+                )
+            }
         },
     )
 }
