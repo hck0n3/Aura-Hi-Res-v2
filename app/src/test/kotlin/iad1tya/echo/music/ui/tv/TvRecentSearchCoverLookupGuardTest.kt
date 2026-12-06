@@ -74,6 +74,11 @@ class TvRecentSearchCoverLookupGuardTest {
         // runCatching swallows a cancellation: the page left before the answer never counts as tried.
         val active = lookup.indexOf("ensureActive()")
         assertTrue(active >= 0 && active < lookup.indexOf("tvRecentCoverTried += entry.id"))
+        // A failed call (no Wi-Fi yet after standby) is not marked as tried: the next visit asks again.
+        val failed = lookup.indexOf("if (answer.isFailure) continue")
+        assertTrue(failed >= 0 && failed < lookup.indexOf("tvRecentCoverTried += entry.id"))
+        // A cover saved as "" keeps the history glyph on the card, not a blank tile.
+        assertTrue(screen.contains("if (it.thumbnailUrl?.isBlank() == true) it.copy(thumbnailUrl = null) else it"))
         // Row 954's UPDATE, nothing else written.
         assertTrue(lookup.contains("database.query { setSearchHistoryThumbnail(entry.query, cover) }"))
         // Nothing periodic, nothing logged (battery rule 7, app.log rule 4).

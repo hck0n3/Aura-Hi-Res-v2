@@ -104,6 +104,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -125,7 +126,10 @@ internal fun TvSearchScreen(navController: NavController) {
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     // Null until the database answers, so the first focus waits for the recent searches.
-    val historyOrNull by remember(database) { database.searchHistory() }.collectAsState(initial = null)
+    // ROWN7A: a cover saved as "" (before beta3) is no cover: the card keeps the history glyph instead of a blank tile.
+    val historyOrNull by remember(database) {
+        database.searchHistory().map { rows -> rows.map { if (it.thumbnailUrl?.isBlank() == true) it.copy(thumbnailUrl = null) else it } }
+    }.collectAsState(initial = null)
     val history = historyOrNull.orEmpty()
     val memory = rememberTvFocusMemory()
     val listState = rememberLazyListState()
@@ -433,10 +437,12 @@ internal suspend fun tvLookUpRecentSearchCovers(context: Context, database: Musi
     val hideVideoSongs = prefs[HideVideoSongsKey] ?: false
     for (entry in tvRecentSearchesWithoutCover(database.searchHistory().first(), tvRecentCoverTried)) {
         if (!NetworkState.online.value) break
-        val item = YouTube.searchSuggestions(tvSearchedAs(entry.query)).getOrNull()?.recommendedItems
-            ?.filterExplicit(hideExplicit)?.filterVideoSongs(hideVideoSongs)?.firstOrNull()
+        val answer = YouTube.searchSuggestions(tvSearchedAs(entry.query))
         // The call swallows a cancellation (runCatching): leaving Buscar stops here, and this search is tried again next time.
         ensureActive()
+        // A failed call (Wi-Fi still reconnecting after standby) is not an answer: the search is tried again on the next visit.
+        if (answer.isFailure) continue
+        val item = answer.getOrNull()?.recommendedItems?.filterExplicit(hideExplicit)?.filterVideoSongs(hideVideoSongs)?.firstOrNull()
         tvRecentCoverTried += entry.id
         val cover = item?.thumbnail?.takeIf { it.isNotBlank() } ?: continue
         database.query { setSearchHistoryThumbnail(entry.query, cover) }
