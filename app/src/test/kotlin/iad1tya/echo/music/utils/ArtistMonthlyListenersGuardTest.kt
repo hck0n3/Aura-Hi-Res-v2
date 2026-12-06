@@ -113,16 +113,33 @@ class ArtistMonthlyListenersGuardTest {
         // then Spotify.
         val ask = resolver.substringAfter("private suspend fun ask(").substringBefore("private suspend fun download(")
         val kept = ask.indexOf("ArtistPageCache.load(context, artistId)")
-        val search = ask.indexOf("YouTube.search(name, YouTube.SearchFilter.FILTER_ARTIST)")
-        val download = ask.indexOf("download(context, artistId, onMobile)")
-        val spotify = ask.indexOf("return askSpotify(spotifyName)")
+        val search = ask.indexOf("YouTube.search(name, YouTube.SearchFilter.FILTER_ARTIST")
+        val download = ask.indexOf("download(context, artistId)")
+        val spotify = ask.indexOf("spotifyPending = true, spotifyName = spotifyName")
         assertTrue(kept in 0 until search && search < download && download < spotify)
         assertTrue(ask.contains("if (kept == null && name.isNotEmpty()) {"))
+        // The search is not the user's: it goes without their account (no search history, no recommendations), theirs keep it.
+        assertTrue(ask.contains("YouTube.search(name, YouTube.SearchFilter.FILTER_ARTIST, anonymous = true)"))
+        val youTube = innertube("YouTube.kt")
+        assertTrue(youTube.contains("suspend fun search(query: String, filter: SearchFilter, anonymous: Boolean = false): Result<SearchResult>"))
+        assertTrue(youTube.contains("innerTube.search(WEB_REMIX, query, filter.value, noLogin = anonymous)"))
+        val innerSearch = innertube("InnerTube.kt").substringAfter("suspend fun search(").substringBefore("suspend fun ")
+        assertTrue(innerSearch.contains("noLogin: Boolean = false,"))
+        assertTrue(innerSearch.contains("ytClient(client, setLogin = !noLogin)"))
+        assertTrue(innerSearch.contains("if (noLogin) null else dataSyncId"))
         assertTrue(ask.indexOf("pageCount(page)") in download until spotify)
         // The page downloaded is kept for the artist page (row 992), and only so many a day on mobile data.
-        val download2 = resolver.substringAfter("private suspend fun download(").substringBefore("private suspend fun askSpotify(")
-        assertTrue(download2.contains("if (!pageAllowed(onMobile, pageDay, pagesThatDay, today)) return null"))
-        assertTrue(download2.contains("ArtistPageCache.save(context, artistId, page)"))
+        assertTrue(resolver.substringAfter("private fun takeDownload(").substringBefore("private suspend fun download(")
+            .contains("if (!pageAllowed(onMobile, pageDay, pagesThatDay, today)) return false"))
+        assertTrue(ask.contains("if (!takeDownload(context, onMobile)) return Step.DayUsedUp"))
+        assertTrue(resolver.substringAfter("private suspend fun download(").substringBefore("private suspend fun askSpotify(")
+            .contains("ArtistPageCache.save(context, artistId, page)"))
+        // The day's mobile downloads used up: that artist waits until tomorrow (the search is not repeated every 20 min).
+        assertTrue(resolver.contains("step is Step.DayUsedUp -> retryAt[artistId] = (time / DAY_MS + 1) * DAY_MS"))
+        // Saved waits are capped when read back, so a clock that was ahead holds nothing back for hours or days.
+        assertTrue(resolver.contains("retryAt.putIfAbsent(id, minOf(at, now + MAX_RETRY_WAIT_MS))"))
+        assertTrue(resolver.contains("minOf(stored?.spotifyPausedUntil ?: 0L, now + SPOTIFY_PAUSE_MS)"))
+        assertEquals(24L * 60 * 60 * 1000, ArtistMonthlyListeners.MAX_RETRY_WAIT_MS)
         assertEquals(40, ArtistMonthlyListeners.MAX_PAGES_PER_DAY_ON_MOBILE)
         assertTrue(ArtistMonthlyListeners.pageAllowed(onMobile = false, pageDay = 9, pagesThatDay = 999, today = 9))
         assertTrue(ArtistMonthlyListeners.pageAllowed(onMobile = true, pageDay = 9, pagesThatDay = 39, today = 9))
@@ -136,8 +153,15 @@ class ArtistMonthlyListenersGuardTest {
         assertTrue(resolver.contains("val spotifyPending: Boolean = false,"))
         assertTrue(resolver.contains("if (!temp.renameTo(File(dir, FILE))) temp.delete()"))
         assertTrue(resolver.contains("loadLock.withLock {"))
-        // A pending artist goes straight to Spotify: YouTube is not asked again.
-        assertTrue(resolver.contains("if (held != null) askSpotify(held.spotifyName.orEmpty()) else ask(context, artistId, artistName, onMobile)"))
+        // A pending artist goes straight to Spotify: YouTube is not asked again; «YouTube has none» is kept before Spotify is asked.
+        assertTrue(resolver.contains("val step = if (held != null) Step.Found(held) else lookups.withPermit { ask(context, artistId, artistName, onMobile) }"))
+        assertTrue(resolver.contains("if (held == null && step is Step.Found && step.known.spotifyPending) keep(context, artistId, step.known)"))
+        // Spotify: off the main thread, one at a time OUTSIDE the two YouTube lookups, and a read that waits too long trips the pause.
+        assertTrue(resolver.contains("spotifySteps.withPermit { withContext(Dispatchers.IO) { askSpotify(step.known.spotifyName.orEmpty()) } }"))
+        assertTrue(resolver.contains("private val spotifySteps = Semaphore(1)"))
+        assertFalse(resolver.substringAfter("private suspend fun ask(").substringBefore("private fun takeDownload(").contains("askSpotify("))
+        assertTrue(resolver.contains("val value = withTimeoutOrNull(SPOTIFY_READ_TIMEOUT_MS) {"))
+        assertTrue(resolver.contains("if (!answered) status = 429"))
         // Nothing about the user's artists reaches the shared log.
         assertFalse(resolver.contains("Timber") || resolver.contains("AppLogger"))
         assertTrue(ArtistMonthlyListeners.asksFor("UCIaFw5VBEK8qaW6nRpx_qnw"))
@@ -206,6 +230,8 @@ class ArtistMonthlyListenersGuardTest {
         assertTrue(pane.contains("${call}\n        artist.id, artist.title, page?.monthlyListenerText ?: item.audienceText,"))
         assertTrue(pane.contains("val lines = listOfNotNull(listeners)"))
         assertFalse(pane.contains("subscriberCountText"))
+        // The page the pane downloads is kept, so the listeners line and the artist page do not download it again.
+        assertTrue(pane.contains("YouTube.artist(item.id).onSuccess { iad1tya.echo.music.utils.ArtistPageCache.save(env.context, item.id, it) }"))
         // The Spotify line of the artist page stays.
         assertTrue(main("ui/newui/AuraArtistScreen.kt").contains("R.string.artist_spotify_monthly_listeners"))
 
