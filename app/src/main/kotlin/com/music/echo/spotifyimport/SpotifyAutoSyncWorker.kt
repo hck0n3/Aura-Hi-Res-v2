@@ -3,8 +3,6 @@ package iad1tya.echo.music.spotifyimport
 import android.content.Context
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -100,14 +98,14 @@ class SpotifyAutoSyncWorker(
                 return
             }
             val constraints = Constraints.Builder()
-                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .setRequiredNetworkType(iad1tya.echo.music.utils.BackgroundNetwork.networkType())
                 // Background refresh, not urgent: never on a nearly empty battery (plan B1, row 329).
                 .setRequiresBatteryNotLow(true)
                 .build()
             val request = PeriodicWorkRequestBuilder<SpotifyAutoSyncWorker>(freqDays.toLong(), TimeUnit.DAYS)
                 .setConstraints(constraints)
                 .build()
-            wm.enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
+            wm.enqueueUniquePeriodicWork(WORK_NAME, iad1tya.echo.music.utils.BackgroundNetwork.policy(), request)
         }
     }
 }

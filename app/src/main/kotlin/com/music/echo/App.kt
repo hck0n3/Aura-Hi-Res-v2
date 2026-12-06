@@ -379,6 +379,13 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         // The default process still calls this on every start, so nothing is skipped for the user.
         if (!isDefaultProcess()) return
 
+        // Row ROWND4B: «Ahorro de datos» on = the periodic refreshes below wait for Wi-Fi. This re-schedules them once the switch is
+        // read, and again only when it changes (until then the calls below keep what the last session scheduled).
+        applicationScope.launch(Dispatchers.IO) {
+            runCatching { iad1tya.echo.music.utils.BackgroundNetwork.follow(this@App) }
+                .onFailure { onScheduleFailed(it, "Failed to follow Data Saver for background work") }
+        }
+
         // Schedule the weekly Release Radar check (aligned to the next Friday morning).
         // Safe to call every start: it uses a unique periodic work item with UPDATE policy.
         runCatching { iad1tya.echo.music.releaseradar.ReleaseRadarWorker.schedule(this) }

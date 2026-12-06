@@ -397,7 +397,7 @@ class AutoRecoPlaylistWorker(
          */
         fun schedule(context: Context) {
             val constraints = Constraints.Builder()
-                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .setRequiredNetworkType(iad1tya.echo.music.utils.BackgroundNetwork.networkType())
                 // Background refresh, not urgent: never on a nearly empty battery (plan B1, row 329).
                 .setRequiresBatteryNotLow(true)
                 .build()
@@ -408,7 +408,7 @@ class AutoRecoPlaylistWorker(
 
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 WORK_NAME,
-                ExistingPeriodicWorkPolicy.UPDATE,
+                iad1tya.echo.music.utils.BackgroundNetwork.policy(),
                 request,
             )
         }
@@ -419,9 +419,9 @@ class AutoRecoPlaylistWorker(
          * [ExistingWorkPolicy.REPLACE] so a stuck/failed prior one-shot cannot block "Refrescar ahora"
          * forever ([ExistingWorkPolicy.KEEP] was the silent stall).
          */
-        fun runNow(context: Context) {
+        fun runNow(context: Context, networkType: NetworkType = NetworkType.CONNECTED) {
             val constraints = Constraints.Builder()
-                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .setRequiredNetworkType(networkType)
                 .build()
 
             val request = OneTimeWorkRequestBuilder<AutoRecoPlaylistWorker>()
@@ -450,7 +450,8 @@ class AutoRecoPlaylistWorker(
             if (existing?.bookmarkedAt != null) LibraryPinsStore.autoPinOnce(context, libraryPin())
             val last = existing?.lastUpdateTime
             val stale = last == null || last.isBefore(LocalDateTime.now().minusHours(STALE_HOURS))
-            if (stale) runNow(context)
+            // Row ROWND4B: an automatic kick, not the user's «Refrescar ahora»: Wi-Fi only with «Ahorro de datos» on.
+            if (stale) runNow(context, iad1tya.echo.music.utils.BackgroundNetwork.networkTypeFor(prefs[iad1tya.echo.music.constants.DataSaverEnabledKey] == true))
         }
     }
 }

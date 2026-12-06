@@ -5,7 +5,6 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
-import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
@@ -318,18 +317,18 @@ class WeeklyDiscoveryWorker(
         /** Daily check (network, battery not low); the run itself is a no-op until the list is from an earlier week. */
         fun schedule(context: Context) {
             val constraints = Constraints.Builder()
-                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .setRequiredNetworkType(iad1tya.echo.music.utils.BackgroundNetwork.networkType())
                 .setRequiresBatteryNotLow(true)
                 .build()
             val request = PeriodicWorkRequestBuilder<WeeklyDiscoveryWorker>(1, TimeUnit.DAYS)
                 .setConstraints(constraints)
                 .build()
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(WORK_NAME, iad1tya.echo.music.utils.BackgroundNetwork.policy(), request)
         }
 
         /** A one-time run now; [force] = «Actualizar ahora» (rebuilds even when this week's list exists). */
-        fun runNow(context: Context, force: Boolean) {
-            val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+        fun runNow(context: Context, force: Boolean, networkType: NetworkType = NetworkType.CONNECTED) {
+            val constraints = Constraints.Builder().setRequiredNetworkType(networkType).build()
             val request = OneTimeWorkRequestBuilder<WeeklyDiscoveryWorker>()
                 .setConstraints(constraints)
                 .setInputData(workDataOf(KEY_FORCE to force))
@@ -359,7 +358,8 @@ class WeeklyDiscoveryWorker(
 
         /** Cold-start kick when the setting is on and the list is from an earlier week (Doze can delay the periodic run). */
         suspend fun enqueueIfStale(context: Context) {
-            if (context.dataStore.data.first()[WeeklyDiscoveryKey] == false) return
+            val prefs = context.dataStore.data.first()
+            if (prefs[WeeklyDiscoveryKey] == false) return
             val database = EntryPointAccessors
                 .fromApplication(context.applicationContext, WeeklyDiscoveryEntryPoint::class.java)
                 .database()
@@ -367,7 +367,9 @@ class WeeklyDiscoveryWorker(
             // Row 955: a list that is already in the Library gets its pin now, not at next Monday's rebuild.
             if (existing?.bookmarkedAt != null) LibraryPinsStore.autoPinOnce(context, libraryPin(existing.name))
             val last = existing?.lastUpdateTime
-            if (WeekKey.isStale(last, LocalDateTime.now())) runNow(context, force = false)
+            // Row ROWND4B: an automatic kick: Wi-Fi only with «Ahorro de datos» on.
+            val networkType = iad1tya.echo.music.utils.BackgroundNetwork.networkTypeFor(prefs[iad1tya.echo.music.constants.DataSaverEnabledKey] == true)
+            if (WeekKey.isStale(last, LocalDateTime.now())) runNow(context, force = false, networkType = networkType)
         }
     }
 }
