@@ -8728,7 +8728,9 @@ class MusicService :
         player.currentMediaItem?.let { exactStyleOnTransition(it, Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) }
         checkSleepTimerAfterSong()
         lastPlaybackSpeed = -1.0f
-        preloadUpcomingItems()
+        // T21/980 (owner 2026-12-06 «cuando pongo otra canción cuesta que empiece»): a song still starting gets the next
+        // songs' URLs and first seconds at its first READY instead, so they do not compete with its own start.
+        preloadUpcomingItemsAfterReady(alreadyReady = player.playbackState == Player.STATE_READY)
         applySponsorBlockFor(player.currentMediaItem?.mediaId)
 
         scrobbleManager?.onSongStop()
@@ -9091,6 +9093,11 @@ class MusicService :
             scheduleCrossfade()
             // T21 (row 983, part 2): the speculative video resolve that waited for this song to start.
             videoCoordinator.onCurrentTrackReady()
+            // T21/980: the next songs' preload that waited for this song to start.
+            preloadAwaitsReadyId?.let { waiting ->
+                preloadAwaitsReadyId = null
+                if (player.currentMediaItem?.mediaId == waiting) preloadUpcomingItems()
+            }
             // T21 (row 983, part 6): once per song the user started, how long it took to sound. Ids only (AGENTS.md rule 4).
             startReadyPending?.let { (id, atMs) ->
                 startReadyPending = null
@@ -13310,9 +13317,30 @@ class MusicService :
 
     private var preloadJob: kotlinx.coroutines.Job? = null
 
+    /** T21/980: main thread. The current song whose next-songs preload waits for its first READY; null = nothing waits. */
+    @Volatile private var preloadAwaitsReadyId: String? = null
+
+    /**
+     * T21/980: the track-change trigger of [preloadUpcomingItems]. A song that is not READY yet is still starting: the
+     * resolves and head bytes of the songs after it wait for its STATE_READY (player event, no timer, no polling). A song
+     * already READY (a gapless or crossfade advance) preloads at once, as before.
+     */
+    private fun preloadUpcomingItemsAfterReady(alreadyReady: Boolean) {
+        if (alreadyReady) {
+            preloadAwaitsReadyId = null
+            preloadUpcomingItems()
+        } else {
+            preloadAwaitsReadyId = player.currentMediaItem?.mediaId
+            // A preload of the previous song's neighbours still running would compete just the same.
+            preloadJob?.cancel()
+        }
+    }
+
     private fun preloadUpcomingItems() {
         // Review C4: the IDLE mirror of another device downloads nothing (rule 7).
         if (onlyShowingMirror) return
+        // T21/980: this song is still starting; its first READY runs the preload (other triggers included).
+        if (preloadAwaitsReadyId != null && player.currentMediaItem?.mediaId == preloadAwaitsReadyId) return
         // Capture player state HERE on the player/callback thread (cheap, in-memory). The DataStore reads
         // (disk I/O via runBlocking) are moved INTO the coroutine below so onMediaItemTransition is never
         // blocked by a blocking disk read on the callback thread (jank / contributes to mid-song stalls).

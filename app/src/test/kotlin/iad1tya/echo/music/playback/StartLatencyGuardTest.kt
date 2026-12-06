@@ -185,6 +185,23 @@ class StartLatencyGuardTest {
         assertTrue(transition.contains("?.takeIf { userStarted && !onlyShowingMirror && !currentSongWasReady }"))
     }
 
+    @Test
+    fun `the next songs preload waits for the song that is starting`() {
+        val src = service()
+        // The track change does not preload while the new song is still starting; a song already READY preloads at once.
+        val advance = body(src, "internal fun applyAutoAdvanceSideEffects() {")
+        assertTrue(advance.contains("preloadUpcomingItemsAfterReady(alreadyReady = player.playbackState == Player.STATE_READY)"))
+        assertFalse(advance.contains("        preloadUpcomingItems()\n"))
+        val after = body(src, "private fun preloadUpcomingItemsAfterReady(alreadyReady: Boolean) {")
+        assertTrue(after.contains("preloadAwaitsReadyId = player.currentMediaItem?.mediaId"))
+        // Every other trigger waits too, and the song's first READY (an event, no timer) runs it.
+        val preload = body(src, "private fun preloadUpcomingItems() {")
+        assertTrue(preload.contains("if (preloadAwaitsReadyId != null && player.currentMediaItem?.mediaId == preloadAwaitsReadyId) return"))
+        val ready = readyBranch(src)
+        assertTrue(ready.contains("if (player.currentMediaItem?.mediaId == waiting) preloadUpcomingItems()"))
+        for (forbidden in listOf("delay(", "while (")) assertFalse(forbidden, after.contains(forbidden))
+    }
+
     private fun readyBranch(src: String): String =
         src.substringAfter("override fun onPlaybackStateChanged(\n        @Player.State playbackState: Int,\n    ) {")
             .substringAfter("if (playbackState == Player.STATE_READY) {")
