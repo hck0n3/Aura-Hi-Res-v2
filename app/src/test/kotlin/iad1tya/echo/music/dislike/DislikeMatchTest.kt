@@ -90,7 +90,7 @@ class DislikeMatchTest {
         assertTrue(home.contains(".filterNot { iad1tya.echo.music.dislike.DislikeMatch.isDisliked(disliked, it, dislikedNames) }"))
         // The radar notification does not count it; the row is still stored, so undoing it in Ocultos brings it back at once.
         val worker = src("releaseradar/ReleaseRadarWorker.kt")
-        assertEquals(2, Regex("""it\.playId !in heldAlbums && !DislikeMatch\.isDisliked\(disliked, it\) }""").findAll(worker).count())
+        assertEquals(2, Regex("""it\.playId !in heldAlbums && !DislikeMatch\.isDisliked\(disliked, it, dislikedNames\) }""").findAll(worker).count())
         assertTrue(worker.contains("if (toInsert.isNotEmpty()) insertNewReleasesIgnore(toInsert)"))
     }
 
