@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -66,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.C
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
 import androidx.navigation.NavController
 import iad1tya.echo.music.constants.HighPerformanceModeKey
 import iad1tya.echo.music.extensions.metadata
@@ -299,6 +301,28 @@ private fun TvNowPlaying(
     // «Información»: the artist panel of Spotify on TV ([TvArtistInfoPanel]), over the player until Back.
     var infoOpen by rememberSaveable { mutableStateOf(false) }
     val showVideo = videoMode && !videoUrl.isNullOrEmpty()
+    // Until the video's first frame (the phone player's rule, row 148) the photo stays over the picture: turning video on, or
+    // the next video of a list, never shows black or the last frame frozen. A warm decoder may have drawn before the listener.
+    var videoFrameShown by remember(videoUrl) { mutableStateOf(false) }
+    DisposableEffect(playerConnection.player, videoUrl) {
+        val p = playerConnection.player
+        videoFrameShown = p.videoSize.width > 0
+        val listener = object : Player.Listener {
+            override fun onRenderedFirstFrame() {
+                videoFrameShown = true
+            }
+            // media3 reports an unknown (0) size when the video renderer stops: the next track plays as audio while its video loads.
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                videoFrameShown = videoSize.width > 0
+            }
+        }
+        p.addListener(listener)
+        onDispose { p.removeListener(listener) }
+    }
+    // The video is on its way — resolving, or buffering before its first frame: the phone's spinner over the photo (Thumbnail).
+    // Never while the sound plays on with no picture to wait for, so it cannot spin on its own for the whole song.
+    val videoLoading = videoMode && !isCasting &&
+        (!showVideo || !videoFrameShown && playbackState == Player.STATE_BUFFERING)
     // One surface at a time: a video closes the lyrics (as the phone player does).
     LaunchedEffect(showVideo) { if (showVideo) showLyrics = false }
     if (showLyrics) BackHandler { showLyrics = false }
@@ -338,6 +362,7 @@ private fun TvNowPlaying(
                     .fillMaxSize()
                     .background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f))),
             )
+            if (!videoFrameShown) TvPlayerBackdrop(url = backdropUrl)
         }
 
         Column(
@@ -370,6 +395,9 @@ private fun TvNowPlaying(
                             positionProvider = { if (isCasting) castPosition else null },
                         )
                     }
+                }
+                if (videoLoading && !showLyrics) {
+                    CircularProgressIndicator(color = TvColors.OnGround, modifier = Modifier.align(Alignment.Center))
                 }
             }
             if (meta == null) return@Column

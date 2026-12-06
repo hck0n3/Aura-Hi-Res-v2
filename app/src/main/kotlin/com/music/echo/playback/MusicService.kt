@@ -7758,6 +7758,8 @@ class MusicService :
                 // intermedia SIN vídeo no rompa la cadena: baja a audio y el siguiente vídeo vuelve.
                 videoCoordinator.stickyVideoPreferred = true
                 videoCoordinator.applyVideoToCurrent(armModeWhenReady = true)
+                // T14: on a TV, the video after this one is resolved while this one plays (no-op on phones and tablets).
+                videoCoordinator.scheduleNextVideoPrefetch()
             }
         } else if (
             // Owner: tapping a VIDEO starts playback IN video mode (manual SEEK / new queue only —

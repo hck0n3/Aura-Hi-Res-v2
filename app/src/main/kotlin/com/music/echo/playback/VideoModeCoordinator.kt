@@ -366,6 +366,7 @@ class VideoModeCoordinator(private val service: MusicService) {
             armVideoForCast()
             return
         }
+        scheduleNextVideoPrefetch()
         service.videoSwapMeasureStart()
         service.swapLogStart("audio->video")
         val gen = videoSwapGeneration.incrementAndGet()
@@ -1083,7 +1084,8 @@ class VideoModeCoordinator(private val service: MusicService) {
      * still falls back to the live resolve exactly as today. Gated to avoid rate-limit / mid-song stutter:
      *   - video mode currently OFF
      *   - at most 8 speculative resolves per session (ALWAYS — never uncapped after first video use)
-     *   - before first video use: capable devices only (not High-Performance / LOW / ULTRA)
+     *   - before first video use: capable devices only (not High-Performance / LOW / ULTRA), or a TV on an unmetered
+     *     link with its player open (T14: there «Vídeo» is one press away; before, every start's first toggle was cold)
      *   - skip when audio stream resolve or cipher/PoToken is busy (mutex contention cuts audio)
      *   - skip when [iad1tya.echo.music.utils.ThermalManager.isHot]
      *   - a genuine YouTube VIDEO song (isVideoSong == true)
@@ -1135,7 +1137,7 @@ class VideoModeCoordinator(private val service: MusicService) {
             val capable = !perfMode &&
                 tier != iad1tya.echo.music.utils.DeviceTier.LOW &&
                 tier != iad1tya.echo.music.utils.DeviceTier.ULTRA
-            if (!capable) return
+            if (!capable && !tvPlayerOpenOnUnmeteredLink()) return
         }
         // Already resolved and still fresh → the toggle is already instant; nothing to do.
         val cached = MusicService.videoUrlCache[id]?.takeIf { it.second > System.currentTimeMillis() }?.first
@@ -1206,6 +1208,101 @@ class VideoModeCoordinator(private val service: MusicService) {
                             service.scheduleInstantVideoPrepare(MusicService.INSTANT_VIDEO_PREPARE_DELAY_MS)
                         }
                     }
+                }
+            } finally {
+                prebuildingIds.remove(id)
+            }
+        }
+    }
+
+    /** T14: a television on Wi-Fi/Ethernet with its player open — plugged in, and «Vídeo» is one press away. */
+    private fun tvPlayerOpenOnUnmeteredLink(): Boolean =
+        service.playerSheetExpanded &&
+            iad1tya.echo.music.utils.DeviceForm.isTelevision(service) &&
+            !runCatching { service.connectivityManager.isActiveNetworkMetered }.getOrDefault(true)
+
+    /** T14: the wait for this track's picture before the next video's URL is resolved; replaced on every new schedule. */
+    private var nextVideoPrefetchJob: Job? = null
+
+    /**
+     * T14 (owner 2026-12-05, «Modo TV: cuando elijo el modo vídeo le cuesta cargar»): on a television, once THIS track's
+     * video is up (its own resolve is over, so the two never run at once) and the next track starts within
+     * [VideoModePlanning.URL_CACHE_TTL_MS] (so the URL is still fresh then), resolve the next video's URL
+     * ([prefetchNextVideoUrl]). Suspended on the picture flow, nothing per frame. Called on entering video and on every
+     * track change that stays in video; phones and tablets return at once.
+     */
+    internal fun scheduleNextVideoPrefetch() {
+        nextVideoPrefetchJob?.cancel()
+        nextVideoPrefetchJob = null
+        if (!iad1tya.echo.music.utils.DeviceForm.isTelevision(service)) return
+        val currentId = service.player.currentMediaItem?.mediaId ?: return
+        nextVideoPrefetchJob = service.scope.launch {
+            service._videoUrl.first { !it.isNullOrEmpty() && service.videoModeMediaId == currentId }
+            val duration = service.player.duration
+            if (duration != C.TIME_UNSET) {
+                val wait = duration - service.player.currentPosition - VideoModePlanning.URL_CACHE_TTL_MS
+                if (wait > 0) delay(wait)
+            }
+            if (service.player.currentMediaItem?.mediaId == currentId) prefetchNextVideoUrl()
+        }
+    }
+
+    /**
+     * T14: the NEXT track's video URL into [MusicService.videoUrlCache] while video mode plays this one, so the auto-advance
+     * of a list of videos takes [applyVideoToCurrent]'s URL cache HIT instead of a cold extraction. The URL only, like
+     * [prefetchCurrentVideoUrl]: the queue and the player are never touched ([prebuildNextVideoItem] stays unwired — its
+     * second tracked item would turn the soft «Música» exit of row 389 back into a rebuild). The same guards as that
+     * prefetch (data saver, heat, a busy audio resolve, a song-refused id, the speculative budget of row 247) and the same
+     * format exclusions of the ladder (row 263).
+     */
+    private fun prefetchNextVideoUrl() {
+        if (!service._videoMode.value || isCastingNow()) return
+        if (service.dataSaverEnabled) return
+        if (iad1tya.echo.music.utils.ThermalManager.isHot.value) return
+        if (service.audioStreamResolveInFlight.get() > 0 || YTPlayerUtils.isStreamResolveBusy) return
+        val idx = service.player.nextMediaItemIndex
+        if (idx == C.INDEX_UNSET || idx == service.player.currentMediaItemIndex) return
+        val item = runCatching { service.player.getMediaItemAt(idx) }.getOrNull() ?: return
+        val id = item.mediaId
+        if (id.isEmpty() || id.isLocalMediaId() || id.startsWith("http", ignoreCase = true)) return
+        if (item.metadata?.isVideoSong != true) return
+        if (SongModeAvailability.isBlocked(id)) return
+        val now = System.currentTimeMillis()
+        if (VideoModePlanning.cachedVideoUrl(MusicService.videoUrlCache[id], now) != null) return
+        if (!prebuildingIds.add(id)) return
+        if (!speculativeVideoBudget.tryConsume(now)) {
+            prebuildingIds.remove(id)
+            return
+        }
+        service.scope.launch(Dispatchers.IO) {
+            try {
+                val maxH = videoModeMaxHeight
+                var url: String? = null
+                // PipePipe FIRST, InnerTube as fallback — as prefetchCurrentVideoUrl.
+                val picked = YTPlayerUtils
+                    .adaptiveVideoStreamNewPipe(
+                        id,
+                        service.connectivityManager,
+                        maxH,
+                        excludeItags = excludedVideoItags[id].orEmpty(),
+                    )
+                    .getOrNull()
+                if (picked != null && picked.url.isNotEmpty()) {
+                    url = picked.url
+                    videoItagForId[id] = picked.itag
+                    if (picked.isMuxed) newPipeMuxedVideoIds.add(id) else newPipeMuxedVideoIds.remove(id)
+                } else {
+                    url = runCatching { YTPlayerUtils.videoStreamUrl(id, service.connectivityManager, maxH) }.getOrNull()
+                    if (url.isNullOrEmpty() && maxH != null) {
+                        url = runCatching { YTPlayerUtils.videoStreamUrl(id, service.connectivityManager, null) }.getOrNull()
+                    }
+                    if (!url.isNullOrEmpty()) {
+                        newPipeMuxedVideoIds.remove(id)
+                    }
+                }
+                val resolved = url
+                if (!resolved.isNullOrEmpty()) {
+                    MusicService.videoUrlCache[id] = resolved to VideoModePlanning.videoUrlCacheExpiry(System.currentTimeMillis())
                 }
             } finally {
                 prebuildingIds.remove(id)
