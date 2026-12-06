@@ -1016,6 +1016,8 @@ internal fun AuraHeaderCircleButton(
     modifier: Modifier = Modifier,
     accent: Boolean = false,
     enabled: Boolean = true,
+    /** A spinner instead of the icon while the action prepares (the own list's «Mezcla inteligente»). */
+    busy: Boolean = false,
 ) {
     val shape = CircleShape
     val alpha = if (enabled) 1f else 0.4f
@@ -1040,12 +1042,21 @@ internal fun AuraHeaderCircleButton(
             .auraButtonName(contentDescription),
         contentAlignment = Alignment.Center,
     ) {
-        AuraIconGlyph(
-            icon = icon,
-            contentDescription = null,
-            size = 20.dp,
-            tint = (if (accent) AuraPalette.OnAccent else AuraPalette.OnGround).copy(alpha = alpha),
-        )
+        if (busy) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(19.dp),
+                strokeWidth = 2.dp,
+                color = AuraPalette.Teal,
+                trackColor = AuraPalette.OnGround.copy(alpha = 0.18f),
+            )
+        } else {
+            AuraIconGlyph(
+                icon = icon,
+                contentDescription = null,
+                size = 20.dp,
+                tint = (if (accent) AuraPalette.OnAccent else AuraPalette.OnGround).copy(alpha = alpha),
+            )
+        }
     }
 }
 

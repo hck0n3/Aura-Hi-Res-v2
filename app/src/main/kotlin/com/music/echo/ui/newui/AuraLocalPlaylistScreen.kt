@@ -35,6 +35,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.PlainTooltip
+import androidx.compose.material3.TooltipAnchorPosition
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.darkColorScheme
@@ -770,6 +775,9 @@ fun AuraLocalPlaylistScreen(
                                                 playerConnection.playQueue(
                                                     SmartMix.queue(current.playlist.name, items, current.id),
                                                 )
+                                                // Owner 2026-12-06: «que avise de qué hace, para que el usuario sepa que no es lo
+                                                // mismo» que «Aleatorio». Once per start; the two fallbacks above say their own.
+                                                Toast.makeText(context, R.string.smart_mix_started, Toast.LENGTH_LONG).show()
                                             }
                                         }
                                     }
@@ -1338,6 +1346,7 @@ internal fun auraStartLocalPlaylistShuffle(
  * Cover (with its ✎), title, count line, Aleatorio / Reproducir / ⋯, the "Aleatorio mejorado" pill and
  * "Acerca de".
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AuraLocalPlaylistHeader(
     playlist: Playlist,
@@ -1599,33 +1608,6 @@ private fun AuraLocalPlaylistHeader(
             )
         }
 
-        // «Mezcla inteligente», visible (owner 2026-12-04): the same action as the long press above, on its own row so both
-        // labels fit on a phone. It shows the build and ignores taps meanwhile, staying enabled for the TV remote (row 897).
-        if (onSmartMix != null) {
-            Spacer(Modifier.height(12.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = sidePad),
-                horizontalArrangement = rowArrangement,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                AuraHeaderButton(
-                    icon = AuraIcons.Shuffle,
-                    label = stringResource(R.string.smart_mix),
-                    onClick = {
-                        if (!smartMixBuilding) {
-                            ActionLog.tap(ActionId.LPL_SMART_MIX)
-                            onSmartMixClick()
-                        }
-                    },
-                    accent = false,
-                    modifier = Modifier.weight(1f).tvFocusable(isTvOrCar, scaleFocused = 1f),
-                    busy = smartMixBuilding,
-                )
-            }
-        }
-
         Spacer(modifier.height(12.dp))
 
         // Search · Más — secondary row so labeled Play/Shuffle stay centered.
@@ -1649,6 +1631,30 @@ private fun AuraLocalPlaylistHeader(
                 enabled = songs.isNotEmpty(),
                 modifier = Modifier.tvFocusable(isTvOrCar, scaleFocused = 1f),
             )
+            // «Mezcla inteligente», visible (owner 2026-12-04), as an icon of its own (owner 2026-12-06: «dale un icono diferente
+            // en vez de todo el nombre»): the same action as the long press above. It shows the build and ignores taps
+            // meanwhile, staying enabled for the TV remote (row 897); a long press shows its name.
+            if (onSmartMix != null) {
+                val smartMixLabel = stringResource(R.string.smart_mix)
+                TooltipBox(
+                    positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+                    tooltip = { PlainTooltip { Text(smartMixLabel) } },
+                    state = rememberTooltipState(),
+                ) {
+                    AuraHeaderCircleButton(
+                        icon = AuraIcons.SmartMix,
+                        contentDescription = smartMixLabel,
+                        onClick = {
+                            if (!smartMixBuilding) {
+                                ActionLog.tap(ActionId.LPL_SMART_MIX)
+                                onSmartMixClick()
+                            }
+                        },
+                        modifier = Modifier.tvFocusable(isTvOrCar, scaleFocused = 1f),
+                        busy = smartMixBuilding,
+                    )
+                }
+            }
             AuraHeaderCircleButton(
                 icon = AuraIcons.More,
                 contentDescription = stringResource(R.string.cd_playlist_more_options),

@@ -86,6 +86,42 @@ object AuraIcons {
         }
     }
 
+    /** «Mezcla inteligente» (owner 2026-12-06): [Shuffle]'s crossing arrows with a small filled sparkle over them. */
+    val SmartMix: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "SmartMix",
+            defaultWidth = ICON_SIZE.dp,
+            defaultHeight = ICON_SIZE.dp,
+            viewportWidth = VIEWPORT,
+            viewportHeight = VIEWPORT,
+        ).apply {
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                // [Shuffle]'s arrows.
+                moveTo(17f, 4f); lineToRelative(3f, 3f); lineToRelative(-3f, 3f)
+                moveTo(17f, 14f); lineToRelative(3f, 3f); lineToRelative(-3f, 3f)
+                moveTo(3f, 7f); horizontalLineToRelative(4f); lineToRelative(4f, 5f)
+                moveTo(3f, 17f); horizontalLineToRelative(4f); lineToRelative(3f, -4f)
+                moveTo(14f, 7f); horizontalLineToRelative(6f)
+                moveTo(14f, 17f); horizontalLineToRelative(6f)
+            }
+            path(fill = SolidColor(Color.Black)) {
+                // A four-point sparkle centred at (10.5, 3.5), in the free space above the crossing.
+                moveTo(10.5f, 0.6f)
+                quadTo(10.9f, 3.1f, 13.4f, 3.5f)
+                quadTo(10.9f, 3.9f, 10.5f, 6.4f)
+                quadTo(10.1f, 3.9f, 7.6f, 3.5f)
+                quadTo(10.1f, 3.1f, 10.5f, 0.6f)
+                close()
+            }
+        }.build()
+    }
+
     /** `#i-repeat` — looping arrows. */
     val Repeat: ImageVector by lazy {
         stroked("Repeat") {
