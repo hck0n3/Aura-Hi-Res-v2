@@ -6159,3 +6159,24 @@ parte». Fila ROWN11A. Lo de arriba de la lista (portada, botones, canciones, fi
 |---|---|
 | Lista de Spotify o Apple Music abierta en Aura (su página de playlist; teléfono, tableta y plegable) | Al final, cuando la lista ya está completa y no se está buscando dentro, dos estantes como los de las otras listas: «Quizá te interese» (las otras listas de la misma plataforma que enseña la página del artista desde la que se abrió —«This Is» y «Se incluye en» para Spotify, las playlists de Apple Music para Apple— y, detrás, la «This Is» o la playlist de Apple Music de hasta 4 artistas parecidos de esa plataforma; tocar una abre su lista sin que empiece a sonar) y «Artistas destacados» (hasta 10 artistas de sus canciones, el que más sale primero, con su foto; tocar uno abre su página). Abierta desde fuera de un artista (Inicio, géneros, Novedades, búsqueda), solo «Artistas destacados». Un estante sin nada no sale. Se carga al llegar al final. |
 | Modo TV ▸ esa misma lista (página de lista de la TV) | Los mismos dos estantes con las tarjetas de la TV, debajo de las canciones (ocultos mientras se busca); OK abre, la pulsación larga en un artista abre su menú. |
+## Anexo 2026-12-06 (S1): Buscar enseña sus pestañas con el teclado abierto — orden del dueño (lo que deja de verse con el campo vacío, abajo)
+
+Dueño (2026-12-06): «Cuando abro la búsqueda se abre el teclado automático y está bien pero se oculta el contenido que tiene
+la búsqueda como sus géneros y todo lo que tiene eso no me gusta» (fila ROWN1A). Teléfono y tableta (`ui/newui/AuraSearchScreen.kt`);
+la búsqueda de la TV no cambia. Ningún control se quitó: cambia CUÁNDO se ve el panel.
+
+| Qué | Antes | Ahora |
+|---|---|---|
+| Entrar en Buscar | Teclado abierto y el panel encima (historial, nada o la pista sin conexión); Explorar / Sugerencias / Álbum ocultos | Teclado abierto (fila 204) y debajo la fila Explorar / Sugerencias / Álbum con su contenido (géneros, estados de ánimo, tendencias, álbumes) |
+| Escribir | El panel ya estaba | El panel (sugerencias e historial en línea, resultados de la biblioteca o sin conexión) sale con la primera letra y tapa las pestañas, como antes |
+| ✕ o borrar el texto | Seguía el panel (historial) | Vuelven las pestañas y su contenido; el teclado sigue como estaba |
+| Atrás | Cerraba el panel | Con texto, lo borra (vuelve el contenido); con el campo vacío, cierra el campo como antes; luego sale |
+| Tocar o desplazar el contenido con el teclado abierto | — (no se veía) | El teclado se oculta y el mismo toque abre el género, la categoría o el elemento |
+| Flecha ‹ del campo, micrófono, fuente biblioteca/en línea, tecla «Buscar» | Igual | Igual |
+
+**Deja de verse con el campo vacío** (decisión S1: el panel solo con texto, en las tres fuentes):
+- la lista **completa** del «Historial de búsquedas» (secciones 11.1 y anexo de la fila 498). Al escribir siguen saliendo las 3
+  búsquedas más recientes que empiezan igual, con su ✕, su ↖ y «Borrar todo»; el historial entero se sigue borrando en Ajustes ▸
+  Privacidad;
+- la pista sin conexión «Busca entre lo que suena sin conexión» con sus cifras (canciones · álbumes · listas). Al escribir se
+  busca igual, solo entre lo que suena sin conexión.
