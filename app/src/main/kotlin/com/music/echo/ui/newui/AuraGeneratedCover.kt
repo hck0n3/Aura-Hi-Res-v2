@@ -66,10 +66,12 @@ import kotlinx.coroutines.withContext
  *    música»), created with [PlaylistEntity.generateAuraPlaylistId].
  * Everything else keeps its cover: the user's own lists, the Spotify/Apple copies, Me gusta, Descargado, Mi top, En caché (the
  * 2×2 mosaic of row 458). A cover the user chose with the ✎ editor always wins.
+ * Registry ROWN5A overrides the first of those: the user's own lists whose cover comes from YouTube wear the «marco»
+ * ([AuraCoverOrigin.Frame], AuraFramedCover.kt), as do the artist's own playlists on an artist's page.
  */
 
-/** Who made a list that wears the generated cover. */
-enum class AuraCoverOrigin { YouTubeMusic, Aura }
+/** Who made a list that wears the generated cover; [Frame] is registry ROWN5A's «marco» (AuraFramedCover.kt). */
+enum class AuraCoverOrigin { YouTubeMusic, Aura, Frame }
 
 /** A generated cover to draw: who made the list, its name, and whether the name (and Aura's mark) are written on it. */
 @Immutable
@@ -82,6 +84,8 @@ data class AuraGeneratedCover(
     val badgeTopStart: Boolean = false,
     /** The card draws a button in the bottom-right corner (the ✎ «Cambiar portada»): the name ends before it. */
     val buttonBottomEnd: Boolean = false,
+    /** [AuraCoverOrigin.Frame] only: the list the frame's colour comes from (its YouTube id when it has one, else its own). */
+    val frameKey: String? = null,
 )
 
 /** A YouTube list by its id (or browse id): YouTube Music made the `RD…` ones. Pure, for test. */
@@ -105,9 +109,12 @@ internal fun auraLocalListOrigin(id: String, browseId: String?, thumbnailUrl: St
 
 internal fun auraGeneratedCoverFor(playlist: PlaylistItem): AuraGeneratedCover? =
     auraListOriginById(playlist.id, playlist.thumbnail)?.let { AuraGeneratedCover(it, playlist.title) }
+        ?: auraFramedCover(playlist.title, playlist.id).takeIf { auraOwnYtListFramed(playlist.id, playlist.isEditable, playlist.thumbnail) }
 
 internal fun auraGeneratedCoverFor(playlist: PlaylistEntity): AuraGeneratedCover? =
     auraLocalListOrigin(playlist.id, playlist.browseId, playlist.thumbnailUrl)?.let { AuraGeneratedCover(it, playlist.name) }
+        ?: auraFramedCover(playlist.name, playlist.browseId ?: playlist.id)
+            .takeIf { auraOwnListFramed(playlist.id, playlist.isEditable, playlist.thumbnailUrl) }
 
 /** Biblioteca ▸ Fijados: the library list the pin is, or a YouTube Music list pinned from its own menu without saving it. */
 internal fun auraGeneratedCoverFor(resolved: AuraResolvedPin): AuraGeneratedCover? = when {
@@ -234,6 +241,10 @@ internal fun AuraGeneratedArt(
     decodeTo: Int,
     modifier: Modifier = Modifier,
 ) {
+    if (cover.origin == AuraCoverOrigin.Frame) {
+        AuraFramedArt(cover = cover, artUrl = artUrl, seed = seed, frame = frame, decodeTo = decodeTo, modifier = modifier)
+        return
+    }
     val lean = rememberLeanMode()
     val context = LocalContext.current
     val lettering = cover.lettering && frame >= AURA_GENERATED_TEXT_MIN

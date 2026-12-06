@@ -62,6 +62,8 @@ import iad1tya.echo.music.ui.newui.artistSectionKeys
 import iad1tya.echo.music.ui.newui.auraArtistOnlineSections
 import iad1tya.echo.music.ui.newui.auraArtistOpenSectionAll
 import iad1tya.echo.music.ui.newui.auraArtistOpenThisIs
+import iad1tya.echo.music.ui.newui.auraArtistShelfCover
+import iad1tya.echo.music.ui.newui.auraArtistShelfKind
 import iad1tya.echo.music.ui.newui.playArtistMusicVideo
 import iad1tya.echo.music.ui.newui.auraArtistRadioQueue
 import iad1tya.echo.music.ui.newui.rememberArtistAppleMusicVideos
@@ -390,6 +392,7 @@ internal fun TvArtistScreen(
                     sections.forEach { shelf ->
                         val section = shelf.section
                         val sectionItems = shelf.items
+                        val coverShelf = auraArtistShelfKind(section)
                         item(key = "section_" + sectionKeys[shelf.index]) {
                             Column(Modifier.padding(bottom = TvSpacing.ShelfGap)) {
                                 Text(
@@ -407,7 +410,8 @@ internal fun TvArtistScreen(
                                 ) {
                                     items(sectionItems, key = { it.id }) { yt ->
                                         TvCard(
-                                            tile = yt.toTvTile(kinds),
+                                            // Registry ROWN5A: the shelf decides a list's cover, as on the phone.
+                                            tile = yt.toTvTile(kinds).copy(generated = auraArtistShelfCover(yt, coverShelf)),
                                             memory = memory,
                                             active = yt.id == mediaMetadata?.id || yt.id == mediaMetadata?.album?.id,
                                             onClick = {

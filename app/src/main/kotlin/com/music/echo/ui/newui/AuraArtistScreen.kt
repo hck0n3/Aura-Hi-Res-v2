@@ -899,6 +899,7 @@ fun AuraArtistScreen(
                         val sectionItems = onlineShelfItems[sectionIndex]
                         if (sectionItems.isEmpty()) return@forEachIndexed
                         val sectionKey = "aura_artist_section_${onlineSectionKeys[sectionIndex]}"
+                        val coverShelf = auraArtistShelfKind(section)
 
                         item(key = "${sectionKey}_label", contentType = "aura_artist_section__label") {
                             AuraSectionHeader(
@@ -1034,6 +1035,7 @@ fun AuraArtistScreen(
                                             AuraTypedYtCoverCard(
                                                 item = item,
                                                 cardScale = 1.2f,
+                                                artistShelf = coverShelf,
                                                 isActive = when (item) {
                                                     is SongItem -> mediaMetadata?.id == item.id
                                                     is AlbumItem -> mediaMetadata?.album?.id == item.id
@@ -1111,6 +1113,7 @@ fun AuraArtistScreen(
                                         AuraTypedYtCoverCard(
                                             item = item,
                                             cardScale = albumCardScale,
+                                            artistShelf = coverShelf,
                                             isActive = when (item) {
                                                 is SongItem -> mediaMetadata?.id == item.id
                                                 is AlbumItem -> mediaMetadata?.album?.id == item.id
