@@ -122,6 +122,7 @@
 # Keep queue-related classes to prevent serialization issues in release builds
 -keep class iad1tya.echo.music.models.PersistQueue { *; }
 -keep class iad1tya.echo.music.models.PersistPlayerState { *; }
+-keep class iad1tya.echo.music.models.PersistOfflineSwap { *; }
 -keep class iad1tya.echo.music.models.QueueData { *; }
 -keep class iad1tya.echo.music.models.QueueType { *; }
 -keep class iad1tya.echo.music.models.QueueType$* { *; }

@@ -181,6 +181,7 @@ import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.extensions.toPersistQueue
 import iad1tya.echo.music.extensions.toQueue
 import iad1tya.echo.music.lyrics.LyricsHelper
+import iad1tya.echo.music.models.PersistOfflineSwap
 import iad1tya.echo.music.models.PersistPlayerState
 import iad1tya.echo.music.models.PersistQueue
 import iad1tya.echo.music.models.toMediaMetadata
@@ -2917,6 +2918,14 @@ class MusicService :
                     else if (!auto) leaveParkedOfflineQueue("auto_off")
                 }
         }
+        // Owner 2026-12-06: the queue kept parked while the manual switch was on comes back when it goes off. drop(1): the value at
+        // collection is not a change.
+        scope.launch {
+            dataStore.data.map { it[OfflineModeKey] ?: false }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { manual -> if (!manual) onManualOfflineSwitchedOff() }
+        }
         // «Reintentar en línea» on the offline banner already ended the session; re-prepare what was waiting.
         scope.launch {
             PlaybackOfflineSession.userRetries.collect { onOfflineSessionExited("user_retry") }
@@ -3662,7 +3671,13 @@ class MusicService :
                         // Hand-off to the player-STATE restore below: it must apply the fresh index and
                         // shuffle to THIS queue once its items have landed, and to nothing else.
                         pendingRestoreQueue = restoredQueue
-                        
+                        // Owner 2026-12-06: the offline switch saved with this queue, read on IO, taken back once it lands.
+                        if (filesDir.resolve(PERSISTENT_OFFLINE_SWAP_FILE).exists()) {
+                            val read = kotlinx.coroutines.CompletableDeferred<SavedOfflineSwap?>()
+                            pendingOfflineSwapAdoption = PendingOfflineSwapAdoption(restoredQueue, read)
+                            scope.launch(Dispatchers.IO) { read.complete(runCatching { readSavedOfflineSwap() }.getOrNull()) }
+                        }
+
                         scope.launch {
                             playerInitialized.first { it }
                             if (isActive) {
@@ -3864,6 +3879,7 @@ class MusicService :
                         saveQueueToDisk()
                     } else {
                         runCatching { savePlaybackPositionToDisk() }
+                        if (offlineSwapPersistDirty) saveOfflineSwapToDisk()
                     }
                 }
             }
@@ -4123,6 +4139,7 @@ class MusicService :
         runCatching { filesDir.resolve(PERSISTENT_QUEUE_FILE).delete() }
         runCatching { filesDir.resolve(PERSISTENT_AUTOMIX_FILE).delete() }
         runCatching { filesDir.resolve(PERSISTENT_PLAYER_STATE_FILE).delete() }
+        runCatching { filesDir.resolve(PERSISTENT_OFFLINE_SWAP_FILE).delete() }
     }
 
     fun hasAudioFocusForPlayback(): Boolean {
@@ -4445,7 +4462,8 @@ class MusicService :
      * left it (ids and roles), so any other edit is seen; [original] are the upcoming songs it replaced, in play order (the
      * current song first when it could not play offline), [needsNetwork] the ones among them that need the network. [heard]
      * is what played or was passed since (C1): every song left behind, except one the offline skip left because it could not
-     * play. [parked]: the session timed out with no proof the network works, the queue stays offline (C4).
+     * play. [parked]: the session timed out with no proof the network works, the queue stays offline (C4). Owner 2026-12-06:
+     * [entries] follow the user's own edits ([reconcileOfflineQueueSwap]); [removed] is what he took out (it does not come back).
      */
     private class OfflineQueueSwap(
         val generation: Int,
@@ -4455,8 +4473,24 @@ class MusicService :
         var lastCurrentId: String?,
     ) {
         val heard = HashSet<String>()
+        val removed = HashSet<String>()
         var parked = false
     }
+
+    /** Owner 2026-12-06: the switch saved before a process or service death, read on IO, waiting for its queue to land. */
+    private class SavedOfflineSwap(
+        val original: List<MediaItem>,
+        val needsNetwork: Set<Int>,
+        val entries: List<OfflineQueuePlan.Entry>,
+        val heard: List<String>,
+        val removed: List<String>,
+        val lastCurrentId: String?,
+    )
+
+    private class PendingOfflineSwapAdoption(
+        val queue: Queue,
+        val read: kotlinx.coroutines.CompletableDeferred<SavedOfflineSwap?>,
+    )
 
     private class OfflineSwapBuild(
         val keptFlags: List<Boolean>,
@@ -4477,6 +4511,10 @@ class MusicService :
     private var offlineQueueSkipPending = false
     private var offlineSkipTargetId: String? = null
     @Volatile private var offlineLibraryCache: OfflineLibraryCache? = null
+    private var pendingOfflineSwapAdoption: PendingOfflineSwapAdoption? = null
+
+    /** The switch's [OfflineQueueSwap.heard] changed since it was last saved (written with the 10 s position checkpoint). */
+    private var offlineSwapPersistDirty = false
 
     /** Only the user's own queue: never another device's mirror, a Listen Together room's, a Cast session's, or an empty one. */
     private fun offlineQueueEditable(): Boolean =
@@ -4496,6 +4534,8 @@ class MusicService :
         PlaybackOfflineSession.isActive || offlineQueueParkedNow() || dataStore.get(OfflineModeKey, false)
 
     private fun dropOfflineQueueSwap() {
+        // The next queue save deletes the saved switch too, together with the queue it described (owner 2026-12-06).
+        if (offlineQueueSwap != null) queueDirty = true
         offlineQueueSwap = null
         offlineQueueParked = false
         publishOfflineQueueParked()
@@ -4574,6 +4614,27 @@ class MusicService :
         }
     }
 
+    /** Every index of the queue once, in PLAY order (shuffle-aware): what played before the current song, it, what follows. */
+    private fun fullPlayOrder(): List<Int>? {
+        val before = indicesInPlayOrder(forward = false) ?: return null
+        val after = indicesInPlayOrder(forward = true) ?: return null
+        return before.asReversed() + player.currentMediaItemIndex + after
+    }
+
+    /**
+     * Owner 2026-12-06: the shuffle order the queue had before it went offline, set back as it is (never re-drawn), and not
+     * re-drawn at the next song boundary either ([shuffleOrderStale]) — the same guarded call as [applyShuffleOrder].
+     */
+    private fun setShuffleOrderAsItWas(order: IntArray) {
+        applyingShuffleOrder = true
+        try {
+            player.setShuffleOrder(DefaultShuffleOrder(order, System.currentTimeMillis()))
+        } finally {
+            applyingShuffleOrder = false
+        }
+        shuffleOrderStale = false
+    }
+
     /** IO. One memoised [OfflinePlayability] answer per id for one build (a listen-cache scan is not free). */
     private suspend fun offlinePlayableMemo(): (String) -> Boolean {
         val exportedUris = parseExportedFileUriMap(dataStore.data.first()[ExportedFileUrisKey].orEmpty())
@@ -4642,11 +4703,12 @@ class MusicService :
      * say than the switch itself.
      */
     private fun startOfflineQueueSwap(notify: Boolean): Boolean {
-        // A queue still loading appends its list after its first song (row 311): it is switched once it lands (P2).
-        if (!offlineQueueEditable() || initialLoadPendingGeneration == queueGeneration) return false
+        // A queue still loading appends its list after its first song (row 311): it is switched once it lands (P2). A queue
+        // restored after a process death waits for its saved switch (owner 2026-12-06): never switched a second time.
+        if (!offlineQueueEditable() || initialLoadPendingGeneration == queueGeneration || offlineSwapAdoptionPending()) return false
         offlineQueueSwap?.takeIf { it.parked }?.let { parked ->
             offlineProbeJob?.cancel()
-            if (offlineQueueSwapIntact(parked)) {
+            if (reconcileOfflineQueueSwap(parked)) {
                 parked.parked = false
                 offlineQueueParked = false
                 publishOfflineQueueParked()
@@ -4759,36 +4821,57 @@ class MusicService :
         return true
     }
 
-    /** The live queue is still exactly the one the switch (and its own top-ups) left: nobody else edited it. */
-    private fun offlineQueueSwapIntact(swap: OfflineQueueSwap): Boolean =
-        swap.generation == queueGeneration && player.mediaItemCount == swap.entries.size &&
-            swap.entries.indices.all { player.getMediaItemAt(it).mediaId == swap.entries[it].id }
+    /**
+     * Owner 2026-12-06: the live queue read against the switch by song id (OfflineQueuePlan.reconcile), so an edit the user
+     * made while offline is kept and the originals still come back. False when it is another queue (a new generation), a
+     * mirror, a room, Cast or empty: that one is never touched.
+     */
+    private fun reconcileOfflineQueueSwap(swap: OfflineQueueSwap): Boolean {
+        if (swap.generation != queueGeneration || !offlineQueueEditable()) return false
+        val count = player.mediaItemCount
+        val live = ArrayList<String>(count)
+        for (i in 0 until count) live.add(player.getMediaItemAt(i).mediaId)
+        if (live.size == swap.entries.size && live.indices.all { live[it] == swap.entries[it].id }) return true
+        val matched = OfflineQueuePlan.reconcile(swap.entries, live)
+        swap.entries.clear()
+        swap.entries.addAll(matched.entries)
+        swap.removed.addAll(matched.removed)
+        return true
+    }
 
     /**
      * Main thread, when the network is back: the original songs nobody heard come back after the current one and the fill
-     * nobody heard goes (OfflineQueuePlan.restorePlan) — only if the queue is still exactly the one the switch built (a new
-     * queue, an edit by the user, a mirror or a room: left as it is). True when original songs came back.
+     * nobody heard goes (OfflineQueuePlan.restorePlan); what the user queued or took out meanwhile stays as he left it, and
+     * with shuffle the order is the one it had (owner 2026-12-06). A new queue, a mirror or a room: left as it is. True when
+     * original songs came back.
      */
     private fun restoreQueueAfterOffline(): Boolean {
         val swap = offlineQueueSwap ?: return false
         dropOfflineQueueSwap()
-        if (!offlineQueueEditable() || !offlineQueueSwapIntact(swap)) {
-            Timber.tag(TAG).i("OFFLINE_QUEUE restore skipped: the queue changed during the session")
+        if (!reconcileOfflineQueueSwap(swap)) {
+            Timber.tag(TAG).i("OFFLINE_QUEUE restore skipped: another queue is playing")
             return false
         }
         val currentIndex = player.currentMediaItemIndex
         if (currentIndex !in swap.entries.indices) return false
+        val shuffle = player.shuffleModeEnabled
         val plan = OfflineQueuePlan.restorePlan(
             entries = swap.entries,
             currentIndex = currentIndex,
-            heard = swap.heard,
+            heard = if (swap.removed.isEmpty()) swap.heard else swap.heard + swap.removed,
             original = swap.original.map { it.mediaId },
-            shuffle = player.shuffleModeEnabled,
+            shuffle = shuffle,
             repeatAll = player.repeatMode == Player.REPEAT_MODE_ALL,
+            playOrder = if (shuffle) fullPlayOrder() else null,
         )
         applyOfflineQueueOps(plan.ops, swap.original)
-        if (plan.ops.isNotEmpty()) reapplyShuffleAfterOfflineEdit()
-        Timber.tag(TAG).i("OFFLINE_QUEUE restore restored=%d removed=%d", plan.restored, plan.removed)
+        val order = plan.order
+        if (order != null && order.size == player.mediaItemCount) setShuffleOrderAsItWas(order)
+        else if (plan.ops.isNotEmpty()) reapplyShuffleAfterOfflineEdit()
+        Timber.tag(TAG).i(
+            "OFFLINE_QUEUE restore restored=%d removed=%d user_edits=%d order_kept=%b",
+            plan.restored, plan.removed, swap.entries.count { it.role == OfflineQueuePlan.Role.USER } + swap.removed.size, order != null,
+        )
         // C2: with nothing after the current song, the normal continuation seeds now — from the queue's own context, which the
         // switch never touched.
         if (!player.hasNextMediaItem() && player.playWhenReady) startRadioSeamlessly()
@@ -4799,9 +4882,10 @@ class MusicService :
     private fun finishOfflineQueue(networkProven: Boolean) {
         offlineQueueJob?.cancel()
         offlineQueueExtendJob?.cancel()
-        // With the manual switch on the network songs would only be refused (and cut the song playing): the queue stays.
+        // With the manual switch on the network songs would only be refused (and cut the song playing): the queue stays,
+        // parked, and comes back when the switch goes off (owner 2026-12-06; never a probe while it is on).
         val restored = if (dataStore.get(OfflineModeKey, false)) {
-            dropOfflineQueueSwap()
+            parkOfflineQueue(probe = false)
             false
         } else {
             restoreQueueAfterOffline()
@@ -4816,18 +4900,22 @@ class MusicService :
         }
     }
 
-    /** C4: the session timed out. The offline queue stays and ONE probe checks the network. True when a queue was parked. */
-    private fun parkOfflineQueue(): Boolean {
+    /**
+     * C4: the session timed out. The offline queue stays and ONE probe checks the network. [probe] false (owner 2026-12-06): the
+     * manual switch is on and the queue waits for it to go off, or a restored switch waits for the network. True when a queue
+     * was parked.
+     */
+    private fun parkOfflineQueue(probe: Boolean = true): Boolean {
         val swap = offlineQueueSwap ?: return false
-        if (!offlineQueueEditable() || !offlineQueueSwapIntact(swap)) {
+        if (!reconcileOfflineQueueSwap(swap)) {
             dropOfflineQueueSwap()
             return false
         }
         swap.parked = true
         offlineQueueParked = true
         publishOfflineQueueParked()
-        Timber.tag(TAG).i("OFFLINE_QUEUE parked: no proof the network works")
-        probeNetworkForParkedQueue(swap)
+        Timber.tag(TAG).i("OFFLINE_QUEUE parked: %s", if (probe) "no proof the network works" else "no probe")
+        if (probe) probeNetworkForParkedQueue(swap) else offlineProbeJob?.cancel()
         return true
     }
 
@@ -4837,6 +4925,8 @@ class MusicService :
      * back at once on the same queue (PlaybackOfflineSession.REENTRY_AFTER_EXPIRY_MS). Anything else: the queue stays parked.
      */
     private fun probeNetworkForParkedQueue(swap: OfflineQueueSwap) {
+        // The manual switch means no network use at all: the queue waits for it to go off.
+        if (dataStore.get(OfflineModeKey, false)) return
         val currentId = player.currentMediaItem?.mediaId
         val target = OfflineQueuePlan.probeTarget(swap.original.map { it.mediaId }, swap.needsNetwork, swap.heard, currentId)
         val probeId = target?.let { swap.original[it].mediaId }
@@ -4871,11 +4961,127 @@ class MusicService :
         }
     }
 
-    /** Main thread. Real proof the network works while the queue is parked (no session to end): the queue goes back. */
+    /**
+     * Main thread. Real proof the network works while the queue is parked (no session to end): the queue goes back — not while
+     * the manual switch is on (owner 2026-12-06: it stays parked until the switch goes off, [onManualOfflineSwitchedOff]).
+     */
     private fun leaveParkedOfflineQueue(how: String) {
-        if (offlineQueueSwap?.parked != true) return
+        if (offlineQueueSwap?.parked != true || dataStore.get(OfflineModeKey, false)) return
         Timber.tag(TAG).i("OFFLINE_QUEUE unparked reason=%s", how)
         finishOfflineQueue(networkProven = how != "auto_off")
+    }
+
+    /**
+     * Owner 2026-12-06: the manual switch went off with the queue kept parked for it. A validated network brings it back at
+     * once; a network Android has not validated gets the ONE probe of C4; with no network the return of it does (network_back).
+     */
+    private fun onManualOfflineSwitchedOff() {
+        val swap = offlineQueueSwap?.takeIf { it.parked && it.generation == queueGeneration } ?: return
+        when {
+            iad1tya.echo.music.utils.NetworkState.validated.value -> leaveParkedOfflineQueue("manual_off")
+            hasLiveInternetConnection() -> probeNetworkForParkedQueue(swap)
+        }
+    }
+
+    // ── The switch saved with the queue (owner 2026-12-06, rows 705/717 limit (a)) ──────────────────────────────────────
+
+    /** True while the switch saved with the restored [currentQueue] is still being read and taken back. */
+    private fun offlineSwapAdoptionPending(): Boolean = pendingOfflineSwapAdoption?.queue === currentQueue
+
+    /** Main thread. The switch as it is now, for [PERSISTENT_OFFLINE_SWAP_FILE]; null when this queue has none. */
+    private fun offlineSwapSnapshot(): PersistOfflineSwap? {
+        val swap = offlineQueueSwap?.takeIf { it.generation == queueGeneration } ?: return null
+        val original = ArrayList<iad1tya.echo.music.models.MediaMetadata>(swap.original.size)
+        val needsNetwork = ArrayList<Int>()
+        swap.original.forEachIndexed { i, item ->
+            val metadata = item.metadata ?: return@forEachIndexed
+            if (i in swap.needsNetwork) needsNetwork.add(original.size)
+            original.add(metadata)
+        }
+        return PersistOfflineSwap(
+            original = original,
+            needsNetwork = needsNetwork,
+            entryIds = swap.entries.mapTo(ArrayList(swap.entries.size)) { it.id },
+            entryRoles = OfflineQueuePlan.encodeRoles(swap.entries),
+            heard = ArrayList(swap.heard),
+            removed = ArrayList(swap.removed),
+            lastCurrentId = swap.lastCurrentId,
+        )
+    }
+
+    /** Off the main thread (or onDestroy's synchronous save): writes the switch, or deletes the saved one when there is none. */
+    private fun writeOfflineSwapFile(value: PersistOfflineSwap?) {
+        runCatching {
+            if (value != null) {
+                writePersistedFileAtomically(PERSISTENT_OFFLINE_SWAP_FILE, value)
+            } else {
+                filesDir.resolve(PERSISTENT_OFFLINE_SWAP_FILE).takeIf { it.exists() }?.delete()
+            }
+        }.onFailure { Timber.tag(TAG).w("OFFLINE_QUEUE save failed: %s", privacySafeSummary(it)) }
+    }
+
+    /** Main thread, the 10 s position checkpoint: what was heard offline since the queue was last saved. */
+    private fun saveOfflineSwapToDisk() {
+        offlineSwapPersistDirty = false
+        if (offlineSwapAdoptionPending()) return
+        val snapshot = offlineSwapSnapshot() ?: return
+        scope.launch(Dispatchers.IO) { writeOfflineSwapFile(snapshot) }
+    }
+
+    /** IO. The saved switch back as queue items; null when it cannot be read (then it is deleted, nothing is restored from it). */
+    private fun readSavedOfflineSwap(): SavedOfflineSwap? {
+        val file = filesDir.resolve(PERSISTENT_OFFLINE_SWAP_FILE)
+        if (!file.exists()) return null
+        return runCatching {
+            val saved = file.inputStream().use { fis -> ObjectInputStream(fis).use { it.readObject() as PersistOfflineSwap } }
+            val entries = requireNotNull(OfflineQueuePlan.decodeEntries(saved.entryIds, saved.entryRoles))
+            require(saved.needsNetwork.all { it in saved.original.indices })
+            SavedOfflineSwap(
+                original = saved.original.map { it.toMediaItem() },
+                needsNetwork = saved.needsNetwork.toHashSet(),
+                entries = entries,
+                heard = saved.heard,
+                removed = saved.removed,
+                lastCurrentId = saved.lastCurrentId,
+            )
+        }.onFailure {
+            Timber.tag(TAG).w("OFFLINE_QUEUE saved switch unreadable: %s", privacySafeSummary(it))
+            runCatching { file.delete() }
+        }.getOrNull()
+    }
+
+    /**
+     * Main thread, once the restored queue landed ([seedAfterInitialLoad]). The queue was the offline one when the app was
+     * closed: its saved switch comes back PARKED, after the saved song index is applied (the way back is planned around the
+     * song that really plays). A validated network brings the originals back at once, one Android has not validated gets the
+     * ONE probe of C4, no network waits for its return; with the manual switch on it waits for the switch to go off; a session
+     * already on takes it as it is. Until then nothing switches or tops up this queue.
+     */
+    private fun adoptSavedOfflineSwap(generation: Int) {
+        val pending = pendingOfflineSwapAdoption ?: return
+        if (pending.queue !== currentQueue) {
+            pendingOfflineSwapAdoption = null
+            return
+        }
+        scope.launch {
+            val saved = pending.read.await()
+            playerStateRestoreDone.first { it }
+            if (pendingOfflineSwapAdoption === pending) pendingOfflineSwapAdoption = null
+            if (saved != null && queueGeneration == generation && offlineQueueSwap == null && offlineQueueEditable()) {
+                val swap = OfflineQueueSwap(generation, saved.original, saved.needsNetwork, saved.entries.toMutableList(), saved.lastCurrentId)
+                swap.heard.addAll(saved.heard)
+                swap.removed.addAll(saved.removed)
+                offlineQueueSwap = swap
+                Timber.tag(TAG).i("OFFLINE_QUEUE switch kept across a restart: originals=%d", swap.original.size)
+                val waits = PlaybackOfflineSession.isActive || dataStore.get(OfflineModeKey, false)
+                val validated = iad1tya.echo.music.utils.NetworkState.validated.value
+                if (parkOfflineQueue(probe = !waits && !validated && hasLiveInternetConnection()) && !waits && validated) {
+                    leaveParkedOfflineQueue("restart")
+                }
+            }
+            // What the wait held back: a session already on switches this queue (or takes the parked one back) now.
+            if (PlaybackOfflineSession.isActive && queueGeneration == generation) startOfflineQueueSwap(notify = false)
+        }
     }
 
     /**
@@ -4891,6 +5097,7 @@ class MusicService :
             if (newId != swap.lastCurrentId) {
                 swap.lastCurrentId?.let { leaving -> if (skipTarget != newId) swap.heard.add(leaving) }
                 swap.lastCurrentId = newId
+                offlineSwapPersistDirty = true
             }
         }
         if (offlineQueueModeNow()) extendOfflineQueue(resume = false)
@@ -4911,8 +5118,9 @@ class MusicService :
             if (force) offlineQueueSkipPending = true
             return true
         }
-        // A queue still loading appends its own list after its first song (row 311): never fill ahead of it.
-        if (!offlineQueueEditable() || initialLoadPendingGeneration == queueGeneration) return false
+        // A queue still loading appends its own list after its first song (row 311): never fill ahead of it — nor ahead of the
+        // switch saved with a restored queue, still being read (owner 2026-12-06).
+        if (!offlineQueueEditable() || initialLoadPendingGeneration == queueGeneration || offlineSwapAdoptionPending()) return false
         // Repeat-all loops the queue the user has; only a forced continuation adds to it.
         if (!force && player.repeatMode == Player.REPEAT_MODE_ALL) return false
         val upcoming = indicesInPlayOrder(forward = true) ?: return false
@@ -4949,7 +5157,7 @@ class MusicService :
                 if (shouldSkip) stopOnError()
                 return@launch
             }
-            val swapNow = offlineQueueSwap?.takeIf { offlineQueueSwapIntact(it) }
+            val swapNow = offlineQueueSwap?.takeIf { reconcileOfflineQueueSwap(it) }
             if (swapNow == null) dropOfflineQueueSwap()
             player.addMediaItems(items)
             swapNow?.entries?.addAll(items.map { OfflineQueuePlan.Entry(it.mediaId, OfflineQueuePlan.Role.FILL) })
@@ -5934,6 +6142,8 @@ class MusicService :
      */
     internal fun seedAfterInitialLoad(generation: Int) {
         if (queueGeneration != generation || player.mediaItemCount == 0) return
+        // Owner 2026-12-06: a queue restored after a process death that was the offline one gets its saved switch back first.
+        adoptSavedOfflineSwap(generation)
         // Row 717 (P2): a queue started during the offline session switches to what plays offline too.
         if (PlaybackOfflineSession.isActive) startOfflineQueueSwap(notify = false)
         if (player.hasNextMediaItem()) {
@@ -12202,6 +12412,12 @@ class MusicService :
                 playbackState = player.playbackState
             )
 
+            // Owner 2026-12-06: the offline switch of THIS queue goes with it (or is deleted with it), so a process death
+            // finds the pair that belongs together; a restored one still being taken back is left alone.
+            val keepSavedSwap = offlineSwapAdoptionPending()
+            val persistSwap = if (keepSavedSwap) null else offlineSwapSnapshot()
+            offlineSwapPersistDirty = false
+
             // Snapshot is built above on the calling (player) thread; only the file IO runs off it.
             val writeAll: () -> Unit = {
                 runCatching {
@@ -12227,6 +12443,8 @@ class MusicService :
                     Timber.tag(TAG).e(it, "Failed to save player state")
                     reportException(it)
                 }
+
+                if (!keepSavedSwap) writeOfflineSwapFile(persistSwap)
             }
             // onDestroy must write SYNCHRONOUSLY: it cancels the service scope right after, which would abort
             // an async write and lose the final queue save. Everywhere else writes off the player thread.
@@ -12887,6 +13105,8 @@ class MusicService :
         const val PERSISTENT_QUEUE_FILE = "persistent_queue.data"
         const val PERSISTENT_AUTOMIX_FILE = "persistent_automix.data"
         const val PERSISTENT_PLAYER_STATE_FILE = "persistent_player_state.data"
+        /** Owner 2026-12-06: the offline queue switch of the queue in [PERSISTENT_QUEUE_FILE] (rows 705/717). */
+        const val PERSISTENT_OFFLINE_SWAP_FILE = "persistent_offline_swap.data"
         const val PERSISTENT_NO_REPEAT_FILE = "persistent_no_repeat.data"
         const val PERSISTED_NO_REPEAT_LIMIT = 4000
         const val MAX_CONSECUTIVE_ERR = 5

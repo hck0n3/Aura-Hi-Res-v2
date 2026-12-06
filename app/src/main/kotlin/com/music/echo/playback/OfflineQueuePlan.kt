@@ -8,7 +8,8 @@ import kotlin.random.Random
  * rest of the queue that does ([OfflinePlayability], the one test), in its order; then, up to [BATCH], the offline library —
  * same album as the current song first, then same artist, then the rest. At the end of that queue more offline songs follow
  * (never the radio: it is network), and with nothing new left the library loops instead of stopping. When the session ends
- * the original upcoming songs that did not play come back, only if the queue is still the one built here.
+ * the original upcoming songs that did not play come back, only if no other queue started meanwhile (owner 2026-12-06: the
+ * user's own edits stay).
  *
  * The pure decisions, so they are testable on the JVM. Every playability answer comes in as a lambda, asked lazily (a
  * listen-cache scan is not free), and memoised by the caller.
@@ -70,10 +71,70 @@ internal object OfflineQueuePlan {
 
     // ---- the way back (row 717) ----------------------------------------------------------------------------
 
-    /** What each queue item is to the switch: left in place (history, the current song), kept from the queue, or library fill. */
-    enum class Role { PREFIX, KEPT, FILL }
+    /**
+     * What each queue item is to the switch: left in place (history, the current song), kept from the queue, or library fill.
+     * [USER]: queued by the user himself while offline (owner 2026-12-06: his edit stays) — never removed, never moved.
+     */
+    enum class Role { PREFIX, KEPT, FILL, USER }
 
     class Entry(val id: String, val role: Role)
+
+    /** [entries] matched to the live queue; [removed]: the switch's songs (not fill) the user took out of it. */
+    class Reconciled(val entries: List<Entry>, val removed: List<String>)
+
+    /**
+     * Owner 2026-12-06 («que cuando venga el internet vuelva a la anterior como estaba»): the user edited the queue while it
+     * was offline. The switch's [entries] are matched to the [live] queue by song id, in order (each entry once): a live song
+     * with no entry is his ([Role.USER]); an entry with no live song was taken out by him and does not come back.
+     */
+    fun reconcile(entries: List<Entry>, live: List<String>): Reconciled {
+        val byId = HashMap<String, ArrayDeque<Int>>()
+        entries.forEachIndexed { i, entry -> byId.getOrPut(entry.id) { ArrayDeque() }.addLast(i) }
+        val used = BooleanArray(entries.size)
+        val matched = ArrayList<Entry>(live.size)
+        for (id in live) {
+            val i = byId[id]?.removeFirstOrNull()
+            if (i == null) {
+                matched.add(Entry(id, Role.USER))
+            } else {
+                used[i] = true
+                matched.add(Entry(id, entries[i].role))
+            }
+        }
+        val removed = entries.indices
+            .filter { !used[it] && entries[it].role != Role.FILL && entries[it].role != Role.USER }
+            .map { entries[it].id }
+        return Reconciled(matched, removed)
+    }
+
+    /** The roles as one character each, for the file the switch is saved in (never enum names: R8 may rename them). */
+    fun encodeRoles(entries: List<Entry>): String = buildString(entries.size) {
+        for (entry in entries) {
+            append(
+                when (entry.role) {
+                    Role.PREFIX -> 'P'
+                    Role.KEPT -> 'K'
+                    Role.FILL -> 'F'
+                    Role.USER -> 'U'
+                },
+            )
+        }
+    }
+
+    /** [encodeRoles] read back; null when the saved switch is not readable (nothing is restored from it). */
+    fun decodeEntries(ids: List<String>, roles: String): List<Entry>? {
+        if (ids.size != roles.length) return null
+        return ids.indices.map { i ->
+            val role = when (roles[i]) {
+                'P' -> Role.PREFIX
+                'K' -> Role.KEPT
+                'F' -> Role.FILL
+                'U' -> Role.USER
+                else -> return null
+            }
+            Entry(ids[i], role)
+        }
+    }
 
     /** One player edit, applied in order: media3's removeMediaItem / moveMediaItem (index after the move) / addMediaItem. */
     sealed interface Op {
@@ -82,20 +143,25 @@ internal object OfflineQueuePlan {
         data class Insert(val index: Int, val originalIndex: Int) : Op
     }
 
-    class Restore(val ops: List<Op>, val entries: List<Entry>, val restored: Int, val removed: Int)
+    /** [order]: with shuffle and a [restorePlan] play order, the play order after the ops (the shuffle order to set). */
+    class Restore(val ops: List<Op>, val entries: List<Entry>, val restored: Int, val removed: Int, val order: IntArray? = null)
 
-    private class Slot(val id: String, val role: Role, var placed: Boolean = false)
+    private class Slot(val id: String, val role: Role, var placed: Boolean = false, var rank: Int = -1, var wanted: Int = -1)
 
     /**
-     * How the queue goes back when the network returns. [entries] is the queue exactly as the switch left it (the caller only
-     * plans when the live queue still matches), [heard] what played or was passed during the session (never a song the offline
-     * skip jumped away from because it could not play), [original] the upcoming songs the switch replaced, in order.
+     * How the queue goes back when the network returns. [entries] is the live queue as the switch sees it ([reconcile]),
+     * [heard] what played or was passed during the session (never a song the offline skip jumped away from because it could
+     * not play) and what the user took out, [original] the upcoming songs the switch replaced, in order.
      *  1. The library fill nobody heard goes, always — with nothing to restore too (C2); with repeat-all every fill but the
      *     current song goes, or the loop would keep it.
      *  2. The original songs not heard come back after the current one, in their order. One still in the queue is never added
      *     twice: kept in place, moved forward from behind the current song (skipped by the error path), or left where it is
      *     when it already plays later (a wrapped repeat-all, the user went back). In linear play what sits before the current
-     *     song counts as passed; shuffle reads only [heard], and order is left to the shuffle.
+     *     song counts as passed; shuffle reads only [heard].
+     *  3. Owner 2026-12-06: what the user queued himself ([Role.USER]) stays where he put it — the ones right after the current
+     *     song (his «reproducir a continuación») stay next — and an original song he queued again is his, never added twice.
+     *  4. With shuffle and the live [playOrder] (every index once, in play order), [Restore.order] is the order as it was: what
+     *     played before the current song, the current song, his songs next, the originals in their own play order, the rest.
      */
     fun restorePlan(
         entries: List<Entry>,
@@ -104,10 +170,26 @@ internal object OfflineQueuePlan {
         original: List<String>,
         shuffle: Boolean,
         repeatAll: Boolean,
+        playOrder: List<Int>? = null,
     ): Restore {
         val list = entries.map { Slot(it.id, it.role) }.toMutableList()
         var c = currentIndex
         val currentId = list[c].id
+        val ranked = shuffle && playOrder != null && playOrder.size == list.size && run {
+            val seen = BooleanArray(list.size)
+            playOrder.all { it in list.indices && !seen[it] && run { seen[it] = true; true } }
+        }
+        if (ranked) playOrder.forEachIndexed { rank, i -> list[i].rank = rank }
+        val userIds = list.filter { it.role == Role.USER }.mapTo(HashSet()) { it.id }
+        val userNext = ArrayList<Slot>()
+        if (ranked) {
+            val byRank = playOrder.map { list[it] }
+            var r = list[c].rank + 1
+            while (r < byRank.size && byRank[r].role == Role.USER) userNext.add(byRank[r++])
+        } else if (!shuffle) {
+            var i = c + 1
+            while (i < list.size && list[i].role == Role.USER) userNext.add(list[i++])
+        }
         val gone = HashSet(heard)
         gone.add(currentId)
         if (!shuffle) for (i in 0 until c) if (list[i].role != Role.PREFIX) gone.add(list[i].id)
@@ -122,30 +204,39 @@ internal object OfflineQueuePlan {
                 if (i < c) c--
             }
         }
-        val wanted = original.indices.filter { original[it] !in gone }
-        // Free copies per id (not the current song, never fill): a song with none is inserted without any scan.
+        val wanted = original.indices.filter { original[it] !in gone && original[it] !in userIds }
+        // Free copies per id (not the current song, never fill, never his): a song with none is inserted without any scan.
         val available = HashMap<String, Int>()
-        for (i in list.indices) if (i != c && list[i].role != Role.FILL) available[list[i].id] = (available[list[i].id] ?: 0) + 1
-        fun free(i: Int, id: String) = !list[i].placed && list[i].id == id && list[i].role != Role.FILL && i != c
+        for (i in list.indices) {
+            if (i != c && list[i].role != Role.FILL && list[i].role != Role.USER) available[list[i].id] = (available[list[i].id] ?: 0) + 1
+        }
+        fun free(i: Int, id: String) =
+            !list[i].placed && list[i].id == id && list[i].role != Role.FILL && list[i].role != Role.USER && i != c
         fun take(slot: Slot) {
             slot.placed = true
             available[slot.id] = (available[slot.id] ?: 1) - 1
         }
         if (shuffle) {
+            // The free copies of each id in index order, found once (a 6000-song queue is never scanned per song). Only appends
+            // follow, so these indices stay valid.
+            val freeAt = HashMap<String, ArrayDeque<Int>>()
+            for (i in list.indices) if (free(i, list[i].id)) freeAt.getOrPut(list[i].id) { ArrayDeque() }.addLast(i)
             for (k in wanted) {
-                val j = if ((available[original[k]] ?: 0) > 0) list.indices.firstOrNull { free(it, original[k]) } else null
+                val j = freeAt[original[k]]?.removeFirstOrNull()
                 if (j != null) {
                     take(list[j])
+                    list[j].wanted = k
                 } else {
                     ops += Op.Insert(list.size, k)
-                    list.add(Slot(original[k], Role.KEPT, placed = true))
+                    list.add(Slot(original[k], Role.KEPT, placed = true, wanted = k))
                 }
             }
-            return Restore(ops, list.map { Entry(it.id, it.role) }, wanted.size, removed)
+            val order = if (ranked) shuffleOrderAsItWas(list, c, userNext) else null
+            return Restore(ops, list.map { Entry(it.id, it.role) }, wanted.size, removed, order)
         }
         val ownedStart = list.indices.firstOrNull { list[it].role != Role.PREFIX } ?: list.size
         val lastHeardAhead = (c + 1 until list.size).lastOrNull { list[it].role != Role.PREFIX && list[it].id in gone } ?: -1
-        var cursor = maxOf(c + 1, ownedStart, lastHeardAhead + 1)
+        var cursor = maxOf(c + 1 + userNext.size, ownedStart, lastHeardAhead + 1)
         for (k in wanted) {
             val id = original[k]
             if ((available[id] ?: 0) <= 0) {
@@ -187,6 +278,21 @@ internal object OfflineQueuePlan {
             cursor++
         }
         return Restore(ops, list.map { Entry(it.id, it.role) }, wanted.size, removed)
+    }
+
+    /** Point 4 of [restorePlan]: indices of the final [list], in play order. Null if a slot cannot be placed (never expected). */
+    private fun shuffleOrderAsItWas(list: List<Slot>, c: Int, userNext: List<Slot>): IntArray? {
+        val index = java.util.IdentityHashMap<Slot, Int>()
+        list.forEachIndexed { i, slot -> index[slot] = i }
+        val current = list[c]
+        val taken = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Slot, Boolean>())
+        taken.add(current)
+        val next = userNext.filter { it in index && taken.add(it) }
+        val originals = list.filter { it.wanted >= 0 && taken.add(it) }.sortedBy { it.wanted }
+        val rest = list.filter { it.rank >= 0 && it !in taken }.sortedBy { it.rank }
+        val ordered = rest.filter { it.rank < current.rank } + current + next + originals + rest.filter { it.rank > current.rank }
+        if (ordered.size != list.size) return null
+        return IntArray(ordered.size) { index.getValue(ordered[it]) }
     }
 
     /**
