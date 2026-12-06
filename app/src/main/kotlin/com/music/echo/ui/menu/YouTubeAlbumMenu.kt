@@ -132,11 +132,13 @@ fun YouTubeAlbumMenu(
     // closed. They now load the album on tap, as «Descargar» does, and say so when it cannot be loaded.
     suspend fun albumNow(): AlbumWithSongs? {
         album?.takeIf { it.songs.isNotEmpty() }?.let { return it }
-        database.albumWithSongs(albumItem.id).first()?.takeIf { it.songs.isNotEmpty() }?.let { return it }
+        val stored = database.albumWithSongs(albumItem.id).first()
+        stored?.takeIf { it.songs.isNotEmpty() }?.let { return it }
         val page = withContext(Dispatchers.IO) {
             YouTube.album(albumItem.id).onFailure { reportException(it) }.getOrNull()
         } ?: return null
-        database.withTransaction { insert(page) }
+        // A stored album with no songs (a Spotify import, a sync from another device) is updated: insert() ignores an existing row.
+        database.withTransaction { if (stored == null) insert(page) else update(stored.album, page, stored.artists) }
         return database.albumWithSongs(albumItem.id).first()?.takeIf { it.songs.isNotEmpty() }
     }
 
@@ -300,9 +302,15 @@ fun YouTubeAlbumMenu(
                 liked = album?.album?.bookmarkedAt != null,
                 onClick = {
                     ActionLog.tap(ActionId.YTALBUMMENU_LIKE)
-                    withAlbum(dismiss = false) { loaded ->
-                        database.query {
-                            loaded.album.toggleLike().let(::update)
+                    // A stored album is liked as it is (its songs are not needed); one not stored yet is loaded first.
+                    val stored = album?.album
+                    if (stored != null) {
+                        database.query { stored.toggleLike().let(::update) }
+                    } else {
+                        withAlbum(dismiss = false) { loaded ->
+                            database.query {
+                                loaded.album.toggleLike().let(::update)
+                            }
                         }
                     }
                 },

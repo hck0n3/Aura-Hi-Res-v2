@@ -38,9 +38,15 @@ class NovedadesScreenGuardTest {
         val menu = kt("ui/menu/YouTubeAlbumMenu.kt")
         assertTrue(menu.contains("suspend fun albumNow(): AlbumWithSongs? {"))
         assertTrue(menu.contains("YouTube.album(albumItem.id).onFailure { reportException(it) }.getOrNull()"))
-        assertTrue(menu.contains("database.withTransaction { insert(page) }"))
+        // A stored album without songs (Spotify import, sync) is updated: insert() ignores the existing row and stored nothing.
+        assertTrue(menu.contains("database.withTransaction { if (stored == null) insert(page) else update(stored.album, page, stored.artists) }"))
+        assertFalse(menu.contains("database.withTransaction { insert(page) }"))
         assertTrue(menu.contains("Toast.makeText(context, context.getString(R.string.couldnt_load_album), Toast.LENGTH_SHORT).show()"))
-        for (id in listOf("PLAY", "SHUFFLE", "PLAY_NEXT", "ADD_TO_QUEUE", "LIKE", "EXPORT_ALL_MP3")) {
+        // «Me gusta» on a stored album needs only its row, not its songs; one not stored yet is loaded first.
+        val like = menu.substringAfter("ActionLog.tap(ActionId.YTALBUMMENU_LIKE)").substringBefore("\n            )")
+        assertTrue(like.contains("database.query { stored.toggleLike().let(::update) }"))
+        assertTrue(like.contains("withAlbum(dismiss = false)"))
+        for (id in listOf("PLAY", "SHUFFLE", "PLAY_NEXT", "ADD_TO_QUEUE", "EXPORT_ALL_MP3")) {
             val tap = menu.substringAfter("ActionLog.tap(ActionId.YTALBUMMENU_$id)").take(120)
             assertTrue("$id waits for the album", tap.contains("withAlbum(dismiss = "))
         }
