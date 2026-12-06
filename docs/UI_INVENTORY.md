@@ -5935,3 +5935,18 @@ completa de siempre, a un botón: **«Gestionar»** (o **«Buscar»** en Podcast
 | TV ▸ ventana de reconocimiento ▸ historial | Página de lista de la TV: icono del micrófono, «Historial de reconocimiento», «N canciones» y «Gestionar»; a la derecha las canciones por fecha. OK busca la canción (como tocarla en el móvil), pulsación larga pide borrarla (el diálogo del móvil). Vacío, el texto del móvil. |
 | TV ▸ historial de reconocimiento ▸ «Gestionar» | La página del móvil completa: búsqueda y «Borrar todo». |
 | Móvil, tableta y plegable | Sin cambios. |
+
+## Anexo 2026-12-06 (T10): en la TV, los menús ⋯, sus submenús y las ventanas que abren salen con el estilo de la TV — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-06): «Modo TV: cuando estoy reproduciendo algo y toco los tres puntos al lado de Información, el menú no sale
+adaptado a la interfaz de Spotify; necesito que en modo TV los menús, submenús, opciones y todo eso salgan adaptados a esa
+interfaz». Solo en la forma TV (una TV en «Automático» o «Tipo de aparato» = TV). Móvil, tableta, plegable y Ajustes en la TV:
+igual que antes. Mismas opciones, en el mismo orden, con los mismos textos (fila ROWL5A).
+
+| Pantalla | Qué cambia |
+|---|---|
+| Modo TV ▸ reproductor ▸ ⋯ (junto a Información) y el ⋯ de «Fila de reproducción» | El menú completo del reproductor (temporizador, ecualizador, velocidad, añadir a una lista, descargar, compartir, «Ir a», salida de audio…) ya no es la hoja inferior del móvil: es una tarjeta gris oscura a la derecha de la pantalla, como el menú del avatar, sin asa, filetes ni separadores. El primer control tiene el foco al abrirse; la fila con el foco se ve con fondo blanco y letra oscura; Atrás (o tocar fuera) lo cierra y el foco vuelve al ⋯. |
+| Modo TV ▸ ⋯ (o pulsación larga) de una canción, un álbum, una lista, un artista o una selección, en cualquier pantalla de la TV | La misma tarjeta, con las mismas opciones de siempre; un submenú que se abre dentro del menú sustituye su contenido en la misma tarjeta y el foco vuelve al primer control. |
+| Modo TV ▸ un menú ▸ «Detalles» (y las demás páginas que abre un menú) | La misma tarjeta a la derecha, con el mismo contenido. Las páginas a pantalla completa y Spotlight siguen como estaban. |
+| Modo TV ▸ un menú ▸ un diálogo (temporizador, añadir a una lista, crear lista, confirmaciones…) | El diálogo es una ventana encima del menú con el gris plano de la tarjeta, letra blanca y sin filetes; sus opciones y botones, los mismos. Los tiempos del temporizador se iluminan en blanco con el foco. |
+| Móvil, tableta, plegable; Ajustes en la TV | Sin cambios. |

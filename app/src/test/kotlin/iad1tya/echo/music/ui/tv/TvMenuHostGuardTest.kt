@@ -1,0 +1,100 @@
+package iad1tya.echo.music.ui.tv
+
+import androidx.compose.runtime.MutableState
+import androidx.compose.ui.graphics.Color
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Owner 2026-12-06 (T10): «Modo TV: cuando estoy reproduciendo algo y toco los tres puntos al lado de Información, el menú no sale
+ * adaptado a la interfaz de Spotify; necesito que en modo TV los menús, submenús, opciones y todo eso salgan adaptados a esa
+ * interfaz». Root cause: `BottomSheetMenu` / `BottomSheetPage` had no TV-form branch, so every ⋯ menu of the TV was the phone's
+ * bottom sheet (drag handle, hairlines, the focus ring of the phone). In the TV form they are now [TvMenuPanel]: the avatar menu's
+ * flat grey card in a dialog window, and the menu primitives light up the focused row with its white plate.
+ */
+class TvMenuHostGuardTest {
+
+    private val root: File = generateSequence(File("").absoluteFile) { it.parentFile }
+        .firstOrNull { File(it, "settings.gradle.kts").isFile } ?: error("repo root not found")
+
+    private fun main(path: String) =
+        File(root, "app/src/main/kotlin/com/music/echo/$path").also { assertTrue("$path se movió", it.isFile) }.readText()
+
+    @Test
+    fun `in the TV form every menu and page opened from one is the TV menu panel, before the phone's sheet`() {
+        val menu = main("ui/component/BottomSheetMenu.kt")
+        val menuHost = menu.substringAfter("fun BottomSheetMenu(")
+        val tvBranch = menuHost.indexOf("if (rememberIsTvShell()) {\n        TvMenuPanel(visible = state.isVisible, onDismiss = state::dismiss, content = state.content)")
+        assertTrue("BottomSheetMenu: no TV branch", tvBranch >= 0)
+        assertTrue("BottomSheetMenu: the TV branch must come before the phone's paths", tvBranch < menuHost.indexOf("if (premium && shellHazeState != null) {"))
+
+        val page = main("ui/component/BottomSheetPage.kt")
+        val pageHost = page.substringAfter("fun BottomSheetPage(")
+        val tvPage = pageHost.indexOf("if (rememberIsTvShell() && !state.fullScreen && !state.spotlight) {")
+        assertTrue("BottomSheetPage: no TV branch", tvPage >= 0)
+        assertTrue(pageHost.contains("TvMenuPanel(visible = state.isVisible, onDismiss = state::dismiss, content = state.content, contentPadding = 16.dp)"))
+        assertTrue("BottomSheetPage: the TV branch must come before the phone's paths", tvPage < pageHost.indexOf("if (premium && shellHazeState != null) {"))
+    }
+
+    @Test
+    fun `the panel is a flat window of its own, the first control takes the focus, no glass`() {
+        val host = main("ui/tv/TvMenuHost.kt")
+        val panel = host.substringAfter("internal fun TvMenuPanel(").substringBefore("internal fun rememberTvMenuRowFocus(")
+        // A window of its own: Back closes it and the opener gets its focus back (no in-window panel, no modal stack).
+        assertTrue(panel.contains("Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false))"))
+        assertTrue(panel.contains("TvScaled {"))
+        assertTrue(panel.contains("LocalTvMenuSkin provides true"))
+        assertTrue(panel.contains("LocalInsideDialogWindow provides true"))
+        assertTrue(panel.contains("LocalOverlayHazeState provides null"))
+        assertTrue(panel.contains(".tvInitialFocus(content)"))
+        assertTrue(panel.contains(".focusGroup()"))
+        assertTrue(panel.contains(".background(TvColors.GroundRaised)"))
+        assertTrue(panel.contains("AuraTvFocusScope { content(this) }"))
+        // Rule 7: no blur or glass on a TV GPU, and not the in-window modal that would steal the opener's focus.
+        assertFalse(host.contains("tvModalFocusGroup"))
+        assertFalse(host.contains("floatingWindowGlass"))
+        assertFalse(host.contains("hazeChild"))
+        assertFalse(host.contains("blur("))
+    }
+
+    @Test
+    fun `the menu primitives light up the focused row with the white plate in a TV menu`() {
+        for ((path, fn) in listOf(
+            "ui/component/Menu.kt" to "private fun Material3MenuItemRow(",
+            "ui/component/NewMenuComponents.kt" to "fun NewActionGrid(",
+            "ui/component/NewMenuComponents.kt" to "fun MenuLikeButton(",
+            "ui/newui/AuraGlassSlab.kt" to "fun AuraGlassRow(",
+            "ui/newui/AuraGlassSlab.kt" to "fun AuraGlassVectorRow(",
+            "ui/newui/AuraPrimitives.kt" to "fun AuraChip(",
+        )) {
+            val body = main(path).substringAfter(fn).substringBefore("\n}\n")
+            assertTrue("$fn: no TV menu focus", body.contains("val tvMenuFocus = rememberTvMenuRowFocus()"))
+            assertTrue("$fn: no white plate", body.contains("tvMenuRowPlate(tvMenuFocus"))
+            assertTrue("$fn: no dark ink on the plate", body.contains("tvMenuRowInk(tvMenuFocus,"))
+        }
+        // Outside a TV menu the rows keep the phone's / TV ring, untouched.
+        assertTrue(main("ui/component/Menu.kt").contains("else it.tvFocusableItem(rememberIsTvOrCar())"))
+        assertTrue(main("ui/newui/AuraPrimitives.kt").contains("else it.auraTvRing(AuraShapes.Pill, scaleFocused = 1.06f)"))
+        // The dialogs opened from the menu: the flat grey card, white ink, no lines.
+        assertTrue(main("ui/newui/AuraPanel.kt").contains("val tvMenu = LocalTvMenuSkin.current"))
+        assertTrue(main("ui/newui/AuraFloatingChrome.kt").contains("if (LocalTvMenuSkin.current) {"))
+        assertTrue(main("ui/component/AuraMaterialDialogs.kt").contains("containerColor = if (tvMenu) TvColors.GroundRaised"))
+    }
+
+    @Test
+    fun `the plate's ink is dark only on the focused row of a TV menu`() {
+        val ink = Color(0xFF808080)
+        assertEquals(ink, tvMenuRowInk(null, ink))
+        assertEquals(ink, tvMenuRowInk(state(false), ink))
+        assertEquals(TvColors.OnFocus, tvMenuRowInk(state(true), ink))
+    }
+
+    private fun state(initial: Boolean): MutableState<Boolean> = object : MutableState<Boolean> {
+        override var value: Boolean = initial
+        override fun component1(): Boolean = value
+        override fun component2(): (Boolean) -> Unit = { value = it }
+    }
+}
