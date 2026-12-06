@@ -53,6 +53,7 @@ import com.music.innertube.models.ArtistItem
 import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.SongItem
 import com.music.innertube.models.YTItem
+import com.music.innertube.pages.ArtistSection
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
 import iad1tya.echo.music.extensions.toMediaItem
@@ -68,6 +69,8 @@ import iad1tya.echo.music.ui.newui.auraArtistItemsPlayFrom
 import iad1tya.echo.music.ui.newui.auraArtistOpenThisIs
 import iad1tya.echo.music.ui.newui.auraArtistSectionPlaySong
 import iad1tya.echo.music.ui.newui.auraExternalFooterOpen
+import iad1tya.echo.music.ui.newui.auraArtistShelfCover
+import iad1tya.echo.music.ui.newui.auraArtistShelfKind
 import iad1tya.echo.music.ui.newui.auraExternalListRows
 import iad1tya.echo.music.ui.newui.auraExternalListShuffle
 import iad1tya.echo.music.ui.newui.auraExternalListVideosFirst
@@ -453,10 +456,12 @@ private fun TvArtistGrid(
     onLongClick: (YTItem) -> Unit,
 ) {
     val kinds = rememberTvKinds()
+    // Registry ROWN5A: a shelf's «Ver todo» draws its lists as the shelf does (TvArtistScreen).
+    val coverShelf = remember(title, cards) { auraArtistShelfKind(ArtistSection(title, cards, null)) }
     TvGridPage(title = title, countLabel = countLabel, gridState = gridState, memory = memory) {
         items(cards, key = { it.id }) { yt ->
             TvCard(
-                tile = yt.toTvTile(kinds),
+                tile = yt.toTvTile(kinds).copy(generated = auraArtistShelfCover(yt, coverShelf)),
                 memory = memory,
                 active = yt.id == mediaId || yt.id == mediaAlbumId,
                 onClick = { onClick(yt) },

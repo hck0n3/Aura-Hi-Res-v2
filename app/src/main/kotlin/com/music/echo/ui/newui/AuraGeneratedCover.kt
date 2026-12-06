@@ -127,7 +127,7 @@ internal fun auraGeneratedCoverFor(resolved: AuraResolvedPin): AuraGeneratedCove
 /**
  * Inicio's pinned lists (phone and TV). A list pinned from its library menu is pinned by its LOCAL id, which does not say who
  * made it, so its library row is read: once per set of pins, off the main thread, nothing per frame. Until then, and for a list
- * pinned by its YouTube id, the id alone decides.
+ * pinned by its YouTube id that is not saved in the library, the id alone decides.
  */
 @Composable
 internal fun rememberAuraPinnedCovers(pins: List<YTItem>): Map<String, AuraGeneratedCover> {
@@ -138,7 +138,9 @@ internal fun rememberAuraPinnedCovers(pins: List<YTItem>): Map<String, AuraGener
         value = try {
             withContext(Dispatchers.IO) {
                 lists.mapNotNull { pin ->
+                    // Registry ROWN5A: a list pinned by its YouTube id is read as Biblioteca ▸ Fijados reads it (its saved row).
                     val local = database.playlist(pin.id).first()
+                        ?: database.playlistByBrowseId(pin.id.removePrefix("VL")).first()?.takeIf { it.playlist.bookmarkedAt != null }
                     (if (local != null) auraGeneratedCoverFor(local.playlist) else auraGeneratedCoverFor(pin))?.let { pin.id to it }
                 }.toMap()
             }

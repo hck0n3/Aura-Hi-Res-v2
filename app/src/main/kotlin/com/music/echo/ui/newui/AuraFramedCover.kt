@@ -89,12 +89,18 @@ internal enum class AuraArtistShelfKind { Guest, Playlists, Other }
 
 /**
  * «Aparece en» (a guest title), the artist's own playlists shelf (only lists and not a guest title, the shelf
- * [iad1tya.echo.music.ui.screens.artist.ArtistThisIs.withTile] puts «This Is» in), or another shelf.
+ * [iad1tya.echo.music.ui.screens.artist.ArtistThisIs.withTile] puts «This Is» in), or another shelf. The guest title is only
+ * matched in a few languages, so a shelf whose YouTube lists were all made by YouTube Music (`RD…`, none the artist's) is
+ * «Aparece en» in any language.
  */
-internal fun auraArtistShelfKind(section: ArtistSection): AuraArtistShelfKind = when {
-    isArtistGuestSectionTitle(section.title) -> AuraArtistShelfKind.Guest
-    section.items.isNotEmpty() && section.items.all { it is PlaylistItem } -> AuraArtistShelfKind.Playlists
-    else -> AuraArtistShelfKind.Other
+internal fun auraArtistShelfKind(section: ArtistSection): AuraArtistShelfKind {
+    val youtubeLists = section.items.filterNot { ArtistLists.isListTile(it) }
+    return when {
+        isArtistGuestSectionTitle(section.title) -> AuraArtistShelfKind.Guest
+        section.items.isEmpty() || !section.items.all { it is PlaylistItem } -> AuraArtistShelfKind.Other
+        youtubeLists.isNotEmpty() && youtubeLists.all { auraYtListOrigin(it.id) != null } -> AuraArtistShelfKind.Guest
+        else -> AuraArtistShelfKind.Playlists
+    }
 }
 
 /**

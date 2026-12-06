@@ -6239,7 +6239,7 @@ tarjeta de una lista de YouTube Music» del anexo anterior de la fila 961.
 
 | Pantalla | Qué cambia |
 |---|---|
-| Artista ▸ «Aparece en» / «Featured on» (teléfono, tableta, plegable, el panel del artista de Buscar a lo ancho y la TV) | Las listas vuelven a la portada de YouTube, sin la portada nueva de la fila 961; la píldora de tipo vuelve abajo a la izquierda. |
+| Artista ▸ «Aparece en» / «Featured on» (teléfono, tableta, plegable, el panel del artista de Buscar a lo ancho y la TV, también su «Ver todo» en la TV) | Las listas vuelven a la portada de YouTube, sin la portada nueva de la fila 961; la píldora de tipo vuelve abajo a la izquierda. |
 | Artista ▸ «Listas de reproducción» / «Playlists» (mismos sitios) | Las listas que vienen de YouTube o YouTube Music llevan el marco. «This Is» de Spotify y las listas de Spotify y Apple Music conservan su portada. |
 | Biblioteca ▸ Listas (cuadrícula y lista), sus fijados, los accesos fijados de Inicio, Buscar (sugerencias, resultados, a lo ancho) ▸ una lista tuya (creada en Aura o en tu cuenta de YouTube) cuya portada viene de YouTube o de sus primeras canciones | El marco (por debajo de 100 dp solo el color y la portada, sin nombre ni marca). |
 | Esa lista ▸ cabecera | Cabecera ancha: el marco con el nombre, que termina encima del ✎. Cabecera a sangre del teléfono: el marco sin nombre ni marca (el título va debajo), en lugar del mosaico 2×2. |

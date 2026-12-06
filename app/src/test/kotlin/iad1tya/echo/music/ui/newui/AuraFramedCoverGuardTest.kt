@@ -106,6 +106,10 @@ class AuraFramedCoverGuardTest {
         }
         // Before this change the RD list of «Aparece en» wore row 961's cover through the shared card.
         assertEquals(AuraCoverOrigin.YouTubeMusic, auraGeneratedCoverFor(mix)?.origin)
+        // In a language the guest title is not matched in, YouTube Music's own lists (and none of the artist's) still say «Aparece en».
+        val unmatched = ArtistSection("Présent sur", listOf(mix, ytList("VLRDCLAK5uy_other"), included), null)
+        assertEquals(AuraArtistShelfKind.Guest, auraArtistShelfKind(unmatched))
+        assertEquals(AuraArtistShelfKind.Playlists, auraArtistShelfKind(ArtistSection("Playlists", listOf(thisIs), null)))
 
         val playlists = ArtistSection("Playlists", listOf(thisIs, own, mix), null)
         assertEquals(AuraArtistShelfKind.Playlists, auraArtistShelfKind(playlists))
@@ -171,7 +175,19 @@ class AuraFramedCoverGuardTest {
         val tv = main("ui/tv/TvArtistScreen.kt")
         assertTrue(tv.contains("val coverShelf = auraArtistShelfKind(section)"))
         assertTrue(tv.contains("tile = yt.toTvTile(kinds).copy(generated = auraArtistShelfCover(yt, coverShelf)),"))
+        // The TV's «Ver todo» of a shelf (both of its routes) draws its lists as the shelf does.
+        val tvGrid = main("ui/tv/TvArtistItemsScreen.kt").substringAfter("private fun TvArtistGrid(").substringBefore("internal fun TvGridPage(")
+        assertTrue(tvGrid.contains("val coverShelf = remember(title, cards) { auraArtistShelfKind(ArtistSection(title, cards, null)) }"))
+        assertTrue(tvGrid.contains("tile = yt.toTvTile(kinds).copy(generated = auraArtistShelfCover(yt, coverShelf)),"))
+        // Someone else's list imported by its link is not the user's (YouTube says whether it is), as every other save path.
+        val autoSave = main("viewmodels/OnlinePlaylistViewModel.kt").substringAfter("if (autoSave && !hasAutoSaved").substringBefore("database.insert(newPlaylist)")
+        assertTrue(autoSave.contains("isEditable = playlistPage.playlist.isEditable,"))
         val generated = main("ui/newui/AuraGeneratedCover.kt")
+        // Inicio's pins (phone and TV): a list pinned by its YouTube id is read as Biblioteca ▸ Fijados reads it.
+        assertTrue(
+            generated.substringAfter("internal fun rememberAuraPinnedCovers(").substringBefore("\n}\n")
+                .contains("?: database.playlistByBrowseId(pin.id.removePrefix(\"VL\")).first()?.takeIf { it.playlist.bookmarkedAt != null }"),
+        )
         assertTrue(generated.contains("if (cover.origin == AuraCoverOrigin.Frame) {") && generated.contains("AuraFramedArt(cover = cover"))
         // Every screen of row 961 draws it through the same two functions.
         assertTrue(generated.contains("?: auraFramedCover(playlist.title, playlist.id).takeIf { auraOwnYtListFramed("))

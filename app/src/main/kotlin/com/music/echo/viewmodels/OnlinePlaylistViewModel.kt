@@ -148,6 +148,7 @@ class OnlinePlaylistViewModel @Inject constructor(
                                     val newPlaylist = iad1tya.echo.music.db.entities.PlaylistEntity(
                                         name = playlistPage.playlist.title,
                                         browseId = playlistPage.playlist.id,
+                                        isEditable = playlistPage.playlist.isEditable,
                                     )
                                     database.insert(newPlaylist)
                                     val playlistObj = iad1tya.echo.music.db.entities.Playlist(
