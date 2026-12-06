@@ -99,7 +99,11 @@ class ExplicitBadgeLeadsTitleGuardTest {
         val col = main("ui/tv/TvCollectionScreens.kt")
         val row = col.substringAfter("internal fun TvTrackRow(").substringBefore("private fun LazyListScope.tvRelatedShelf(")
         assertTrue(row.contains("explicit: Boolean = false,"))
-        assertTrue(row.contains("badge = if (explicit) ({ AuraExplicitBadge(size = 18.dp) }) else null,"))
+        // The TV's own fixed text colours: a phone theme the TV ignores (custom text colour) must not hide the «E» there.
+        assertTrue(row.contains("badge = if (explicit) ({ AuraExplicitBadge(size = 18.dp, ink = TvColors.OnGround, letter = TvColors.OnGroundMuted) }) else null,"))
+        val badge = main("ui/newui/AuraTrackColumns.kt").substringAfter("internal fun AuraExplicitBadge(").substringBefore("\n}\n")
+        assertTrue(badge.contains(".background(ink.copy(alpha = 0.20f))"))
+        assertTrue(badge.contains("color = letter,"))
         assertTrue(row.contains("overflow = TextOverflow.Ellipsis,"))
         for ((file, lines) in listOf(
             "ui/tv/TvCollectionScreens.kt" to listOf(

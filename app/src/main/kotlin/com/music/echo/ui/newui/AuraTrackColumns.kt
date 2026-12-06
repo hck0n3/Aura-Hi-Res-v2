@@ -150,16 +150,22 @@ internal fun rememberAuraTrackGenres(primaryArtists: List<String> = emptyList())
 /**
  * The small grey rounded «E» Apple Music draws at the START of an explicit title (see [AuraBadgedTitle]). Palette
  * tokens only. [size] 15 dp on phones; the letter keeps the same proportion (10 sp at 15 dp) when a TV draws it larger.
+ * [ink] / [letter]: the TV passes its fixed text colours, so a phone theme it ignores cannot hide the badge there.
  */
 @Composable
-internal fun AuraExplicitBadge(modifier: Modifier = Modifier, size: Dp = 15.dp) {
+internal fun AuraExplicitBadge(
+    modifier: Modifier = Modifier,
+    size: Dp = 15.dp,
+    ink: Color = AuraPalette.OnGround,
+    letter: Color = AuraPalette.OnGroundMuted,
+) {
     val description = stringResource(R.string.explicit)
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .size(size)
             .clip(RoundedCornerShape(size / 5))
-            .background(AuraPalette.OnGround.copy(alpha = 0.20f))
+            .background(ink.copy(alpha = 0.20f))
             .semantics { contentDescription = description },
     ) {
         Text(
@@ -169,7 +175,7 @@ internal fun AuraExplicitBadge(modifier: Modifier = Modifier, size: Dp = 15.dp) 
                 fontSize = (size.value * 2f / 3f).sp,
                 lineHeight = (size.value * 2f / 3f).sp,
             ),
-            color = AuraPalette.OnGroundMuted,
+            color = letter,
             maxLines = 1,
         )
     }

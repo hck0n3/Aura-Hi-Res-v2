@@ -305,7 +305,7 @@ internal fun TvTrackRow(
         Column(Modifier.weight(1f)) {
             AuraBadgedTitle(
                 text = title,
-                badge = if (explicit) ({ AuraExplicitBadge(size = 18.dp) }) else null,
+                badge = if (explicit) ({ AuraExplicitBadge(size = 18.dp, ink = TvColors.OnGround, letter = TvColors.OnGroundMuted) }) else null,
                 style = TvType.TrackTitle,
                 color = if (active) AuraPalette.Teal else TvColors.OnGround,
                 maxLines = 1,
