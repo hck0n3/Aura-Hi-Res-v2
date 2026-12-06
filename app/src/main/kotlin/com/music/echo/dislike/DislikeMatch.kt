@@ -25,4 +25,15 @@ object DislikeMatch {
         release.id in d.albums || release.playId in d.albums ||
             release.id in d.songs || release.playId in d.songs ||
             release.artistId in d.artists
+
+    /**
+     * Row ROWN9A: the same, and a row whose artist matched no subscribed artist by name (empty `artistId`) is matched to a hidden
+     * artist by name ([dislikedArtistNames], lowercased).
+     */
+    fun isDisliked(
+        d: DislikeStore.Disliked,
+        release: iad1tya.echo.music.db.entities.ReleaseRadarItem,
+        dislikedArtistNames: Set<String>,
+    ): Boolean = isDisliked(d, release) ||
+        (release.artistId.isBlank() && release.artist.trim().lowercase() in dislikedArtistNames)
 }

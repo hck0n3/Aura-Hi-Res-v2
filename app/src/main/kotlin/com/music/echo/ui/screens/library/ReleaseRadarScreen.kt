@@ -40,6 +40,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
 import com.music.innertube.YouTube
@@ -49,11 +51,11 @@ import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.ui.utils.tvFocusRestorer
 import iad1tya.echo.music.R
 import iad1tya.echo.music.playback.queues.YouTubeAlbumRadio
-import iad1tya.echo.music.releaseradar.ReleaseRadarWorker
 import iad1tya.echo.music.ui.component.EmptyPlaceholder
 import iad1tya.echo.music.ui.newui.NovedadesShelves
 import iad1tya.echo.music.ui.newui.auraContentKind
 import iad1tya.echo.music.ui.newui.novedadesTypeLabel
+import iad1tya.echo.music.ui.newui.novedadesVisitEnds
 import iad1tya.echo.music.utils.reportException
 import iad1tya.echo.music.viewmodels.ReleaseRadarViewModel
 import kotlinx.coroutines.Dispatchers
@@ -74,13 +76,19 @@ fun ReleaseRadarScreen(
     val releases by viewModel.releases.collectAsState()
     val caughtUp by viewModel.caughtUp.collectAsState()
     val lazyListState = rememberLazyListState()
-    // Rows 674/675: seen per release shown; a release seen and played meanwhile leaves on the next visit.
-    DisposableEffect(Unit) { onDispose { viewModel.endRadarVisit() } }
+    // Rows 674/675: seen per release shown; a release seen and played meanwhile leaves on the next visit. Row ROWN9A: the same
+    // visit-end rule as the Novedades tab — opening an album from a row is not leaving, so a release played there is not
+    // retired under the user's finger; the visit ends once this entry is off the back stack.
+    val visitEntryId = (LocalLifecycleOwner.current as? NavBackStackEntry)?.id
+    DisposableEffect(Unit) {
+        onDispose {
+            if (novedadesVisitEnds(visitEntryId, navController.currentBackStack.value.map { it.id })) viewModel.endRadarVisit()
+        }
+    }
 
-    // Auto-refresh on open is staleness-gated: ReleaseRadarViewModel.init calls
-    // ReleaseRadarWorker.refreshIfStale, which only fires a fetch when the last successful run is older than
-    // 6h (heals a stale list when MIUI reaps the weekly Friday worker). The weekly drop is untouched, and the
-    // toolbar action below is still an explicit manual override.
+    // Auto-refresh on open is staleness-gated: ReleaseRadarViewModel.init runs the pass only when the last successful run is
+    // older than 6h (heals a stale list when MIUI reaps the weekly Friday worker). The weekly drop is untouched, and the
+    // toolbar action below is still an explicit manual override. Row ROWN9A: both run in the foreground (runInForeground).
 
     // Spotify Release Radar parity: weekly worker + stale refresh on open (6h gate), album art/artist/year
     // per row, tap opens album/{playId}, play button runs full album radio. No further gaps found.
@@ -101,7 +109,7 @@ fun ReleaseRadarScreen(
                     IconButton(
                         onClick = {
                             ActionLog.tap(ActionId.RADAR_REFRESH)
-                            ReleaseRadarWorker.runNow(context)
+                            viewModel.refresh()
                             Toast.makeText(
                                 context,
                                 context.getString(R.string.release_radar_refreshing),

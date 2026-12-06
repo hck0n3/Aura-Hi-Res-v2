@@ -14,7 +14,6 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import iad1tya.echo.music.constants.HideExplicitKey
 import iad1tya.echo.music.constants.HideVideoSongsKey
 import iad1tya.echo.music.constants.MyTopFilter
-import iad1tya.echo.music.constants.SpotifyAccessTokenKey
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.ReleaseRadarItem
 import iad1tya.echo.music.db.entities.Song
@@ -29,7 +28,6 @@ import iad1tya.echo.music.releaseradar.RadarView
 import iad1tya.echo.music.releaseradar.ReleaseRadarFeed
 import iad1tya.echo.music.releaseradar.ReleaseRadarWorker
 import iad1tya.echo.music.spotify.Spotify
-import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.filterSongsToTasteArtists
 import iad1tya.echo.music.utils.filterToSubscribedArtists
 import iad1tya.echo.music.utils.filterToTasteArtists
@@ -98,25 +96,38 @@ constructor(
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing: StateFlow<Boolean> = _isRefreshing
 
-    init {
-        // Owner 2026-12-01: the WorkManager run was cancelled before finishing (6 of 6 in the shared log), so a stale radar
-        // now refreshes in this screen's scope, like a pull.
-        if (ReleaseRadarWorker.isStale(context)) refreshByUser() else refresh()
-        // Row 571 marked EVERY row seen on entry. Owner 2026-11-23 (row 675): `seen` now decides when a release leaves
-        // the cumulative radar, so a release is marked seen only when its own card is shown (markReleaseShown).
+    // Row 571 marked EVERY row seen on entry. Owner 2026-11-23 (row 675): `seen` now decides when a release leaves
+    // the cumulative radar, so a release is marked seen only when its own card is shown (markReleaseShown).
+
+    /** The first [onScreenEntered] of this view model happened (the «Próximamente» scan runs once per view model, as before). */
+    private var entered = false
+
+    /**
+     * Every entry of the tab, phone and TV (row ROWN9A, data audit 2026-12-06). Switching tabs keeps this view model alive, so the
+     * 6 h check that ran in `init` ran once per process: a radar opened at 9:00 never refreshed again that day. The screens call
+     * this on each entry PAST their offline return (no pass while offline). Owner 2026-12-01: the WorkManager run was cancelled
+     * before finishing (6 of 6 in the shared log), so a stale radar refreshes in the foreground, like a pull.
+     */
+    fun onScreenEntered() {
+        val first = !entered
+        entered = true
+        if (ReleaseRadarWorker.isStale(context)) refreshRadar(automatic = true) else if (first) refresh()
     }
 
     /**
      * Pull-to-refresh, done BY THE USER: the feeds as before AND the radar itself (the classic radar screen had a refresh button that ran the radar
      * worker; this tab only reloaded the YouTube feeds, so the followed-artists radar could not be refreshed by hand). The pass runs in
-     * this scope (owner 2026-12-01), [_isRefreshing] keeps repeated pulls from stacking, and the entry refresh stays behind its 6 h gate.
+     * the foreground (owner 2026-12-01), [_isRefreshing] keeps repeated pulls from stacking, and the entry refresh stays behind its 6 h gate.
      */
-    fun refreshByUser() {
+    fun refreshByUser() = refreshRadar(automatic = false)
+
+    private fun refreshRadar(automatic: Boolean) {
         if (_isRefreshing.value) return
         viewModelScope.launch {
             _isRefreshing.value = true
             try {
-                ReleaseRadarWorker.runInForeground(context)
+                // Row ROWN9A: the pass itself runs in the app's scope; leaving the screen only stops this wait.
+                ReleaseRadarWorker.runInForeground(context, automatic)
                 withContext(Dispatchers.IO) { loadFeeds() }
             } finally {
                 _isRefreshing.value = false
@@ -152,8 +163,12 @@ constructor(
     }
 
     private suspend fun scanUpcoming() {
-        val token = context.dataStore.data.first()[SpotifyAccessTokenKey].orEmpty()
-        if (token.isBlank()) return
+        // Row ROWN9A: a Spotify card whose day passed goes also without Spotify (logged out, dead cookie); it used to wait for a
+        // scan that never ran. A card presaved by the user waits for the radar pass that saves its album (DAO query).
+        database.prunePastUpcoming(System.currentTimeMillis())
+        // Row ROWN9A: the token is loaded, or refreshed from the stored session, as the radar pass does; after a cold start the
+        // one in memory was null and the 401 was swallowed, so this scan did nothing.
+        if (!ReleaseRadarWorker.spotifyTokenReady(context)) return
         val today = LocalDate.now()
         val existing = database.upcomingReleases().first().associateBy { it.id }
         val semaphore = Semaphore(4)
@@ -190,7 +205,6 @@ constructor(
                 }
             }.awaitAll().flatten()
         }
-        database.prunePastUpcoming(System.currentTimeMillis())
         if (rows.isNotEmpty()) database.upsertUpcomingReleases(rows)
     }
 }

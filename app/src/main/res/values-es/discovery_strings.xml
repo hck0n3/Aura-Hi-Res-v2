@@ -5,6 +5,7 @@
     <!-- Novedades: los estrenos del país de un género de Apple Music cada vez (chips de género). -->
     <string name="discovery_genre_releases">Lanzamientos por género</string>
     <string name="discovery_genre_releases_none">Ninguno de tus artistas tiene lanzamientos en este género</string>
+    <string name="discovery_genre_releases_all_above">Los lanzamientos de tus artistas en este género ya están arriba</string>
     <string name="discovery_editorial">Listas editoriales de tus géneros</string>
     <string name="discovery_similar">Descubre por artistas parecidos</string>
     <string name="discovery_similar_because">Porque escuchas a %1$s</string>

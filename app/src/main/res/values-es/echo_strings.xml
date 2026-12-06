@@ -277,7 +277,7 @@
     <string name="novedades_caught_up">Estás al día</string>
     <string name="library_recently_added">Recién añadido</string>
     <string name="search_top_results">Resultados principales</string>
-    <string name="action_presave">Presave</string>
+    <string name="action_presave">Guardar al estrenarse</string>
     <string name="action_presaved">Guardado para el estreno</string>
     <string name="feedback_attach_screenshot">Adjuntar captura</string>
     <string name="more_to_listen">Más para escuchar</string>

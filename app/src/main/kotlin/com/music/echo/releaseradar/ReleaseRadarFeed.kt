@@ -4,6 +4,7 @@ import android.content.Context
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.ReleaseRadarItem
 import iad1tya.echo.music.dislike.DislikeMatch
+import iad1tya.echo.music.dislike.DislikeStore
 import iad1tya.echo.music.dislike.DislikeStoreEntryPoint
 import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import timber.log.Timber
@@ -25,6 +27,16 @@ data class RadarView(val releases: List<ReleaseRadarItem>, val caughtUp: Boolean
         val EMPTY = RadarView(emptyList(), caughtUp = false)
     }
 }
+
+/**
+ * Row ROWN9A: the names (lowercased) of the artists hidden with «No recomendar» that the local artist table knows — the fallback
+ * of [DislikeMatch.isDisliked] for a radar row whose artist matched no subscribed artist and so has no `artistId`. Shared by
+ * Novedades, the radar notification and Inicio's «Novedades de tus artistas».
+ */
+internal suspend fun dislikedArtistNames(database: MusicDatabase, disliked: DislikeStore.Disliked): Set<String> =
+    disliked.artists.toList().chunked(500)
+        .flatMap { database.getArtistEntitiesByIds(it) }
+        .mapNotNullTo(HashSet()) { artist -> artist.name.trim().lowercase().takeIf { it.isNotEmpty() } }
 
 /**
  * The radar table as a screen shows it (Novedades and the classic radar screen), with the per-release "seen" writes.
@@ -47,10 +59,12 @@ class ReleaseRadarFeed(
         database.releasesByDateDesc(),
         database.retiredReleaseIds(),
         shownThisVisit,
-        DislikeStoreEntryPoint.get(context).disliked.distinctUntilChanged(),
-    ) { rows, retired, shown, disliked ->
+        // Row ROWN9A: with the names of the hidden artists, read once per change of the hidden set (a row with no artist id).
+        DislikeStoreEntryPoint.get(context).disliked.distinctUntilChanged()
+            .map { it to runCatching { dislikedArtistNames(database, it) }.getOrDefault(emptySet()) },
+    ) { rows, retired, shown, (disliked, dislikedNames) ->
         val visible = ReleaseRadarRetention.visible(rows, retired.toSet(), shown, LocalDate.now())
-            .filterNot { DislikeMatch.isDisliked(disliked, it) }
+            .filterNot { DislikeMatch.isDisliked(disliked, it, dislikedNames) }
         RadarView(visible, ReleaseRadarRetention.caughtUp(rows, visible, ReleaseRadarWorker.hadReleases(context)))
     }
 

@@ -50,9 +50,10 @@ import iad1tya.echo.music.viewmodels.NovedadesViewModel
 
 /**
  * Novedades on the TV, laid out like the TV Inicio: the focused release's cover faded behind, its title at the top left, and
- * the shelves below — «Lanzamientos recientes» (the release radar, the same rows as the Aura tab) and «Próximamente» (OK
- * opens the album when YouTube has it, a long press saves it for the release day). The radar rules are the Aura tab's: a
- * release counts as seen when its card is on screen ([SeenWhenVisible]) and the visit ends when this entry leaves the stack.
+ * the shelves below — «Lanzamientos recientes» (the release radar, the same rows as the Aura tab) and «Próximamente» (row
+ * ROWN9B: OK does nothing — nothing is out yet to open —, a long press is «Guardar al estrenarse»). The radar rules are the Aura
+ * tab's: a release counts as seen when its card is on screen ([SeenWhenVisible]) and the visit ends when this entry leaves the
+ * stack.
  */
 @Composable
 internal fun TvNovedadesScreen(
@@ -68,6 +69,7 @@ internal fun TvNovedadesScreen(
     val kinds = rememberTvKinds()
     val memory = rememberTvFocusMemory()
     val radar by viewModel.radarReleases.collectAsState()
+    val radarCaughtUp by viewModel.radarCaughtUp.collectAsState()
     val upcoming by viewModel.upcoming.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
 
@@ -130,6 +132,8 @@ internal fun TvNovedadesScreen(
                 TvMessage(stringResource(R.string.offline_auto_novedades))
                 return@Column
             }
+            // Row ROWN9A: every entry checks whether the radar is stale, as on the phone; past the offline return.
+            LaunchedEffect(Unit) { viewModel.onScreenEntered() }
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(bottom = 48.dp),
@@ -213,10 +217,8 @@ internal fun TvNovedadesScreen(
                                     memory = memory,
                                     active = item.presaved,
                                     onFocused = { focus.value = tile },
-                                    onClick = {
-                                        ActionLog.tap(ActionId.NOV_UPCOMING_OPEN)
-                                        item.youtubeBrowseId?.let { navController.navigate("album/$it") }
-                                    },
+                                    // Row ROWN9B: OK does nothing visible (the card is not a button on the phone either).
+                                    onClick = {},
                                     onLongClick = { ActionLog.tap(ActionId.NOV_PRESAVE); viewModel.togglePresave(item) },
                                 )
                             }
@@ -225,8 +227,15 @@ internal fun TvNovedadesScreen(
                 }
                 if (releases.isEmpty() && upcomingShown.isEmpty() && !isRefreshing) {
                     item(key = "tv_nov_empty") {
-                        Box(Modifier.padding(top = 24.dp), contentAlignment = Alignment.Center) {
-                            TvMessage(stringResource(R.string.novedades_caught_up))
+                        // Row ROWN9A: «Estás al día» only when the radar had releases and all were seen and played (row 674), as on
+                        // the phone; a radar that never had any says so, with the hint.
+                        Column(Modifier.padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            if (radarCaughtUp) {
+                                TvMessage(stringResource(R.string.novedades_caught_up))
+                            } else {
+                                TvMessage(stringResource(R.string.release_radar_empty))
+                                TvMessage(stringResource(R.string.novedades_empty_hint))
+                            }
                         }
                     }
                 }

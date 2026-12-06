@@ -91,6 +91,7 @@ import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.playback.queues.YouTubeAlbumRadio
 import iad1tya.echo.music.playback.queues.YouTubeQueue
 import iad1tya.echo.music.releaseradar.AppleReleases
+import iad1tya.echo.music.releaseradar.ReleaseRadarMatching
 import iad1tya.echo.music.ui.component.LocalMenuState
 import iad1tya.echo.music.ui.component.shimmer.ShimmerHost
 import iad1tya.echo.music.ui.menu.SongMenu
@@ -318,6 +319,10 @@ fun AuraNovedadesScreen(
         return
     }
 
+    // Row ROWN9A (data audit 2026-12-06): every entry of the tab checks whether the radar is stale (6 h) — it ran once per process
+    // from the view model's init, which tab switches keep alive. Past the offline return: no pass while offline.
+    LaunchedEffect(Unit) { viewModel.onScreenEntered() }
+
     // Owner 2026-12-03: «Lanzamientos por género», from Apple Music's genre pages for the content country. Like Inicio's discovery
     // shelves: not in Performance mode, nor on a car head unit or a box without a touchscreen; offline returned above.
     val discoveryViewModel: DiscoveryViewModel = hiltViewModel()
@@ -330,6 +335,11 @@ fun AuraNovedadesScreen(
     val genres = if (genresOn) discoveryViewModel.genres.collectAsState().value else null
     val genre by discoveryViewModel.genre.collectAsState()
     val genreReleases = if (genresOn) discoveryViewModel.genreReleases.collectAsState().value else null
+    // Row ROWN9A (#8): a followed artist's release the radar shows above is not drawn again in the genre shelf.
+    val radarKeys = remember(radar) {
+        radar.filter { it.playId.isNotBlank() }.mapTo(HashSet()) { ReleaseRadarMatching.dedupeKey(it.artist, it.title) }
+    }
+    val genreShown = remember(genreReleases, radarKeys) { NovedadesShelves.withoutRadarReleases(genreReleases, radarKeys) }
     val discoveryWorking by discoveryViewModel.working.collectAsState()
     val genreCountry = discoveryViewModel.countryName.collectAsState().value.orEmpty()
     val openGenreAlbum: (DiscoveryRepository.GenreItem) -> Unit = { item ->
@@ -397,7 +407,7 @@ fun AuraNovedadesScreen(
                 }
 
                 // Ronda 5 (premium UX, dueño): la pantalla no tenía NINGÚN estado de carga — mientras
-                // loadFeeds() corre (isRefreshing ya es true desde el init{} del ViewModel, antes de
+                // loadFeeds() corre (isRefreshing pasa a true al entrar, en onScreenEntered(), antes de
                 // cualquier pull-to-refresh manual) no había nada debajo del header. Mismo patrón que
                 // Inicio (isLoading && homeSections.isEmpty()): shimmer solo en la carga EN FRÍO, nunca
                 // sobre un refresh que ya tiene contenido que mostrar mientras llega el nuevo.
@@ -427,7 +437,8 @@ fun AuraNovedadesScreen(
                             AuraChip(
                                 text = stringResource(R.string.retry),
                                 selected = false,
-                                onClick = { ActionLog.tap(ActionId.NOV_RETRY); viewModel.refresh() },
+                                // Row ROWN9A: the same as the pull — the radar pass too, not only the «Próximamente» scan.
+                                onClick = { ActionLog.tap(ActionId.NOV_RETRY); viewModel.refreshByUser() },
                             )
                         }
                     }
@@ -567,9 +578,6 @@ fun AuraNovedadesScreen(
                     UpcomingCard(
                         item = item,
                         width = width ?: (auraTypeVisual(AuraContentKind.Album).shelfWidth * shelfScale),
-                        onOpen = {
-                            item.youtubeBrowseId?.let { navController.navigate("album/$it") }
-                        },
                         onPresave = { viewModel.togglePresave(item) },
                     )
                 }
@@ -579,13 +587,14 @@ fun AuraNovedadesScreen(
                     auraGenreReleasesItems(
                         genres = genres,
                         selected = genre,
-                        releases = genreReleases,
+                        releases = genreShown,
                         countryName = genreCountry,
                         cardScale = shelfScale,
                         working = discoveryWorking,
                         onGenre = discoveryViewModel::selectGenre,
                         openAlbum = openGenreAlbum,
                         playSong = playGenreSong,
+                        allShownAbove = NovedadesShelves.allShownAbove(genreReleases, genreShown),
                     )
                 }
             }
@@ -885,7 +894,6 @@ private fun BoxScope.NovedadesCoverBadges(age: ReleaseAge?, explicit: Boolean) {
 private fun UpcomingCard(
     item: UpcomingReleaseEntity,
     width: Dp,
-    onOpen: () -> Unit,
     onPresave: () -> Unit,
 ) {
     val date = remember(item.releaseEpochMs) {
@@ -900,7 +908,9 @@ private fun UpcomingCard(
             thumbnailUrl = item.artworkUri,
             seed = item.id,
             width = width,
-            onClick = { ActionLog.tap(ActionId.NOV_UPCOMING_OPEN); onOpen() },
+            // Row ROWN9B (owner's decision 2026-12-06): the card itself is not a button — nothing is out yet to open, and the old tap
+            // did nothing on almost every card (no YouTube Music album known). «Guardar al estrenarse» below is its action.
+            onClick = null,
             badge = {
                 // Owner 2026-12-03: «Próximamente · fecha» until it is out; out and not on YouTube Music yet, «No disponible aún».
                 Box(

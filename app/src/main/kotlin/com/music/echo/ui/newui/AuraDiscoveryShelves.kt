@@ -395,6 +395,7 @@ internal fun LazyListScope.auraGenreReleasesItems(
     onGenre: (DiscoveryParsers.AppleGenre) -> Unit,
     openAlbum: (DiscoveryRepository.GenreItem) -> Unit,
     playSong: (DiscoveryRepository.GenreItem) -> Unit,
+    allShownAbove: Boolean = false,
 ) {
     if (genres.isNullOrEmpty()) return
     item(key = "aura_genre_releases", contentType = "aura_genre_releases") {
@@ -414,9 +415,13 @@ internal fun LazyListScope.auraGenreReleasesItems(
                 }
             }
             // Owner 2026-12-04: Apple has releases for this genre, but none by an artist the user follows.
+            // Row ROWN9A: Novedades drops the releases its radar already shows ([NovedadesShelves.withoutRadarReleases]); when that
+            // was all of them, they are above — not "none of your artists".
             if (releases != null && releases.albums.isEmpty() && releases.songs.isEmpty()) {
                 Text(
-                    text = stringResource(R.string.discovery_genre_releases_none),
+                    text = stringResource(
+                        if (allShownAbove) R.string.discovery_genre_releases_all_above else R.string.discovery_genre_releases_none,
+                    ),
                     style = AuraType.RowSubtitle,
                     color = AuraPalette.OnGroundMuted,
                     modifier = Modifier.padding(start = AuraSpacing.Gutter, end = AuraSpacing.Gutter, top = 12.dp),

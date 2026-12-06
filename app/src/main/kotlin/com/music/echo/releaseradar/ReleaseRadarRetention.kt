@@ -119,4 +119,17 @@ object ReleaseRadarRetention {
             item.source == SOURCE_YT && heldAlbums[item.playId].let { it != null && it != item.id }
         }
     }
+
+    /**
+     * Row ROWN9A (data audit 2026-12-06): a pass scans at most [cap] artists. With more, the first [cap] of a name-sorted list were
+     * the only ones ever scanned; now each pass takes the [cap] that start at [offset] (wrapping round), and [nextScanOffset] is
+     * where the next pass starts. With [cap] or fewer, all of them, as before.
+     */
+    fun <T> scanWindow(all: List<T>, cap: Int, offset: Int): List<T> {
+        if (all.size <= cap) return all
+        val start = Math.floorMod(offset, all.size)
+        return List(cap) { all[(start + it) % all.size] }
+    }
+
+    fun nextScanOffset(size: Int, cap: Int, offset: Int): Int = if (size <= cap) 0 else Math.floorMod(offset + cap, size)
 }

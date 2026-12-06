@@ -1,5 +1,8 @@
 package iad1tya.echo.music.ui.newui
 
+import iad1tya.echo.music.releaseradar.ReleaseRadarMatching
+import iad1tya.echo.music.utils.ExternalCatalog
+import iad1tya.echo.music.utils.discovery.DiscoveryRepository
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
@@ -115,6 +118,28 @@ object NovedadesShelves {
     /** Filas necesarias para [count] tarjetas en [columns] columnas. */
     fun rowCount(count: Int, columns: Int): Int =
         if (count <= 0 || columns <= 0) 0 else (count + columns - 1) / columns
+
+    /**
+     * Fila ROWN9A (auditoría de datos 2026-12-06, #8): «Lanzamientos por género» solo guarda lanzamientos de artistas seguidos —
+     * el mismo conjunto que el radar—, así que un estreno que el radar ya enseña arriba salía dos veces (filas 141, 570 y 924).
+     * Se quita por la clave artista|título del radar ([ReleaseRadarMatching.dedupeKey]), sin el sufijo «- Single»/«- EP» de
+     * Apple, como hace el radar. [radarKeys] son las de las filas del radar que se dibujan.
+     */
+    fun withoutRadarReleases(
+        releases: DiscoveryRepository.GenreReleases?,
+        radarKeys: Set<String>,
+    ): DiscoveryRepository.GenreReleases? {
+        if (releases == null || radarKeys.isEmpty()) return releases
+        val shownAbove: (DiscoveryRepository.GenreItem) -> Boolean = { item ->
+            ReleaseRadarMatching.dedupeKey(item.artist, ExternalCatalog.itunesCollectionTitle(item.title)) in radarKeys
+        }
+        return DiscoveryRepository.GenreReleases(releases.albums.filterNot(shownAbove), releases.songs.filterNot(shownAbove))
+    }
+
+    /** Todo lo del género ya está arriba ([withoutRadarReleases] lo quitó todo): no es «ninguno de tus artistas tiene». */
+    fun allShownAbove(original: DiscoveryRepository.GenreReleases?, shown: DiscoveryRepository.GenreReleases?): Boolean =
+        original != null && (original.albums.isNotEmpty() || original.songs.isNotEmpty()) &&
+            shown != null && shown.albums.isEmpty() && shown.songs.isEmpty()
 }
 
 /** Filtro por tipo de la pantalla de Novedades. */

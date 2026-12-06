@@ -2600,8 +2600,12 @@ interface DatabaseDao {
     @Query("UPDATE upcoming_release SET presaved = :presaved WHERE id = :id")
     suspend fun setUpcomingPresaved(id: String, presaved: Boolean)
 
-    /** Apple Music's cards («No disponible aún» once out) are pruned by the radar pass that wrote them (`AppleReleases`). */
-    @Query("DELETE FROM upcoming_release WHERE releaseEpochMs < :nowMs AND id NOT LIKE 'apple:%'")
+    /**
+     * Apple Music's cards («No disponible aún» once out) are pruned by the radar pass that wrote them (`AppleReleases`).
+     * Row ROWN9A: a card saved for its release day («Guardar al estrenarse») waits for the radar pass that saves its album to the
+     * library and then deletes it (`ReleaseRadarWorker.Pass.savePresaved`).
+     */
+    @Query("DELETE FROM upcoming_release WHERE releaseEpochMs < :nowMs AND id NOT LIKE 'apple:%' AND presaved = 0")
     suspend fun prunePastUpcoming(nowMs: Long)
 
     @Query("DELETE FROM upcoming_release WHERE id IN (:ids)")

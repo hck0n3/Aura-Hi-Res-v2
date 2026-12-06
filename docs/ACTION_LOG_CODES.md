@@ -1020,7 +1020,7 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.NOV.FILTER` | Chip de filtro de Novedades |
 | `UI.NOV.OPEN` | Abrir un estreno (tarjeta) |
 | `UI.NOV.MENU` | Pulsación larga en un estreno (tarjeta): menú |
-| `UI.NOV.UPCOMING_OPEN` | Abrir un próximo estreno |
+| `UI.NOV.UPCOMING_OPEN` | *(retirado 2026-12-06: la tarjeta de «Próximamente» ya no se toca —no había nada que abrir—; su acción es «Guardar al estrenarse», `UI.NOV.PRESAVE`, y en la TV la pulsación larga)* Abrir un próximo estreno |
 | `UI.NOV.PRESAVE` | «Guardar para el estreno» |
 | `UI.NOV.UPCOMING_COVER` | Tocar la portada de un próximo estreno |
 | `UI.NOV.PLAY` | Reproducir / pausa un estreno (detalle) |
