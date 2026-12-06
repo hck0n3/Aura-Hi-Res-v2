@@ -1034,7 +1034,10 @@ class HomeViewModel @Inject constructor(
                 today = LocalDate.now(),
             )
         }.getOrNull() ?: return // A failed read keeps the shelf as it was.
+        // Row ROWN3A: still the same set as Novedades — a release hidden with «No recomendar» is not shown here either.
+        val disliked = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
         val albums = releases
+            .filterNot { iad1tya.echo.music.dislike.DislikeMatch.isDisliked(disliked, it) }
             .sortedByDescending { it.releaseDate }
             .distinctBy { it.playId.ifBlank { it.id } }
             .mapNotNull { r ->

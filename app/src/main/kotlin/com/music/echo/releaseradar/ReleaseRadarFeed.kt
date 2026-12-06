@@ -3,6 +3,8 @@ package iad1tya.echo.music.releaseradar
 import android.content.Context
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.ReleaseRadarItem
+import iad1tya.echo.music.dislike.DislikeMatch
+import iad1tya.echo.music.dislike.DislikeStoreEntryPoint
 import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -11,6 +13,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -38,12 +41,16 @@ class ReleaseRadarFeed(
     private val shownThisVisit = MutableStateFlow<Set<String>>(emptySet())
     private val pendingSeen = MutableStateFlow<Set<String>>(emptySet())
 
+    // Row ROWN3A (owner 2026-12-06): a release hidden with «No recomendar» leaves at once — even a card shown this visit — and never
+    // comes back while it stays hidden (a radar pass may store it again; this filter still drops it). Undone in Ajustes ▸ Ocultos.
     val view: Flow<RadarView> = combine(
         database.releasesByDateDesc(),
         database.retiredReleaseIds(),
         shownThisVisit,
-    ) { rows, retired, shown ->
+        DislikeStoreEntryPoint.get(context).disliked.distinctUntilChanged(),
+    ) { rows, retired, shown, disliked ->
         val visible = ReleaseRadarRetention.visible(rows, retired.toSet(), shown, LocalDate.now())
+            .filterNot { DislikeMatch.isDisliked(disliked, it) }
         RadarView(visible, ReleaseRadarRetention.caughtUp(rows, visible, ReleaseRadarWorker.hadReleases(context)))
     }
 

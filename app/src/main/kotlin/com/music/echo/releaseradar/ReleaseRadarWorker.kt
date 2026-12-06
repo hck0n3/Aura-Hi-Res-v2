@@ -32,6 +32,9 @@ import iad1tya.echo.music.constants.SpotifySpKeyKey
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.ReleaseRadarItem
 import iad1tya.echo.music.db.entities.UpcomingReleaseEntity
+import iad1tya.echo.music.dislike.DislikeMatch
+import iad1tya.echo.music.dislike.DislikeStore
+import iad1tya.echo.music.dislike.DislikeStoreEntryPoint
 import iad1tya.echo.music.spotify.Spotify
 import iad1tya.echo.music.spotify.SpotifyAuth
 import iad1tya.echo.music.spotify.models.SpotifyAlbum
@@ -195,7 +198,9 @@ class ReleaseRadarWorker(
             if (items.isNotEmpty()) prefs.edit().putBoolean(HAD_RELEASES_KEY, true).apply()
             // An album the table already held (a fallback row a Spotify row just replaced) is not news.
             val heldAlbums = known.values.mapNotNull { it.playId.takeIf(String::isNotBlank) }.toSet()
-            val newCount = items.count { it.id !in existingIds && it.playId !in heldAlbums }
+            // Row ROWN3A: nor is a release hidden with «No recomendar» (its album or its artist); it is stored, Novedades hides it.
+            val disliked = runCatching { DislikeStoreEntryPoint.get(context).snapshot() }.getOrDefault(DislikeStore.Disliked())
+            val newCount = items.count { it.id !in existingIds && it.playId !in heldAlbums && !DislikeMatch.isDisliked(disliked, it) }
             if (newCount > 0) postNotification(newCount)
             // Counts only (rule 4): which source answered and what the pass changed.
             Timber.tag(TAG).i("RADAR_PASS items=%d new=%d droppedYearOnly=%d", items.size, newCount, dropYtIds.size)
@@ -227,7 +232,7 @@ class ReleaseRadarWorker(
                 if (apple.upcoming.isNotEmpty()) upsertUpcomingReleases(apple.upcoming)
             }
             if (apple.rows.isNotEmpty()) prefs.edit().putBoolean(HAD_RELEASES_KEY, true).apply()
-            val appleNewCount = apple.rows.count { it.id !in existingIds && it.playId !in heldAlbums }
+            val appleNewCount = apple.rows.count { it.id !in existingIds && it.playId !in heldAlbums && !DislikeMatch.isDisliked(disliked, it) }
             // One notification a pass (the same one; it does not say how many).
             if (appleNewCount > 0 && newCount == 0) postNotification(appleNewCount)
             Timber.tag(TAG).i(
