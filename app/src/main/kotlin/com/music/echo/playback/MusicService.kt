@@ -2718,13 +2718,10 @@ class MusicService :
             // ~2 MB base.js download when the 6 h disk cache is cold — the exact class of startup download
             // Data Saver promises to avoid, and it ran UNGATED on every tier while the sts prewarm right
             // above was correctly gated. Under Data Saver the cipher warms lazily on the first resolve.
-            // A television takes the sequential path whatever its tier (owner 2026-12-05: a TV closing a few seconds after start,
-            // while Inicio loads): the start-up memory peak there is two WebViews plus a screen of covers.
             val warmTier = iad1tya.echo.music.utils.PerformanceMode.effectiveTier(this@MusicService)
             if (!dataSaverOn) {
-                if ((warmTier == iad1tya.echo.music.utils.DeviceTier.MID ||
-                        warmTier == iad1tya.echo.music.utils.DeviceTier.HIGH) &&
-                    !iad1tya.echo.music.utils.DeviceForm.isTelevision(this@MusicService)
+                if (warmTier == iad1tya.echo.music.utils.DeviceTier.MID ||
+                    warmTier == iad1tya.echo.music.utils.DeviceTier.HIGH
                 ) {
                     scope.launch(Dispatchers.IO) {
                         runCatching { iad1tya.echo.music.utils.YTPlayerUtils.prewarmCipher() }

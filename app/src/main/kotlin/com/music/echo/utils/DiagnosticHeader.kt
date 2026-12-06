@@ -119,7 +119,7 @@ object DiagnosticHeader {
         val runtime = Runtime.getRuntime()
         return "heapMax=${runtime.maxMemory() / (1024 * 1024)} MB " +
             "used=${(runtime.totalMemory() - runtime.freeMemory()) / (1024 * 1024)} MB " +
-            "class=${am.memoryClass}/${am.largeMemoryClass} MB lowRam=${am.isLowRamDevice}"
+            "class=${am.memoryClass}/${am.largeMemoryClass} MB lowRam=${am.isLowRamDevice} tier=${DeviceCapabilities.tier(context)}"
     }
 
     private fun powerLine(context: Context): String {
