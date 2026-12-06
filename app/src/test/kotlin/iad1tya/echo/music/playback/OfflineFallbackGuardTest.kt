@@ -388,6 +388,114 @@ class OfflineFallbackGuardTest {
         }
     }
 
+    /**
+     * Rows 950-951 (2.0.70-beta1, items 24-25): Wi-Fi or data connected without internet. The player asks a second opinion of
+     * ONE other network song after a lone failure (never one from another network); the screens ask the internet themselves
+     * (two failures 2.5 s apart, only on a network Android has not validated, never on a VPN, never with the automatic mode
+     * off or the manual switch on, asked by events only); a seek inside the loaded song is no proof of internet.
+     */
+    @Test
+    fun `rows 950-951 - connected without internet, the player and the screens find out`() {
+        val second = service.substring(service.indexOf("private fun askOfflineSecondOpinion(failedId: String?) {")).substringBefore("\n    }\n")
+        assertTrue(second.contains("if (!PlaybackOfflineSession.shouldAskSecondOpinion(hasLiveInternetConnection())) return"))
+        assertTrue(second.contains("NetworkState.epoch.value == askedEpoch"))
+        assertTrue(second.contains("noteOfflineConnectivityFailure(probeId)"))
+        assertTrue(service.contains("if (hasLiveInternetConnection()) noteOfflineConnectivityFailure(PlaybackOfflineSession.SCREEN_ITEM_ID)"))
+        val ready = service.substring(service.indexOf("private fun maybeEndOfflineSessionOnReady() {")).substringBefore("\n    }\n")
+        assertTrue("836cac7", ready.contains("if (afterSeek) return"))
+
+        val state = main("utils/NetworkState.kt")
+        val check = state.substring(state.indexOf("fun checkInternet() {")).substringBefore("\n    }\n")
+        assertTrue(check.contains("if (PrefsBridge.peek(AutoOfflineModeKey) == false || PrefsBridge.peek(OfflineModeKey) == true) return"))
+        assertTrue(check.contains("if (!unvalidatedOffVpn()) return"))
+        assertTrue(check.contains("repeat(2) { attempt ->"))
+        assertTrue(check.contains("delay(AutoOfflinePolicy.OFFLINE_DEBOUNCE_MS)"))
+        assertTrue("a timeout proves nothing", check.contains("if (failure !is IOException && failure !is CancellationException) {"))
+        assertFalse("never a timer", check.contains("while"))
+        val offVpn = state.substring(state.indexOf("private fun unvalidatedOffVpn(): Boolean {")).substringBefore("\n    }\n")
+        assertTrue(offVpn.contains("!caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) && !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)"))
+        assertTrue(state.contains("if (AppForeground.visible.value) checkInternet()"))
+        assertTrue(main("MainActivity.kt").contains("NetworkState.refresh()\n        // On any tab: a network that arrived without validation while the app was off screen (or before it started) is asked.\n        iad1tya.echo.music.utils.NetworkState.checkInternet()"))
+        // The screens read the verdict only on its own network and only while Android has not validated it.
+        assertTrue(main("utils/AutoOfflineMode.kt").contains("val reachable = online && !(lackedInternetEpoch == epoch && !validated)"))
+        assertTrue(main("ui/newui/AuraHomeScreen.kt").contains("(!isInternetAvailable(context) || (feedLackedInternetEpoch == networkEpoch && !networkValidated))"))
+        val home = main("ui/screens/OfflineHome.kt")
+        assertTrue(home.contains("} else if (automatic && online) {"))
+        assertTrue(home.contains("iad1tya.echo.music.utils.NetworkState.retryInternet()"))
+    }
+
+    /**
+     * Row 952 (owner 2026-12-06: «el modo sin conexión no se activa automáticamente … y al volver a la conexión no se activa el
+     * modo online; quiero eso automáticamente»). One verdict for the player and the screens, in both directions: the player
+     * follows the screens' «no internet» and their answer; a stale VALIDATED is reported to Android (rate-limited, never on a
+     * VPN); a captive portal is no internet without a request; the session dies with the service; «Continuar sin conexión»
+     * with the automatic mode on marks this outage only; and the shared log says what happened, states and counters only.
+     */
+    @Test
+    fun `row 952 - the player and the screens share one verdict, both ways`() {
+        val marker = "// The player follows the screens' own verdict"
+        assertTrue(service.contains(marker))
+        val follow = service.substringAfter(marker).substringBefore("// ...and its answer")
+        for (input in listOf("NetworkState.lackedInternetEpoch,", "NetworkState.epoch,", "NetworkState.validated,")) {
+            assertTrue(input, follow.contains(input))
+        }
+        assertTrue(follow.contains("(it[iad1tya.echo.music.constants.AutoOfflineModeKey] ?: true) && !(it[OfflineModeKey] ?: false)"))
+        assertTrue(follow.contains("{ lacked, epoch, validated, allowed -> allowed && lacked == epoch && !validated }"))
+        assertTrue(follow.contains(".collect { lacking -> if (lacking) noteOfflineInternetCheckFailed() }"))
+        assertFalse("rule 7: nothing ticks", follow.contains("delay(") || follow.contains("while"))
+        val note = service.substring(service.indexOf("private fun noteOfflineInternetCheckFailed() {")).substringBefore("\n    }\n")
+        assertTrue(note.contains("PlaybackOfflineSession.onInternetCheckFailed("))
+        assertTrue(note.contains("armOfflineSessionExpiry()"))
+        assertTrue(
+            service.contains(
+                "NetworkState.internetAnswered.collect {\n" +
+                    "                if (PlaybackOfflineSession.onNetworkWorked()) onOfflineSessionExited(\"internet_answered\")\n" +
+                    "                else leaveParkedOfflineQueue(\"internet_answered\")",
+            ),
+        )
+        val failure = service.substring(service.indexOf("private fun noteOfflineConnectivityFailure(mediaId: String?): Boolean {"))
+            .substringBefore("\n    }\n")
+        assertTrue(failure.contains("NetworkState.reportNoInternet()"))
+        val probe = service.substring(service.indexOf("private fun probeNetworkForParkedQueue(swap: OfflineQueueSwap) {")).substringBefore("\n    }\n")
+        assertTrue("the probe that works brings the screens back too", probe.contains("NetworkState.noteLackedInternet(null)"))
+        val destroy = service.substringAfter("override fun onDestroy() {").substringBefore("mediaSession.release()")
+        assertTrue(destroy.contains("PlaybackOfflineSession.forceExit()"))
+
+        val state = main("utils/NetworkState.kt")
+        val check = state.substring(state.indexOf("fun checkInternet() {")).substringBefore("\n    }\n")
+        assertTrue(check.contains("_internetAnswered.tryEmit(asked)"))
+        assertTrue(check.indexOf("_internetAnswered.tryEmit(asked)") > check.indexOf("if (failure !is IOException && failure !is CancellationException) {"))
+        // Android's own verdict on a captive portal comes before any request.
+        val portal = check.indexOf("if (captivePortalOffVpn()) {")
+        assertTrue(portal > 0 && portal < check.indexOf("YouTube.visitorData()"))
+        assertTrue(state.contains("caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)"))
+        assertTrue(state.contains("if (lost || portalFound) checkInternet()"))
+        val report = state.substring(state.indexOf("fun reportNoInternet() {")).substringBefore("\n    }\n")
+        assertTrue(report.contains("if (PrefsBridge.peek(AutoOfflineModeKey) == false || PrefsBridge.peek(OfflineModeKey) == true) return"))
+        assertTrue(report.contains("caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return"))
+        assertTrue(report.contains("epoch == revalidationAskedEpoch && now - revalidationAskedAtMs < PlaybackOfflineSession.PROBE_AFTER_MS"))
+        assertTrue(report.contains("cm.reportNetworkConnectivity(network, false)"))
+        assertFalse("rule 7: one report per failure, never a loop", report.contains("delay(") || report.contains("while"))
+        assertTrue(main("viewmodels/HomeViewModel.kt").contains("if (noInternet) iad1tya.echo.music.utils.NetworkState.reportNoInternet()"))
+        // F7: states and counters only in the shared log (rule 4).
+        assertTrue(state.contains("\"online=\$online validated=\$validated epoch=\$epoch no_internet=\${lacked == epoch}\""))
+        assertTrue(state.contains("Timber.tag(TAG).i(\"NET_STATE %s\", it)"))
+        assertTrue(check.contains("Timber.tag(TAG).i(\"NET_CHECK epoch=%d result=%s\", asked, result)"))
+        assertFalse(state.contains("failure.message") || state.contains("\$failure"))
+
+        // «Continuar sin conexión»: with the automatic mode on, this outage only; the manual switch only with it off (row 284).
+        val aura = main("ui/newui/AuraHomeScreen.kt")
+        assertTrue(aura.contains("val autoOffline by rememberPreference(iad1tya.echo.music.constants.AutoOfflineModeKey, true)"))
+        assertTrue(
+            aura.contains(
+                "if (autoOffline) iad1tya.echo.music.utils.NetworkState.noteLackedInternet(networkEpoch)\n" +
+                    "                                else offlineModePref = true",
+            ),
+        )
+        assertFalse("never the manual switch unconditionally", aura.contains("onClick = { offlineModePref = true },"))
+        assertTrue(aura.contains("contentDescription = stringResource(R.string.home_offline_continue),"))
+    }
+
     /** (d) + (e) */
     @Test
     fun `a new item gets its own stale retry and an unblocked network is a network change`() {

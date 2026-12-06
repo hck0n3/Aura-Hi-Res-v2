@@ -308,4 +308,36 @@ class OfflineSessionMachineTest {
         old.onConnectivityFailure("a", systemHasNetwork = true, epoch = 1, nowMs = 0)
         assertFalse("a failure outside the window is no evidence", old.shouldAskSecondOpinion(systemHasNetwork = true, nowMs = window))
     }
+
+    // ---- row 952: the screens' own internet check (owner 2026-12-06, «quiero eso automáticamente») -------------------
+
+    /** The screens' verdict is already two failures (or the user's «Continuar sin conexión»): it starts the session at once. */
+    @Test
+    fun `the screens' internet check starts it once and renews the evidence`() {
+        val m = machine()
+        assertEquals(OfflineSessionReason.INTERNET_CHECK, m.onInternetCheckFailed(epoch = 1, nowMs = 0))
+        assertTrue(m.active)
+        assertNull("one entry, one notice", m.onInternetCheckFailed(epoch = 1, nowMs = 10_000))
+        assertTrue(m.shouldRejectResolve(systemHasNetwork = true, epoch = 1, nowMs = 10_000 + window - 1))
+        assertFalse("then one probe goes through", m.shouldRejectResolve(systemHasNetwork = true, epoch = 1, nowMs = 10_000 + window))
+        assertEquals("the hard cap counts from the last verdict", maxAge - 1, m.msUntilExpiry(nowMs = 10_001))
+
+        val other = machine()
+        other.twoFailures()
+        assertNull("a session that came another way is not announced again", other.onInternetCheckFailed(epoch = 1, nowMs = 5))
+        assertTrue(other.active)
+    }
+
+    @Test
+    fun `a session from the internet check leaves by every way out`() {
+        fun started() = machine().also { it.onInternetCheckFailed(epoch = 1, nowMs = 0) }
+        assertTrue("a new network or VALIDATED", started().onNetworkChanged())
+        assertTrue("a network that works (a resolve, the check answered)", started().onNetworkWorked())
+        assertTrue("the switch off or «Reintentar en línea»", started().forceExit())
+        val capped = started()
+        assertFalse(capped.expireIfDue(systemHasNetwork = true, nowMs = maxAge - 1))
+        assertTrue(capped.expireIfDue(systemHasNetwork = true, nowMs = maxAge))
+        assertFalse(capped.active)
+        assertFalse("nothing left to refuse", capped.shouldRejectResolve(systemHasNetwork = true, epoch = 1, nowMs = maxAge + 1))
+    }
 }
