@@ -48,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
@@ -361,6 +362,12 @@ private fun AuraMusicRequestSheetBody(
             runCatching { tvMicFocus.requestFocus() }
         }
     }
+    // T9: other controls go away with the remote on them — a suggestion once asked (it moves to «Pedir de nuevo»), «Cancelar»
+    // when the search ends, «Guardar como lista» once saved, «Borrar todo», a ✕ — and Compose then clears the focus: nothing in
+    // the panel would be marked. When the body loses it that way, the remote lands back on the microphone.
+    var tvBodyFocused by remember { mutableStateOf(false) }
+    var tvFocusLost by remember { mutableStateOf(0) }
+    LaunchedEffect(tvFocusLost) { if (tvFocusLost > 0) tvToMic() }
 
     val send: (String) -> Unit = { text ->
         if (text.isNotBlank() && !working) {
@@ -394,6 +401,16 @@ private fun AuraMusicRequestSheetBody(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(max = maxBodyHeight)
+            .then(
+                if (tv) {
+                    Modifier.onFocusChanged {
+                        if (tvBodyFocused && !it.hasFocus) tvFocusLost++
+                        tvBodyFocused = it.hasFocus
+                    }
+                } else {
+                    Modifier
+                },
+            )
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp)
             .padding(bottom = 24.dp),

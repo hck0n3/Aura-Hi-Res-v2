@@ -115,6 +115,10 @@ class MusicRequestCardGuardTest {
         assertTrue(body.contains("LaunchedEffect(fieldFocused) { if (!fieldFocused) tvEditing = false }"))
         assertTrue(body.contains("modifier = if (tvMicFocus != null) Modifier.focusRequester(tvMicFocus) else Modifier,"))
         assertEquals("sending from the field or «Empezar» lands on the microphone", 2, Regex("""tvToMic\(\); send\(prompt\)""").findAll(body).count())
+        // Fresh review 2026-12-06: a suggestion once asked, «Cancelar», «Borrar todo», a ✕… go away with the remote on them and
+        // Compose clears the focus; the body, on the TV only, hands it back to the microphone.
+        assertTrue(body.contains("if (tv) {\n                    Modifier.onFocusChanged {\n                        if (tvBodyFocused && !it.hasFocus) tvFocusLost++"))
+        assertTrue(body.contains("LaunchedEffect(tvFocusLost) { if (tvFocusLost > 0) tvToMic() }"))
 
         // A remote cannot swipe: on the TV the other option (and back) is a chip; the phone keeps its swipe hint.
         val result = ui.substringAfter("private fun AuraMusicRequestResultCard(").substringBefore("private fun AuraMusicRequestOptionHeader(")
