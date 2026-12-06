@@ -150,7 +150,7 @@ object LibraryPins {
         if (pins.any { it.key == pin.key }) without(pins, pin.key) else withPin(pins, pin, now)
 
     /**
-     * Row ROWL1B (owner 2026-12-05): a list Aura generates is pinned by itself ONCE, at the HEAD so it is seen. [done] = the pin
+     * Row 955 (owner 2026-12-05): a list Aura generates is pinned by itself ONCE, at the HEAD so it is seen. [done] = the pin
      * keys already pinned this way: one the user unpinned afterwards is never pinned again. One the user already pinned is only
      * marked. A full list ([MAX_PINS]) pins and marks nothing, so it is pinned once there is room.
      */
@@ -234,7 +234,7 @@ object LibraryPinsStore {
         }
     }
 
-    /** Row ROWL1B: [LibraryPins.autoPinnedOnce] in ONE edit, so the pin and its «already pinned once» mark land together. */
+    /** Row 955: [LibraryPins.autoPinnedOnce] in ONE edit, so the pin and its «already pinned once» mark land together. */
     suspend fun autoPinOnce(context: Context, pin: LibraryPin) {
         context.dataStore.edit { prefs ->
             val done = prefs[LibraryAutoPinnedKey].orEmpty()

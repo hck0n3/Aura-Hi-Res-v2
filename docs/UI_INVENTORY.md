@@ -5853,7 +5853,7 @@ estilo Spotify). Decisión delegada del mismo día: el interruptor es el ajuste 
 
 Dueño (2026-12-05): «Modo TV: las búsquedas recientes tienen que tener las portadas de lo que he buscado». Decisión delegada:
 cada búsqueda escrita sigue siendo su tarjeta con su texto y lleva la portada del resultado principal de esa búsqueda (fila
-ROWL1A). Cambia la línea «búsquedas recientes» de los accesos con icono del anexo 2026-12-03 (2.ª ronda): ahora solo llevan el
+954). Cambia la línea «búsquedas recientes» de los accesos con icono del anexo 2026-12-03 (2.ª ronda): ahora solo llevan el
 icono las que no tienen portada guardada.
 
 | Pantalla | Qué cambia |
@@ -5867,7 +5867,7 @@ icono las que no tienen portada guardada.
 
 Dueño (2026-12-05): «Las listas de Descubrimiento semanal y Recomendaciones por IA las quiero fijadas de forma automática en el
 apartado de Biblioteca». Decisión delegada: se fijan una sola vez (si se quitan de Fijados, no vuelven); la de la IA solo con su
-opción encendida; la Biblioteca de la TV también muestra lo fijado (fila ROWL1B). Las dos listas siguen además en Biblioteca ▸
+opción encendida; la Biblioteca de la TV también muestra lo fijado (fila 955). Las dos listas siguen además en Biblioteca ▸
 Listas como antes.
 
 | Pantalla | Qué cambia |
@@ -5880,7 +5880,7 @@ Listas como antes.
 ## Anexo 2026-12-06 (T7a): en la TV, todas las listas se abren con la página de la TV — orden del dueño (no se quitó ni se ocultó nada)
 
 Dueño (2026-12-05): «Modo TV: las listas en las que entro, de cualquier tipo, deben salir todas con la interfaz de Spotify (todas
-las pantallas del modo TV con ese estilo, salvo Ajustes)» (fila ROWL2A). Es un **cambio de aspecto** en la TV: los mismos datos,
+las pantallas del modo TV con ese estilo, salvo Ajustes)» (fila 956). Es un **cambio de aspecto** en la TV: los mismos datos,
 órdenes, menús y acciones. Sustituye la fila «TV ▸ artista ▸ una lista «This Is»…» del anexo 2026-12-05 (2) y, en la línea
 «Solo adaptadas» del anexo del 2026-12-03, «Álbumes favoritos» y «Tu biblioteca» del artista (`local_playlist`, las listas
 automáticas, Mi Top y En caché ya eran de la TV desde la 2.0.70-beta1). Ajustes, como siempre.
@@ -5899,7 +5899,7 @@ automáticas, Mi Top y En caché ya eran de la TV desde la 2.0.70-beta1). Ajuste
 ## Anexo 2026-12-06 (G4): los vídeos de una lista, en filas como Apple Music — orden del dueño (no se quitó ni se ocultó nada)
 
 Dueño (2026-12-05): «En algunas listas en las que Aura solo tiene vídeos se ve horrible cómo se ven los vídeos; quiero que los
-muestre como los muestra Apple Music. Si hay música y vídeo en una sola lista también al estilo de Apple Music» (fila ROWL2B).
+muestre como los muestra Apple Music. Si hay música y vídeo en una sola lista también al estilo de Apple Music» (fila 957).
 Es un **cambio de aspecto**: los mismos datos, órdenes y menús; los vídeos ganan lo que tenían las canciones. Sustituye, en la
 TV, «Sin … la portada 16:9 de los vídeos de las filas» del anexo 2026-12-05 (2) para las listas de abajo.
 

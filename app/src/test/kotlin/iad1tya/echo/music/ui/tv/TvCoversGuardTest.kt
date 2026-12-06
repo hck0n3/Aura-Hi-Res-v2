@@ -47,7 +47,7 @@ class TvCoversGuardTest {
         for (key in listOf("liked", "exported", "exported_videos", "top", "downloaded", "cached", "favorite_albums", "podcasts", "local", "history")) {
             assertTrue(key, library.contains("    \"$key\" -> AuraIcons."))
         }
-        // Row ROWL1A: a recent search shows its main result's cover; one without a cover (older, offline) keeps the glyph.
+        // Row 954: a recent search shows its main result's cover; one without a cover (older, offline) keeps the glyph.
         assertTrue(main("ui/tv/TvSearchScreens.kt").contains("artworkUrl = entry.thumbnailUrl, icon = AuraIcons.History)"))
     }
 

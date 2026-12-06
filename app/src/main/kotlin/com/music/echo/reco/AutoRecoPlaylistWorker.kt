@@ -379,7 +379,7 @@ class AutoRecoPlaylistWorker(
         /** Display name (the entity's name is re-asserted on every refresh). */
         const val PLAYLIST_NAME = "Recomendado para ti (IA)"
 
-        /** Row ROWL1B: the list in Biblioteca ▸ Fijados (pinned by itself once, only with the opt-in ON). */
+        /** Row 955: the list in Biblioteca ▸ Fijados (pinned by itself once, only with the opt-in ON). */
         private fun libraryPin() = LibraryPin(LibraryPinKind.PLAYLIST, PLAYLIST_ID, PLAYLIST_NAME, local = true)
 
         /** Size of the rebuilt playlist. */
@@ -446,7 +446,7 @@ class AutoRecoPlaylistWorker(
                 .fromApplication(context.applicationContext, AutoRecoEntryPoint::class.java)
                 .database()
             val existing = database.getPlaylistById(PLAYLIST_ID)?.playlist
-            // Row ROWL1B: a list that is already in the Library gets its pin now, not at the next daily rebuild.
+            // Row 955: a list that is already in the Library gets its pin now, not at the next daily rebuild.
             if (existing?.bookmarkedAt != null) LibraryPinsStore.autoPinOnce(context, libraryPin())
             val last = existing?.lastUpdateTime
             val stale = last == null || last.isBefore(LocalDateTime.now().minusHours(STALE_HOURS))

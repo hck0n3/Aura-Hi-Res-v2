@@ -160,7 +160,7 @@ internal fun resolveLibraryPins(
 }
 
 /**
- * Row ROWL1B: «Descubrimiento semanal» is pinned by itself, so its setting must take it out of Fijados too — off, its row stays but
+ * Row 955: «Descubrimiento semanal» is pinned by itself, so its setting must take it out of Fijados too — off, its row stays but
  * leaves the Library (`WeeklyDiscoveryWorker.showInLibrary`), and the pin hides with it instead of opening a hidden list. On, it is back.
  */
 internal fun withoutHiddenWeeklyPin(resolved: List<AuraResolvedPin>, weeklyShown: Boolean): List<AuraResolvedPin> =

@@ -10,7 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Row ROWL2B (owner 2026-12-05): «En algunas listas en las que Aura solo tiene vídeos se ve horrible cómo se ven los vídeos;
+ * Row 957 (owner 2026-12-05): «En algunas listas en las que Aura solo tiene vídeos se ve horrible cómo se ven los vídeos;
  * quiero que los muestre como los muestra Apple Music. Si hay música y vídeo en una sola lista también al estilo de Apple
  * Music». A video of a list is a row like a song's — a 16:9 thumbnail as tall as the song's cover, title, artist, duration,
  * ⋯ — never a full-width poster nor a square crop of YouTube's 4:3 frame. Phone and TV.

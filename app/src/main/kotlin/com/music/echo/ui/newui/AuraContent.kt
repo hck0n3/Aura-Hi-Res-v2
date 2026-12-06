@@ -1102,7 +1102,7 @@ fun AuraSongRow(
     artworkShape: Shape = AuraShapes.Artwork,
     artworkRatio: Float = 1f,
     artworkSize: Dp = 50.dp,
-    /** Width reserved for the artwork, the cover at its start (row ROWL2B: a list's wide columns line up); null = the cover's own. */
+    /** Width reserved for the artwork, the cover at its start (row 957: a list's wide columns line up); null = the cover's own. */
     artworkSlotWidth: Dp? = null,
     /** Small type chip on the cover (Vídeo / EP / Playlist…); null = none. */
     typeChip: String? = null,
@@ -1392,7 +1392,7 @@ fun AuraSongPages(
 internal val AuraAppleCoverDividerInset = 50.dp + AuraSpacing.RowInner
 
 /**
- * Row ROWL2B (owner 2026-12-05: the videos of a list, alone or mixed with songs, «como los muestra Apple Music»): a video's row
+ * Row 957 (owner 2026-12-05: the videos of a list, alone or mixed with songs, «como los muestra Apple Music»): a video's row
  * shows its 16:9 thumbnail as tall as a song's 50 dp cover (the symmetry rule of [auraTypeVisual]), never a full-width poster
  * nor a square crop of YouTube's 4:3 frame (it leaves the frame's black bands at the top and the bottom).
  */

@@ -261,7 +261,7 @@ internal fun TvTrackRow(
     modifier: Modifier = Modifier,
     /** False: a track of a list that is not in the catalogue keeps its place, dimmed and inert (the Aura row's rule). */
     enabled: Boolean = true,
-    /** A video: its 16:9 thumbnail as tall as a song's cover, as the phone's list rows (row ROWL2B). */
+    /** A video: its 16:9 thumbnail as tall as a song's cover, as the phone's list rows (row 957). */
     video: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -1004,7 +1004,7 @@ private fun TvSongListPage(
                     seed = song.id,
                     saved = song.song.liked,
                     active = song.id == mediaMetadata?.id,
-                    // An exported video is an MP4, whatever the song it came from (the phone's rule, row ROWL2B).
+                    // An exported video is an MP4, whatever the song it came from (the phone's rule, row 957).
                     video = videos || song.song.isVideo,
                     modifier = Modifier.tvRemembered(memory, song.id),
                     onClick = {

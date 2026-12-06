@@ -98,7 +98,7 @@ internal fun tvLibrarySongListDoors(shortcuts: List<TvLibraryShortcut>): List<Tv
     shortcuts.filter { it.route.substringBefore('/').endsWith("_playlist") }
 
 /**
- * Row ROWL1B: what is pinned in Biblioteca ▸ Fijados (by the user, or by Aura itself: «Descubrimiento semanal», «Recomendado para
+ * Row 955: what is pinned in Biblioteca ▸ Fijados (by the user, or by Aura itself: «Descubrimiento semanal», «Recomendado para
  * ti (IA)») comes first, in the pin order, matched like the phone's Fijados ([resolveLibraryPins]); the rest keeps its order. A pin
  * that is not among [items] (another chip, or not in the library) adds nothing. Pure, for test.
  */

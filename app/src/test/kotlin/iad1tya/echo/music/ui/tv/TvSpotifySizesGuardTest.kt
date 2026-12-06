@@ -38,12 +38,12 @@ class TvSpotifySizesGuardTest {
             "TvArtistScreen", "TvOnlinePlaylistScreen", "TvArtistItemsScreen", "TvArtistSectionGridScreen",
             // The automatic lists (row 941), on the same design screen.
             "TvAutoPlaylistScreen", "TvCachePlaylistScreen", "TvTopPlaylistScreen",
-            // The library's playlists and «Álbumes favoritos» (row ROWL2A).
+            // The library's playlists and «Álbumes favoritos» (row 956).
             "TvLocalPlaylistScreen", "TvFavoriteAlbumsScreen",
         )) {
             assertTrue(screen, nav.contains("TvScaled { $screen(navController) }"))
         }
-        // An artist's «Tu biblioteca» takes its route's arguments (row ROWL2A).
+        // An artist's «Tu biblioteca» takes its route's arguments (row 956).
         assertTrue(nav.contains("TvScaled {\n                TvArtistSongsScreen("))
         val shell = main("ui/tv/TvShell.kt")
         assertTrue(shell.contains("    TvScaled {\n        TvShellChromeContent("))

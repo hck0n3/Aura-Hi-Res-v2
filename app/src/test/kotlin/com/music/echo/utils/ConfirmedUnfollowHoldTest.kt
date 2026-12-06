@@ -148,7 +148,7 @@ class ConfirmedUnfollowHoldTest {
     @Test
     fun `the column ships with its migration and exported schema`() {
         val database = main("db/MusicDatabase.kt")
-        // The column arrived in v46; a later version (v47, row ROWL1A) must still carry it, in its own exported schema too.
+        // The column arrived in v46; a later version (v47, row 954) must still carry it, in its own exported schema too.
         val version = Regex("""\n    version = (\d+),""").find(database)!!.groupValues[1].toInt()
         assertTrue(version >= 46)
         assertTrue(database.contains("AutoMigration(from = 45, to = 46),"))

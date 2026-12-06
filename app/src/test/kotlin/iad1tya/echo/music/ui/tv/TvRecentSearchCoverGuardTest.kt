@@ -17,7 +17,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Row ROWL1A (owner 2026-12-05): «Modo TV: las búsquedas recientes tienen que tener las portadas de lo que he buscado». Each
+ * Row 954 (owner 2026-12-05): «Modo TV: las búsquedas recientes tienen que tener las portadas de lo que he buscado». Each
  * typed search keeps its card and its text and gets the cover of its main result, saved on its own history row
  * (`search_history.thumbnailUrl`, database v47) when its results arrive on the TV. Only an UPDATE of a row that is still there:
  * paused history saves nothing, and deleting an entry or the whole history takes the cover with it.

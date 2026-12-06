@@ -165,7 +165,7 @@ internal const val TV_ARTIST_LEFT_FRACTION = 0.37f
 internal val TvTrackThumbSize: Dp = 62.dp
 internal val TvTrackRowHeight: Dp = 82.dp
 
-/** A video's 16:9 thumbnail in a track row, as tall as a song's cover (row ROWL2B: Apple Music's list). */
+/** A video's 16:9 thumbnail in a track row, as tall as a song's cover (row 957: Apple Music's list). */
 internal val TvTrackVideoThumbWidth: Dp = TvTrackThumbSize * (16f / 9f)
 
 /** The player's cover beside the title (8bb8c7a7: 117 dp). */

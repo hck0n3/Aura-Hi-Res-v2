@@ -21,7 +21,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 val LibraryPinsKey = stringPreferencesKey("libraryPinsV1")
 
 /**
- * Row ROWL1B: the pin keys Aura already pinned BY ITSELF once («Descubrimiento semanal», «Recomendado para ti (IA)»). A list
+ * Row 955: the pin keys Aura already pinned BY ITSELF once («Descubrimiento semanal», «Recomendado para ti (IA)»). A list
  * the user unpins afterwards stays unpinned: it is never pinned automatically again.
  */
 val LibraryAutoPinnedKey = stringSetPreferencesKey("libraryAutoPinnedV1")

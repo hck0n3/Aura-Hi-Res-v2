@@ -16,7 +16,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Row ROWL1B (owner 2026-12-05): «Las listas de Descubrimiento semanal y Recomendaciones por IA las quiero fijadas de forma automática en
+ * Row 955 (owner 2026-12-05): «Las listas de Descubrimiento semanal y Recomendaciones por IA las quiero fijadas de forma automática en
  * el apartado de Biblioteca». Delegated decisions: pinned ONCE (unpinned by the user = stays unpinned), the AI one only once its opt-in is
  * ON, and the TV Library shows the pins too.
  */

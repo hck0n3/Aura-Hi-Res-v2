@@ -297,7 +297,7 @@ class WeeklyDiscoveryWorker(
         /** FIXED id of the single weekly playlist — always looked up by id, never by name. */
         const val PLAYLIST_ID = "AURA_WEEKLY"
 
-        /** Row ROWL1B: the list in Biblioteca ▸ Fijados (pinned by itself once, see [LibraryPinsStore.autoPinOnce]). */
+        /** Row 955: the list in Biblioteca ▸ Fijados (pinned by itself once, see [LibraryPinsStore.autoPinOnce]). */
         private fun libraryPin(name: String) = LibraryPin(LibraryPinKind.PLAYLIST, PLAYLIST_ID, name, local = true)
 
         /** Fewer planned songs than this keep last week's list (chosen, not measured). */
@@ -364,7 +364,7 @@ class WeeklyDiscoveryWorker(
                 .fromApplication(context.applicationContext, WeeklyDiscoveryEntryPoint::class.java)
                 .database()
             val existing = database.getPlaylistById(PLAYLIST_ID)?.playlist
-            // Row ROWL1B: a list that is already in the Library gets its pin now, not at next Monday's rebuild.
+            // Row 955: a list that is already in the Library gets its pin now, not at next Monday's rebuild.
             if (existing?.bookmarkedAt != null) LibraryPinsStore.autoPinOnce(context, libraryPin(existing.name))
             val last = existing?.lastUpdateTime
             if (WeekKey.isStale(last, LocalDateTime.now())) runNow(context, force = false)

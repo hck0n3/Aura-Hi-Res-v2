@@ -411,7 +411,7 @@ internal fun TvSearchResultScreen(
     val searchFilter by viewModel.filter.collectAsState()
     val summary = viewModel.summaryPage
     val pauseSearchHistory by rememberPreference(PauseSearchHistoryKey, defaultValue = false)
-    // Row ROWL1A: the recent search keeps the cover of its main result (YouTube's order, not the artists-first one).
+    // Row 954: the recent search keeps the cover of its main result (YouTube's order, not the artists-first one).
     LaunchedEffect(summary) {
         if (pauseSearchHistory) return@LaunchedEffect
         val cover = tvRecentSearchCover(summary?.summaries.orEmpty()) ?: return@LaunchedEffect

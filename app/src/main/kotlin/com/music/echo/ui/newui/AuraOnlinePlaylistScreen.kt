@@ -480,7 +480,7 @@ fun AuraOnlinePlaylistScreen(
                                         ),
                                     )
                                 }
-                                // Row ROWL2B: a list of videos still opens a tapped row in video mode, as its poster cards did.
+                                // Row 957: a list of videos still opens a tapped row in video mode, as its poster cards did.
                                 if (videoPlaylist && !inSelectMode) playerConnection.enterVideoModeIfNeeded(forceFromUserTap = true)
                             }
                         },

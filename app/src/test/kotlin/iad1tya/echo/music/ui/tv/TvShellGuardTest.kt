@@ -154,7 +154,7 @@ class TvShellGuardTest {
             "TvLibraryScreen(navController)", "TvSearchResultScreen(navController)", "TvAlbumScreen(navController)",
             "TvArtistScreen(navController)", "TvOnlinePlaylistScreen(navController)", "TvArtistItemsScreen(navController)",
             "TvArtistSectionGridScreen(navController)",
-            // ROWL2A: the lists that still drew the phone page on the TV.
+            // 956: the lists that still drew the phone page on the TV.
             "TvLocalPlaylistScreen(navController)", "TvFavoriteAlbumsScreen(navController)", "TvArtistSongsScreen(",
         )) {
             val at = nav.indexOf(screen)
@@ -565,7 +565,7 @@ class TvShellGuardTest {
         val tv = main("ui/tv/TvArtistItemsScreen.kt")
         val items = main("ui/newui/AuraArtistItemsScreen.kt")
         val grid = main("ui/newui/AuraAlbumGridScreens.kt")
-        // Every section on the TV page, a list brought from another platform too (ROWL2A: the TV page has that list's Aura buttons);
+        // Every section on the TV page, a list brought from another platform too (956: the TV page has that list's Aura buttons);
         // the phone keeps 2.0.70-beta1's playlist page for it.
         val nav = main("ui/screens/NavigationBuilder.kt")
         assertFalse(nav.contains("externalList"))
@@ -602,7 +602,7 @@ class TvShellGuardTest {
 
     @Test
     fun `every list of the TV opens a TV page and keeps every action of its Aura page`() {
-        // Row ROWL2A (owner 2026-12-05: «las listas en las que entro, de cualquier tipo, deben salir todas con la interfaz de Spotify»).
+        // Row 956 (owner 2026-12-05: «las listas en las que entro, de cualquier tipo, deben salir todas con la interfaz de Spotify»).
         val tv = main("ui/tv/TvArtistItemsScreen.kt")
         val external = main("ui/newui/AuraExternalListScreen.kt")
         // (1) A list of another platform: the Aura page's Aleatorio, Descargar, Buscar and Más, through the Aura page's own functions.

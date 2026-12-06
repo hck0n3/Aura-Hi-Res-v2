@@ -249,7 +249,7 @@ private fun Throwable.isDbConnectionClosed(): Boolean {
         // 45 -> 46: additive nullable artist.unfollowConfirmedAt (row 798). An AutoMigration (45.json is committed),
         // so it travels with this annotation to BOTH builders, like 40 -> 41.
         AutoMigration(from = 45, to = 46),
-        // 46 -> 47: additive nullable search_history.thumbnailUrl (row ROWL1A), the same kind of AutoMigration as 45 -> 46.
+        // 46 -> 47: additive nullable search_history.thumbnailUrl (row 954), the same kind of AutoMigration as 45 -> 46.
         AutoMigration(from = 46, to = 47),
     ],
 )
