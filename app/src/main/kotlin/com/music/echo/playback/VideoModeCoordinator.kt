@@ -816,6 +816,8 @@ class VideoModeCoordinator(private val service: MusicService) {
                 "next=${VideoFormatFallback.sourceForAttempt(nextAttempt)} attempt=$nextAttempt",
         )
         MusicService.videoUrlCache.remove(mediaId)
+        // T21 (registry row ROWN10A, part 1): the next rung extracts afresh, as before the shared extraction existed.
+        YTPlayerUtils.forgetNewPipeStreams(mediaId)
         newPipeMuxedVideoIds.remove(mediaId)
         videoItagForId.remove(mediaId)
         service.resetRetryCount(mediaId)

@@ -284,7 +284,12 @@ object NewPipeExtractor {
         ServiceList.YouTube.tokens = ""
     }
 
-    fun newPipePlayer(videoId: String): List<Pair<Int, String>> {
+    /**
+     * [stillWanted] (T21, registry row ROWN10A): false once the caller dropped this extraction (the app starts it together
+     * with /player and drops it for an age-gated song or a resolve that ended without it). Its outcome then stays out of
+     * the breaker, the failure log and the BraveNewPipe fallback, as if it had never started. Every other caller: wanted.
+     */
+    fun newPipePlayer(videoId: String, stillWanted: () -> Boolean = { true }): List<Pair<Int, String>> {
         init()
         // HALLAZGO-042: on the owner's device/IP PipePipe's anonymous extraction hits YouTube's
         // anti-bot wall EVERY time (~1.7 s wasted) before falling back to BraveNewPipe. Once the
@@ -317,14 +322,15 @@ object NewPipeExtractor {
                 // The LAST-RESORT stream source. When this returns empty the song is skipped as NO_STREAM,
                 // so a silent failure here is the final step of "no reproduce" — and the one place that
                 // could still have explained why.
-                timber.log.Timber.tag("RESOLVE_CIPHER").e(
+                if (stillWanted()) timber.log.Timber.tag("RESOLVE_CIPHER").e(
                     "newPipePlayer failed videoId=$videoId: ${e.javaClass.simpleName}: ${e.message}"
                 )
                 emptyList()
             }
-            pipePipeBreaker.recordResult(pipePipeStreams.isNotEmpty(), System.currentTimeMillis())
+            if (stillWanted()) pipePipeBreaker.recordResult(pipePipeStreams.isNotEmpty(), System.currentTimeMillis())
         }
         if (pipePipeStreams.isNotEmpty()) return pipePipeStreams
+        if (!stillWanted()) return emptyList()
 
         // 2026-08-23: PipePipe's extraction can be fully blocked on a device (anti-bot "sign in" wall
         // when anonymous, "android_vr player response is not valid" with cookie), and the stock

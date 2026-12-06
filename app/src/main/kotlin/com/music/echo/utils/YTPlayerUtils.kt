@@ -236,6 +236,78 @@ object YTPlayerUtils {
         }
     }
 
+    // T21 (registry row ROWN10A, part 1 — owner 2026-12-06 «cuando pongo otra canción cuesta que empiece»): a playback
+    // resolve's NewPipe extraction (~1.7 s on a phone, more on a TV) started only after the /player answer; it now starts
+    // together with it. Only WHEN changes: the FIRST consumer — [findUrlOrNull] of whichever client gets there, or
+    // [newPipeAudioRescue] when none does — gets this very extraction, the one it would have started itself, and every
+    // later consumer of the same resolve extracts afresh as before (a URL that failed validation is never handed out
+    // again). Detached like [stsScope]: the extraction is blocking and cannot be cancelled.
+    private val newPipeScope = CoroutineScope(SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+
+    class EarlyNewPipe internal constructor(videoId: String) {
+        @Volatile private var wanted = true
+        private val taken = java.util.concurrent.atomic.AtomicBoolean(false)
+        private val job = YTPlayerUtils.newPipeScope.async { YTPlayerUtils.extractNewPipe(videoId) { wanted } }
+
+        /** This extraction for the first consumer; null for every later one, and once dropped. */
+        internal suspend fun take(): List<Pair<Int, String>>? = if (taken.compareAndSet(false, true)) job.await() else null
+
+        /**
+         * Nobody will use it: /player answered like an age gate (NewPipe is skipped for those) or the resolve ended without
+         * it. Its outcome then stays out of the extractor's breaker, the failure log and the BraveNewPipe fallback.
+         */
+        internal fun drop() {
+            if (!taken.compareAndSet(false, true)) return
+            wanted = false
+            if (job.isActive) YTPlayerUtils.droppedNewPipeStillRunning = job
+        }
+    }
+
+    /**
+     * The last dropped early extraction while it still runs. No new one starts meanwhile, so quick skips (each drops the
+     * resolve it leaves) never pile extractions up: the song the user lands on then extracts after /player, as before.
+     */
+    @Volatile private var droppedNewPipeStillRunning: kotlinx.coroutines.Job? = null
+
+    private fun startEarlyNewPipe(videoId: String): EarlyNewPipe? =
+        if (droppedNewPipeStillRunning?.isActive == true) null else EarlyNewPipe(videoId)
+
+    // T21 (row ROWN10A, part 1): the streams of a successful extraction, read by the VIDEO path only
+    // ([adaptiveVideoStreamNewPipe] and its broad-format rung), so the video prefetch and the first «Vídeo» take the audio's
+    // extraction instead of a second one. 60 s, at most 4 ids, in memory. Forgotten when an audio URL of it fails
+    // validation and when a video format of that id fails (VideoModeCoordinator.retryVideoWithAnotherFormat), so every
+    // retry still extracts afresh.
+    private const val NEWPIPE_MEMO_MS = 60_000L
+    private const val NEWPIPE_MEMO_MAX = 4
+    private val newPipeMemo = LinkedHashMap<String, Pair<Long, List<Pair<Int, String>>>>()
+
+    private fun extractNewPipe(videoId: String, stillWanted: () -> Boolean = { true }): List<Pair<Int, String>> {
+        val streams = runCatching { NewPipeExtractor.newPipePlayer(videoId, stillWanted) }.getOrDefault(emptyList())
+        if (streams.isNotEmpty() && stillWanted()) {
+            synchronized(newPipeMemo) {
+                newPipeMemo.remove(videoId)
+                newPipeMemo[videoId] = SystemClock.elapsedRealtime() to streams
+                while (newPipeMemo.size > NEWPIPE_MEMO_MAX) newPipeMemo.remove(newPipeMemo.keys.first())
+            }
+        }
+        return streams
+    }
+
+    private fun newPipeStreamsForVideo(videoId: String): List<Pair<Int, String>> {
+        synchronized(newPipeMemo) {
+            val kept = newPipeMemo[videoId]
+            if (kept != null) {
+                if (SystemClock.elapsedRealtime() - kept.first < NEWPIPE_MEMO_MS) return kept.second
+                newPipeMemo.remove(videoId)
+            }
+        }
+        return extractNewPipe(videoId)
+    }
+
+    fun forgetNewPipeStreams(videoId: String) {
+        synchronized(newPipeMemo) { newPipeMemo.remove(videoId) }
+    }
+
     private val httpClient: OkHttpClient = OkHttpClient.Builder()
         .dns(object : Dns {
             override fun lookup(hostname: String): List<InetAddress> {
@@ -462,6 +534,9 @@ object YTPlayerUtils {
         var attempts: Int = 0      // resolvePlaybackData attempts (1 + guest/anonymous retries)
         var winner: String? = null // source that served: "qobuz" / "saavn" / a YouTube client name
         var success: Boolean = false
+        // T21 (row ROWN10A, part 1): not telemetry — this resolve's early NewPipe extraction, riding the per-resolve object
+        // that already reaches every step (findUrlOrNull via resolvePlaybackData, and the rescue). See [EarlyNewPipe].
+        var earlyNewPipe: EarlyNewPipe? = null
 
         fun addStsWait(deltaMs: Long) {
             stsMs = (if (stsMs < 0) 0L else stsMs) + deltaMs
@@ -512,6 +587,8 @@ object YTPlayerUtils {
         val timing = ResolveTiming(videoId)
         timing.dbMs = preResolveDbMs
         try {
+            // T21 (row ROWN10A, part 1): the extraction starts now, alongside /player (and the visitor wait).
+            timing.earlyNewPipe = startEarlyNewPipe(videoId)
             awaitVisitorDataBriefly()
             val saverAudio = networkAwareQuality &&
                 iad1tya.echo.music.playback.NetworkStreamQuality.saverForCurrentNetwork(connectivityManager)
@@ -523,6 +600,7 @@ object YTPlayerUtils {
             timing.success = result.isSuccess
             return result.map { it.copy(networkSaver = saverAudio) }
         } finally {
+            timing.earlyNewPipe?.drop()
             timing.emit()
         }
     }
@@ -685,8 +763,9 @@ object YTPlayerUtils {
         val error = failed.exceptionOrNull() as? StreamResolutionException ?: return null
         val startedMs = SystemClock.elapsedRealtime()
         val streams = kotlinx.coroutines.withTimeoutOrNull(NEWPIPE_RESCUE_TIMEOUT_MS) {
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching { NewPipeExtractor.newPipePlayer(videoId) }.getOrDefault(emptyList())
+            // T21 (row ROWN10A, part 1): no client took the early extraction — it is the one this rescue would start.
+            timing.earlyNewPipe?.take() ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                extractNewPipe(videoId)
             }
         }.orEmpty()
         val pick = pickNewPipeAudio(streams, preferSmallestAudio)
@@ -982,6 +1061,13 @@ object YTPlayerUtils {
             "CONTENT_CHECK_REQUIRED"
         )
         wasOriginallyAgeRestricted = isAgeRestrictedFromResponse
+        // T21 (row ROWN10A, part 1): NewPipe is skipped for age-gated songs (skipNewPipe below), so the early extraction is
+        // not wanted once /player answers like one; a plain session refusal then extracts later, as before.
+        if (isAgeRestrictedFromResponse ||
+            AgeGateChain.isAgeGateShaped(mainStatus, mainPlayerResponse?.playabilityStatus?.desktopLegacyAgeGateReason)
+        ) {
+            timing?.earlyNewPipe?.drop()
+        }
 
         // AGE GATE (owner 2026-10-19: «necesito que Aura utilice mi cuenta para reproducir y evitar esto sí o sí»).
         // YouTube answers an age-gated video to the ANDROID_VR main client with LOGIN_REQUIRED (reason «Sign in to confirm
@@ -1243,7 +1329,7 @@ object YTPlayerUtils {
                 Timber.tag(logTag).d("Format found: ${format.mimeType}, bitrate: ${format.bitrate}")
 
                 val urlStartMs = SystemClock.elapsedRealtime()
-                val urlResult = findUrlOrNull(format, videoId, responseToUse, skipNewPipe = wasOriginallyAgeRestricted)
+                val urlResult = findUrlOrNull(format, videoId, responseToUse, skipNewPipe = wasOriginallyAgeRestricted, earlyNewPipe = timing?.earlyNewPipe)
                 streamUrl = urlResult?.url
                 timing?.let { it.urlMs += SystemClock.elapsedRealtime() - urlStartMs }
                 if (streamUrl == null) {
@@ -1354,6 +1440,8 @@ object YTPlayerUtils {
                     break
                 } else {
                     Timber.tag(logTag).d("Stream validation failed for client: ${currentClient.clientName}")
+                    // T21 (row ROWN10A, part 1): an extraction whose URL failed validation is not handed to the video path.
+                    if (nAlreadyDecoded) forgetNewPipeStreams(videoId)
 
                     // Same guard as the first pass: never re-transform an already-deobfuscated NewPipe URL.
                     val needsNTransformFallback = !nAlreadyDecoded && (currentClient.useWebPoTokens || streamUrl?.let { Regex("[?&]n=").containsMatchIn(it) } == true)
@@ -1612,7 +1700,7 @@ object YTPlayerUtils {
         excludeItags: Set<Int> = emptySet(),
         forceMuxed: Boolean = false,
     ): Result<PickedVideo> = runCatching {
-        val streams = NewPipeExtractor.newPipePlayer(videoId)
+        val streams = newPipeStreamsForVideo(videoId)
         val itags = streams.map { it.first }
         Timber.tag(logTag).d("PipePipe video fallback lookup returned itags=$itags")
         // Video-only H.264 (avc1) itags → real pixel height, per YouTube's format table.
@@ -1657,7 +1745,7 @@ object YTPlayerUtils {
         maxHeight: Int? = null,
         excludeItags: Set<Int> = emptySet(),
     ): Result<PickedVideo> = runCatching {
-        val streams = NewPipeExtractor.newPipePlayer(videoId)
+        val streams = newPipeStreamsForVideo(videoId)
         val vp9Heights = mapOf(278 to 144, 242 to 240, 243 to 360, 244 to 480, 247 to 720, 248 to 1080, 271 to 1440, 313 to 2160)
         val av1Heights = mapOf(394 to 144, 395 to 240, 396 to 360, 397 to 480, 398 to 720, 399 to 1080, 400 to 1440, 401 to 2160)
         val allowed = buildMap {
@@ -1980,7 +2068,9 @@ object YTPlayerUtils {
         format: PlayerResponse.StreamingData.Format,
         videoId: String,
         playerResponse: PlayerResponse,
-        skipNewPipe: Boolean = false
+        skipNewPipe: Boolean = false,
+        // T21 (row ROWN10A, part 1): the resolve's early extraction, used when nobody took it yet; null = extract here.
+        earlyNewPipe: EarlyNewPipe? = null,
     ): StreamUrlResult? {
         Timber.tag(logTag).d("Finding stream URL for format: ${format.mimeType}, videoId: $videoId, skipNewPipe: $skipNewPipe")
 
@@ -1994,7 +2084,7 @@ object YTPlayerUtils {
         // direct URL and the cipher paths remain only as fallbacks if the extractor has no match.
         if (!skipNewPipe) {
             val npStartMs = SystemClock.elapsedRealtime()
-            val newPipeStreams = runCatching { NewPipeExtractor.newPipePlayer(videoId) }.getOrDefault(emptyList())
+            val newPipeStreams = earlyNewPipe?.take() ?: extractNewPipe(videoId)
             // Log the RETURNED itags only (never the URLs — their query strings carry credentials).
             // "no match" alone could not say whether the extractor came back empty (blocked) or with
             // streams that simply lack the requested itag (fixable by picking another audio itag,
