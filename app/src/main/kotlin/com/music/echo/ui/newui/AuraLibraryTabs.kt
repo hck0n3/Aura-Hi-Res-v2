@@ -768,6 +768,7 @@ fun AuraLibraryHub(
                                 artworkShape = visual.shape,
                                 artworkSize = visual.rowWidth,
                                 typeChip = visual.label,
+                                generated = auraGeneratedCoverFor(r),
                                 onClick = { ActionLog.tap(ActionId.LIB_PIN); openPin(r) },
                                 onLongClick = { ActionLog.tap(ActionId.LIB_PIN_MENU); openPinMenu(r) },
                                 onMenuClick = { openPinMenu(r) },
@@ -1719,6 +1720,7 @@ fun AuraLibraryPlaylistsTab(
         }
 
         items(filteredPlaylists.distinctBy { it.id }, key = { it.id }) { playlist ->
+            val pinned = auraIsPlaylistPinned(pinnedKeys, playlist)
             AuraLibraryCell(
                 viewType = viewType,
                 bleed = listColumns == 1,
@@ -1731,11 +1733,11 @@ fun AuraLibraryPlaylistsTab(
                 ),
                 thumbnailUrl = playlist.thumbnails.firstOrNull(),
                 seed = playlist.id,
-                generated = auraGeneratedCoverFor(playlist.playlist),
+                generated = auraGeneratedCoverFor(playlist.playlist)?.copy(badgeTopStart = pinned),
                 // The card must be the cell, or "Pequeño" would re-column the grid and keep drawing
                 // 150 dp cards inside 104 dp cells.
                 width = gridCellSize,
-                badge = if (auraIsPlaylistPinned(pinnedKeys, playlist)) {
+                badge = if (pinned) {
                     ({ AuraPinnedBadge(circle = false) })
                 } else {
                     null

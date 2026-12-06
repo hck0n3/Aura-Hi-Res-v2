@@ -512,7 +512,7 @@ internal fun AuraSearchGridCard(
         onLongClick = onLongClick,
         badge = { AuraTypeBadge(entry.kind, Modifier.align(Alignment.TopStart).padding(7.dp)) },
         explicit = entry.explicit,
-        generated = entry.generated,
+        generated = entry.generated?.copy(badgeTopStart = true),
         modifier = modifier.then(
             if (selected) Modifier.border(2.dp, AuraPalette.Teal.copy(alpha = 0.60f), AuraShapes.Highlight)
             else Modifier,

@@ -400,6 +400,7 @@ internal fun AuraQuickAccess(
     val topSubtitle = pluralStringResource(R.plurals.n_song, topCount, topCount)
     val shuffleTitle = stringResource(R.string.shuffle)
     val pinnedLabel = stringResource(R.string.speed_dial)
+    val pinCovers = rememberAuraPinnedCovers(pins)
     // The subtitle says what the tile DOES (owner 2026-10-20: «él hace referencia a algo de mi gusto y no sé cómo estará
     // funcionando»): a mix weighted by the user's taste, then how many songs the last tap put in it; and when the library
     // was too small to mix, that it was just something random.
@@ -421,7 +422,7 @@ internal fun AuraQuickAccess(
             subtitle = pinnedLabel,
             tone = 1 + i % 4,
             thumbnailUrl = pin.thumbnail,
-            generated = (pin as? com.music.innertube.models.PlaylistItem)?.let { auraGeneratedCoverFor(it) },
+            generated = pinCovers[pin.id],
             onLongClick = { onPinLongClick(pin) },
             onClick = { onPinClick(pin) },
         )

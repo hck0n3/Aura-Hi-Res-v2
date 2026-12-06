@@ -64,6 +64,7 @@ import iad1tya.echo.music.ui.newui.AuraWrappedHomeCard
 import iad1tya.echo.music.ui.newui.auraPlayAllSongs
 import iad1tya.echo.music.ui.newui.auraPlayAllYtSongs
 import iad1tya.echo.music.ui.newui.buildAuraHomeFeed
+import iad1tya.echo.music.ui.newui.rememberAuraPinnedCovers
 import iad1tya.echo.music.ui.screens.DownloadedOnlyView
 import iad1tya.echo.music.ui.screens.HomeSection
 import iad1tya.echo.music.ui.screens.NetworkReload
@@ -141,6 +142,7 @@ internal fun TvHomeScreen(
     if (selectedChip != null) BackHandler { viewModel.toggleChip(selectedChip) }
 
     val pins = if (showSpeedDial) speedDialItems else emptyList()
+    val pinCovers = rememberAuraPinnedCovers(pins)
     val aiSongs = if (aiRecsEnabled) aiRecommendedSongs else null
     val (weeklyEnabled) = rememberPreference(iad1tya.echo.music.constants.WeeklyDiscoveryKey, true)
     val weeklySongs = if (weeklyEnabled) weeklyDiscoverySongs else null
@@ -446,7 +448,7 @@ internal fun TvHomeScreen(
                         pins.forEach { pin ->
                             add(
                                 TvQuickEntry(
-                                    tile = pin.toTvTile(kinds).copy(key = "pin_" + pin.id, subtitle = pinnedLabel),
+                                    tile = pin.toTvTile(kinds).copy(key = "pin_" + pin.id, subtitle = pinnedLabel, generated = pinCovers[pin.id]),
                                     onLongClick = { ActionLog.tap(ActionId.TV_HOME_ITEM_MENU); actions.menuYt(pin) },
                                     followsFocus = true,
                                 ) { ActionLog.tap(ActionId.TV_HOME_ITEM); actions.openYt(pin) },

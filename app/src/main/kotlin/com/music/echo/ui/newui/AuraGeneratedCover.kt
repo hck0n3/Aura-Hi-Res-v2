@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -30,18 +31,24 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import com.music.innertube.models.PlaylistItem
+import com.music.innertube.models.YTItem
+import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.R
 import iad1tya.echo.music.db.entities.PlaylistEntity
 import iad1tya.echo.music.reco.AutoRecoPlaylistWorker
 import iad1tya.echo.music.reco.WeeklyDiscoveryWorker
 import iad1tya.echo.music.ui.theme.AppFontFamily
 import iad1tya.echo.music.ui.utils.resize
+import iad1tya.echo.music.utils.LibraryPinKind
 import iad1tya.echo.music.utils.rememberLeanMode
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 
 /*
  * Registry ROWL4A — owner 2026-12-06: «Las portadas de las listas de Spotify y Apple me gustan mucho, pero las de YouTube Music
@@ -71,11 +78,19 @@ data class AuraGeneratedCover(
     val title: String,
     /** False on a page's full-bleed hero: the page writes the name right under it, and its top sits under the back button. */
     val lettering: Boolean = true,
+    /** The card draws a badge in the top-left corner (the «Fijado» pin, the type pill): «AURA» is written under it. */
+    val badgeTopStart: Boolean = false,
+    /** The card draws a button in the bottom-right corner (the ✎ «Cambiar portada»): the name ends before it. */
+    val buttonBottomEnd: Boolean = false,
 )
 
 /** A YouTube list by its id (or browse id): YouTube Music made the `RD…` ones. Pure, for test. */
 internal fun auraYtListOrigin(id: String?): AuraCoverOrigin? =
     if (id != null && id.removePrefix("VL").startsWith("RD")) AuraCoverOrigin.YouTubeMusic else null
+
+/** A list known only by its id (a YouTube list, or one of Aura's pinned by its library id), with no library row to read. */
+private fun auraListOriginById(id: String, thumbnailUrl: String?): AuraCoverOrigin? =
+    auraYtListOrigin(id) ?: auraLocalListOrigin(id, null, thumbnailUrl)
 
 /**
  * A library list: Aura's own ids first, else the YouTube list it is a copy of. A cover the user chose wins — the two markers
@@ -89,10 +104,45 @@ internal fun auraLocalListOrigin(id: String, browseId: String?, thumbnailUrl: St
 }
 
 internal fun auraGeneratedCoverFor(playlist: PlaylistItem): AuraGeneratedCover? =
-    auraYtListOrigin(playlist.id)?.let { AuraGeneratedCover(it, playlist.title) }
+    auraListOriginById(playlist.id, playlist.thumbnail)?.let { AuraGeneratedCover(it, playlist.title) }
 
 internal fun auraGeneratedCoverFor(playlist: PlaylistEntity): AuraGeneratedCover? =
     auraLocalListOrigin(playlist.id, playlist.browseId, playlist.thumbnailUrl)?.let { AuraGeneratedCover(it, playlist.name) }
+
+/** Biblioteca ▸ Fijados: the library list the pin is, or a YouTube Music list pinned from its own menu without saving it. */
+internal fun auraGeneratedCoverFor(resolved: AuraResolvedPin): AuraGeneratedCover? = when {
+    resolved.playlist != null -> auraGeneratedCoverFor(resolved.playlist.playlist)
+    resolved.pin.kind == LibraryPinKind.PLAYLIST ->
+        auraListOriginById(resolved.pin.id, resolved.pin.thumbnailUrl)?.let { AuraGeneratedCover(it, resolved.title) }
+    else -> null
+}
+
+/**
+ * Inicio's pinned lists (phone and TV). A list pinned from its library menu is pinned by its LOCAL id, which does not say who
+ * made it, so its library row is read: once per set of pins, off the main thread, nothing per frame. Until then, and for a list
+ * pinned by its YouTube id, the id alone decides.
+ */
+@Composable
+internal fun rememberAuraPinnedCovers(pins: List<YTItem>): Map<String, AuraGeneratedCover> {
+    val database = LocalDatabase.current
+    val lists = remember(pins) { pins.filterIsInstance<PlaylistItem>() }
+    val byId = remember(lists) { lists.mapNotNull { pin -> auraGeneratedCoverFor(pin)?.let { pin.id to it } }.toMap() }
+    val covers by produceState(byId, lists) {
+        value = try {
+            withContext(Dispatchers.IO) {
+                lists.mapNotNull { pin ->
+                    val local = database.playlist(pin.id).first()
+                    (if (local != null) auraGeneratedCoverFor(local.playlist) else auraGeneratedCoverFor(pin))?.let { pin.id to it }
+                }.toMap()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            byId
+        }
+    }
+    return covers
+}
 
 /** The ground of one generated cover, from its artwork's colours. */
 @Immutable
@@ -163,6 +213,12 @@ internal object AuraGeneratedCoverCache {
 
 /** Below this frame the cover is a thumbnail: the artwork alone on its colours, no text. */
 internal val AURA_GENERATED_TEXT_MIN = 100.dp
+
+/** [AuraGeneratedCover.badgeTopStart]: the corner badges end ≤ 31 dp from the top (type pill 8 + 23 dp, pin 7 + 22 dp). */
+internal val AURA_GENERATED_BADGE_CLEAR = 36.dp
+
+/** [AuraGeneratedCover.buttonBottomEnd]: the ✎ (OverlayEditButton) ends 44 dp from the right (8 + 36 dp). */
+internal val AURA_GENERATED_BUTTON_CLEAR = 52.dp
 
 /**
  * The generated cover, drawn inside [AuraCover]'s frame (which clips it, paints the brand placeholder under it while the colours
@@ -254,7 +310,7 @@ internal fun AuraGeneratedArt(
                     overflow = AuraDefaultOverflow,
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(start = pad, top = pad),
+                        .padding(start = pad, top = if (cover.badgeTopStart) pad.coerceAtLeast(AURA_GENERATED_BADGE_CLEAR) else pad),
                 )
             }
             val titleSize = with(density) { (frame * 0.095f).toSp() }
@@ -273,7 +329,11 @@ internal fun AuraGeneratedArt(
                 overflow = AuraDefaultOverflow,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(start = pad, end = pad, bottom = pad),
+                    .padding(
+                        start = pad,
+                        end = if (cover.buttonBottomEnd) pad.coerceAtLeast(AURA_GENERATED_BUTTON_CLEAR) else pad,
+                        bottom = pad,
+                    ),
             )
         }
     }

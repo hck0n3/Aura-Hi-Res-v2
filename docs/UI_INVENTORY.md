@@ -5975,11 +5975,11 @@ color de la pantalla, el menú y el ✎ «Cambiar portada» siguen igual.
 
 | Pantalla | Qué cambia |
 |---|---|
-| Inicio, Explorar, Novedades, Ánimo y género, artista, «Ver todo» (teléfono, tableta y plegable) ▸ tarjeta de una lista de YouTube Music (mixes, «Mi mix», radios, listas editoriales con id `RD…`) | La portada nueva con el nombre encima; el título y el subtítulo de debajo de la tarjeta siguen ahí. |
+| Inicio, Explorar, Novedades, Ánimo y género, artista, «Ver todo» (teléfono, tableta y plegable) ▸ tarjeta de una lista de YouTube Music (mixes, «Mi mix», radios, listas editoriales con id `RD…`) | La portada nueva con el nombre encima; el título y el subtítulo de debajo de la tarjeta siguen ahí. La píldora del tipo (icono de lista) pasa de abajo a arriba a la izquierda para no tapar el nombre. |
 | Buscar ▸ resultados y sugerencias (fila de una lista de YouTube Music o de una lista de la biblioteca de las de abajo), Buscar a lo ancho y su panel | La portada nueva sin texto (por debajo de 100 dp solo la portada sobre sus colores). |
 | Lista de YouTube Music ▸ cabecera | En la cabecera ancha, la portada nueva con el nombre; en la cabecera a sangre del teléfono, la portada nueva sin texto (el título ya va debajo). |
-| Biblioteca ▸ Listas (cuadrícula y lista), sus fijados y los accesos fijados de Inicio ▸ una lista de Aura (recomendaciones con IA, «Descubrimiento semanal», «Tu año en Aura», las que guarda el generador de listas o «Pedir música») o la copia guardada de una lista de YouTube Music | La portada nueva; la de una lista de Aura lleva «AURA» arriba. |
-| Esa lista ▸ cabecera | Igual que la cabecera de arriba. |
+| Biblioteca ▸ Listas (cuadrícula y lista), sus fijados y los accesos fijados de Inicio ▸ una lista de Aura (recomendaciones con IA, «Descubrimiento semanal», «Tu año en Aura», las que guarda el generador de listas o «Pedir música») o la copia guardada de una lista de YouTube Music | La portada nueva (también en la vista en lista de Fijados y en una lista de YouTube Music fijada sin guardarla); la de una lista de Aura lleva «AURA» arriba, y si la tarjeta lleva el pin de «Fijado», justo debajo del pin. |
+| Esa lista ▸ cabecera | Igual que la cabecera de arriba; en la cabecera ancha de una lista editable el nombre termina antes del ✎. |
 | Modo TV ▸ tarjetas y accesos de Inicio, Buscar, Biblioteca y artista, y la página de esas listas | La portada nueva con el nombre en las tarjetas grandes. |
 | Listas del usuario, copias de Spotify y Apple, Me gusta, Descargado, Mi top, En caché, Exportados; una lista con portada elegida con el ✎ | Sin cambios (mosaico 2×2 de la fila 458 o la portada elegida). |
 | Interfaz clásica ▸ «Añadir a lista» y cabecera del menú de lista; pósteres de «Ver todo» del artista | Sin cambios. |

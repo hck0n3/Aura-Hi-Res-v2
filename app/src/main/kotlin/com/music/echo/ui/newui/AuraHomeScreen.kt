@@ -2422,6 +2422,8 @@ internal fun AuraTypedYtCoverCard(
     val width = visual.shelfWidth * cardScale
     val density = androidx.compose.ui.platform.LocalDensity.current
     val decodeTo = with(density) { (width.toPx() * 1.5f).toInt().coerceIn(128, 512) }
+    // Registry ROWL4A: the generated cover writes the name at its foot, so the type pill goes to the top-left corner.
+    val generated = (item as? PlaylistItem)?.let { auraGeneratedCoverFor(it) }?.copy(badgeTopStart = true)
     AuraCoverCard(
         title = item.title,
         subtitle = auraYtSubtitle(item),
@@ -2440,7 +2442,7 @@ internal fun AuraTypedYtCoverCard(
         fillBleed = fillBleed,
         decodeTo = decodeTo,
         onPlay = onPlay,
-        generated = (item as? PlaylistItem)?.let { auraGeneratedCoverFor(it) },
+        generated = generated,
         badge = {
             badge?.invoke(this)
             // Hybrid badge: videos/EP/Single show a YTM text pill; albums/playlists/artists
@@ -2448,7 +2450,7 @@ internal fun AuraTypedYtCoverCard(
             Box(
                 modifier = Modifier
                     .align(
-                        if (visual.kind == AuraContentKind.Video) Alignment.TopStart
+                        if (visual.kind == AuraContentKind.Video || generated != null) Alignment.TopStart
                         else Alignment.BottomStart,
                     )
                     .padding(8.dp)

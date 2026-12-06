@@ -50,7 +50,9 @@ data class PlaylistEntity(
         const val LIKED_PLAYLIST_ID = "LP_LIKED"
         const val DOWNLOADED_PLAYLIST_ID = "LP_DOWNLOADED"
 
-        fun generatePlaylistId() = "LP" + RandomStringUtils.insecure().next(8, true, false)
+        /** The user's own lists never draw [AURA_ID_MARK] (registry ROWL4A): that id is drawn again. */
+        fun generatePlaylistId(): String =
+            generateSequence { "LP" + RandomStringUtils.insecure().next(8, true, false) }.first { !isAuraPlaylistId(it) }
 
         /**
          * Registry ROWL4A: a list Aura made for the user (AI generator, «Tu año en Aura», «Pedir música») wears the generated

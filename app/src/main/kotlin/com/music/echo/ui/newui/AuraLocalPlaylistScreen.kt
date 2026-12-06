@@ -1370,7 +1370,7 @@ private fun AuraLocalPlaylistHeader(
                         seed = contextId,
                         shape = AuraShapes.Artwork,
                         decodeTo = 512,
-                        generated = generated,
+                        generated = generated.copy(buttonBottomEnd = editable),
                     )
 
                     playlist.thumbnails.isEmpty() -> AuraCover(

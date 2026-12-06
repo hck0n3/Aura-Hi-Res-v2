@@ -1,7 +1,11 @@
 package iad1tya.echo.music.ui.newui
 
+import androidx.compose.ui.unit.dp
+import com.music.innertube.models.PlaylistItem
 import iad1tya.echo.music.db.entities.PlaylistEntity
 import iad1tya.echo.music.devicesync.LibrarySyncCore
+import iad1tya.echo.music.utils.LibraryPin
+import iad1tya.echo.music.utils.LibraryPinKind
 import java.io.File
 import kotlin.math.abs
 import kotlin.math.pow
@@ -94,7 +98,8 @@ class AuraGeneratedCoverGuardTest {
         assertTrue(content.substringAfter("fun AuraCoverCard(").substringBefore("\n}\n").contains("generated = generated,"))
         assertTrue(content.substringAfter("fun AuraSongRow(").substringBefore("\n}\n").contains("generated = generated,"))
         val ytCard = main("ui/newui/AuraHomeScreen.kt").substringAfter("internal fun AuraTypedYtCoverCard(").substringBefore("\n}\n")
-        assertTrue(ytCard.contains("generated = (item as? PlaylistItem)?.let { auraGeneratedCoverFor(it) },"))
+        assertTrue(ytCard.contains("val generated = (item as? PlaylistItem)?.let { auraGeneratedCoverFor(it) }?.copy(badgeTopStart = true)"))
+        assertTrue(ytCard.contains("generated = generated,"))
         assertTrue(main("ui/newui/AuraSearchSuggestions.kt").contains("generated = (item as? PlaylistItem)?.let { auraGeneratedCoverFor(it) },"))
         assertTrue(main("ui/newui/AuraSearchSuggestions.kt").contains("generated = auraGeneratedCoverFor(item.playlist),"))
         val online = main("ui/newui/AuraOnlinePlaylistScreen.kt")
@@ -103,8 +108,8 @@ class AuraGeneratedCoverGuardTest {
         val local = main("ui/newui/AuraLocalPlaylistScreen.kt")
         assertTrue(local.contains("val generated = auraGeneratedCoverFor(playlist.playlist)"))
         assertTrue(local.contains("generated = generated?.copy(lettering = false),"))
-        assertTrue(main("ui/newui/AuraLibraryTabs.kt").contains("generated = auraGeneratedCoverFor(playlist.playlist),"))
-        assertTrue(main("ui/newui/AuraLibraryPins.kt").contains("generated = resolved.playlist?.let { auraGeneratedCoverFor(it.playlist) },"))
+        assertTrue(main("ui/newui/AuraLibraryTabs.kt").contains("generated = auraGeneratedCoverFor(playlist.playlist)?.copy(badgeTopStart = pinned),"))
+        assertTrue(main("ui/newui/AuraLibraryPins.kt").contains("generated = auraGeneratedCoverFor(resolved),"))
         val tiles = main("ui/tv/TvTiles.kt")
         assertTrue(tiles.contains("generated = auraGeneratedCoverFor(this),"))
         assertTrue(tiles.contains("generated = auraGeneratedCoverFor(playlist),"))
@@ -113,6 +118,62 @@ class AuraGeneratedCoverGuardTest {
         val pages = main("ui/tv/TvCollectionScreens.kt")
         assertTrue(pages.contains("generated = auraGeneratedCoverFor(current),"))
         assertTrue(pages.contains("generated = auraGeneratedCoverFor(current.playlist),"))
+    }
+
+    private fun ytList(id: String, thumbnail: String? = "https://lh3.googleusercontent.com/a=w544") = PlaylistItem(
+        id = id, title = "Mix", author = null, songCountText = null, thumbnail = thumbnail,
+        playEndpoint = null, shuffleEndpoint = null, radioEndpoint = null,
+    )
+
+    @Test
+    fun `a list known only by its id - Inicio's pins - wears it too`() {
+        // Inicio's pins are PlaylistItems; one pinned from the library menu carries the LOCAL id (HomeViewModel.speedDialItems).
+        assertEquals(AuraCoverOrigin.YouTubeMusic, auraGeneratedCoverFor(ytList("RDCLAK5uy_editorial"))?.origin)
+        assertEquals(AuraCoverOrigin.Aura, auraGeneratedCoverFor(ytList("AURA_WEEKLY"))?.origin)
+        assertEquals(AuraCoverOrigin.Aura, auraGeneratedCoverFor(ytList(PlaylistEntity.generateAuraPlaylistId()))?.origin)
+        assertNull(auraGeneratedCoverFor(ytList("PLabc123")))
+        assertNull(auraGeneratedCoverFor(ytList("LPabcdefgh")))
+        assertNull("a cover the user chose wins", auraGeneratedCoverFor(ytList("AURA_WEEKLY", "content://com.echomusic.music.provider/c.jpg")))
+        // Saved copies of an RD list are pinned by their local id: the library row is read, on phone and TV alike.
+        val covers = main("ui/newui/AuraGeneratedCover.kt").substringAfter("internal fun rememberAuraPinnedCovers(").substringBefore("\n}\n")
+        assertTrue(covers.contains("withContext(Dispatchers.IO)") && covers.contains("database.playlist(pin.id).first()"))
+        assertTrue(main("ui/newui/AuraHomeLayout.kt").contains("val pinCovers = rememberAuraPinnedCovers(pins)"))
+        assertTrue(main("ui/newui/AuraHomeLayout.kt").contains("generated = pinCovers[pin.id],"))
+        val tvHome = main("ui/tv/TvHomeScreen.kt")
+        assertTrue(tvHome.contains("val pinCovers = rememberAuraPinnedCovers(pins)") && tvHome.contains("generated = pinCovers[pin.id])"))
+    }
+
+    @Test
+    fun `Biblioteca's pins wear it in both views, saved or not`() {
+        val rdPin = AuraResolvedPin(LibraryPin(LibraryPinKind.PLAYLIST, "RDCLAK5uy_editorial", "Mix"), null, null, null)
+        assertEquals(AuraCoverOrigin.YouTubeMusic, auraGeneratedCoverFor(rdPin)?.origin)
+        assertNull(auraGeneratedCoverFor(AuraResolvedPin(LibraryPin(LibraryPinKind.PLAYLIST, "PLabc", "x"), null, null, null)))
+        assertNull(auraGeneratedCoverFor(AuraResolvedPin(LibraryPin(LibraryPinKind.ALBUM, "RDalbum", "x"), null, null, null)))
+        val tabs = main("ui/newui/AuraLibraryTabs.kt")
+        val listRow = tabs.substringAfter("val pinListRow:").substringBefore("// Row 875")
+        assertTrue("the list view, not only the grid", listRow.contains("generated = auraGeneratedCoverFor(r),"))
+    }
+
+    @Test
+    fun `the card's own badges and buttons never cover the name or the mark`() {
+        val ytCard = main("ui/newui/AuraHomeScreen.kt").substringAfter("internal fun AuraTypedYtCoverCard(").substringBefore("\n}\n")
+        assertTrue("the type pill leaves the foot", ytCard.contains("if (visual.kind == AuraContentKind.Video || generated != null) Alignment.TopStart"))
+        assertTrue("the pin of Listas", main("ui/newui/AuraLibraryTabs.kt").contains("badge = if (pinned) {"))
+        val grid = main("ui/newui/AuraSearchWide.kt").substringAfter("internal fun AuraSearchGridCard(").substringBefore("// ── The split")
+        assertTrue("the type badge of Buscar a lo ancho", grid.contains("generated = entry.generated?.copy(badgeTopStart = true),"))
+        assertTrue("the ✎ of the wide header", main("ui/newui/AuraLocalPlaylistScreen.kt").contains("generated = generated.copy(buttonBottomEnd = editable),"))
+        val art = main("ui/newui/AuraGeneratedCover.kt")
+        assertTrue(art.contains("top = if (cover.badgeTopStart) pad.coerceAtLeast(AURA_GENERATED_BADGE_CLEAR) else pad"))
+        assertTrue(art.contains("end = if (cover.buttonBottomEnd) pad.coerceAtLeast(AURA_GENERATED_BUTTON_CLEAR) else pad"))
+        // The pill (8 dp + 6 + 11 + 6 dp), the pin (7 + 22 dp); the ✎ (8 + 36 dp).
+        assertTrue(AURA_GENERATED_BADGE_CLEAR > 8.dp + 23.dp && AURA_GENERATED_BADGE_CLEAR > 7.dp + 22.dp)
+        assertTrue(AURA_GENERATED_BUTTON_CLEAR > 8.dp + 36.dp)
+    }
+
+    @Test
+    fun `the user's own lists never draw Aura's mark`() {
+        assertTrue(main("db/entities/PlaylistEntity.kt").contains(".first { !isAuraPlaylistId(it) }"))
+        repeat(2000) { assertFalse(PlaylistEntity.isAuraPlaylistId(PlaylistEntity.generatePlaylistId())) }
     }
 
     @Test
