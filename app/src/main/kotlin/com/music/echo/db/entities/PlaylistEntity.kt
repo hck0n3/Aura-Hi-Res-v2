@@ -50,12 +50,12 @@ data class PlaylistEntity(
         const val LIKED_PLAYLIST_ID = "LP_LIKED"
         const val DOWNLOADED_PLAYLIST_ID = "LP_DOWNLOADED"
 
-        /** The user's own lists never draw [AURA_ID_MARK] (registry ROWL4A): that id is drawn again. */
+        /** The user's own lists never draw [AURA_ID_MARK] (registry 961): that id is drawn again. */
         fun generatePlaylistId(): String =
             generateSequence { "LP" + RandomStringUtils.insecure().next(8, true, false) }.first { !isAuraPlaylistId(it) }
 
         /**
-         * Registry ROWL4A: a list Aura made for the user (AI generator, «Tu año en Aura», «Pedir música») wears the generated
+         * Registry 961: a list Aura made for the user (AI generator, «Tu año en Aura», «Pedir música») wears the generated
          * cover. Its id keeps [generatePlaylistId]'s shape — `LP` + 8 letters, which device sync reads as the user's own list
          * (LibrarySyncCore.isOwnPlaylistId) — with [AURA_ID_MARK] as its first three letters, so the mark travels with the list.
          */

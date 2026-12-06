@@ -108,7 +108,7 @@ internal data class TvTile(
      * a dark plate. Only used while [artworkUrl] is null; never the pastel placeholder.
      */
     val icon: ImageVector? = null,
-    /** A list YouTube Music or Aura made: its generated cover (registry ROWL4A); [artworkUrl] stays the real artwork. */
+    /** A list YouTube Music or Aura made: its generated cover (registry 961); [artworkUrl] stays the real artwork. */
     val generated: AuraGeneratedCover? = null,
 )
 

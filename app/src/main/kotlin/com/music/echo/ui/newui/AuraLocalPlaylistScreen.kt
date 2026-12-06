@@ -1359,7 +1359,7 @@ private fun AuraLocalPlaylistHeader(
     // Wide pane (an unfolded foldable, a tablet): the cover on the LEFT and this information on its right — the album page's
     // design (registry 426, owner 2026-10-18: «que las listas en modo plegable se vean como el nuevo diseño de los
     // álbumes»); narrow: the centred column it always was.
-    // Registry ROWL4A: a list YouTube Music or Aura made wears the shared generated cover instead of the mosaic. A cover the
+    // Registry 961: a list YouTube Music or Aura made wears the shared generated cover instead of the mosaic. A cover the
     // user just chose with the ✎ wins at once, before the database row catches up.
     val generated = auraGeneratedCoverFor(playlist.playlist)?.takeUnless { coverEditor.isCustomThumbnail }
     val cover: @Composable BoxScope.(Dp) -> Unit = { coverSize ->

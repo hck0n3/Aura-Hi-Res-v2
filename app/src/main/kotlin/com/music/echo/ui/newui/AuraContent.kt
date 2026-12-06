@@ -438,7 +438,7 @@ fun AuraCover(
      * When false, honour "Recortar las portadas" — Fit leaves gradient bars (horrible on video posters).
      */
     fillBleed: Boolean = true,
-    /** Registry ROWL4A: a list YouTube Music or Aura made draws the shared generated cover ([AuraGeneratedArt]) in this frame. */
+    /** Registry 961: a list YouTube Music or Aura made draws the shared generated cover ([AuraGeneratedArt]) in this frame. */
     generated: AuraGeneratedCover? = null,
     overlay: (@Composable BoxScope.() -> Unit)? = null,
 ) {
@@ -751,7 +751,7 @@ fun AuraCoverCard(
     fullTitle: Boolean = false,
     /** Explicit album / EP / single: the Apple-style «E» badge after the title. */
     explicit: Boolean = false,
-    /** See [AuraCover.generated] (registry ROWL4A). */
+    /** See [AuraCover.generated] (registry 961). */
     generated: AuraGeneratedCover? = null,
 ) {
     Column(
@@ -1139,7 +1139,7 @@ fun AuraSongRow(
     genre: String? = null,
     /** Wide columns only: the list has at least one known genre, so the genre cell is reserved on every row. */
     showGenreColumn: Boolean = false,
-    /** See [AuraCover.generated] (registry ROWL4A): a thumbnail, so the artwork alone on its colours. */
+    /** See [AuraCover.generated] (registry 961): a thumbnail, so the artwork alone on its colours. */
     generated: AuraGeneratedCover? = null,
 ) {
     val playedCheck = playedInShuffle && !isActive

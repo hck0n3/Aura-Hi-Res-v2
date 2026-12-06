@@ -51,7 +51,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
 /*
- * Registry ROWL4A — owner 2026-12-06: «Las portadas de las listas de Spotify y Apple me gustan mucho, pero las de YouTube Music
+ * Registry 961 — owner 2026-12-06: «Las portadas de las listas de Spotify y Apple me gustan mucho, pero las de YouTube Music
  * son muy básicas: haz un rediseño más premium para las portadas de todas las playlists que genera YouTube Music y las que
  * genera Aura, ambas con el mismo estilo nuevo».
  *

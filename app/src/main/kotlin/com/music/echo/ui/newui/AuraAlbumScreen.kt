@@ -802,7 +802,7 @@ internal fun AuraAlbumHero(
      * progressive blur is dropped while the canvas video plays, as [AuraWideTop] never had one. A still cover keeps it.
      */
     blurMovingMedia: Boolean = true,
-    /** A list YouTube Music or Aura made (registry ROWL4A): its generated cover, drawn instead of [mosaic] / [thumbnailUrl]'s image. */
+    /** A list YouTube Music or Aura made (registry 961): its generated cover, drawn instead of [mosaic] / [thumbnailUrl]'s image. */
     generated: AuraGeneratedCover? = null,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {

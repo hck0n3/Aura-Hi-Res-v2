@@ -16,7 +16,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Registry ROWL4A — owner 2026-12-06: «haz un rediseño más premium para las portadas de todas las playlists que genera YouTube
+ * Registry 961 — owner 2026-12-06: «haz un rediseño más premium para las portadas de todas las playlists que genera YouTube
  * Music y las que genera Aura, ambas con el mismo estilo nuevo». Which lists wear the generated cover (and which keep theirs),
  * the id that marks Aura's own lists without breaking device sync, the legibility of the name on the cover's colour, and the
  * wiring on every screen that draws a list's cover (source guards: no Android SDK in the unit job).

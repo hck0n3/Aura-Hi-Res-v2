@@ -65,7 +65,7 @@ class GenreTileArtTest {
         assertNull(GenreTileArt.appleMatch("  ", apple))
     }
 
-    /** Registry row ROWL4B (G1): the page of a YouTube mood or genre finds Apple's page of it, whose lists it shows, by the same names. */
+    /** Registry row 962 (G1): the page of a YouTube mood or genre finds Apple's page of it, whose lists it shows, by the same names. */
     @Test
     fun `a mood or genre page finds Apple's own page by the rule of its image`() {
         val ids = LinkedHashMap<String, String>()

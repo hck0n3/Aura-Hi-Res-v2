@@ -5969,7 +5969,7 @@ Dueño (2026-12-06): «Modo TV: la de Pedir música en modo TV tiene que estar a
 Dueño (2026-12-06): «Las portadas de las listas de Spotify y Apple me gustan mucho, pero las de YouTube Music son muy básicas:
 haz un rediseño más premium para las portadas de todas las playlists que genera YouTube Music y las que genera Aura, ambas con el
 mismo estilo nuevo». Decisión delegada del 2026-12-05: solo esas listas; las del usuario y las automáticas conservan su portada
-(fila ROWL4A). La portada nueva es un fondo con los colores de la portada original, la portada original encima como una tarjeta
+(fila 961). La portada nueva es un fondo con los colores de la portada original, la portada original encima como una tarjeta
 con sombra, el nombre de la lista en grande abajo y, en las de Aura, «AURA» arriba. Solo cambia el dibujo: la imagen guardada, el
 color de la pantalla, el menú y el ✎ «Cambiar portada» siguen igual.
 
@@ -5989,9 +5989,9 @@ color de la pantalla, el menú y el ✎ «Cambiar portada» siguen igual.
 
 Dueño (2026-12-06): «Dentro de Géneros y Estados de ánimo, en el género o estado de ánimo que entre, también mostrar los resultados
 de las listas que genera Spotify y Apple Music para esos apartados en caso de estar disponible». Decisión delegada del 2026-12-05:
-debajo de lo de YouTube Music (fila ROWL4B). Lo de YouTube Music, la cabecera, el fondo y «Atrás» de la página no cambian.
+debajo de lo de YouTube Music (fila 962). Lo de YouTube Music, la cabecera, el fondo y «Atrás» de la página no cambian.
 
 | Pantalla | Qué cambia |
 |---|---|
-| Página de un estado de ánimo o género (`youtube_browse`; teléfono, tableta y plegable) | Debajo de las secciones de YouTube Music, dos estantes nuevos con el mismo aspecto que ellas: «Listas de Spotify» (las listas de la categoría de Spotify del mismo nombre) y «Listas de Apple Music» (las de la página de Apple Music de ese género o estado de ánimo), hasta 30 cada uno. Tocar una abre su lista (las canciones se buscan en YouTube Music; las que no se encuentran salen como no disponibles); nunca empieza a sonar y la pulsación larga no abre menú. Si un servicio no tiene listas para esa página o no responde, su estante no sale. **Hoy solo sale el de Apple Music:** desde el 2026-12-05 la página pública de Spotify llega sin sus datos (comprobado desde la red de pruebas), así que «Listas de Spotify» no aparece hasta que haya otra fuente de Spotify (fila ROWL4B). 2 textos nuevos en `values` y `values-es`. |
+| Página de un estado de ánimo o género (`youtube_browse`; teléfono, tableta y plegable) | Debajo de las secciones de YouTube Music, dos estantes nuevos con el mismo aspecto que ellas: «Listas de Spotify» (las listas de la categoría de Spotify del mismo nombre) y «Listas de Apple Music» (las de la página de Apple Music de ese género o estado de ánimo), hasta 30 cada uno. Tocar una abre su lista (las canciones se buscan en YouTube Music; las que no se encuentran salen como no disponibles); nunca empieza a sonar y la pulsación larga no abre menú. Si un servicio no tiene listas para esa página o no responde, su estante no sale. **Hoy solo sale el de Apple Music:** desde el 2026-12-05 la página pública de Spotify llega sin sus datos (comprobado desde la red de pruebas), así que «Listas de Spotify» no aparece hasta que haya otra fuente de Spotify (fila 962). 2 textos nuevos en `values` y `values-es`. |
 | Modo TV ▸ página de un estado de ánimo o género | Los mismos dos estantes, con las tarjetas de la TV, después de los de YouTube Music y dentro de la misma lista; OK abre la lista (la página que abre cualquier lista de otra plataforma en la TV). |

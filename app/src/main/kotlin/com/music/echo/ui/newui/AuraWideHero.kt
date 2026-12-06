@@ -59,7 +59,7 @@ internal fun AuraWideTop(
      * Drawn inside the same [AURA_WIDE_TOP_COVER] artwork frame; [thumbnailUrl] still feeds the soft backdrop.
      */
     coverContent: (@Composable BoxScope.() -> Unit)? = null,
-    /** The square's generated cover (registry ROWL4A); the soft backdrop keeps [thumbnailUrl]'s own image. */
+    /** The square's generated cover (registry 961); the soft backdrop keeps [thumbnailUrl]'s own image. */
     generated: AuraGeneratedCover? = null,
     info: @Composable ColumnScope.() -> Unit,
 ) {

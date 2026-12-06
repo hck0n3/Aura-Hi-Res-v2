@@ -167,7 +167,7 @@ private class AuraQuickTile(
     val tone: Int = 0,
     /** A pinned playlist (owner 2026-12-02: the pins join this block): its cover fills the block instead of [icon]. */
     val thumbnailUrl: String? = null,
-    /** A pinned list YouTube Music or Aura made: its generated cover (registry ROWL4A). */
+    /** A pinned list YouTube Music or Aura made: its generated cover (registry 961). */
     val generated: AuraGeneratedCover? = null,
     val onLongClick: (() -> Unit)? = null,
     val onClick: () -> Unit,

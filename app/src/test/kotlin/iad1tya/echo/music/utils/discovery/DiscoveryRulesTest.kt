@@ -74,7 +74,7 @@ class DiscoveryRulesTest {
         assertNull(DiscoveryRules.categoryIdForGenre("Soundtrack"))
     }
 
-    /** Registry row ROWL4B (G1): inside a YouTube Music genre / mood, the Spotify category whose lists are shown below. */
+    /** Registry row 962 (G1): inside a YouTube Music genre / mood, the Spotify category whose lists are shown below. */
     @Test
     fun `a genre or mood page finds Spotify's category of the same name, else of its genre words`() {
         val grid = listOf(

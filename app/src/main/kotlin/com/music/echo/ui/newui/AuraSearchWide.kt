@@ -207,7 +207,7 @@ internal data class AuraSearchEntry(
     val thumbnailUrl: String?,
     val seed: String,
     val explicit: Boolean,
-    /** A list YouTube Music or Aura made: its generated cover (registry ROWL4A). */
+    /** A list YouTube Music or Aura made: its generated cover (registry 961). */
     val generated: AuraGeneratedCover? = null,
 )
 

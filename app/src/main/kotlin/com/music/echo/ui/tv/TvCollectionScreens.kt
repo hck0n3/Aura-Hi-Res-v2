@@ -145,7 +145,7 @@ internal fun TvCollectionLayout(
     metaNote: String? = null,
     /** Drawn instead of the [coverUrl] cover, at the size the column gives it (the artist lists' 2×2 mosaic). */
     cover: (@Composable (Dp) -> Unit)? = null,
-    /** A list YouTube Music or Aura made: the [coverUrl] cover is its generated one (registry ROWL4A). */
+    /** A list YouTube Music or Aura made: the [coverUrl] cover is its generated one (registry 961). */
     generated: AuraGeneratedCover? = null,
 ) {
     val listState = rememberLazyListState()

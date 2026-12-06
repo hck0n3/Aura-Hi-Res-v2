@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Registry row ROWL4B — owner 2026-12-06: «Dentro de Géneros y Estados de ánimo, en el género o estado de ánimo que entre, también
+ * Registry row 962 — owner 2026-12-06: «Dentro de Géneros y Estados de ánimo, en el género o estado de ánimo que entre, también
  * mostrar los resultados de las listas que genera Spotify y Apple Music para esos apartados en caso de estar disponible». Pinned as
  * text (no Android SDK here): the phone and TV pages ask once YouTube Music's own content is shown, draw the two shelves below
  * YouTube Music's sections, open a list without playback, and each source is read at most once a day.
