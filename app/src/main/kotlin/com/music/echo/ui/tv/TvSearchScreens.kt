@@ -88,7 +88,9 @@ import iad1tya.echo.music.utils.rememberOfflineState
 import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.viewmodels.MoodAndGenresViewModel
 import iad1tya.echo.music.viewmodels.OnlineSearchViewModel
+import java.net.URLDecoder
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -378,6 +380,19 @@ internal fun tvRecentSearchCover(summaries: List<SearchSummary>): String? =
     summaries.firstNotNullOfOrNull { it.items.firstOrNull()?.thumbnail }
 
 /**
+ * What the results screen searches for a typed [historyQuery]: [auraRunSearch] URL-encodes it, Navigation decodes the route
+ * with `Uri.decode` (a '+' stays a '+') and [OnlineSearchViewModel] URL-decodes it again. Pure, for test.
+ */
+internal fun tvSearchedAs(historyQuery: String): String {
+    val route = historyQuery.replace(' ', '+')
+    return try {
+        URLDecoder.decode(route, "UTF-8")
+    } catch (e: IllegalArgumentException) {
+        route
+    }
+}
+
+/**
  * The results of a search on the TV: the chips of the Aura results (Todo, Canciones, Artistas, Álbumes, listas, Vídeos,
  * Podcasts) over shelves of cards — «Todo» is YouTube's summary, one shelf per section plus the podcasts; a filter is a grid
  * that loads more near its end. Same [OnlineSearchViewModel] as the phone.
@@ -395,10 +410,13 @@ internal fun TvSearchResultScreen(
     val memory = rememberTvFocusMemory()
     val searchFilter by viewModel.filter.collectAsState()
     val summary = viewModel.summaryPage
+    val pauseSearchHistory by rememberPreference(PauseSearchHistoryKey, defaultValue = false)
     // Row ROWL1A: the recent search keeps the cover of its main result (YouTube's order, not the artists-first one).
     LaunchedEffect(summary) {
+        if (pauseSearchHistory) return@LaunchedEffect
         val cover = tvRecentSearchCover(summary?.summaries.orEmpty()) ?: return@LaunchedEffect
-        database.query { setSearchHistoryThumbnail(viewModel.query, cover) }
+        val typed = database.searchHistory().first().map { it.query }.filter { tvSearchedAs(it) == viewModel.query }
+        database.query { typed.forEach { setSearchHistoryThumbnail(it, cover) } }
     }
     val itemsPage = searchFilter?.let { viewModel.viewStateMap[it.value] }
     memory.RestoreFocus(ready = summary != null || itemsPage != null || viewModel.hasFailed)

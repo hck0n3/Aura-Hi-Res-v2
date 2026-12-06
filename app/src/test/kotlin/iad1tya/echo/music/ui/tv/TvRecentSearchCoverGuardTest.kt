@@ -6,6 +6,8 @@ import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.SongItem
 import com.music.innertube.pages.SearchSummary
 import java.io.File
+import java.net.URLDecoder
+import java.net.URLEncoder
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -54,11 +56,17 @@ class TvRecentSearchCoverGuardTest {
         val search = main("ui/tv/TvSearchScreens.kt")
         val results = search.substringAfter("internal fun TvSearchResultScreen(")
         assertTrue(results.contains("LaunchedEffect(summary) {"))
+        // With «Pausar historial de búsquedas» nothing is written, not even on a row saved before the pause.
+        assertTrue(results.contains("val pauseSearchHistory by rememberPreference(PauseSearchHistoryKey, defaultValue = false)"))
+        assertTrue(results.contains("        if (pauseSearchHistory) return@LaunchedEffect\n        val cover = tvRecentSearchCover("))
         assertTrue(results.contains("val cover = tvRecentSearchCover(summary?.summaries.orEmpty()) ?: return@LaunchedEffect"))
-        assertTrue(results.contains("database.query { setSearchHistoryThumbnail(viewModel.query, cover) }"))
+        // The row is found by what was really searched (tvSearchedAs), never by viewModel.query alone: «C++» must match too.
+        assertTrue(results.contains("val typed = database.searchHistory().first().map { it.query }.filter { tvSearchedAs(it) == viewModel.query }"))
+        assertTrue(results.contains("database.query { typed.forEach { setSearchHistoryThumbnail(it, cover) } }"))
+        assertFalse(results.contains("setSearchHistoryThumbnail(viewModel.query"))
         // The recent-search card: the saved cover, and the history glyph (never the pastel placeholder) while there is none.
         assertTrue(search.contains("artworkUrl = entry.thumbnailUrl, icon = AuraIcons.History)"))
-        // An UPDATE, never an insert: with «Pausar historial de búsquedas» there is no row and nothing is written.
+        // An UPDATE, never an insert: a search that was not saved (paused history) has no row to write on.
         val dao = main("db/DatabaseDao.kt")
         assertTrue(dao.contains("@Query(\"UPDATE search_history SET thumbnailUrl = :thumbnailUrl WHERE `query` = :query\")"))
         assertTrue(dao.contains("fun setSearchHistoryThumbnail(query: String, thumbnailUrl: String)"))
@@ -66,6 +74,27 @@ class TvRecentSearchCoverGuardTest {
         assertTrue(dao.contains("@Query(\"DELETE FROM search_history\")"))
         // The phone's own writes are untouched: they save the text alone.
         assertTrue(main("ui/newui/AuraSearchScreen.kt").contains("database.query { insert(SearchHistory(query = rawQuery)) }"))
+    }
+
+    @Test
+    fun `the history row is found by the query the results screen really searched`() {
+        // Navigation decodes the route with Uri.decode (NavUriUtils.decode): '%XX' decoded, a '+' kept as a '+'.
+        fun navigationDecode(route: String) = URLDecoder.decode(route.replace("+", "%2B"), "UTF-8")
+        // OnlineSearchViewModel then URL-decodes that argument again ('+' becomes a space).
+        fun viewModelQuery(argument: String) =
+            try { URLDecoder.decode(argument, "UTF-8") } catch (e: IllegalArgumentException) { argument }
+        val typed = listOf("Bad Bunny", "Florence + The Machine", "C++", "K+", "100% pure", "50%", "%41", "AC/DC", "Beyoncé", "a#b?c&d=e")
+        for (query in typed) {
+            val searched = viewModelQuery(navigationDecode(URLEncoder.encode(query, "UTF-8")))
+            assertEquals(query, searched, tvSearchedAs(query))
+        }
+        // The reported case: the row says «Florence + The Machine», the results screen searched it with three spaces.
+        assertEquals("Florence   The Machine", tvSearchedAs("Florence + The Machine"))
+        assertEquals("Bad Bunny", tvSearchedAs("Bad Bunny"))
+        // The chain stays the one mirrored above: the TV encodes with URLEncoder, the view model decodes with URLDecoder.
+        assertTrue(main("ui/newui/AuraSearchScreen.kt").contains("navigateToResults(URLEncoder.encode(rawQuery, \"UTF-8\"))"))
+        assertTrue(main("ui/tv/TvSearchScreens.kt").contains("navigateToResults = { encoded -> navController.navigate(\"search/\$encoded\") },"))
+        assertTrue(main("viewmodels/OnlineSearchViewModel.kt").contains("URLDecoder.decode(savedStateHandle.get<String>(\"query\")!!, \"UTF-8\")"))
     }
 
     @Test
