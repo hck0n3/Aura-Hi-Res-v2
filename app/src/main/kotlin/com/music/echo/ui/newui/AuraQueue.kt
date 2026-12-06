@@ -1658,6 +1658,7 @@ private fun AuraCover(url: String?, seed: String?, size: Dp, fillBleed: Boolean 
             decodeTo = 128,
             seed = seed,
             modifier = Modifier.fillMaxSize(),
+            fallbackUrl = youtubeCoverOrFallback(seed, null),
         )
     }
 }

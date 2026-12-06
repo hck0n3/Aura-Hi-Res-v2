@@ -6,6 +6,7 @@ package iad1tya.echo.music.viewmodels
 
 import iad1tya.echo.music.db.getSongsByIdsFlowChunked
 import android.content.Context
+import android.os.SystemClock
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -43,6 +44,9 @@ import iad1tya.echo.music.extensions.filterYoutubeShorts
 import iad1tya.echo.music.extensions.reversed
 import iad1tya.echo.music.extensions.toEnum
 import iad1tya.echo.music.playback.DownloadUtil
+import iad1tya.echo.music.utils.ArtistPhotoByName
+import iad1tya.echo.music.utils.NetworkState
+import iad1tya.echo.music.utils.PhotoRetryGate
 import iad1tya.echo.music.utils.SyncUtils
 import iad1tya.echo.music.utils.exportedSongIdsOnDeviceIn
 import iad1tya.echo.music.utils.dataStore
@@ -221,21 +225,43 @@ constructor(
 
     private val refreshedArtistsThisSession = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
+    // Row ROWNE7: a refresh that failed is asked again on the next pass once the network changed or a minute went by.
+    private val refreshRetries = PhotoRetryGate()
+
     init {
         viewModelScope.launch(Dispatchers.IO) {
-            allArtists.collect { artists ->
+            // Row ROWNE7 (owner 2026-12-06, «en cualquier lado que deba cargar portadas»): only an ANSWER marks an artist done. The
+            // old filter marked every candidate before `take(10)`, so past the first ten none was ever asked, and a failure never again.
+            combine(allArtists, NetworkState.online, NetworkState.epoch) { artists, _, _ -> artists }.collect { artists ->
+                if (!NetworkState.online.value) return@collect
                 artists
                     .map { it.artist }
                     .filter {
                         (it.thumbnailUrl == null || Duration.between(
                             it.lastUpdateTime,
                             LocalDateTime.now()
-                        ) > Duration.ofDays(10)) && refreshedArtistsThisSession.add(it.id)
+                        ) > Duration.ofDays(10)) && it.id !in refreshedArtistsThisSession &&
+                            refreshRetries.mayTry(it.id, NetworkState.epoch.value, SystemClock.elapsedRealtime())
                     }.take(10).forEach { artist ->
+                        if (!artist.isYouTubeArtist) {
+                            // No channel to read: its photo by name, and only when it has none.
+                            if (!artist.thumbnailUrl.isNullOrBlank() ||
+                                ArtistPhotoByName.fill(context, database, artist) != ArtistPhotoByName.Answer.NotNow
+                            ) {
+                                refreshedArtistsThisSession.add(artist.id)
+                            } else {
+                                refreshRetries.failed(artist.id, NetworkState.epoch.value, SystemClock.elapsedRealtime())
+                            }
+                            return@forEach
+                        }
+                        val epoch = NetworkState.epoch.value
                         YouTube.artist(artist.id).onSuccess { artistPage ->
+                            refreshedArtistsThisSession.add(artist.id)
                             database.query {
                                 update(artist, artistPage)
                             }
+                        }.onFailure {
+                            refreshRetries.failed(artist.id, epoch, SystemClock.elapsedRealtime())
                         }
                     }
             }

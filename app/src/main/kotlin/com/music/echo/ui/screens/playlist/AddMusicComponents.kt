@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
@@ -41,7 +42,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.collectAsState
 import androidx.navigation.NavController
-import coil3.compose.AsyncImage
 import com.music.innertube.YouTube
 import com.music.innertube.models.SongItem
 import com.music.innertube.models.WatchEndpoint
@@ -63,8 +63,8 @@ import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.AuraShapes
 import iad1tya.echo.music.ui.newui.AuraSongRow
 import iad1tya.echo.music.ui.newui.AuraSpacing
+import iad1tya.echo.music.ui.newui.AuraStableCoverImage
 import iad1tya.echo.music.ui.newui.AuraType
-import iad1tya.echo.music.ui.utils.resize
 import iad1tya.echo.music.viewmodels.LocalPlaylistViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -264,6 +264,8 @@ fun FeaturedArtistsSection(
     modifier: Modifier = Modifier,
 ) {
     val artists by viewModel.featuredArtists.collectAsState()
+    // Row ROWNE7: coming on screen again asks again the photos that failed before.
+    LaunchedEffect(viewModel) { viewModel.onFeaturedArtistsShown() }
     FeaturedArtistsSection(artists = artists, navController = navController, modifier = modifier)
 }
 
@@ -313,23 +315,25 @@ private fun FeaturedArtistItem(
             color = MaterialTheme.colorScheme.surfaceVariant,
             modifier = Modifier.size(72.dp),
         ) {
-            if (artist.thumbnailUrl != null) {
-                AsyncImage(
-                    model = artist.thumbnailUrl.resize(544, 544),
-                    contentDescription = artist.name,
+            // Row ROWNE7: the artist glyph stays under the photo, so a photo still loading, missing or failed shows it instead of
+            // an empty circle; the photo is asked again once when the network comes back (AuraStableCoverImage).
+            Icon(
+                painter = painterResource(R.drawable.artist),
+                contentDescription = null,
+                modifier = Modifier
+                    .padding(20.dp)
+                    .size(32.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (!artist.thumbnailUrl.isNullOrBlank()) {
+                AuraStableCoverImage(
+                    url = artist.thumbnailUrl,
                     contentScale = ContentScale.Crop,
+                    decodeTo = 544,
+                    seed = artist.id,
                     modifier = Modifier
                         .size(72.dp)
                         .clip(CircleShape),
-                )
-            } else {
-                Icon(
-                    painter = painterResource(R.drawable.artist),
-                    contentDescription = null,
-                    modifier = Modifier
-                        .padding(20.dp)
-                        .size(32.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }

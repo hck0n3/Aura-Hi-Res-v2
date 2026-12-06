@@ -16,6 +16,8 @@ import iad1tya.echo.music.stats.ListeningStats
 import iad1tya.echo.music.stats.StatsDedupe
 import iad1tya.echo.music.stats.statsInput
 import iad1tya.echo.music.ui.screens.OptionStats
+import iad1tya.echo.music.utils.ArtistPhotoByName
+import iad1tya.echo.music.utils.NetworkState
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.reportException
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -347,6 +349,18 @@ constructor(
                             }
                         }
                     }
+            }
+        }
+        // Row ROWNE7 (owner 2026-12-06, «en cualquier lado que deba cargar portadas»): a phone or cloud artist gets its photo by
+        // name (ArtistPhotoByName: the library's first, else one kept search); a lookup that could not be asked waits for the network.
+        // The ten most played of them only (the list has every artist of the period: rule 7, no request storm).
+        viewModelScope.launch(Dispatchers.IO) {
+            val settled = HashSet<String>()
+            combine(mostPlayedArtists, NetworkState.online, NetworkState.epoch) { artists, _, _ -> artists }.collect { artists ->
+                for (artist in artists.map { it.artist }.filter { !it.isYouTubeArtist }.take(10)) {
+                    if (!artist.thumbnailUrl.isNullOrBlank() || artist.id in settled) continue
+                    if (ArtistPhotoByName.fill(context, database, artist) != ArtistPhotoByName.Answer.NotNow) settled += artist.id
+                }
             }
         }
         viewModelScope.launch {

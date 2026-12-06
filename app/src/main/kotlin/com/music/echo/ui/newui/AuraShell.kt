@@ -1299,6 +1299,7 @@ fun AuraMiniPlayer(
                         decodeTo = 128,
                         seed = mediaMetadata?.id,
                         modifier = Modifier.fillMaxSize(),
+                        fallbackUrl = youtubeCoverOrFallback(mediaMetadata?.id, null),
                     )
                 }
             }

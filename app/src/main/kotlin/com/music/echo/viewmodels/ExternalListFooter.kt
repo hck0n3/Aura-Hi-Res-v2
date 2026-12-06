@@ -1,6 +1,7 @@
 package iad1tya.echo.music.viewmodels
 
 import android.content.Context
+import android.os.SystemClock
 import com.music.innertube.YouTube
 import com.music.innertube.models.ArtistItem
 import com.music.innertube.models.PlaylistItem
@@ -13,6 +14,9 @@ import iad1tya.echo.music.ui.screens.artist.ArtistExtraSources
 import iad1tya.echo.music.ui.screens.artist.ArtistLists
 import iad1tya.echo.music.ui.screens.artist.ArtistThisIs
 import iad1tya.echo.music.utils.AppleMusicArtistPage
+import iad1tya.echo.music.utils.ArtistPhotoByName
+import iad1tya.echo.music.utils.NetworkState
+import iad1tya.echo.music.utils.PhotoRetryGate
 import iad1tya.echo.music.utils.discovery.DiscoveryParsers
 import iad1tya.echo.music.utils.resolveAppLanguageTag
 import iad1tya.echo.music.utils.systemRegionCode
@@ -22,6 +26,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -69,6 +75,7 @@ class ExternalListFooter internal constructor(
 
     private var listsJob: Job? = null
     private var photosJob: Job? = null
+    private var networkJob: Job? = null
     private var loadedSongs: List<SongItem>? = null
 
     /**
@@ -76,6 +83,8 @@ class ExternalListFooter internal constructor(
      * songs (its lazy item scrolled back on screen) keeps what is shown and what is being read.
      */
     fun load(songs: List<SongItem>) {
+        // Row ROWNE7: back on screen, the photos that failed (not those answered) are asked again.
+        if (songs == loadedSongs) refillPhotos()
         if (songs == loadedSongs) return
         loadedSongs = songs
         val artists = featuredOf(songs, FEATURED_ARTISTS).map { artist -> photos[artist.id]?.let { artist.copy(thumbnail = it) } ?: artist }
@@ -83,23 +92,46 @@ class ExternalListFooter internal constructor(
         photosJob?.cancel()
         photosJob = scope.launch(Dispatchers.IO) { fillPhotos(artists) }
         if (listsJob == null) listsJob = scope.launch(Dispatchers.IO) { loadLists() }
+        // Row ROWNE7: and again when the network comes back (an event, never a timer).
+        if (networkJob == null) networkJob = scope.launch {
+            combine(NetworkState.online, NetworkState.epoch) { online, _ -> online }.drop(1).collect { online -> if (online) refillPhotos() }
+        }
+    }
+
+    private fun refillPhotos() {
+        if (photosJob?.isActive == true) return
+        photosJob = scope.launch(Dispatchers.IO) { fillPhotos(_state.value.artists) }
     }
 
     private suspend fun fillPhotos(artists: List<ArtistItem>) {
         for (artist in artists) {
             if (!artist.thumbnail.isNullOrBlank()) continue
-            val photo = photoOf(artist.id) ?: continue
+            val photo = photoOf(artist) ?: continue
             _state.update { s -> s.copy(artists = s.artists.map { if (it.id == artist.id) it.copy(thumbnail = photo) else it }) }
         }
     }
 
-    /** The library's own photo of the artist, else (once per artist and session, a YouTube Music channel only) its page's header. */
-    private suspend fun photoOf(id: String): String? {
+    /**
+     * The library's own photo of the artist, else (once per artist and session) its YouTube Music page's header, or for an artist
+     * without a channel id its photo by name ([ArtistPhotoByName], row ROWNE7). Only an answer is kept: a failed request is asked
+     * again by [refillPhotos], at most once per network or minute ([PhotoRetryGate]).
+     */
+    private suspend fun photoOf(artist: ArtistItem): String? {
+        val id = artist.id
         photos[id]?.let { return it }
         database.artist(id).first()?.artist?.thumbnailUrl?.takeIf { it.isNotBlank() }?.let { return it }
-        if (!id.startsWith("UC") || id in photoMisses) return null
+        if (id in photoMisses) return null
         shown.first { it }
-        val page = YouTube.artist(id).getOrNull() ?: return null
+        if (!id.startsWith("UC")) {
+            return when (val answer = ArtistPhotoByName.lookup(context, database, artist.title)) {
+                is ArtistPhotoByName.Answer.Photo -> answer.url.also { capped(photos)[id] = it }
+                ArtistPhotoByName.Answer.None -> null.also { capped(photoMisses).add(id) }
+                ArtistPhotoByName.Answer.NotNow -> null
+            }
+        }
+        if (!NetworkState.online.value || !photoRetries.mayTry(id, NetworkState.epoch.value, SystemClock.elapsedRealtime())) return null
+        val epoch = NetworkState.epoch.value
+        val page = YouTube.artist(id).getOrNull() ?: return null.also { photoRetries.failed(id, epoch, SystemClock.elapsedRealtime()) }
         val photo = page.artist.thumbnail?.takeIf { it.isNotBlank() }
         if (photo == null) capped(photoMisses).add(id) else capped(photos)[id] = photo
         return photo
@@ -167,6 +199,7 @@ class ExternalListFooter internal constructor(
         private val artistContexts = LinkedHashMap<String, ArtistContext>(16, 0.75f, true)
         private val photos = ConcurrentHashMap<String, String>()
         private val photoMisses: MutableSet<String> = ConcurrentHashMap.newKeySet()
+        private val photoRetries = PhotoRetryGate()
         private val spotifyThisIs = ConcurrentHashMap<String, List<PlaylistItem>>()
         private val appleLists = ConcurrentHashMap<String, List<PlaylistItem>>()
 

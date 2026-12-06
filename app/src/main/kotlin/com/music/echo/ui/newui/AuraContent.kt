@@ -1,5 +1,6 @@
 package iad1tya.echo.music.ui.newui
 
+import android.os.SystemClock
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -41,9 +42,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -87,12 +90,15 @@ import iad1tya.echo.music.ui.component.PlayingIndicator
 import iad1tya.echo.music.ui.utils.resize
 import iad1tya.echo.music.ui.utils.auraTvRing
 import iad1tya.echo.music.ui.utils.tvFocusRestorer
+import iad1tya.echo.music.utils.NetworkState
+import iad1tya.echo.music.utils.PhotoRetryGate
 import iad1tya.echo.music.utils.makeTimeString
 import iad1tya.echo.music.utils.rememberPreference
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
@@ -472,6 +478,7 @@ fun AuraCover(
                 decodeTo = decodeTo,
                 seed = effectiveSeed,
                 modifier = Modifier.fillMaxSize(),
+                fallbackUrl = youtubeCoverOrFallback(seed, null),
             )
         }
         overlay?.invoke(this)
@@ -493,17 +500,54 @@ fun AuraStableCoverImage(
     decodeTo: Int? = 256,
     /** When this changes (track id), drop the previous bitmap so the mini never keeps the last song. */
     seed: String? = null,
+    /** Row ROWNE7: another picture of the same item (the song's own YouTube thumbnail), tried once when [url] fails. */
+    fallbackUrl: String? = null,
 ) {
     val context = LocalContext.current
     val identity = seed?.takeIf { it.isNotBlank() } ?: url
     var paintedUrl by remember(identity) { mutableStateOf(url?.let(::upgradeAuraYoutubeCover)) }
     var loadUrl by remember(identity) { mutableStateOf(url?.let(::upgradeAuraYoutubeCover)) }
+    // Row ROWNE7 (owner 2026-12-06: «En cualquier lado que deba cargar portadas de mi app tiene que cargarlas»): a cover whose
+    // whole chain failed stayed the placeholder until it left the screen. Now [fallbackUrl] is tried once, and then the original
+    // ONCE more when the network comes back or the cover is recomposed after [PhotoRetryGate.RETRY_AFTER_MS]: no loop, no timer.
+    var fallbackTried by remember(identity) { mutableStateOf(false) }
+    var failedAtMs by remember(identity) { mutableLongStateOf(0L) }
+    var failedEpoch by remember(identity) { mutableLongStateOf(0L) }
+    var retried by remember(identity) { mutableStateOf(false) }
     LaunchedEffect(url) {
         loadUrl = url?.let(::upgradeAuraYoutubeCover)
         if (url == null) paintedUrl = null
+        fallbackTried = false
+        failedAtMs = 0L
+        retried = false
     }
     fun requestData(raw: String) =
         if (decodeTo != null) raw.resize(decodeTo, decodeTo) else raw
+    fun failed() {
+        val next = loadUrl?.let(::downgradeAuraYoutubeCover)
+            ?: fallbackUrl?.let(::upgradeAuraYoutubeCover)
+                ?.takeIf { !fallbackTried && it != url?.let(::upgradeAuraYoutubeCover) }
+                ?.also { fallbackTried = true }
+        if (next == null) {
+            failedAtMs = SystemClock.elapsedRealtime()
+            failedEpoch = NetworkState.epoch.value
+        }
+        loadUrl = next
+    }
+    fun retryOriginal() {
+        retried = true
+        failedAtMs = 0L
+        loadUrl = url?.let(::upgradeAuraYoutubeCover)
+    }
+    if (url != null && loadUrl == null && failedAtMs != 0L && !retried) {
+        LaunchedEffect(identity, failedAtMs) {
+            NetworkState.epoch.first { it != failedEpoch }
+            retryOriginal()
+        }
+        SideEffect {
+            if (SystemClock.elapsedRealtime() - failedAtMs >= PhotoRetryGate.RETRY_AFTER_MS) retryOriginal()
+        }
+    }
 
     Box(modifier) {
         paintedUrl?.let { old ->
@@ -526,9 +570,7 @@ fun AuraStableCoverImage(
                 contentDescription = null,
                 contentScale = contentScale,
                 onSuccess = { paintedUrl = loadUrl },
-                onError = {
-                    loadUrl = loadUrl?.let(::downgradeAuraYoutubeCover)
-                },
+                onError = { failed() },
                 modifier = Modifier.fillMaxSize(),
             )
         } else if (url != null && paintedUrl == null && loadUrl != null) {
@@ -540,9 +582,7 @@ fun AuraStableCoverImage(
                 contentDescription = null,
                 contentScale = contentScale,
                 onSuccess = { paintedUrl = loadUrl },
-                onError = {
-                    loadUrl = loadUrl?.let(::downgradeAuraYoutubeCover)
-                },
+                onError = { failed() },
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -926,6 +966,7 @@ fun AuraPosterCard(
             decodeTo = if (ratio != 1f) null else 512,
             seed = seed,
             modifier = Modifier.fillMaxSize(),
+            fallbackUrl = youtubeCoverOrFallback(seed, null),
         )
         Box(
             modifier = Modifier

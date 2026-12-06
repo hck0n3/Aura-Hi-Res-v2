@@ -3,6 +3,7 @@
 package iad1tya.echo.music.viewmodels
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -19,6 +20,9 @@ import iad1tya.echo.music.extensions.reversed
 import iad1tya.echo.music.extensions.toEnum
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.models.toMediaMetadata
+import iad1tya.echo.music.utils.ArtistPhotoByName
+import iad1tya.echo.music.utils.NetworkState
+import iad1tya.echo.music.utils.PhotoRetryGate
 import iad1tya.echo.music.utils.SyncUtils
 import iad1tya.echo.music.utils.dataStore
 import com.music.innertube.YouTube
@@ -420,6 +424,13 @@ constructor(
             result.take(12)
         }
             .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+
+    /** Row ROWNE7: bumped each time «Artistas destacados» comes on screen, so a photo that failed is asked again then. */
+    private val featuredArtistsShown = MutableStateFlow(0)
+
+    fun onFeaturedArtistsShown() {
+        featuredArtistsShown.value++
+    }
 
     /** Footer's 5 suggestions — the head of [sheetSuggestedSongs] (single shared computation). */
     val suggestedSongs: StateFlow<List<Song>> =
@@ -1116,15 +1127,29 @@ constructor(
         // come from the songs' artist rows, which have NO thumbnail until someone opens that artist's page — so the
         // row drew the empty placeholder for most of them. Fetch the missing ones from YouTube, once per artist per
         // screen, and store them: the row re-emits by itself (Room invalidates the relation), and the next playlist
-        // finds them already filled. Only real YouTube channels; nothing user-visible is logged.
+        // finds them already filled. Nothing user-visible is logged.
+        // Row ROWNE7 (owner 2026-12-06, «no siempre cargan todas las portadas»): an artist without a channel id is found by name
+        // (ArtistPhotoByName), and only an answer settles an artist: a failed lookup is asked again when the row is shown again or
+        // the network comes back (PhotoRetryGate), never in a loop.
         viewModelScope.launch(Dispatchers.IO) {
-            val attempted = HashSet<String>()
-            featuredArtists.collect { artists ->
+            val settled = HashSet<String>()
+            val gate = PhotoRetryGate()
+            combine(featuredArtists, NetworkState.online, NetworkState.epoch, featuredArtistsShown) { artists, _, _, _ -> artists }.collect { artists ->
                 for (artist in artists) {
-                    if (!artist.thumbnailUrl.isNullOrBlank() || !artist.isYouTubeArtist) continue
-                    if (!attempted.add(artist.id)) continue
-                    val thumbnail = runCatching { YouTube.artist(artist.id).getOrNull()?.artist?.thumbnail }
-                        .getOrNull()
+                    if (!artist.thumbnailUrl.isNullOrBlank() || artist.id in settled) continue
+                    if (!artist.isYouTubeArtist) {
+                        if (ArtistPhotoByName.fill(context, database, artist) != ArtistPhotoByName.Answer.NotNow) settled += artist.id
+                        continue
+                    }
+                    if (!NetworkState.online.value || !gate.mayTry(artist.id, NetworkState.epoch.value, SystemClock.elapsedRealtime())) continue
+                    val epoch = NetworkState.epoch.value
+                    val page = runCatching { YouTube.artist(artist.id).getOrNull() }.getOrNull()
+                    if (page == null) {
+                        gate.failed(artist.id, epoch, SystemClock.elapsedRealtime())
+                        continue
+                    }
+                    settled += artist.id
+                    val thumbnail = page.artist.thumbnail
                         ?.takeIf { it.isNotBlank() }
                         ?.resize(544, 544)
                         ?: continue

@@ -1804,6 +1804,10 @@ interface DatabaseDao {
     @Query("SELECT * FROM artist WHERE name = :name")
     fun artistByName(name: String): ArtistEntity?
 
+    /** Row ROWNE7: a photo the library already has for an artist of this name, whatever its id ([iad1tya.echo.music.utils.ArtistPhotoByName]). */
+    @Query("SELECT thumbnailUrl FROM artist WHERE name = :name COLLATE NOCASE AND thumbnailUrl IS NOT NULL AND thumbnailUrl != '' LIMIT 1")
+    fun artistPhotoByName(name: String): String?
+
     @Query("SELECT * FROM artist WHERE id = :id LIMIT 1")
     fun getArtistById(id: String): ArtistEntity?
 
