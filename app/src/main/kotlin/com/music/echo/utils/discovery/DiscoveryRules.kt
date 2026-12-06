@@ -237,6 +237,19 @@ object DiscoveryRules {
         return GENRE_CATEGORY.firstOrNull { (words, _) -> words.any { containsWord(folded, it) } }?.second
     }
 
+    /**
+     * Owner 2026-12-06 (G1): the Spotify category of a YouTube Music genre / mood page titled [label]: the [grid]'s category of the
+     * same name ([fold]ed: «Relajación», «Fiesta»), else the one of its genre words ([categoryIdForGenre]) when the grid has it.
+     * Null when none fits (the page shows no Spotify lists).
+     */
+    fun categoryForPage(label: String, grid: List<DiscoveryParsers.SpotifyCategory>): DiscoveryParsers.SpotifyCategory? {
+        val folded = fold(label)
+        if (folded.isEmpty()) return null
+        grid.firstOrNull { fold(it.title) == folded }?.let { return it }
+        val id = categoryIdForGenre(label) ?: return null
+        return grid.firstOrNull { it.id == id }
+    }
+
     /** The categories of [topGenres] that the user's grid really has, each once, in the genres' order, at most [limit]. */
     fun categoriesForGenres(
         topGenres: List<String>,

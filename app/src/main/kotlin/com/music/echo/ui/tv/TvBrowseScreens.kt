@@ -44,9 +44,12 @@ import com.music.innertube.pages.MoodAndGenres
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
 import iad1tya.echo.music.ui.newui.AuraCover
+import iad1tya.echo.music.ui.newui.auraOpenDiscoveryList
 import iad1tya.echo.music.ui.newui.rememberAuraGenreArtUrl
+import iad1tya.echo.music.ui.screens.artist.ArtistLists
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.viewmodels.DiscoveryViewModel
 import iad1tya.echo.music.viewmodels.MoodAndGenresViewModel
 import iad1tya.echo.music.viewmodels.YouTubeBrowseViewModel
 
@@ -221,6 +224,7 @@ internal fun TvMoodAndGenresScreen(
 internal fun TvBrowseScreen(
     navController: NavController,
     viewModel: YouTubeBrowseViewModel = hiltViewModel(),
+    discoveryViewModel: DiscoveryViewModel = hiltViewModel(),
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
@@ -230,6 +234,12 @@ internal fun TvBrowseScreen(
     val memory = rememberTvFocusMemory()
     val result = browseResult
     memory.RestoreFocus(ready = result != null)
+    // G1 (owner 2026-12-06): Spotify's and Apple Music's lists of this mood or genre, as on the phone, below YouTube Music's own.
+    if (result != null) discoveryViewModel.loadGenrePage(result.title)
+    val spotifyLists by discoveryViewModel.genrePageSpotify.collectAsState()
+    val appleLists by discoveryViewModel.genrePageApple.collectAsState()
+    val spotifyTitle = stringResource(R.string.discovery_genre_spotify)
+    val appleTitle = stringResource(R.string.discovery_genre_apple)
     val wash = rememberTvPlayingTint()
     LazyColumn(
         state = rememberLazyListState(),
@@ -269,6 +279,29 @@ internal fun TvBrowseScreen(
                                 active = yt.id == mediaMetadata?.id || yt.id == mediaMetadata?.album?.id,
                                 onClick = { ActionLog.tap(ActionId.YTBROWSE_ITEM); actions.openYt(yt) },
                                 onLongClick = { ActionLog.tap(ActionId.YTBROWSE_ITEM_MENU); actions.menuYt(yt) },
+                            )
+                        }
+                    }
+                }
+            }
+            // OK opens the list's songs matched on YouTube Music (never playback); a list tile has no YouTube menu.
+            listOfNotNull(
+                spotifyLists?.let { Triple("spotify", spotifyTitle, it) },
+                appleLists?.let { Triple("apple", appleTitle, it) },
+            ).forEach { (source, title, lists) ->
+                item(key = "tv_browse_$source") {
+                    TvShelf(
+                        title = title,
+                        modifier = Modifier.padding(bottom = TvSpacing.ShelfGap),
+                    ) {
+                        itemsIndexed(lists, key = { position, yt -> "$source/${yt.id}/$position" }) { position, yt ->
+                            TvCard(
+                                tile = yt.toTvTile(kinds).copy(key = "$source/${yt.id}/$position"),
+                                memory = memory,
+                                onClick = {
+                                    ActionLog.tap(ActionId.YTBROWSE_ITEM)
+                                    ArtistLists.keyOf(yt)?.let { key -> auraOpenDiscoveryList(navController, key, yt.title, yt.thumbnail) }
+                                },
                             )
                         }
                     }

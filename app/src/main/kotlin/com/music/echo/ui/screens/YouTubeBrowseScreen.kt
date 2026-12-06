@@ -72,15 +72,18 @@ import iad1tya.echo.music.ui.newui.AuraType
 import iad1tya.echo.music.ui.newui.AuraWideTop
 import iad1tya.echo.music.ui.newui.ScrollStateBusReporter
 import iad1tya.echo.music.ui.newui.auraGenreArtLarge
+import iad1tya.echo.music.ui.newui.auraOpenDiscoveryList
 import iad1tya.echo.music.ui.newui.auraScreenBackground
 import iad1tya.echo.music.ui.newui.auraStatusBarPadding
 import iad1tya.echo.music.ui.newui.novedadesPlayRelease
 import iad1tya.echo.music.ui.newui.rememberAuraBloomForCover
+import iad1tya.echo.music.ui.screens.artist.ArtistLists
 import iad1tya.echo.music.ui.utils.AuraTvFocusScope
 import iad1tya.echo.music.ui.utils.tvFocusRestorer
 import iad1tya.echo.music.utils.discovery.DiscoveryRepository
 import iad1tya.echo.music.utils.rememberEnumPreference
 import iad1tya.echo.music.utils.rememberLeanMode
+import iad1tya.echo.music.viewmodels.DiscoveryViewModel
 import iad1tya.echo.music.viewmodels.YouTubeBrowseViewModel
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
@@ -90,6 +93,7 @@ import iad1tya.echo.music.utils.ActionLog
 fun YouTubeBrowseScreen(
     navController: NavController,
     viewModel: YouTubeBrowseViewModel = hiltViewModel(),
+    discoveryViewModel: DiscoveryViewModel = hiltViewModel(),
 ) {
     val menuState = LocalMenuState.current
     val haptic = LocalHapticFeedback.current
@@ -111,6 +115,10 @@ fun YouTubeBrowseScreen(
     ScrollStateBusReporter { listState.isScrollInProgress }
 
     val result = browseResult
+    // G1 (owner 2026-12-06): Spotify's and Apple Music's lists of this mood or genre, asked once YouTube Music's own is shown.
+    if (result != null) discoveryViewModel.loadGenrePage(result.title)
+    val spotifyLists by discoveryViewModel.genrePageSpotify.collectAsState()
+    val appleLists by discoveryViewModel.genrePageApple.collectAsState()
     // A section's shelves key their cards by id, and YouTube can send one item twice in a section.
     val sections = remember(result) {
         result?.items.orEmpty().map { it.title to it.items.distinctBy { item -> item.id } }.filter { it.second.isNotEmpty() }
@@ -176,6 +184,11 @@ fun YouTubeBrowseScreen(
                     )
             }
         }
+    }
+    // A Spotify or Apple Music list opens its songs matched on YouTube Music; it never starts playback and has no YouTube menu.
+    val openList: (YTItem) -> Unit = { item ->
+        ActionLog.tap(ActionId.YTBROWSE_ITEM)
+        ArtistLists.keyOf(item)?.let { key -> auraOpenDiscoveryList(navController, key, item.title, item.thumbnail) }
     }
 
     AuraTvFocusScope {
@@ -282,6 +295,27 @@ fun YouTubeBrowseScreen(
                                         ActionLog.tap(ActionId.ITEM_YT_ALBUM_PLAY)
                                         novedadesPlayRelease(album, coroutineScope, context, playerConnection)
                                     },
+                                )
+                            }
+                        }
+                    }
+
+                    // G1: below YouTube Music's sections, the same shelves; none when the service has no lists for this page.
+                    listOfNotNull(
+                        spotifyLists?.let { Triple("spotify", R.string.discovery_genre_spotify, it) },
+                        appleLists?.let { Triple("apple", R.string.discovery_genre_apple, it) },
+                    ).forEach { (source, titleRes, lists) ->
+                        item(key = "ytbrowse_editorial_$source", contentType = "ytbrowse_section") {
+                            Column(Modifier.animateItem()) {
+                                AuraSectionHeader(title = stringResource(titleRes))
+                                AuraGroupedYtItemShelves(
+                                    items = lists,
+                                    cardScale = cardScale,
+                                    isPlaying = isPlaying,
+                                    activeId = null,
+                                    activeAlbumId = null,
+                                    onClick = openList,
+                                    onLongClick = {},
                                 )
                             }
                         }

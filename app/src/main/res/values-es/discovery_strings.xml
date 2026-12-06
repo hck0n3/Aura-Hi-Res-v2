@@ -10,6 +10,8 @@
     <string name="discovery_similar_because">Porque escuchas a %1$s</string>
     <string name="discovery_categories">Explorar categorías</string>
     <string name="discovery_category_failed">No se pudieron cargar las listas de esta categoría</string>
+    <string name="discovery_genre_spotify">Listas de Spotify</string>
+    <string name="discovery_genre_apple">Listas de Apple Music</string>
     <string name="discovery_popularity">Popularidad</string>
     <string name="discovery_popularity_score">Descubridor: %1$d/100</string>
     <string name="discovery_popularity_hint">Según los oyentes mensuales en Spotify de tus artistas más escuchados: 100 son artistas que casi nadie conoce todavía, 0 las mayores estrellas. Solo se buscan sus nombres.</string>

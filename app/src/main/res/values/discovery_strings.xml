@@ -14,6 +14,9 @@
     <!-- Buscar ▸ Explorar: Spotify's browse categories (genres, moods, decades, activities). -->
     <string name="discovery_categories">Browse categories</string>
     <string name="discovery_category_failed">Could not load this category\'s playlists</string>
+    <!-- Inside a mood or genre: the editorial playlists Spotify and Apple Music have for it, below YouTube Music's own. -->
+    <string name="discovery_genre_spotify">Spotify playlists</string>
+    <string name="discovery_genre_apple">Apple Music playlists</string>
     <!-- Estadísticas: how much of a «discoverer» the user is, from Spotify's monthly listeners of their top artists. -->
     <string name="discovery_popularity">Popularity</string>
     <!-- %1$d: 0-100. -->

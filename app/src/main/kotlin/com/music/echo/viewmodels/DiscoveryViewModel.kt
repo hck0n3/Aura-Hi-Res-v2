@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.music.innertube.YouTube
 import com.music.innertube.models.AlbumItem
+import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.SongItem
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -17,11 +18,13 @@ import iad1tya.echo.music.spotify.models.SpotifySimpleArtist
 import iad1tya.echo.music.spotify.models.SpotifyTrack
 import iad1tya.echo.music.spotifyimport.SpotifyExactImportPolicy
 import iad1tya.echo.music.spotifyimport.SpotifyImportRepository
+import iad1tya.echo.music.ui.screens.artist.ArtistLists
 import iad1tya.echo.music.ui.screens.search.suggestions.SuggestionMatch
 import iad1tya.echo.music.utils.AppleMusicArtistPage
 import iad1tya.echo.music.utils.discovery.DiscoveryParsers
 import iad1tya.echo.music.utils.discovery.DiscoveryRepository
 import iad1tya.echo.music.utils.discovery.DiscoveryRules
+import iad1tya.echo.music.utils.discovery.GenreTileArt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -317,6 +320,51 @@ class DiscoveryViewModel @Inject constructor(
     /** The playlists of a category, for its sheet; null when Spotify did not answer. */
     suspend fun categoryPlaylists(categoryId: String): List<DiscoveryParsers.SpotifyPlaylistCard>? =
         DiscoveryRepository.categoryShelves(categoryId)?.flatMap { it.playlists }?.distinctBy { it.id }?.take(CATEGORY_PLAYLISTS)
+
+    // ── Inside a genre / mood ──────────────────────────────────────────────────────────────────────────────────────
+
+    /**
+     * Owner 2026-12-06 (G1, «también mostrar las listas que genera Spotify y Apple Music para esos apartados»): Spotify's and Apple
+     * Music's editorial lists of the genre / mood page open, as list tiles ([ArtistLists.tile]: a tap opens the songs matched on YouTube
+     * Music, never playback); null = no shelf.
+     */
+    private val _genrePageSpotify = MutableStateFlow<List<PlaylistItem>?>(null)
+    val genrePageSpotify: StateFlow<List<PlaylistItem>?> = _genrePageSpotify.asStateFlow()
+
+    private val _genrePageApple = MutableStateFlow<List<PlaylistItem>?>(null)
+    val genrePageApple: StateFlow<List<PlaylistItem>?> = _genrePageApple.asStateFlow()
+
+    private var genrePageStarted = false
+
+    /**
+     * The lists of the page titled [title] (YouTube Music's own title of the page): Spotify's category of that name
+     * ([DiscoveryRules.categoryForPage]) and Apple Music's page of that name ([GenreTileArt.appleMatch], the rule of the page's image).
+     * Call once the page's YouTube Music content is shown. Idempotent.
+     */
+    fun loadGenrePage(title: String?) {
+        if (genrePageStarted || title.isNullOrBlank()) return
+        genrePageStarted = true
+        viewModelScope.launch(Dispatchers.IO) {
+            launch {
+                val grid = DiscoveryRepository.spotifyCategories(context) ?: return@launch
+                val category = DiscoveryRules.categoryForPage(title, grid) ?: return@launch
+                _genrePageSpotify.value = categoryPlaylists(category.id)
+                    ?.mapNotNull { card -> ArtistLists.spotifyKey(card.id)?.let { ArtistLists.tile(it, card.title, "Spotify", card.imageUrl) } }
+                    ?.takeIf { it.isNotEmpty() }
+            }
+            launch {
+                val store = DiscoveryRepository.contentCountry(context)
+                val curatorId = DiscoveryRepository.appleCurators(context, store)?.let { GenreTileArt.appleMatch(title, it) } ?: return@launch
+                _genrePageApple.value = DiscoveryRepository.curatorPlaylists(context, store, curatorId)
+                    ?.take(CATEGORY_PLAYLISTS)
+                    ?.mapNotNull { list ->
+                        ArtistLists.appleKey(ArtistLists.Kind.APPLE_PLAYLIST, store, list.appleId)
+                            ?.let { ArtistLists.tile(it, list.title, "Apple Music", list.artworkUrl) }
+                    }
+                    ?.takeIf { it.isNotEmpty() }
+            }
+        }
+    }
 
     // ── Estadísticas ───────────────────────────────────────────────────────────────────────────────────────────────
 

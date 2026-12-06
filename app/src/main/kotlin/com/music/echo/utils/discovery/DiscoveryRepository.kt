@@ -494,6 +494,83 @@ object DiscoveryRepository {
         }
     }
 
+    // ── Inside a genre / mood: Apple Music's lists of the same page (owner 2026-12-06, G1) ─────────────────────────
+
+    private val curatorsMutex = Mutex()
+
+    /** Today's page ids of Apple's rooms for [country]: what [roomsRead] gave, and when the rooms not read may be asked again. */
+    private class AppleCuratorsDay(val day: String, val country: String, val ids: Map<String, String>, val roomsRead: Set<String>, val retryAtMs: Long)
+
+    @Volatile
+    private var curatorsMemory: AppleCuratorsDay? = null
+
+    /**
+     * The page id of each of Apple Music's genre, decade and mood pages for [country], by English name ([GenreTileArt.normalize]d),
+     * read from the rooms [appleCategoryArt] reads: three requests a day per country, asked only when a genre / mood page is opened,
+     * kept on disk (`category_curators.json`) only when all three were read. A room Apple did not answer is asked again after
+     * [APPLE_ART_RETRY_MS]. Null = none known.
+     */
+    suspend fun appleCurators(
+        context: Context,
+        country: String,
+        today: LocalDate = LocalDate.now(),
+        nowMs: Long = System.currentTimeMillis(),
+    ): Map<String, String>? = withContext(Dispatchers.IO) {
+        curatorsMutex.withLock {
+            val day = today.toString()
+            val serializer = MapSerializer(String.serializer(), String.serializer())
+            val known = curatorsMemory?.takeIf { it.day == day && it.country == country }
+                ?: readDaily(context, "category_curators.json", country, today, serializer)?.let { AppleCuratorsDay(day, country, it, APPLE_ART_ROOMS.toSet(), 0L) }
+            val state = if (known == null || (known.roomsRead.size < APPLE_ART_ROOMS.size && nowMs >= known.retryAtMs)) {
+                val ids = LinkedHashMap(known?.ids.orEmpty())
+                val read = known?.roomsRead.orEmpty().toMutableSet()
+                for (room in APPLE_ART_ROOMS) {
+                    if (room in read) continue
+                    val html = appleRoomPage("https://music.apple.com/$country/room/$room?l=en-US") ?: continue
+                    DiscoveryParsers.appleGenres(html).forEach { ids.putIfAbsent(GenreTileArt.normalize(it.title), it.curatorId) }
+                    read += room
+                }
+                Timber.tag(TAG).i("CURATORS rooms=%d/%d pages=%d", read.size, APPLE_ART_ROOMS.size, ids.size)
+                if (read.size == APPLE_ART_ROOMS.size) writeDaily(context, "category_curators.json", country, today, serializer, ids)
+                AppleCuratorsDay(day, country, ids, read, nowMs + APPLE_ART_RETRY_MS)
+            } else {
+                known
+            }
+            curatorsMemory = state
+            state.ids.takeIf { it.isNotEmpty() }
+        }
+    }
+
+    /** One editorial playlist of an Apple Music genre, decade or mood page. */
+    @Serializable
+    data class CuratorPlaylist(val appleId: String, val title: String, val artworkUrl: String?)
+
+    private val curatorListsMutex = Mutex()
+
+    /**
+     * The editorial playlists of one Apple Music genre, decade or mood page ([curatorId]) for [country], in page order, named in the
+     * app's language when Apple has it: one request a day per country, language and page, on disk (`curator_lists_<id>.json`); asked
+     * only for the page the user opened. Null = nothing to show.
+     */
+    suspend fun curatorPlaylists(context: Context, country: String, curatorId: String, today: LocalDate = LocalDate.now()): List<CuratorPlaylist>? =
+        withContext(Dispatchers.IO) {
+            if (!curatorId.all(Char::isDigit)) return@withContext null
+            curatorListsMutex.withLock {
+                val language = appLanguage()
+                val key = "$country|$language"
+                val file = "curator_lists_$curatorId.json"
+                val serializer = ListSerializer(CuratorPlaylist.serializer())
+                readDaily(context, file, key, today, serializer)?.let { return@withContext it }
+                val html = get("https://music.apple.com/$country/curator/$curatorId?l=$language") ?: return@withContext null
+                val playlists = DiscoveryParsers.appleItems(html)
+                    .filter { it.kind == DiscoveryParsers.AppleKind.PLAYLIST }
+                    .map { CuratorPlaylist(it.appleId, it.title, it.artworkUrl) }
+                Timber.tag(TAG).i("CURATOR playlists=%d", playlists.size)
+                if (playlists.isEmpty()) return@withContext null
+                playlists.also { writeDaily(context, file, key, today, serializer, it) }
+            }
+        }
+
     private val youtubeArtMutex = Mutex()
     private val youtubeArtGate = Semaphore(YOUTUBE_ART_READS)
 
