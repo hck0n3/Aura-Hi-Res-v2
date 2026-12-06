@@ -238,6 +238,9 @@ class InnerTube {
         query: String? = null,
         params: String? = null,
         continuation: String? = null,
+        // Row ROWNE1: an ANONYMOUS search the user did not type (no cookie, SAPISIDHASH or onBehalfOfUser; visitorData kept, as
+        // [browse]'s noLogin), so it never reaches their search history or recommendations. The user's own searches keep login.
+        noLogin: Boolean = false,
     ) = withRetry {
         httpClient.post("search") {
             // Always attempt login on search so a logged-in user gets the same personalized
@@ -245,13 +248,13 @@ class InnerTube {
             // SAPISIDHASH Authorization header when a cookie is actually present, and toContext
             // only sets onBehalfOfUser when dataSyncId is non-null — so this degrades cleanly to
             // an unauthenticated guest request when the user is not logged in.
-            ytClient(client, setLogin = true)
+            ytClient(client, setLogin = !noLogin)
             setBody(
                 SearchBody(
                     context = client.toContext(
                         locale,
                         visitorData,
-                        dataSyncId
+                        if (noLogin) null else dataSyncId
                     ),
                     query = query,
                     params = params

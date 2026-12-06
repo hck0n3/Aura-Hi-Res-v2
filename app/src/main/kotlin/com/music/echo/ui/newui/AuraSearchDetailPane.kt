@@ -1058,7 +1058,10 @@ private fun ArtistSection.isSongList(): Boolean =
 
 @Composable
 private fun PaneYtArtist(env: PaneEnv, pick: AuraSearchPick, item: ArtistItem, listState: LazyListState) {
-    val load = rememberPaneLoad("artist:${item.id}") { YouTube.artist(item.id) }
+    // Row ROWNE1: kept for the listeners line and the artist page (row 992), so neither downloads it again.
+    val load = rememberPaneLoad("artist:${item.id}") {
+        YouTube.artist(item.id).onSuccess { iad1tya.echo.music.utils.ArtistPageCache.save(env.context, item.id, it) }
+    }
     val page: ArtistPage? = load.state.valueOrNull()
     val artist = page?.artist ?: item
     // Row 711: every spelling of the channel id, like the artist page (ArtistViewModel.isSubscribed).

@@ -36,6 +36,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -47,12 +48,14 @@ import kotlinx.serialization.json.Json
  * One answer per artist id, in this order:
  *  (a) the card's own line when YouTube wrote the MONTHLY audience there ([youTubeMonthlyCount]; a subscriber count is never taken);
  *  (b) YouTube's monthly audience asked for: the artist page header ([ArtistPage.monthlyListenerText]) of the copy already on the
- *      phone; else an artist search for the name (≈3 KB), its hit with this id; else ONE `YouTube.artist` download (≈18 KB), kept
- *      in [ArtistPageCache] for the artist page, at most [MAX_PAGES_PER_DAY_ON_MOBILE] a day on mobile data. Only a wording
- *      [youTubeMonthlyCount] knows counts: an unknown one goes on to Spotify, never a guessed number;
+ *      phone; else an artist search for the name (≈3 KB, without the user's account), its hit with this id; else ONE
+ *      `YouTube.artist` download (≈18 KB), kept in [ArtistPageCache] for the artist page, at most [MAX_PAGES_PER_DAY_ON_MOBILE] a
+ *      day on mobile data (once they are used up, the artist is not asked again, search included, until the next day). Only a
+ *      wording [youTubeMonthlyCount] knows counts: an unknown one goes on to Spotify, never a guessed number;
  *  (c) Spotify's monthly listeners with the anonymous token ([DiscoveryRepository.anonymousRead], no login), only when the artist
- *      is Spotify's TOP hit and its only one of that exact name ([spotifyArtistFor]); every Spotify read stops for
- *      [SPOTIFY_PAUSE_MS] after a refusal (429), a token failure or [SPOTIFY_FAILURES_TO_PAUSE] failures in a row;
+ *      is Spotify's TOP hit and its only one of that exact name ([spotifyArtistFor]); on IO, one at a time and outside the two
+ *      YouTube lookups; every Spotify read stops for [SPOTIFY_PAUSE_MS] after a refusal (429, or a read still waiting after
+ *      [SPOTIFY_READ_TIMEOUT_MS]), a token failure or [SPOTIFY_FAILURES_TO_PAUSE] failures in a row;
  *  (d) Apple Music: no source in the app gives a listener count, so nothing is asked;
  *  (e) nothing: no line.
  * Answers are kept 7 days in `filesDir/[FILE]` (at most [MAX_ENTRIES]); «YouTube has none» is kept the same way, so a Spotify that
@@ -98,6 +101,16 @@ object ArtistMonthlyListeners {
     const val SPOTIFY_FAILURES_TO_PAUSE = 3
     private const val MAX_COUNT_CHARS = 16
     private const val DAY_MS = 24L * 60 * 60 * 1000
+    /**
+     * The longest any artist waits before it is asked again: [RETRY_AFTER_MS] after a failure, until the next day once the day's
+     * mobile downloads are used up ([MAX_PAGES_PER_DAY_ON_MOBILE]). Also the cap on a saved wait when it is read back.
+     */
+    const val MAX_RETRY_WAIT_MS = DAY_MS
+    /**
+     * One Spotify read of this line gives up after this long and counts as a refusal (the Spotify client waits out a 429's
+     * Retry-After before it answers): the pause then stops the others.
+     */
+    const val SPOTIFY_READ_TIMEOUT_MS = 15_000L
 
     /**
      * YouTube Music's monthly audience line, one per language, the count in the group. Read from music.youtube.com's answers on
@@ -201,6 +214,7 @@ object ArtistMonthlyListeners {
     private var pagesThatDay = 0
     private val locks = ConcurrentHashMap<String, Mutex>()
     private val lookups = Semaphore(MAX_PARALLEL)
+    private val spotifySteps = Semaphore(1)
     private val loadLock = Mutex()
     @Volatile private var loaded = false
 
@@ -223,9 +237,11 @@ object ArtistMonthlyListeners {
                 runCatching { if (file.isFile) json.decodeFromString<Stored>(file.readText()) else null }.getOrNull()
             }
             synchronized(this) {
+                // A clock that was ahead when these were saved must not hold anything back for longer than they ever last.
+                val now = System.currentTimeMillis()
                 stored?.known?.entries?.sortedBy { it.value.at }?.forEach { (id, entry) -> if (id !in known) known[id] = entry }
-                stored?.retryAt?.forEach { (id, at) -> retryAt.putIfAbsent(id, at) }
-                spotifyPausedUntil = maxOf(spotifyPausedUntil, stored?.spotifyPausedUntil ?: 0L)
+                stored?.retryAt?.forEach { (id, at) -> retryAt.putIfAbsent(id, minOf(at, now + MAX_RETRY_WAIT_MS)) }
+                spotifyPausedUntil = maxOf(spotifyPausedUntil, minOf(stored?.spotifyPausedUntil ?: 0L, now + SPOTIFY_PAUSE_MS))
                 if (stored != null && stored.pageDay >= pageDay) {
                     pagesThatDay = if (stored.pageDay == pageDay) maxOf(pagesThatDay, stored.pagesThatDay) else stored.pagesThatDay
                     pageDay = stored.pageDay
@@ -317,16 +333,28 @@ object ArtistMonthlyListeners {
             if (cm?.activeNetwork == null && cm != null) return@withLock held
             val onMobile = cm != null && NetworkStreamQuality.currentNetwork(cm) == NetworkStreamQuality.Network.MOBILE
             if (onMobile && context.dataStore.getNonBlocking(DataSaverEnabledKey, false)) return@withLock held
-            val answer = lookups.withPermit {
-                if (held != null) askSpotify(held.spotifyName.orEmpty()) else ask(context, artistId, artistName, onMobile)
+            // YouTube's steps share the two lookups; Spotify's runs after, one at a time on its own, so a Spotify that makes the app
+            // wait never holds back the YouTube lookups.
+            val step = if (held != null) Step.Found(held) else lookups.withPermit { ask(context, artistId, artistName, onMobile) }
+            // «YouTube has none» is kept before Spotify is asked, so a card that leaves meanwhile never brings the YouTube steps back.
+            if (held == null && step is Step.Found && step.known.spotifyPending) keep(context, artistId, step.known)
+            val answer = when (step) {
+                is Step.Found -> if (step.known.spotifyPending) {
+                    spotifySteps.withPermit { withContext(Dispatchers.IO) { askSpotify(step.known.spotifyName.orEmpty()) } }
+                } else {
+                    step.known
+                }
+                else -> null
             }
             // A card that left the screen mid-request is no failure (YouTube's reads turn the cancellation into a failed result).
             currentCoroutineContext().ensureActive()
             synchronized(this) {
+                val time = System.currentTimeMillis()
                 when {
-                    answer == null -> retryAt[artistId] = System.currentTimeMillis() + RETRY_AFTER_MS
-                    answer.spotifyPending ->
-                        retryAt[artistId] = maxOf(System.currentTimeMillis() + RETRY_AFTER_MS, spotifyPausedUntil)
+                    // Row ROWNE1: the day's mobile downloads are used up — not asked again (search included) until tomorrow.
+                    step is Step.DayUsedUp -> retryAt[artistId] = (time / DAY_MS + 1) * DAY_MS
+                    answer == null -> retryAt[artistId] = time + RETRY_AFTER_MS
+                    answer.spotifyPending -> retryAt[artistId] = maxOf(time + RETRY_AFTER_MS, spotifyPausedUntil)
                     else -> retryAt.remove(artistId)
                 }
             }
@@ -335,40 +363,56 @@ object ArtistMonthlyListeners {
         }
     }
 
-    private suspend fun ask(context: Context, artistId: String, artistName: String, onMobile: Boolean): Known? {
+    /** What the YouTube steps found: an answer (maybe «YouTube has none, Spotify pending»), a failure, or the day's downloads used up. */
+    private sealed interface Step {
+        class Found(val known: Known) : Step
+        object Failed : Step
+        object DayUsedUp : Step
+    }
+
+    private suspend fun ask(context: Context, artistId: String, artistName: String, onMobile: Boolean): Step {
         val name = artistName.trim()
         // (b) The artist page already on the phone costs nothing: the copy the artist screen kept (one saved before the header text was
         // kept may hold a cut count, «489» for «489 M»: only one without any count is taken as it is), or the TV/player's.
         val kept = ArtistPageCache.load(context, artistId)?.takeIf { it.monthlyListenerText != null || it.monthlyListenerCount == null }
             ?: iad1tya.echo.music.ui.tv.TvArtistPageCache.cached(artistId)
-        // Else a light artist search (YouTube writes each hit's monthly audience under its name), else one page download.
+        // Else a light artist search (YouTube writes each hit's monthly audience under its name), sent WITHOUT the user's account so it
+        // never lands in their search history; else one page download.
         if (kept == null && name.isNotEmpty()) {
-            val hits = withContext(Dispatchers.IO) { YouTube.search(name, YouTube.SearchFilter.FILTER_ARTIST).getOrNull() }
-                ?: return null
+            val hits = withContext(Dispatchers.IO) {
+                YouTube.search(name, YouTube.SearchFilter.FILTER_ARTIST, anonymous = true).getOrNull()
+            } ?: return Step.Failed
             hits.items.filterIsInstance<ArtistItem>().firstOrNull { it.id == artistId }?.audienceText
                 ?.let(::youTubeMonthlyCount)
-                ?.let { return Known(youTube = it, at = System.currentTimeMillis()) }
+                ?.let { return Step.Found(Known(youTube = it, at = System.currentTimeMillis())) }
         }
-        val page = kept ?: download(context, artistId, onMobile) ?: return null
-        pageCount(page)?.let { return Known(youTube = it, at = System.currentTimeMillis()) }
-        // (c) YouTube has none (or a wording not read yet): kept as such, then Spotify.
+        val page = kept ?: run {
+            if (!takeDownload(context, onMobile)) return Step.DayUsedUp
+            download(context, artistId) ?: return Step.Failed
+        }
+        pageCount(page)?.let { return Step.Found(Known(youTube = it, at = System.currentTimeMillis())) }
+        // (c) YouTube has none (or a wording not read yet): kept as such; Spotify is asked next, outside these steps.
         val spotifyName = page.artist.title.trim().ifEmpty { name }
-        return askSpotify(spotifyName)
+        return Step.Found(Known(at = System.currentTimeMillis(), spotifyPending = true, spotifyName = spotifyName))
     }
 
-    private suspend fun download(context: Context, artistId: String, onMobile: Boolean): ArtistPage? {
+    /** Counts one more page download against the day's mobile allowance; false when it is used up. */
+    private fun takeDownload(context: Context, onMobile: Boolean): Boolean {
         val today = System.currentTimeMillis() / DAY_MS
         synchronized(this) {
-            if (!pageAllowed(onMobile, pageDay, pagesThatDay, today)) return null
-            if (onMobile) {
-                if (pageDay != today) {
-                    pageDay = today
-                    pagesThatDay = 0
-                }
-                pagesThatDay++
+            if (!pageAllowed(onMobile, pageDay, pagesThatDay, today)) return false
+            if (!onMobile) return true
+            if (pageDay != today) {
+                pageDay = today
+                pagesThatDay = 0
             }
+            pagesThatDay++
         }
         writeSoon(context)
+        return true
+    }
+
+    private suspend fun download(context: Context, artistId: String): ArtistPage? {
         val page = withContext(Dispatchers.IO) { YouTube.artist(artistId).getOrNull() } ?: return null
         // Row 992: the artist page opened next uses this copy instead of downloading it again.
         ArtistPageCache.save(context, artistId, page)
@@ -391,16 +435,21 @@ object ArtistMonthlyListeners {
     /**
      * One Spotify read with the anonymous token [DiscoveryRepository] already holds (a new one only when it has none or it expired).
      * A refusal (429), a token that cannot be had (no read, or a 401) or [SPOTIFY_FAILURES_TO_PAUSE] failures in a row pause every
-     * Spotify read of this line for [SPOTIFY_PAUSE_MS]; the artist page's own Spotify read (its own token) is never paused by it.
+     * Spotify read of this line for [SPOTIFY_PAUSE_MS]; so does a read still waiting after [SPOTIFY_READ_TIMEOUT_MS] (a 429's
+     * Retry-After). The artist page's own Spotify read (its own token) is never paused by it.
      */
     private suspend fun <T> spotifyRead(read: suspend () -> Result<T>): T? {
         var called = false
         var status: Int? = null
-        val value = DiscoveryRepository.anonymousRead {
-            called = true
-            read().also { status = (it.exceptionOrNull() as? Spotify.SpotifyException)?.statusCode }
+        var answered = false
+        val value = withTimeoutOrNull(SPOTIFY_READ_TIMEOUT_MS) {
+            DiscoveryRepository.anonymousRead {
+                called = true
+                read().also { status = (it.exceptionOrNull() as? Spotify.SpotifyException)?.statusCode }
+            }.also { answered = true }
         }
         currentCoroutineContext().ensureActive()
+        if (!answered) status = 429
         synchronized(this) {
             if (value != null) {
                 spotifyFailures = 0
