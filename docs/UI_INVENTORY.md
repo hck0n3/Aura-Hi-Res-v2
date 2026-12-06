@@ -5848,3 +5848,17 @@ estilo Spotify). Decisión delegada del mismo día: el interruptor es el ajuste 
 | Inicio ▸ tarjeta «Parece que no tienes conexión a internet.» ▸ «Continuar sin conexión» (teléfono, tableta y plegable) | Con «Modo sin conexión automático» encendido (el valor por defecto) el botón ya no enciende el interruptor manual «Modo sin conexión» de Ajustes: deja la app sin conexión solo durante este corte, y vuelve sola a en línea cuando internet responde, al cambiar de red, cuando Android da la red por buena o al tocar «Reintentar en línea». Con el automático apagado hace lo de siempre (enciende el manual). Mismo texto, mismo botón, mismo sitio; sustituye a «misma acción» del anexo 2026-12-05 (j) y de la fila de la superposición sin conexión de Inicio. |
 | Inicio / Biblioteca / Buscar / Novedades (teléfono y TV), reproductor, mini reproductor y Android Auto, con el automático encendido | Con Wi-Fi o datos conectados sin internet, en cuanto las pantallas lo detectan el reproductor pasa también a su sesión sin conexión (la cola a lo disponible sin conexión, el aviso «Sin conexión», Auto sin YouTube), aunque no esté sonando nada de la red; y en cuanto la app comprueba que internet responde vuelve solo (la cola anterior y «Conexión recuperada»), sin esperar a Android. Un Wi-Fi con portal sin iniciar sesión (hotel, aeropuerto) cuenta como sin internet. |
 | (sin pantalla) ▸ Ajustes ▸ Registros | Con datos sin cobertura o un Wi-Fi sin línea que Android sigue dando por buenos, la app le pide a Android que vuelva a comprobar esa red (como mucho una vez cada 45 s por red, nunca con VPN). En el registro salen las líneas nuevas `NET_STATE` y `NET_CHECK` (solo estados, nada del usuario). |
+
+## Anexo 2026-12-06 (L1): en la TV, las búsquedas recientes llevan la portada de lo que se buscó — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-05): «Modo TV: las búsquedas recientes tienen que tener las portadas de lo que he buscado». Decisión delegada:
+cada búsqueda escrita sigue siendo su tarjeta con su texto y lleva la portada del resultado principal de esa búsqueda (fila
+ROWL1A). Cambia la línea «búsquedas recientes» de los accesos con icono del anexo 2026-12-03 (2.ª ronda): ahora solo llevan el
+icono las que no tienen portada guardada.
+
+| Pantalla | Qué cambia |
+|---|---|
+| TV ▸ Buscar ▸ «Búsquedas recientes» | Cada tarjeta muestra la portada del primer resultado que dio esa búsqueda (canción, artista, álbum o lista, en el orden de YouTube), con el mismo texto debajo. Se guarda al abrirse sus resultados en la TV. Sin portada (búsquedas de antes de esta versión, hechas en el móvil, sin conexión o cuya búsqueda falló), el icono de historial de siempre. OK repite la búsqueda y la pulsación larga la borra (con su portada), como antes. |
+| TV ▸ Buscar ▸ una búsqueda reciente repetida | Vuelve al principio del estante y recupera su portada cuando llegan sus resultados. |
+| Ajustes ▸ Privacidad ▸ «Pausar historial de búsquedas» / «Borrar historial de búsquedas»; Buscar ▸ «Borrar todo» | Igual: con el historial en pausa no se guarda nada (tampoco la portada); borrar el historial se lleva las portadas. |
+| Móvil, tableta y plegable | Sin cambios (el historial del móvil sigue siendo de filas de texto con su icono). |
