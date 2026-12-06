@@ -104,9 +104,11 @@ class MusicRequestCardGuardTest {
         assertTrue(card.contains("tv = tv,"))
         val sheet = ui.substringAfter("private fun AuraMusicRequestSheet(").substringBefore("private fun AuraMusicRequestSheetBody(")
         val tvBranch = sheet.indexOf("if (tv) {")
-        assertTrue("the TV panel comes before the phone's glass window and bottom sheet", tvBranch in 0 until sheet.indexOf("AuraInWindowDialog("))
-        assertTrue(sheet.contains("TvMenuPanel("))
-        assertTrue("the remote lands on the microphone", sheet.contains("initialFocus = micFocus,") && sheet.contains("tvMicFocus = micFocus)"))
+        assertTrue("the TV page comes before the phone's glass window and bottom sheet", tvBranch in 0 until sheet.indexOf("AuraInWindowDialog("))
+        // T17 (owner 2026-12-06, DECISIONS.md: «Replace that, in TV form only, with a FULL-SCREEN TV page»): the TV menu panel
+        // docked at the right became the full-screen TV page (registry ROWN8A, test below).
+        assertTrue(sheet.contains("TvMusicRequestPage("))
+        assertFalse(sheet.contains("TvMenuPanel("))
 
         val body = ui.substringAfter("private fun AuraMusicRequestSheetBody(").substringBefore("private fun AuraMusicRequestResultCard(")
         assertTrue("no field focus on opening on the TV", body.contains("LaunchedEffect(Unit) { if (!tv) runCatching { focus.requestFocus() } }"))

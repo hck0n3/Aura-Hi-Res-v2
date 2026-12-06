@@ -83,7 +83,7 @@ import iad1tya.echo.music.ui.utils.rememberTvRowTrailingFocus
 import iad1tya.echo.music.ui.utils.tvRowTarget
 import iad1tya.echo.music.ui.utils.tvRowTrailingKeys
 import androidx.compose.ui.platform.LocalLayoutDirection
-import iad1tya.echo.music.ui.tv.TvMenuPanel
+import iad1tya.echo.music.ui.tv.TvMusicRequestPage
 import iad1tya.echo.music.ui.tv.TvMusicRequestTile
 import iad1tya.echo.music.ui.tv.rememberTvMenuRowFocus
 import iad1tya.echo.music.ui.tv.tvKeyboardOnOk
@@ -115,8 +115,8 @@ fun AuraMusicRequestCard(
     viewModel: MusicRequestViewModel = hiltViewModel(),
     /**
      * T9 (owner 2026-12-06: «la de Pedir música en modo TV tiene que estar adecuada a la interfaz de TV»): the TV's Inicio. The
-     * entrance is Inicio's TV tile ([TvMusicRequestTile]) and the sheet the TV menu panel; the relay below, the pause while it
-     * searches and the sheet's body are these same ones.
+     * entrance is Inicio's TV tile ([TvMusicRequestTile]) and the sheet a full-screen TV page (T17, [TvMusicRequestPage]); the
+     * relay below and the pause while it searches are these same ones.
      */
     tv: Boolean = false,
 ) {
@@ -244,19 +244,21 @@ private fun AuraMusicRequestSheet(
         prompt: String, provider: String, apiKey: String, baseUrl: String, model: String, focus: MusicRequestFocus,
     ) -> Unit,
 ) {
-    // T9: on the TV, the TV menu panel (the ⋯ menus' flat grey card on the right, no glass) instead of the phone's sheet, with
-    // the same body; the remote lands on the microphone, never on the field (the TV keyboard would cover the panel).
+    // T17 (owner 2026-12-06: «no me gusta como sale allá una esquina, no se adapta lo mejor al diseño de Spotify»): on the TV, a
+    // full-screen TV page instead of the TV menu panel docked at the right (row 960): the same request, results and history.
     if (tv) {
-        val micFocus = remember { FocusRequester() }
-        TvMenuPanel(
-            visible = true,
+        TvMusicRequestPage(
+            state = state,
+            last = last,
+            onSave = onSave,
+            onRemoveSong = onRemoveSong,
+            onDismissLast = onDismissLast,
+            onCancel = onCancel,
+            onNeedAlternate = onNeedAlternate,
+            onSaveAlternate = onSaveAlternate,
+            contextForAlternate = contextForAlternate,
+            onRequest = onRequest,
             onDismiss = onDismiss,
-            // The body brings its own 20 dp sides, as in the phone's sheet.
-            contentPadding = 0.dp,
-            initialFocus = micFocus,
-            content = {
-                AuraMusicRequestSheetBody(state = state, last = last, onSave = onSave, onRemoveSong = onRemoveSong, onDismissLast = onDismissLast, onCancel = onCancel, onNeedAlternate = onNeedAlternate, onSaveAlternate = onSaveAlternate, contextForAlternate = contextForAlternate, onRequest = onRequest, tvMicFocus = micFocus)
-            },
         )
         return
     }
@@ -1197,7 +1199,7 @@ private val REQUEST_CARD_SPRING = spring<androidx.compose.ui.unit.IntSize>(
 )
 
 /** Una sugerencia: su texto y, si lo lleva, el dato que se mete en él (el artista que suena). */
-private class MusicRequestSuggestion(val res: Int, val arg: String? = null)
+internal class MusicRequestSuggestion(val res: Int, val arg: String? = null)
 
 /**
  * Las sugerencias de la hoja: son descripciones de MOMENTO ("para estudiar", "para el gimnasio") en vez de
@@ -1208,7 +1210,7 @@ private class MusicRequestSuggestion(val res: Int, val arg: String? = null)
  * fondo, al azar. Se calcula UNA vez por apertura de la hoja (`remember`): las chips no cambian de sitio
  * mientras se miran.
  */
-private fun musicRequestSuggestions(currentArtist: String?): List<MusicRequestSuggestion> {
+internal fun musicRequestSuggestions(currentArtist: String?): List<MusicRequestSuggestion> {
     val hour = java.time.LocalTime.now().hour
     val timeOfDay = when (hour) {
         in 5..11 -> R.string.music_request_suggestion_morning
