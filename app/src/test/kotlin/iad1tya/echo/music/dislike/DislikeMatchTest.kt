@@ -69,9 +69,10 @@ class DislikeMatchTest {
         // One live filter for every radar screen: phone and TV Novedades (NovedadesViewModel) and the classic radar screen. It runs
         // after the «shown this visit» exception (a hidden card goes at once) and before «Estás al día» is decided.
         val view = src("releaseradar/ReleaseRadarFeed.kt").substringAfter("val view: Flow<RadarView> = combine(").substringBefore("init {")
-        val filter = ".filterNot { DislikeMatch.isDisliked(disliked, it) }"
+        // Row 968 added the hidden artists' names (a radar row with no artist id); the live filter is the same one.
+        val filter = ".filterNot { DislikeMatch.isDisliked(disliked, it, dislikedNames) }"
         // Rule 7: only a change of the hidden sets recomputes the radar, not every other preference write.
-        assertTrue(view.contains("DislikeStoreEntryPoint.get(context).disliked.distinctUntilChanged(),"))
+        assertTrue(view.contains("DislikeStoreEntryPoint.get(context).disliked.distinctUntilChanged()"))
         assertTrue(view.indexOf("ReleaseRadarRetention.visible(rows, retired.toSet(), shown, LocalDate.now())") in 0 until view.indexOf(filter))
         assertTrue(view.indexOf(filter) < view.indexOf("ReleaseRadarRetention.caughtUp(rows, visible,"))
         for (vm in listOf("viewmodels/NovedadesViewModel.kt", "viewmodels/ReleaseRadarViewModel.kt")) {
