@@ -1359,16 +1359,28 @@ private fun AuraLocalPlaylistHeader(
     // Wide pane (an unfolded foldable, a tablet): the cover on the LEFT and this information on its right — the album page's
     // design (registry 426, owner 2026-10-18: «que las listas en modo plegable se vean como el nuevo diseño de los
     // álbumes»); narrow: the centred column it always was.
+    // Registry ROWL4A: a list YouTube Music or Aura made wears the shared generated cover instead of the mosaic. A cover the
+    // user just chose with the ✎ wins at once, before the database row catches up.
+    val generated = auraGeneratedCoverFor(playlist.playlist)?.takeUnless { coverEditor.isCustomThumbnail }
     val cover: @Composable BoxScope.(Dp) -> Unit = { coverSize ->
-                when (playlist.thumbnails.size) {
-                    0 -> AuraCover(
+                when {
+                    generated != null -> AuraCover(
+                        thumbnailUrl = coverEditor.displayThumbnail,
+                        size = coverSize,
+                        seed = contextId,
+                        shape = AuraShapes.Artwork,
+                        decodeTo = 512,
+                        generated = generated,
+                    )
+
+                    playlist.thumbnails.isEmpty() -> AuraCover(
                         thumbnailUrl = null,
                         size = coverSize,
                         seed = contextId,
                         shape = AuraShapes.Artwork,
                     )
 
-                    1 -> AuraCover(
+                    playlist.thumbnails.size == 1 -> AuraCover(
                         thumbnailUrl = coverEditor.displayThumbnail,
                         size = coverSize,
                         seed = contextId,
@@ -1654,7 +1666,11 @@ private fun AuraLocalPlaylistHeader(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 AuraAlbumHero(
-                    thumbnailUrl = if (playlist.thumbnails.size == 1) coverEditor.displayThumbnail else null,
+                    thumbnailUrl = when {
+                        generated != null -> coverEditor.displayThumbnail
+                        playlist.thumbnails.size == 1 -> coverEditor.displayThumbnail
+                        else -> null
+                    },
                     albumId = null,
                     canvasPrimaryUrl = null,
                     canvasFallbackUrl = null,
@@ -1663,6 +1679,7 @@ private fun AuraLocalPlaylistHeader(
                     listState = listState,
                     seed = contextId,
                     mosaic = if (playlist.thumbnails.size >= 2) playlist.thumbnails else null,
+                    generated = generated?.copy(lettering = false),
                     overlay = if (editable) {
                         {
                             OverlayEditButton(

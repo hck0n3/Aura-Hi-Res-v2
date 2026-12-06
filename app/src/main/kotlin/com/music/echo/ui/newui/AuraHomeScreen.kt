@@ -2440,6 +2440,7 @@ internal fun AuraTypedYtCoverCard(
         fillBleed = fillBleed,
         decodeTo = decodeTo,
         onPlay = onPlay,
+        generated = (item as? PlaylistItem)?.let { auraGeneratedCoverFor(it) },
         badge = {
             badge?.invoke(this)
             // Hybrid badge: videos/EP/Single show a YTM text pill; albums/playlists/artists

@@ -802,6 +802,8 @@ internal fun AuraAlbumHero(
      * progressive blur is dropped while the canvas video plays, as [AuraWideTop] never had one. A still cover keeps it.
      */
     blurMovingMedia: Boolean = true,
+    /** A list YouTube Music or Aura made (registry ROWL4A): its generated cover, drawn instead of [mosaic] / [thumbnailUrl]'s image. */
+    generated: AuraGeneratedCover? = null,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         // Hoisted: inside the inner Box the closest implicit receiver is BoxScope, not
@@ -845,7 +847,7 @@ internal fun AuraAlbumHero(
             // Lean mode (registry 395): no blur sampling, a smaller decode — the hero keeps its scrim and its dissolve.
             val lean = rememberLeanMode()
             Box(modifier = Modifier.fillMaxSize().then(if (lean) Modifier else Modifier.hazeSource(heroHaze))) {
-                if (mosaic != null && mosaic.size >= 2) {
+                if (mosaic != null && mosaic.size >= 2 && generated == null) {
                     Column(Modifier.fillMaxSize()) {
                         repeat(2) { rowIndex ->
                             Row(Modifier.weight(1f)) {
@@ -874,6 +876,7 @@ internal fun AuraAlbumHero(
                         shape = androidx.compose.ui.graphics.RectangleShape,
                         decodeTo = if (lean) 640 else 1200,
                         ratio = 1f,
+                        generated = generated,
                     )
                 }
 

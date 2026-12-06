@@ -79,6 +79,7 @@ import coil3.request.crossfade
 import iad1tya.echo.music.R
 import iad1tya.echo.music.ui.newui.AuraBloomEntry
 import iad1tya.echo.music.ui.newui.AuraCover
+import iad1tya.echo.music.ui.newui.AuraGeneratedCover
 import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.auraGroundBrush
@@ -107,6 +108,8 @@ internal data class TvTile(
      * a dark plate. Only used while [artworkUrl] is null; never the pastel placeholder.
      */
     val icon: ImageVector? = null,
+    /** A list YouTube Music or Aura made: its generated cover (registry ROWL4A); [artworkUrl] stays the real artwork. */
+    val generated: AuraGeneratedCover? = null,
 )
 
 /**
@@ -160,6 +163,7 @@ internal fun TvCard(
                     seed = tile.key,
                     shape = shape,
                     decodeTo = TV_CARD_DECODE_PX,
+                    generated = tile.generated,
                 )
             }
             // The white outline fades in with the pop (TV_FOCUS_ANIM_MS), read in the layer: no recomposition per frame.
@@ -259,6 +263,7 @@ internal fun TvQuickTile(
                 seed = tile.key,
                 shape = RoundedCornerShape(0.dp),
                 decodeTo = 120,
+                generated = tile.generated,
             )
         }
         Text(

@@ -1045,6 +1045,7 @@ private fun AuraOnlinePlaylistHeader(
                 seed = playlist.id,
                 lean = rememberLeanMode(),
                 modifier = Modifier.padding(bottom = 8.dp),
+                generated = auraGeneratedCoverFor(playlist),
                 info = info,
             )
         } else {
@@ -1095,6 +1096,7 @@ private fun AuraOnlinePlaylistHeader(
                             shape = RectangleShape,
                             decodeTo = if (lean) 640 else 1200,
                             ratio = 1f,
+                            generated = auraGeneratedCoverFor(playlist)?.copy(lettering = false),
                         )
                     }
 

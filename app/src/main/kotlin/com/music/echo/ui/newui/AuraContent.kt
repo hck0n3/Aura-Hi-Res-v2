@@ -438,6 +438,8 @@ fun AuraCover(
      * When false, honour "Recortar las portadas" — Fit leaves gradient bars (horrible on video posters).
      */
     fillBleed: Boolean = true,
+    /** Registry ROWL4A: a list YouTube Music or Aura made draws the shared generated cover ([AuraGeneratedArt]) in this frame. */
+    generated: AuraGeneratedCover? = null,
     overlay: (@Composable BoxScope.() -> Unit)? = null,
 ) {
     val effectiveUrl = youtubeCoverOrFallback(seed, thumbnailUrl)
@@ -461,13 +463,17 @@ fun AuraCover(
             // Painted over the image (registry row 385): `.border` here sat UNDER the cover and never showed.
             .auraArtworkEdge(shape),
     ) {
-        AuraStableCoverImage(
-            url = effectiveUrl,
-            contentScale = contentScale,
-            decodeTo = decodeTo,
-            seed = effectiveSeed,
-            modifier = Modifier.fillMaxSize(),
-        )
+        if (generated != null) {
+            AuraGeneratedArt(cover = generated, artUrl = effectiveUrl, seed = effectiveSeed, frame = size, decodeTo = decodeTo)
+        } else {
+            AuraStableCoverImage(
+                url = effectiveUrl,
+                contentScale = contentScale,
+                decodeTo = decodeTo,
+                seed = effectiveSeed,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
         overlay?.invoke(this)
     }
 }
@@ -745,6 +751,8 @@ fun AuraCoverCard(
     fullTitle: Boolean = false,
     /** Explicit album / EP / single: the Apple-style «E» badge after the title. */
     explicit: Boolean = false,
+    /** See [AuraCover.generated] (registry ROWL4A). */
+    generated: AuraGeneratedCover? = null,
 ) {
     Column(
         modifier = modifier
@@ -772,6 +780,7 @@ fun AuraCoverCard(
             decodeTo = decodeTo,
             ratio = ratio,
             fillBleed = fillBleed,
+            generated = generated,
         ) {
             if (isActive) {
                 Box(
@@ -1130,6 +1139,8 @@ fun AuraSongRow(
     genre: String? = null,
     /** Wide columns only: the list has at least one known genre, so the genre cell is reserved on every row. */
     showGenreColumn: Boolean = false,
+    /** See [AuraCover.generated] (registry ROWL4A): a thumbnail, so the artwork alone on its colours. */
+    generated: AuraGeneratedCover? = null,
 ) {
     val playedCheck = playedInShuffle && !isActive
     val dimmed = dimContent || playedCheck
@@ -1173,6 +1184,7 @@ fun AuraSongRow(
                     shape = artworkShape,
                     ratio = artworkRatio,
                     fillBleed = true,
+                    generated = generated,
                 ) {
                     if (isActive) {
                         Box(

@@ -59,6 +59,8 @@ internal fun AuraWideTop(
      * Drawn inside the same [AURA_WIDE_TOP_COVER] artwork frame; [thumbnailUrl] still feeds the soft backdrop.
      */
     coverContent: (@Composable BoxScope.() -> Unit)? = null,
+    /** The square's generated cover (registry ROWL4A); the soft backdrop keeps [thumbnailUrl]'s own image. */
+    generated: AuraGeneratedCover? = null,
     info: @Composable ColumnScope.() -> Unit,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
@@ -112,6 +114,7 @@ internal fun AuraWideTop(
                         shape = AuraShapes.Artwork,
                         decodeTo = if (lean) 640 else 900,
                         ratio = 1f,
+                        generated = generated,
                         overlay = coverOverlay,
                     )
                 }

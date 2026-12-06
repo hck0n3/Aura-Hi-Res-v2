@@ -138,6 +138,8 @@ internal fun AuraLibraryCell(
      * of bleeding over the gutter into its neighbour.
      */
     bleed: Boolean = true,
+    /** A list YouTube Music or Aura made: its generated cover in both views (registry ROWL4A). */
+    generated: AuraGeneratedCover? = null,
 ) {
     if (viewType == LibraryViewType.LIST) {
         AuraSongRow(
@@ -153,6 +155,7 @@ internal fun AuraLibraryCell(
             onClick = onClick,
             onLongClick = onLongClick,
             modifier = if (bleed) modifier.auraBleedHorizontal(AuraSpacing.Gutter) else modifier,
+            generated = generated,
         )
     } else {
         AuraCoverCard(
@@ -170,6 +173,7 @@ internal fun AuraLibraryCell(
             onPlay = onPlay,
             fullTitle = fullTitle,
             badge = badge,
+            generated = generated,
         )
     }
 }

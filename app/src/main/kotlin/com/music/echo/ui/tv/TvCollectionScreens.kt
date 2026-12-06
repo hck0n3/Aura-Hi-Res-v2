@@ -88,6 +88,7 @@ import iad1tya.echo.music.ui.menu.SongMenu
 import iad1tya.echo.music.ui.menu.YouTubePlaylistMenu
 import iad1tya.echo.music.ui.menu.YouTubeSongMenu
 import iad1tya.echo.music.ui.newui.AuraCover
+import iad1tya.echo.music.ui.newui.AuraGeneratedCover
 import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.AuraPalette
 import iad1tya.echo.music.ui.newui.albumReleaseType
@@ -95,6 +96,7 @@ import iad1tya.echo.music.ui.newui.appleAudioLabel
 import iad1tya.echo.music.ui.newui.appleReleaseDateText
 import iad1tya.echo.music.ui.newui.albumStaticDescription
 import iad1tya.echo.music.ui.newui.auraAutoPlaylistTitle
+import iad1tya.echo.music.ui.newui.auraGeneratedCoverFor
 import iad1tya.echo.music.ui.newui.auraSortedCachedSongs
 import iad1tya.echo.music.ui.newui.auraStartLocalPlaylistShuffle
 import iad1tya.echo.music.ui.newui.auraStartSongCollectionShuffle
@@ -143,6 +145,8 @@ internal fun TvCollectionLayout(
     metaNote: String? = null,
     /** Drawn instead of the [coverUrl] cover, at the size the column gives it (the artist lists' 2×2 mosaic). */
     cover: (@Composable (Dp) -> Unit)? = null,
+    /** A list YouTube Music or Aura made: the [coverUrl] cover is its generated one (registry ROWL4A). */
+    generated: AuraGeneratedCover? = null,
 ) {
     val listState = rememberLazyListState()
     if (onNearEnd != null) {
@@ -181,6 +185,7 @@ internal fun TvCollectionLayout(
                             seed = seed,
                             shape = TvShapes.Card,
                             decodeTo = TV_BACKDROP_DECODE_PX,
+                            generated = generated,
                         )
                     }
                 }
@@ -637,6 +642,7 @@ internal fun TvOnlinePlaylistScreen(
     TvCollectionLayout(
         coverUrl = current.thumbnail,
         seed = current.id,
+        generated = auraGeneratedCoverFor(current),
         title = current.title,
         artistName = current.author?.name,
         artistAvatar = null,
@@ -821,6 +827,7 @@ internal fun TvLocalPlaylistScreen(
     TvCollectionLayout(
         coverUrl = cover,
         seed = current.id,
+        generated = auraGeneratedCoverFor(current.playlist),
         title = current.playlist.name,
         artistName = null,
         artistAvatar = null,

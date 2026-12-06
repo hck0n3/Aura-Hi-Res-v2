@@ -167,6 +167,8 @@ private class AuraQuickTile(
     val tone: Int = 0,
     /** A pinned playlist (owner 2026-12-02: the pins join this block): its cover fills the block instead of [icon]. */
     val thumbnailUrl: String? = null,
+    /** A pinned list YouTube Music or Aura made: its generated cover (registry ROWL4A). */
+    val generated: AuraGeneratedCover? = null,
     val onLongClick: (() -> Unit)? = null,
     val onClick: () -> Unit,
 )
@@ -419,6 +421,7 @@ internal fun AuraQuickAccess(
             subtitle = pinnedLabel,
             tone = 1 + i % 4,
             thumbnailUrl = pin.thumbnail,
+            generated = (pin as? com.music.innertube.models.PlaylistItem)?.let { auraGeneratedCoverFor(it) },
             onLongClick = { onPinLongClick(pin) },
             onClick = { onPinClick(pin) },
         )
@@ -471,6 +474,7 @@ private fun AuraQuickTileCard(tile: AuraQuickTile, isTvOrCar: Boolean, modifier:
                 size = AURA_QUICK_TILE_HEIGHT,
                 seed = tile.title,
                 shape = androidx.compose.ui.graphics.RectangleShape,
+                generated = tile.generated,
             )
         } else {
             AuraIconGlyph(

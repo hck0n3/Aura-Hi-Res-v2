@@ -192,6 +192,7 @@ constructor(
         viewModelScope.launch(Dispatchers.IO) {
             val ok = runCatching {
                 val playlist = PlaylistEntity(
+                    id = PlaylistEntity.generateAuraPlaylistId(),
                     name = (snapshot.title.trim().ifBlank { "Pedir música" } + " · 2").take(MAX_SAVED_NAME),
                     bookmarkedAt = LocalDateTime.now(),
                     isEditable = true,
@@ -228,6 +229,7 @@ constructor(
         viewModelScope.launch(Dispatchers.IO) {
             val ok = runCatching {
                 val playlist = PlaylistEntity(
+                    id = PlaylistEntity.generateAuraPlaylistId(),
                     name = snapshot.title.trim().ifBlank { "Pedir música" }.take(MAX_SAVED_NAME),
                     bookmarkedAt = LocalDateTime.now(),
                     isEditable = true,

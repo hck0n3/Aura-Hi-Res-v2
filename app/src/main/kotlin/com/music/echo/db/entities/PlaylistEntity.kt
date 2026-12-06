@@ -51,6 +51,18 @@ data class PlaylistEntity(
         const val DOWNLOADED_PLAYLIST_ID = "LP_DOWNLOADED"
 
         fun generatePlaylistId() = "LP" + RandomStringUtils.insecure().next(8, true, false)
+
+        /**
+         * Registry ROWL4A: a list Aura made for the user (AI generator, «Tu año en Aura», «Pedir música») wears the generated
+         * cover. Its id keeps [generatePlaylistId]'s shape — `LP` + 8 letters, which device sync reads as the user's own list
+         * (LibrarySyncCore.isOwnPlaylistId) — with [AURA_ID_MARK] as its first three letters, so the mark travels with the list.
+         */
+        const val AURA_ID_MARK = "Aur"
+
+        fun generateAuraPlaylistId() = "LP" + AURA_ID_MARK + RandomStringUtils.insecure().next(5, true, false)
+
+        fun isAuraPlaylistId(id: String) =
+            id.length == 10 && id.startsWith("LP$AURA_ID_MARK") && id.drop(2).all { it.isLetter() }
     }
 
     val shareLink: String?

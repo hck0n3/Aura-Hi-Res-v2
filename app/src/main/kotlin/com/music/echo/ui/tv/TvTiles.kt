@@ -35,6 +35,7 @@ import iad1tya.echo.music.ui.menu.YouTubeAlbumMenu
 import iad1tya.echo.music.ui.menu.YouTubeArtistMenu
 import iad1tya.echo.music.ui.menu.YouTubePlaylistMenu
 import iad1tya.echo.music.ui.menu.YouTubeSongMenu
+import iad1tya.echo.music.ui.newui.auraGeneratedCoverFor
 import iad1tya.echo.music.ui.newui.navigateOnce
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -91,6 +92,7 @@ internal fun YTItem.toTvTile(kinds: TvKinds): TvTile = when (this) {
         subtitle = tvSubtitle(kinds.playlist, author?.name),
         artworkUrl = thumbnail,
         description = songCountText,
+        generated = auraGeneratedCoverFor(this),
     )
     is ArtistItem -> TvTile(key = id, title = title, subtitle = null, artworkUrl = thumbnail, round = true)
 }
@@ -118,6 +120,7 @@ internal fun LocalItem.toTvTile(kinds: TvKinds): TvTile = when (this) {
         // `Playlist.thumbnailUrl` is always null: the cover is the list's own one or its first song's, as the Aura library
         // grid shows it (`playlist.thumbnails.firstOrNull()`).
         artworkUrl = tvPlaylistCover(playlist.thumbnailUrl, songCovers),
+        generated = auraGeneratedCoverFor(playlist),
     )
 }
 

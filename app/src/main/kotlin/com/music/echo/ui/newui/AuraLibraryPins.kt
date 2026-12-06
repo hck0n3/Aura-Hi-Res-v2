@@ -384,6 +384,7 @@ internal fun AuraPinCard(
         onPlay = if (resolved.pin.kind == LibraryPinKind.ALBUM) onPlay else null,
         // Lists show their whole name (registry row 399); the rest keep the two-line block.
         fullTitle = resolved.pin.kind == LibraryPinKind.PLAYLIST,
+        generated = resolved.playlist?.let { auraGeneratedCoverFor(it.playlist) },
     )
 }
 

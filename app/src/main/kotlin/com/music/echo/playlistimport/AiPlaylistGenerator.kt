@@ -678,6 +678,7 @@ object AiPlaylistGenerator {
             prompt.trim().ifBlank { prompt }.take(MAX_NAME_LENGTH - 9) + " (sin IA)"
         }
         val playlist = PlaylistEntity(
+            id = PlaylistEntity.generateAuraPlaylistId(),
             name = name,
             bookmarkedAt = LocalDateTime.now(),
             isEditable = true,

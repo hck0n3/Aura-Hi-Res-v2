@@ -1731,6 +1731,7 @@ fun AuraLibraryPlaylistsTab(
                 ),
                 thumbnailUrl = playlist.thumbnails.firstOrNull(),
                 seed = playlist.id,
+                generated = auraGeneratedCoverFor(playlist.playlist),
                 // The card must be the cell, or "Pequeño" would re-column the grid and keep drawing
                 // 150 dp cards inside 104 dp cells.
                 width = gridCellSize,

@@ -164,6 +164,7 @@ constructor(
                         .firstOrNull { it.playlist.name == name && it.playlist.isLocal && it.playlist.browseId == null }
                     if (existing != null) return@withContext existing.id
                     val playlist = PlaylistEntity(
+                        id = PlaylistEntity.generateAuraPlaylistId(),
                         name = name,
                         bookmarkedAt = LocalDateTime.now(),
                         isEditable = true,
