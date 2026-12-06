@@ -65,6 +65,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
+import com.music.innertube.models.ArtistItem
+import com.music.innertube.pages.SearchSummary
 import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
@@ -365,6 +367,10 @@ private fun TvSearchField(
 private fun tvIsSelectKey(key: Key): Boolean =
     key == Key.DirectionCenter || key == Key.Enter || key == Key.NumPadEnter
 
+/** «Todo» on the TV: the shelves that open with an artist go first; the rest keep YouTube's order. */
+internal fun tvArtistsFirst(summaries: List<SearchSummary>): List<SearchSummary> =
+    summaries.sortedBy { if (it.items.firstOrNull() is ArtistItem) 0 else 1 }
+
 /**
  * The results of a search on the TV: the chips of the Aura results (Todo, Canciones, Artistas, Álbumes, listas, Vídeos,
  * Podcasts) over shelves of cards — «Todo» is YouTube's summary, one shelf per section plus the podcasts; a filter is a grid
@@ -428,7 +434,7 @@ internal fun TvSearchResultScreen(
                 contentPadding = PaddingValues(bottom = 48.dp),
                 modifier = Modifier.fillMaxSize().focusRequester(memory.fallback).focusRestorer(),
             ) {
-                summary?.summaries.orEmpty().forEachIndexed { index, section ->
+                tvArtistsFirst(summary?.summaries.orEmpty()).forEachIndexed { index, section ->
                     if (section.items.isEmpty()) return@forEachIndexed
                     item(key = "tv_result_$index") {
                         TvShelf(title = section.title, modifier = Modifier.padding(bottom = TvSpacing.ShelfGap)) {
