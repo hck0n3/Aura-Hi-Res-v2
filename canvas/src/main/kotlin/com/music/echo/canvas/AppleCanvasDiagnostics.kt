@@ -12,4 +12,14 @@ object AppleCanvasDiagnostics {
     fun log(message: String) {
         runCatching { sink?.invoke(message) }
     }
+
+    private val failureCount = java.util.concurrent.atomic.AtomicLong()
+
+    /** Row ROWND4A: a provider request that got no answer (offline, error status, exception) — not a «this album has none». */
+    fun failed() {
+        failureCount.incrementAndGet()
+    }
+
+    /** How many [failed] so far: a lookup that saw this change is not kept as a lasting «none» (`CanvasAlbumMemo`). */
+    val failures: Long get() = failureCount.get()
 }

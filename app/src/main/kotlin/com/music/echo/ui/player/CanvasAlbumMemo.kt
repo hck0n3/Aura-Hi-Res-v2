@@ -25,7 +25,8 @@ import kotlinx.serialization.json.Json
 object CanvasAlbumMemo {
     sealed interface Answer {
         data class Hit(val artwork: CanvasArtwork) : Answer
-        data object None : Answer
+        /** [lasting] = the 24 h answer kept on disk (row ROWND4A), found with «Canvas de Spotify» off: it says nothing about Spotify. */
+        data class None(val lasting: Boolean = false) : Answer
     }
 
     @Serializable
@@ -35,12 +36,21 @@ object CanvasAlbumMemo {
     private const val MAX_ENTRIES = 300
     private const val HIT_TTL_MS = 7L * 24 * 60 * 60 * 1000
     private const val NONE_TTL_MS = 20L * 60 * 1000
+    /**
+     * Row ROWND4A (owner 2026-12-06: «que se quede en caché a menos que algo cambie»): «this album has none» from a lookup that
+     * every provider answered (no timeout, no error, no offline, Spotify off) is kept a day, on disk in [LASTING_FILE], so an album
+     * without one stops repeating its dozen searches every 20 minutes and after every restart. Anything less stays 20 min in memory.
+     */
+    private const val LASTING_FILE = "canvas_album_none.json"
+    private const val LASTING_NONE_TTL_MS = 24L * 60 * 60 * 1000
     /** A lookup that ran out of time is no answer: kept this long only, so the album's other songs do not repeat it each time. */
     const val TIMED_OUT_TTL_MS = 3L * 60 * 1000
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val hits = LinkedHashMap<String, Stored>(64, 0.75f, true)
     private val nones = HashMap<String, Long>()
+    /** Key → when the lasting «none» was saved, oldest first; at most [MAX_ENTRIES]. */
+    private val lastingNones = LinkedHashMap<String, Long>()
     private var loaded = false
 
     private val artistSeparators = Regex("\\s*(?:,|&|;|/|\\bfeat\\.?(?=\\s)|\\bft\\.?(?=\\s)|\\bfeaturing\\b)\\s*", RegexOption.IGNORE_CASE)
@@ -69,21 +79,49 @@ object CanvasAlbumMemo {
             hits.remove(key)
         }
         nones[key]?.let { until ->
-            if (now < until) return Answer.None
+            if (now < until) return Answer.None()
             nones.remove(key)
+        }
+        lastingNones[key]?.let { savedAt ->
+            if (now - savedAt in 0 until LASTING_NONE_TTL_MS) return Answer.None(lasting = true)
+            lastingNones.remove(key)
         }
         return null
     }
 
-    /** [artwork] null = the lookup ANSWERED «none» (never call this for a timeout). */
+    /**
+     * [artwork] null = the lookup ANSWERED «none» (never call this for a timeout). [lasting] = every provider asked answered «none»
+     * (row ROWND4A): kept on disk a day instead of 20 min in memory; it writes a file, so call it off the main thread.
+     */
     @Synchronized
-    fun remember(context: Context, key: String, artwork: CanvasArtwork?, now: Long = System.currentTimeMillis(), noneTtlMs: Long = NONE_TTL_MS) {
+    fun remember(
+        context: Context,
+        key: String,
+        artwork: CanvasArtwork?,
+        now: Long = System.currentTimeMillis(),
+        noneTtlMs: Long = NONE_TTL_MS,
+        lasting: Boolean = false,
+    ) {
         ensureLoaded(context)
         if (artwork == null || artwork.preferredAnimationUrl.isNullOrBlank()) {
-            nones[key] = now + noneTtlMs
+            if (lasting) {
+                nones.remove(key)
+                lastingNones.remove(key)
+                lastingNones[key] = now
+                while (lastingNones.size > MAX_ENTRIES) {
+                    val oldest = lastingNones.entries.iterator()
+                    if (!oldest.hasNext()) break
+                    oldest.next()
+                    oldest.remove()
+                }
+                persistNones(context)
+            } else {
+                nones[key] = now + noneTtlMs
+            }
             return
         }
         nones.remove(key)
+        if (lastingNones.remove(key) != null) persistNones(context)
         hits[key] = Stored(artwork, now)
         while (hits.size > MAX_ENTRIES) {
             val oldest = hits.entries.iterator()
@@ -102,6 +140,18 @@ object CanvasAlbumMemo {
             if (file.isFile) {
                 json.decodeFromString<Map<String, Stored>>(file.readText()).forEach { (k, v) -> hits[k] = v }
             }
+        }
+        runCatching {
+            val file = File(context.applicationContext.filesDir, LASTING_FILE)
+            if (file.isFile) {
+                json.decodeFromString<Map<String, Long>>(file.readText()).entries.sortedBy { it.value }.forEach { (k, v) -> lastingNones[k] = v }
+            }
+        }
+    }
+
+    private fun persistNones(context: Context) {
+        runCatching {
+            File(context.applicationContext.filesDir, LASTING_FILE).writeText(json.encodeToString<Map<String, Long>>(lastingNones.toMap()))
         }
     }
 

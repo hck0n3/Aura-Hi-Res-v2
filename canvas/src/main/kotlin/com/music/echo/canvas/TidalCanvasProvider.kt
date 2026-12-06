@@ -125,7 +125,10 @@ object TidalCanvasProvider {
                 parameter("types", types)
                 parameter("countryCode", countryCode)
             }
-            if (response.status != HttpStatusCode.OK) return null
+            if (response.status != HttpStatusCode.OK) {
+                AppleCanvasDiagnostics.failed()
+                return null
+            }
 
             val root = response.body<JsonObject>()
             val key = types.lowercase(Locale.ROOT) // "tracks" or "albums"
@@ -177,6 +180,7 @@ object TidalCanvasProvider {
             }
         } catch (e: Exception) {
             // Ignore & return null
+            AppleCanvasDiagnostics.failed()
         }
         return null
     }

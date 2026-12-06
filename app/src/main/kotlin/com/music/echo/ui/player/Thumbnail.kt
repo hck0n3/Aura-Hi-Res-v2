@@ -121,6 +121,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import iad1tya.echo.music.applecanvas.AppleMusicCanvasProvider
 import iad1tya.echo.music.canvas.AppleMusicArtistBackgroundProvider
 import java.util.Locale
@@ -1135,7 +1137,9 @@ internal suspend fun canvasLookupOverNetwork(
     cheap: CanvasCheapLookup,
 ): CanvasArtwork? {
     val memoKey = cheap.memoKey
-    val memo = cheap.memo
+    // Row ROWND4A: a lasting «none» was found with «Canvas de Spotify» off, so with the switch on it does not stop Spotify's search.
+    val memo = cheap.memo.takeUnless { it is CanvasAlbumMemo.Answer.None && it.lasting && enableSpotifyCanvas }
+    val failuresBefore = iad1tya.echo.music.canvas.AppleCanvasDiagnostics.failures
 
     // Overall cap: a slow/hanging canvas provider used to leave canvasFetchInFlight stuck
     // true forever (had to leave/re-enter to retry). The timeout guarantees it resets.
@@ -1306,7 +1310,15 @@ internal suspend fun canvasLookupOverNetwork(
     // A cover the providers DID return but this check rejected is not «there is none» (row 578): remembering it as none
     // froze the player for 20 minutes while the album page, which accepts it, kept animating.
     if (memoKey != null && memo == null && lookupAnswered && !albumRetryTimedOut && (validated != null || fetched == null || albumRetryRan)) {
-        CanvasAlbumMemo.remember(memoContext, memoKey, validated)
+        // Row ROWND4A: every provider asked answered «none» (none failed meanwhile, Spotify not in play, not cancelled): kept a day on
+        // disk. Anything less (a cover rejected by the check, a failed request) keeps the 20 min in memory.
+        val lastingNone = validated == null && fetched == null && !enableSpotifyCanvas &&
+            iad1tya.echo.music.canvas.AppleCanvasDiagnostics.failures == failuresBefore && currentCoroutineContext().isActive
+        if (lastingNone) {
+            withContext(Dispatchers.IO) { CanvasAlbumMemo.remember(memoContext, memoKey, null, lasting = true) }
+        } else {
+            CanvasAlbumMemo.remember(memoContext, memoKey, validated)
+        }
         // Function 3: what this search found helps everyone else (the cache refuses anything off-key or off-host).
         if (validated != null) iad1tya.echo.music.edge.EdgeClient.canvasShare(memoContext, memoKey, validated)
     } else if (memoKey != null && memo == null && albumRetryTimedOut) {

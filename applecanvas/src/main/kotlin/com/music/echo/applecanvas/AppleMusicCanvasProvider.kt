@@ -174,6 +174,7 @@ object AppleMusicCanvasProvider {
             if (response.status != HttpStatusCode.OK) {
                 AppleCanvasLogger.w("search failed with status ${response.status}")
                 AppleCanvasDiagnostics.log("APPLE_CANVAS search status=${response.status.value}")
+                AppleCanvasDiagnostics.failed()
                 if (response.status == HttpStatusCode.Unauthorized || response.status == HttpStatusCode.Forbidden) {
                     AppleMusicTokenProvider.invalidate()
                 }
@@ -331,6 +332,7 @@ object AppleMusicCanvasProvider {
         }.onFailure {
             if (it is CancellationException) throw it
             AppleCanvasLogger.e(it, "error in searchAndFetchMotion for $term")
+            AppleCanvasDiagnostics.failed()
         }.getOrNull()
     }
 
@@ -360,6 +362,7 @@ object AppleMusicCanvasProvider {
             if (response.status != HttpStatusCode.OK) {
                 AppleCanvasLogger.w("album fetch failed for $albumId: ${response.status}")
                 AppleCanvasDiagnostics.log("APPLE_CANVAS album status=${response.status.value}")
+                AppleCanvasDiagnostics.failed()
                 if (response.status == HttpStatusCode.Unauthorized || response.status == HttpStatusCode.Forbidden) {
                     AppleMusicTokenProvider.invalidate()
                 }
@@ -406,6 +409,7 @@ object AppleMusicCanvasProvider {
         }.onFailure {
             if (it is CancellationException) throw it
             AppleCanvasLogger.e(it, "error in fetchMotionArtwork for $albumId")
+            AppleCanvasDiagnostics.failed()
         }.getOrNull()
     }
 
