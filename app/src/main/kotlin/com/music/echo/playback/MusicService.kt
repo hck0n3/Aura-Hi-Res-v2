@@ -13493,7 +13493,7 @@ class MusicService :
             }
             // ROWN6A: with the URLs in place, the first seconds of the next songs go to disk (inside preloadJob, so a
             // new track or queue change cancels it like the rest of this pass).
-            prefetchUpcomingHeads(planned.map { it.mediaId }, urlOnlyPreload)
+            prefetchUpcomingHeads(planned.map { it.mediaId }, preloadLimit, urlOnlyPreload)
         }
     }
 
@@ -13503,7 +13503,7 @@ class MusicService :
      * skip or a crossfade starts from disk instead of waiting for the first network bytes. Never resolves a URL, never
      * retries, one song at a time; decisions in [HeadPrefetchPlanning]. IO, called from [preloadUpcomingItems].
      */
-    private suspend fun prefetchUpcomingHeads(planned: List<String>, urlOnlyPreload: Boolean) {
+    private suspend fun prefetchUpcomingHeads(planned: List<String>, limit: Int, urlOnlyPreload: Boolean) {
         val allowed = HeadPrefetchPlanning.allowed(
             dataSaver = dataSaverEnabled,
             urlOnlyPreload = urlOnlyPreload,
@@ -13516,8 +13516,11 @@ class MusicService :
             songCacheDisabled = iad1tya.echo.music.App.songCacheSizeMb(this) == 0,
         )
         if (!allowed) return
+        // With shuffle on, the queue's next positions are not the next songs: heads only for the planned ones that play next.
+        val playOrder = withContext(Dispatchers.Main) { upcomingInPlayOrder(limit) }
         val saverNow by lazy(LazyThreadSafetyMode.NONE) { NetworkStreamQuality.saverForCurrentNetwork(connectivityManager) }
-        val targets = HeadPrefetchPlanning.targets(planned, isLocalMediaId = { it.isLocalMediaId() }) { mediaId ->
+        val nextToPlay = HeadPrefetchPlanning.inPlayOrder(planned, playOrder, limit)
+        val targets = HeadPrefetchPlanning.targets(nextToPlay, isLocalMediaId = { it.isLocalMediaId() }) { mediaId ->
             // The same live-and-reusable test as the preload's hasCachedUrl: the URL the resolver will serve.
             songUrlCache[mediaId]?.takeIf { entry ->
                 entry.expiresAt > System.currentTimeMillis() &&
@@ -13534,18 +13537,34 @@ class MusicService :
             }
         }
         for (target in targets) {
-            // The song playing now always wins: only while it is READY, the target is still ahead in the queue and no
+            // The song playing now always wins: only while it is READY, the target is still ahead in play order and no
             // stream resolve of the player is running. Checked once per song, never waited for.
             val stillAhead = withContext(Dispatchers.Main) {
-                val index = player.currentMediaItemIndex
-                player.playbackState == Player.STATE_READY && index != C.INDEX_UNSET &&
-                    (1..PreloadPlanning.upcomingLookahead(player.mediaItemCount, index))
-                        .any { player.getMediaItemAt(index + it).mediaId == target.mediaId }
+                player.playbackState == Player.STATE_READY &&
+                    target.mediaId in upcomingInPlayOrder(PreloadPlanning.MAX_LOOKAHEAD)
             }
             if (!stillAhead || audioStreamResolveInFlight.get() > 0 || YTPlayerUtils.isStreamResolveBusy) return
             val url = songUrlCache[target.mediaId]?.url ?: continue
             writeStreamHead(target.mediaId, url, target.bytes)
         }
+    }
+
+    /**
+     * ROWN6A: the ids of the next [count] songs in the order the player plays them — the shuffle order when shuffle is
+     * on (`getNextWindowIndex`, the same walk as [findNextOfflinePlayableIndex]); never wraps around. Main thread.
+     */
+    private fun upcomingInPlayOrder(count: Int): List<String> {
+        val timeline = player.currentTimeline
+        var index = player.currentMediaItemIndex
+        if (timeline.isEmpty || index == C.INDEX_UNSET) return emptyList()
+        val window = Timeline.Window()
+        val ids = ArrayList<String>()
+        while (ids.size < count) {
+            index = timeline.getNextWindowIndex(index, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
+            if (index == C.INDEX_UNSET) break
+            ids.add(timeline.getWindow(index, window).mediaItem.mediaId)
+        }
+        return ids
     }
 
     /**

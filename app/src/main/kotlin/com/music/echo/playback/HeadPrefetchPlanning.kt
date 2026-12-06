@@ -23,8 +23,8 @@ object HeadPrefetchPlanning {
 
     /**
      * Content-metadata name (media3's `custom_` namespace) stamped on a cache key before the prefetch writes its head.
-     * A key that carries it and holds no more than [NEXT_HEAD_BYTES] was never played past its head: «En caché» must
-     * not list it ([headOnly]).
+     * A key that carries it, has no length recorded and holds no more than [NEXT_HEAD_BYTES] was never played past its
+     * head: «En caché» must not list it ([headOnly]).
      */
     const val HEAD_MARKER = "custom_aura_head_prefetch"
 
@@ -66,8 +66,19 @@ object HeadPrefetchPlanning {
     data class Target(val mediaId: String, val bytes: Long)
 
     /**
-     * [planned] = the ids [PreloadPlanning.planItems] planned this pass, in queue order (already cut to the user's
-     * limit, without fully downloaded songs). [streamFor] returns the song's live, reusable URL, or null (never
+     * [planned] cut to the songs that really play next: [playOrder] = the upcoming ids in the order the player plays them
+     * (the shuffle order when shuffle is on), [limit] = the user's preload limit. Without shuffle both orders match and
+     * [planned] comes back unchanged; with shuffle the queue's next positions are not the next songs, so only a planned
+     * song among the next [limit] to play keeps its head (a head anywhere else is data spent for no skip).
+     */
+    fun inPlayOrder(planned: List<String>, playOrder: List<String>, limit: Int): List<String> {
+        val plannedIds = planned.toSet()
+        return playOrder.take(limit).distinct().filter { it in plannedIds }
+    }
+
+    /**
+     * [planned] = the ids [PreloadPlanning.planItems] planned this pass, in play order ([inPlayOrder]; already cut to
+     * the user's limit, without fully downloaded songs). [streamFor] returns the song's live, reusable URL, or null (never
      * resolved for the prefetch). Only YouTube streams (googlevideo with an itag: the key `yt-stream-<id>-<itag>`)
      * qualify; local songs never; a song whose whole stream fits in its head is skipped (never whole tracks).
      */
@@ -95,6 +106,11 @@ object HeadPrefetchPlanning {
     fun shouldWrite(cachedFromStart: Long, cachedTotal: Long, marked: Boolean, bytes: Long): Boolean =
         cachedFromStart < bytes && (cachedTotal == 0L || (marked && cachedTotal <= NEXT_HEAD_BYTES))
 
-    /** True for a key that holds only what this prefetch wrote: not a song the user has cached. */
-    fun headOnly(marked: Boolean, cachedTotal: () -> Long): Boolean = marked && cachedTotal() <= NEXT_HEAD_BYTES
+    /**
+     * True for a key that holds only what this prefetch wrote: not a song the user has cached. [contentLengthKnown]: the
+     * key has its total length recorded — the prefetch never records one, the player's cache layer does as soon as it
+     * streams the song — so a short song played whole within [NEXT_HEAD_BYTES] still counts as cached.
+     */
+    fun headOnly(marked: Boolean, contentLengthKnown: Boolean, cachedTotal: () -> Long): Boolean =
+        marked && !contentLengthKnown && cachedTotal() <= NEXT_HEAD_BYTES
 }

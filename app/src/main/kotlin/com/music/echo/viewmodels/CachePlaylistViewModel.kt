@@ -56,10 +56,13 @@ class CachePlaylistViewModel @Inject constructor(
                     .let { length -> length > 0 && playerCache.isCached(key, 0, length) }
         }
 
-    private fun isPrefetchedHeadOnly(key: String): Boolean =
-        HeadPrefetchPlanning.headOnly(
-            marked = playerCache.getContentMetadata(key).get(HeadPrefetchPlanning.HEAD_MARKER, 0L) == 1L,
+    private fun isPrefetchedHeadOnly(key: String): Boolean {
+        val metadata = playerCache.getContentMetadata(key)
+        return HeadPrefetchPlanning.headOnly(
+            marked = metadata.get(HeadPrefetchPlanning.HEAD_MARKER, 0L) == 1L,
+            contentLengthKnown = androidx.media3.datasource.cache.ContentMetadata.getContentLength(metadata) > 0,
         ) { playerCache.getCachedSpans(key).sumOf { it.length } }
+    }
 
     init {
         // Run off the main thread: the DataStore reads and SimpleCache key-scans below

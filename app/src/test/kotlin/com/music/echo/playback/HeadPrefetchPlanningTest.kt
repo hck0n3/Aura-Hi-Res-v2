@@ -97,6 +97,26 @@ class HeadPrefetchPlanningTest {
     }
 
     @Test
+    fun `without shuffle the play order is the plan, unchanged`() {
+        assertEquals(listOf("a", "b"), HeadPrefetchPlanning.inPlayOrder(listOf("a", "b"), listOf("a", "b", "c", "d"), limit = 2))
+        // The next song is downloaded (not planned): the 2nd keeps its place, as in the plan.
+        assertEquals(listOf("b"), HeadPrefetchPlanning.inPlayOrder(listOf("b"), listOf("a", "b", "c"), limit = 2))
+        assertEquals(listOf("a"), HeadPrefetchPlanning.inPlayOrder(listOf("a"), listOf("a", "a", "b"), limit = 2))
+        assertTrue(HeadPrefetchPlanning.inPlayOrder(emptyList(), listOf("a", "b"), limit = 0).isEmpty())
+    }
+
+    @Test
+    fun `with shuffle only planned songs that play next get a head, in play order`() {
+        // Review: the plan follows the queue (index + 1, + 2); with shuffle the next songs are other ones.
+        assertTrue(HeadPrefetchPlanning.inPlayOrder(listOf("b", "c"), listOf("q", "f"), limit = 2).isEmpty())
+        // «Reproducir a continuación» puts the song next in both orders.
+        assertEquals(listOf("b"), HeadPrefetchPlanning.inPlayOrder(listOf("b", "c"), listOf("b", "q"), limit = 2))
+        assertEquals(listOf("c", "b"), HeadPrefetchPlanning.inPlayOrder(listOf("b", "c"), listOf("c", "b"), limit = 2))
+        // A planned song further than the limit in play order gets nothing.
+        assertTrue(HeadPrefetchPlanning.inPlayOrder(listOf("b", "c"), listOf("q", "f", "b"), limit = 2).isEmpty())
+    }
+
+    @Test
     fun `a skipped song keeps the tiers of the songs after it`() {
         val result = targets(listOf("a", "b"), local = setOf("a"))
         assertEquals(listOf(HeadPrefetchPlanning.Target("b", 192 * kb)), result)
@@ -115,10 +135,12 @@ class HeadPrefetchPlanningTest {
 
     @Test
     fun `only a key holding just the prefetched head is hidden from En cache`() {
-        assertTrue(HeadPrefetchPlanning.headOnly(marked = true) { 384 * kb })
-        assertTrue(HeadPrefetchPlanning.headOnly(marked = true) { 0L })
-        assertFalse("played past its head", HeadPrefetchPlanning.headOnly(marked = true) { 384 * kb + 1 })
-        assertFalse(HeadPrefetchPlanning.headOnly(marked = false) { error("bytes are only read for a marked key") })
+        assertTrue(HeadPrefetchPlanning.headOnly(marked = true, contentLengthKnown = false) { 384 * kb })
+        assertTrue(HeadPrefetchPlanning.headOnly(marked = true, contentLengthKnown = false) { 0L })
+        assertFalse("played past its head", HeadPrefetchPlanning.headOnly(marked = true, contentLengthKnown = false) { 384 * kb + 1 })
+        assertFalse(HeadPrefetchPlanning.headOnly(marked = false, contentLengthKnown = false) { error("bytes are only read for a marked key") })
+        // Review: a short song (≤ 384 KB) the player streamed whole has its length recorded — it is a cached song.
+        assertFalse("short song played whole", HeadPrefetchPlanning.headOnly(marked = true, contentLengthKnown = true) { 330 * kb })
     }
 
     // ------------------------------------------------------------------ wiring (guardian)
@@ -139,7 +161,7 @@ class HeadPrefetchPlanningTest {
     fun `ROWN6A heads run inside the preload job, after the URLs, and never resolve`() {
         val service = main("playback/MusicService.kt")
         val preload = service.substringAfter("private fun preloadUpcomingItems() {").substringBefore("private suspend fun prefetchUpcomingHeads(")
-        val call = preload.indexOf("prefetchUpcomingHeads(planned.map { it.mediaId }, urlOnlyPreload)")
+        val call = preload.indexOf("prefetchUpcomingHeads(planned.map { it.mediaId }, preloadLimit, urlOnlyPreload)")
         assertTrue(call > preload.indexOf("preloadJob = scope.launch(kotlinx.coroutines.Dispatchers.IO) {"))
         assertTrue(call > preload.indexOf("Preloaded lyrics for \$mediaId"))
         val heads = service.substringAfter("private suspend fun prefetchUpcomingHeads(").substringBefore("\n    }\n")
@@ -149,6 +171,13 @@ class HeadPrefetchPlanningTest {
         // The song playing now always wins.
         assertTrue(heads.contains("player.playbackState == Player.STATE_READY"))
         assertTrue(heads.contains("audioStreamResolveInFlight.get() > 0 || YTPlayerUtils.isStreamResolveBusy"))
+        // Review: targets and the still-ahead check follow the PLAY order (shuffle), never the queue index.
+        assertTrue(heads.contains("HeadPrefetchPlanning.inPlayOrder(planned, playOrder, limit)"))
+        assertTrue(heads.contains("HeadPrefetchPlanning.targets(nextToPlay,"))
+        assertTrue(heads.contains("target.mediaId in upcomingInPlayOrder(PreloadPlanning.MAX_LOOKAHEAD)"))
+        assertFalse(heads.contains("getMediaItemAt("))
+        val order = service.substringAfter("private fun upcomingInPlayOrder(").substringBefore("\n    }\n")
+        assertTrue(order.contains("timeline.getNextWindowIndex(index, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)"))
     }
 
     @Test
@@ -191,5 +220,7 @@ class HeadPrefetchPlanningTest {
         val ids = vm.substringAfter("val cachedIds = playerCache.keys").substringBefore(".toSet()")
         assertTrue(ids.indexOf(".filterNot { key -> isPrefetchedHeadOnly(key) }") in 0 until ids.indexOf(".mapNotNull"))
         assertTrue(vm.contains("HeadPrefetchPlanning.HEAD_MARKER"))
+        // Review: a key whose length the player recorded (a short song played whole) is never hidden.
+        assertTrue(vm.contains("contentLengthKnown = androidx.media3.datasource.cache.ContentMetadata.getContentLength(metadata) > 0"))
     }
 }
