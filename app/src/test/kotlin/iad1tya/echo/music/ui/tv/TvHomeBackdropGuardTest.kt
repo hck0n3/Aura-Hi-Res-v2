@@ -119,4 +119,22 @@ class TvHomeBackdropGuardTest {
         assertTrue(loop.contains("onFirstFrame: (() -> Unit)? = null,"))
         assertTrue(loop.contains("isVideoReady = true\n                    currentOnFirstFrame?.invoke()"))
     }
+
+    /**
+     * Row ROWN8D (owner 2026-12-06, T20: «las canciones en modo TV, si tienen portada animada, ponlas de fondo así como cuando
+     * pones un vídeo»): the TV player's Canvas also stays off with «Ahorro de datos», as the album page's does — no loop and no
+     * lookup over the network; every other gate of row 940 stays.
+     */
+    @Test
+    fun `the TV player's Canvas stays off with Ahorro de datos, lookup included`() {
+        val player = main("ui/tv/TvNowPlaying.kt")
+        assertTrue(player.contains("val dataSaver by rememberPreference(DataSaverEnabledKey, false)"))
+        assertTrue(
+            player.contains(
+                "val canvasWanted = rememberCanvasAnimationEnabled() && !videoMode && !showLyrics && !infoOpen && !queueOpen && !isCasting && !dataSaver",
+            ),
+        )
+        // The lookup (and its network) only runs while the Canvas is wanted.
+        assertTrue(player.contains("LaunchedEffect(mediaMetadata?.id, canvasWanted) {\n        if (!canvasWanted) return@LaunchedEffect"))
+    }
 }

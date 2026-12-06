@@ -6294,3 +6294,13 @@ diferente en vez de todo el nombre para que quede mejor en el diseño». Móvil,
 |---|---|
 | Lista propia (Aura) ▸ cabecera | La fila a todo lo ancho «Mezcla inteligente» deja su sitio a un círculo con un icono nuevo (flechas de aleatorio con una chispa) en la fila de círculos, entre «Descargar» y «Más». Pulsación larga: muestra su nombre. Mientras se prepara, el giro va en el círculo. La pulsación larga de «Aleatorio» sigue abriendo el menú (en la TV, el panel de la derecha, fila ROWN8B). |
 | Al empezar una mezcla | Aviso: «Mezcla inteligente: tu lista en aleatorio con canciones nuevas que encajan con ella. Las sugerencias van marcadas en la cola.» Sin sugerencias o con muy pocas canciones por escuchar, siguen saliendo los avisos de siempre en su lugar. |
+
+## Anexo 2026-12-06 (T20): en la TV, la portada animada de fondo del reproductor respeta «Ahorro de datos» — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-06): «las canciones en modo TV, si tienen portada animada, ponlas de fondo así como cuando pones un vídeo, o
+adáptalas tú». El fondo animado ya existía desde la 2.0.70-beta2 (fila 940, anexo 2026-12-05); solo en la forma TV (fila ROWN8D).
+
+| Pantalla | Qué cambia |
+|---|---|
+| TV ▸ reproductor, con «Ahorro de datos» encendido | No se busca ni se reproduce la portada animada de fondo: la foto del artista como sin Canvas (la regla de la portada animada de la página del álbum). Con «Ahorro de datos» apagado, igual que en la 2.0.70-beta2. |
+| Móvil, tableta, plegable, Ajustes en la TV | Sin cambios. |
