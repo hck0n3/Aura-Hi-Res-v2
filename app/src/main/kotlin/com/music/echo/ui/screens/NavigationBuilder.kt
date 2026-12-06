@@ -77,9 +77,15 @@ import iad1tya.echo.music.ui.newui.TopPlaylistScreenHost
 import iad1tya.echo.music.ui.tv.TV_ARTIST_SONGS_MANAGE_ROUTE
 import iad1tya.echo.music.ui.tv.TV_AUTO_PLAYLIST_MANAGE_ROUTE
 import iad1tya.echo.music.ui.tv.TV_CACHE_PLAYLIST_MANAGE_ROUTE
+import iad1tya.echo.music.ui.tv.TV_HISTORY_MANAGE_ROUTE
 import iad1tya.echo.music.ui.tv.TV_LIBRARY_MANAGE_ROUTE
+import iad1tya.echo.music.ui.tv.TV_LOCAL_SONGS_MANAGE_ROUTE
 import iad1tya.echo.music.ui.tv.TV_PLAYLIST_MANAGE_ROUTE
+import iad1tya.echo.music.ui.tv.TV_PODCASTS_MANAGE_ROUTE
+import iad1tya.echo.music.ui.tv.TV_RECOGNITION_HISTORY_MANAGE_ROUTE
+import iad1tya.echo.music.ui.tv.TV_STATS_MANAGE_ROUTE
 import iad1tya.echo.music.ui.tv.TV_TOP_PLAYLIST_MANAGE_ROUTE
+import iad1tya.echo.music.ui.tv.TvAccountScreen
 import iad1tya.echo.music.ui.tv.TvAlbumScreen
 import iad1tya.echo.music.ui.tv.TvArtistItemsScreen
 import iad1tya.echo.music.ui.tv.TvArtistScreen
@@ -89,15 +95,20 @@ import iad1tya.echo.music.ui.tv.TvAutoPlaylistScreen
 import iad1tya.echo.music.ui.tv.TvBrowseScreen
 import iad1tya.echo.music.ui.tv.TvCachePlaylistScreen
 import iad1tya.echo.music.ui.tv.TvFavoriteAlbumsScreen
+import iad1tya.echo.music.ui.tv.TvHistoryScreen
 import iad1tya.echo.music.ui.tv.TvHomeScreen
 import iad1tya.echo.music.ui.tv.TvLibraryScreen
 import iad1tya.echo.music.ui.tv.TvLocalPlaylistScreen
+import iad1tya.echo.music.ui.tv.TvLocalSongsScreen
 import iad1tya.echo.music.ui.tv.TvMoodAndGenresScreen
 import iad1tya.echo.music.ui.tv.TvNovedadesScreen
 import iad1tya.echo.music.ui.tv.TvOnlinePlaylistScreen
+import iad1tya.echo.music.ui.tv.TvPodcastScreen
+import iad1tya.echo.music.ui.tv.TvRecognitionHistoryScreen
 import iad1tya.echo.music.ui.tv.TvSearchResultScreen
 import iad1tya.echo.music.ui.tv.TvScaled
 import iad1tya.echo.music.ui.tv.TvSearchScreen
+import iad1tya.echo.music.ui.tv.TvStatsScreen
 import iad1tya.echo.music.ui.tv.TvTopPlaylistScreen
 import iad1tya.echo.music.ui.utils.rememberIsTvShell
 
@@ -168,10 +179,20 @@ fun NavGraphBuilder.navigationBuilder(
     // chat message, so the old screen talked an extension only our own clients understood.
 
     composable("history") {
+        if (rememberIsTvShell()) TvScaled { TvHistoryScreen(navController) } else HistoryScreen(navController)
+    }
+
+    // TV shell: «Gestionar» of Historial opens its full page (search, selection and its menu).
+    composable(TV_HISTORY_MANAGE_ROUTE) {
         HistoryScreen(navController)
     }
 
     composable("local_songs") {
+        if (rememberIsTvShell()) TvScaled { TvLocalSongsScreen(navController) } else LocalSongScreen(navController)
+    }
+
+    // TV shell: «Gestionar» of Local opens its full page (search, order, the device scan and its folders).
+    composable(TV_LOCAL_SONGS_MANAGE_ROUTE) {
         LocalSongScreen(navController)
     }
 
@@ -184,9 +205,18 @@ fun NavGraphBuilder.navigationBuilder(
     }
 
     composable("stats") {
-        AuraSettingsPaneFrame(navController, it) {
-            StatsScreenHost(navController)
+        if (rememberIsTvShell()) {
+            TvScaled { TvStatsScreen(navController) }
+        } else {
+            AuraSettingsPaneFrame(navController, it) {
+                StatsScreenHost(navController)
+            }
         }
+    }
+
+    // TV shell: «Gestionar» of Estadísticas opens its full page (the listening summary and «Tus hábitos»).
+    composable(TV_STATS_MANAGE_ROUTE) {
+        StatsScreenHost(navController)
     }
 
     // Registry row 910: «Tu año en Aura» («2026») / «Tu mes» («2026-11»).
@@ -202,8 +232,12 @@ fun NavGraphBuilder.navigationBuilder(
     }
 
     composable("account") {
-        AuraSettingsPaneFrame(navController, it) {
-            AccountScreen(navController, scrollBehavior)
+        if (rememberIsTvShell()) {
+            TvScaled { TvAccountScreen(navController) }
+        } else {
+            AuraSettingsPaneFrame(navController, it) {
+                AccountScreen(navController, scrollBehavior)
+            }
         }
     }
 
@@ -906,6 +940,11 @@ fun NavGraphBuilder.navigationBuilder(
             },
         ),
     ) {
+        if (rememberIsTvShell()) TvScaled { TvPodcastScreen(navController) } else PodcastScreen(navController)
+    }
+
+    // TV shell: «Buscar» of Podcasts opens its full page (the search and the region of the charts).
+    composable(TV_PODCASTS_MANAGE_ROUTE) {
         PodcastScreen(navController)
     }
 
@@ -925,6 +964,11 @@ fun NavGraphBuilder.navigationBuilder(
     }
 
     composable("recognition_history") {
+        if (rememberIsTvShell()) TvScaled { TvRecognitionHistoryScreen(navController) } else RecognitionHistoryScreen(navController)
+    }
+
+    // TV shell: «Gestionar» of the recognition history opens its full page (search, clear all).
+    composable(TV_RECOGNITION_HISTORY_MANAGE_ROUTE) {
         RecognitionHistoryScreen(navController)
     }
     composable("settings/changelog") {

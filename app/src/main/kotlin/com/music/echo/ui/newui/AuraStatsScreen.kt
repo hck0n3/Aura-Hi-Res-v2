@@ -50,8 +50,11 @@ import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
 import iad1tya.echo.music.cloud.BestSourcePolicy
+import iad1tya.echo.music.db.entities.Song
+import iad1tya.echo.music.db.entities.SongWithStats
 import iad1tya.echo.music.extensions.toMediaItem
 import iad1tya.echo.music.models.toMediaMetadata
+import iad1tya.echo.music.playback.PlayerConnection
 import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.playback.queues.YouTubeQueue
 import iad1tya.echo.music.ui.component.LocalMenuState
@@ -256,25 +259,7 @@ fun AuraStatsScreen(
                                     isPlaying = isPlaying,
                                     onClick = {
                                         ActionLog.tap(ActionId.STATS_SONG)
-                                        if (song.id == mediaMetadata?.id) {
-                                            playerConnection.togglePlayPause()
-                                        } else if (original != null && BestSourcePolicy.sourceOf(song.id) != BestSourcePolicy.Source.ONLINE) {
-                                            // Row 909: a phone or cloud song has no YouTube «next» to build a radio
-                                            // from; it plays itself, as from Biblioteca.
-                                            playerConnection.playQueue(
-                                                ListQueue(
-                                                    title = shuffleQueueTitle,
-                                                    items = listOf(original.toMediaMetadata().toMediaItem()),
-                                                ),
-                                            )
-                                        } else {
-                                            playerConnection.playQueue(
-                                                YouTubeQueue(
-                                                    endpoint = WatchEndpoint(song.id),
-                                                    preloadItem = original?.toMediaMetadata(),
-                                                ),
-                                            )
-                                        }
+                                        auraStatsPlaySong(playerConnection, song, original, mediaMetadata?.id, shuffleQueueTitle)
                                     },
                                     onLongClick = if (original == null) null else ({
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -473,6 +458,35 @@ fun AuraStatsScreen(
                 periodLabel = statsPeriodLabel(periodChips, indexChips),
             )
         }
+    }
+}
+
+/** A song of the stats tapped: pause / resume the one playing, else play it. The TV stats page plays through it too. */
+internal fun auraStatsPlaySong(
+    playerConnection: PlayerConnection,
+    song: SongWithStats,
+    original: Song?,
+    playingId: String?,
+    queueTitle: String,
+) {
+    if (song.id == playingId) {
+        playerConnection.togglePlayPause()
+    } else if (original != null && BestSourcePolicy.sourceOf(song.id) != BestSourcePolicy.Source.ONLINE) {
+        // Row 909: a phone or cloud song has no YouTube «next» to build a radio
+        // from; it plays itself, as from Biblioteca.
+        playerConnection.playQueue(
+            ListQueue(
+                title = queueTitle,
+                items = listOf(original.toMediaMetadata().toMediaItem()),
+            ),
+        )
+    } else {
+        playerConnection.playQueue(
+            YouTubeQueue(
+                endpoint = WatchEndpoint(song.id),
+                preloadItem = original?.toMediaMetadata(),
+            ),
+        )
     }
 }
 

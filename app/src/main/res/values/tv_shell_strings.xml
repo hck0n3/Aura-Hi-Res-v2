@@ -13,6 +13,7 @@
     <string name="tv_recent_searches">Recent searches</string>
     <string name="tv_library_manage">Manage</string>
     <string name="tv_library_empty">Nothing in your library yet.</string>
+    <string name="tv_podcasts_continue">Continue listening</string>
     <string name="tv_loading">Loading…</string>
     <string name="tv_related">Related</string>
     <string name="tv_about_the_artist">About the artist</string>

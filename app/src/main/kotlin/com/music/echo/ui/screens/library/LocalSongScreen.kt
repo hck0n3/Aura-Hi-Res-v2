@@ -281,52 +281,7 @@ fun LocalSongScreen(
     val bottomContentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding() + 20.dp
 
     val visibleSongs by remember(songs, query, sortType, sortDescending, collator, albumPositions) {
-        derivedStateOf {
-            val normalizedQuery = query.trim()
-            val supportedSongs = songs.filter { song ->
-                SupportedLocalAudio.isSupportedMimeType(song.format?.mimeType)
-            }
-            val filteredSongs = if (normalizedQuery.isBlank()) {
-                supportedSongs
-            } else {
-                supportedSongs.filter { song ->
-                    song.song.title.contains(normalizedQuery, ignoreCase = true) ||
-                        song.song.albumName.orEmpty().contains(normalizedQuery, ignoreCase = true) ||
-                        song.artists.any { artist -> artist.name.contains(normalizedQuery, ignoreCase = true) }
-                }
-            }
-
-            val sortedSongs = when (sortType) {
-                LocalSongSortType.MODIFIED -> filteredSongs.sortedBy { song ->
-                    song.song.dateModified ?: LocalDateTime.MIN
-                }
-
-                LocalSongSortType.NAME -> filteredSongs.sortedWith(compareBy(collator) { song -> song.song.title })
-                LocalSongSortType.ARTIST -> filteredSongs.sortedWith(
-                    compareBy(collator) { song ->
-                        song.artists.joinToString(separator = "") { artist -> artist.name }
-                    },
-                )
-
-                // Row 879: albums by name (descending flips the albums only), and inside each album its own
-                // order — disc, then track — written by the scan; title only for songs the scan did not place.
-                LocalSongSortType.ALBUM -> {
-                    val byAlbum = compareBy<Song, String>(collator) { song -> song.song.albumName.orEmpty() }
-                        .thenBy { song -> song.song.albumId.orEmpty() }
-                    filteredSongs.sortedWith(
-                        (if (sortDescending) byAlbum.reversed() else byAlbum)
-                            .thenBy { song -> albumPositions[song.song.id] ?: Int.MAX_VALUE }
-                            .thenBy(collator) { song -> song.song.title },
-                    )
-                }
-
-                LocalSongSortType.DURATION -> filteredSongs.sortedBy { song -> song.song.duration }
-
-                LocalSongSortType.PLAY_TIME -> filteredSongs.sortedBy { song -> song.song.totalPlayTime }
-            }
-
-            if (sortDescending && sortType != LocalSongSortType.ALBUM) sortedSongs.asReversed() else sortedSongs
-        }
+        derivedStateOf { localVisibleSongs(songs, query, sortType, sortDescending, collator, albumPositions) }
     }
 
     val queueItems = remember(visibleSongs) { visibleSongs.map { it.toMediaItem() } }
@@ -655,6 +610,61 @@ fun LocalSongScreen(
             }
         }
     }
+}
+
+/** The songs «Local» lists, in its order: the playable formats, the search, then the chosen sort (row 879). The TV page reads the same. */
+internal fun localVisibleSongs(
+    songs: List<Song>,
+    query: String,
+    sortType: LocalSongSortType,
+    sortDescending: Boolean,
+    collator: Collator,
+    albumPositions: Map<String, Int>,
+): List<Song> {
+    val normalizedQuery = query.trim()
+    val supportedSongs = songs.filter { song ->
+        SupportedLocalAudio.isSupportedMimeType(song.format?.mimeType)
+    }
+    val filteredSongs = if (normalizedQuery.isBlank()) {
+        supportedSongs
+    } else {
+        supportedSongs.filter { song ->
+            song.song.title.contains(normalizedQuery, ignoreCase = true) ||
+                song.song.albumName.orEmpty().contains(normalizedQuery, ignoreCase = true) ||
+                song.artists.any { artist -> artist.name.contains(normalizedQuery, ignoreCase = true) }
+        }
+    }
+
+    val sortedSongs = when (sortType) {
+        LocalSongSortType.MODIFIED -> filteredSongs.sortedBy { song ->
+            song.song.dateModified ?: LocalDateTime.MIN
+        }
+
+        LocalSongSortType.NAME -> filteredSongs.sortedWith(compareBy(collator) { song -> song.song.title })
+        LocalSongSortType.ARTIST -> filteredSongs.sortedWith(
+            compareBy(collator) { song ->
+                song.artists.joinToString(separator = "") { artist -> artist.name }
+            },
+        )
+
+        // Row 879: albums by name (descending flips the albums only), and inside each album its own
+        // order — disc, then track — written by the scan; title only for songs the scan did not place.
+        LocalSongSortType.ALBUM -> {
+            val byAlbum = compareBy<Song, String>(collator) { song -> song.song.albumName.orEmpty() }
+                .thenBy { song -> song.song.albumId.orEmpty() }
+            filteredSongs.sortedWith(
+                (if (sortDescending) byAlbum.reversed() else byAlbum)
+                    .thenBy { song -> albumPositions[song.song.id] ?: Int.MAX_VALUE }
+                    .thenBy(collator) { song -> song.song.title },
+            )
+        }
+
+        LocalSongSortType.DURATION -> filteredSongs.sortedBy { song -> song.song.duration }
+
+        LocalSongSortType.PLAY_TIME -> filteredSongs.sortedBy { song -> song.song.totalPlayTime }
+    }
+
+    return if (sortDescending && sortType != LocalSongSortType.ALBUM) sortedSongs.asReversed() else sortedSongs
 }
 
 @Composable
@@ -1544,7 +1554,7 @@ private fun Uri.toScanFolderEntry(): String? {
     return LocalSongScanConfig.normalizeFolderEntry(relativeFolder).takeIf(String::isNotEmpty)
 }
 
-private enum class LocalSongSortType {
+internal enum class LocalSongSortType {
     MODIFIED,
     NAME,
     ARTIST,

@@ -13,6 +13,7 @@
     <string name="tv_recent_searches">Búsquedas recientes</string>
     <string name="tv_library_manage">Gestionar</string>
     <string name="tv_library_empty">Aún no hay nada en tu biblioteca.</string>
+    <string name="tv_podcasts_continue">Continuar escuchando</string>
     <string name="tv_loading">Cargando…</string>
     <string name="tv_related">Relacionado</string>
     <string name="tv_about_the_artist">Acerca del artista</string>
