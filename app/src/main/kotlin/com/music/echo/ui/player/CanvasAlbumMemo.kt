@@ -4,6 +4,12 @@ import android.content.Context
 import iad1tya.echo.music.canvas.CanvasArtwork
 import java.io.File
 import java.util.Locale
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -91,7 +97,7 @@ object CanvasAlbumMemo {
 
     /**
      * [artwork] null = the lookup ANSWERED «none» (never call this for a timeout). [lasting] = every provider asked answered «none»
-     * (row ROWND4A): kept on disk a day instead of 20 min in memory; it writes a file, so call it off the main thread.
+     * (row ROWND4A): kept on disk a day instead of 20 min in memory. The files are written later, on IO ([writeLater]).
      */
     @Synchronized
     fun remember(
@@ -149,16 +155,27 @@ object CanvasAlbumMemo {
         }
     }
 
-    private fun persistNones(context: Context) {
-        runCatching {
-            File(context.applicationContext.filesDir, LASTING_FILE).writeText(json.encodeToString<Map<String, Long>>(lastingNones.toMap()))
-        }
-    }
+    private fun persistNones(context: Context) =
+        writeLater(context, LASTING_FILE) { val copy = lastingNones.toMap(); { json.encodeToString<Map<String, Long>>(copy) } }
 
-    private fun persist(context: Context) {
-        runCatching {
-            val file = File(context.applicationContext.filesDir, FILE)
-            file.writeText(json.encodeToString<Map<String, Stored>>(hits.toMap()))
+    private fun persist(context: Context) =
+        writeLater(context, FILE) { val copy = hits.toMap(); { json.encodeToString<Map<String, Stored>>(copy) } }
+
+    private val writer = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val writeLock = Mutex()
+
+    /**
+     * Row ROWND4A: the memo files are written on IO, never on the caller's thread (the player and the album page call from Main)
+     * and never while holding this object's lock. One write at a time; each copies the map under the lock WHEN IT RUNS, so the last
+     * write always carries the latest state, whatever order the writes were asked in.
+     */
+    private fun writeLater(context: Context, name: String, copyUnderLock: () -> () -> String) {
+        val dir = context.applicationContext.filesDir
+        writer.launch {
+            writeLock.withLock {
+                val encode = synchronized(this@CanvasAlbumMemo) { copyUnderLock() }
+                runCatching { File(dir, name).writeText(encode()) }
+            }
         }
     }
 

@@ -123,6 +123,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.first
+import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.applecanvas.AppleMusicCanvasProvider
 import iad1tya.echo.music.canvas.AppleMusicArtistBackgroundProvider
 import java.util.Locale
@@ -780,6 +782,8 @@ fun Thumbnail(
  *    Always false below API 29 / while cool, so a cool device is byte-identical.
  *  · [RotatingThumbnailKey] — the rotating cover and the canvas are the same surface; the canvas yields.
  *  · `rememberPowerSaveMode()` — owner 2026-11-22: with the phone's battery saver on, no animated cover plays.
+ *  · [iad1tya.echo.music.constants.DataSaverEnabledKey] — row ROWND4A (owner 2026-12-06, «ahorrar datos al máximo»): «Modo ahorro
+ *    de datos» promises «desactiva … canvas»; no lookup and no video with it on (the album page and the TV already did).
  */
 @Composable
 internal fun rememberCanvasAnimationEnabled(): Boolean {
@@ -793,7 +797,8 @@ internal fun rememberCanvasAnimationEnabled(): Boolean {
     )
     val deviceThrottle = iad1tya.echo.music.utils.rememberDeviceThrottle()
     val powerSave = iad1tya.echo.music.utils.rememberPowerSaveMode()
-    return canvasPref && !deviceThrottle && !rotatingThumbnail && !powerSave
+    val dataSaver by rememberPreference(iad1tya.echo.music.constants.DataSaverEnabledKey, false)
+    return canvasPref && !deviceThrottle && !rotatingThumbnail && !powerSave && !dataSaver
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -1108,7 +1113,16 @@ internal suspend fun canvasLookupWithoutNetwork(item: MediaItem, memoContext: an
         album = (item.metadata?.album?.title ?: item.mediaMetadata.albumTitle)?.toString(),
         song = item.mediaMetadata.title?.toString(),
     )
-    val memo = memoKey?.let { CanvasAlbumMemo.lookup(memoContext, it) }
+    // Row ROWND4A: on IO (the memo's first read loads its files). A lasting «none» was found with «Canvas de Spotify» off: with the
+    // switch on it counts as no answer, so the shared cache below is asked before Spotify's search.
+    val memo = memoKey?.let {
+        withContext(Dispatchers.IO) {
+            CanvasAlbumMemo.lookup(memoContext, it).takeUnless { found ->
+                found is CanvasAlbumMemo.Answer.None && found.lasting &&
+                    memoContext.dataStore.data.first()[iad1tya.echo.music.constants.EnableSpotifyCanvasKey] == true
+            }
+        }
+    }
     if (memo is CanvasAlbumMemo.Answer.Hit) {
         timber.log.Timber.tag("CANVAS").i("CANVAS_MEMO hit (no lookup)")
         CanvasArtworkPlaybackCache.put(item.mediaId, memo.artwork)
@@ -1315,7 +1329,7 @@ internal suspend fun canvasLookupOverNetwork(
         val lastingNone = validated == null && fetched == null && !enableSpotifyCanvas &&
             iad1tya.echo.music.canvas.AppleCanvasDiagnostics.failures == failuresBefore && currentCoroutineContext().isActive
         if (lastingNone) {
-            withContext(Dispatchers.IO) { CanvasAlbumMemo.remember(memoContext, memoKey, null, lasting = true) }
+            CanvasAlbumMemo.remember(memoContext, memoKey, null, lasting = true)
         } else {
             CanvasAlbumMemo.remember(memoContext, memoKey, validated)
         }
