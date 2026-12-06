@@ -6149,3 +6149,13 @@ del anexo anterior. Es un **cambio de aspecto**: los mismos artistas, el mismo t
 | Artista ▸ «A los fans también podría gustarles» ▸ «Ver todo» | Dos columnas en el móvil (más en pantallas anchas) con las mismas tarjetas (foto cuadrada redondeada, nombre y audiencia debajo) en lugar de pósteres circulares con «Artista» encima. **(cambio de aspecto)** |
 | Inicio, Búsqueda, Biblioteca y demás pantallas con artistas | Sin cambios (siguen en círculo). |
 | TV | Sin cambios (su propia página de artista y su cuadrícula, fila 942). |
+## Anexo 2026-12-06 (X1): al final de las listas de Spotify y Apple Music, «Quizá te interese» y «Artistas destacados» — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-06): «Al final de la playlist de Spotify en Aura y de las de Apple Music en Aura, dentro del artista, al final no hay
+nada abajo de ellas que haga que se comporten como las otras playlist en base a su contenido de Apple Music y de Spotify de esa misma
+parte». Fila ROWN11A. Lo de arriba de la lista (portada, botones, canciones, filas atenuadas, «Reintentar», «Buscar») no cambia.
+
+| Pantalla | Qué cambia |
+|---|---|
+| Lista de Spotify o Apple Music abierta en Aura (su página de playlist; teléfono, tableta y plegable) | Al final, cuando la lista ya está completa y no se está buscando dentro, dos estantes como los de las otras listas: «Quizá te interese» (las otras listas de la misma plataforma que enseña la página del artista desde la que se abrió —«This Is» y «Se incluye en» para Spotify, las playlists de Apple Music para Apple— y, detrás, la «This Is» o la playlist de Apple Music de hasta 4 artistas parecidos de esa plataforma; tocar una abre su lista sin que empiece a sonar) y «Artistas destacados» (hasta 10 artistas de sus canciones, el que más sale primero, con su foto; tocar uno abre su página). Abierta desde fuera de un artista (Inicio, géneros, Novedades, búsqueda), solo «Artistas destacados». Un estante sin nada no sale. Se carga al llegar al final. |
+| Modo TV ▸ esa misma lista (página de lista de la TV) | Los mismos dos estantes con las tarjetas de la TV, debajo de las canciones (ocultos mientras se busca); OK abre, la pulsación larga en un artista abre su menú. |
