@@ -16,8 +16,10 @@ import org.junit.Test
  * Row 974 (owner 2026-12-06): «En el apartado de Aura donde dice "A los fans también podría gustarles" la quiero de este
  * estilo, como carrusel desplazable, y cuando entramos en ellos se ve así». The screenshots: one sideways row of BIG rounded-square
  * artist photos (not circles), the name and the audience line under each, the next one peeking; its «Ver todo», the same cards in
- * the two-column grid of rows 971 / 973. The count is YouTube's own text; without one, the name alone. Other screens keep
- * their artist circles; TV unchanged (its own pages).
+ * the two-column grid of rows 971 / 973. Without a count, the name alone. Other screens keep their artist circles; TV unchanged
+ * (its own pages). Row ROWNE1 (owner 2026-12-06, «…quiero saber sus oyentes mensuales»): the line under the name is the artist's
+ * monthly listeners («N oyentes mensuales», never subscribers), no longer YouTube's card text as it came; that text is still read
+ * (below) for the count.
  */
 class ArtistSimilarCarouselGuardTest {
 
@@ -37,7 +39,7 @@ class ArtistSimilarCarouselGuardTest {
     private val bullet = plain(" • ")
 
     @Test
-    fun `the audience line is YouTube's own text, or nothing`() {
+    fun `the card keeps YouTube's audience text for the listeners resolver, or nothing`() {
         assertEquals("1,2 M de suscriptores", listOf(plain("1,2 M de suscriptores")).audienceText())
         assertEquals("185 K oyentes mensuales", listOf(plain("Artista"), bullet, plain("185 K oyentes mensuales")).audienceText())
         // A bare type, a link (an artist's name) or no subtitle at all is no count: the card shows the name alone.
@@ -54,7 +56,7 @@ class ArtistSimilarCarouselGuardTest {
         val card = main("ui/newui/AuraArtistItemsScreen.kt").substringAfter("internal fun AuraSimilarArtistCard(")
             .substringBefore("\n}\n")
         assertTrue(card.contains("AuraCoverCard("))
-        assertTrue(card.contains("subtitle = item.audienceText,"))
+        assertTrue(card.contains("subtitle = iad1tya.echo.music.utils.rememberArtistMonthlyListeners(item),"))
         assertTrue(card.contains("shape = AuraShapes.Artwork,"))
         assertFalse(card.contains("CircleShape"))
         assertTrue(card.contains("onClick = onClick,") && card.contains("onLongClick = onLongClick,"))
