@@ -1147,6 +1147,33 @@ class VideoModeCoordinator(private val service: MusicService) {
         }
     }
 
+    /**
+     * T21 (registry row ROWN10A, part 2 — owner 2026-12-06 «cuando pongo otra canción cuesta que empiece»): main thread.
+     * The current song whose speculative video resolve waits for its first READY; null = nothing waits.
+     */
+    @Volatile private var prefetchAwaitsReadyId: String? = null
+
+    /**
+     * T21 (row ROWN10A, part 2): the track-change trigger of [prefetchCurrentVideoUrl]. A song that is not READY yet is
+     * still starting: its video resolve (an extraction, cipher work and network) waits for [onCurrentTrackReady] instead
+     * of competing with that start. Event-driven: no timer, no polling.
+     */
+    internal fun prefetchCurrentVideoUrlAfterReady(alreadyReady: Boolean) {
+        if (alreadyReady) {
+            prefetchAwaitsReadyId = null
+            prefetchCurrentVideoUrl()
+        } else {
+            prefetchAwaitsReadyId = service.player.currentMediaItem?.mediaId
+        }
+    }
+
+    /** T21 (row ROWN10A, part 2): main thread, on STATE_READY. Runs the video resolve that waited for this song to start. */
+    internal fun onCurrentTrackReady() {
+        val waiting = prefetchAwaitsReadyId ?: return
+        prefetchAwaitsReadyId = null
+        if (service.player.currentMediaItem?.mediaId == waiting) prefetchCurrentVideoUrl()
+    }
+
     internal fun prefetchCurrentVideoUrl() {
         // A toggle-to-video is only possible from audio; when already in video mode the swap has run.
         if (service._videoMode.value) return
@@ -1163,6 +1190,8 @@ class VideoModeCoordinator(private val service: MusicService) {
         // Cheap in-memory checks FIRST: bail on a non-video / local / direct-URL track BEFORE paying for the
         // PerformanceMode reads in the first-toggle gate below (those only matter for a genuine video song).
         val id = service.player.currentMediaItem?.mediaId ?: return
+        // T21 (row ROWN10A, part 2): this song is still starting; its first READY runs this (other triggers included).
+        if (id == prefetchAwaitsReadyId) return
         if (id.isEmpty() || id.isLocalMediaId() || id.startsWith("http", ignoreCase = true)) return
         if (service.player.currentMetadata?.isVideoSong != true) return
         // Owner 2026-10-20: a song-refused id needs a MUXED stream, which the toggle resolves on demand; the

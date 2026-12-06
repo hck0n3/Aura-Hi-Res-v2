@@ -8164,7 +8164,8 @@ class MusicService :
         // every track change), proactively pre-resolve THIS track's video URL into videoUrlCache in the
         // background so a subsequent on-demand toggle swaps near-instantly (cache hit, no network wait). Fully
         // self-gated + fire-and-forget on IO; a no-op that never affects audio when video was never used.
-        videoCoordinator.prefetchCurrentVideoUrl()
+        // T21 (registry row ROWN10A, part 2): a song that is still starting gets it at its first READY instead.
+        videoCoordinator.prefetchCurrentVideoUrlAfterReady(alreadyReady = player.playbackState == Player.STATE_READY)
 
         // AIMP-style SMOOTH ENTRY on manual changes (owner request: "cuando cambio una canción cae de
         // golpe"): a user-initiated switch — next/prev/tapping a song (SEEK) or starting another list
@@ -9074,6 +9075,8 @@ class MusicService :
             staleRejectionRetryId = null
             maybeEndOfflineSessionOnReady()
             scheduleCrossfade()
+            // T21 (row ROWN10A, part 2): the speculative video resolve that waited for this song to start.
+            videoCoordinator.onCurrentTrackReady()
         }
 
         if (_videoMode.value && !_videoUrl.value.isNullOrEmpty()) {
