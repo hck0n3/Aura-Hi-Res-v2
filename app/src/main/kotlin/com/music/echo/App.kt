@@ -273,6 +273,9 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
             runCatching { iad1tya.echo.music.utils.UnavailableSongs.init(applicationContext) }
         }
 
+        // Row ROWND2: move the covers out of cacheDir here, off the main thread, before the first image needs them.
+        applicationScope.launch(Dispatchers.IO) { if (imageCacheSizeMb() != 0) imageDiskCacheDir() }
+
         // Best-effort background refresh of the self-healing player configs (owner-hosted JSON). Idempotent
         // and network-optional: on failure the app keeps its built-in hardcoded configs. Never throws. Lets
         // a YouTube cipher rotation be fixed by publishing one config, with no app update.
@@ -2541,6 +2544,35 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
         if (stale) runCatching { SingletonImageLoader.reset() }
     }
 
+    /** True once this process has dealt with the old cacheDir/coil. Guarded by [imageDiskCacheDirLock]. */
+    @Volatile
+    private var imageDiskCacheDirMoved = false
+    private val imageDiskCacheDirLock = Any()
+
+    /**
+     * Row ROWND2 (owner 2026-12-06, data saving): the covers' disk cache lives in filesDir/coil, not cacheDir/coil —
+     * Android empties cacheDir when storage runs low and every cover was then downloaded again (same reason as the
+     * song cache and the animated covers, CanvasVideoCache). The old folder is MOVED once (a rename on the same
+     * volume, no copy) so nobody re-downloads; if it cannot be moved, the old one is deleted off the main thread and
+     * the cache starts empty. Called before any DiskCache opens the folder; main process only (row 98).
+     */
+    private fun imageDiskCacheDir(): java.io.File {
+        val dir = filesDir.resolve("coil")
+        if (imageDiskCacheDirMoved) return dir
+        synchronized(imageDiskCacheDirLock) {
+            if (!imageDiskCacheDirMoved) {
+                runCatching {
+                    val legacy = cacheDir.resolve("coil")
+                    if (legacy.exists() && (dir.exists() || !legacy.renameTo(dir))) {
+                        applicationScope.launch(Dispatchers.IO) { runCatching { legacy.deleteRecursively() } }
+                    }
+                }
+                imageDiskCacheDirMoved = true
+            }
+        }
+        return dir
+    }
+
     override fun newImageLoader(context: PlatformContext): ImageLoader {
         // Default the image cache to a large size (2 GB on disk, half the app's RAM in memory) so
         // artwork loads instantly and isn't re-downloaded; the user can still lower it in settings.
@@ -2592,12 +2624,12 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
             if (cacheSize == 0) {
                 diskCachePolicy(CachePolicy.DISABLED)
             } else {
-                diskCache(
+                diskCache {
                     DiskCache.Builder()
-                        .directory(cacheDir.resolve("coil"))
+                        .directory(imageDiskCacheDir())
                         .maxSizeBytes(cacheSize * 1024 * 1024L)
                         .build()
-                )
+                }
             }
         }.build()
     }

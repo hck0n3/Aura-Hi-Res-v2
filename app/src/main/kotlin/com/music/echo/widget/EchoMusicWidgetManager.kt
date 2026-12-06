@@ -40,7 +40,7 @@ class EchoMusicWidgetManager @Inject constructor(
 ) {
     // The APP's singleton loader, not a private one: a private ImageLoader.Builder(context).build()
     // silently inherits Coil's OWN default disk cache (a different directory from the app's
-    // cacheDir/coil), so every widget user RE-DOWNLOADED and re-stored every cover the app had already
+    // filesDir/coil), so every widget user RE-DOWNLOADED and re-stored every cover the app had already
     // fetched — one full-size network hit per song, per widget, forever (battery/thermal audit).
     // PlaylistWidgetManager already did this correctly.
     private val imageLoader

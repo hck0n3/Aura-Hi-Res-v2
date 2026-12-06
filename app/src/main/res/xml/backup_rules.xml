@@ -56,6 +56,9 @@
         domain="file"
         path="./download" />
     <exclude
+        domain="file"
+        path="./coil" />
+    <exclude
         domain="database"
         path="exoplayer_internal.db" />
 </full-backup-content>
