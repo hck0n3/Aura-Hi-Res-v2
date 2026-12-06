@@ -147,6 +147,16 @@ class UnusableCipherPolicyTest {
     }
 
     @Test
+    fun theLiveCheckClosesTheIframeApiResponseOnEveryPath() {
+        val src = File(repoRoot, "app/src/main/kotlin/com/music/echo/utils/cipher/PlayerJsFetcher.kt").readText()
+        val fetch = body(src, "private fun fetchPlayerHash(")
+        assertTrue("the response lives inside use", fetch.contains("httpClient.newCall(request).execute().use { response ->"))
+        assertFalse("no response held outside use", fetch.contains("val response = httpClient.newCall(request).execute()"))
+        assertFalse("no return before the response is in use", fetch.substringBefore(".execute().use {").contains("return "))
+        assertTrue("a non-2xx answer returns from inside use", fetch.substringAfter(".execute().use {").contains("if (!response.isSuccessful) {"))
+    }
+
+    @Test
     fun theSkipSitsInTheWebViewPathAndTheEjsWiringStays() {
         val src = cipherSource()
         val entry = src.substringAfter("suspend fun deobfuscateStreamUrl(").substringBefore("private suspend fun deobfuscateStreamUrlViaCipherWebView")

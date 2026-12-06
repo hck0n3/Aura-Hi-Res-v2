@@ -271,33 +271,34 @@ object PlayerJsFetcher {
             .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
             .build()
 
-        val response = httpClient.newCall(request).execute()
-        Timber.tag(TAG).d("iframe_api response: HTTP ${response.code}")
+        httpClient.newCall(request).execute().use { response ->
+            Timber.tag(TAG).d("iframe_api response: HTTP ${response.code}")
 
-        if (!response.isSuccessful) {
-            Timber.tag(TAG).e("iframe_api HTTP ${response.code}")
-            return null
+            if (!response.isSuccessful) {
+                Timber.tag(TAG).e("iframe_api HTTP ${response.code}")
+                return null
+            }
+
+            val body = response.body?.string()
+            if (body == null) {
+                Timber.tag(TAG).e("iframe_api response body is null")
+                return null
+            }
+
+            Timber.tag(TAG).d("iframe_api body length: ${body.length}")
+            Timber.tag(TAG).v("iframe_api body preview: ${body.take(200)}...")
+
+            val match = PLAYER_HASH_REGEX.find(body)
+            if (match == null) {
+                Timber.tag(TAG).e("Could not find player hash in iframe_api response")
+                Timber.tag(TAG).d("Regex pattern: ${PLAYER_HASH_REGEX.pattern}")
+                return null
+            }
+
+            val hash = match.groupValues[1]
+            Timber.tag(TAG).d("Found player hash: $hash")
+            return hash
         }
-
-        val body = response.body?.string()
-        if (body == null) {
-            Timber.tag(TAG).e("iframe_api response body is null")
-            return null
-        }
-
-        Timber.tag(TAG).d("iframe_api body length: ${body.length}")
-        Timber.tag(TAG).v("iframe_api body preview: ${body.take(200)}...")
-
-        val match = PLAYER_HASH_REGEX.find(body)
-        if (match == null) {
-            Timber.tag(TAG).e("Could not find player hash in iframe_api response")
-            Timber.tag(TAG).d("Regex pattern: ${PLAYER_HASH_REGEX.pattern}")
-            return null
-        }
-
-        val hash = match.groupValues[1]
-        Timber.tag(TAG).d("Found player hash: $hash")
-        return hash
     }
 
     private fun downloadPlayerJs(hash: String): String? {
