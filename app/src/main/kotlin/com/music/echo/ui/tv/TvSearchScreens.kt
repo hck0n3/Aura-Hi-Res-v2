@@ -477,7 +477,7 @@ internal fun TvSearchResultScreen(
                     verticalArrangement = Arrangement.spacedBy(TvSpacing.ShelfGap),
                     modifier = Modifier.fillMaxSize().focusRequester(memory.fallback).focusRestorer(),
                 ) {
-                    items(itemsPage?.items.orEmpty(), key = { it.id }) { yt ->
+                    items(itemsPage?.items.orEmpty().distinctBy { it.id }, key = { it.id }) { yt ->
                         TvCard(
                             tile = yt.toTvTile(kinds),
                             memory = memory,

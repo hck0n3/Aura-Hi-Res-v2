@@ -284,7 +284,7 @@ internal fun TvHomeScreen(
                 onPlayAll = playAll,
                 modifier = Modifier.padding(bottom = TvSpacing.ShelfGap).tvTop(memory, key == topKey).then(heroRow(key)),
             ) {
-                items(list, key = { it.id }) { yt ->
+                items(list.distinctBy { it.id }, key = { it.id }) { yt ->
                     val tile = yt.toTvTile(kinds)
                     TvCard(
                         tile = tile,
