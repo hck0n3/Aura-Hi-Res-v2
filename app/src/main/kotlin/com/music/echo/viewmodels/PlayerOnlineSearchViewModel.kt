@@ -97,7 +97,7 @@ constructor(
                 ?.filterYoutubeShorts(hideShorts)
                 ?.let { iad1tya.echo.music.utils.UnavailableSongs.playableOnly(it) }
             loading = false
-            // ROWN7A: the saved search keeps its main result's cover, as the Buscar results do (row 954); never with the
+            // 981: the saved search keeps its main result's cover, as the Buscar results do (row 954); never with the
             // history paused.
             val cover = summaryPage?.let { tvRecentSearchCover(it.summaries) }
             if (cover != null && prefs[PauseSearchHistoryKey] != true) database.query { setSearchHistoryThumbnail(q, cover) }

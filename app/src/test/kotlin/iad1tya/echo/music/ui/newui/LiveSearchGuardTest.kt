@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Registry row ROWN1B (owner 2026-12-06): «Búsqueda: mientras escribo debe comportarse como la búsqueda de la app
+ * Registry row 977 (owner 2026-12-06): «Búsqueda: mientras escribo debe comportarse como la búsqueda de la app
  * Levyra-deepsound». Buscar (phone and tablet) shows results while typing: suggestion chips above the type chips, a top result
  * card, the library matches and the sections, with the previous results kept while new ones load. The pure rules are pinned by
  * `LiveSearchRulesTest`; this pins the wiring that compiling alone would not catch.

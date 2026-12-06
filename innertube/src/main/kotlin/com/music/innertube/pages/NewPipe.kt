@@ -285,7 +285,7 @@ object NewPipeExtractor {
     }
 
     /**
-     * [stillWanted] (T21, registry row ROWN10A): false once the caller dropped this extraction (the app starts it together
+     * [stillWanted] (T21, registry row 983): false once the caller dropped this extraction (the app starts it together
      * with /player and drops it for an age-gated song or a resolve that ended without it). Its outcome then stays out of
      * the breaker, the failure log and the BraveNewPipe fallback, as if it had never started. Every other caller: wanted.
      */

@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Row ROWN9C (owner 2026-12-06, «Verifica toda la pantalla de Novedades», part NOVB — the phone screen's controls): a release
+ * Row 970 (owner 2026-12-06, «Verifica toda la pantalla de Novedades», part NOVB — the phone screen's controls): a release
  * that takes a slot already on screen is marked seen, the album menu works before its album loaded, no «Aún no hay novedades»
  * before the database answered, a pull during the entry refresh is not dropped, no age pill from YouTube's 1 January, grids
  * not capped at 60, the right log labels, and the genre shelf's loading and failure. Read from the source.
@@ -73,7 +73,7 @@ class NovedadesScreenGuardTest {
         val launch = vm.substringAfter("private fun launchRefresh(").substringBefore("\n    }\n\n")
         assertTrue("a running scan gives way", launch.contains("previous?.cancelAndJoin()"))
         assertTrue("only the latest clears the spinner", launch.contains("if (token == refreshToken) {"))
-        // Row ROWN9A's wiring stays.
+        // Row 968's wiring stays.
         assertTrue(vm.contains("ReleaseRadarWorker.runInForeground(context, automatic)"))
     }
 

@@ -206,7 +206,7 @@ fun SearchResultHost(
     pureBlack: Boolean,
 ) {
     AuraPaletteSync()
-    // ROWN7A: a search made here keeps its cover on its history row too, with the TV's rule (row 954). Same view model
+    // 981: a search made here keeps its cover on its history row too, with the TV's rule (row 954). Same view model
     // instance as the screen's own `hiltViewModel()` (this route's back-stack entry); nothing changes on screen.
     SaveSearchHistoryCover(hiltViewModel<OnlineSearchViewModel>())
     AuraTvFocusScope { AuraSearchResultScreen(navController = navController, pureBlack = pureBlack) }

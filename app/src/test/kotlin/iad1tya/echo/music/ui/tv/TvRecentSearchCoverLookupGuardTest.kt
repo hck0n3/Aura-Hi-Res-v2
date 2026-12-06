@@ -13,7 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * ROWN7A (owner 2026-12-06, T16): «En el historial de búsqueda en modo TV no se ven las miniaturas de lo que busqué». Row 954
+ * 981 (owner 2026-12-06, T16): «En el historial de búsqueda en modo TV no se ven las miniaturas de lo que busqué». Row 954
  * only saved a cover when a search's results arrived on the TV, so the searches saved before it (or on the phone, offline, or
  * whose results never came) kept the history glyph forever. TV Buscar now looks those up once, and the phone and tablet
  * results save the cover with the same rule.
@@ -27,7 +27,7 @@ class TvRecentSearchCoverLookupGuardTest {
         File(root, "app/src/main/kotlin/com/music/echo/$path").also { assertTrue("$path se movió", it.isFile) }.readText()
 
     @Test
-    fun `ROWN7A only the first cards without a cover are looked up, once`() {
+    fun `981 only the first cards without a cover are looked up, once`() {
         val rows = listOf(
             SearchHistory(id = 20, query = "a"),
             SearchHistory(id = 19, query = "b", thumbnailUrl = "https://example.invalid/b"),
@@ -46,7 +46,7 @@ class TvRecentSearchCoverLookupGuardTest {
     }
 
     @Test
-    fun `ROWN7A a head without a thumbnail is not a cover`() {
+    fun `981 a head without a thumbnail is not a cover`() {
         // The parser turns a missing artist/album/list thumbnail into "": saved, it hid the history glyph and blocked the lookup.
         val blank = SearchSummary(
             "Resultado principal",
@@ -58,7 +58,7 @@ class TvRecentSearchCoverLookupGuardTest {
     }
 
     @Test
-    fun `ROWN7A TV Buscar looks the missing covers up once, in the background, and stops with the page`() {
+    fun `981 TV Buscar looks the missing covers up once, in the background, and stops with the page`() {
         val search = main("ui/tv/TvSearchScreens.kt")
         val screen = search.substringAfter("internal fun TvSearchScreen(").substringBefore("internal fun TvSearchField(")
         // Only online; LaunchedEffect: cancelled when Buscar leaves the screen.
@@ -89,7 +89,7 @@ class TvRecentSearchCoverLookupGuardTest {
     }
 
     @Test
-    fun `ROWN7A the phone and tablet results save the cover with the TV's rule`() {
+    fun `981 the phone and tablet results save the cover with the TV's rule`() {
         val search = main("ui/tv/TvSearchScreens.kt")
         // One effect for both (row 954's lines, guarded by TvRecentSearchCoverGuardTest), called by the TV results...
         val tvResults = search.substringAfter("internal fun TvSearchResultScreen(").substringBefore("internal fun SaveSearchHistoryCover(")

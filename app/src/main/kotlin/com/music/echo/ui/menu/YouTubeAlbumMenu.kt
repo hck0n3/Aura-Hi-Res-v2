@@ -126,7 +126,7 @@ fun YouTubeAlbumMenu(
         }
     }
 
-    // Row ROWN9C (Novedades screen audit #4): an album not in the database yet (a new release from Novedades, which carries no
+    // Row 970 (Novedades screen audit #4): an album not in the database yet (a new release from Novedades, which carries no
     // playlist id) has no songs here until the fetch above lands, or ever if it fails. Reproducir, Aleatorio, Reproducir a
     // continuación, Añadir a la cola, Me gusta, Añadir a lista and Exportar read them and silently did nothing although the menu
     // closed. They now load the album on tap, as «Descargar» does, and say so when it cannot be loaded.

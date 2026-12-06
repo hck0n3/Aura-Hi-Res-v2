@@ -66,11 +66,11 @@ import kotlinx.coroutines.withContext
  *    música»), created with [PlaylistEntity.generateAuraPlaylistId].
  * Everything else keeps its cover: the user's own lists, the Spotify/Apple copies, Me gusta, Descargado, Mi top, En caché (the
  * 2×2 mosaic of row 458). A cover the user chose with the ✎ editor always wins.
- * Registry ROWN5A overrides the first of those: the user's own lists whose cover comes from YouTube wear the «marco»
+ * Registry 979 overrides the first of those: the user's own lists whose cover comes from YouTube wear the «marco»
  * ([AuraCoverOrigin.Frame], AuraFramedCover.kt), as do the artist's own playlists on an artist's page.
  */
 
-/** Who made a list that wears the generated cover; [Frame] is registry ROWN5A's «marco» (AuraFramedCover.kt). */
+/** Who made a list that wears the generated cover; [Frame] is registry 979's «marco» (AuraFramedCover.kt). */
 enum class AuraCoverOrigin { YouTubeMusic, Aura, Frame }
 
 /** A generated cover to draw: who made the list, its name, and whether the name (and Aura's mark) are written on it. */
@@ -138,7 +138,7 @@ internal fun rememberAuraPinnedCovers(pins: List<YTItem>): Map<String, AuraGener
         value = try {
             withContext(Dispatchers.IO) {
                 lists.mapNotNull { pin ->
-                    // Registry ROWN5A: a list pinned by its YouTube id is read as Biblioteca ▸ Fijados reads it (its saved row).
+                    // Registry 979: a list pinned by its YouTube id is read as Biblioteca ▸ Fijados reads it (its saved row).
                     val local = database.playlist(pin.id).first()
                         ?: database.playlistByBrowseId(pin.id.removePrefix("VL")).first()?.takeIf { it.playlist.bookmarkedAt != null }
                     (if (local != null) auraGeneratedCoverFor(local.playlist) else auraGeneratedCoverFor(pin))?.let { pin.id to it }

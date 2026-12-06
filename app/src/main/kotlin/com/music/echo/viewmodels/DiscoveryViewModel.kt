@@ -126,7 +126,7 @@ class DiscoveryViewModel @Inject constructor(
     private val genrePage = MutableStateFlow<DiscoveryRepository.GenreReleases?>(null)
 
     /**
-     * Row ROWN9C (screen audit #15): [genre]'s releases did not load (Apple did not answer, or gave none). [genreReleases] is null
+     * Row 970 (screen audit #15): [genre]'s releases did not load (Apple did not answer, or gave none). [genreReleases] is null
      * both while loading and then, so the shelf showed nothing either way; now it shows a spinner, then this retry message.
      */
     private val _genreFailed = MutableStateFlow(false)

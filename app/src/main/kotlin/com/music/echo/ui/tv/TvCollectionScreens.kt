@@ -270,7 +270,7 @@ internal fun TvTrackRow(
     enabled: Boolean = true,
     /** A video: its 16:9 thumbnail as tall as a song's cover, as the phone's list rows (row 957). */
     video: Boolean = false,
-    /** Explicit: the phone's boxed «E» at the start of the title, a size up for the TV (registry ROWN2A). */
+    /** Explicit: the phone's boxed «E» at the start of the title, a size up for the TV (registry 978). */
     explicit: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -632,7 +632,7 @@ internal fun TvOnlinePlaylistScreen(
     val saved = dbPlaylist?.playlist?.bookmarkedAt != null
     val playingThis = isPlaying && mediaMetadata?.album?.id == current.id
     val meta = listOfNotNull(kinds.playlist, pluralStringResource(R.plurals.n_song, allSongs.size, allSongs.size)).joinToString(" • ")
-    // Row ROWN4B: rows keyed by the song, not its place, so a later page's videos above it never move the focus to another song.
+    // Row 972: rows keyed by the song, not its place, so a later page's videos above it never move the focus to another song.
     val rowKeys = remember(allSongs) { iad1tya.echo.music.utils.VideosFirst.rowKeys(allSongs) { it.id } }
     val playFrom: (Int) -> Unit = { index ->
         playerConnection.playQueue(

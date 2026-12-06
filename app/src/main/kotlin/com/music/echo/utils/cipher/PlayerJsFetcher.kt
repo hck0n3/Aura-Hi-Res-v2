@@ -152,7 +152,7 @@ object PlayerJsFetcher {
     }.getOrNull()
 
     /**
-     * T21 (registry row ROWN10A, part 5): the hash [getPlayerJs] would answer from its cache right now — the same checks as
+     * T21 (registry row 983, part 5): the hash [getPlayerJs] would answer from its cache right now — the same checks as
      * [readFromCache] (hash file, write time inside the TTL, a non-empty player file) without reading the ~2.8 MB player —
      * or null when it would fetch instead. For callers that need only the hash (the PipePipe decoder, once per extraction).
      */

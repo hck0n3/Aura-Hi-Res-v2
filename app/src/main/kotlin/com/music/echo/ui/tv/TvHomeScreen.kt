@@ -623,7 +623,7 @@ internal fun TvHomeScreen(
 /** Inicio's hero, at its full height (folded to 0 when the list leaves the top). */
 internal val TvHomeHeroHeight = 200.dp
 
-/** ROWN7B (T19): the slot type all of Inicio's shelves share, so a shelf scrolled away is reused by another shelf only. */
+/** 982 (T19): the slot type all of Inicio's shelves share, so a shelf scrolled away is reused by another shelf only. */
 private const val TV_HOME_SHELF = "tv_home_shelf"
 
 /** Inicio's focused card across navigation: what the backdrop and the hero draw of it (its glyph is drawn by the card only). */

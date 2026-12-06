@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Registry row ROWN10A (owner 2026-12-06, T21): «Modo TV (y todos los aparatos): cuando pongo otra canción cuesta que
+ * Registry row 983 (owner 2026-12-06, T21): «Modo TV (y todos los aparatos): cuando pongo otra canción cuesta que
  * empiece; optimizar esa parte». Only WHEN the start-up work happens changed; which client, format and URL win did not.
  * Each test pins one of the six parts so a later edit cannot quietly put the wait back.
  */

@@ -48,7 +48,7 @@ constructor(
     private var pass: Job? = null
 
     /**
-     * Row ROWN9A (data audit 2026-12-06): the radar pass in the foreground, as on Novedades — the WorkManager run this screen
+     * Row 968 (data audit 2026-12-06): the radar pass in the foreground, as on Novedades — the WorkManager run this screen
      * enqueued was cancelled before finishing (owner 2026-12-01, 6 of 6 in the shared log). It runs in the app's scope (leaving
      * does not stop it) under the pass lock (never two at once), and never notifies: this is the screen the notification opens.
      * [automatic]: only if the radar is still stale once the lock is taken.

@@ -140,7 +140,7 @@ class SmartMixQueueGuardTest {
         }
     }
 
-    /** Owner 2026-12-06 (ROWN8C): «a la hora de activarse que avise de qué hace, para que el usuario sepa que no es lo mismo». */
+    /** Owner 2026-12-06 (986): «a la hora de activarse que avise de qué hace, para que el usuario sepa que no es lo mismo». */
     @Test
     fun `a smart mix that starts says what it does, once, and the fallbacks keep their own message`() {
         val screen = main("ui/newui/AuraLocalPlaylistScreen.kt")
@@ -172,7 +172,7 @@ class SmartMixQueueGuardTest {
 
     /**
      * Owner 2026-12-04: «Mezcla inteligente» is a visible button (own lists), the same action as «Aleatorio»'s long press.
-     * Owner 2026-12-06 (registry ROWN8C): «dale un icono diferente en vez de todo el nombre»: an icon-only circle of its own
+     * Owner 2026-12-06 (registry 986): «dale un icono diferente en vez de todo el nombre»: an icon-only circle of its own
      * ([iad1tya.echo.music.ui.newui.AuraIcons.SmartMix]) in the secondary row, before «Más», instead of the labelled row.
      */
     @Test

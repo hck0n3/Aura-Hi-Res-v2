@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Registry ROWN8B (owner 2026-12-06, T18): «los menús flotantes y ventanas flotantes en el TV siempre tienen que tener el mismo
+ * Registry 985 (owner 2026-12-06, T18): «los menús flotantes y ventanas flotantes en el TV siempre tienen que tener el mismo
  * estilo de Spotify, porque puse algo aleatorio y la ventana que me salió no me salió en ese estilo». «Aleatorio» on every TV list
  * page and in the TV player asks «¿Continuar o empezar de nuevo?» through the shared dialog, which only took the TV menu's look
  * when opened from a TV menu: from a TV page it was the phone's glass plate. Every shared window opened from a TV page or the TV

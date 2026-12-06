@@ -816,7 +816,7 @@ class VideoModeCoordinator(private val service: MusicService) {
                 "next=${VideoFormatFallback.sourceForAttempt(nextAttempt)} attempt=$nextAttempt",
         )
         MusicService.videoUrlCache.remove(mediaId)
-        // T21 (registry row ROWN10A, part 1): the next rung extracts afresh, as before the shared extraction existed.
+        // T21 (registry row 983, part 1): the next rung extracts afresh, as before the shared extraction existed.
         YTPlayerUtils.forgetNewPipeStreams(mediaId)
         newPipeMuxedVideoIds.remove(mediaId)
         videoItagForId.remove(mediaId)
@@ -1148,13 +1148,13 @@ class VideoModeCoordinator(private val service: MusicService) {
     }
 
     /**
-     * T21 (registry row ROWN10A, part 2 — owner 2026-12-06 «cuando pongo otra canción cuesta que empiece»): main thread.
+     * T21 (registry row 983, part 2 — owner 2026-12-06 «cuando pongo otra canción cuesta que empiece»): main thread.
      * The current song whose speculative video resolve waits for its first READY; null = nothing waits.
      */
     @Volatile private var prefetchAwaitsReadyId: String? = null
 
     /**
-     * T21 (row ROWN10A, part 2): the track-change trigger of [prefetchCurrentVideoUrl]. A song that is not READY yet is
+     * T21 (row 983, part 2): the track-change trigger of [prefetchCurrentVideoUrl]. A song that is not READY yet is
      * still starting: its video resolve (an extraction, cipher work and network) waits for [onCurrentTrackReady] instead
      * of competing with that start. Event-driven: no timer, no polling.
      */
@@ -1167,7 +1167,7 @@ class VideoModeCoordinator(private val service: MusicService) {
         }
     }
 
-    /** T21 (row ROWN10A, part 2): main thread, on STATE_READY. Runs the video resolve that waited for this song to start. */
+    /** T21 (row 983, part 2): main thread, on STATE_READY. Runs the video resolve that waited for this song to start. */
     internal fun onCurrentTrackReady() {
         val waiting = prefetchAwaitsReadyId ?: return
         prefetchAwaitsReadyId = null
@@ -1190,7 +1190,7 @@ class VideoModeCoordinator(private val service: MusicService) {
         // Cheap in-memory checks FIRST: bail on a non-video / local / direct-URL track BEFORE paying for the
         // PerformanceMode reads in the first-toggle gate below (those only matter for a genuine video song).
         val id = service.player.currentMediaItem?.mediaId ?: return
-        // T21 (row ROWN10A, part 2): this song is still starting; its first READY runs this (other triggers included).
+        // T21 (row 983, part 2): this song is still starting; its first READY runs this (other triggers included).
         if (id == prefetchAwaitsReadyId) return
         if (id.isEmpty() || id.isLocalMediaId() || id.startsWith("http", ignoreCase = true)) return
         if (service.player.currentMetadata?.isVideoSong != true) return

@@ -2414,7 +2414,7 @@ internal fun AuraTypedYtCoverCard(
     typeLabel: String? = null,
     /** See [AuraCoverCard.onPlay] (row 348): the ▶ on the cover. Null = none. */
     onPlay: (() -> Unit)? = null,
-    /** Registry ROWN5A: the artist-page shelf the card is on, which decides a list's cover ([auraArtistShelfCover]). Null = its id. */
+    /** Registry 979: the artist-page shelf the card is on, which decides a list's cover ([auraArtistShelfCover]). Null = its id. */
     artistShelf: AuraArtistShelfKind? = null,
 ) {
     // Premium identity from [auraTypeVisual]: Apple release sizes + YTM 16:9 videos / soft playlists.
@@ -2425,7 +2425,7 @@ internal fun AuraTypedYtCoverCard(
     val density = androidx.compose.ui.platform.LocalDensity.current
     val decodeTo = with(density) { (width.toPx() * 1.5f).toInt().coerceIn(128, 512) }
     // Registry 961: the generated cover writes the name at its foot, so the type pill goes to the top-left corner.
-    // Registry ROWN5A: on an artist's page its shelf decides instead («Aparece en» keeps YouTube's artwork).
+    // Registry 979: on an artist's page its shelf decides instead («Aparece en» keeps YouTube's artwork).
     val generated = (item as? PlaylistItem)?.let { auraGeneratedCoverFor(it) }?.copy(badgeTopStart = true)
         .let { byId -> if (artistShelf == null) byId else auraArtistShelfCover(item, artistShelf)?.copy(badgeTopStart = true) }
     AuraCoverCard(

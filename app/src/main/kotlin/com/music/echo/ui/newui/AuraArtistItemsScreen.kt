@@ -364,9 +364,9 @@ fun AuraArtistItemsScreen(
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     // Two wide columns (Apple/YTM “see all”) — never a dense postage stamp wall.
                     val columns = auraSeeAllColumns(maxWidth)
-                    // Owner 2026-12-06 (row ROWN4A): a grid of videos draws YouTube's video card in each cell.
+                    // Owner 2026-12-06 (row 971): a grid of videos draws YouTube's video card in each cell.
                     val videoCellWidth = auraSeeAllCellWidth(maxWidth, columns).takeIf { videoHeavy }
-                    // Owner 2026-12-06 (row ROWN12A): albums, singles, EPs and lists too, the square cover with the title under it.
+                    // Owner 2026-12-06 (row 973): albums, singles, EPs and lists too, the square cover with the title under it.
                     val coverCellWidth = auraSeeAllCellWidth(maxWidth, columns)
                     LazyVerticalGrid(
                         state = lazyGridState,
@@ -515,15 +515,15 @@ internal fun AuraYtPosterGridItem(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
     /**
-     * A grid of videos (owner 2026-12-06, row ROWN4A): the width of one cell. A song or video then takes YouTube's video card —
+     * A grid of videos (owner 2026-12-06, row 971): the width of one cell. A song or video then takes YouTube's video card —
      * the thumbnail across the cell with rounded corners, then the title (two lines at most) and «artist • N views» UNDER it.
      * Null = the poster (albums, singles…).
      */
     videoCellWidth: Dp? = null,
     /**
-     * An artist's «Ver todo» (owner 2026-12-06, row ROWN12A): the width of one cell. An album, single, EP or list then takes the
+     * An artist's «Ver todo» (owner 2026-12-06, row 973): the width of one cell. An album, single, EP or list then takes the
      * square cover across the cell with rounded corners, then the title and «Álbum • 2026» UNDER it; a similar artist, its
-     * [AuraSimilarArtistCard] (row ROWN12B). Null = the poster.
+     * [AuraSimilarArtistCard] (row 974). Null = the poster.
      */
     coverCellWidth: Dp? = null,
 ) {
@@ -604,7 +604,7 @@ internal fun auraVideoGridSubtitle(item: SongItem): String =
         .joinToString(" • ")
 
 /**
- * A similar artist of the artist page (owner 2026-12-06, row ROWN12B): the photo as a big rounded square, not a circle, then the
+ * A similar artist of the artist page (owner 2026-12-06, row 974): the photo as a big rounded square, not a circle, then the
  * name and the audience line YouTube sent («1,2 M de suscriptores»); the name alone when it sent none. Its carousel on the page
  * and its «Ver todo» grid draw this same card.
  */
@@ -630,7 +630,7 @@ internal fun AuraSimilarArtistCard(
 }
 
 /**
- * The line under a release or a list of the grid (row ROWN12A): [typeLabel] and the year under an album, single or EP
+ * The line under a release or a list of the grid (row 973): [typeLabel] and the year under an album, single or EP
  * («Álbum • 2026»); under a list, its own line (its author, else [typeLabel]) and the year a release built from its songs carries.
  */
 internal fun auraReleaseGridSubtitle(item: YTItem, typeLabel: String?): String = when (item) {

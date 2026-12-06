@@ -103,7 +103,7 @@ import java.util.Locale
 import kotlinx.coroutines.flow.drop
 
 /**
- * # Buscar while typing — registry row ROWN1B
+ * # Buscar while typing — registry row 977
  *
  * Owner 2026-12-06: «Búsqueda: mientras escribo debe comportarse como la búsqueda de la app Levyra-deepsound». The online panel
  * of Buscar (phone and tablet; the TV keeps `TvSearchScreen`) shows RESULTS as the user types, with no Enter: from

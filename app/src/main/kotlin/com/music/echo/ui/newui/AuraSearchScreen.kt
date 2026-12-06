@@ -179,13 +179,13 @@ fun AuraSearchScreen(
     }
     var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
     var searchActive by rememberSaveable { mutableStateOf(false) }
-    // Row ROWN1A (owner 2026-12-06: «se abre el teclado automático y está bien pero se oculta el contenido… sus géneros»):
+    // Row 976 (owner 2026-12-06: «se abre el teclado automático y está bien pero se oculta el contenido… sus géneros»):
     // the field being focused no longer hides the page. The chips and the tab content stay under the open keyboard until
     // something is typed; only a non-empty query brings the suggestions/results panel, and clearing it brings them back.
     val showSearchPanel = searchActive && query.text.isNotEmpty()
-    // Row ROWN1B: a pasted link keeps the panel that resolves it; anything else shows results while typing.
+    // Row 977: a pasted link keeps the panel that resolves it; anything else shows results while typing.
     val pastedLink = remember(query.text) { YouTubeUrlParser.parse(query.text) != null }
-    // Row ROWN1A: an empty query takes the panel out of the screen before it can hand "" to its view model (scoped to this
+    // Row 976: an empty query takes the panel out of the screen before it can hand "" to its view model (scoped to this
     // screen, it outlives the panel), so the screen does it: the old query's work stops and the next text never opens on it.
     val liveSearchViewModel: LiveSearchViewModel = hiltViewModel()
     val linkSuggestionViewModel: OnlineSearchSuggestionViewModel = hiltViewModel()
@@ -229,7 +229,7 @@ fun AuraSearchScreen(
     )
 
     // Closing the panel with Atrás instead of leaving the tab — the classic bar's back arrow does the
-    // same thing, this only adds the system gesture to it. Row ROWN1A: a typed query is cleared first (the tab content
+    // same thing, this only adds the system gesture to it. Row 976: a typed query is cleared first (the tab content
     // comes back, the keyboard is left as it is); with the field empty, Atrás closes the field as before.
     BackHandler(enabled = searchActive) {
         if (query.text.isNotEmpty()) query = TextFieldValue("") else closePanel()
@@ -392,7 +392,7 @@ fun AuraSearchScreen(
                                 )
                             }
 
-                            // Row ROWN1B (owner 2026-12-06: «mientras escribo debe comportarse como la búsqueda de Levyra»): typed
+                            // Row 977 (owner 2026-12-06: «mientras escribo debe comportarse como la búsqueda de Levyra»): typed
                             // text shows results while typing; a pasted link keeps the panel that opens what it points to.
                             SearchSource.ONLINE -> if (pastedLink) {
                                 AuraOnlineSearchSuggestions(
@@ -421,7 +421,7 @@ fun AuraSearchScreen(
                             }
                         }
                     } else {
-                        // Row ROWN1A: the content now sits under an open keyboard. Touching it (a scroll, a genre, a
+                        // Row 976: the content now sits under an open keyboard. Touching it (a scroll, a genre, a
                         // category sheet) closes the empty field — the keyboard goes and the next Atrás leaves Buscar instead
                         // of only dropping the focus; observed on the Initial pass without consuming (row 825's pattern), so
                         // the same tap still opens the genre.

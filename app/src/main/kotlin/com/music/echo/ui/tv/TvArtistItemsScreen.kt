@@ -135,7 +135,7 @@ internal fun TvArtistItemsScreen(
         onDispose { viewModel.setListShown(false) }
     }
     val pageItems = itemsPage?.items.orEmpty().distinctBy { it.id }
-        // Row ROWN4B: a playlist of another platform lists (and plays) its videos first, as its Aura page.
+        // Row 972: a playlist of another platform lists (and plays) its videos first, as its Aura page.
         .let { if (viewModel.isSongPlaylist) auraExternalListVideosFirst(viewModel.listKind, it) else it }
     val playableCount = pageItems.count { !(it is SongItem && ArtistListResolver.isMissingRow(it)) }
     val asSongList = viewModel.isSongPlaylist || (pageItems.firstOrNull() is SongItem &&
@@ -456,7 +456,7 @@ private fun TvArtistGrid(
     onLongClick: (YTItem) -> Unit,
 ) {
     val kinds = rememberTvKinds()
-    // Registry ROWN5A: a shelf's «Ver todo» draws its lists as the shelf does (TvArtistScreen).
+    // Registry 979: a shelf's «Ver todo» draws its lists as the shelf does (TvArtistScreen).
     val coverShelf = remember(title, cards) { auraArtistShelfKind(ArtistSection(title, cards, null)) }
     TvGridPage(title = title, countLabel = countLabel, gridState = gridState, memory = memory) {
         items(cards, key = { it.id }) { yt ->

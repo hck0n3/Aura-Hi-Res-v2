@@ -14,7 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Rows ROWN9A / ROWN9B (owner 2026-12-06, «Verifica toda la pantalla de Novedades»): when the radar refreshes, what a pass
+ * Rows 968 / 969 (owner 2026-12-06, «Verifica toda la pantalla de Novedades»): when the radar refreshes, what a pass
  * that nobody answered does, the classic screen the notification opens, the artists past the 80th, the hidden artists by
  * name, the genre shelf against the radar, and «Guardar al estrenarse». Pure rules plus the wiring, read from the source.
  */
@@ -193,7 +193,7 @@ class NovedadesRefreshGuardTest {
         assertTrue(res("values/discovery_strings.xml").contains("name=\"discovery_genre_releases_all_above\""))
     }
 
-    // ── ROWN9B: «Guardar al estrenarse» and the «Próximamente» card ──────────────────────────────────────
+    // ── 969: «Guardar al estrenarse» and the «Próximamente» card ──────────────────────────────────────
 
     @Test
     fun `Guardar al estrenarse saves the album once through the album page's Guardar, with no notification`() {

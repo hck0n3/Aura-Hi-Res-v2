@@ -16,7 +16,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Registry ROWN5A — owner 2026-12-06: «El estilo que le diste a las playlist de aparece en no me gusta esas no las toques devuelve
+ * Registry 979 — owner 2026-12-06: «El estilo que le diste a las playlist de aparece en no me gusta esas no las toques devuelve
  * su estilo. El estilo que quiero que cambies es de las listas que crearé yo o que tengo creadas y el estilo donde dice listas
  * creadas por el artista pero solo [las] que vienen de YouTube o YouTube Music … como este estilo que las genera TIDAL». Which
  * lists wear the «marco», «Aparece en» back to YouTube's artwork (phone, wide search and TV), the frame's colour and ink, and the

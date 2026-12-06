@@ -106,7 +106,7 @@ class MusicRequestCardGuardTest {
         val tvBranch = sheet.indexOf("if (tv) {")
         assertTrue("the TV page comes before the phone's glass window and bottom sheet", tvBranch in 0 until sheet.indexOf("AuraInWindowDialog("))
         // T17 (owner 2026-12-06, DECISIONS.md: «Replace that, in TV form only, with a FULL-SCREEN TV page»): the TV menu panel
-        // docked at the right became the full-screen TV page (registry ROWN8A, test below).
+        // docked at the right became the full-screen TV page (registry 984, test below).
         assertTrue(sheet.contains("TvMusicRequestPage("))
         assertFalse(sheet.contains("TvMenuPanel("))
 
@@ -153,7 +153,7 @@ class MusicRequestCardGuardTest {
 
     @Test
     fun `on the TV, Pedir musica is a full-screen TV page (T17)`() {
-        // Registry ROWN8A (T17, owner 2026-12-06): «no me gusta como sale allá una esquina, no se adapta lo mejor al diseño de
+        // Registry 984 (T17, owner 2026-12-06): «no me gusta como sale allá una esquina, no se adapta lo mejor al diseño de
         // Spotify». The TV menu panel docked at the right, with the phone's result card inside, became a full-screen TV page.
         val ui = main("ui/newui/AuraMusicRequest.kt")
         val sheet = ui.substringAfter("private fun AuraMusicRequestSheet(").substringBefore("private fun AuraMusicRequestSheetBody(")

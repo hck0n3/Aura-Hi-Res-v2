@@ -191,7 +191,7 @@ fun AuraNovedadesScreen(
         }
     }
     // Only the radar rows carry an exact date (Spotify's): the age pill is drawn for those and for nobody else.
-    // Row ROWN9C (screen audit #11): the YouTube fallback's date is 1 January of its year, a placeholder — counted from it, the
+    // Row 970 (screen audit #11): the YouTube fallback's date is 1 January of its year, a placeholder — counted from it, the
     // pill said «Hoy» / «Esta semana» / «Este mes» all January. Those rows get no pill (their year is still shown).
     val ages: Map<String, ReleaseAge> = remember(radar) {
         val today = LocalDate.now()
@@ -322,7 +322,7 @@ fun AuraNovedadesScreen(
         return
     }
 
-    // Row ROWN9A (data audit 2026-12-06): every entry of the tab checks whether the radar is stale (6 h) — it ran once per process
+    // Row 968 (data audit 2026-12-06): every entry of the tab checks whether the radar is stale (6 h) — it ran once per process
     // from the view model's init, which tab switches keep alive. Past the offline return: no pass while offline.
     LaunchedEffect(Unit) { viewModel.onScreenEntered() }
 
@@ -338,7 +338,7 @@ fun AuraNovedadesScreen(
     val genres = if (genresOn) discoveryViewModel.genres.collectAsState().value else null
     val genre by discoveryViewModel.genre.collectAsState()
     val genreReleases = if (genresOn) discoveryViewModel.genreReleases.collectAsState().value else null
-    // Row ROWN9A (#8): a followed artist's release the radar shows above is not drawn again in the genre shelf.
+    // Row 968 (#8): a followed artist's release the radar shows above is not drawn again in the genre shelf.
     val radarKeys = remember(radar) {
         radar.filter { it.playId.isNotBlank() }.mapTo(HashSet()) { ReleaseRadarMatching.dedupeKey(it.artist, it.title) }
     }
@@ -415,7 +415,7 @@ fun AuraNovedadesScreen(
                 // cualquier pull-to-refresh manual) no había nada debajo del header. Mismo patrón que
                 // Inicio (isLoading && homeSections.isEmpty()): shimmer solo en la carga EN FRÍO, nunca
                 // sobre un refresh que ya tiene contenido que mostrar mientras llega el nuevo.
-                // Row ROWN9C (screen audit #8): also until the database's first answer — the view model's starting values are
+                // Row 970 (screen audit #8): also until the database's first answer — the view model's starting values are
                 // empty lists, which looked like an empty radar and flashed «Aún no hay novedades» on a cold entry.
                 if (isRefreshing && allShelvesEmpty || !loaded && allShelvesEmpty) {
                     item(key = "aura_novedades_skeleton", contentType = "aura_novedades_skeleton") {
@@ -443,7 +443,7 @@ fun AuraNovedadesScreen(
                             AuraChip(
                                 text = stringResource(R.string.retry),
                                 selected = false,
-                                // Row ROWN9A: the same as the pull — the radar pass too, not only the «Próximamente» scan.
+                                // Row 968: the same as the pull — the radar pass too, not only the «Próximamente» scan.
                                 onClick = { ActionLog.tap(ActionId.NOV_RETRY); viewModel.refreshByUser() },
                             )
                         }
@@ -716,7 +716,7 @@ private fun LazyListScope.novedadesShelf(
     val gap = AuraSpacing.ShelfItemGap
     val columns = layout.columns
     val cell = (layout.paneWidth - AuraSpacing.Gutter * 2 - gap * (columns - 1)) / columns
-    // Row ROWN9C (screen audit #13): every card, no longer the first 60 — with a filter on, the rest could not be reached (nor
+    // Row 970 (screen audit #13): every card, no longer the first 60 — with a filter on, the rest could not be reached (nor
     // marked seen). The rows are lazy items: only those on screen are composed.
     items(
         NovedadesShelves.rowCount(count, columns),
@@ -804,7 +804,7 @@ private const val SEEN_MIN_FRACTION_VISIBLE = 0.5f
  */
 @Composable
 internal fun SeenWhenVisible(id: String, onShown: (String) -> Unit, content: @Composable () -> Unit) {
-    // Row ROWN9C (screen audit #1): keyed by the release. The callback reports a box going from hidden to visible, so a slot
+    // Row 970 (screen audit #1): keyed by the release. The callback reports a box going from hidden to visible, so a slot
     // whose release changed in place (the hero, the grid rows keyed by row number) never reported the new one.
     key(id) {
         Box(Modifier.onVisibilityChanged(minFractionVisible = SEEN_MIN_FRACTION_VISIBLE) { if (it) onShown(id) }) {
@@ -917,7 +917,7 @@ private fun UpcomingCard(
             thumbnailUrl = item.artworkUri,
             seed = item.id,
             width = width,
-            // Row ROWN9B (owner's decision 2026-12-06): the card itself is not a button — nothing is out yet to open, and the old tap
+            // Row 969 (owner's decision 2026-12-06): the card itself is not a button — nothing is out yet to open, and the old tap
             // did nothing on almost every card (no YouTube Music album known). «Guardar al estrenarse» below is its action.
             onClick = null,
             badge = {
@@ -1143,7 +1143,7 @@ private fun NovedadesHeroInfo(
     val artistLine = album.artists?.joinToString { it.name }?.takeIf { it.isNotBlank() }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         AuraSectionLabel(text = kicker, color = AuraPalette.Teal)
-        // Registry ROWN2A: the «E» sits at the start of the title, as in every list (it was in the date row).
+        // Registry 978: the «E» sits at the start of the title, as in every list (it was in the date row).
         AuraBadgedTitle(
             text = album.title,
             badge = if (album.explicit) ({ AuraExplicitBadge() }) else null,
@@ -1281,7 +1281,7 @@ private fun NovedadesWideCarousel(
                 .height(size.height),
         ) { index ->
             val album = albums.getOrNull(index)
-            // Row ROWN9C (screen audit #1): keyed by the release, like the shelves, so the seen callback reports a new one.
+            // Row 970 (screen audit #1): keyed by the release, like the shelves, so the seen callback reports a new one.
             if (album != null) key(album.id) {
                 val age = ages[album.id]
                 val placeholder = remember(album.id) { AuraPalette.coverPlaceholder(album.id) }

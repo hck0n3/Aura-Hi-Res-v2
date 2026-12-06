@@ -236,7 +236,7 @@ object YTPlayerUtils {
         }
     }
 
-    // T21 (registry row ROWN10A, part 1 — owner 2026-12-06 «cuando pongo otra canción cuesta que empiece»): a playback
+    // T21 (registry row 983, part 1 — owner 2026-12-06 «cuando pongo otra canción cuesta que empiece»): a playback
     // resolve's NewPipe extraction (~1.7 s on a phone, more on a TV) started only after the /player answer; it now starts
     // together with it. Only WHEN changes: the FIRST consumer — [findUrlOrNull] of whichever client gets there, or
     // [newPipeAudioRescue] when none does — gets this very extraction, the one it would have started itself, and every
@@ -300,7 +300,7 @@ object YTPlayerUtils {
         }
     }
 
-    // T21 (row ROWN10A, part 1): the streams of a successful extraction, read by the VIDEO path only
+    // T21 (row 983, part 1): the streams of a successful extraction, read by the VIDEO path only
     // ([adaptiveVideoStreamNewPipe] and its broad-format rung), so the video prefetch and the first «Vídeo» take the audio's
     // extraction instead of a second one. 60 s, at most 4 ids, in memory. Forgotten when an audio URL of it fails
     // validation and when a video format of that id fails (VideoModeCoordinator.retryVideoWithAnotherFormat), so every
@@ -379,7 +379,7 @@ object YTPlayerUtils {
         .callTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
         .build()
 
-    // T21 (registry row ROWN10A, part 4): the same validation client built from the player's audio client (row 938), so
+    // T21 (registry row 983, part 4): the same validation client built from the player's audio client (row 938), so
     // the HEAD opens the TLS connection to googlevideo that the player's first byte fetch then reuses instead of a second
     // handshake. Same short timeouts; its interceptors are dropped, so the HEAD keeps its own User-Agent and stays out of
     // the player's fetch log. Null (no playback service) = [validateHttpClient], as before.
@@ -578,7 +578,7 @@ object YTPlayerUtils {
         var attempts: Int = 0      // resolvePlaybackData attempts (1 + guest/anonymous retries)
         var winner: String? = null // source that served: "qobuz" / "saavn" / a YouTube client name
         var success: Boolean = false
-        // T21 (row ROWN10A, part 1): not telemetry — this resolve's early NewPipe extraction, riding the per-resolve object
+        // T21 (row 983, part 1): not telemetry — this resolve's early NewPipe extraction, riding the per-resolve object
         // that already reaches every step (findUrlOrNull via resolvePlaybackData, and the rescue). See [EarlyNewPipe].
         var earlyNewPipe: EarlyNewPipe? = null
 
@@ -631,7 +631,7 @@ object YTPlayerUtils {
         val timing = ResolveTiming(videoId)
         timing.dbMs = preResolveDbMs
         try {
-            // T21 (row ROWN10A, part 1): the extraction starts now, alongside /player (and the visitor wait).
+            // T21 (row 983, part 1): the extraction starts now, alongside /player (and the visitor wait).
             timing.earlyNewPipe = startEarlyNewPipe(videoId)
             awaitVisitorDataBriefly()
             val saverAudio = networkAwareQuality &&
@@ -807,7 +807,7 @@ object YTPlayerUtils {
         val error = failed.exceptionOrNull() as? StreamResolutionException ?: return null
         val startedMs = SystemClock.elapsedRealtime()
         val streams = kotlinx.coroutines.withTimeoutOrNull(NEWPIPE_RESCUE_TIMEOUT_MS) {
-            // T21 (row ROWN10A, part 1): no client took the early extraction — it is the one this rescue would start.
+            // T21 (row 983, part 1): no client took the early extraction — it is the one this rescue would start.
             timing.earlyNewPipe?.take() ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 extractNewPipe(videoId)
             }
@@ -1007,7 +1007,7 @@ object YTPlayerUtils {
         // network calls, so overlapping them (instead of back-to-back) cuts the start time. The metadata
         // (watch-history + loudness audioConfig) needs no stream poToken; it is time-capped so it can never
         // delay playback, and audioConfig/videoDetails fall back to the main response when it is null.
-        // T21 (registry row ROWN10A, part 3): nothing that picks or validates the stream URL reads the metadata, so it is
+        // T21 (registry row 983, part 3): nothing that picks or validates the stream URL reads the metadata, so it is
         // awaited only once the URL is validated (end of this resolve), not before the URL step. Its job is a child of this
         // resolve (cancelled with it), not of the block below, which therefore no longer waits for it.
         val resolveScope = kotlinx.coroutines.CoroutineScope(kotlin.coroutines.coroutineContext)
@@ -1109,7 +1109,7 @@ object YTPlayerUtils {
             "CONTENT_CHECK_REQUIRED"
         )
         wasOriginallyAgeRestricted = isAgeRestrictedFromResponse
-        // T21 (row ROWN10A, part 1): NewPipe is skipped for age-restricted songs (skipNewPipe below), so the early extraction
+        // T21 (row 983, part 1): NewPipe is skipped for age-restricted songs (skipNewPipe below), so the early extraction
         // is not wanted once /player answers like one. A LOGIN_REQUIRED keeps it: the fallback pass or the rescue takes it.
         if (isAgeRestrictedFromResponse) {
             timing?.earlyNewPipe?.drop()
@@ -1197,7 +1197,7 @@ object YTPlayerUtils {
 
 
 
-        // T21 (row ROWN10A, part 3): the main response's fallbacks, taken here as before; the metadata's values win at the end.
+        // T21 (row 983, part 3): the main response's fallbacks, taken here as before; the metadata's values win at the end.
         val mainAudioConfig = mainPlayerResponse?.playerConfig?.audioConfig
         val mainVideoDetails = mainPlayerResponse?.videoDetails
         val mainPlaybackTracking = mainPlayerResponse?.playbackTracking
@@ -1487,7 +1487,7 @@ object YTPlayerUtils {
                     break
                 } else {
                     Timber.tag(logTag).d("Stream validation failed for client: ${currentClient.clientName}")
-                    // T21 (row ROWN10A, part 1): an extraction whose URL failed validation is not handed to the video path.
+                    // T21 (row 983, part 1): an extraction whose URL failed validation is not handed to the video path.
                     if (nAlreadyDecoded) forgetNewPipeStreams(videoId)
 
                     // Same guard as the first pass: never re-transform an already-deobfuscated NewPipe URL.
@@ -1607,7 +1607,7 @@ object YTPlayerUtils {
         }
 
         Timber.tag(logTag).d("Successfully obtained playback data with format: ${format.mimeType}, bitrate: ${format.bitrate}")
-        // T21 (row ROWN10A, part 3): the metadata call ran alongside the URL step and its validation; awaited only now.
+        // T21 (row 983, part 3): the metadata call ran alongside the URL step and its validation; awaited only now.
         val metadataResponse = metadataDeferred?.await()
         PlaybackData(
             metadataResponse?.playerConfig?.audioConfig ?: mainAudioConfig,
@@ -2011,7 +2011,7 @@ object YTPlayerUtils {
             // Close the Response on every path (.use) — a HEAD still carries a body/connection that
             // otherwise leaks into the pool on each stream validation.
             // FIX B2: use the SHORT-timeout validation client so a dead/slow candidate fails fast.
-            // T21 (row ROWN10A, part 4): the player's connections when the playback service shared them.
+            // T21 (row 983, part 4): the player's connections when the playback service shared them.
             val client = playerValidateClient ?: validateHttpClient
             client.newCall(requestBuilder.build()).execute().use { response ->
                 val isSuccessful = response.isSuccessful
@@ -2120,7 +2120,7 @@ object YTPlayerUtils {
         videoId: String,
         playerResponse: PlayerResponse,
         skipNewPipe: Boolean = false,
-        // T21 (row ROWN10A, part 1): the resolve's early extraction, used when nobody took it yet; null = extract here.
+        // T21 (row 983, part 1): the resolve's early extraction, used when nobody took it yet; null = extract here.
         earlyNewPipe: EarlyNewPipe? = null,
     ): StreamUrlResult? {
         Timber.tag(logTag).d("Finding stream URL for format: ${format.mimeType}, videoId: $videoId, skipNewPipe: $skipNewPipe")

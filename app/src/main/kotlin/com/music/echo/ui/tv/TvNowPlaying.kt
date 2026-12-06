@@ -351,7 +351,7 @@ private fun TvNowPlaying(
     // loop full-bleed over the photo while the player is up, found by the phone player's own lookups and behind its own switch
     // and gates ([rememberCanvasAnimationEnabled]: «Canvas (lienzo)», Modo alto rendimiento, heat, battery saver). Never in video
     // mode, under the lyrics, «Información» or the queue (all of them cover it), nor while casting; never on Inicio (a second
-    // video decoder there would heat the TV for a background). Row ROWN8D: nor with «Ahorro de datos» on (the album page's rule).
+    // video decoder there would heat the TV for a background). Row 987: nor with «Ahorro de datos» on (the album page's rule).
     val dataSaver by rememberPreference(DataSaverEnabledKey, false)
     val canvasWanted = rememberCanvasAnimationEnabled() && !videoMode && !showLyrics && !infoOpen && !queueOpen && !isCasting && !dataSaver
     val canvasStorefront = remember { canvasStorefront() }

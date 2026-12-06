@@ -65,7 +65,7 @@ class OnlinePlaylistViewModel @Inject constructor(
     // out of the DISPLAYED list only — and therefore out of the queue built from it. [_rawSongs] keeps them,
     // so saving the playlist, the repair pass and pagination see exactly what YouTube returned.
     //
-    // Row ROWN4B (owner 2026-12-06): a list that mixes videos and songs shows its videos first, each group in the order
+    // Row 972 (owner 2026-12-06): a list that mixes videos and songs shows its videos first, each group in the order
     // above. Here, so the rows and the queue agree, and every page that arrives later is placed the same way.
     val playlistSongs: StateFlow<List<SongItem>> =
         combine(_rawSongs, likedIds, iad1tya.echo.music.utils.UnavailableSongs.ids) { songs, liked, hidden ->

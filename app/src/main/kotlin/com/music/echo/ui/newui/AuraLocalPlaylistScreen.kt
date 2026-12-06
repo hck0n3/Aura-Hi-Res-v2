@@ -575,7 +575,7 @@ fun AuraLocalPlaylistScreen(
     ) { from, to ->
         val safeFrom = songIndexOfKey(from.key)
         val safeTo = songIndexOfKey(to.key)
-        // Row ROWN4B: videos are shown first, so a row stays inside its own group (a video among the videos, a song among the songs).
+        // Row 972: videos are shown first, so a row stays inside its own group (a video among the videos, a song among the songs).
         if (safeFrom >= 0 && safeTo >= 0 &&
             mutableSongs[safeFrom].song.song.isVideo == mutableSongs[safeTo].song.song.isVideo
         ) {
@@ -590,7 +590,7 @@ fun AuraLocalPlaylistScreen(
     LaunchedEffect(reorderableState.isAnyItemDragging) {
         if (!reorderableState.isAnyItemDragging) {
             dragInfo?.let { (shownFrom, shownTo) ->
-                // Row ROWN4B: the rows show the videos first; the move is committed in the list's stored order.
+                // Row 972: the rows show the videos first; the move is committed in the list's stored order.
                 val from = iad1tya.echo.music.utils.VideosFirst.storedIndex(songs, shownFrom) { it.map.position }
                 val to = iad1tya.echo.music.utils.VideosFirst.storedIndex(songs, shownTo) { it.map.position }
                 if (from < 0 || to < 0) {

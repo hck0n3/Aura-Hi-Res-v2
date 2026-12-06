@@ -40,9 +40,9 @@ class DislikeMatchTest {
         assertTrue(src("reco/AutoRecoPlaylistWorker.kt").contains("iad1tya.echo.music.dislike.DislikeMatch.isDisliked(d, this)"))
     }
 
-    /** Row ROWN3A (owner 2026-12-06): «No recomendar» on a Novedades card left the release there; it must go now and for good. */
+    /** Row 966 (owner 2026-12-06): «No recomendar» on a Novedades card left the release there; it must go now and for good. */
     @Test
-    fun `ROWN3A a release hidden with No recomendar leaves Novedades, Home and the notification`() {
+    fun `966 a release hidden with No recomendar leaves Novedades, Home and the notification`() {
         fun release(artistId: String = "") = iad1tya.echo.music.db.entities.ReleaseRadarItem(
             id = "artist|title", artistId = artistId, title = "t", artist = "a", type = "album",
             releaseDate = java.time.LocalDateTime.of(2026, 12, 6, 0, 0), source = "spotify", playId = "MPREb_new",

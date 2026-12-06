@@ -992,7 +992,7 @@ fun AuraArtistScreen(
                             item(key = "${sectionKey}_shelf", contentType = "aura_artist_section__shelf") {
                                 val videoHeavy = sectionItems.any { it is SongItem && it.isVideoSong }
                                 if (sectionItems.all { it is ArtistItem }) {
-                                    // Owner 2026-12-06 (row ROWN12B): similar artists, one sideways row of big rounded photos
+                                    // Owner 2026-12-06 (row 974): similar artists, one sideways row of big rounded photos
                                     // with the name and the audience line under them; the next one peeks at the edge.
                                     AuraShelf(modifier = Modifier.animateItem()) {
                                         items(

@@ -182,7 +182,7 @@ internal fun AuraExplicitBadge(
 }
 
 /**
- * Owner 2026-12-06 (registry ROWN2A, Apple Music): a title with its mark at the START — [badge] (the explicit «E»)
+ * Owner 2026-12-06 (registry 978, Apple Music): a title with its mark at the START — [badge] (the explicit «E»)
  * before the text, 6 dp from it, centred on the title's FIRST line, so a title that wraps keeps it there. Null = the
  * plain title, not indented. The text still ends with an ellipsis when it does not fit.
  */

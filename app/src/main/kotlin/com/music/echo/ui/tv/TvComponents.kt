@@ -634,7 +634,7 @@ private fun TvCoverWash(url: String?) {
 }
 
 /**
- * ROWN7B (T19): the colours already read per artwork, so a card the remote comes back to, or Inicio opened again, draws its wash
+ * 982 (T19): the colours already read per artwork, so a card the remote comes back to, or Inicio opened again, draws its wash
  * at once instead of decoding the cover again. Bounded like the app's own bloom store (32 entries of a few colours each).
  */
 private val tvWashColours by lazy { LruCache<String, AuraBloomEntry>(TV_WASH_MEMO_ENTRIES) }

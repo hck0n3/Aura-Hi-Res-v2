@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Registry ROWN2A (owner 2026-12-06): «Las canciones explícitas tienen que salirme como ese estilo que te mandé el
+ * Registry 978 (owner 2026-12-06): «Las canciones explícitas tienen que salirme como ese estilo que te mandé el
  * indicador. Tiene que salir al inicio» — Apple Music's boxed «E» BEFORE the title, on every list, the mini player,
  * the queue and the TV rows. Source guards (no Android SDK in the unit job): if the badge drifts back after the title,
  * or a row goes back to the plain trailing «E», the owner sees the old style again.

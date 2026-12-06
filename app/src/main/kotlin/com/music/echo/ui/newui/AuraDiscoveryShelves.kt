@@ -415,7 +415,7 @@ internal fun LazyListScope.auraGenreReleasesItems(
                     )
                 }
             }
-            // Row ROWN9C (screen audit #15): while the chosen genre loads, a spinner; when it did not load, say so — a tap asks again
+            // Row 970 (screen audit #15): while the chosen genre loads, a spinner; when it did not load, say so — a tap asks again
             // (as tapping its chip already did). Both used to show nothing.
             if (selected != null && releases == null) {
                 if (failed) {
@@ -439,7 +439,7 @@ internal fun LazyListScope.auraGenreReleasesItems(
                 }
             }
             // Owner 2026-12-04: Apple has releases for this genre, but none by an artist the user follows.
-            // Row ROWN9A: Novedades drops the releases its radar already shows ([NovedadesShelves.withoutRadarReleases]); when that
+            // Row 968: Novedades drops the releases its radar already shows ([NovedadesShelves.withoutRadarReleases]); when that
             // was all of them, they are above — not "none of your artists".
             if (releases != null && releases.albums.isEmpty() && releases.songs.isEmpty()) {
                 Text(

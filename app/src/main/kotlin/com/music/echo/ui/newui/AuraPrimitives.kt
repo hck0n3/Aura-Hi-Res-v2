@@ -384,7 +384,7 @@ fun AuraRow(
     titleMaxLines: Int = 1,
     /** Small mark drawn right after the title (the queue's smart-mix chip). Null = none. */
     titleBadge: (@Composable () -> Unit)? = null,
-    /** Explicit song: the Apple-style «E» at the START of the title line ([AuraBadgedTitle], registry ROWN2A). */
+    /** Explicit song: the Apple-style «E» at the START of the title line ([AuraBadgedTitle], registry 978). */
     explicit: Boolean = false,
     /**
      * Replaces the stacked title / subtitle block with the caller's own columns (the wide track lists:

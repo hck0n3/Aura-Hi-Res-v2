@@ -2429,7 +2429,7 @@ NOTA: no existe "seleccionar todo" ni "limpiar selección" en esta hoja.
 | «+» de la sugerencia → la añade a la lista (y a YouTube si está sincronizada) | ídem | app/src/main/kotlin/com/music/echo/ui/newui/AuraLocalPlaylistScreen.kt:1668 | acción primaria | ocasional | ídem |
 | «✕» de la sugerencia → la deja fuera de las sugerencias durante la sesión y su hueco se rellena con la siguiente (no se guarda nada en la lista) | ídem | app/src/main/kotlin/com/music/echo/ui/newui/AuraLocalPlaylistScreen.kt:1674 | acción secundaria | ocasional | ídem |
 | «Aleatorio»: pulsación larga → menú con «Mezcla inteligente» (+ «Aleatorio con canciones nuevas que encajan con esta lista») — NUEVO 2026-12-04 (el toque normal sigue siendo el «Aleatorio» de siempre; se mantiene aunque desde 2026-12-04 haya botón visible, fila siguiente) | Lista propia (Aura) > cabecera, botón «Aleatorio» | app/src/main/kotlin/com/music/echo/ui/newui/AuraLocalPlaylistScreen.kt:1469-1514 | acción secundaria | ocasional | `editable` |
-| Botón visible «Mezcla inteligente» — NUEVO 2026-12-04 (orden del dueño «botón visible»); desde 2026-12-06 (fila ROWN8C, orden del dueño «un icono diferente en vez de todo el nombre») es un círculo solo con su icono propio (flechas de aleatorio + chispa) en la fila secundaria, entre «Descargar» y «Más» (nombre en la pulsación larga y para TalkBack); teléfono, plegable, tableta y TV (anillo de foco); misma acción que la entrada del menú; al empezar la mezcla avisa «Mezcla inteligente: tu lista en aleatorio con canciones nuevas que encajan con ella. Las sugerencias van marcadas en la cola.» | Lista propia (Aura) > cabecera | app/src/main/kotlin/com/music/echo/ui/newui/AuraLocalPlaylistScreen.kt:1533-1557 | acción primaria | ocasional | `editable` |
+| Botón visible «Mezcla inteligente» — NUEVO 2026-12-04 (orden del dueño «botón visible»); desde 2026-12-06 (fila 986, orden del dueño «un icono diferente en vez de todo el nombre») es un círculo solo con su icono propio (flechas de aleatorio + chispa) en la fila secundaria, entre «Descargar» y «Más» (nombre en la pulsación larga y para TalkBack); teléfono, plegable, tableta y TV (anillo de foco); misma acción que la entrada del menú; al empezar la mezcla avisa «Mezcla inteligente: tu lista en aleatorio con canciones nuevas que encajan con ella. Las sugerencias van marcadas en la cola.» | Lista propia (Aura) > cabecera | app/src/main/kotlin/com/music/echo/ui/newui/AuraLocalPlaylistScreen.kt:1533-1557 | acción primaria | ocasional | `editable` |
 | «Mezcla inteligente» → misma pregunta de vuelta que «Aleatorio» y reproduce la lista sin repetir + 1 canción nueva cada 3 (hasta 30); sin sugerencias: aviso «No hay sugerencias ahora mismo; se mezcla tu lista» y el aleatorio normal (si quedan menos de 3 canciones por escuchar no hay hueco para ninguna: aviso «Quedan muy pocas canciones por escuchar para sugerir; se mezcla tu lista»); mientras este dispositivo controla otro, no hay mezcla: va el aleatorio normal a ese dispositivo (limitación); mientras se prepara, el botón «Mezcla inteligente» muestra un indicador y ni él ni «Aleatorio» responden (como mucho 5 s de espera en línea) | ídem, botón «Mezcla inteligente» o menú de «Aleatorio» | app/src/main/kotlin/com/music/echo/ui/newui/AuraLocalPlaylistScreen.kt:720-760, :1443-1459 | acción primaria | ocasional | `editable` |
 | Marca «Sugerencia» junto al título de una canción sugerida (desaparece al añadirla a la lista) | Cola (hoja y columna ancha) | app/src/main/kotlin/com/music/echo/ui/newui/AuraQueue.kt:1046-1049, :2070-2072 | informativo | ocasional | cola de una «Mezcla inteligente» con sugerencias pendientes |
 | «+» de la sugerencia → «Añadir a <lista>» (también en YouTube si la lista está sincronizada) | Cola > fila | app/src/main/kotlin/com/music/echo/ui/newui/AuraQueue.kt:1072-1085 | acción primaria | ocasional | ídem, no invitado |
@@ -6042,7 +6042,7 @@ misma portada grande repetida.
 | Resumen final | Un póster: portadas, tus artistas y tus canciones, los minutos, el género y la personalidad; «Compartir como imagen» y su nota siguen igual. |
 | Pantalla ancha (TV, tableta, plegable abierto en horizontal, móvil girado) | Las historias llegan a 960 dp: el dibujo a la izquierda y las palabras a la derecha. En vertical, una columna de hasta 560 dp como antes. La TV lo recibe con su ajuste a la sala (anexo anterior). |
 
-## Anexo 2026-12-06 (ROWN3A): Novedades — «No recomendar» quita el estreno al momento y no vuelve — orden del dueño (no se quitó ni se ocultó nada)
+## Anexo 2026-12-06 (966): Novedades — «No recomendar» quita el estreno al momento y no vuelve — orden del dueño (no se quitó ni se ocultó nada)
 
 Dueño (2026-12-06): «En el apartado de novedades de Aura si yo le toco la opción no seguir recomendando siempre queda allí y lo
 tendría que quitar y no volver a recomendar». Mismo menú, mismo texto, ningún elemento nuevo; cambia lo que pasa al tocarlo.
@@ -6054,7 +6054,7 @@ tendría que quitar y no volver a recomendar». Mismo menú, mismo texto, ningú
 | Notificación del radar | No avisa de un estreno oculto. |
 | Ajustes ▸ Contenido ▸ Ocultos | Deshacer el álbum (o el artista) lo devuelve a Novedades al momento. |
 
-## Anexo 2026-12-06 (ROWN3B): «Tu año en Aura» — una lista por cada género más escuchado — orden del dueño (no se quitó ni se ocultó nada)
+## Anexo 2026-12-06 (967): «Tu año en Aura» — una lista por cada género más escuchado — orden del dueño (no se quitó ni se ocultó nada)
 
 Dueño (2026-12-06): «En tu año en Aura quiero una lista por cada género más escuchado y que esa lista tenga las canciones que
 más haya escuchado de ese género también». Todo lo que había sigue igual: las baldosas de «Tus géneros más escuchados» abren la
@@ -6068,7 +6068,7 @@ historia de los géneros y «Tus canciones más escuchadas» no cambia.
 ## Anexo 2026-12-06 (NOVA): Novedades se actualiza al entrar, «Reintentar» y «Guardar al estrenarse» hacen lo que dicen — orden del dueño (no se quitó ni se ocultó nada)
 
 Dueño (2026-12-06): «Verifica toda la pantalla de Novedades: todo debe funcionar correctamente (parte de datos, actualización,
-TV, pantalla de la notificación)». Decisiones delegadas (filas ROWN9A y ROWN9B). Código: `viewmodels/NovedadesViewModel.kt`,
+TV, pantalla de la notificación)». Decisiones delegadas (filas 968 y 969). Código: `viewmodels/NovedadesViewModel.kt`,
 `ui/newui/AuraNovedadesScreen.kt`, `ui/tv/TvNovedadesScreen.kt`, `viewmodels/ReleaseRadarViewModel.kt`,
 `ui/screens/library/ReleaseRadarScreen.kt`, `releaseradar/ReleaseRadarWorker.kt`, `ui/newui/NovedadesShelves.kt`,
 `ui/newui/AuraDiscoveryShelves.kt`, `ui/screens/settings/AboutScreen.kt`.
@@ -6089,7 +6089,7 @@ TV, pantalla de la notificación)». Decisiones delegadas (filas ROWN9A y ROWN9B
 ## Anexo 2026-12-06 (NOVB): los controles de Novedades en el móvil — orden del dueño (no se quitó ni se ocultó nada)
 
 Dueño (2026-12-06): «Verifica toda la pantalla de Novedades: todo debe funcionar correctamente (controles de la pantalla del
-móvil)». Decisiones delegadas (fila ROWN9C). Código: `ui/newui/AuraNovedadesScreen.kt`, `viewmodels/NovedadesViewModel.kt`,
+móvil)». Decisiones delegadas (fila 970). Código: `ui/newui/AuraNovedadesScreen.kt`, `viewmodels/NovedadesViewModel.kt`,
 `ui/menu/YouTubeAlbumMenu.kt`, `ui/newui/AuraDiscoveryShelves.kt`, `viewmodels/DiscoveryViewModel.kt`, `ui/tv/TvNovedadesScreen.kt`.
 
 | Dónde | Qué cambia |
@@ -6104,7 +6104,7 @@ móvil)». Decisiones delegadas (fila ROWN9C). Código: `ui/newui/AuraNovedadesS
 ## Anexo 2026-12-06 (S4): «Ver todo» de los vídeos de un artista, en cuadrícula como la captura — orden del dueño (no se quitó ni se ocultó nada)
 
 Dueño (2026-12-06): «El estilo de cuando entro a un artista en el apartado de videos y quiero ver todos los vídeos no me gusta
-como se muestra me gustaría que se vea como la imagen que te estoy dejando». Fila ROWN4A. Es un **cambio de aspecto** de las
+como se muestra me gustaría que se vea como la imagen que te estoy dejando». Fila 971. Es un **cambio de aspecto** de las
 cuadrículas de vídeos: los mismos elementos, el mismo toque, la misma pulsación larga y la misma carga al bajar.
 
 | Pantalla | Qué cambia |
@@ -6116,7 +6116,7 @@ cuadrículas de vídeos: los mismos elementos, el mismo toque, la misma pulsaci�
 ## Anexo 2026-12-06 (S5): listas con vídeos y canciones mezclados, los vídeos arriba — orden del dueño (no se quitó ni se ocultó nada)
 
 Dueño (2026-12-06): «…que siempre los vídeos en la lista los ordene arriba y las canciones abajo para que no se vea en
-desorden». Fila ROWN4B. Es un **cambio de orden**, no de elementos: las filas son las de la fila 957 (vídeo con miniatura 16:9,
+desorden». Fila 972. Es un **cambio de orden**, no de elementos: las filas son las de la fila 957 (vídeo con miniatura 16:9,
 canción con portada cuadrada) y conservan todo lo que tenían (toque, ⋯, pulsación larga, deslizar, selección, descarga).
 
 | Pantalla | Qué cambia |
@@ -6128,7 +6128,7 @@ canción con portada cuadrada) y conservan todo lo que tenían (toque, ⋯, puls
 ## Anexo 2026-12-06 (S4b): «Ver todo» de álbumes, sencillos, EP y listas de un artista, en cuadrícula como la captura — orden del dueño (no se quitó ni se ocultó nada)
 
 Dueño (2026-12-06): «Cuando entre a ver todo solo álbumes, ep, sensillos listas del artistas salgan en este mismo estilo». Fila
-ROWN12A. Amplía el anexo anterior (S4, los vídeos) y sustituye su línea «álbumes, sencillos y EP, listas: sin cambios». Es un
+973. Amplía el anexo anterior (S4, los vídeos) y sustituye su línea «álbumes, sencillos y EP, listas: sin cambios». Es un
 **cambio de aspecto**: los mismos elementos, el mismo toque, la misma pulsación larga y la misma carga al bajar.
 
 | Pantalla | Qué cambia |
@@ -6140,7 +6140,7 @@ ROWN12A. Amplía el anexo anterior (S4, los vídeos) y sustituye su línea «ál
 ## Anexo 2026-12-06 (S4c): «A los fans también podría gustarles» como carrusel de fotos grandes, y su «Ver todo» en cuadrícula — orden del dueño (no se quitó ni se ocultó nada)
 
 Dueño (2026-12-06): «En el apartado de Aura donde dice "A los fans también podría gustarles" la quiero de este estilo, como carrusel
-desplazable, y cuando entramos en ellos se ve así». Fila ROWN12B. Sustituye la línea «Artista ▸ «Ver todo» de artistas: sin cambios»
+desplazable, y cuando entramos en ellos se ve así». Fila 974. Sustituye la línea «Artista ▸ «Ver todo» de artistas: sin cambios»
 del anexo anterior. Es un **cambio de aspecto**: los mismos artistas, el mismo título y «Ver todo», el mismo toque y la misma pulsación larga.
 
 | Pantalla | Qué cambia |
@@ -6153,7 +6153,7 @@ del anexo anterior. Es un **cambio de aspecto**: los mismos artistas, el mismo t
 
 Dueño (2026-12-06): «Al final de la playlist de Spotify en Aura y de las de Apple Music en Aura, dentro del artista, al final no hay
 nada abajo de ellas que haga que se comporten como las otras playlist en base a su contenido de Apple Music y de Spotify de esa misma
-parte». Fila ROWN11A. Lo de arriba de la lista (portada, botones, canciones, filas atenuadas, «Reintentar», «Buscar») no cambia.
+parte». Fila 975. Lo de arriba de la lista (portada, botones, canciones, filas atenuadas, «Reintentar», «Buscar») no cambia.
 
 | Pantalla | Qué cambia |
 |---|---|
@@ -6162,7 +6162,7 @@ parte». Fila ROWN11A. Lo de arriba de la lista (portada, botones, canciones, fi
 ## Anexo 2026-12-06 (S1): Buscar enseña sus pestañas con el teclado abierto — orden del dueño (lo que deja de verse con el campo vacío, abajo)
 
 Dueño (2026-12-06): «Cuando abro la búsqueda se abre el teclado automático y está bien pero se oculta el contenido que tiene
-la búsqueda como sus géneros y todo lo que tiene eso no me gusta» (fila ROWN1A). Teléfono y tableta (`ui/newui/AuraSearchScreen.kt`);
+la búsqueda como sus géneros y todo lo que tiene eso no me gusta» (fila 976). Teléfono y tableta (`ui/newui/AuraSearchScreen.kt`);
 la búsqueda de la TV no cambia. Ningún control se quitó: cambia CUÁNDO se ve el panel.
 
 | Qué | Antes | Ahora |
@@ -6183,7 +6183,7 @@ la búsqueda de la TV no cambia. Ningún control se quitó: cambia CUÁNDO se ve
 
 ## Anexo 2026-12-06 (S7): Buscar enseña resultados mientras se escribe — orden del dueño (lo que cambia de sitio, abajo)
 
-Dueño (2026-12-06): «Búsqueda: mientras escribo debe comportarse como la búsqueda de la app Levyra-deepsound» (fila ROWN1B).
+Dueño (2026-12-06): «Búsqueda: mientras escribo debe comportarse como la búsqueda de la app Levyra-deepsound» (fila 977).
 Teléfono y tableta, fuente «En línea» (`ui/newui/AuraLiveSearch.kt`, `AuraLiveSearchResults`); la TV, la fuente «Biblioteca», el
 modo sin conexión y un enlace pegado (panel de la sección 11.1, `AuraOnlineSearchSuggestions`) no cambian. La pantalla de
 resultados (sección 11.2, Enter) tampoco.
@@ -6212,7 +6212,7 @@ resultados (sección 11.2, Enter) tampoco.
 ## Anexo 2026-12-06 (S2): la «E» de explícito, en recuadro y al inicio del título — orden del dueño (no se quitó ni se ocultó nada)
 
 Dueño (2026-12-06): «Las canciones explícita tiene que salirme como ese estilo que te mandé el indicador. Tiene que salir al
-inicio» (captura de Apple Music). Fila ROWN2A. La «E» es siempre el mismo recuadro gris redondeado, delante del título y centrado
+inicio» (captura de Apple Music). Fila 978. La «E» es siempre el mismo recuadro gris redondeado, delante del título y centrado
 en su primera línea; un título largo sigue terminando en «…» y un título no explícito no se sangra. TalkBack sigue diciendo
 «Explícito».
 
@@ -6231,7 +6231,7 @@ en su primera línea; un título largo sigue terminando en «…» y un título 
 Dueño (2026-12-06): «El estilo que le diste a las playlist de aparece en no me gusta esas no las toques devuelve su estilo. El
 estilo que quiero que cambies es de las listas que crearé yo o que tengo creadas y el estilo donde dice listas creadas por el
 artista pero solo quiero [que cambies] las que vienen de YouTube o YouTube Music … las quiero como este estilo que las genera
-TIDAL» (fila ROWN5A). El «marco» es un estilo propio de Aura: el cuadrado de un color vivo (el mismo para la misma lista), la
+TIDAL» (fila 979). El «marco» es un estilo propio de Aura: el cuadrado de un color vivo (el mismo para la misma lista), la
 portada de la lista dentro abajo a la izquierda, el nombre en letra muy gruesa subiendo por el borde derecho y la marca de Aura
 pequeña arriba a la derecha, en negro o en blanco según el color. Solo cambia el dibujo: la imagen guardada, el color de la
 pantalla, el menú y el ✎ «Cambiar portada» siguen igual. Corrige las filas «Listas del usuario … Sin cambios» y «… artista …
@@ -6251,7 +6251,7 @@ tarjeta de una lista de YouTube Music» del anexo anterior de la fila 961.
 
 Dueño (2026-12-06, probando la 2.0.70-beta2 en su TCL): «En el historial de búsqueda en modo TV no se ven las miniaturas de lo
 que busqué». La fila 954 solo guardaba la portada al llegar los resultados de esa búsqueda en la TV; las búsquedas guardadas
-antes (o en el móvil, sin conexión o cuyos resultados no llegaron) se quedaban con el icono de historial (fila ROWN7A).
+antes (o en el móvil, sin conexión o cuyos resultados no llegaron) se quedaban con el icono de historial (fila 981).
 
 | Pantalla | Qué cambia |
 |---|---|
@@ -6262,7 +6262,7 @@ antes (o en el móvil, sin conexión o cuyos resultados no llegaron) se quedaban
 
 Dueño (2026-12-06): «cuando uso el apartado de pedir música no me gusta como sale allá una esquina, no se adapta lo mejor al
 diseño de Spotify; los menús flotantes y ventanas flotantes en el TV siempre tienen que tener el mismo estilo de Spotify».
-Solo en la forma TV. Móvil, tableta y plegable: igual que antes. Mismas funciones y mismos textos (fila ROWN8A; sustituye a la
+Solo en la forma TV. Móvil, tableta y plegable: igual que antes. Mismas funciones y mismos textos (fila 984; sustituye a la
 fila «Modo TV ▸ «Pedir música» (OK)» y a la de la otra opción del anexo T9).
 
 | Pantalla | Qué cambia |
@@ -6276,7 +6276,7 @@ fila «Modo TV ▸ «Pedir música» (OK)» y a la de la otra opción del anexo 
 
 Dueño (2026-12-06): «los menús flotantes y ventanas flotantes en el TV siempre tienen que tener el mismo estilo de Spotify, porque
 puse algo aleatorio y la ventana que me salió no me salió en ese estilo». Solo en la forma TV y fuera de Ajustes. Móvil, tableta y
-plegable: igual que antes. Mismas opciones y mismos textos (fila ROWN8B).
+plegable: igual que antes. Mismas opciones y mismos textos (fila 985).
 
 | Dónde | Qué cambia |
 |---|---|
@@ -6288,17 +6288,17 @@ plegable: igual que antes. Mismas opciones y mismos textos (fila ROWN8B).
 ## Anexo 2026-12-06 (SM): «Mezcla inteligente» con icono propio y un aviso al empezar — orden del dueño (no se quitó ni se ocultó nada)
 
 Dueño (2026-12-06): «a la hora de activarse que avise de qué hace, para que el usuario sepa que no es lo mismo, y dale un icono
-diferente en vez de todo el nombre para que quede mejor en el diseño». Móvil, tableta, plegable y TV (fila ROWN8C).
+diferente en vez de todo el nombre para que quede mejor en el diseño». Móvil, tableta, plegable y TV (fila 986).
 
 | Dónde | Qué cambia |
 |---|---|
-| Lista propia (Aura) ▸ cabecera | La fila a todo lo ancho «Mezcla inteligente» deja su sitio a un círculo con un icono nuevo (flechas de aleatorio con una chispa) en la fila de círculos, entre «Descargar» y «Más». Pulsación larga: muestra su nombre. Mientras se prepara, el giro va en el círculo. La pulsación larga de «Aleatorio» sigue abriendo el menú (en la TV, el panel de la derecha, fila ROWN8B). |
+| Lista propia (Aura) ▸ cabecera | La fila a todo lo ancho «Mezcla inteligente» deja su sitio a un círculo con un icono nuevo (flechas de aleatorio con una chispa) en la fila de círculos, entre «Descargar» y «Más». Pulsación larga: muestra su nombre. Mientras se prepara, el giro va en el círculo. La pulsación larga de «Aleatorio» sigue abriendo el menú (en la TV, el panel de la derecha, fila 985). |
 | Al empezar una mezcla | Aviso: «Mezcla inteligente: tu lista en aleatorio con canciones nuevas que encajan con ella. Las sugerencias van marcadas en la cola.» Sin sugerencias o con muy pocas canciones por escuchar, siguen saliendo los avisos de siempre en su lugar. |
 
 ## Anexo 2026-12-06 (T20): en la TV, la portada animada de fondo del reproductor respeta «Ahorro de datos» — orden del dueño (no se quitó ni se ocultó nada)
 
 Dueño (2026-12-06): «las canciones en modo TV, si tienen portada animada, ponlas de fondo así como cuando pones un vídeo, o
-adáptalas tú». El fondo animado ya existía desde la 2.0.70-beta2 (fila 940, anexo 2026-12-05); solo en la forma TV (fila ROWN8D).
+adáptalas tú». El fondo animado ya existía desde la 2.0.70-beta2 (fila 940, anexo 2026-12-05); solo en la forma TV (fila 987).
 
 | Pantalla | Qué cambia |
 |---|---|

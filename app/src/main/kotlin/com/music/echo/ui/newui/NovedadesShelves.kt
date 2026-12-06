@@ -120,7 +120,7 @@ object NovedadesShelves {
         if (count <= 0 || columns <= 0) 0 else (count + columns - 1) / columns
 
     /**
-     * Fila ROWN9A (auditoría de datos 2026-12-06, #8): «Lanzamientos por género» solo guarda lanzamientos de artistas seguidos —
+     * Fila 968 (auditoría de datos 2026-12-06, #8): «Lanzamientos por género» solo guarda lanzamientos de artistas seguidos —
      * el mismo conjunto que el radar—, así que un estreno que el radar ya enseña arriba salía dos veces (filas 141, 570 y 924).
      * Se quita por la clave artista|título del radar ([ReleaseRadarMatching.dedupeKey]), sin el sufijo «- Single»/«- EP» de
      * Apple, como hace el radar. [radarKeys] son las de las filas del radar que se dibujan.

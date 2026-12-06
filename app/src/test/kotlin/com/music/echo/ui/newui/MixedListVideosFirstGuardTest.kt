@@ -13,7 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Row ROWN4B (owner 2026-12-06): «En las listas de reproducción cuando hay videos y canciones mezcladas me gustaría que se viera
+ * Row 972 (owner 2026-12-06): «En las listas de reproducción cuando hay videos y canciones mezcladas me gustaría que se viera
  * así como la otra captura que se distinguen los vídeos por su estilo de miniatura más grande y las canciones por su estilo de
  * miniaturas más pequeños y que siempre los vídeos en la lista los ordene arriba y las canciones abajo para que no se vea en
  * desorden». The rows keep row 957's shapes (AppleVideoListRowsGuardTest); a mixed playlist lists — and plays — its videos

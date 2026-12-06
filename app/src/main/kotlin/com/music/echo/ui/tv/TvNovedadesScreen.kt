@@ -51,7 +51,7 @@ import iad1tya.echo.music.viewmodels.NovedadesViewModel
 /**
  * Novedades on the TV, laid out like the TV Inicio: the focused release's cover faded behind, its title at the top left, and
  * the shelves below — «Lanzamientos recientes» (the release radar, the same rows as the Aura tab) and «Próximamente» (row
- * ROWN9B: OK does nothing — nothing is out yet to open —, a long press is «Guardar al estrenarse»). The radar rules are the Aura
+ * 969: OK does nothing — nothing is out yet to open —, a long press is «Guardar al estrenarse»). The radar rules are the Aura
  * tab's: a release counts as seen when its card is on screen ([SeenWhenVisible]) and the visit ends when this entry leaves the
  * stack.
  */
@@ -105,7 +105,7 @@ internal fun TvNovedadesScreen(
     val offline = rememberOfflineState()
     // The focused card, WRITTEN by the cards and READ only by the backdrop and the hero: a D-pad move recomposes those two.
     val focus = remember { mutableStateOf<TvTile?>(null) }
-    // Row ROWN3A: a card gone from the shelves (hidden with «No recomendar» from its long press) leaves the hero and the backdrop
+    // Row 966: a card gone from the shelves (hidden with «No recomendar» from its long press) leaves the hero and the backdrop
     // too; the next card the remote rests on fills them again.
     LaunchedEffect(releases, upcomingShown) {
         val key = focus.value?.key ?: return@LaunchedEffect
@@ -133,7 +133,7 @@ internal fun TvNovedadesScreen(
                 TvMessage(stringResource(R.string.offline_auto_novedades))
                 return@Column
             }
-            // Row ROWN9A: every entry checks whether the radar is stale, as on the phone; past the offline return.
+            // Row 968: every entry checks whether the radar is stale, as on the phone; past the offline return.
             LaunchedEffect(Unit) { viewModel.onScreenEntered() }
             LazyColumn(
                 state = listState,
@@ -218,7 +218,7 @@ internal fun TvNovedadesScreen(
                                     memory = memory,
                                     active = item.presaved,
                                     onFocused = { focus.value = tile },
-                                    // Row ROWN9B: OK does nothing visible (the card is not a button on the phone either).
+                                    // Row 969: OK does nothing visible (the card is not a button on the phone either).
                                     onClick = {},
                                     onLongClick = { ActionLog.tap(ActionId.NOV_PRESAVE); viewModel.togglePresave(item) },
                                 )
@@ -226,10 +226,10 @@ internal fun TvNovedadesScreen(
                         }
                     }
                 }
-                // Row ROWN9C: not before the database's first answer (the starting empty lists are not an empty radar).
+                // Row 970: not before the database's first answer (the starting empty lists are not an empty radar).
                 if (releases.isEmpty() && upcomingShown.isEmpty() && !isRefreshing && loaded) {
                     item(key = "tv_nov_empty") {
-                        // Row ROWN9A: «Estás al día» only when the radar had releases and all were seen and played (row 674), as on
+                        // Row 968: «Estás al día» only when the radar had releases and all were seen and played (row 674), as on
                         // the phone; a radar that never had any says so, with the hint.
                         Column(Modifier.padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             if (radarCaughtUp) {

@@ -479,7 +479,7 @@ internal fun AuraExternalListScreen(
 }
 
 /**
- * Row ROWN4B (owner 2026-12-06): a playlist of another platform that mixes videos and songs lists — and plays — its videos
+ * Row 972 (owner 2026-12-06): a playlist of another platform that mixes videos and songs lists — and plays — its videos
  * first. An album ([ArtistLists.Kind.APPLE_RELEASE], [ArtistLists.Kind.SPOTIFY_RELEASE]) keeps its track order. Shared by the
  * Aura page and the TV one.
  */

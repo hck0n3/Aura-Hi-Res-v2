@@ -12,7 +12,7 @@ import java.text.Normalizer
 import java.util.Locale
 
 /**
- * Buscar while typing (registry row ROWN1B, owner 2026-12-06: «mientras escribo debe comportarse como la búsqueda de la app
+ * Buscar while typing (registry row 977, owner 2026-12-06: «mientras escribo debe comportarse como la búsqueda de la app
  * Levyra-deepsound»): the pure rules of the live search — what counts as the same query, when it is long enough to search, the
  * memo cache, the suggestion chips and how the results are laid out. Pure on purpose: `LiveSearchRulesTest` pins them.
  *

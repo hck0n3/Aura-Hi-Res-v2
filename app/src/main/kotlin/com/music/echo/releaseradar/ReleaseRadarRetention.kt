@@ -121,7 +121,7 @@ object ReleaseRadarRetention {
     }
 
     /**
-     * Row ROWN9A (data audit 2026-12-06): a pass scans at most [cap] artists. With more, the first [cap] of a name-sorted list were
+     * Row 968 (data audit 2026-12-06): a pass scans at most [cap] artists. With more, the first [cap] of a name-sorted list were
      * the only ones ever scanned; now each pass takes the [cap] that start at [offset] (wrapping round), and [nextScanOffset] is
      * where the next pass starts. With [cap] or fewer, all of them, as before.
      */

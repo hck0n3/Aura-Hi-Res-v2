@@ -15,7 +15,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Registry row ROWN1B (owner 2026-12-06: «Búsqueda: mientras escribo debe comportarse como la búsqueda de la app
+ * Registry row 977 (owner 2026-12-06: «Búsqueda: mientras escribo debe comportarse como la búsqueda de la app
  * Levyra-deepsound»). The pure rules behind Buscar's results while typing. Some cases are ported from
  * LUC4N3X/Levyra-deepsound@257240b (GPL-3.0) `SearchQueryKeyTest` / `SearchMemoCacheTest`.
  */

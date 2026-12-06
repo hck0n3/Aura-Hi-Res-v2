@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Registry row ROWN1A (owner 2026-12-06): «cuando abro la búsqueda se abre el teclado automático y está bien pero se oculta
+ * Registry row 976 (owner 2026-12-06): «cuando abro la búsqueda se abre el teclado automático y está bien pero se oculta
  * el contenido que tiene la búsqueda como sus géneros». Buscar keeps opening with the keyboard up (row 204), but the chips and
  * the tab content stay visible under it until something is typed.
  */

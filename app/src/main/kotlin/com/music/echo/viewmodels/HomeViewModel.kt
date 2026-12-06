@@ -1034,9 +1034,9 @@ class HomeViewModel @Inject constructor(
                 today = LocalDate.now(),
             )
         }.getOrNull() ?: return // A failed read keeps the shelf as it was.
-        // Row ROWN3A: still the same set as Novedades — a release hidden with «No recomendar» is not shown here either.
+        // Row 966: still the same set as Novedades — a release hidden with «No recomendar» is not shown here either.
         val disliked = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
-        // Row ROWN9A: a row with no artist id is matched to a hidden artist by name, as in Novedades.
+        // Row 968: a row with no artist id is matched to a hidden artist by name, as in Novedades.
         val dislikedNames = runCatching { iad1tya.echo.music.releaseradar.dislikedArtistNames(database, disliked) }.getOrDefault(emptySet())
         val albums = releases
             .filterNot { iad1tya.echo.music.dislike.DislikeMatch.isDisliked(disliked, it, dislikedNames) }

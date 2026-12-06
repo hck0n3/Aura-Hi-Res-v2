@@ -13,10 +13,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Row ROWN12B (owner 2026-12-06): «En el apartado de Aura donde dice "A los fans también podría gustarles" la quiero de este
+ * Row 974 (owner 2026-12-06): «En el apartado de Aura donde dice "A los fans también podría gustarles" la quiero de este
  * estilo, como carrusel desplazable, y cuando entramos en ellos se ve así». The screenshots: one sideways row of BIG rounded-square
  * artist photos (not circles), the name and the audience line under each, the next one peeking; its «Ver todo», the same cards in
- * the two-column grid of rows ROWN4A / ROWN12A. The count is YouTube's own text; without one, the name alone. Other screens keep
+ * the two-column grid of rows 971 / 973. The count is YouTube's own text; without one, the name alone. Other screens keep
  * their artist circles; TV unchanged (its own pages).
  */
 class ArtistSimilarCarouselGuardTest {

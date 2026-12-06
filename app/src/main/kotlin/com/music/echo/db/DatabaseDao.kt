@@ -2602,7 +2602,7 @@ interface DatabaseDao {
 
     /**
      * Apple Music's cards («No disponible aún» once out) are pruned by the radar pass that wrote them (`AppleReleases`).
-     * Row ROWN9A: a card saved for its release day («Guardar al estrenarse») waits for the radar pass that saves its album to the
+     * Row 968: a card saved for its release day («Guardar al estrenarse») waits for the radar pass that saves its album to the
      * library and then deletes it (`ReleaseRadarWorker.Pass.savePresaved`).
      */
     @Query("DELETE FROM upcoming_release WHERE releaseEpochMs < :nowMs AND id NOT LIKE 'apple:%' AND presaved = 0")

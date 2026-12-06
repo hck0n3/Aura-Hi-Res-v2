@@ -103,7 +103,7 @@ object PipePipeLocalCipherDecoder : YoutubeJavaScriptDecoder {
 
     override fun getPlayerData(videoId: String): YoutubeJavaScriptDecoder.PlayerData {
         val context = appContext ?: throw ParsingException("Aura cipher decoder not initialized")
-        // T21 (registry row ROWN10A, part 5): only the hash is needed. A fresh cache answers it from the small hash file
+        // T21 (registry row 983, part 5): only the hash is needed. A fresh cache answers it from the small hash file
         // (the same checks getPlayerJs makes) instead of re-reading the ~2.8 MB player on every extraction; otherwise
         // getPlayerJs fetches and caches it exactly as before.
         val hash = PlayerJsFetcher.freshCachedPlayerHash() ?: runCatching {

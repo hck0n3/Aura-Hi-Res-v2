@@ -27,7 +27,7 @@ class AuraWideChromeTest {
 
     @Test
     fun `a grid of videos has the same columns, two on a phone, and its cells fill the row`() {
-        // Row ROWN4A (owner 2026-12-06, «como la captura»): no more one 300 dp poster per row on a phone.
+        // Row 971 (owner 2026-12-06, «como la captura»): no more one 300 dp poster per row on a phone.
         assertEquals(2, auraSeeAllColumns(10.dp))
         for (pane in listOf(360.dp, 411.dp, 430.dp, 645.dp, 1000.dp)) {
             val columns = auraSeeAllColumns(pane)

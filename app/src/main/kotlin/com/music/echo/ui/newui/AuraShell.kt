@@ -1308,7 +1308,7 @@ fun AuraMiniPlayer(
                 modifier = Modifier.weight(1f),
             ) {
                 // Row 348 (C2 audit, UI_INVENTORY §2.12): the classic mini player marks explicit songs; the
-                // Aura pill did not. Same boxed «E» the Aura song rows use, at the start of the title (ROWN2A).
+                // Aura pill did not. Same boxed «E» the Aura song rows use, at the start of the title (978).
                 val explicit = mediaMetadata?.explicit == true
                 AuraBadgedTitle(
                     text = mediaMetadata?.title.orEmpty(),

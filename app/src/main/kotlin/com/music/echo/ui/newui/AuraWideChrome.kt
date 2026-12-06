@@ -110,7 +110,7 @@ internal val AURA_HOME_REFERENCE_MAX_WIDTH = 430.dp
 /**
  * Columnas de una cuadrícula «ver todo» (álbumes favoritos, álbumes/vídeos de un artista…). Dos en un móvil — lo
  * que ya se enviaba — y más según crece el panel, para que una tarjeta mantenga el tamaño del móvil en lugar de
- * estirarse a 300 dp en un plegable abierto. Los vídeos también (dueño 2026-12-06, fila ROWN4A: «como la captura», dos
+ * estirarse a 300 dp en un plegable abierto. Los vídeos también (dueño 2026-12-06, fila 971: «como la captura», dos
  * columnas de miniaturas 16:9 con el título debajo); antes eran una sola columna de pósteres de 300 dp en el móvil. Pura, para test.
  */
 internal fun auraSeeAllColumns(paneWidth: Dp): Int {

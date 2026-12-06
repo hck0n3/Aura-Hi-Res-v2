@@ -86,7 +86,7 @@ object ArtistSectionBuffer {
     var appleAdditions: List<YTItem> = emptyList()
 
     /**
-     * Row ROWN4A: the view counts (video id → YouTube's text) of the shelf of the artist page [liveAlbumsArtistId] whose «Ver todos» was
+     * Row 971: the view counts (video id → YouTube's text) of the shelf of the artist page [liveAlbumsArtistId] whose «Ver todos» was
      * opened last. YouTube's list behind «Ver todos» sends no count on its rows; its videos the shelf showed take the shelf's count.
      */
     var shelfViewCounts: Map<String, String> = emptyMap()

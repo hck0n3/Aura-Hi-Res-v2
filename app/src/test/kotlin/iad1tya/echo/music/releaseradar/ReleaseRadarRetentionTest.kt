@@ -165,12 +165,12 @@ class ReleaseRadarRetentionTest {
         assertTrue("Atrás desde Novedades u otra pestaña sí", iad1tya.echo.music.ui.newui.novedadesVisitEnds("nov", listOf("home")))
         val classic = kt("ui/screens/library/ReleaseRadarScreen.kt")
         assertTrue(classic.contains(".onVisibilityChanged { if (it) viewModel.markReleaseShown(item.playId) }"))
-        // Row ROWN9A: the classic screen (where the notification lands) ends its visit by the tab's rule — still on leaving,
+        // Row 968: the classic screen (where the notification lands) ends its visit by the tab's rule — still on leaving,
         // but an album opened from a row on top is not leaving.
         assertTrue(classic.contains("if (novedadesVisitEnds(visitEntryId, navController.currentBackStack.value.map { it.id })) viewModel.endRadarVisit()"))
         assertTrue(classic.substringAfter("val visitEntryId =").substringBefore("viewModel.endRadarVisit()").contains("DisposableEffect(Unit) {\n        onDispose {"))
         // Row 571: the user's pull runs the radar; entry stays behind the 6 h gate. Owner 2026-12-01: both run in the foreground
-        // (the WorkManager run was cancelled before finishing), not as a background job. Row ROWN9A: on EVERY entry of the tab
+        // (the WorkManager run was cancelled before finishing), not as a background job. Row 968: on EVERY entry of the tab
         // (the view model outlives a tab switch), past the offline return, and in the app's scope (Back no longer cancels it).
         val vm = kt("viewmodels/NovedadesViewModel.kt")
         assertTrue(vm.contains("ReleaseRadarWorker.runInForeground(context, automatic)"))

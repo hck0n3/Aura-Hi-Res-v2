@@ -11,7 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Registry row ROWN3B. Owner 2026-12-06: «En tu año en Aura quiero una lista por cada género más escuchado y que esa lista
+ * Registry row 967. Owner 2026-12-06: «En tu año en Aura quiero una lista por cada género más escuchado y que esa lista
  * tenga las canciones que más haya escuchado de ese género también». The hub (phone and TV) gets «Tus listas por género»:
  * one list per genre it shows, with that genre's most listened songs, playable, shuffleable and saveable like «Tus canciones
  * más escuchadas»; the genre tiles keep opening the genres story.

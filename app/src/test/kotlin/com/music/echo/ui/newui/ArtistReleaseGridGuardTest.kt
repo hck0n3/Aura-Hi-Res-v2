@@ -12,10 +12,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Row ROWN12A (owner 2026-12-06): «Cuando entre a ver todo solo álbumes, EP, sencillos, listas del artista salgan en este mismo
+ * Row 973 (owner 2026-12-06): «Cuando entre a ver todo solo álbumes, EP, sencillos, listas del artista salgan en este mismo
  * estilo». The screenshot: two columns, a big SQUARE cover with rounded corners, the title UNDER it and «Álbum • 2026». Both «Ver
  * todo» routes of an artist (YouTube's list and the section grid) draw albums, singles, EPs and lists that way, like the videos of
- * row ROWN4A; an artist keeps its poster. Tap, long press and the artwork are the ones of before. TV unchanged (its own pages).
+ * row 971; an artist keeps its poster. Tap, long press and the artwork are the ones of before. TV unchanged (its own pages).
  */
 class ArtistReleaseGridGuardTest {
 

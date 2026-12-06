@@ -121,7 +121,7 @@ class TvHomeBackdropGuardTest {
     }
 
     /**
-     * Row ROWN8D (owner 2026-12-06, T20: «las canciones en modo TV, si tienen portada animada, ponlas de fondo así como cuando
+     * Row 987 (owner 2026-12-06, T20: «las canciones en modo TV, si tienen portada animada, ponlas de fondo así como cuando
      * pones un vídeo»): the TV player's Canvas also stays off with «Ahorro de datos», as the album page's does — no loop and no
      * lookup over the network; every other gate of row 940 stays.
      */

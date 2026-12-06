@@ -18,7 +18,7 @@ object DislikeMatch {
         isDisliked(d, song.id, song.artists.map { it.id }, song.album?.id ?: song.song.albumId)
 
     /**
-     * Row ROWN3A: a Release Radar row (Novedades, the classic radar screen, Inicio's «Novedades de tus artistas»). «No recomendar»
+     * Row 966: a Release Radar row (Novedades, the classic radar screen, Inicio's «Novedades de tus artistas»). «No recomendar»
      * on its card stores the album card's id, which is the row's `playId` (the album browseId), not the row's own `id`.
      */
     fun isDisliked(d: DislikeStore.Disliked, release: iad1tya.echo.music.db.entities.ReleaseRadarItem): Boolean =
@@ -27,7 +27,7 @@ object DislikeMatch {
             release.artistId in d.artists
 
     /**
-     * Row ROWN9A: the same, and a row whose artist matched no subscribed artist by name (empty `artistId`) is matched to a hidden
+     * Row 968: the same, and a row whose artist matched no subscribed artist by name (empty `artistId`) is matched to a hidden
      * artist by name ([dislikedArtistNames], lowercased).
      */
     fun isDisliked(

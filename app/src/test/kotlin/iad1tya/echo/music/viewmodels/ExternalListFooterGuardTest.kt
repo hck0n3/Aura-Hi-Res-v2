@@ -11,7 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Registry row ROWN11A (owner 2026-12-06, X1): «al final de la playlist de Spotify en Aura y de las de Apple Music, dentro del artista,
+ * Registry row 975 (owner 2026-12-06, X1): «al final de la playlist de Spotify en Aura y de las de Apple Music, dentro del artista,
  * no hay nada abajo de ellas que haga que se comporten como las otras playlist». A list brought from another platform ends with the foot
  * the other list pages have, from its own platform: the artist's other lists of that platform and his related artists' there, and the
  * artists of its songs; read only once reached and while on screen.
@@ -34,7 +34,7 @@ class ExternalListFooterGuardTest {
         SongItem(id = id, title = id, artists = artists.toList(), thumbnail = "")
 
     @Test
-    fun `ROWN11A - the foot offers the artist's other lists of the SAME platform, never the open one, each once`() {
+    fun `975 - the foot offers the artist's other lists of the SAME platform, never the open one, each once`() {
         val open = ArtistLists.spotifyKey("open")!!
         val thisIsOfOpen = PlaylistItem(
             id = "spotify_this_is:open", title = "This Is", author = null, songCountText = null, thumbnail = null,
@@ -56,7 +56,7 @@ class ExternalListFooterGuardTest {
     }
 
     @Test
-    fun `ROWN11A - the featured artists are the songs' credited artists, most credited first, one per name, bounded`() {
+    fun `975 - the featured artists are the songs' credited artists, most credited first, one per name, bounded`() {
         val a = Artist("A", "UCa")
         val songs = listOf(
             song("1", a, Artist("B", "UCb")),
@@ -71,7 +71,7 @@ class ExternalListFooterGuardTest {
     }
 
     @Test
-    fun `ROWN11A - the phone and TV pages draw the foot once filled, hidden while searching, read when reached`() {
+    fun `975 - the phone and TV pages draw the foot once filled, hidden while searching, read when reached`() {
         val phone = main("ui/newui/AuraExternalListScreen.kt")
         val footer = phone.substringAfter("if (footer != null && !isSearching && page.continuation == null) {")
             .substringBefore("item(key = \"aura_xl_tail\"")
@@ -94,7 +94,7 @@ class ExternalListFooterGuardTest {
     }
 
     @Test
-    fun `ROWN11A - the artist page hands its lists over, and the foot reads one request at a time only while shown`() {
+    fun `975 - the artist page hands its lists over, and the foot reads one request at a time only while shown`() {
         val artist = main("viewmodels/ArtistViewModel.kt")
         assertTrue(artist.contains("lists = listOfNotNull(thisIs) + includedIn + extras?.playlists.orEmpty(),"))
         assertTrue(artist.contains(".distinctUntilChanged().collect { ExternalListFooter.registerArtist(artistId, it) }"))

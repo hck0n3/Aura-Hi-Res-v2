@@ -217,9 +217,9 @@ fun AuraArtistSectionGridScreen(
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val columns = auraSeeAllColumns(maxWidth)
-            // Owner 2026-12-06 (row ROWN4A): a grid of videos draws YouTube's video card in each cell.
+            // Owner 2026-12-06 (row 971): a grid of videos draws YouTube's video card in each cell.
             val videoCellWidth = auraSeeAllCellWidth(maxWidth, columns).takeIf { videoHeavy }
-            // Owner 2026-12-06 (row ROWN12A): albums, singles, EPs and lists too, the square cover with the title under it.
+            // Owner 2026-12-06 (row 973): albums, singles, EPs and lists too, the square cover with the title under it.
             val coverCellWidth = auraSeeAllCellWidth(maxWidth, columns)
             LazyVerticalGrid(
                 state = gridState,

@@ -1098,7 +1098,7 @@ fun AuraSongRow(
     /**
      * Apple-style track list (álbum / playlist): on a wide pane the row spreads into columns (title | [subtitle]
      * artist | [genre] | duration). Off = the classic row every other list keeps. Either way the explicit «E» sits
-     * at the START of the title (registry ROWN2A).
+     * at the START of the title (registry 978).
      */
     appleLayout: Boolean = false,
     /** Wide columns only: genre of this song (null = unknown, the cell stays empty). */

@@ -2822,7 +2822,7 @@ class MusicService :
             prefs[AudioQualityKey].toEnum(iad1tya.echo.music.constants.AudioQuality.OPUS)
         }
         ipVersion = prefs[IpVersionKey].toEnum(IpVersion.AUTO)
-        // T21 (registry row ROWN10A, part 4): the stream URL check opens the connection the player then reuses.
+        // T21 (registry row 983, part 4): the stream URL check opens the connection the player then reuses.
         iad1tya.echo.music.utils.YTPlayerUtils.shareStreamConnections(audioOkHttpClient)
         // Repair: a persisted ~0 volume means it was captured mid-crossfade/duck by the old bug (a real
         // "I want silence" never persists as 0 — the user pauses/mutes instead). Treat it as full.
@@ -5334,7 +5334,7 @@ class MusicService :
     /** Main thread. A seek inside a song that had been READY: see [maybeEndOfflineSessionOnReady]. */
     private var readyFollowsSeekInSong = false
 
-    /** T21 (registry row ROWN10A, part 6): main thread. A song the user just started and when, until its first READY. */
+    /** T21 (registry row 983, part 6): main thread. A song the user just started and when, until its first READY. */
     private var startReadyPending: Pair<String, Long>? = null
 
     /**
@@ -7978,7 +7978,7 @@ class MusicService :
         // The session is read directly too: the error path enters it and skips in the same frame, before the sign's flow runs.
         if (trackChanged) offlineSongMovedOnState.value = _offlinePlaybackNotice.value.visible || PlaybackOfflineSession.isActive
         if (trackChanged) offlineFromLoadedState.value = false
-        // T21 (row ROWN10A, part 6): a song the user started here (next/previous/a tap: SEEK; another list: PLAYLIST_CHANGED)
+        // T21 (row 983, part 6): a song the user started here (next/previous/a tap: SEEK; another list: PLAYLIST_CHANGED)
         // that is not READY yet is timed to its first READY; any other song change drops the pending one.
         if (trackChanged) {
             val userStarted = reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK ||
@@ -8178,7 +8178,7 @@ class MusicService :
         // every track change), proactively pre-resolve THIS track's video URL into videoUrlCache in the
         // background so a subsequent on-demand toggle swaps near-instantly (cache hit, no network wait). Fully
         // self-gated + fire-and-forget on IO; a no-op that never affects audio when video was never used.
-        // T21 (registry row ROWN10A, part 2): a song that is still starting gets it at its first READY instead.
+        // T21 (registry row 983, part 2): a song that is still starting gets it at its first READY instead.
         videoCoordinator.prefetchCurrentVideoUrlAfterReady(alreadyReady = player.playbackState == Player.STATE_READY)
 
         // AIMP-style SMOOTH ENTRY on manual changes (owner request: "cuando cambio una canción cae de
@@ -9089,9 +9089,9 @@ class MusicService :
             staleRejectionRetryId = null
             maybeEndOfflineSessionOnReady()
             scheduleCrossfade()
-            // T21 (row ROWN10A, part 2): the speculative video resolve that waited for this song to start.
+            // T21 (row 983, part 2): the speculative video resolve that waited for this song to start.
             videoCoordinator.onCurrentTrackReady()
-            // T21 (row ROWN10A, part 6): once per song the user started, how long it took to sound. Ids only (AGENTS.md rule 4).
+            // T21 (row 983, part 6): once per song the user started, how long it took to sound. Ids only (AGENTS.md rule 4).
             startReadyPending?.let { (id, atMs) ->
                 startReadyPending = null
                 if (player.playWhenReady && player.currentMediaItem?.mediaId == id) {
@@ -12663,7 +12663,7 @@ class MusicService :
 
     override fun onDestroy() {
         isRunning = false
-        // T21 (row ROWN10A, part 4): the shared client's DNS reads this service; the check goes back to its own client.
+        // T21 (row 983, part 4): the shared client's DNS reads this service; the check goes back to its own client.
         runCatching { iad1tya.echo.music.utils.YTPlayerUtils.shareStreamConnections(null) }
         runCatching { bitPerfectUsb.release() } // row 902: never leave the bit-perfect preference behind
         runCatching { deviceSync?.stop() }
@@ -13521,14 +13521,14 @@ class MusicService :
                     }
                 }
             }
-            // ROWN6A: with the URLs in place, the first seconds of the next songs go to disk (inside preloadJob, so a
+            // 980: with the URLs in place, the first seconds of the next songs go to disk (inside preloadJob, so a
             // new track or queue change cancels it like the rest of this pass).
             prefetchUpcomingHeads(planned.map { it.mediaId }, preloadLimit, urlOnlyPreload)
         }
     }
 
     /**
-     * ROWN6A (owner 2026-12-06, from Levyra: «que la siguiente canción empiece al instante»). Writes the first bytes of
+     * 980 (owner 2026-12-06, from Levyra: «que la siguiente canción empiece al instante»). Writes the first bytes of
      * the next 1–3 songs' already-resolved streams into [playerCache] under the key the player reads them with, so a
      * skip or a crossfade starts from disk instead of waiting for the first network bytes. Never resolves a URL, never
      * retries, one song at a time; decisions in [HeadPrefetchPlanning]. IO, called from [preloadUpcomingItems].
@@ -13580,7 +13580,7 @@ class MusicService :
     }
 
     /**
-     * ROWN6A: the ids of the next [count] songs in the order the player plays them — the shuffle order when shuffle is
+     * 980: the ids of the next [count] songs in the order the player plays them — the shuffle order when shuffle is
      * on (`getNextWindowIndex`, the same walk as [findNextOfflinePlayableIndex]); never wraps around. Main thread.
      */
     private fun upcomingInPlayOrder(count: Int): List<String> {
@@ -13598,7 +13598,7 @@ class MusicService :
     }
 
     /**
-     * ROWN6A: the first [bytes] of [url] into [playerCache] under the key the player's own factory derives
+     * 980: the first [bytes] of [url] into [playerCache] under the key the player's own factory derives
      * (`yt-stream-<id>-<itag>`), fetched through the player's network chain (shared client, chunker). The bytes go to
      * memory first and are committed in one short locked write: a slow or stalled download never holds a cache lock the
      * player could run into while it loads the same song (it would then skip caching that stretch and leave a hole in
@@ -13635,14 +13635,14 @@ class MusicService :
         }
     }
 
-    /** ROWN6A: true when nobody holds [position, position + length) of [key] now (the player locks what it writes). */
+    /** 980: true when nobody holds [position, position + length) of [key] now (the player locks what it writes). */
     private fun headRangeFree(key: String, position: Long, length: Long): Boolean {
         val span = playerCache.startReadWriteNonBlocking(key, position, length) ?: return false
         if (span.isHoleSpan) playerCache.releaseHoleSpan(span)
         return span.isHoleSpan
     }
 
-    /** ROWN6A: up to [length] bytes of [uri] from [position] through the player's network chain; stops when cancelled. */
+    /** 980: up to [length] bytes of [uri] from [position] through the player's network chain; stops when cancelled. */
     private suspend fun downloadHead(uri: android.net.Uri, position: Long, length: Long): ByteArray {
         val source = ChunkingDataSourceFactory(OkHttpDataSource.Factory(audioOkHttpClient)).createDataSource()
         val out = java.io.ByteArrayOutputStream(length.toInt())
@@ -13661,7 +13661,7 @@ class MusicService :
         return out.toByteArray()
     }
 
-    /** ROWN6A: [data] at [position] of [key] in one short locked write; false when the player took the range meanwhile. */
+    /** 980: [data] at [position] of [key] in one short locked write; false when the player took the range meanwhile. */
     private fun commitHead(uri: android.net.Uri, key: String, position: Long, data: ByteArray, marked: Boolean): Boolean {
         val span = playerCache.startReadWriteNonBlocking(key, position, data.size.toLong()) ?: return false
         if (!span.isHoleSpan) return false

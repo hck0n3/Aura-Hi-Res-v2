@@ -126,7 +126,7 @@ internal fun TvSearchScreen(navController: NavController) {
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     // Null until the database answers, so the first focus waits for the recent searches.
-    // ROWN7A: a cover saved as "" (before beta3) is no cover: the card keeps the history glyph instead of a blank tile.
+    // 981: a cover saved as "" (before beta3) is no cover: the card keeps the history glyph instead of a blank tile.
     val historyOrNull by remember(database) {
         database.searchHistory().map { rows -> rows.map { if (it.thumbnailUrl?.isBlank() == true) it.copy(thumbnailUrl = null) else it } }
     }.collectAsState(initial = null)
@@ -164,7 +164,7 @@ internal fun TvSearchScreen(navController: NavController) {
     memory.RestoreFocus(ready = historyOrNull != null)
     // The tab pressed again: back to the top, the remote on the first row under the field.
     memory.ScrollToTopOnReselect(navController) { listState.animateScrollToItem(0) }
-    // ROWN7A: the recent searches still without a cover look it up once, one after another, only online; leaving Buscar
+    // 981: the recent searches still without a cover look it up once, one after another, only online; leaving Buscar
     // cancels it.
     val context = LocalContext.current
     LaunchedEffect(offlineMode) { if (!offlineMode) tvLookUpRecentSearchCovers(context, database) }
@@ -399,7 +399,7 @@ internal fun tvArtistsFirst(summaries: List<SearchSummary>): List<SearchSummary>
 
 /** The cover a recent search keeps: its main result's (the first shelf's head that has one), in YouTube's order. Pure, for test. */
 internal fun tvRecentSearchCover(summaries: List<SearchSummary>): String? =
-    // ROWN7A: an artist, album or list head without a thumbnail parses as "" — not a cover (it hid the history glyph).
+    // 981: an artist, album or list head without a thumbnail parses as "" — not a cover (it hid the history glyph).
     summaries.firstNotNullOfOrNull { it.items.firstOrNull()?.thumbnail?.takeIf { url -> url.isNotBlank() } }
 
 /**
@@ -415,7 +415,7 @@ internal fun tvSearchedAs(historyQuery: String): String {
     }
 }
 
-/** ROWN7A: how many recent searches Buscar looks a missing cover up for — the first cards of the shelf. */
+/** 981: how many recent searches Buscar looks a missing cover up for — the first cards of the shelf. */
 internal const val TV_RECENT_COVER_LOOKUPS = 8
 
 /** The recent searches Buscar looks a cover up for: among the first cards, those still without one and not tried yet. Pure, for test. */
@@ -426,7 +426,7 @@ internal fun tvRecentSearchesWithoutCover(history: List<SearchHistory>, tried: S
 private val tvRecentCoverTried: MutableSet<Long> = ConcurrentHashMap.newKeySet()
 
 /**
- * ROWN7A: the recent searches saved without a cover (before row 954, on the phone, offline, or whose results never arrived)
+ * 981: the recent searches saved without a cover (before row 954, on the phone, offline, or whose results never arrived)
  * look theirs up once, one after another: the first item the search suggestions recommend — the call and filters of the
  * suggestions' own covers — saved with row 954's UPDATE. Nothing with the history paused or without a network; nothing logged.
  */
@@ -581,7 +581,7 @@ internal fun TvSearchResultScreen(
 
 /**
  * Row 954: the recent search keeps the cover of its main result (YouTube's order, not the artists-first one) when its results
- * arrive — on the TV and, since ROWN7A, on the phone and the tablet too (`SearchResultHost`).
+ * arrive — on the TV and, since 981, on the phone and the tablet too (`SearchResultHost`).
  */
 @Composable
 internal fun SaveSearchHistoryCover(viewModel: OnlineSearchViewModel) {

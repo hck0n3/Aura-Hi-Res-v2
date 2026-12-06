@@ -43,7 +43,7 @@ import timber.log.Timber
 import javax.inject.Inject
 
 /**
- * Buscar while typing (registry row ROWN1B, owner 2026-12-06: «mientras escribo debe comportarse como la búsqueda de la app
+ * Buscar while typing (registry row 977, owner 2026-12-06: «mientras escribo debe comportarse como la búsqueda de la app
  * Levyra-deepsound»). Every keystroke starts over and cancels what the previous one was doing (`collectLatest`), so a late
  * answer for an old query is never shown; each answer is also checked against the query it was asked for.
  *
@@ -132,7 +132,7 @@ constructor(
         val key = LiveSearchRules.key(text)
         val previous = _state.value
         if (key.isEmpty() || YouTubeUrlParser.parse(text) != null) {
-            // Cleared (row ROWN1A) or a link: whatever is typed next is another search, so it starts on «Todo».
+            // Cleared (row 976) or a link: whatever is typed next is another search, so it starts on «Todo».
             if (previous.key.isNotEmpty()) filter.value = null
             _state.value = LiveSearchState(text = text, key = key)
             return

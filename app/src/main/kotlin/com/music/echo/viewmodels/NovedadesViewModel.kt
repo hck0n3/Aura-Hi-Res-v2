@@ -74,7 +74,7 @@ constructor(
     // Owner (2026-11-23, row 674): the radar is cumulative — a release stays until it was seen here AND played, for
     // at most 60 days (ReleaseRadarFeed / ReleaseRadarRetention).
     private val radarFeed = ReleaseRadarFeed(context, database, viewModelScope)
-    // Row ROWN9C: null until the database's first answer, so the screens can tell "not read yet" from "empty" ([loaded]).
+    // Row 970: null until the database's first answer, so the screens can tell "not read yet" from "empty" ([loaded]).
     private val radarView: StateFlow<RadarView?> =
         radarFeed.view.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val radarReleases: StateFlow<List<ReleaseRadarItem>> =
@@ -99,7 +99,7 @@ constructor(
         upcomingOrNull.map { it.orEmpty() }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /**
-     * Row ROWN9C (screen audit #8): the radar and «Próximamente» have both been read from the database once. Before that the lists
+     * Row 970 (screen audit #8): the radar and «Próximamente» have both been read from the database once. Before that the lists
      * are only the starting values above, which looked like an empty radar: «Aún no hay novedades» flashed on a cold entry.
      */
     val loaded: StateFlow<Boolean> =
@@ -116,7 +116,7 @@ constructor(
     private var entered = false
 
     /**
-     * Every entry of the tab, phone and TV (row ROWN9A, data audit 2026-12-06). Switching tabs keeps this view model alive, so the
+     * Every entry of the tab, phone and TV (row 968, data audit 2026-12-06). Switching tabs keeps this view model alive, so the
      * 6 h check that ran in `init` ran once per process: a radar opened at 9:00 never refreshed again that day. The screens call
      * this on each entry PAST their offline return (no pass while offline). Owner 2026-12-01: the WorkManager run was cancelled
      * before finishing (6 of 6 in the shared log), so a stale radar refreshes in the foreground, like a pull.
@@ -134,7 +134,7 @@ constructor(
      */
     fun refreshByUser() = refreshRadar(automatic = false)
 
-    // Row ROWN9C (screen audit #9): a pull made while the entry refresh ran was dropped (`if (_isRefreshing.value) return`): the
+    // Row 970 (screen audit #9): a pull made while the entry refresh ran was dropped (`if (_isRefreshing.value) return`): the
     // spinner stopped and, when that refresh was only the «Próximamente» scan, the radar was never asked. A running radar pass now
     // answers the pull (its spinner stays on); a running scan gives way to the full refresh, which scans again.
     private var refreshJob: Job? = null
@@ -144,7 +144,7 @@ constructor(
     private fun refreshRadar(automatic: Boolean) {
         if (_isRefreshing.value && refreshRunsRadar) return
         launchRefresh(runsRadar = true) {
-            // Row ROWN9A: the pass itself runs in the app's scope; leaving the screen only stops this wait.
+            // Row 968: the pass itself runs in the app's scope; leaving the screen only stops this wait.
             ReleaseRadarWorker.runInForeground(context, automatic)
             withContext(Dispatchers.IO) { loadFeeds() }
         }
@@ -190,10 +190,10 @@ constructor(
     }
 
     private suspend fun scanUpcoming() {
-        // Row ROWN9A: a Spotify card whose day passed goes also without Spotify (logged out, dead cookie); it used to wait for a
+        // Row 968: a Spotify card whose day passed goes also without Spotify (logged out, dead cookie); it used to wait for a
         // scan that never ran. A card presaved by the user waits for the radar pass that saves its album (DAO query).
         database.prunePastUpcoming(System.currentTimeMillis())
-        // Row ROWN9A: the token is loaded, or refreshed from the stored session, as the radar pass does; after a cold start the
+        // Row 968: the token is loaded, or refreshed from the stored session, as the radar pass does; after a cold start the
         // one in memory was null and the 401 was swallowed, so this scan did nothing.
         if (!ReleaseRadarWorker.spotifyTokenReady(context)) return
         val today = LocalDate.now()

@@ -76,7 +76,7 @@ fun ReleaseRadarScreen(
     val releases by viewModel.releases.collectAsState()
     val caughtUp by viewModel.caughtUp.collectAsState()
     val lazyListState = rememberLazyListState()
-    // Rows 674/675: seen per release shown; a release seen and played meanwhile leaves on the next visit. Row ROWN9A: the same
+    // Rows 674/675: seen per release shown; a release seen and played meanwhile leaves on the next visit. Row 968: the same
     // visit-end rule as the Novedades tab — opening an album from a row is not leaving, so a release played there is not
     // retired under the user's finger; the visit ends once this entry is off the back stack.
     val visitEntryId = (LocalLifecycleOwner.current as? NavBackStackEntry)?.id
@@ -88,7 +88,7 @@ fun ReleaseRadarScreen(
 
     // Auto-refresh on open is staleness-gated: ReleaseRadarViewModel.init runs the pass only when the last successful run is
     // older than 6h (heals a stale list when MIUI reaps the weekly Friday worker). The weekly drop is untouched, and the
-    // toolbar action below is still an explicit manual override. Row ROWN9A: both run in the foreground (runInForeground).
+    // toolbar action below is still an explicit manual override. Row 968: both run in the foreground (runInForeground).
 
     // Spotify Release Radar parity: weekly worker + stale refresh on open (6h gate), album art/artist/year
     // per row, tap opens album/{playId}, play button runs full album radio. No further gaps found.

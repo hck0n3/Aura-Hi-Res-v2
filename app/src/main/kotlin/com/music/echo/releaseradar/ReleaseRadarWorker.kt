@@ -94,7 +94,7 @@ class ReleaseRadarWorker(
         fun database(): MusicDatabase
     }
 
-    // Row ROWN9A: the weekly run, the install seed and the classic screen's stale refresh are automatic passes.
+    // Row 968: the weekly run, the install seed and the classic screen's stale refresh are automatic passes.
     override suspend fun doWork(): Result = if (Pass(applicationContext).run(automatic = true)) Result.success() else Result.retry()
 
     /**
@@ -102,16 +102,16 @@ class ReleaseRadarWorker(
      * «que el radar se actualice siempre cada vez que le doy hacia abajo»). The shared log showed the WorkManager run
      * cancelled before finishing on every try (6 of 6, «Job was cancelled», battery saver on), so [LAST_RUN_KEY] was never
      * written and the list never changed. [PASS_LOCK] keeps the worker and a pull from writing the table at the same time.
-     * Row ROWN9A: [notify] is false for a pass the user is watching (Novedades' entry or pull, the classic screen): no
+     * Row 968: [notify] is false for a pass the user is watching (Novedades' entry or pull, the classic screen): no
      * system notification about what is already on screen.
      */
     class Pass(private val context: Context, private val notify: Boolean = true) {
 
-    /** Row ROWN9A: whether a source answered this pass, or there was nobody to ask (see [runLocked]). */
+    /** Row 968: whether a source answered this pass, or there was nobody to ask (see [runLocked]). */
     @Volatile private var sourceAnswered = false
 
     /**
-     * Row ROWN9A: an [automatic] pass (worker, Novedades' entry) that waited for [PASS_LOCK] behind another one checks the 6 h gate
+     * Row 968: an [automatic] pass (worker, Novedades' entry) that waited for [PASS_LOCK] behind another one checks the 6 h gate
      * again: on first launch the install seed and the first entry no longer run two full passes back to back.
      */
     suspend fun run(automatic: Boolean = false): Boolean = PASS_LOCK.withLock {
@@ -131,7 +131,7 @@ class ReleaseRadarWorker(
             // release is not searched on YouTube again (its row already has the playable browseId).
             val known = database.releasesByDateDesc().first().associateBy { it.id }
             val existingIds = known.keys
-            // Row ROWN9B: the «Guardar al estrenarse» cards whose day came, read before this pass rewrites «Próximamente».
+            // Row 969: the «Guardar al estrenarse» cards whose day came, read before this pass rewrites «Próximamente».
             val presavedOut = database.upcomingReleases().first().filter { it.presaved && !AppleReleases.dayOf(it).isAfter(today) }
 
             val items: List<ReleaseRadarItem>
@@ -161,7 +161,7 @@ class ReleaseRadarWorker(
                 if (ReleaseRadarRetention.skipFallbackOnTokenFailure(failedLastPass)) {
                     items = emptyList()
                     emptyIsTrusted = false
-                    // Row ROWN9A: the deliberate skip is a finished pass — the 6 h gate closes and the worker does not retry in 30 s
+                    // Row 968: the deliberate skip is a finished pass — the 6 h gate closes and the worker does not retry in 30 s
                     // straight into the fallback this skip exists to hold back (rows 674/756).
                     sourceAnswered = true
                 } else {
@@ -216,9 +216,9 @@ class ReleaseRadarWorker(
             if (items.isNotEmpty()) prefs.edit().putBoolean(HAD_RELEASES_KEY, true).apply()
             // An album the table already held (a fallback row a Spotify row just replaced) is not news.
             val heldAlbums = known.values.mapNotNull { it.playId.takeIf(String::isNotBlank) }.toSet()
-            // Row ROWN3A: nor is a release hidden with «No recomendar» (its album or its artist); it is stored, Novedades hides it.
+            // Row 966: nor is a release hidden with «No recomendar» (its album or its artist); it is stored, Novedades hides it.
             val disliked = runCatching { DislikeStoreEntryPoint.get(context).snapshot() }.getOrDefault(DislikeStore.Disliked())
-            // Row ROWN9A: a row with no artist id is matched to a hidden artist by name.
+            // Row 968: a row with no artist id is matched to a hidden artist by name.
             val dislikedNames = runCatching { dislikedArtistNames(database, disliked) }.getOrDefault(emptySet())
             val newCount = items.count { it.id !in existingIds && it.playId !in heldAlbums && !DislikeMatch.isDisliked(disliked, it, dislikedNames) }
             if (newCount > 0 && notify) postNotification(newCount)
@@ -227,7 +227,7 @@ class ReleaseRadarWorker(
 
             // Record a successful completion so the on-entry opportunistic refresh (refreshIfStale) can
             // gate itself: a run that finished — even with no new drop — resets the 6h staleness clock.
-            // Row ROWN9A: only when a source answered (or there was nobody to ask). A pass where every request failed (no
+            // Row 968: only when a source answered (or there was nobody to ask). A pass where every request failed (no
             // internet, captive portal) left the 6 h gate closed with nothing refreshed; now the next entry tries again.
             val answeredBeforeLastStep = sourceAnswered
             if (answeredBeforeLastStep) prefs.edit().putLong(LAST_RUN_KEY, System.currentTimeMillis()).apply()
@@ -262,13 +262,13 @@ class ReleaseRadarWorker(
                 "RADAR_APPLE rows=%d new=%d upcoming=%d dropped=%d",
                 apple.rows.size, appleNewCount, apple.upcoming.size, apple.dropUpcomingIds.size,
             )
-            // Row ROWN9A: Apple alone answered — the pass counts too.
+            // Row 968: Apple alone answered — the pass counts too.
             if (!answeredBeforeLastStep && sourceAnswered) prefs.edit().putLong(LAST_RUN_KEY, System.currentTimeMillis()).apply()
 
-            // Row ROWN9B: the presaved releases that are out now go to the library.
+            // Row 969: the presaved releases that are out now go to the library.
             savePresaved(database, presavedOut, known.values + items + apple.rows, today)
 
-            // Row ROWN9A: the worker retries a pass no source answered.
+            // Row 968: the worker retries a pass no source answered.
             sourceAnswered
         } catch (e: kotlin.coroutines.cancellation.CancellationException) {
             throw e
@@ -317,7 +317,7 @@ class ReleaseRadarWorker(
         // artist (exact name, cached) and its discography scanned too.
         val auraOnSpotify = resolveOnSpotify(bookmarked.map { it.name }, followedSpotify)
         // Aura subscriptions first: with more Spotify follows than MAX_ARTISTS_SCAN they would otherwise never be scanned.
-        // Row ROWN9A: with more than MAX_ARTISTS_SCAN, each pass scans the next MAX_ARTISTS_SCAN of the list (scanShare).
+        // Row 968: with more than MAX_ARTISTS_SCAN, each pass scans the next MAX_ARTISTS_SCAN of the list (scanShare).
         val scanArtists = (auraOnSpotify + followedSpotify).map { it to true }
             .distinctBy { it.first.id }
             .filter { it.first.id.isNotBlank() }
@@ -445,7 +445,7 @@ class ReleaseRadarWorker(
         val wanted = names.map { it to normalizeForMatch(it) }
             .filter { (_, key) -> key.isNotBlank() && key !in have }
             .distinctBy { it.second }
-        // Row ROWN9A: every subscribed name is used; only the searches are capped — at most MAX_ARTISTS_SCAN names not resolved
+        // Row 968: every subscribed name is used; only the searches are capped — at most MAX_ARTISTS_SCAN names not resolved
         // yet per pass, so the names past the 80th are resolved over the next passes instead of never.
         val toSearch = wanted.filter { (_, key) -> !cache.containsKey(key) }.take(MAX_ARTISTS_SCAN).mapTo(HashSet()) { it.second }
         val semaphore = Semaphore(MAX_CONCURRENCY)
@@ -659,7 +659,7 @@ class ReleaseRadarWorker(
             }
         val cardIds = cards.mapTo(HashSet()) { it.id }
         val answeredArtists = answered.mapNotNullTo(HashSet()) { byAppleId[it]?.id }
-        // Row ROWN9B: a presaved card is left to the pass's presave step (savePresaved), which removes it once its album is saved.
+        // Row 969: a presaved card is left to the pass's presave step (savePresaved), which removes it once its album is saved.
         val drop = existing.filter { row ->
             AppleReleases.isAppleUpcoming(row) && row.id !in cardIds && !row.presaved &&
                 (row.artistId in answeredArtists || AppleReleases.dayOf(row).isBefore(keptSince))
@@ -787,7 +787,7 @@ class ReleaseRadarWorker(
             .map { it.artist }
             .filter { it.isYouTubeArtist }
         if (artists.isEmpty()) {
-            sourceAnswered = true // Nobody to ask (row ROWN9A).
+            sourceAnswered = true // Nobody to ask (row 968).
             return emptyList()
         }
 
@@ -876,7 +876,7 @@ class ReleaseRadarWorker(
         ?: ""
 
     /**
-     * Row ROWN9A: this pass's share of an artist list ([ReleaseRadarRetention.scanWindow], at most [MAX_ARTISTS_SCAN]); the next
+     * Row 968: this pass's share of an artist list ([ReleaseRadarRetention.scanWindow], at most [MAX_ARTISTS_SCAN]); the next
      * pass starts where this one ended ([key] in `app_prefs`), so with more than 80 artists every one of them is scanned in turn.
      */
     private fun <T> scanShare(all: List<T>, key: String): List<T> {
@@ -887,7 +887,7 @@ class ReleaseRadarWorker(
     }
 
     /**
-     * Row ROWN9B (owner's delegated decision 2026-12-06): «Guardar al estrenarse» works like Spotify's pre-save. Once the release
+     * Row 969 (owner's delegated decision 2026-12-06): «Guardar al estrenarse» works like Spotify's pre-save. Once the release
      * is out and its YouTube Music album is known — a radar row of the same artist and title, else the radar's own strict album
      * search — the album is saved to the library ONCE through the album page's «Guardar» ([saveAlbumToLibrary]) and its card goes
      * (its job is done; the release is a normal card in «Estrenos»). Not found [AppleReleases.unavailableKeptSince] after its day,
@@ -1013,7 +1013,7 @@ class ReleaseRadarWorker(
         /** Set once the radar has stored a release: an empty Novedades then says «Estás al día» (row 674). */
         private const val HAD_RELEASES_KEY = "release_radar_had_releases"
 
-        /** Row ROWN9A: where the next pass's share of each artist list starts ([Pass.scanShare]). */
+        /** Row 968: where the next pass's share of each artist list starts ([Pass.scanShare]). */
         private const val SCAN_OFFSET_SPOTIFY_KEY = "release_radar_scan_offset_spotify"
         private const val SCAN_OFFSET_ITUNES_KEY = "release_radar_scan_offset_itunes"
         private const val SCAN_OFFSET_APPLE_KEY = "release_radar_scan_offset_apple"
@@ -1021,7 +1021,7 @@ class ReleaseRadarWorker(
         private val PASS_LOCK = Mutex()
 
         /**
-         * Pull-to-refresh: one pass in the foreground, not a cancellable background job. Row ROWN9A (owner 2026-12-06): it runs
+         * Pull-to-refresh: one pass in the foreground, not a cancellable background job. Row 968 (owner 2026-12-06): it runs
          * in the app's scope and the caller only waits for it, so leaving Novedades (Back destroys its view model) no longer
          * cancels a pass half-way; [automatic] for the entry's stale refresh (see [Pass.run]). Never notifies: the user is
          * looking at the screen the notification would open. No pass without a network (it would only fail everywhere; the
@@ -1035,7 +1035,7 @@ class ReleaseRadarWorker(
         /**
          * Ensures [Spotify.accessToken] is set: reuses a still-valid cached token, otherwise refreshes it from the stored sp_dc
          * cookie (same flow the import repository uses). False when no Spotify session exists or a refresh fails. Shared by the
-         * pass and Novedades' «Próximamente» scan (row ROWN9A: after a cold start the token in memory was null and that scan
+         * pass and Novedades' «Próximamente» scan (row 968: after a cold start the token in memory was null and that scan
          * did nothing).
          */
         suspend fun spotifyTokenReady(context: Context): Boolean = runCatching {

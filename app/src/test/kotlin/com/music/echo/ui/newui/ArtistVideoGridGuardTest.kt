@@ -21,7 +21,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Row ROWN4A (owner 2026-12-06): «El estilo de cuando entro a un artista en el apartado de videos y quiero ver todos los vídeos
+ * Row 971 (owner 2026-12-06): «El estilo de cuando entro a un artista en el apartado de videos y quiero ver todos los vídeos
  * no me gusta como se muestra; me gustaría que se vea como la imagen». The screenshot: two columns, a big 16:9 thumbnail with
  * rounded corners, the title UNDER it and «artista • N visualizaciones». Both «Ver todo» routes of an artist (YouTube's list and
  * the section grid) draw a grid of videos that way; albums and singles keep their posters (row 957). The fixture is a REAL answer

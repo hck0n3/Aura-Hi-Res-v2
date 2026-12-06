@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * ROWN6A (owner 2026-12-06, from Levyra: «que la siguiente canción empiece al instante: se descargan por adelantado los
+ * 980 (owner 2026-12-06, from Levyra: «que la siguiente canción empiece al instante: se descargan por adelantado los
  * primeros segundos de las 1–3 canciones siguientes»). After the URL preload, the first bytes of the next songs are
  * written into playerCache under the player's own key. Pinned: the 384 / 192 / 64 KB tiers, at most 3 songs and never
  * beyond the preload plan, every skip rule, a listen copy never touched, the head never re-resolving or logging a URL,
@@ -158,7 +158,7 @@ class HeadPrefetchPlanningTest {
     }
 
     @Test
-    fun `ROWN6A heads run inside the preload job, after the URLs, and never resolve`() {
+    fun `980 heads run inside the preload job, after the URLs, and never resolve`() {
         val service = main("playback/MusicService.kt")
         val preload = service.substringAfter("private fun preloadUpcomingItems() {").substringBefore("private suspend fun prefetchUpcomingHeads(")
         val call = preload.indexOf("prefetchUpcomingHeads(planned.map { it.mediaId }, preloadLimit, urlOnlyPreload)")
@@ -181,7 +181,7 @@ class HeadPrefetchPlanningTest {
     }
 
     @Test
-    fun `ROWN6A the head lands under the player's own key and chain, bounded, marked, in one short locked write`() {
+    fun `980 the head lands under the player's own key and chain, bounded, marked, in one short locked write`() {
         val service = main("playback/MusicService.kt")
         fun body(signature: String) = service.substringAfter(signature).substringBefore("\n    }\n")
         val write = body("private suspend fun writeStreamHead(")
@@ -215,7 +215,7 @@ class HeadPrefetchPlanningTest {
     }
 
     @Test
-    fun `ROWN6A En cache leaves out keys that only hold a prefetched head`() {
+    fun `980 En cache leaves out keys that only hold a prefetched head`() {
         val vm = main("viewmodels/CachePlaylistViewModel.kt")
         val ids = vm.substringAfter("val cachedIds = playerCache.keys").substringBefore(".toSet()")
         assertTrue(ids.indexOf(".filterNot { key -> isPrefetchedHeadOnly(key) }") in 0 until ids.indexOf(".mapNotNull"))

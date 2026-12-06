@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * ROWN7B (owner 2026-12-06, T19): «Modo TV: se siente un poco lento explorando, y el Inicio cuesta que cargue un poco». Inicio's
+ * 982 (owner 2026-12-06, T19): «Modo TV: se siente un poco lento explorando, y el Inicio cuesta que cargue un poco». Inicio's
  * shelves shared one slot type with the chips, «Acceso rápido» and the Wrapped banner, so a shelf scrolling in could take one of
  * those slots (and rebuild it) and the frame budget of the next shelf was estimated with theirs; and the backdrop's wash decoded
  * the cover and ran a palette again for every card the remote came back to, and on every return to Inicio (flat ground until
@@ -22,7 +22,7 @@ class TvExploreSpeedGuardTest {
         File(root, "app/src/main/kotlin/com/music/echo/$path").also { assertTrue("$path se movió", it.isFile) }.readText()
 
     @Test
-    fun `ROWN7B every Inicio shelf has the shelf slot type, and the other rows keep theirs`() {
+    fun `982 every Inicio shelf has the shelf slot type, and the other rows keep theirs`() {
         val home = main("ui/tv/TvHomeScreen.kt")
         assertTrue(home.contains("private const val TV_HOME_SHELF = \"tv_home_shelf\""))
         // Both shelf builders (YouTube items and local songs) and the two shelves written out in place.
@@ -43,7 +43,7 @@ class TvExploreSpeedGuardTest {
     }
 
     @Test
-    fun `ROWN7B the wash colours of an artwork are read once and drawn at once when it comes back`() {
+    fun `982 the wash colours of an artwork are read once and drawn at once when it comes back`() {
         val components = main("ui/tv/TvComponents.kt")
         val wash = components.substringAfter("private fun TvCoverWash(").substringBefore("private fun tvWashRaster(")
         // Seeded from the memo, so Inicio opened again draws its wash from the first frame.
@@ -61,7 +61,7 @@ class TvExploreSpeedGuardTest {
     }
 
     @Test
-    fun `ROWN7B only the TV changed`() {
+    fun `982 only the TV changed`() {
         val tvOnly = File(root, "app/src/main/kotlin").walkTopDown()
             .filter { it.extension == "kt" && it.readText().let { text -> text.contains("TV_HOME_SHELF") || text.contains("tvWashColours") } }
             .map { it.name }

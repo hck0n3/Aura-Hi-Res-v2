@@ -29,7 +29,7 @@ data class RadarView(val releases: List<ReleaseRadarItem>, val caughtUp: Boolean
 }
 
 /**
- * Row ROWN9A: the names (lowercased) of the artists hidden with «No recomendar» that the local artist table knows — the fallback
+ * Row 968: the names (lowercased) of the artists hidden with «No recomendar» that the local artist table knows — the fallback
  * of [DislikeMatch.isDisliked] for a radar row whose artist matched no subscribed artist and so has no `artistId`. Shared by
  * Novedades, the radar notification and Inicio's «Novedades de tus artistas».
  */
@@ -53,13 +53,13 @@ class ReleaseRadarFeed(
     private val shownThisVisit = MutableStateFlow<Set<String>>(emptySet())
     private val pendingSeen = MutableStateFlow<Set<String>>(emptySet())
 
-    // Row ROWN3A (owner 2026-12-06): a release hidden with «No recomendar» leaves at once — even a card shown this visit — and never
+    // Row 966 (owner 2026-12-06): a release hidden with «No recomendar» leaves at once — even a card shown this visit — and never
     // comes back while it stays hidden (a radar pass may store it again; this filter still drops it). Undone in Ajustes ▸ Ocultos.
     val view: Flow<RadarView> = combine(
         database.releasesByDateDesc(),
         database.retiredReleaseIds(),
         shownThisVisit,
-        // Row ROWN9A: with the names of the hidden artists, read once per change of the hidden set (a row with no artist id).
+        // Row 968: with the names of the hidden artists, read once per change of the hidden set (a row with no artist id).
         DislikeStoreEntryPoint.get(context).disliked.distinctUntilChanged()
             .map { it to runCatching { dislikedArtistNames(database, it) }.getOrDefault(emptySet()) },
     ) { rows, retired, shown, (disliked, dislikedNames) ->
