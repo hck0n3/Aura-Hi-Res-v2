@@ -6247,3 +6247,14 @@ tarjeta de una lista de YouTube Music» del anexo anterior de la fila 961.
 | Modo TV ▸ tarjetas y accesos de Inicio, Buscar, Biblioteca y artista, y la página de esas listas | El marco, con el nombre en las tarjetas grandes y en la cabecera. |
 | Una lista tuya con portada elegida con el ✎; las copias de Spotify y Apple; Me gusta, Descargado, Mi top, En caché, Exportados; listas de otras personas guardadas | Sin cambios. |
 | Listas de YouTube Music (`RD…`) y listas de Aura fuera de «Aparece en» | Sin cambios: siguen con la portada nueva de la fila 961. |
+## Anexo 2026-12-06 (L7): en la TV, las búsquedas recientes sin portada la buscan solas — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-06, probando la 2.0.70-beta2 en su TCL): «En el historial de búsqueda en modo TV no se ven las miniaturas de lo
+que busqué». La fila 954 solo guardaba la portada al llegar los resultados de esa búsqueda en la TV; las búsquedas guardadas
+antes (o en el móvil, sin conexión o cuyos resultados no llegaron) se quedaban con el icono de historial (fila ROWN7A).
+
+| Pantalla | Qué cambia |
+|---|---|
+| TV ▸ Buscar ▸ «Búsquedas recientes» | Al abrir Buscar con conexión, las primeras 8 tarjetas que siguen sin portada la buscan solas, una tras otra (la del primer resultado que recomiendan las sugerencias de esa búsqueda) y la muestran en cuanto llega. Cada tarjeta se intenta una sola vez mientras la app sigue abierta; la que no encuentra ninguna se queda con el icono de historial, como antes. Al salir de Buscar se deja de buscar. OK repite la búsqueda y la pulsación larga la borra, igual. |
+| TV ▸ Buscar, con «Pausar historial de búsquedas» o sin conexión | Igual que antes: no se busca ni se guarda ninguna portada. |
+| Móvil, tableta y plegable ▸ resultados de búsqueda y búsqueda rápida del reproductor | Sin cambios en pantalla (el historial sigue siendo de filas de texto con su icono). Por debajo, la búsqueda guardada conserva la portada de su resultado principal, con la misma regla que la TV. |
