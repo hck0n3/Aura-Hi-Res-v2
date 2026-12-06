@@ -5334,6 +5334,9 @@ class MusicService :
     /** Main thread. A seek inside a song that had been READY: see [maybeEndOfflineSessionOnReady]. */
     private var readyFollowsSeekInSong = false
 
+    /** T21 (registry row ROWN10A, part 6): main thread. A song the user just started and when, until its first READY. */
+    private var startReadyPending: Pair<String, Long>? = null
+
     /**
      * Main thread, on STATE_READY. A NETWORK item that plays (a probe, a cached URL, a song resolved before the session)
      * proves the internet works: the session ends, and failures still counting toward one are cleared even with no session.
@@ -7975,6 +7978,15 @@ class MusicService :
         // The session is read directly too: the error path enters it and skips in the same frame, before the sign's flow runs.
         if (trackChanged) offlineSongMovedOnState.value = _offlinePlaybackNotice.value.visible || PlaybackOfflineSession.isActive
         if (trackChanged) offlineFromLoadedState.value = false
+        // T21 (row ROWN10A, part 6): a song the user started here (next/previous/a tap: SEEK; another list: PLAYLIST_CHANGED)
+        // that is not READY yet is timed to its first READY; any other song change drops the pending one.
+        if (trackChanged) {
+            val userStarted = reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK ||
+                reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED
+            startReadyPending = mediaItem?.mediaId
+                ?.takeIf { userStarted && !onlyShowingMirror && !currentSongWasReady }
+                ?.let { it to android.os.SystemClock.elapsedRealtime() }
+        }
         // Review C4 (rule 7): a song change of an unprepared device-sync mirror is another device's, nothing was heard here. None of
         // what follows (style learning, preload, SponsorBlock, video prefetch, no-repeat and shuffle memory, radio pre-seed,
         // pagination) may run; only the listen session of what played here before is closed.
@@ -9079,6 +9091,17 @@ class MusicService :
             scheduleCrossfade()
             // T21 (row ROWN10A, part 2): the speculative video resolve that waited for this song to start.
             videoCoordinator.onCurrentTrackReady()
+            // T21 (row ROWN10A, part 6): once per song the user started, how long it took to sound. Ids only (AGENTS.md rule 4).
+            startReadyPending?.let { (id, atMs) ->
+                startReadyPending = null
+                if (player.playWhenReady && player.currentMediaItem?.mediaId == id) {
+                    Timber.tag(TAG).i(
+                        "START_READY id=%s ms=%d",
+                        iad1tya.echo.music.utils.LogRedaction.forLog(id),
+                        android.os.SystemClock.elapsedRealtime() - atMs,
+                    )
+                }
+            }
         }
 
         if (_videoMode.value && !_videoUrl.value.isNullOrEmpty()) {
