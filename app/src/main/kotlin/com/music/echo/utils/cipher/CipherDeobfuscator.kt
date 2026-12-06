@@ -175,12 +175,7 @@ object CipherDeobfuscator {
             onRendererGone(e, "deobfuscate")
             null
         } catch (e: Exception) {
-            // Row 991: a WebView that loaded and solves neither sig nor n for this player is not helped by fresh JS
-            // (same hash, same file); the skip window takes over instead.
-            if (unusableCipher.skipAgeMs(currentPlayerHash, builtConfigEpoch, SystemClock.elapsedRealtime()) != null) {
-                Timber.tag(TAG).w("Cipher deobfuscation failed: WebView unusable for player hash %s, no fresh-JS retry", currentPlayerHash)
-                return@withLock null
-            }
+            if (provenUnusableForLivePlayer()) return@withLock null
             Timber.tag(TAG).e(e, "Cipher deobfuscation failed, retrying with fresh JS: ${e.message}")
             try {
                 PlayerJsFetcher.invalidateCache()
@@ -451,11 +446,27 @@ object CipherDeobfuscator {
             // WebView is dead weight, treat it as a real cipher failure so the circuit breaker
             // can engage and callers fall through to non-cipher clients quickly.
             Timber.tag(TAG).e("CipherWebView usable for neither sig nor n-transform (player hash %s)", hash)
-            unusableCipher.record(hash, builtEpoch, SystemClock.elapsedRealtime())
         } else {
             unusableCipher.clear()
         }
         return webView
+    }
+
+    /**
+     * Row 991: the WebView in hand LOADED, solves neither sig nor n and was built under the current config epoch. If
+     * iframe_api still names its player (one small GET), a fresh download is the very same file and would fail the
+     * same way: the skip is (re)recorded and nothing is downloaded or rebuilt. Another live player (YouTube rotated)
+     * or no answer from iframe_api keeps the fresh-JS retry and records nothing.
+     */
+    private suspend fun provenUnusableForLivePlayer(): Boolean {
+        val webView = cipherWebView ?: return false
+        val hash = currentPlayerHash ?: return false
+        if (webView.isDead || webView.sigFunctionAvailable || webView.nFunctionAvailable) return false
+        if (builtConfigEpoch != RemotePlayerConfig.configEpoch) return false
+        val liveHash = PlayerJsFetcher.fetchLivePlayerHash()
+        if (!unusableCipher.onLiveCheck(hash, builtConfigEpoch, liveHash, SystemClock.elapsedRealtime())) return false
+        Timber.tag(TAG).w("Cipher deobfuscation failed: WebView unusable for live player hash %s, no fresh-JS retry", hash)
+        return true
     }
 
     /**

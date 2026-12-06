@@ -3,9 +3,10 @@ package iad1tya.echo.music.utils.cipher
 /**
  * Row 991 (owner 2026-12-06): remembers that the cipher WebView for one player hash and one
  * [RemotePlayerConfig.configEpoch] LOADED fine and still solved neither sig nor n, so the next songs skip the
- * ~7 s rebuild for [windowMs] and go straight to the clients that work. Only that proven outcome is recorded:
- * timeouts, renderer deaths, cancellations, download and JS load failures never reach [record]. Another hash,
- * a new config epoch (a fix published or loaded from the cache) or the end of the window ends the skip.
+ * ~7 s rebuild for [windowMs] and go straight to the clients that work. Only that proven outcome is recorded, and
+ * only while iframe_api still names that player ([onLiveCheck]): timeouts, renderer deaths, cancellations,
+ * download and JS load failures never reach it. Another hash, a new config epoch (a fix published or loaded from
+ * the cache) or the end of the window ends the skip.
  *
  * Pure (no Android) so it is pinned by JVM tests; callers pass SystemClock.elapsedRealtime() and hold the
  * cipher mutex.
@@ -29,6 +30,20 @@ class UnusableCipherPolicy(
 
     fun clear() {
         hash = null
+    }
+
+    /**
+     * After the WebView built for [builtHash] under [epoch] loaded and proved unusable, [liveHash] is what iframe_api
+     * names now. Same player: the skip is (re)recorded and true is returned (no fresh download: it is the same file).
+     * Another player (YouTube rotated) or no answer (null, network): nothing is recorded and false keeps the retry.
+     */
+    fun onLiveCheck(builtHash: String, epoch: Int, liveHash: String?, nowMs: Long): Boolean {
+        if (liveHash == null || liveHash != builtHash) {
+            clear()
+            return false
+        }
+        record(builtHash, epoch, nowMs)
+        return true
     }
 
     /**
