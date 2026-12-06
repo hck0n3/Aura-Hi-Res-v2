@@ -87,10 +87,10 @@ class AuraGeneratedCoverGuardTest {
         val online = main("ui/newui/AuraOnlinePlaylistScreen.kt")
         assertTrue(online.contains("generated = auraGeneratedCoverFor(playlist),"))
         // Row ROWNE8: the phone's list pages draw it whole (name and mark) as a card, no longer under the full-bleed hero.
-        assertTrue(online.contains("val generated = auraGeneratedCoverFor(playlist)") && online.contains("AuraFramedHeaderCard {"))
+        assertTrue(online.contains("val generated = auraGeneratedCoverFor(playlist)") && online.contains("AuraFramedHeaderCard(statusBarInset = false) { side ->"))
         val local = main("ui/newui/AuraLocalPlaylistScreen.kt")
         assertTrue(local.contains("val generated = auraGeneratedCoverFor(playlist.playlist)"))
-        assertTrue(local.contains("AuraFramedHeaderCard { cover(AURA_WIDE_TOP_COVER) }"))
+        assertTrue(local.contains("AuraFramedHeaderCard(\n") && local.contains("content = cover,"))
         assertFalse(online.contains("lettering = false") || local.contains("lettering = false"))
         assertTrue(main("ui/newui/AuraLibraryTabs.kt").contains("generated = auraGeneratedCoverFor(playlist.playlist)?.copy(badgeTopStart = pinned),"))
         assertTrue(main("ui/newui/AuraLibraryPins.kt").contains("generated = auraGeneratedCoverFor(resolved),"))

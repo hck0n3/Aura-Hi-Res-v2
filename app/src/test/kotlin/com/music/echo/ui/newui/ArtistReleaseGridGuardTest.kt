@@ -78,9 +78,10 @@ class ArtistReleaseGridGuardTest {
         assertTrue(release.contains("novedadesTypeLabel(visual.kind)"))
         // The same artwork as the poster drew (row 961 / S6 decide list covers elsewhere), the same tap and long press.
         assertTrue(release.contains("thumbnailUrl = item.thumbnail,"))
-        // 2.0.70-beta4: el dueño pidió marco también en Aparece en (row ROWNE8): only that shelf's lists, never an album.
+        // 2.0.70-beta4: el dueño pidió marco también en Aparece en (row ROWNE8): the shelf's lists as on the page and the TV,
+        // never an album, EP or single (auraArtistShelfCover returns null for an AlbumItem).
         assertEquals(
-            listOf("generated = if (appearsOn) auraArtistShelfCover(item, AuraArtistShelfKind.Guest) else null,"),
+            listOf("generated = coverShelf?.let { auraArtistShelfCover(item, it) },"),
             release.lines().map { it.trim() }.filter { it.startsWith("generated =") },
         )
         assertTrue(release.contains("onClick = onClick,") && release.contains("onLongClick = onLongClick,"))
