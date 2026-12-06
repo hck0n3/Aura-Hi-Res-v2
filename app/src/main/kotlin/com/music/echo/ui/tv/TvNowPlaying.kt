@@ -97,11 +97,13 @@ import iad1tya.echo.music.ui.player.InlineLyricsView
 import iad1tya.echo.music.ui.player.KeepScreenOnWhilePlayerExpandedEffect
 import iad1tya.echo.music.ui.player.PlayerVideoSurface
 import iad1tya.echo.music.ui.theme.AppFontFamily
+import iad1tya.echo.music.ui.utils.LocalDeviceForm
 import iad1tya.echo.music.ui.utils.ShowMediaInfo
 import iad1tya.echo.music.ui.utils.tvModalFocusGroup
 import iad1tya.echo.music.ui.utils.rememberIsAppInForeground
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.utils.DeviceFormFactor
 import iad1tya.echo.music.utils.makeTimeString
 import iad1tya.echo.music.utils.rememberPreference
 import kotlinx.coroutines.delay
@@ -121,7 +123,7 @@ internal const val TV_SEEK_STEP_MS = 10_000L
  *
  * The effects the phone player ran for as long as it was composed run here, always (the phone player is not composed on the
  * TV): the automix top-up, the sheet's expanded state mirrored into the service, «keep the screen on» while the player is up
- * and while a video plays.
+ * and while a video plays — and, on a real television, while anything plays, on every screen of the shell.
  */
 @Composable
 internal fun TvPlayerHost(
@@ -159,8 +161,9 @@ internal fun TvPlayerHost(
         currentMediaId = mediaMetadata?.id,
     )
     val view = LocalView.current
-    DisposableEffect(videoMode, isPlaying) {
-        view.keepScreenOn = videoMode && isPlaying
+    val realTv = LocalDeviceForm.current?.detected == DeviceFormFactor.TV
+    DisposableEffect(videoMode, isPlaying, realTv) {
+        view.keepScreenOn = videoMode && isPlaying || realTv && isPlaying
         onDispose { view.keepScreenOn = false }
     }
 
