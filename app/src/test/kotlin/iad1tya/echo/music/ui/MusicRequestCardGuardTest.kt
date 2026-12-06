@@ -150,4 +150,68 @@ class MusicRequestCardGuardTest {
         assertTrue(host.contains("if (initialFocus != null && rememberAuraTvFocus()) {"))
         assertTrue(host.contains(".then(if (initialFocus == null) Modifier.tvInitialFocus(content) else Modifier)"))
     }
+
+    @Test
+    fun `on the TV, Pedir musica is a full-screen TV page (T17)`() {
+        // Registry ROWN8A (T17, owner 2026-12-06): «no me gusta como sale allá una esquina, no se adapta lo mejor al diseño de
+        // Spotify». The TV menu panel docked at the right, with the phone's result card inside, became a full-screen TV page.
+        val ui = main("ui/newui/AuraMusicRequest.kt")
+        val sheet = ui.substringAfter("private fun AuraMusicRequestSheet(").substringBefore("private fun AuraMusicRequestSheetBody(")
+        assertTrue(sheet.contains("if (tv) {\n        TvMusicRequestPage("))
+        assertTrue(sheet.contains("onDismiss = onDismiss,\n        )\n        return\n    }"))
+        // The hand-off and the pause stay in the card, which stays on Inicio under the page's window.
+        val card = ui.substringAfter("fun AuraMusicRequestCard(").substringBefore("private fun AuraMusicRequestSheet(")
+        assertTrue(card.contains("LaunchedEffect(ready) {") && card.contains("LaunchedEffect(searching) {"))
+
+        val tv = main("ui/tv/TvMusicRequest.kt")
+        val page = tv.substringAfter("internal fun TvMusicRequestPage(").substringBefore("private fun TvMusicRequestContent(")
+        // Its own window over the whole screen, on the 960×540 design screen (TvScaled does not scale inside a window).
+        assertTrue(page.contains("Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false))"))
+        assertTrue(page.contains("val scale = tvScreenScale()"))
+        assertTrue(page.contains("Density(native.density * scale, native.fontScale)"))
+        // The windows it opens (dictation, microphone permission) are TV windows: the flat grey card, no glass.
+        for (part in listOf("LocalTvMenuSkin provides true", "LocalInsideDialogWindow provides true", "LocalOverlayHazeState provides null")) {
+            assertTrue(part, page.contains(part))
+        }
+
+        val content = tv.substringAfter("private fun TvMusicRequestContent(").substringBefore("private fun TvMusicRequestField(")
+        // A TV page: its ground and the colour of what plays, the controls in the album page's left column, the result in a
+        // TV list on the right.
+        for (part in listOf(".tvGround()", ".tvCoverWash(wash)", ".fillMaxWidth(TV_PAGE_LEFT_FRACTION)", "style = TvType.Title", "LazyColumn(", ".focusRestorer()", "TvRequestSongRow(")) {
+            assertTrue(part, content.contains(part))
+        }
+        // The remote starts on the field and the keyboard waits for OK on it; sending lands on the microphone; a control that
+        // goes away under the remote hands it back to the microphone (row 960's rules).
+        assertTrue(content.contains("if (tvRequestFocus(if (working) micFocus else fieldFocus)) return@LaunchedEffect"))
+        assertFalse(content.contains("fieldFocus.requestFocus()"))
+        val field = tv.substringAfter("private fun TvMusicRequestField(").substringBefore("private fun TvRequestSongRow(")
+        assertTrue(field.contains("readOnly = !editing,") && field.contains("modifier = modifier.tvKeyboardOnOk(editing, onEdit),"))
+        assertEquals(2, Regex("""toMic\(\); send\(prompt\)""").findAll(content).count())
+        assertTrue(content.contains("if (pageFocused && !it.hasFocus) focusLost++"))
+        assertTrue(content.contains("LaunchedEffect(focusLost) { if (focusLost > 0) toMic() }"))
+        // Mode and suggestions are TV chips; the suggestions wrap instead of being cut.
+        assertTrue(content.contains("TvChip(text = stringResource(label), selected = mode == option, onClick = { mode = option })"))
+        assertTrue(content.contains("FlowRow(") && !content.contains("horizontalScroll("))
+        // The other option, one OK away, asked for only once it is shown (row 436); the same dictation (rows 423, 611).
+        assertTrue(content.contains("LaunchedEffect(page, contextId) { if (page == 1 && contextId != null) onNeedAlternate() }"))
+        assertTrue(content.contains("settleMs = MUSIC_REQUEST_DICTATION_SETTLE_MS,"))
+        // Nothing the panel had was lost.
+        for (part in listOf(
+            "voice.launch()", "onClick = onCancel", "onDismissLast()", "onRemoveSong(song.id)", "onSave()", "onSaveAlternate()",
+            "contextForAlternate()", "MusicRequestHistory.clear()", "MusicRequestHistory.remove(text)",
+            "R.string.music_request_working_count", "R.string.music_request_empty", "R.string.music_request_playing_title",
+            "R.string.music_request_other_option_title", "R.string.music_request_size_small", "R.string.music_request_size_big",
+            "R.string.music_request_relaxed_familiar", "R.string.music_request_relaxed_discover", "R.string.music_request_show_all",
+            "R.string.music_request_show_less", "R.string.music_request_edit_hint", "R.string.music_request_filling",
+            "R.string.music_request_saved", "R.string.music_request_save", "R.string.music_request_other_option_more",
+            "R.string.music_request_play_option", "R.string.music_request_other_option_empty", "R.string.music_request_other_option_loading",
+            "R.string.music_request_recent_label", "R.string.music_request_remove_entry", "R.string.music_request_remove_from_save",
+        )) {
+            assertTrue(part, content.contains(part))
+        }
+        // No phone piece on the TV page.
+        for (part in listOf("AuraGlassSlab", "AuraChip(", "AuraGlassSegmented(", "HorizontalPager(", "ModalBottomSheet", "OutlinedTextField(", "AuraRequestSongRow(", "TvMenuPanel(")) {
+            assertFalse(part, tv.contains(part))
+        }
+    }
 }
