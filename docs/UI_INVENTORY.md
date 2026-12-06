@@ -6136,3 +6136,16 @@ ROWN12A. Amplía el anexo anterior (S4, los vídeos) y sustituye su línea «ál
 | Artista ▸ «Ver todo» de Álbumes, Sencillos y EP, Listas de reproducción, «Aparece en», «Álbumes en vivo», «Recopilaciones» y cualquier otro «Ver todo» del artista con álbumes o listas (teléfono, tableta y plegable) | Dos columnas en el móvil (más en pantallas anchas). Cada álbum, sencillo, EP o lista es su portada cuadrada grande con las esquinas redondeadas y, DEBAJO, el título (hasta 2 líneas) y una línea gris: «Álbum • 2026», «Sencillo • 2025», «EP • 2024» (traducido al idioma de la app) en los lanzamientos; en las listas, la línea que ya traían (p. ej. «Lista de reproducción», «Apple Music»), y el año en los lanzamientos que Aura arma con las canciones de Apple Music o Spotify. Siguen la misma portada, el indicador de «sonando» y la «E» de explícito; el iconito de tipo de la esquina ya no sale (el tipo va escrito debajo). Tocar abre como antes; la pulsación larga abre el mismo menú. **(cambio de aspecto)** |
 | Artista ▸ «Ver todo» de artistas | Sin cambios (pósteres). |
 | TV | Sin cambios (su propia cuadrícula, fila 942). |
+
+## Anexo 2026-12-06 (S4c): «A los fans también podría gustarles» como carrusel de fotos grandes, y su «Ver todo» en cuadrícula — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-06): «En el apartado de Aura donde dice "A los fans también podría gustarles" la quiero de este estilo, como carrusel
+desplazable, y cuando entramos en ellos se ve así». Fila ROWN12B. Sustituye la línea «Artista ▸ «Ver todo» de artistas: sin cambios»
+del anexo anterior. Es un **cambio de aspecto**: los mismos artistas, el mismo título y «Ver todo», el mismo toque y la misma pulsación larga.
+
+| Pantalla | Qué cambia |
+|---|---|
+| Artista ▸ «A los fans también podría gustarles» (o el título que mande YouTube; teléfono, tableta y plegable) | Una sola fila que se desliza de lado, en lugar de dos filas de círculos. Cada artista es su foto grande y cuadrada con las esquinas redondeadas y, DEBAJO, su nombre y una línea gris con su audiencia tal como la escribe YouTube (p. ej. «1,2 M de suscriptores»); si YouTube no la manda (o el artista viene de Apple Music / Spotify), solo el nombre. La siguiente tarjeta asoma por el borde. Tocar abre el artista; la pulsación larga, su menú. **(cambio de aspecto)** |
+| Artista ▸ «A los fans también podría gustarles» ▸ «Ver todo» | Dos columnas en el móvil (más en pantallas anchas) con las mismas tarjetas (foto cuadrada redondeada, nombre y audiencia debajo) en lugar de pósteres circulares con «Artista» encima. **(cambio de aspecto)** |
+| Inicio, Búsqueda, Biblioteca y demás pantallas con artistas | Sin cambios (siguen en círculo). |
+| TV | Sin cambios (su propia página de artista y su cuadrícula, fila 942). |
