@@ -80,6 +80,10 @@ class DislikeMatchTest {
         for (screen in listOf("ui/newui/AuraNovedadesScreen.kt", "ui/tv/TvNovedadesScreen.kt")) {
             assertTrue(screen, src(screen).contains("val radar by viewModel.radarReleases.collectAsState()"))
         }
+        // TV: the hero and the backdrop follow the focused card; the hidden card leaves them too, not only its shelf.
+        val tv = src("ui/tv/TvNovedadesScreen.kt")
+        assertTrue(tv.contains("LaunchedEffect(releases, upcomingShown) {"))
+        assertTrue(tv.contains("if (releases.none { it.id == key } && upcomingShown.none { it.id == key }) focus.value = null"))
         // Row 674: Inicio («Novedades de tus artistas») keeps showing the same set.
         val home = src("viewmodels/HomeViewModel.kt").substringAfter("private suspend fun getNewFromArtists()").substringBefore("newFromArtists.value = albums")
         assertTrue(home.contains(".filterNot { iad1tya.echo.music.dislike.DislikeMatch.isDisliked(disliked, it) }"))

@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -101,6 +102,12 @@ internal fun TvNovedadesScreen(
     val offline = rememberOfflineState()
     // The focused card, WRITTEN by the cards and READ only by the backdrop and the hero: a D-pad move recomposes those two.
     val focus = remember { mutableStateOf<TvTile?>(null) }
+    // Row ROWN3A: a card gone from the shelves (hidden with «No recomendar» from its long press) leaves the hero and the backdrop
+    // too; the next card the remote rests on fills them again.
+    LaunchedEffect(releases, upcomingShown) {
+        val key = focus.value?.key ?: return@LaunchedEffect
+        if (releases.none { it.id == key } && upcomingShown.none { it.id == key }) focus.value = null
+    }
     memory.RestoreFocus(ready = releases.isNotEmpty() || upcomingShown.isNotEmpty() || !isRefreshing)
     // The tab pressed again: back to the top, the remote on its first row («Reproducir» / «Actualizar»).
     val listState = rememberLazyListState()

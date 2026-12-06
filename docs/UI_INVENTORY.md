@@ -6049,7 +6049,7 @@ tendría que quitar y no volver a recomendar». Mismo menú, mismo texto, ningú
 
 | Pantalla | Qué cambia |
 |---|---|
-| Novedades (teléfono, tableta, plegable y TV) ▸ ⋯ o pulsación larga de un estreno ▸ «No recomendar» | El estreno desaparece en el acto, también si es el destacado de arriba (en la TV, el de «Reproducir»), y no vuelve aunque el radar lo traiga otra vez al actualizar. «No recomendar» sobre el artista oculta también sus estrenos. Si no queda ninguno, «Estás al día». Los filtros por tipo solo ofrecen lo que queda. |
+| Novedades (teléfono, tableta, plegable y TV) ▸ ⋯ o pulsación larga de un estreno ▸ «No recomendar» | El estreno desaparece en el acto, también si es el destacado de arriba (en la TV, el de «Reproducir»; y en la TV el título grande y el fondo de arriba, que seguían a esa tarjeta, se vacían hasta que el mando se posa en otra), y no vuelve aunque el radar lo traiga otra vez al actualizar. «No recomendar» sobre un artista al que estás suscrito en Aura oculta también sus estrenos; uno que solo sigues en Spotify no (sus estrenos se ocultan uno a uno). Si no queda ninguno, «Estás al día». Los filtros por tipo solo ofrecen lo que queda. |
 | Pantalla clásica del radar (a la que lleva la notificación) e Inicio ▸ «Novedades de tus artistas» | Tampoco lo muestran (Inicio, la próxima vez que se carga). |
 | Notificación del radar | No avisa de un estreno oculto. |
 | Ajustes ▸ Contenido ▸ Ocultos | Deshacer el álbum (o el artista) lo devuelve a Novedades al momento. |
