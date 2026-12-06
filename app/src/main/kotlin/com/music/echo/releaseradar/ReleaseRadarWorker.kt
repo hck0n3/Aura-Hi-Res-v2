@@ -1077,8 +1077,9 @@ class ReleaseRadarWorker(
          * every app start: [ExistingPeriodicWorkPolicy.UPDATE] keeps a single unique work item.
          */
         fun schedule(context: Context) {
+            val network = iad1tya.echo.music.utils.BackgroundNetwork.periodic()
             val constraints = Constraints.Builder()
-                .setRequiredNetworkType(iad1tya.echo.music.utils.BackgroundNetwork.networkType())
+                .setRequiredNetworkType(network.networkType)
                 // Background refresh, not urgent: never on a nearly empty battery (plan B1, row 329).
                 .setRequiresBatteryNotLow(true)
                 .build()
@@ -1090,7 +1091,7 @@ class ReleaseRadarWorker(
 
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 WORK_NAME,
-                iad1tya.echo.music.utils.BackgroundNetwork.policy(),
+                network.policy,
                 request,
             )
         }

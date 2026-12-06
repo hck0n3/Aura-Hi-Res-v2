@@ -396,8 +396,9 @@ class AutoRecoPlaylistWorker(
          * [ExistingPeriodicWorkPolicy.UPDATE] keeps the unique work and refreshes constraints/class.
          */
         fun schedule(context: Context) {
+            val network = iad1tya.echo.music.utils.BackgroundNetwork.periodic()
             val constraints = Constraints.Builder()
-                .setRequiredNetworkType(iad1tya.echo.music.utils.BackgroundNetwork.networkType())
+                .setRequiredNetworkType(network.networkType)
                 // Background refresh, not urgent: never on a nearly empty battery (plan B1, row 329).
                 .setRequiresBatteryNotLow(true)
                 .build()
@@ -408,7 +409,7 @@ class AutoRecoPlaylistWorker(
 
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 WORK_NAME,
-                iad1tya.echo.music.utils.BackgroundNetwork.policy(),
+                network.policy,
                 request,
             )
         }
@@ -419,9 +420,9 @@ class AutoRecoPlaylistWorker(
          * [ExistingWorkPolicy.REPLACE] so a stuck/failed prior one-shot cannot block "Refrescar ahora"
          * forever ([ExistingWorkPolicy.KEEP] was the silent stall).
          */
-        fun runNow(context: Context, networkType: NetworkType = NetworkType.CONNECTED) {
+        fun runNow(context: Context) {
             val constraints = Constraints.Builder()
-                .setRequiredNetworkType(networkType)
+                .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build()
 
             val request = OneTimeWorkRequestBuilder<AutoRecoPlaylistWorker>()
@@ -451,7 +452,22 @@ class AutoRecoPlaylistWorker(
             val last = existing?.lastUpdateTime
             val stale = last == null || last.isBefore(LocalDateTime.now().minusHours(STALE_HOURS))
             // Row ROWND4B: an automatic kick, not the user's «Refrescar ahora»: Wi-Fi only with «Ahorro de datos» on.
-            if (stale) runNow(context, iad1tya.echo.music.utils.BackgroundNetwork.networkTypeFor(prefs[iad1tya.echo.music.constants.DataSaverEnabledKey] == true))
+            if (stale) catchUp(context, iad1tya.echo.music.utils.BackgroundNetwork.networkTypeFor(prefs[iad1tya.echo.music.constants.DataSaverEnabledKey] == true))
+        }
+
+        /** Row ROWND4B: marks the cold-start kick, so [iad1tya.echo.music.utils.BackgroundNetwork.follow] can move a waiting one. */
+        const val CATCH_UP_TAG = "ai_reco_playlist_catch_up"
+
+        /**
+         * Row ROWND4B: the cold-start kick, on [networkType], under the same unique name as [runNow]: «Refrescar ahora» (REPLACE)
+         * always takes over a kick waiting for Wi-Fi, and the kick (KEEP) never downgrades or restarts the user's run.
+         */
+        fun catchUp(context: Context, networkType: NetworkType, policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP) {
+            val request = OneTimeWorkRequestBuilder<AutoRecoPlaylistWorker>()
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(networkType).build())
+                .addTag(CATCH_UP_TAG)
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME_NOW, policy, request)
         }
     }
 }

@@ -97,15 +97,16 @@ class SpotifyAutoSyncWorker(
                 wm.cancelUniqueWork(WORK_NAME)
                 return
             }
+            val network = iad1tya.echo.music.utils.BackgroundNetwork.periodic()
             val constraints = Constraints.Builder()
-                .setRequiredNetworkType(iad1tya.echo.music.utils.BackgroundNetwork.networkType())
+                .setRequiredNetworkType(network.networkType)
                 // Background refresh, not urgent: never on a nearly empty battery (plan B1, row 329).
                 .setRequiresBatteryNotLow(true)
                 .build()
             val request = PeriodicWorkRequestBuilder<SpotifyAutoSyncWorker>(freqDays.toLong(), TimeUnit.DAYS)
                 .setConstraints(constraints)
                 .build()
-            wm.enqueueUniquePeriodicWork(WORK_NAME, iad1tya.echo.music.utils.BackgroundNetwork.policy(), request)
+            wm.enqueueUniquePeriodicWork(WORK_NAME, network.policy, request)
         }
     }
 }

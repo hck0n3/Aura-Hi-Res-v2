@@ -60,14 +60,15 @@ class ListenBrainzTasteWorker(
 
         /** Daily run (network, battery not low — row 329). [ExistingPeriodicWorkPolicy.UPDATE] keeps one item. */
         fun schedule(context: Context) {
+            val network = iad1tya.echo.music.utils.BackgroundNetwork.periodic()
             val constraints = Constraints.Builder()
-                .setRequiredNetworkType(iad1tya.echo.music.utils.BackgroundNetwork.networkType())
+                .setRequiredNetworkType(network.networkType)
                 .setRequiresBatteryNotLow(true)
                 .build()
             val request = PeriodicWorkRequestBuilder<ListenBrainzTasteWorker>(1, TimeUnit.DAYS)
                 .setConstraints(constraints)
                 .build()
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork(WORK_NAME, iad1tya.echo.music.utils.BackgroundNetwork.policy(), request)
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(WORK_NAME, network.policy, request)
         }
 
         /** One run as soon as there is network (switch turned ON, or a new token while it is ON); replaces one in flight. */

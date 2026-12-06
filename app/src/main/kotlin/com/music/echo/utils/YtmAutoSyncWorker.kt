@@ -123,14 +123,15 @@ class YtmAutoSyncWorker(
                 wm.cancelUniqueWork(WORK_NAME)
                 return
             }
+            val network = BackgroundNetwork.periodic()
             val constraints = Constraints.Builder()
-                .setRequiredNetworkType(BackgroundNetwork.networkType())
+                .setRequiredNetworkType(network.networkType)
                 .setRequiresBatteryNotLow(true)
                 .build()
             val request = PeriodicWorkRequestBuilder<YtmAutoSyncWorker>(freqDays.toLong(), TimeUnit.DAYS)
                 .setConstraints(constraints)
                 .build()
-            wm.enqueueUniquePeriodicWork(WORK_NAME, BackgroundNetwork.policy(), request)
+            wm.enqueueUniquePeriodicWork(WORK_NAME, network.policy, request)
         }
     }
 }

@@ -316,30 +316,45 @@ class WeeklyDiscoveryWorker(
 
         /** Daily check (network, battery not low); the run itself is a no-op until the list is from an earlier week. */
         fun schedule(context: Context) {
+            val network = iad1tya.echo.music.utils.BackgroundNetwork.periodic()
             val constraints = Constraints.Builder()
-                .setRequiredNetworkType(iad1tya.echo.music.utils.BackgroundNetwork.networkType())
+                .setRequiredNetworkType(network.networkType)
                 .setRequiresBatteryNotLow(true)
                 .build()
             val request = PeriodicWorkRequestBuilder<WeeklyDiscoveryWorker>(1, TimeUnit.DAYS)
                 .setConstraints(constraints)
                 .build()
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork(WORK_NAME, iad1tya.echo.music.utils.BackgroundNetwork.policy(), request)
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(WORK_NAME, network.policy, request)
         }
 
         /** A one-time run now; [force] = «Actualizar ahora» (rebuilds even when this week's list exists). */
-        fun runNow(context: Context, force: Boolean, networkType: NetworkType = NetworkType.CONNECTED) {
-            val constraints = Constraints.Builder().setRequiredNetworkType(networkType).build()
+        fun runNow(context: Context, force: Boolean) {
+            val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
             val request = OneTimeWorkRequestBuilder<WeeklyDiscoveryWorker>()
                 .setConstraints(constraints)
                 .setInputData(workDataOf(KEY_FORCE to force))
                 .build()
             // A forced run («Actualizar ahora») has its own unique name, so a later cold-start kick cannot replace it with a
-            // non-forced one that would no-op on this week's list. The kick keeps a pending one instead of restarting it.
+            // non-forced one that would no-op on this week's list. The kick ([catchUp]) keeps a pending one instead of restarting it.
+            // Row ROWND4B: the user's own non-forced run (the switch turned on) REPLACES, so a kick waiting for Wi-Fi never holds it back.
             if (force) {
                 WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME_FORCE, ExistingWorkPolicy.REPLACE, request)
             } else {
-                WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME_NOW, ExistingWorkPolicy.KEEP, request)
+                WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME_NOW, ExistingWorkPolicy.REPLACE, request)
             }
+        }
+
+        /** Row ROWND4B: marks the cold-start kick, so [iad1tya.echo.music.utils.BackgroundNetwork.follow] can move a waiting one. */
+        const val CATCH_UP_TAG = "weekly_discovery_catch_up"
+
+        /** Row ROWND4B: the cold-start kick, on [networkType] (Wi-Fi only with «Ahorro de datos» on). KEEP: never restarts a run. */
+        fun catchUp(context: Context, networkType: NetworkType, policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP) {
+            val request = OneTimeWorkRequestBuilder<WeeklyDiscoveryWorker>()
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(networkType).build())
+                .setInputData(workDataOf(KEY_FORCE to false))
+                .addTag(CATCH_UP_TAG)
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME_NOW, policy, request)
         }
 
         /**
@@ -369,7 +384,7 @@ class WeeklyDiscoveryWorker(
             val last = existing?.lastUpdateTime
             // Row ROWND4B: an automatic kick: Wi-Fi only with «Ahorro de datos» on.
             val networkType = iad1tya.echo.music.utils.BackgroundNetwork.networkTypeFor(prefs[iad1tya.echo.music.constants.DataSaverEnabledKey] == true)
-            if (WeekKey.isStale(last, LocalDateTime.now())) runNow(context, force = false, networkType = networkType)
+            if (WeekKey.isStale(last, LocalDateTime.now())) catchUp(context, networkType)
         }
     }
 }
