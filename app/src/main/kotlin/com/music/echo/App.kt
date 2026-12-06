@@ -640,8 +640,8 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
             settings[iad1tya.echo.music.constants.AddToPlaylistLastUpdatedDefaultV1AppliedKey] != true ||
             settings[iad1tya.echo.music.constants.ThemeAccentRepairV1AppliedKey] != true ||
             settings[iad1tya.echo.music.constants.PlayerBgHomeLookV1AppliedKey] != true ||
-            settings[iad1tya.echo.music.constants.PerformanceClassSeededKey] == null ||
-            settings[iad1tya.echo.music.constants.TvCanvasOnV1AppliedKey] != true
+            settings[iad1tya.echo.music.constants.TvCanvasOnV1AppliedKey] != true ||
+            settings[iad1tya.echo.music.constants.PerformanceClassSeededKey] == null
         if (batchAPending) {
             runCatching {
                 dataStore.edit { p ->
