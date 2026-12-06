@@ -1,6 +1,23 @@
 package iad1tya.echo.music.ui.newui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.material3.Text
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -881,30 +898,11 @@ private fun auraLocalFilterLabel(filter: LocalFilter): Int = when (filter) {
 internal fun AuraSearchHistoryHeader(onClearAll: () -> Unit, modifier: Modifier = Modifier) {
     var confirm by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     if (confirm) {
-        iad1tya.echo.music.ui.component.DefaultDialog(
-            forceWindow = true,
+        AuraClearSearchHistoryDialog(
             onDismiss = { confirm = false },
-            content = {
-                androidx.compose.material3.Text(
-                    text = stringResource(R.string.clear_search_history_confirm),
-                    style = AuraType.RowSubtitle,
-                    color = AuraPalette.OnGroundMuted,
-                    modifier = Modifier.padding(horizontal = 18.dp),
-                )
-            },
-            buttons = {
-                androidx.compose.material3.TextButton(onClick = { ActionLog.tap(ActionId.SEARCH_HISTORY_CLEAR_CANCEL); confirm = false }) {
-                    androidx.compose.material3.Text(text = stringResource(android.R.string.cancel))
-                }
-                androidx.compose.material3.TextButton(
-                    onClick = {
-                        ActionLog.tap(ActionId.SEARCH_HISTORY_CLEAR)
-                        confirm = false
-                        onClearAll()
-                    },
-                ) {
-                    androidx.compose.material3.Text(text = stringResource(android.R.string.ok))
-                }
+            onConfirm = {
+                confirm = false
+                onClearAll()
             },
         )
     }
@@ -920,5 +918,168 @@ internal fun AuraSearchHistoryHeader(onClearAll: () -> Unit, modifier: Modifier 
                 color = AuraPalette.Teal,
             )
         }
+    }
+}
+
+/** «Borrar todo»'s confirmation, with the words of Ajustes ▸ Privacidad: the history header and the recent-search chips ask the same. */
+@Composable
+private fun AuraClearSearchHistoryDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    iad1tya.echo.music.ui.component.DefaultDialog(
+        forceWindow = true,
+        onDismiss = onDismiss,
+        content = {
+            androidx.compose.material3.Text(
+                text = stringResource(R.string.clear_search_history_confirm),
+                style = AuraType.RowSubtitle,
+                color = AuraPalette.OnGroundMuted,
+                modifier = Modifier.padding(horizontal = 18.dp),
+            )
+        },
+        buttons = {
+            androidx.compose.material3.TextButton(onClick = { ActionLog.tap(ActionId.SEARCH_HISTORY_CLEAR_CANCEL); onDismiss() }) {
+                androidx.compose.material3.Text(text = stringResource(android.R.string.cancel))
+            }
+            androidx.compose.material3.TextButton(
+                onClick = {
+                    ActionLog.tap(ActionId.SEARCH_HISTORY_CLEAR)
+                    onConfirm()
+                },
+            ) {
+                androidx.compose.material3.Text(text = stringResource(android.R.string.ok))
+            }
+        },
+    )
+}
+
+/**
+ * Row 976 follow-up (owner 2026-12-06: «que se vea el contenido que está debajo de la barra siempre y cuando el historial de la
+ * búsqueda no lo supere, o haz que el historial se adapte mejor para que cuando uno busque el usuario sepa que allí hay más cosas»):
+ * with the field empty, the search history as ONE horizontal row of chips, newest first (the same list the old empty panel showed),
+ * between the bar and the tabs. The row runs to the screen edge, so the last chip is cut there and tells that more scrolls in.
+ * Tap = run that search; long press = «Quitar del historial» or «Borrar todo» (asking first, as the history header does).
+ */
+@Composable
+internal fun AuraRecentSearchesStrip(
+    visible: Boolean,
+    viewModel: OnlineSearchSuggestionViewModel,
+    onSearch: (String) -> Unit,
+) {
+    val database = LocalDatabase.current
+    val menuState = LocalMenuState.current
+    val haptic = LocalHapticFeedback.current
+    val viewState by viewModel.viewState.collectAsState()
+    val history = viewState.history
+    var confirmClear by remember { mutableStateOf(false) }
+    if (confirmClear) {
+        AuraClearSearchHistoryDialog(
+            onDismiss = { confirmClear = false },
+            onConfirm = {
+                confirmClear = false
+                database.query { clearSearchHistory() }
+            },
+        )
+    }
+    AnimatedVisibility(
+        visible = visible && history.isNotEmpty(),
+        enter = expandVertically(animationSpec = AuraMotion.intSize) + fadeIn(animationSpec = AuraMotion.float),
+        exit = shrinkVertically(animationSpec = AuraMotion.intSize) + fadeOut(animationSpec = AuraMotion.float),
+    ) {
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = AuraSpacing.Gutter),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            // Never steal the focus from the search field (the keyboard stays up while the row scrolls).
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusProperties { canFocus = false },
+        ) {
+            items(history, key = { "aura_recent_search_${it.query}" }, contentType = { "aura_recent_search" }) { entry ->
+                AuraRecentSearchChip(
+                    text = entry.query,
+                    onClick = { ActionLog.tap(ActionId.SEARCH_HISTORY); onSearch(entry.query) },
+                    onLongClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        menuState.show {
+                            AuraRecentSearchMenu(
+                                query = entry.query,
+                                onRemove = {
+                                    ActionLog.tap(ActionId.SEARCH_HISTORY_REMOVE)
+                                    menuState.dismiss()
+                                    database.query { delete(entry) }
+                                },
+                                onClearAll = {
+                                    ActionLog.tap(ActionId.SEARCH_HISTORY_CLEAR_ASK)
+                                    menuState.dismiss()
+                                    confirmClear = true
+                                },
+                            )
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** One recent search: the history glyph and the query on one line, in the 8 % white pill of the live-search chips. */
+@Composable
+private fun AuraRecentSearchChip(text: String, onClick: () -> Unit, onLongClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .padding(vertical = 4.dp)
+            .widthIn(max = 220.dp)
+            .clip(AuraShapes.Pill)
+            .background(Color.White.copy(alpha = 0.08f))
+            .combinedClickable(
+                onClickLabel = text,
+                role = Role.Button,
+                onLongClick = onLongClick,
+                onClick = onClick,
+            )
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.history),
+            contentDescription = null,
+            tint = AuraPalette.OnGroundMuted,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = text,
+            style = AuraType.Chip.copy(fontWeight = FontWeight.Normal),
+            color = AuraPalette.OnGround,
+            maxLines = 1,
+            overflow = AuraDefaultOverflow,
+        )
+    }
+}
+
+/** The long-press menu of a recent search: remove it, or clear the whole history. */
+@Composable
+private fun AuraRecentSearchMenu(query: String, onRemove: () -> Unit, onClearAll: () -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = AuraSpacing.Gutter)) {
+        Text(
+            text = query,
+            style = AuraType.RowTitle,
+            color = AuraPalette.OnGround,
+            maxLines = 2,
+            overflow = AuraDefaultOverflow,
+            modifier = Modifier.padding(vertical = 8.dp),
+        )
+        AuraGlassSlab {
+            AuraGlassRow(
+                title = stringResource(R.string.search_history_remove),
+                onClick = onRemove,
+                icon = R.drawable.delete,
+            )
+            AuraGlassDivider(inset = 56.dp)
+            AuraGlassRow(
+                title = stringResource(R.string.search_history_clear_all),
+                onClick = onClearAll,
+                icon = R.drawable.clear_all,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
     }
 }

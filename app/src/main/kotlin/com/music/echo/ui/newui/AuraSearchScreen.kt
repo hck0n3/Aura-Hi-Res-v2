@@ -335,6 +335,20 @@ fun AuraSearchScreen(
                 onFieldTap = { searchActive = true },
             )
 
+            // Row 976 follow-up (owner 2026-12-06: «haz que el historial se adapte mejor para que… el usuario sepa que allí hay más
+            // cosas»): with the field empty the recent searches are back as ONE row of chips, so the tabs stay above the keyboard.
+            // A tap runs the search as a typed history row does; offline it fills the field so the offline panel shows it.
+            AuraRecentSearchesStrip(
+                visible = query.text.isEmpty() && !pauseSearchHistory,
+                viewModel = linkSuggestionViewModel,
+                onSearch = { picked ->
+                    query = TextFieldValue(picked, TextRange(picked.length))
+                    searchActive = true
+                    onSearch(picked)
+                    if (!offlineMode) closePanel()
+                },
+            )
+
             AnimatedVisibility(
                 visible = !showSearchPanel,
                 enter = expandVertically(animationSpec = AuraMotion.intSize) +
