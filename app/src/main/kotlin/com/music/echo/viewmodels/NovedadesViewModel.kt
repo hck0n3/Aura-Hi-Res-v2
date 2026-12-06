@@ -15,6 +15,7 @@ import iad1tya.echo.music.constants.HideExplicitKey
 import iad1tya.echo.music.constants.HideVideoSongsKey
 import iad1tya.echo.music.constants.MyTopFilter
 import iad1tya.echo.music.db.MusicDatabase
+import iad1tya.echo.music.db.entities.Playlist
 import iad1tya.echo.music.db.entities.ReleaseRadarItem
 import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.db.entities.UpcomingReleaseEntity
@@ -24,6 +25,7 @@ import iad1tya.echo.music.playlistimport.MusicRequestRanking
 import iad1tya.echo.music.reco.AffinityEngine
 import iad1tya.echo.music.reco.TasteProfile
 import iad1tya.echo.music.releaseradar.AppleReleases
+import iad1tya.echo.music.releaseradar.RadarPlaylist
 import iad1tya.echo.music.releaseradar.RadarView
 import iad1tya.echo.music.releaseradar.ReleaseRadarFeed
 import iad1tya.echo.music.releaseradar.ReleaseRadarWorker
@@ -84,6 +86,14 @@ constructor(
     val radarCaughtUp: StateFlow<Boolean> =
         radarView.map { it?.caughtUp == true }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
+    /** Registry ROWNE5: «Radar de novedades» (null until it is first built) and its songs, for the card at the top. */
+    val radarPlaylist: StateFlow<Playlist?> =
+        database.playlist(RadarPlaylist.PLAYLIST_ID).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val radarPlaylistSongs: StateFlow<List<Song>> =
+        database.playlistSongs(RadarPlaylist.PLAYLIST_ID)
+            .map { rows -> rows.map { it.song } }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     /** A release's card is on screen (by its playId): this, not opening the tab, marks it seen. */
     fun markReleaseShown(playId: String) = radarFeed.markShown(playId)
 
@@ -125,6 +135,8 @@ constructor(
         val first = !entered
         entered = true
         if (ReleaseRadarWorker.isStale(context)) refreshRadar(automatic = true) else if (first) refresh()
+        // Registry ROWNE5: a «Radar de novedades» the last pass could not build (Wi-Fi only with «Ahorro de datos») is built now.
+        RadarPlaylist.launchIfDue(context)
     }
 
     /**

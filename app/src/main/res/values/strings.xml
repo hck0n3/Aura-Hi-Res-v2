@@ -1220,4 +1220,6 @@
     <string name="weekly_discovery_refresh">Refresh now</string>
     <string name="weekly_discovery_refresh_desc">Builds this week\'s list again in the background.</string>
     <string name="weekly_discovery_refreshing">Updating \"Weekly discovery\" in the background…</string>
+    <string name="radar_playlist_title">Release radar</string>
+    <string name="radar_playlist_subtitle">New every Friday</string>
 </resources>

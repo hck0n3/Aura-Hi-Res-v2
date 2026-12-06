@@ -116,6 +116,10 @@ class ReleaseRadarWorker(
      */
     suspend fun run(automatic: Boolean = false): Boolean = PASS_LOCK.withLock {
         if (automatic && !isStale(context)) true else runLocked()
+    }.also {
+        // Registry ROWNE5: «Radar de novedades» is rebuilt after the first pass of a Friday week. The worker waits for it; a pass
+        // the user is watching ([notify] false) does not keep its spinner on for it.
+        if (notify) RadarPlaylist.refreshIfDue(context) else RadarPlaylist.launchIfDue(context)
     }
 
     private suspend fun runLocked(): Boolean = withContext(Dispatchers.IO) {

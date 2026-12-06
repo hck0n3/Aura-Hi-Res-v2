@@ -2945,6 +2945,7 @@ interface DatabaseDao {
                        WHERE playlist_song_map.songId = song.id
                          AND (playlist.bookmarkedAt IS NOT NULL OR playlist.browseId IS NULL OR playlist.isLocal = 1)
                          AND playlist.id != 'AURA_AI_RECS' AND playlist.id != 'AURA_WEEKLY'
+                         AND playlist.id != 'AURA_RADAR'
                    ) THEN 1 ELSE 0 END) AS playlistSongs,
                SUM(CASE WHEN song.inLibrary IS NOT NULL THEN 1 ELSE 0 END) AS librarySongs,
                SUM((SELECT COUNT(*) FROM event WHERE event.songId = song.id)) AS plays

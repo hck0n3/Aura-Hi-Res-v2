@@ -91,6 +91,7 @@ import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.playback.queues.YouTubeAlbumRadio
 import iad1tya.echo.music.playback.queues.YouTubeQueue
 import iad1tya.echo.music.releaseradar.AppleReleases
+import iad1tya.echo.music.releaseradar.RadarPlaylist
 import iad1tya.echo.music.releaseradar.ReleaseRadarMatching
 import iad1tya.echo.music.releaseradar.ReleaseRadarRetention
 import iad1tya.echo.music.ui.component.LocalMenuState
@@ -162,6 +163,8 @@ fun AuraNovedadesScreen(
     val upcoming by viewModel.upcoming.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     val loaded by viewModel.loaded.collectAsState()
+    val radarList by viewModel.radarPlaylist.collectAsState()
+    val radarListSongs by viewModel.radarPlaylistSongs.collectAsState()
     // Row 675: a release seen and played during this visit stays on screen until Novedades is left. Owner 2026-12-02 (Back
     // returns exactly where it was): opening an album on top is not leaving — the visit ends only once this entry is off the
     // back stack (Back from Novedades, another tab), so a release heard from its album page is retired on the NEXT visit.
@@ -470,6 +473,29 @@ fun AuraNovedadesScreen(
                                 )
                             }
                         }
+                    }
+                }
+
+                // Registry ROWNE5: «Radar de novedades», this week's list of the followed artists' releases (not under a type filter).
+                val weekList = radarList
+                if (weekList != null && radarListSongs.isNotEmpty() && !filtered) {
+                    item(key = "aura_novedades_radar_list", contentType = "aura_novedades_radar_list") {
+                        val listTitle = stringResource(R.string.radar_playlist_title)
+                        AuraSectionHeader(
+                            title = listTitle,
+                            label = stringResource(R.string.radar_playlist_subtitle),
+                            onClick = { navController.navigate("local_playlist/${RadarPlaylist.PLAYLIST_ID}") },
+                            onPlayAll = { auraPlayAllSongs(playerConnection, listTitle, radarListSongs) },
+                            leading = {
+                                AuraCover(
+                                    thumbnailUrl = weekList.thumbnails.firstOrNull(),
+                                    size = 56.dp,
+                                    seed = weekList.id,
+                                    generated = auraGeneratedCoverFor(weekList.playlist),
+                                )
+                            },
+                            modifier = Modifier.animateItem(),
+                        )
                     }
                 }
 

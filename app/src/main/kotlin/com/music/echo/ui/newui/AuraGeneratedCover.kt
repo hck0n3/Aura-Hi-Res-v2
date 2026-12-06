@@ -37,6 +37,7 @@ import iad1tya.echo.music.R
 import iad1tya.echo.music.db.entities.PlaylistEntity
 import iad1tya.echo.music.reco.AutoRecoPlaylistWorker
 import iad1tya.echo.music.reco.WeeklyDiscoveryWorker
+import iad1tya.echo.music.releaseradar.RadarPlaylist
 import iad1tya.echo.music.ui.theme.AppFontFamily
 import iad1tya.echo.music.ui.utils.resize
 import iad1tya.echo.music.utils.LibraryPinKind
@@ -102,7 +103,7 @@ private fun auraListOriginById(id: String, thumbnailUrl: String?): AuraCoverOrig
  */
 internal fun auraLocalListOrigin(id: String, browseId: String?, thumbnailUrl: String?): AuraCoverOrigin? = when {
     thumbnailUrl != null && (thumbnailUrl.contains("studio_square_thumbnail") || thumbnailUrl.contains("content://")) -> null
-    id == AutoRecoPlaylistWorker.PLAYLIST_ID || id == WeeklyDiscoveryWorker.PLAYLIST_ID -> AuraCoverOrigin.Aura
+    id == AutoRecoPlaylistWorker.PLAYLIST_ID || id == WeeklyDiscoveryWorker.PLAYLIST_ID || id == RadarPlaylist.PLAYLIST_ID -> AuraCoverOrigin.Aura
     PlaylistEntity.isAuraPlaylistId(id) -> AuraCoverOrigin.Aura
     else -> auraYtListOrigin(browseId)
 }

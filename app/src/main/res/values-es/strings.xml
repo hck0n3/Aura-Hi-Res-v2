@@ -1162,4 +1162,6 @@
     <string name="weekly_discovery_refresh">Actualizar ahora</string>
     <string name="weekly_discovery_refresh_desc">Vuelve a crear la lista de esta semana en segundo plano.</string>
     <string name="weekly_discovery_refreshing">Actualizando «Descubrimiento semanal» en segundo plano…</string>
+    <string name="radar_playlist_title">Radar de novedades</string>
+    <string name="radar_playlist_subtitle">Nueva cada viernes</string>
 </resources>

@@ -23,6 +23,7 @@ internal object PlayerPlaylistRoute {
         PlaylistEntity.DOWNLOADED_PLAYLIST_ID,
         iad1tya.echo.music.reco.AutoRecoPlaylistWorker.PLAYLIST_ID,
         iad1tya.echo.music.reco.WeeklyDiscoveryWorker.PLAYLIST_ID,
+        iad1tya.echo.music.releaseradar.RadarPlaylist.PLAYLIST_ID,
     )
 
     /**

@@ -37,9 +37,11 @@ import com.music.innertube.models.AlbumItem
 import com.music.innertube.models.Artist
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
+import iad1tya.echo.music.releaseradar.RadarPlaylist
 import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.NovedadesShelves
 import iad1tya.echo.music.ui.newui.SeenWhenVisible
+import iad1tya.echo.music.ui.newui.auraPlayAllSongs
 import iad1tya.echo.music.ui.newui.novedadesPlayRelease
 import iad1tya.echo.music.ui.newui.novedadesVisitEnds
 import iad1tya.echo.music.ui.newui.upcomingStatusLabel
@@ -73,6 +75,8 @@ internal fun TvNovedadesScreen(
     val upcoming by viewModel.upcoming.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     val loaded by viewModel.loaded.collectAsState()
+    val radarList by viewModel.radarPlaylist.collectAsState()
+    val radarListSongs by viewModel.radarPlaylistSongs.collectAsState()
 
     // Row 675: the visit ends only once this entry is off the back stack (an album opened on top is not leaving).
     val visitEntryId = (LocalLifecycleOwner.current as? NavBackStackEntry)?.id
@@ -170,6 +174,28 @@ internal fun TvNovedadesScreen(
                             selected = isRefreshing,
                             onClick = { ActionLog.tap(ActionId.TV_NOV_REFRESH); viewModel.refreshByUser() },
                         )
+                    }
+                }
+                // Registry ROWNE5: «Radar de novedades», as on the phone: OK opens the list, ▶ plays it.
+                val weekList = radarList
+                if (weekList != null && radarListSongs.isNotEmpty()) {
+                    item(key = "tv_nov_radar_list") {
+                        val listTitle = stringResource(R.string.radar_playlist_title)
+                        TvShelf(
+                            title = listTitle,
+                            modifier = Modifier.padding(bottom = TvSpacing.ShelfGap),
+                            onPlayAll = { auraPlayAllSongs(playerConnection, listTitle, radarListSongs) },
+                        ) {
+                            item(key = weekList.id) {
+                                val tile = weekList.toTvTile(kinds).copy(title = listTitle)
+                                TvCard(
+                                    tile = tile,
+                                    memory = memory,
+                                    onFocused = { focus.value = tile },
+                                    onClick = { navController.navigate("local_playlist/${RadarPlaylist.PLAYLIST_ID}") },
+                                )
+                            }
+                        }
                     }
                 }
                 if (releases.isNotEmpty()) {
