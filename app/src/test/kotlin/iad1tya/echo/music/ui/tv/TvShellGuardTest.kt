@@ -379,10 +379,16 @@ class TvShellGuardTest {
 
     @Test
     fun `the Inicio mood page and the see-all grid never crash on a repeated id`() {
-        // Row 932: both lists key raw YouTube ids, so a repeat is dropped before it reaches the key.
+        // Row 932: these lists key raw YouTube ids, so a repeat is dropped before it reaches the key. The artist page draws the
+        // shelves of ArtistDiscography.shelves, which never repeat an id within a shelf (ArtistDiscographyTest).
         assertTrue(main("ui/tv/TvHomeScreen.kt").contains("items(list.distinctBy { it.id }, key = { it.id }) { yt ->"))
         assertTrue(main("ui/tv/TvSearchScreens.kt").contains("items(itemsPage?.items.orEmpty().distinctBy { it.id }, key = { it.id }) { yt ->"))
-        assertTrue(main("ui/tv/TvArtistScreen.kt").contains("ArtistDiscography.dedupe(section.items)"))
+        val artist = main("ui/tv/TvArtistScreen.kt")
+        assertTrue(artist.contains("private class TvArtistShelf(val index: Int, val section: ArtistSection, val items: List<YTItem>, val all: List<YTItem>)"))
+        assertTrue(artist.contains("val drawn = ArtistDiscography.shelves(onlineSections.map { it.items })"))
+        assertTrue(artist.contains("drawn[index].takeIf { it.isNotEmpty() }?.let { TvArtistShelf(index, section, it, "))
+        assertTrue(artist.contains("val sectionItems = shelf.items"))
+        assertTrue(artist.contains("items(sectionItems, key = { it.id }) { yt ->"))
     }
 
     @Test

@@ -111,4 +111,19 @@ class ArtistDiscographyTest {
     fun aRepeatedSongIdIsStillRemoved() {
         assertEquals(1, ArtistDiscography.dedupe(listOf(song("1", "A", "X"), song("1", "A", "X"))).size)
     }
+
+    @Test
+    fun aShelfNeverDrawsTheSameIdTwice() {
+        // Row 932: the TV artist page keys each shelf's cards by id, so a repeat inside one shelf would crash it.
+        val a = song("1", "A", "X")
+        val out = ArtistDiscography.shelves(
+            listOf(
+                listOf(a, song("2", "B", "X"), a),
+                listOf(a, a),
+                listOf(album("A", "Romances", 1997), album("A", "Romances", 1997), song("3", "C", "X"), song("3", "C", "X")),
+            ),
+        )
+        assertEquals(listOf(listOf("1", "2"), listOf("1"), listOf("A", "3")), out.map { shelf -> shelf.map { it.id } })
+        out.forEach { shelf -> assertEquals(shelf.size, shelf.map { it.id }.toSet().size) }
+    }
 }
