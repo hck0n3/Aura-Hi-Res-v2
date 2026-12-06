@@ -376,9 +376,10 @@ internal const val AURA_COVER_HOLD_MS = 4_000L
 /**
  * One 100×100 decode (shared with the dynamic theme's Coil memory-cache slot) → [Palette] → three
  * lobe colours + an opaque accent seed for [AuraPalette]. Suspends on IO/Default; never call it from
- * composition or a draw lambda.
+ * composition or a draw lambda. Also the TV Inicio's wash (`ui/tv/TvComponents.kt` `TvCoverWash`), which keeps
+ * its own colours out of [AuraBloomCache] so browsing never pushes the playing song's out.
  */
-private suspend fun extractAuraBloom(
+internal suspend fun extractAuraBloom(
     context: android.content.Context,
     thumbnailUrl: String,
 ): AuraBloomEntry? {

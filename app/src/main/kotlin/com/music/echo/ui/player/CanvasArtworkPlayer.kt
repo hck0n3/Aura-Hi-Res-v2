@@ -8,6 +8,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -82,8 +83,11 @@ fun CanvasArtworkPlayer(
     fallbackUrl: String?,
     isPlaying: Boolean,
     modifier: Modifier = Modifier,
+    /** Told when the loop draws its first frame (the TV player then lays its scrims over it). */
+    onFirstFrame: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val currentOnFirstFrame by rememberUpdatedState(onFirstFrame)
     val appInForeground = iad1tya.echo.music.ui.utils.rememberIsAppInForeground()
     // High-Performance Mode forces the LOW decode path (1280px, no forced bitrate) even on capable hardware.
     val deviceTier = remember { iad1tya.echo.music.utils.PerformanceMode.effectiveTier(context) }
@@ -239,6 +243,7 @@ fun CanvasArtworkPlayer(
 
                 override fun onRenderedFirstFrame() {
                     isVideoReady = true
+                    currentOnFirstFrame?.invoke()
                 }
 
                 override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {

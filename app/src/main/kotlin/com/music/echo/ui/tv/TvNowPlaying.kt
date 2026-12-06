@@ -7,6 +7,7 @@ import coil3.request.ImageRequest
 import coil3.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -69,6 +70,8 @@ import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.navigation.NavController
+import iad1tya.echo.music.canvas.CanvasArtwork
+import iad1tya.echo.music.constants.EnableSpotifyCanvasKey
 import iad1tya.echo.music.constants.HighPerformanceModeKey
 import iad1tya.echo.music.extensions.metadata
 import iad1tya.echo.music.LocalListenTogetherManager
@@ -98,9 +101,15 @@ import iad1tya.echo.music.ui.newui.PlayerMenuHost
 import iad1tya.echo.music.ui.newui.QueueHost
 import iad1tya.echo.music.ui.newui.rememberSmartMixSource
 import iad1tya.echo.music.ui.newui.navigateOnce
+import iad1tya.echo.music.ui.player.CanvasArtworkPlaybackCache
+import iad1tya.echo.music.ui.player.CanvasArtworkPlayer
 import iad1tya.echo.music.ui.player.InlineLyricsView
 import iad1tya.echo.music.ui.player.KeepScreenOnWhilePlayerExpandedEffect
 import iad1tya.echo.music.ui.player.PlayerVideoSurface
+import iad1tya.echo.music.ui.player.canvasLookupOverNetwork
+import iad1tya.echo.music.ui.player.canvasLookupWithoutNetwork
+import iad1tya.echo.music.ui.player.canvasStorefront
+import iad1tya.echo.music.ui.player.rememberCanvasAnimationEnabled
 import iad1tya.echo.music.ui.theme.AppFontFamily
 import iad1tya.echo.music.ui.utils.LocalDeviceForm
 import iad1tya.echo.music.ui.utils.ShowMediaInfo
@@ -108,6 +117,7 @@ import iad1tya.echo.music.ui.utils.tvModalFocusGroup
 import iad1tya.echo.music.ui.utils.rememberIsAppInForeground
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.utils.AppForeground
 import iad1tya.echo.music.utils.DeviceFormFactor
 import iad1tya.echo.music.utils.makeTimeString
 import iad1tya.echo.music.utils.rememberPreference
@@ -331,6 +341,27 @@ private fun TvNowPlaying(
     // full-bleed behind the player, the song's cover when the artist has none.
     val artistPhoto = rememberTvArtistPhoto(mediaMetadata?.artists?.firstOrNull()?.id)
     val backdropUrl = artistPhoto ?: mediaMetadata?.thumbnailUrl
+    // Spotify's Canvas (owner 2026-12-05: «mira cómo actúa Spotify con los fondos y sus animaciones Canvas»): the song's short
+    // loop full-bleed over the photo while the player is up, found by the phone player's own lookups and behind its own switch
+    // and gates ([rememberCanvasAnimationEnabled]: «Canvas (lienzo)», Modo alto rendimiento, heat, battery saver). Never in video
+    // mode, under the lyrics, «Información» or the queue (all of them cover it), nor while casting; never on Inicio (a second
+    // video decoder there would heat the TV for a background).
+    val canvasWanted = rememberCanvasAnimationEnabled() && !videoMode && !showLyrics && !infoOpen && !queueOpen && !isCasting
+    val canvasStorefront = remember { canvasStorefront() }
+    val spotifyCanvas by rememberPreference(EnableSpotifyCanvasKey, false)
+    var canvas by remember(mediaMetadata?.id) { mutableStateOf<CanvasArtwork?>(null) }
+    LaunchedEffect(mediaMetadata?.id, canvasWanted) {
+        if (!canvasWanted) return@LaunchedEffect
+        val id = mediaMetadata?.id ?: return@LaunchedEffect
+        val item = playerConnection.player.currentMediaItem?.takeIf { it.mediaId == id } ?: return@LaunchedEffect
+        canvas = CanvasArtworkPlaybackCache.get(id)
+            ?: canvasLookupWithoutNetwork(item, context.applicationContext).let { cheap ->
+                cheap.artwork ?: run {
+                    AppForeground.visible.first { it }
+                    canvasLookupOverNetwork(item, context.applicationContext, canvasStorefront, spotifyCanvas, true, cheap)
+                }
+            }
+    }
 
     // The play button gets the remote when the player opens (bounded, only at entry).
     LaunchedEffect(Unit) {
@@ -349,6 +380,7 @@ private fun TvNowPlaying(
     ) {
         val maxH = maxHeight
         if (!showVideo) TvPlayerBackdrop(url = backdropUrl)
+        canvas?.takeIf { canvasWanted }?.let { TvPlayerCanvas(it, playing = isPlaying) }
         if (showLyrics) Box(Modifier.fillMaxSize().background(TvColors.Ground.copy(alpha = TV_LYRICS_VEIL_ALPHA)))
         if (showVideo) {
             PlayerVideoSurface(
@@ -692,8 +724,15 @@ private fun TvPlayerBackdrop(url: String?) {
             )
         }
     }
-    // Seamless scrims (eased stops, the ground at zero alpha for «transparent»): the top keeps the bar legible, the bottom the
-    // controls, the left the title.
+    TvPlayerScrims()
+}
+
+/**
+ * Seamless scrims (eased stops, the ground at zero alpha for «transparent»): the top keeps the bar legible, the bottom the
+ * controls, the left the title. Over the photo, and over the song's Canvas ([TvPlayerCanvas]).
+ */
+@Composable
+private fun TvPlayerScrims() {
     val shade = TvColors.Ground
     Box(
         Modifier
@@ -717,6 +756,25 @@ private fun TvPlayerBackdrop(url: String?) {
 /** Pixels asked for the player's full-screen background: 16:9, as the TV. */
 internal const val TV_PLAYER_BACKDROP_WIDTH_PX = 1280
 internal const val TV_PLAYER_BACKDROP_HEIGHT_PX = 720
+
+/**
+ * The song's Canvas full-bleed over the photo: [CanvasArtworkPlayer] (muted, paused with the music and off screen, fades in on
+ * its first frame), and from that frame the player's scrims over it, so the white text stays legible on any loop. Until then —
+ * or if the loop never plays — the photo keeps its own scrims only.
+ */
+@Composable
+private fun TvPlayerCanvas(artwork: CanvasArtwork, playing: Boolean) {
+    var ready by remember(artwork) { mutableStateOf(false) }
+    val scrims = animateFloatAsState(if (ready) 1f else 0f, tween(TV_BACKDROP_FADE_MS), label = "tvCanvasScrims")
+    CanvasArtworkPlayer(
+        primaryUrl = artwork.animated,
+        fallbackUrl = artwork.videoUrl,
+        isPlaying = playing,
+        modifier = Modifier.fillMaxSize(),
+        onFirstFrame = { ready = true },
+    )
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = scrims.value }) { TvPlayerScrims() }
+}
 
 /**
  * The full-width progress bar with the elapsed time under its start and «-remaining» under its end. It takes the remote:

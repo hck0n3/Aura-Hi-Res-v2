@@ -228,7 +228,17 @@ internal fun TvHomeScreen(
     // The hero follows the focused card, once it has rested there (no image per card while running along a shelf).
     // The focused card, WRITTEN by the cards and READ only by the backdrop and the hero below: a D-pad move recomposes those
     // two, never the whole screen.
-    val focus = remember { mutableStateOf<TvTile?>(null) }
+    // Inicio is never bare (owner 2026-12-05: «el Inicio está sin fondo hasta que paso por la sección de Para ti»): until the
+    // remote rests on a card, the first card of the hero shelf, whatever its kind — and a newer feed's first card, while the
+    // remote still has not chosen one.
+    val heroSeed = feed.hero?.firstOrNull()?.toTvTile(kinds)
+    val focus = remember { mutableStateOf(heroSeed) }
+    val seeded = remember { mutableStateOf(heroSeed) }
+    LaunchedEffect(heroSeed) {
+        if (heroSeed == null) return@LaunchedEffect
+        if (focus.value == null || focus.value == seeded.value) focus.value = heroSeed
+        seeded.value = heroSeed
+    }
     val listState = rememberLazyListState()
     // The hero folds by the FOCUS, never by the scroll: folding it by the list's own scroll resized the list, which scrolled it
     // back, which unfolded it again — Inicio shook up and down while it loaded (owner 2026-12-04). Written by focus callbacks only.
@@ -612,12 +622,19 @@ internal fun TvHomeScreen(
 /** Inicio's hero, at its full height (folded to 0 when the list leaves the top). */
 internal val TvHomeHeroHeight = 200.dp
 
-/** The backdrop of Inicio: the focused card's artwork once the focus rests ([rememberTvDebounced]); reads the focus HERE. */
+/**
+ * The backdrop of Inicio: the focused card's artwork once the focus rests ([rememberTvDebounced]), over its colours; reads the
+ * focus HERE.
+ */
 @Composable
 private fun TvHomeBackdrop(focus: State<TvTile?>) {
     val focusedTile = focus.value
     val heroTile = rememberTvDebounced(focusedTile)
-    TvBackdrop(url = heroTile?.artworkUrl, modifier = Modifier.tvBleedUnderTopBar())
+    // A card with no artwork of its own (a podcast or a local song without one) keeps the artwork behind it: the backdrop
+    // never empties by itself (owner 2026-12-05: «los fondos del Inicio de la nada desaparecen»).
+    var lastArt by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(heroTile?.artworkUrl) { heroTile?.artworkUrl?.let { lastArt = it } }
+    TvBackdrop(url = heroTile?.artworkUrl ?: lastArt, modifier = Modifier.tvBleedUnderTopBar(), wash = true)
 }
 
 /** The hero text of Inicio, following the same rested focus; reads the focus HERE. */

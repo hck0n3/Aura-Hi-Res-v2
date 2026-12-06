@@ -239,6 +239,12 @@ internal const val TV_BACKDROP_DEBOUNCE_MS = 150L
 internal const val TV_BACKDROP_FADE_MS = 400
 
 /**
+ * Width of the bitmap Inicio's colour wash is painted into once per artwork, then drawn stretched (soft gradients only): the
+ * phone's own lobe raster size (`AuraBloom.kt` `BLOOM_LOBE_RASTER_DIM`).
+ */
+internal const val TV_WASH_RASTER_PX = 256
+
+/**
  * Focused cards, chips and buttons grow a little (drawn as a layer scale, never a re-layout). Android TV's focus tokens: a scale
  * from {1.025, 1.05, 1.1}, growing over [TV_FOCUS_ENTER_MS] and shrinking back over [TV_FOCUS_EXIT_MS] on [TvEase].
  */

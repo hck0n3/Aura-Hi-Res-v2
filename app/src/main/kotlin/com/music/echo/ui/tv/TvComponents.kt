@@ -41,6 +41,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,9 +50,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -60,16 +68,25 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import iad1tya.echo.music.R
+import iad1tya.echo.music.ui.newui.AuraBloomEntry
 import iad1tya.echo.music.ui.newui.AuraCover
 import iad1tya.echo.music.ui.newui.AuraIcons
 import iad1tya.echo.music.ui.newui.AuraPalette
+import iad1tya.echo.music.ui.newui.auraGroundBrush
+import iad1tya.echo.music.ui.newui.bloomLobeColors
+import iad1tya.echo.music.ui.newui.bloomLobeGeometry
+import iad1tya.echo.music.ui.newui.extractAuraBloom
 import iad1tya.echo.music.ui.utils.resize
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 // The building blocks of every TV screen. Each control draws its own D-pad focus state (white outline or white fill, and a
@@ -469,6 +486,11 @@ internal fun TvPlayButton(
  * The faded artwork behind a screen (the reference's Inicio, album and artist): a plain image in the upper right — or, with
  * [fromStart], the upper left (the artist page) — faded into the ground towards the content side and to the bottom by two
  * gradients. No blur. [url] changes are debounced by the caller ([rememberTvDebounced]) and crossfaded here, once per change.
+ *
+ * [wash] (Inicio, owner 2026-12-05: «muy apagado… hazlo más pro con degradados, que no se vea solo el recorte de la imagen»):
+ * the whole screen takes the artwork's own colours ([TvCoverWash]) and the artwork dissolves into them — the same fades cut
+ * the picture's own alpha instead of covering it with the flat ground, so no edge of the picture shows; the top fade then
+ * runs the full width.
  */
 @Composable
 internal fun TvBackdrop(
@@ -477,9 +499,30 @@ internal fun TvBackdrop(
     widthFraction: Float = 0.62f,
     heightFraction: Float = 0.78f,
     fromStart: Boolean = false,
+    wash: Boolean = false,
 ) {
     val context = LocalContext.current
-    Box(modifier = modifier.fillMaxSize()) {
+    // Remembered: the draw caches below keep their brushes (and the picture's layer) across the focus moves that recompose this.
+    val topStops = remember { tvEasedStops(0f, 0.35f, TvColors.Ground.copy(alpha = 0.85f), TvGroundClear) }
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .then(
+                if (wash) {
+                    Modifier.drawWithCache {
+                        // Over the wash and the picture alike: the picture's top fade, at the picture's own height.
+                        val fromTop = Brush.verticalGradient(*topStops.toTypedArray(), endY = size.height * heightFraction)
+                        onDrawWithContent {
+                            drawContent()
+                            drawRect(fromTop)
+                        }
+                    }
+                } else {
+                    Modifier
+                },
+            ),
+    ) {
+        if (wash) TvCoverWash(url)
         Crossfade(
             targetState = url,
             animationSpec = tween(TV_BACKDROP_FADE_MS),
@@ -500,6 +543,8 @@ internal fun TvBackdrop(
                     alpha = 0.85f,
                     modifier = Modifier
                         .fillMaxSize()
+                        // Over the wash the fades cut the picture's alpha (DstOut), which needs a layer of its own.
+                        .then(if (wash) Modifier.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen) else Modifier)
                         .drawWithCache {
                             // Seamless scrims (eased stops, the ground at zero alpha for «transparent»): opaque ground on the
                             // content side up to 20 %, gone at 70 %; the bottom from 45 %; the top over 35 % (the bar has no
@@ -514,12 +559,13 @@ internal fun TvBackdrop(
                                     ).toTypedArray(),
                             )
                             val toBottom = Brush.verticalGradient(*tvEasedStops(0.45f, 1f, TvGroundClear, TvColors.Ground).toTypedArray())
-                            val fromTop = Brush.verticalGradient(*tvEasedStops(0f, 0.35f, TvColors.Ground.copy(alpha = 0.85f), TvGroundClear).toTypedArray())
+                            val fromTop = Brush.verticalGradient(*topStops.toTypedArray())
+                            val fade = if (wash) BlendMode.DstOut else BlendMode.SrcOver
                             onDrawWithContent {
                                 drawContent()
-                                drawRect(toContent)
-                                drawRect(toBottom)
-                                drawRect(fromTop)
+                                drawRect(toContent, blendMode = fade)
+                                drawRect(toBottom, blendMode = fade)
+                                if (!wash) drawRect(fromTop)
                             }
                         },
                 )
@@ -540,6 +586,68 @@ internal fun <T> rememberTvDebounced(value: T, delayMs: Long = TV_BACKDROP_DEBOU
         settled = value
     }
     return settled
+}
+
+/**
+ * Inicio's ground in [url]'s own colours: the Aura Inicio's cover ground and its five colour lobes ([extractAuraBloom]: one
+ * 100 px decode and a palette per artwork, kept out of the shared cache), standing still — painted once into a small bitmap
+ * and drawn as one image (row 168: no gradient shaded per frame), crossfaded once per change. While the next artwork's colours
+ * are read, or if they cannot be, the last ones stay: never a flash of the flat ground.
+ */
+@Composable
+private fun TvCoverWash(url: String?) {
+    val context = LocalContext.current
+    val colours by produceState<AuraBloomEntry?>(null, url) {
+        val art = url ?: return@produceState
+        runCatching { extractAuraBloom(context, art.resize(TV_BACKDROP_DECODE_PX, TV_BACKDROP_DECODE_PX)) }.getOrNull()?.let { value = it }
+    }
+    Crossfade(
+        targetState = colours,
+        animationSpec = tween(TV_BACKDROP_FADE_MS),
+        label = "tvCoverWash",
+        modifier = Modifier.fillMaxSize(),
+    ) { shown ->
+        if (shown != null) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .drawWithCache {
+                        val raster = tvWashRaster(shown, size)
+                        val target = IntSize(size.width.roundToInt(), size.height.roundToInt())
+                        onDrawBehind { drawImage(raster, dstSize = target) }
+                    },
+            )
+        }
+    }
+}
+
+/** [colours]' ground and lobes at their resting places, painted once into a [TV_WASH_RASTER_PX]-wide bitmap of [size]'s shape. */
+private fun tvWashRaster(colours: AuraBloomEntry, size: Size): ImageBitmap {
+    val width = TV_WASH_RASTER_PX
+    val height = (width * size.height / size.width.coerceAtLeast(1f)).roundToInt().coerceAtLeast(1)
+    val image = ImageBitmap(width, height)
+    CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(width.toFloat(), height.toFloat())) {
+        val top = colours.ground ?: TvColors.Ground
+        drawRect(auraGroundBrush(top, colours.groundBottom ?: top))
+        val lobes = bloomLobeGeometry(width.toFloat(), height.toFloat())
+        bloomLobeColors(colours.colors).forEachIndexed { i, colour ->
+            if (colour.alpha <= 0f) return@forEachIndexed
+            val centre = Offset(lobes.centerX[i], lobes.centerY[i])
+            val radius = lobes.radiusX[i]
+            scale(scaleX = 1f, scaleY = lobes.radiusY[i] / radius, pivot = centre) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        *tvEasedStops(0f, 1f, colour, colour.copy(alpha = 0f)).toTypedArray(),
+                        center = centre,
+                        radius = radius,
+                    ),
+                    radius = radius,
+                    center = centre,
+                )
+            }
+        }
+    }
+    return image
 }
 
 /**
