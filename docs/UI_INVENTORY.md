@@ -5658,3 +5658,19 @@ Historial, Estadísticas, Juntos, Ajustes, cuenta y «Gestionar» de la bibliote
 | TV ▸ esas listas, vacías | El mismo texto («La lista de reproducción está vacía» o el de Vídeos exportados) y, en Me gusta y Descargado, el mismo botón «Buscar música». Mientras cargan, «Cargando…». |
 | TV ▸ esas listas ▸ cada canción | La fila de la TV (portada, título, artista y ✓ si te gusta), como en el álbum de la TV; el aviso de descarga, «en biblioteca», explícito, formato, duración y género de la fila del móvil siguen en la página de «Gestionar». |
 | Móvil, tableta y plegable | Sin cambios. |
+
+## Anexo 2026-12-05 (2): en la TV, «Ver todo» de las secciones del artista se abre con las páginas de la TV — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-05): «Modo TV: cuando entro a las canciones populares me salen las canciones pero con otra interfaz que no es la
+de TV». Decisión delegada del mismo día: toda pantalla de lista de la TV con el estilo Spotify (Ajustes se queda como está). Es
+un **cambio de aspecto** en la TV: los mismos datos, órdenes, menús y acciones (fila 942). Sustituye, solo para estas dos
+pantallas (`artist/{id}/items` y `artist_section_buffer`), la línea «Solo adaptadas» del anexo del 2026-12-03; «Tu biblioteca»
+del artista (`artist/{id}/songs`) sigue como allí.
+
+| Pantalla | Qué cambia |
+|---|---|
+| TV ▸ artista ▸ «Ver todo» de una sección de canciones (Canciones populares…), una lista «This Is», «Se incluye en» o de Apple Music, o un lanzamiento armado con sus canciones | La página del álbum de la TV: a la izquierda, la portada (las cuatro primeras portadas distintas), el título, «N canciones», reproducir (el foco al entrar; empieza por la primera) y añadir a la cola; a la derecha, las canciones (portada, título, artista). OK en una canción la reproduce desde ahí con el resto de la página detrás (o la pausa / reanuda si ya suena), pulsación larga = su menú (me gusta, añadir a lista, cola…, lo que en el móvil está en el deslizamiento y en ⋯). Mientras carga, «Cargando…»; si falla, «No se pudo cargar el artista…» y «Reintentar». |
+| TV ▸ esa página ▸ una canción que no está en el catálogo | Conserva su sitio, atenuada y sin poder elegirse, con «No se encontró en el catálogo de Aura»; al final, «N canciones no disponibles» y «Reintentar», como en el móvil. |
+| TV ▸ artista ▸ «Ver todo» de álbumes, sencillos y EP, vídeos, listas, artistas parecidos…; TV ▸ álbum ▸ «Ver todo» de «Más de <artista>» | Una cuadrícula de tarjetas como la de «Tu biblioteca», con el título de la sección y el número de elementos arriba; OK abre el álbum, artista o lista, o reproduce la canción / el vídeo (los «Videos musicales», en modo vídeo, como en el móvil); las listas y lanzamientos armados abren su lista sin reproducir; pulsación larga = su menú. Se cargan más al bajar. Vacía, «Los álbumes de la biblioteca aparecerán aquí» (el texto del móvil). |
+| TV ▸ esas páginas ▸ cada canción o tarjeta | Sin la duración, el explícito ni la portada 16:9 de los vídeos de las filas y pósteres del móvil (la fila y la tarjeta de la TV, como en el álbum y en Buscar de la TV). **(cambio de aspecto)** |
+| Móvil, tableta y plegable | Sin cambios. |

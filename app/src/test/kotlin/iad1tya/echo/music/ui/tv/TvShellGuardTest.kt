@@ -152,7 +152,8 @@ class TvShellGuardTest {
         for (screen in listOf(
             "TvHomeScreen(navController)", "TvNovedadesScreen(navController)", "TvSearchScreen(navController)",
             "TvLibraryScreen(navController)", "TvSearchResultScreen(navController)", "TvAlbumScreen(navController)",
-            "TvArtistScreen(navController)", "TvOnlinePlaylistScreen(navController)",
+            "TvArtistScreen(navController)", "TvOnlinePlaylistScreen(navController)", "TvArtistItemsScreen(navController)",
+            "TvArtistSectionGridScreen(navController)",
         )) {
             val at = nav.indexOf(screen)
             assertTrue(screen, at > 0)
@@ -160,7 +161,7 @@ class TvShellGuardTest {
         }
         // Every other form keeps its screen on the same route (the else branch).
         for (host in listOf("HomeScreenHost(", "NovedadesScreenHost(", "SearchScreenHost(", "LibraryScreenHost(", "SearchResultHost(",
-            "AlbumScreenHost(", "ArtistScreenHost(", "OnlinePlaylistScreenHost(")) {
+            "AlbumScreenHost(", "ArtistScreenHost(", "OnlinePlaylistScreenHost(", "ArtistItemsScreenHost(", "ArtistSectionGridScreenHost(")) {
             assertTrue(host, nav.contains(host))
         }
         val activity = main("MainActivity.kt")
@@ -458,7 +459,10 @@ class TvShellGuardTest {
         val memory = main("ui/tv/TvFocusMemory.kt")
         assertTrue("Back lands on the card left", memory.contains("rememberSaveable("))
         assertTrue(memory.contains("const val TV_FOCUS_RESTORE_ATTEMPTS = 20"))
-        for (screen in listOf("TvHomeScreen.kt", "TvSearchScreens.kt", "TvLibraryScreen.kt", "TvArtistScreen.kt", "TvCollectionScreens.kt", "TvNovedadesScreen.kt")) {
+        for (screen in listOf(
+            "TvHomeScreen.kt", "TvSearchScreens.kt", "TvLibraryScreen.kt", "TvArtistScreen.kt", "TvCollectionScreens.kt", "TvNovedadesScreen.kt",
+            "TvArtistItemsScreen.kt",
+        )) {
             assertTrue(screen, main("ui/tv/$screen").contains("memory.RestoreFocus(ready ="))
         }
         // The player opens on play/pause; Up leaves it for the top bar; the screens under it never take the remote.
@@ -528,5 +532,40 @@ class TvShellGuardTest {
         assertTrue(header.contains("val onShuffleClick = rememberAuraSongCollectionShuffle(songs, contextId, queueTitle)"))
         assertTrue(header.contains("AuraCollectionCover(covers, coverSize, seed)"))
         assertEquals("one shuffle body", 1, Regex("""rememberShuffleMemoryPrompt\(""").findAll(collections).count())
+    }
+
+    @Test
+    fun `an artist's see-all opens the TV pages and keeps every call of the Aura pages`() {
+        // Row 942: «Canciones populares» (and every «Ver todo» of the artist) drew the phone page under the TV bar.
+        val tv = main("ui/tv/TvArtistItemsScreen.kt")
+        val items = main("ui/newui/AuraArtistItemsScreen.kt")
+        val grid = main("ui/newui/AuraAlbumGridScreens.kt")
+        // The same data and rules as the Aura page: the view model, the list's front-of-queue searches, the song-list test.
+        assertTrue(tv.contains("viewModel: ArtistItemsViewModel = hiltViewModel(),"))
+        assertTrue(tv.contains("viewModel.setListShown(listVisible)") && items.contains("viewModel.setListShown(listVisible)"))
+        assertTrue(tv.contains("val asSongList = viewModel.isSongPlaylist || (pageItems.firstOrNull() is SongItem &&"))
+        assertTrue(items.contains("val asSongList = viewModel.isSongPlaylist || (pageItems.firstOrNull() is SongItem &&"))
+        // A song plays the page from it through ONE shared body; the TV never builds its own queue.
+        assertTrue(items.contains("auraArtistItemsPlayFrom(playerConnection, title, pageItems, song)"))
+        assertTrue(tv.contains("auraArtistItemsPlayFrom(playerConnection, title, pageItems, song)"))
+        assertEquals("one queue body", 1, Regex("""ListQueue\(""").findAll(items).count())
+        assertFalse(tv.contains("ListQueue(") || tv.contains("YouTubeQueue("))
+        // A list of songs is the TV album page; a missing track keeps its place, dimmed and inert; «Reintentar» at the end.
+        assertTrue(tv.contains("TvCollectionLayout(") && tv.contains("TvTrackRow("))
+        assertTrue(tv.contains("enabled = !missing,"))
+        val row = main("ui/tv/TvCollectionScreens.kt").substringAfter("internal fun TvTrackRow(").substringBefore("AuraCover(")
+        assertTrue(row.contains("enabled = enabled,") && row.contains("Modifier.alpha(0.6f)"))
+        assertTrue(tv.contains("viewModel.retryList()") && tv.contains("R.plurals.n_songs_unavailable"))
+        // Lists and Apple releases open their list without playing; list tiles have no YouTube menu (the Aura grids' rule).
+        assertEquals(2, Regex(Regex.escape("auraArtistOpenThisIs(navController, ArtistSectionBuffer.liveAlbumsArtistId ?: \"aura\", item)")).findAll(tv).count())
+        assertEquals(2, Regex(Regex.escape("if (!ArtistLists.isListTile(item)) actions.menuYt(item)")).findAll(tv).count())
+        // The buffered grid: its own copy per back-stack entry, its next pages and its songs through the Aura grid's functions.
+        assertTrue(tv.contains("val section = viewModel { AuraArtistSectionGridState() }"))
+        for (src in listOf(tv, grid)) {
+            assertTrue(src.contains("AuraArtistSectionGridLoadMore(gridState, section)"))
+            assertTrue(src.contains("auraArtistSectionPlaySong("))
+        }
+        assertEquals("one load-more body", 1, Regex("""loadArtistVideoSearchContinuation\(""").findAll(grid).count())
+        assertFalse(tv.contains("loadArtistVideoSearchContinuation("))
     }
 }
