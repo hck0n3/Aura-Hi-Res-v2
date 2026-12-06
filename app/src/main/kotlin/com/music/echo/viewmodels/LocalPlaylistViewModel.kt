@@ -82,6 +82,40 @@ internal object SuggestionsFirstLoad {
         needsTopUp && nonce == 0 && !dataSaver
 }
 
+/**
+ * Row ROWNE6 (owner: save data): YouTube's related songs per seed song, kept for the whole process so reopening a list does not
+ * repeat its lookups. Bounded: the [MAX_SEEDS] most recently used seeds (same bound as each screen's own memo), each for [TTL_MS];
+ * an entry from a clock that went back is treated as expired. Only complete answers are put here (an empty one included).
+ */
+internal object RelatedSeedMemo {
+    const val MAX_SEEDS = 64
+    const val TTL_MS = 6L * 60 * 60 * 1000
+
+    private class Kept(val items: List<SongItem>, val savedAt: Long)
+
+    private val kept = object : LinkedHashMap<String, Kept>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Kept>): Boolean = size > MAX_SEEDS
+    }
+
+    @Synchronized
+    fun get(seedId: String, now: Long = System.currentTimeMillis()): List<SongItem>? {
+        val k = kept[seedId] ?: return null
+        if (now < k.savedAt || now - k.savedAt >= TTL_MS) {
+            kept.remove(seedId)
+            return null
+        }
+        return k.items
+    }
+
+    @Synchronized
+    fun put(seedId: String, items: List<SongItem>, now: Long = System.currentTimeMillis()) {
+        kept[seedId] = Kept(items, now)
+    }
+
+    @Synchronized
+    fun size(): Int = kept.size
+}
+
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 @HiltViewModel
 class LocalPlaylistViewModel
@@ -194,6 +228,11 @@ constructor(
     private var lastRefreshTapMs = 0L
 
     private val _isRefreshingSuggestions = MutableStateFlow(false)
+
+    /** Row ROWNE6: the first open's online top-up while the footer waits for it — the smart mix reuses it instead of
+     *  starting its own lookups. Written only by the (serialized) suggestions flow. */
+    @Volatile
+    private var firstLoadTopUp: kotlinx.coroutines.Deferred<List<Song>>? = null
 
     /** True ONLY while the background network top-up (Phase B) is in flight — never during the instant
      *  cache-only swap. Drives just the refresh button's spinner/disable; the list already updated. */
@@ -315,6 +354,7 @@ constructor(
                                             recordShown = true,
                                         )
                                     }
+                                    if (holdForTopUp) firstLoadTopUp = topped
                                     // Row ROWNE6: a held first open paints the instant batch only if the top-up is slow.
                                     if (holdForTopUp && withTimeoutOrNull(FIRST_SUGGESTIONS_WAIT_MS) { topped.await() } == null) {
                                         emit(instant)
@@ -324,6 +364,7 @@ constructor(
                                     _suggestionsLoaded.value = true
                                 }
                             } finally {
+                                firstLoadTopUp = null
                                 if (showRefreshingState) _isRefreshingSuggestions.value = false
                             }
                         } else {
@@ -977,8 +1018,13 @@ constructor(
         val disliked = runCatching { dislikeStore.snapshot() }.getOrDefault(iad1tya.echo.music.dislike.DislikeStore.Disliked())
         val excluded = playlistIds + sessionAddedIds + dismissedSuggestions.value
         val unavailable: (String) -> Boolean = { iad1tya.echo.music.utils.UnavailableSongs.isUnavailable(it) }
+        // Row ROWNE6: the first open's top-up is still running — wait for it (same cap) instead of a second set of lookups.
+        val pendingFirstLoad = firstLoadTopUp
+        val waited = pendingFirstLoad?.let { job ->
+            withTimeoutOrNull(SMART_MIX_ONLINE_TIMEOUT_MS) { runCatching { job.await() }.getOrNull() }
+        }
         val local = iad1tya.echo.music.playback.SmartMixWeave.pickSuggestions(
-            candidates = sheetSuggestedSongs.value,
+            candidates = waited ?: sheetSuggestedSongs.value,
             limit = limit,
             id = { it.id },
             excludedIds = excluded,
@@ -1010,7 +1056,7 @@ constructor(
         }
 
         pickOnline(synchronized(onlineRelatedCache) { onlineRelatedCache.values.flatten() })
-        if (picked.size >= limit) return picked
+        if (picked.size >= limit || pendingFirstLoad != null) return picked
         val seeds = playlistIds.shuffled()
             .filter { it !in usedOnlineSeeds && !onlineRelatedCache.containsKey(it) }
             .take(3)
@@ -1034,12 +1080,17 @@ constructor(
     /** Raw online-related candidates for one seed (YouTube's own relatedness). No DB writes here —
      *  only the songs that make the FINAL list get persisted (see [resolveOnlineSong]). */
     private suspend fun onlineRelatedItems(seedId: String): List<SongItem> {
+        // Row ROWNE6: reopening a list reuses what this process already fetched for the seed (bounded, 6 h).
+        RelatedSeedMemo.get(seedId)?.let { return it }
         val next = YouTube.next(WatchEndpoint(videoId = seedId)).getOrNull()
         val fromNext = next?.items.orEmpty()
-        val fromRelated = next?.relatedEndpoint
-            ?.let { YouTube.related(it).getOrNull()?.songs }
-            .orEmpty()
-        return (fromNext + fromRelated).distinctBy { it.id }
+        val endpoint = next?.relatedEndpoint
+        val related = endpoint?.let { YouTube.related(it).getOrNull() }
+        val fromRelated = related?.songs.orEmpty()
+        val items = (fromNext + fromRelated).distinctBy { it.id }
+        // Only a complete answer is kept: a failed call (offline) must be retried later, not remembered as empty.
+        if (next != null && (endpoint == null || related != null)) RelatedSeedMemo.put(seedId, items)
+        return items
     }
 
     /** Persist an online suggestion (at most one insert per id per session; insert() is
