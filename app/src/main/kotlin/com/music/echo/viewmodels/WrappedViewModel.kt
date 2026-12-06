@@ -93,7 +93,7 @@ constructor(
                         null
                     }
                 }
-                val previous = if (summary == null) null else withContext(Dispatchers.IO) { previousMinutes(p) }
+                val previous = if (summary == null) null else withContext(Dispatchers.IO) { previousMinutes(p, summary.historyStart) }
                 _state.value = if (summary == null) {
                     State.Invalid
                 } else {
@@ -223,14 +223,16 @@ constructor(
     /**
      * The minutes of the period before (last year, last month; only up to the same point while [p] still runs,
      * [WrappedBuilder.previousRange]), for «+12 % que en …», only when that stretch had enough music to have a summary of its
-     * own ([WrappedBuilder.hasEnough]); null otherwise or on a failure (the card then says nothing).
+     * own ([WrappedBuilder.hasEnough]), at the same pace ([WrappedBuilder.atSamePace]); null otherwise or on a failure (the
+     * card then says nothing).
      */
-    private suspend fun previousMinutes(p: WrappedBuilder.Period): Long? {
-        val range = WrappedBuilder.previousRange(p, LocalDateTime.now())
+    private suspend fun previousMinutes(p: WrappedBuilder.Period, historyStart: LocalDateTime?): Long? {
+        val now = LocalDateTime.now()
+        val range = WrappedBuilder.previousRange(p, now)
         return try {
             val plays = database.statsPlayCountInRange(range.startStored, range.endStored)
             val minutes = database.statsPlayTimeInRange(range.startStored, range.endStored) / 60_000L
-            minutes.takeIf { WrappedBuilder.hasEnough(plays, it) }
+            minutes.takeIf { WrappedBuilder.hasEnough(plays, it) }?.let { WrappedBuilder.atSamePace(it, p, now, historyStart) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

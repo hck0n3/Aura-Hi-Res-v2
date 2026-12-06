@@ -111,6 +111,7 @@ import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.rememberReducedMotion
 import java.text.NumberFormat
+import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -989,10 +990,12 @@ private fun AuraWrappedStoryCard(
                                 period.previous().month?.month?.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, locale)
                                     ?: WrappedBuilder.yearArg(period.year - 1)
                             }
+                            // While the period runs it is weighed against the same stretch of the one before (row 964).
+                            val underWay = remember(period) { LocalDateTime.now() in period.range }
                             val text = when {
-                                change > 0 -> stringResource(R.string.wrapped_minutes_more, change, before)
-                                change < 0 -> stringResource(R.string.wrapped_minutes_less, -change, before)
-                                else -> stringResource(R.string.wrapped_minutes_same, before)
+                                change > 0 -> stringResource(if (underWay) R.string.wrapped_minutes_more_so_far else R.string.wrapped_minutes_more, change, before)
+                                change < 0 -> stringResource(if (underWay) R.string.wrapped_minutes_less_so_far else R.string.wrapped_minutes_less, -change, before)
+                                else -> stringResource(if (underWay) R.string.wrapped_minutes_same_so_far else R.string.wrapped_minutes_same, before)
                             }
                             AuraWrappedIn(2, settled, reducedMotion) { AuraWrappedPill(text, accent) }
                         }

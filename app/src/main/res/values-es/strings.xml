@@ -1124,6 +1124,9 @@
     <string name="wrapped_minutes_more">Un %1$d %% más que en %2$s</string>
     <string name="wrapped_minutes_less">Un %1$d %% menos que en %2$s</string>
     <string name="wrapped_minutes_same">Lo mismo que en %1$s</string>
+    <string name="wrapped_minutes_more_so_far">Un %1$d %% más que a estas alturas de %2$s</string>
+    <string name="wrapped_minutes_less_so_far">Un %1$d %% menos que a estas alturas de %2$s</string>
+    <string name="wrapped_minutes_same_so_far">Lo mismo que a estas alturas de %1$s</string>
     <string name="wrapped_minutes_peak_month">Tu mes con más música: %1$s</string>
     <string name="wrapped_sound_title">De dónde salió tu música</string>
     <string name="wrapped_sound_phone">Tu móvil</string>

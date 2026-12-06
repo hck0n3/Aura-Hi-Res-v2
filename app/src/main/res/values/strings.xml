@@ -1182,6 +1182,9 @@
     <string name="wrapped_minutes_more">%1$d%% more than in %2$s</string>
     <string name="wrapped_minutes_less">%1$d%% less than in %2$s</string>
     <string name="wrapped_minutes_same">As much as in %1$s</string>
+    <string name="wrapped_minutes_more_so_far">%1$d%% more than by this point in %2$s</string>
+    <string name="wrapped_minutes_less_so_far">%1$d%% less than by this point in %2$s</string>
+    <string name="wrapped_minutes_same_so_far">As much as by this point in %1$s</string>
     <string name="wrapped_minutes_peak_month">Your biggest month: %1$s</string>
     <string name="wrapped_sound_title">Where your music came from</string>
     <string name="wrapped_sound_phone">Your phone</string>

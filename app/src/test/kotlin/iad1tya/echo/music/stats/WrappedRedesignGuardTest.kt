@@ -103,6 +103,29 @@ class WrappedRedesignGuardTest {
     }
 
     @Test
+    fun `the period before is weighed at the same pace, and only when the phone's history covers it`() {
+        // March 31 at 9:00 against February 1-28 at 9:00 (30.4 days against 27.4): 30 minutes a day in both is no change.
+        val march = WrappedBuilder.parse("2026-03")!!
+        val now = LocalDateTime.of(2026, 3, 31, 9, 0)
+        val before = WrappedBuilder.atSamePace(821L, march, now, historyStart = null)!!
+        assertEquals("not «10 % more than in February»", 0, WrappedBuilder.changePercent(911L, before))
+        // A month that is over: April's 30 days against March's 31, at the same pace.
+        assertEquals(900L, WrappedBuilder.atSamePace(930L, WrappedBuilder.parse("2026-04")!!, LocalDateTime.of(2026, 5, 3, 12, 0), null))
+        // The same length: nothing changes.
+        assertEquals(300L, WrappedBuilder.atSamePace(300L, WrappedBuilder.parse("2026-12")!!, LocalDateTime.of(2026, 12, 10, 15, 0), null))
+        // The history begins on November 20: a few days of November are not November.
+        val december = WrappedBuilder.parse("2026-12")!!
+        val christmas = LocalDateTime.of(2026, 12, 25, 12, 0)
+        assertNull(WrappedBuilder.atSamePace(300L, december, christmas, LocalDateTime.of(2026, 11, 20, 15, 0)))
+        assertEquals("history from the first day of the period before", 300L, WrappedBuilder.atSamePace(300L, december, christmas, LocalDateTime.of(2026, 11, 1, 15, 0)))
+        assertNull("a period still to come", WrappedBuilder.atSamePace(300L, WrappedBuilder.parse("2027-01")!!, christmas, null))
+        // While the period runs, the pill says so: «… que a estas alturas de noviembre».
+        val stories = main("ui/newui/AuraWrappedStories.kt")
+        assertTrue(stories.contains("val underWay = remember(period) { LocalDateTime.now() in period.range }"))
+        for (key in listOf("more", "less", "same")) assertTrue(key, stories.contains("if (underWay) R.string.wrapped_minutes_${key}_so_far else R.string.wrapped_minutes_$key"))
+    }
+
+    @Test
     fun `the bars are a month each for a year and a day each for a month`() {
         val summary = ListeningStats.summarize(year, plays(40, 4) + Play("s1", LocalDateTime.of(2026, 7, 4, 10, 0), 30 * min), songs(6))
         val months = WrappedBuilder.timeline(WrappedBuilder.parse("2026")!!, summary)
@@ -228,7 +251,9 @@ class WrappedRedesignGuardTest {
     @Test
     fun `the new numbers come from the phone - the period before is read once, and only shown with enough music`() {
         val vm = code(main("viewmodels/WrappedViewModel.kt"))
-        assertTrue("the same stretch while the period runs", vm.contains("val range = WrappedBuilder.previousRange(p, LocalDateTime.now())"))
+        assertTrue("the same stretch while the period runs", vm.contains("val now = LocalDateTime.now()\n        val range = WrappedBuilder.previousRange(p, now)"))
+        assertTrue("at the same pace, only when the history covers it", vm.contains("minutes.takeIf { WrappedBuilder.hasEnough(plays, it) }?.let { WrappedBuilder.atSamePace(it, p, now, historyStart) }"))
+        assertTrue(vm.contains("previousMinutes(p, summary.historyStart)"))
         assertTrue(vm.contains("database.statsPlayCountInRange(range.startStored, range.endStored)"))
         assertTrue(vm.contains("database.statsPlayTimeInRange(range.startStored, range.endStored) / 60_000L"))
         assertTrue("only when that period had its own summary", vm.contains("minutes.takeIf { WrappedBuilder.hasEnough(plays, it) }"))

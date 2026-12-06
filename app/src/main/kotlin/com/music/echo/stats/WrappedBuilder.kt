@@ -1,6 +1,7 @@
 package iad1tya.echo.music.stats
 
 import java.time.DayOfWeek
+import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.YearMonth
@@ -230,6 +231,20 @@ object WrappedBuilder {
         val before = period.previous().range
         if (now !in period.range) return before
         return ListeningStats.Range(before.start, if (period.month != null) now.minusMonths(1) else now.minusYears(1))
+    }
+
+    /**
+     * [previousMinutes] (of [previousRange]) at the length of the stretch of [period] it is weighed against (up to [now] while
+     * it runs), so the same pace is no change: 28 days against 31, or March 31 against February 28. Null when the phone's
+     * history ([historyStart]) begins after the first day of the period before: a few days of it are not that period.
+     */
+    fun atSamePace(previousMinutes: Long, period: Period, now: LocalDateTime, historyStart: LocalDateTime?): Long? {
+        val before = previousRange(period, now)
+        if (historyStart != null && historyStart.toLocalDate().isAfter(before.start.toLocalDate())) return null
+        val current = Duration.between(period.range.start, minOf(now, period.range.endExclusive)).seconds
+        val previous = Duration.between(before.start, before.endExclusive).seconds
+        if (current <= 0L || previous <= 0L) return null
+        return previousMinutes * current / previous
     }
 
     /** The bars of the minutes card: the listening time of each month of a year, or of each day of a month. */
