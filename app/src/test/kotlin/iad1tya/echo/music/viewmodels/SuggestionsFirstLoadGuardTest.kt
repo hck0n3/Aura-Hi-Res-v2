@@ -1,7 +1,9 @@
 package iad1tya.echo.music.viewmodels
 
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -10,7 +12,9 @@ import org.junit.Test
  * que ver; hasta que actualizo la lista salen las que sí deberían salir». The first open of an own playlist painted the cache-only
  * batch at once — padded with recently played and newest-library songs — and a pool of misfits (kept because nothing fit, row 586)
  * counted as «filled», so the online top-up that a refresh does was skipped. Now only fitting picks count, the first open keeps
- * its shimmer while the top-up runs (at most [FIRST_SUGGESTIONS_WAIT_MS]), and «Ahorro de datos» keeps the previous behaviour.
+ * its shimmer while the top-up runs (up to FIRST_SUGGESTIONS_WAIT_MS after the instant pass; a sync that changes the song set
+ * starts the pass over), the smart mix reuses that top-up, related songs per seed are kept for the process ([RelatedSeedMemo]),
+ * and «Ahorro de datos» keeps the previous behaviour.
  */
 class SuggestionsFirstLoadGuardTest {
 
@@ -60,5 +64,38 @@ class SuggestionsFirstLoadGuardTest {
         assertTrue(vm.contains("playlistSongs.value.ifEmpty { database.playlistSongs(playlistId).first() }"))
         // Battery rule 7: still at most 3 related fetches per compute.
         assertTrue(vm.contains("var networkBudget = if (allowNetwork) 3 else 0"))
+    }
+
+    @Test
+    fun `the smart mix reuses the first open's top-up instead of starting its own lookups`() {
+        val vm = main("viewmodels/LocalPlaylistViewModel.kt")
+        val flow = vm.substringAfter("val sheetSuggestedSongs: StateFlow<List<Song>> =").substringBefore("val featuredArtists:")
+        assertTrue(flow.contains("if (holdForTopUp) firstLoadTopUp = topped"))
+        assertTrue(flow.contains("firstLoadTopUp = null"))
+        val mix = vm.substringAfter("private suspend fun smartMixSuggestions(").substringBefore("private suspend fun onlineRelatedItems(")
+        assertTrue(mix.contains("withTimeoutOrNull(SMART_MIX_ONLINE_TIMEOUT_MS) { runCatching { job.await() }.getOrNull() }"))
+        assertTrue(mix.contains("candidates = waited ?: sheetSuggestedSongs.value,"))
+        assertTrue(mix.indexOf("if (picked.size >= limit || pendingFirstLoad != null) return picked") in 0 until mix.indexOf("val seeds = playlistIds"))
+    }
+
+    @Test
+    fun `related songs per seed are kept for the process, bounded, for six hours, and only complete answers`() {
+        val t = 1_000_000_000L
+        val items = listOf(com.music.innertube.models.SongItem(id = "r1", title = "r1", artists = emptyList(), thumbnail = "x"))
+        RelatedSeedMemo.put("seedA", items, t)
+        assertEquals(items, RelatedSeedMemo.get("seedA", t + RelatedSeedMemo.TTL_MS - 1))
+        assertNull("six hours old", RelatedSeedMemo.get("seedA", t + RelatedSeedMemo.TTL_MS))
+        RelatedSeedMemo.put("seedB", emptyList(), t)
+        assertEquals("a complete empty answer is kept", emptyList<Any>(), RelatedSeedMemo.get("seedB", t + 1))
+        assertNull("a clock gone back", RelatedSeedMemo.get("seedB", t - 1))
+        repeat(RelatedSeedMemo.MAX_SEEDS + 10) { RelatedSeedMemo.put("s$it", items, t) }
+        assertTrue(RelatedSeedMemo.size() <= RelatedSeedMemo.MAX_SEEDS)
+        assertNull("the least recently used seed goes first", RelatedSeedMemo.get("s0", t + 1))
+        assertEquals(items, RelatedSeedMemo.get("s${RelatedSeedMemo.MAX_SEEDS + 9}", t + 1))
+
+        val fetch = main("viewmodels/LocalPlaylistViewModel.kt").substringAfter("private suspend fun onlineRelatedItems(")
+            .substringBefore("private suspend fun resolveOnlineSong(")
+        assertTrue(fetch.indexOf("RelatedSeedMemo.get(seedId)?.let { return it }") in 0 until fetch.indexOf("YouTube.next("))
+        assertTrue(fetch.contains("if (next != null && (endpoint == null || related != null)) RelatedSeedMemo.put(seedId, items)"))
     }
 }
