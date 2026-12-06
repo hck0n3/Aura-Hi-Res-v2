@@ -96,9 +96,16 @@ class TvHomeBackdropGuardTest {
     }
 
     @Test
-    fun `the song's Canvas plays in the TV player only, behind the phone's switch and gates`() {
+    fun `the song's Canvas plays in the TV player only, behind its switch, heat and battery saver`() {
         val player = main("ui/tv/TvNowPlaying.kt")
-        assertTrue(player.contains("val canvasWanted = rememberCanvasAnimationEnabled() && !videoMode && !showLyrics && !infoOpen && !queueOpen && !isCasting"))
+        assertTrue(player.contains("val canvasWanted = canvasAllowed && !videoMode && !showLyrics && !infoOpen && !queueOpen && !isCasting"))
+        // Owner 2026-12-06 (row 987, «que salga en la TV siempre»): the switch, heat and battery saver gate it; «Modo alto
+        // rendimiento» does not on the TV (as video mode on TV/car).
+        assertTrue(player.contains("val canvasAllowed = canvasSwitch && !rememberDeviceThrottle() && !rememberPowerSaveMode()"))
+        assertTrue(player.contains("val canvasSwitch by rememberPreference(CanvasThumbnailAnimationKey, false)"))
+        val app = main("App.kt")
+        assertTrue(app.contains("if (iad1tya.echo.music.utils.DeviceForm.isTelevision(this)) {\n            p[iad1tya.echo.music.constants.CanvasThumbnailAnimationKey] = true"))
+        assertTrue(app.indexOf("applyPerformanceClassSeedV1(p)") < app.indexOf("applyTvCanvasOnV1(p, settings)"))
         assertTrue(player.contains("canvas?.takeIf { canvasWanted }?.let { TvPlayerCanvas(it, playing = isPlaying) }"))
         // The phone player's own lookups (no network while the app is off screen) and its own loop player.
         assertTrue(player.contains("CanvasArtworkPlaybackCache.get(id)"))
@@ -131,7 +138,7 @@ class TvHomeBackdropGuardTest {
         assertTrue(player.contains("val dataSaver by rememberPreference(DataSaverEnabledKey, false)"))
         assertTrue(
             player.contains(
-                "val canvasWanted = rememberCanvasAnimationEnabled() && !videoMode && !showLyrics && !infoOpen && !queueOpen && !isCasting && !dataSaver",
+                "val canvasWanted = canvasAllowed && !videoMode && !showLyrics && !infoOpen && !queueOpen && !isCasting && !dataSaver",
             ),
         )
         // The lookup (and its network) only runs while the Canvas is wanted.

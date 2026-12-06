@@ -71,6 +71,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.navigation.NavController
 import iad1tya.echo.music.canvas.CanvasArtwork
+import iad1tya.echo.music.constants.CanvasThumbnailAnimationKey
 import iad1tya.echo.music.constants.DataSaverEnabledKey
 import iad1tya.echo.music.constants.EnableSpotifyCanvasKey
 import iad1tya.echo.music.constants.HighPerformanceModeKey
@@ -110,7 +111,6 @@ import iad1tya.echo.music.ui.player.PlayerVideoSurface
 import iad1tya.echo.music.ui.player.canvasLookupOverNetwork
 import iad1tya.echo.music.ui.player.canvasLookupWithoutNetwork
 import iad1tya.echo.music.ui.player.canvasStorefront
-import iad1tya.echo.music.ui.player.rememberCanvasAnimationEnabled
 import iad1tya.echo.music.ui.theme.AppFontFamily
 import iad1tya.echo.music.ui.utils.LocalDeviceForm
 import iad1tya.echo.music.ui.utils.ShowMediaInfo
@@ -121,6 +121,8 @@ import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.AppForeground
 import iad1tya.echo.music.utils.DeviceFormFactor
 import iad1tya.echo.music.utils.makeTimeString
+import iad1tya.echo.music.utils.rememberDeviceThrottle
+import iad1tya.echo.music.utils.rememberPowerSaveMode
 import iad1tya.echo.music.utils.rememberPreference
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -349,11 +351,15 @@ private fun TvNowPlaying(
     val backdropUrl = artistPhoto ?: mediaMetadata?.thumbnailUrl
     // Spotify's Canvas (owner 2026-12-05: «mira cómo actúa Spotify con los fondos y sus animaciones Canvas»): the song's short
     // loop full-bleed over the photo while the player is up, found by the phone player's own lookups and behind its own switch
-    // and gates ([rememberCanvasAnimationEnabled]: «Canvas (lienzo)», Modo alto rendimiento, heat, battery saver). Never in video
+    // and gates («Canvas (lienzo)», heat, battery saver; see below for «Modo alto rendimiento»). Never in video
     // mode, under the lyrics, «Información» or the queue (all of them cover it), nor while casting; never on Inicio (a second
     // video decoder there would heat the TV for a background). Row 987: nor with «Ahorro de datos» on (the album page's rule).
+    // Owner 2026-12-06 («que salga en la TV siempre»): on the TV «Modo alto rendimiento» does not turn it off — as video mode
+    // on TV/car — so the switch itself, heat and battery saver decide (App.applyTvCanvasOnV1 turns the switch on once on TVs).
     val dataSaver by rememberPreference(DataSaverEnabledKey, false)
-    val canvasWanted = rememberCanvasAnimationEnabled() && !videoMode && !showLyrics && !infoOpen && !queueOpen && !isCasting && !dataSaver
+    val canvasSwitch by rememberPreference(CanvasThumbnailAnimationKey, false)
+    val canvasAllowed = canvasSwitch && !rememberDeviceThrottle() && !rememberPowerSaveMode()
+    val canvasWanted = canvasAllowed && !videoMode && !showLyrics && !infoOpen && !queueOpen && !isCasting && !dataSaver
     val canvasStorefront = remember { canvasStorefront() }
     val spotifyCanvas by rememberPreference(EnableSpotifyCanvasKey, false)
     var canvas by remember(mediaMetadata?.id) { mutableStateOf<CanvasArtwork?>(null) }

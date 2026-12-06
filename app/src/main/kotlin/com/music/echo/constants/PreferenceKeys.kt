@@ -168,6 +168,9 @@ val PerfModeReseedV2AppliedKey = booleanPreferencesKey("perf_mode_reseed_v2_appl
 // re-enables High-Performance Mode ONLY on genuinely LOW-tier devices whose flag isn't already ON.
 // Never touches capable (tier != LOW) phones/TVs. See App.migratePerfModeCapabilityV3.
 val PerfModeCapabilityV3AppliedKey = booleanPreferencesKey("perf_mode_capability_v3_applied")
+
+/** Row 987: «Canvas (lienzo)» turned on once on a TV (App.applyTvCanvasOnV1). */
+val TvCanvasOnV1AppliedKey = booleanPreferencesKey("tv_canvas_on_v1_applied")
 // One-time migration: mini-player background back to DEFAULT so its text stays readable (gray onSurface)
 // in light mode. The seeded APPLE_MUSIC mini background forced white text, illegible on a light bar.
 val MiniPlayerDefaultBgAppliedKey = booleanPreferencesKey("miniplayer_default_bg_applied")

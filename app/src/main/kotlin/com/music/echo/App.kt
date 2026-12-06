@@ -640,7 +640,8 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
             settings[iad1tya.echo.music.constants.AddToPlaylistLastUpdatedDefaultV1AppliedKey] != true ||
             settings[iad1tya.echo.music.constants.ThemeAccentRepairV1AppliedKey] != true ||
             settings[iad1tya.echo.music.constants.PlayerBgHomeLookV1AppliedKey] != true ||
-            settings[iad1tya.echo.music.constants.PerformanceClassSeededKey] == null
+            settings[iad1tya.echo.music.constants.PerformanceClassSeededKey] == null ||
+            settings[iad1tya.echo.music.constants.TvCanvasOnV1AppliedKey] != true
         if (batchAPending) {
             runCatching {
                 dataStore.edit { p ->
@@ -675,6 +676,8 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
                     applyPlayerBgHomeLookV1(p, settings)
                     // Row 898: LAST and reading `p`, so the one-time tier seeds above count as already written.
                     applyPerformanceClassSeedV1(p)
+                    // Row 987: AFTER the tier seeds above, which turn «Canvas (lienzo)» off on a low-tier TV.
+                    applyTvCanvasOnV1(p, settings)
                 }
             }.onFailure { reportException(it) }
         }
@@ -2301,6 +2304,22 @@ class App : Application(), SingletonImageLoader.Factory, androidx.work.Configura
      * touched, so they keep their carousels + video. It NEVER disables perf-mode. Runs once, AFTER
      * migratePerfModeReseedV2 (so it wins on the same launch for LOW-tier TV boxes the reseed just turned off).
      */
+    /**
+     * Row 987 (owner 2026-12-06, «que salga en la TV siempre»): the TV player's Canvas background. Once, on a TV, «Canvas
+     * (lienzo)» is turned on — the low-tier seeds (applyCanvasDefaultOn, the ENTRY performance class) had turned it off without
+     * the owner choosing it; turning it off by hand afterwards is respected. Phones and car head units are not touched.
+     */
+    private fun applyTvCanvasOnV1(
+        p: androidx.datastore.preferences.core.MutablePreferences,
+        settings: androidx.datastore.preferences.core.Preferences,
+    ) {
+        if (settings[iad1tya.echo.music.constants.TvCanvasOnV1AppliedKey] == true) return
+        if (iad1tya.echo.music.utils.DeviceForm.isTelevision(this)) {
+            p[iad1tya.echo.music.constants.CanvasThumbnailAnimationKey] = true
+        }
+        p[iad1tya.echo.music.constants.TvCanvasOnV1AppliedKey] = true
+    }
+
     private fun applyPerfModeCapabilityV3(
         p: androidx.datastore.preferences.core.MutablePreferences,
         settings: androidx.datastore.preferences.core.Preferences,
