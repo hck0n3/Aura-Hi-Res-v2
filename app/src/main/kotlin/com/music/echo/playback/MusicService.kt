@@ -5932,6 +5932,10 @@ class MusicService :
                         .filter { it.isNotBlank() }
                         .distinct()
                         .take(GENRE_LEARN_PER_RUN)
+                    // Row ROWNE9A (second review D-2): the seed artist's page is read NEXT TO the genre lookups and awaited in the same
+                    // bounded window (no extra wait), so the tapped song's first batch is judged with what it says.
+                    val seedStudy = if (keepGenreLaneHint) startSeedArtistStudy(tappedAnchor, emptyList(), collection = false) else null
+                    if (seedStudy != null) exactStyle.seedStudyAwaited.set(true)
                     if (candidateArtists.isNotEmpty()) {
                         // Same enrich-before-score as appendSeed: anchor first, on its own failure
                         // budget (fila #309), bounded by ENRICH_BEFORE_SCORE_MS. The tapped song is
@@ -5948,11 +5952,13 @@ class MusicService :
                                 )
                             }
                         }
-                        val waited = withTimeoutOrNull(ENRICH_BEFORE_SCORE_MS) { enrichJob.join() } != null
+                        val waited = withTimeoutOrNull(ENRICH_BEFORE_SCORE_MS) { enrichJob.join(); seedStudy?.join() } != null
                         Timber.tag(TAG).i(
                             "CTX_GENRE enrich-before-score (playQueue): %d artists, completed=%b",
                             candidateArtists.size, waited,
                         )
+                    } else if (seedStudy != null) {
+                        withTimeoutOrNull(ENRICH_BEFORE_SCORE_MS) { seedStudy.join() }
                     }
                     val genres = withContext(Dispatchers.IO) {
                         runCatching { iad1tya.echo.music.reco.GenreCache.snapshot(this@MusicService) }
@@ -6455,6 +6461,18 @@ class MusicService :
     }
 
     /**
+     * Row ROWNE9A (second review M-e): the continuation stood a chip down (nothing under it kept the queue's faith, see
+     * startRadioSeamlessly): the steer is gone, and the highlight goes back to the default «Relacionado» chip, so the UI never shows a
+     * chip that no longer steers anything.
+     */
+    internal fun standDownChipSteer() {
+        exactStyle.chipSteered = false
+        exactStyle.chipTitle = null
+        exactStyle.chipKind = null
+        _autoplaySelectedChip.value = _autoplayChips.value.firstOrNull { it.kind == AutoplayChip.Kind.RELATED }
+    }
+
+    /**
      * User tapped an autoplay chip: RE-SEED the autoplay tail from [chip]'s WatchEndpoint, reusing the
      * exact appendSeed machinery of [startRadioSeamlessly] (drop the tail after the live index, append
      * `.orderedByTaste()` — relatedness order stays the backbone, taste only nudges, disliked dropped —
@@ -6510,11 +6528,16 @@ class MusicService :
                 if (items.isEmpty()) return@launch
                 // Genre-aware continuation: a chip is an EXPLICIT user steer — it wins over the finished
                 // context, so stop context steering before this batch (and its pagination) is ordered.
+                val steerBefore = contextSteerActive
+                val chipBefore = Triple(exactStyle.chipSteered, exactStyle.chipTitle, exactStyle.chipKind)
                 contextSteerActive = false
                 exactStyle.chipSteered = true // fila 354: an explicit steer — the exact-style gate stands down
-                // Row ROWNE9A (owner 2026-12-06): ...for the STYLE only; the faith of the queue's seed still holds, with a rescue search of
-                // the chip in that faith (row 503). A chip the faith leaves nothing of applies as it did before, so a tap never does nothing.
+                // Row ROWNE9A (owner 2026-12-06): ...for the STYLE only; the faith of the queue's seed still holds, with a rescue search
+                // in that faith (row 503, see steerSearchFor). Second review D-1 («dembow cristiano» → a secular artist's chip): a chip
+                // the faith leaves NOTHING of changes nothing — the steer is undone and the highlight reverts (finally below), so the
+                // chip never shows as active without being so, and never brings that artist's secular songs in.
                 exactStyle.chipTitle = chip.label
+                exactStyle.chipKind = chip.kind
                 val gated = exactStyleFilter(
                     items = items,
                     anchor = radioAnchorMetadata ?: player.currentMetadata,
@@ -6522,7 +6545,15 @@ class MusicService :
                     site = "chip",
                     minMatches = iad1tya.echo.music.reco.StyleContinuity.MIN_MATCHES,
                     allowSearch = true,
-                )?.takeIf { it.isNotEmpty() } ?: items
+                ) ?: items
+                if (gated.isEmpty()) {
+                    contextSteerActive = steerBefore
+                    exactStyle.chipSteered = chipBefore.first
+                    exactStyle.chipTitle = chipBefore.second
+                    exactStyle.chipKind = chipBefore.third
+                    Timber.tag(TAG).i("STYLE_GATE chip: nothing keeps the queue's faith, chip not applied")
+                    return@launch
+                }
                 // Same append semantics as appendSeed in startRadioSeamlessly: recompute the index from the
                 // LIVE player at append time, replace only the tail AFTER the current item (the tail is
                 // radio/autoplay content), and keep the current song playing untouched.

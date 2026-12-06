@@ -111,8 +111,14 @@ internal class ExactStyleState {
     /** Row ROWNE9A (review M5) — that reading, in the background: a slow answer is still kept for the next batches and queues. */
     @Volatile var seedStudy: kotlinx.coroutines.Job? = null
 
+    /** Row ROWNE9A (second review M-a) — a batch already waited for that reading in this queue: no other batch waits for it. */
+    val seedStudyAwaited = java.util.concurrent.atomic.AtomicBoolean(false)
+
     /** Row ROWNE9A (review D1) — the words of the chip the user chose, for the faith-keeping rescue search. */
     @Volatile var chipTitle: String? = null
+
+    /** Row ROWNE9A (second review D-1) — what kind of chip that is: «Relacionado», an artist or a mix ([AutoplayChip.Kind]). */
+    @Volatile var chipKind: AutoplayChip.Kind? = null
 
     /** Row ROWNE9A — that page (browse id → page), so the lane fill does not ask for it a second time. */
     @Volatile var seedArtistPage: Pair<String, com.music.innertube.pages.ArtistPage>? = null
@@ -147,8 +153,10 @@ internal class ExactStyleState {
         continuationLevel = 0
         seedStudied.set(false)
         seedStudy = null
+        seedStudyAwaited.set(false)
         seedArtistPage = null
         chipTitle = null
+        chipKind = null
         continuationFill.reset()
         skippedArtists.clear()
         skippedStyles.clear()
@@ -396,25 +404,13 @@ internal suspend fun MusicService.exactStyleFilter(
     val poolTexts = pool.map { it.trackText() }
     learnFrom(poolTexts + items.map { it.trackText() })
 
-    // Row ROWNE9A: once per queue, what the SEED artist's own page says — its own songs and albums teach its style and language like
-    // any title, and its description or titles may say it is Christian. One page a week (the artist screen's saved copy first); none
-    // offline or new under Data Saver. In the background (review M5): the first song never waits for it (its radio is judged at once,
-    // as before); a later batch waits, bounded, only if the answer is still on its way and nothing is waiting to play.
-    if (st.seedStudied.compareAndSet(false, true)) {
-        val seed = if (collection && pool.isNotEmpty()) {
-            pool.mapNotNull { it.artists.firstOrNull() }.filter { it.id?.startsWith("UC") == true }
-                .groupBy { it.name.trim().lowercase() }.maxByOrNull { it.value.size }?.value?.first()
-        } else {
-            anchor?.artists?.firstOrNull()?.takeIf { it.id?.startsWith("UC") == true }
-        }
-        val seedId = seed?.id
-        if (seed != null && seedId != null) {
-            val generation = queueGeneration
-            st.seedStudy = scope.launch(Dispatchers.IO + SilentHandler) { studySeedArtist(seed.name, seedId, generation) }
-        }
-    }
+    // Row ROWNE9A: once per queue, what the SEED artist's own page says ([startSeedArtistStudy]). A tapped song's first batch waited
+    // for it next to the genre lookups (second review D-2); otherwise ONE later batch per queue waits, bounded, only while the answer
+    // is still on its way and nothing is waiting to play (review M5, second review M-a).
+    startSeedArtistStudy(anchor, pool, collection)
     if (site != "playQueue" && !resumeAfterSeed && !advanceIntoRadioRequested) {
-        st.seedStudy?.takeIf { it.isActive }?.let { job -> kotlinx.coroutines.withTimeoutOrNull(MusicService.ENRICH_BEFORE_SCORE_MS) { job.join() } }
+        st.seedStudy?.takeIf { it.isActive && st.seedStudyAwaited.compareAndSet(false, true) }
+            ?.let { job -> kotlinx.coroutines.withTimeoutOrNull(MusicService.ENRICH_BEFORE_SCORE_MS) { job.join() } }
     }
     val seedChristian = runCatching { iad1tya.echo.music.reco.SeedArtistStudy.christianSnapshot(service) }.getOrDefault(emptyMap())
 
@@ -632,7 +628,8 @@ internal suspend fun MusicService.exactStyleFilter(
     // word that merely contains a marker («Christian Nodal», «Cristian Castro», row 41).
     // Not the title either: «(feat. Christian Nodal)», «Adiós es…» or a video titled with the artist's name read as markers.
     fun provenChristian(t: TrackText): Boolean =
-        GenreLane.lookupGenre(genres, t.primary)?.let { GenreLane.normalizeGenre(it) } == GenreLane.CHRISTIAN ||
+        // Second review M-d: «Praise & Worship», «CCM», «Inspirational» too.
+        GenreLane.lookupGenre(genres, t.primary)?.let { GenreLane.isChristianGenre(it) } == true ||
             ArtistStyleMemory.key(t.primary)?.let { christianTags[it] == true || seedChristian[it] == true } == true
     // The CONTEXT decides, once per queue (rows 580/599: the batch is the weakest evidence and does not re-vote): a context with a
     // twentieth of its songs Christian (or a Christian anchor) is not secular. A batch that is itself mostly PROVABLY Christian
@@ -849,15 +846,25 @@ internal suspend fun MusicService.exactStyleFilter(
         // before the bare «música cristiana», which brings every Christian genre at once; what that bare search brings with no
         // family known is filler only (genericUnknown). A secular lane with no style still has no fill search (row 440 b, rule 7).
         val familySearch = if (gateTarget.christian) familyQuery(lane.families, gateTarget.language, christian = true) else null
-        // Review D1 (row 503 under a chip or a mood): what the user chose, in the seed's faith («<chip> cristiano»).
-        val steerSearch = if (styleFree) steerFaithQuery(if (moodChosen) activeMoodTitle else st.chipTitle, target.language) else null
-        val styleQuery = steerSearch ?: StyleContinuity.searchQuery(style, gateTarget.language, gateTarget.christian) ?: familySearch
-        val query = styleQuery ?: if (gateTarget.christian) StyleContinuity.christianQuery(gateTarget.language) else null
+        // Review D1 (row 503 under a chip or a mood): what the user chose, in the seed's faith — see [steerSearchFor] (second review
+        // D-1: «Relacionado» asks for the seed's style, an artist chip's finds prove nothing, a mix only when its title names a style).
+        val steer = if (styleFree) {
+            steerSearchFor(moodChosen, activeMoodTitle, st.chipKind, st.chipTitle, target.styles, target.language)
+        } else {
+            null
+        }
+        val styleQuery = if (steer != null) steer.query.takeUnless { steer.generic }
+        else StyleContinuity.searchQuery(style, gateTarget.language, gateTarget.christian) ?: familySearch
+        val query = if (steer != null) steer.query
+        else styleQuery ?: if (gateTarget.christian) StyleContinuity.christianQuery(gateTarget.language) else null
         val genericQuery = styleQuery == null
         if (query != null) {
             repeat(FILL_PAGES_PER_CALL) {
                 if (exactCount() >= minMatches) return@repeat
-                fetched += admit(styleFillPage(query), fromSearch = true, impliedStyle = style, genericSearch = genericQuery)
+                fetched += admit(
+                    styleFillPage(query), fromSearch = true, impliedStyle = style, genericSearch = genericQuery,
+                    faithSource = gateTarget.christian && steer?.provesFaith != false,
+                )
             }
         }
         // Row 459 — still short (and, when the style is unknown, this is the ONLY source: «sin estilo no hay consulta
@@ -1031,6 +1038,33 @@ private suspend fun MusicService.laneFillPage(
 }
 
 /**
+ * Row ROWNE9A — starts, once per queue, the reading of the SEED artist's page ([studySeedArtist], in the background): the most
+ * frequent artist of a collection, or the anchor's. Returns that reading while it runs (null when there is nothing to read).
+ * Called by the gate and, for a tapped song, next to its genre lookups (second review D-2).
+ */
+internal fun MusicService.startSeedArtistStudy(
+    anchor: iad1tya.echo.music.models.MediaMetadata?,
+    pool: List<iad1tya.echo.music.models.MediaMetadata>,
+    collection: Boolean,
+): kotlinx.coroutines.Job? {
+    val st = exactStyle
+    if (st.seedStudied.compareAndSet(false, true)) {
+        val seed = if (collection && pool.isNotEmpty()) {
+            pool.mapNotNull { it.artists.firstOrNull() }.filter { it.id?.startsWith("UC") == true }
+                .groupBy { it.name.trim().lowercase() }.maxByOrNull { it.value.size }?.value?.first()
+        } else {
+            anchor?.artists?.firstOrNull()?.takeIf { it.id?.startsWith("UC") == true }
+        }
+        val seedId = seed?.id
+        if (seed != null && seedId != null) {
+            val generation = queueGeneration
+            st.seedStudy = scope.launch(Dispatchers.IO + SilentHandler) { studySeedArtist(seed.name, seedId, generation) }
+        }
+    }
+    return st.seedStudy?.takeIf { it.isActive }
+}
+
+/**
  * Row ROWNE9A — reads the seed artist's page and learns from it ([iad1tya.echo.music.reco.SeedArtistStudy]): nothing when it was read
  * this week; the artist screen's saved copy ([iad1tya.echo.music.utils.ArtistPageCache], row 992) when there is one; otherwise one
  * request — never offline, never with Data Saver on. Runs in the background; what it learns is on disk for every later batch.
@@ -1153,6 +1187,34 @@ internal fun steerFaithQuery(words: String?, language: String?): String? {
         else -> "christian"
     }
     return "$plain $faith"
+}
+
+/** Row ROWNE9A (second review D-1) — the rescue search under a chip or a mood: what to ask, whether a find counts as Christian. */
+internal class SteerSearch(val query: String?, val provesFaith: Boolean, val generic: Boolean = false)
+
+/**
+ * Pure. A Home mood: its title in the seed's faith. «Relacionado» (the default chip, the seed's own radio): the SEED's style in its
+ * faith, else plain Christian music of its language (filler only). An artist chip: «<artist> cristiano», whose finds prove nothing —
+ * they need their own Christian evidence, so a secular artist's songs never come in through it. A mix chip: only when its title names
+ * a style; otherwise no search.
+ */
+internal fun steerSearchFor(
+    mood: Boolean,
+    moodTitle: String?,
+    chipKind: AutoplayChip.Kind?,
+    chipTitle: String?,
+    seedStyles: Set<String>?,
+    language: String?,
+): SteerSearch = when {
+    mood -> SteerSearch(steerFaithQuery(moodTitle, language), provesFaith = true)
+    chipKind == AutoplayChip.Kind.ARTIST -> SteerSearch(steerFaithQuery(chipTitle, language), provesFaith = false)
+    chipKind == AutoplayChip.Kind.MIX -> SteerSearch(
+        MusicStyle.fromText(chipTitle)?.let { StyleContinuity.searchQuery(it, language, christian = true) },
+        provesFaith = true,
+    )
+    else -> seedStyles.orEmpty().sorted().firstNotNullOfOrNull { StyleContinuity.searchQuery(it, language, christian = true) }
+        ?.let { SteerSearch(it, provesFaith = true) }
+        ?: SteerSearch(StyleContinuity.christianQuery(language), provesFaith = true, generic = true)
 }
 
 /**

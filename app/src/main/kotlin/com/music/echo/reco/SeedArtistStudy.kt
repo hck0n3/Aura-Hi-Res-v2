@@ -65,9 +65,28 @@ object SeedArtistStudy {
         "musica de adoracion", "alabanza y adoracion", "salmista", "de corte cristiano", "contemporary christian",
     )
 
-    // «es un rapero…», «is an American singer…»: the sentence that says what the artist IS.
-    private val DEFINING = Regex("\\b(es|fue|son|fueron|is|was|are|were)\\s+(un|una|unos|unas|a|an|the|el|la|los|las)\\b")
+    // «es un rapero…», «es uno de los…», «is an American singer…», «is one of the…»: the sentence that says what the artist IS.
+    private val DEFINING =
+        Regex("\\b(es|fue|son|fueron|is|was|are|were)\\s+(un|una|uno|unos|unas|a|an|the|el|la|los|las|one\\s+of)\\b")
     private val SENTENCE_END = Regex("(?<=[.!?])\\s+|\\n+")
+
+    // A piece that ends in a short abbreviation («(n.», «Jr.», «EE. UU.», «b.») is not the end of a sentence (second review M-c).
+    private val ABBREVIATION_END = Regex("(?:^|[\\s(])\\p{L}{1,3}\\.$")
+
+    /** Pure: [text]'s sentences, an abbreviation never ending one. */
+    internal fun sentences(text: String): List<String> {
+        val out = ArrayList<String>()
+        var current = ""
+        for (piece in text.trim().split(SENTENCE_END)) {
+            current = if (current.isEmpty()) piece else "$current $piece"
+            if (!ABBREVIATION_END.containsMatchIn(current)) {
+                out += current
+                current = ""
+            }
+        }
+        if (current.isNotBlank()) out += current
+        return out
+    }
 
     /**
      * Pure: the artist's page description (usually its encyclopaedia summary) DEFINES it as a Christian / gospel act. Only the
@@ -77,21 +96,30 @@ object SeedArtistStudy {
      */
     fun christianBio(description: String?): Boolean {
         if (description.isNullOrBlank()) return false
-        val defining = description.trim().split(SENTENCE_END).take(3).map { MusicStyle.fold(it) }
+        val defining = sentences(description).take(3).map { MusicStyle.fold(it) }
             .firstOrNull { DEFINING.containsMatchIn(it) } ?: return false
         val padded = " $defining "
         return CHRISTIAN_BIO.containsMatchIn(defining) || CHRISTIAN_PHRASES.any { padded.contains(" $it ") }
     }
 
-    private val CREDITS = Regex("[(\\[](?:feat|ft|with|con)[^)\\]]*[)\\]]")
+    // A credit «(feat. X)», «(con X)», «(with X)» — whole words only (second review M-b: «(Contigo Señor)» is not one).
+    private val CREDITS = Regex("[(\\[](?:feat|ft|with|con)\\b[^)\\]]*[)\\]]")
 
-    // Whole-word names that carry a marker inside them: «Christian Nodal», «Cristian Castro», «San Cristóbal».
-    private val NAMES = Regex("\\b(christian|cristian|cristobal|cristóbal)\\b")
+    // Whole-word names that carry a marker inside them: «Christian Nodal», «Cristian Castro», «San Cristóbal» — never the word
+    // before a music word («Christian Rap», «christian worship»), which says the faith (second review M-b).
+    private val NAMES = Regex(
+        "\\b(christian|cristian|cristobal|cristóbal)\\b(?!\\s+(rap|hip hop|music|musica|música|rock|pop|worship|trap|reggaeton|songs?)\\b)",
+    )
+
+    // A credit stays when it is itself a faith line («(Con Jesús)»), with any name in it removed first.
+    private fun withoutCredits(text: String): String = text.replace(CREDITS) { m ->
+        if (GenreLane.laneOf(" " + m.value.replace(NAMES, " ")) == GenreLane.CHRISTIAN) m.value else " "
+    }
 
     /** Pure: the artist's own titles prove the faith with the share a collection needs (half of them say so, row 554). */
     fun christianCatalogue(texts: List<String>): Boolean =
         texts.isNotEmpty() && texts.count { t ->
             // Leading space: the markers « jesus» / « jesús» are written for a word that starts after one.
-            GenreLane.laneOf(" " + t.lowercase().replace(CREDITS, " ").replace(NAMES, " ")) == GenreLane.CHRISTIAN
+            GenreLane.laneOf(" " + withoutCredits(t.lowercase()).replace(NAMES, " ")) == GenreLane.CHRISTIAN
         } * 2 >= texts.size
 }

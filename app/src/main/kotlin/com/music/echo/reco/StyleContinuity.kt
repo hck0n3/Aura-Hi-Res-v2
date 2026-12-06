@@ -83,13 +83,14 @@ object StyleContinuity {
         else -> "family"
     }
 
-    /** True when [style] is the parent of, or a style related to, one of the requested [styles] (row 434). */
-    // Row ROWNE9B: families whose artists turn up in each other's style searches (only a search result is let through by it).
-    private val SEARCH_BRIDGES = mapOf(
-        MusicStyle.FAMILY_TROPICAL to MusicStyle.FAMILY_REGIONAL,
-        MusicStyle.FAMILY_REGIONAL to MusicStyle.FAMILY_TROPICAL,
+    // Row ROWNE9B (second review D-3): a STYLE whose search finds acts filed under another family (a «cumbia» search is full of
+    // Mexican groups filed as «Regional Mexicano»). Only that style and only a search result: salsa, merengue, bachata or vallenato
+    // never take a regional act, and banda or corridos never take a tropical one.
+    private val SEARCH_BRIDGES: Map<String, Set<String>> = mapOf(
+        "cumbia" to setOf(MusicStyle.FAMILY_REGIONAL),
     )
 
+    /** True when [style] is the parent of, or a style related to, one of the requested [styles] (row 434). */
     private fun isParentOf(style: String, styles: Set<String>): Boolean =
         styles.any { requested -> MusicStyle.style(requested)?.let { it.parent == style || style in it.related } == true }
 
@@ -123,10 +124,10 @@ object StyleContinuity {
         if (c.fromSearch) {
             if (known != null && known !in styles && !isParentOf(known, styles)) return Verdict.OFF
             // Row ROWNE9B (owner 2026-12-06: «pedí dembow… la que seguía era de otro género»): the list proves the style only for a song
-            // whose artist is not known to be of another FAMILY (a salsa artist in a «dembow cristiano» list). Tropical and Mexican
-            // regional share their public here (review: a «cumbia» list is full of acts filed as «Regional Mexicano»).
+            // whose artist is not known to be of another FAMILY (a salsa artist in a «dembow cristiano» list), save a cumbia list's
+            // Mexican groups ([SEARCH_BRIDGES]).
             val searchFamily = c.genre.family
-            val families = target.neighbourFamilies.let { f -> f + f.mapNotNull { SEARCH_BRIDGES[it] } }
+            val families = target.neighbourFamilies + styles.flatMap { SEARCH_BRIDGES[it].orEmpty() }
             return if (known == null && searchFamily != null && searchFamily !in families) Verdict.OFF else Verdict.MATCH
         }
         if (known != null) {

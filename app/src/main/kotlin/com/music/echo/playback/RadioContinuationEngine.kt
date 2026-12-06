@@ -1401,7 +1401,7 @@ fun MusicService.startRadioSeamlessly(
         // chip's sources with the usual gate, then the two last sources); a mood stays chosen for the next batch.
         if (!appended && !artistLockExhausted && (exactStyle.chipSteered || activeMoodParams != null) && queueGeneration == seedGeneration) {
             val chipWas = exactStyle.chipSteered
-            exactStyle.chipSteered = false
+            if (chipWas) standDownChipSteer()
             steerFallback = true
             relaxLevel = 0
             appended = (chipWas && (tryContextRadio() || tryRadio() || tryRelated())) ||

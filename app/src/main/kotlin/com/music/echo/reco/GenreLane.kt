@@ -92,7 +92,8 @@ object GenreLane {
         title: String?,
         album: String? = null,
     ): String? {
-        val cached = if (genres.isEmpty()) null else lookupGenre(genres, artistName)?.let { normalizeGenre(it) }
+        // Row ROWNE9A (second review M-d): «Praise & Worship», «CCM», «Inspirational» are the Christian lane too.
+        val cached = if (genres.isEmpty()) null else lookupGenre(genres, artistName)?.let { if (isChristianGenre(it)) CHRISTIAN else normalizeGenre(it) }
         // When the cache KNOWS this artist and knows them NOT to be Christian, the keyword pass must not read
         // the ARTIST field: "Christian Nodal" and "Cristian Castro" are Latin artists whose NAME contains a
         // marker, and a false CHRISTIAN lane is the WORST case — it is the strict lane, so it would drop every
