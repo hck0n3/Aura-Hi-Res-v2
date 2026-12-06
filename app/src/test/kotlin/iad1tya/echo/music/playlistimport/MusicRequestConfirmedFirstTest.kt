@@ -60,12 +60,24 @@ class MusicRequestConfirmedFirstTest {
     }
 
     @Test
+    fun `the songs that play first have their artists looked up first`() {
+        // Review M9: head (first 10 in origin order) unconfirmed, head confirmed, other unconfirmed, the rest.
+        val ids = (0 until 14).map { "s$it" }
+        val pending = setOf("s1", "s5", "s11", "s12")
+        val order = MusicRequestRanking.lookupOrder(ids, pending = { it in pending })
+        assertEquals(listOf("s1", "s5", "s0", "s2", "s3", "s4", "s6", "s7", "s8", "s9", "s11", "s12", "s10", "s13"), order)
+    }
+
+    @Test
     fun `the request orders confirmed first and checks the faith of each list song it keeps`() {
         val gen = File("src/main/kotlin/com/music/echo/playlistimport/AiPlaylistGenerator.kt").readText()
         assertTrue(gen.contains("val confirmedFirst = pool.sortedBy { if (it.id in unconfirmed) 1 else 0 }"))
         assertTrue(gen.contains("tierOf = { if (it.id in unconfirmed) 1 else 0 },"))
         assertTrue(gen.contains("unconfirmed += mercy"))
         assertTrue(gen.contains("item.id in listFaith && item.artists.none { a ->"))
+        // review D4: «Praise & Worship», «CCM», «Inspirational» never count as another genre in the mercy check
+        assertTrue(gen.contains("!iad1tya.echo.music.reco.GenreLane.isChristianGenre(g) &&"))
+        assertTrue(gen.contains("MusicRequestRanking.lookupOrder(pool, pending = { it.id in faithPending })"))
         val ranking = File("src/main/kotlin/com/music/echo/playlistimport/MusicRequestRanking.kt").readText()
         assertTrue(ranking.contains(".sortedWith(compareBy({ tierOf(it.first) }, { it.second }))"))
         assertTrue(ranking.contains("ordered.groupBy { tierOf(it) }.toSortedMap().values.flatMap { spacedByArtist(it, artistOf) }"))
