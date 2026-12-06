@@ -71,6 +71,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.navigation.NavController
 import iad1tya.echo.music.canvas.CanvasArtwork
+import iad1tya.echo.music.constants.DataSaverEnabledKey
 import iad1tya.echo.music.constants.EnableSpotifyCanvasKey
 import iad1tya.echo.music.constants.HighPerformanceModeKey
 import iad1tya.echo.music.extensions.metadata
@@ -350,8 +351,9 @@ private fun TvNowPlaying(
     // loop full-bleed over the photo while the player is up, found by the phone player's own lookups and behind its own switch
     // and gates ([rememberCanvasAnimationEnabled]: «Canvas (lienzo)», Modo alto rendimiento, heat, battery saver). Never in video
     // mode, under the lyrics, «Información» or the queue (all of them cover it), nor while casting; never on Inicio (a second
-    // video decoder there would heat the TV for a background).
-    val canvasWanted = rememberCanvasAnimationEnabled() && !videoMode && !showLyrics && !infoOpen && !queueOpen && !isCasting
+    // video decoder there would heat the TV for a background). Row ROWN8D: nor with «Ahorro de datos» on (the album page's rule).
+    val dataSaver by rememberPreference(DataSaverEnabledKey, false)
+    val canvasWanted = rememberCanvasAnimationEnabled() && !videoMode && !showLyrics && !infoOpen && !queueOpen && !isCasting && !dataSaver
     val canvasStorefront = remember { canvasStorefront() }
     val spotifyCanvas by rememberPreference(EnableSpotifyCanvasKey, false)
     var canvas by remember(mediaMetadata?.id) { mutableStateOf<CanvasArtwork?>(null) }
