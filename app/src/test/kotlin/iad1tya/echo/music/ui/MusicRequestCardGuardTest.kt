@@ -213,5 +213,9 @@ class MusicRequestCardGuardTest {
         for (part in listOf("AuraGlassSlab", "AuraChip(", "AuraGlassSegmented(", "HorizontalPager(", "ModalBottomSheet", "OutlinedTextField(", "AuraRequestSongRow(", "TvMenuPanel(")) {
             assertFalse(part, tv.contains(part))
         }
+        // «Pedir de nuevo» rows never share a list key with their header: a request for exactly «title» crashed the page.
+        assertTrue(content.contains("item(key = \"tv_request_recent_title\")"))
+        assertTrue(content.contains("items(recentPrompts, key = { \"tv_request_recent_entry_\$it\" })"))
+        assertFalse(content.contains("key = { \"tv_request_recent_\$it\" }"))
     }
 }

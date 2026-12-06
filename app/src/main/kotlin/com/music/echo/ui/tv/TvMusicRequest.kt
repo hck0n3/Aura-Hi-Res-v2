@@ -746,7 +746,7 @@ private fun TvMusicRequestContent(
                         )
                     }
                 }
-                items(recentPrompts, key = { "tv_request_recent_$it" }) { text ->
+                items(recentPrompts, key = { "tv_request_recent_entry_$it" }) { text ->
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
