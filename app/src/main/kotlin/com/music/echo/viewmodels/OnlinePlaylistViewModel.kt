@@ -13,6 +13,7 @@ import com.music.innertube.models.YTItem
 import com.music.innertube.models.filterVideoSongs
 import iad1tya.echo.music.constants.HideVideoSongsKey
 import iad1tya.echo.music.db.MusicDatabase
+import iad1tya.echo.music.utils.CompletedDataStore
 import iad1tya.echo.music.utils.PlaylistCompletion
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.get
@@ -104,6 +105,10 @@ class OnlinePlaylistViewModel @Inject constructor(
     @Volatile
     private var reachedEnd = false
 
+    // Data saving: this open's first page as [OnlinePlaylistKept] (no songs yet); the whole list is kept on the phone with it.
+    @Volatile
+    private var keptTemplate: OnlinePlaylistKept? = null
+
     companion object {
         // Per-playlist session cache of the repaired (completion-driven) song list, keyed by playlistId, so
         // re-opening the same playlist shows the fully-playable list instantly and never re-runs the repair
@@ -127,13 +132,26 @@ class OnlinePlaylistViewModel @Inject constructor(
             _error.value = null
             continuation = null
             reachedEnd = false
+            keptTemplate = null
             proactiveLoadJob?.cancel()
             completionJob?.cancel()
+
+            // Data saving: the list kept on the phone is shown at once (a failed read just leaves the network load as before).
+            val hideVideos = context.dataStore.get(HideVideoSongsKey, false)
+            val kept = if (completedCache[playlistId] == null) readKept(hideVideos) else null
+            if (kept != null && playlist.value == null) {
+                playlist.value = kept.playlist
+                _rawSongs.value = kept.songs
+            }
 
             YouTube.playlist(playlistId)
                 .onSuccess { playlistPage ->
                     playlist.value = playlistPage.playlist
-                    _rawSongs.value = applySongFilters(playlistPage.songs)
+                    val pageIds = playlistPage.songs.map { it.id }
+                    keptTemplate = OnlinePlaylistKept(OnlinePlaylistKept.VERSION, playlistId, playlistPage.playlist, pageIds, hideVideos, emptyList())
+                    val pageSongs = applySongFilters(playlistPage.songs)
+                    val unchanged = kept?.takeIf { it.sameAs(playlistPage.playlist, pageIds, hideVideos) }
+                    _rawSongs.value = unchanged?.songs ?: pageSongs
                     relatedItems.value = playlistPage.related ?: emptyList()
                     continuation = playlistPage.songsContinuation
                     _isLoading.value = false
@@ -172,6 +190,14 @@ class OnlinePlaylistViewModel @Inject constructor(
                         continuation = null
                         reachedEnd = true
                         proactiveLoadJob?.cancel()
+                        return@onSuccess
+                    }
+
+                    // Data saving: YouTube's first page is the kept one, so the kept whole list stands — no other page, no repair pass.
+                    if (unchanged != null) {
+                        completedCache[playlistId] = unchanged.songs
+                        continuation = null
+                        reachedEnd = true
                         return@onSuccess
                     }
 
@@ -276,13 +302,31 @@ class OnlinePlaylistViewModel @Inject constructor(
                 .getOrDefault(snapshot)
             if (repaired !== snapshot && repaired != snapshot) {
                 // Some track was actually swapped: cache (when the load was complete) and publish once.
-                if (reachedEnd) completedCache[playlistId] = repaired
+                if (reachedEnd) {
+                    completedCache[playlistId] = repaired
+                    keep(repaired)
+                }
                 publishRepaired(repaired, snapshot)
             } else if (reachedEnd) {
                 // Nothing needed repair, but the list is final — cache it so re-open is instant and skips
                 // the pass entirely. No publish (the live list is already identical).
                 completedCache[playlistId] = repaired
+                keep(repaired)
             }
+        }
+    }
+
+    private fun readKept(hideVideos: Boolean): OnlinePlaylistKept? = runCatching {
+        CompletedDataStore.shared(context.noBackupFilesDir).read(OnlinePlaylistKept.nameOf(playlistId))
+            ?.let { OnlinePlaylistKept.decode(playlistId, it) }
+    }.getOrNull()?.takeIf { it.hideVideoSongs == hideVideos }
+
+    /** The whole list of this open, on the phone for the next one (off the main thread: called from the repair pass). */
+    private fun keep(songs: List<SongItem>) {
+        val template = keptTemplate ?: return
+        runCatching {
+            CompletedDataStore.shared(context.noBackupFilesDir)
+                .write(OnlinePlaylistKept.nameOf(playlistId), OnlinePlaylistKept.encode(template.copy(songs = songs)))
         }
     }
 
