@@ -107,6 +107,9 @@ class ExternalListFooterGuardTest {
         assertTrue(source.contains("for (related in artist.spotifyRelated.take(RELATED_ARTISTS))"))
         assertTrue(source.contains("for (name in artist.appleSimilar.take(RELATED_ARTISTS))"))
         assertTrue(source.contains("featuredOf(songs, FEATURED_ARTISTS)"))
+        // The foot's lazy item reruns load() each time it scrolls back on screen: same songs, nothing redone (no photo flicker, no
+        // cancelled header request sent again).
+        assertTrue(source.contains("if (songs == loadedSongs) return"))
         // AGENTS rule 4: the foot logs nothing (titles and artist names are user data).
         assertFalse(source.contains("Timber.") || source.contains("AppLogger"))
     }

@@ -69,9 +69,15 @@ class ExternalListFooter internal constructor(
 
     private var listsJob: Job? = null
     private var photosJob: Job? = null
+    private var loadedSongs: List<SongItem>? = null
 
-    /** The user reached the foot of the list with these [songs]: its artists now, the rest as it is read. */
+    /**
+     * The user reached the foot of the list with these [songs]: its artists now, the rest as it is read. Reaching it again with the same
+     * songs (its lazy item scrolled back on screen) keeps what is shown and what is being read.
+     */
     fun load(songs: List<SongItem>) {
+        if (songs == loadedSongs) return
+        loadedSongs = songs
         val artists = featuredOf(songs, FEATURED_ARTISTS).map { artist -> photos[artist.id]?.let { artist.copy(thumbnail = it) } ?: artist }
         _state.update { it.copy(artists = artists) }
         photosJob?.cancel()
