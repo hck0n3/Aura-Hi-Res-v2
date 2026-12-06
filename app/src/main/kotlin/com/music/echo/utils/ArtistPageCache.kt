@@ -19,7 +19,7 @@ object ArtistPageCache {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true; encodeDefaults = true }
 
     // Show a persisted page as an instant placeholder for up to this long; older copies are ignored (and
-    // pruned) so a very stale page is never shown. The live fetch refreshes it on every entry anyway.
+    // pruned) so a very stale page is never shown. The live fetch refreshes it on an entry once it is older than a day ([keptIsEnough]).
     private const val TTL_MS = 30L * 24 * 60 * 60 * 1000 // 30 days
 
     // v2: "Aparece en" now merges iTunes songs + multi-storefront + YT feat. searches. Bumping the
@@ -43,12 +43,29 @@ object ArtistPageCache {
         }.getOrNull()
     }
 
-    /** Persist [page] for [artistId] so a cold first entry next session can show it immediately. */
-    suspend fun save(context: Context, artistId: String, page: ArtistPage) {
+    /** Persist [page] for [artistId] so a cold first entry next session can show it immediately. [savedAtMs]: keep that save time (a kept page completed). */
+    suspend fun save(context: Context, artistId: String, page: ArtistPage, savedAtMs: Long? = null) {
         withContext(Dispatchers.IO) {
             runCatching {
-                fileFor(context, artistId).writeText(json.encodeToString(ArtistPage.serializer(), page))
+                val file = fileFor(context, artistId)
+                file.writeText(json.encodeToString(ArtistPage.serializer(), page))
+                savedAtMs?.let { file.setLastModified(it) }
             }
         }
     }
+
+    /** When [artistId]'s page was last saved from YouTube, or null if none is cached / it is too old. */
+    suspend fun savedAt(context: Context, artistId: String): Long? = withContext(Dispatchers.IO) {
+        runCatching {
+            fileFor(context, artistId).takeIf { it.isFile }?.lastModified()
+                ?.takeIf { it > 0L && System.currentTimeMillis() - it <= TTL_MS }
+        }.getOrNull()
+    }
+
+    /**
+     * Data saving (owner 2026-12-06): the page kept, saved at [savedAtMs], stands without asking YouTube again when it is younger than
+     * [maxAgeMs], or always on mobile data with Data Saver on ([saverOnMobile]). Pure, for tests.
+     */
+    fun keptIsEnough(savedAtMs: Long, nowMs: Long, maxAgeMs: Long, saverOnMobile: Boolean): Boolean =
+        saverOnMobile || nowMs - savedAtMs in 0 until maxAgeMs
 }

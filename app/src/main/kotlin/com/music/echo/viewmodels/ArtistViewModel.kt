@@ -1337,7 +1337,9 @@ class ArtistViewModel @Inject constructor(
                 }
                 .distinctUntilChanged()
                 .collect { (hideExplicit, hideVideoSongs, hideYoutubeShorts) ->
-                    fetchArtistsFromYTM(hideExplicit, hideVideoSongs, hideYoutubeShorts)
+                    // A hide setting changed on this page: the page kept (filtered with the old one) is not enough.
+                    fetchArtistsFromYTM(hideExplicit, hideVideoSongs, hideYoutubeShorts, forceLive = enteredOnce)
+                    enteredOnce = true
                 }
         }
     }
@@ -1348,6 +1350,7 @@ class ArtistViewModel @Inject constructor(
     }
 
     private var fetchJob: Job? = null
+    private var enteredOnce = false
 
     // Public entry point used by ArtistScreen. Reads the current hide-keys off the
     // main thread via the DataStore Flow (which reads on its own IO dispatcher)
@@ -1359,6 +1362,7 @@ class ArtistViewModel @Inject constructor(
                 prefs[HideExplicitKey] ?: false,
                 prefs[HideVideoSongsKey] ?: false,
                 prefs[HideYoutubeShortsKey] ?: false,
+                forceLive = true,
             )
         }
     }
@@ -1371,6 +1375,7 @@ class ArtistViewModel @Inject constructor(
         hideExplicit: Boolean,
         hideVideoSongs: Boolean,
         hideYoutubeShorts: Boolean,
+        forceLive: Boolean = false,
     ) {
         fetchJob?.cancel()
         fetchJob = viewModelScope.launch {
@@ -1434,10 +1439,26 @@ class ArtistViewModel @Inject constructor(
                 artistPage?.sections?.find { it.title.equals("Aparece en", ignoreCase = true) }
                     ?: pageCache[artistId]?.sections?.find { it.title.equals("Aparece en", ignoreCase = true) }
 
+            // Data saving (owner 2026-12-06): the page kept on the phone stands without asking YouTube again while younger than a day
+            // (as this page's other kept parts, [ArtistCompletedData.CHECK_EVERY_MS]), or always on mobile data with Data Saver on.
+            val keptAt = if (forceLive || artistPage == null) null else ArtistPageCache.savedAt(context, artistId)
+            val kept = keptAt?.let { at ->
+                val saverOnMobile = withContext(Dispatchers.IO) {
+                    (context.dataStore.data.first()[DataSaverEnabledKey] ?: false) &&
+                        context.getSystemService(android.net.ConnectivityManager::class.java)?.let {
+                            iad1tya.echo.music.playback.NetworkStreamQuality.currentNetwork(it) ==
+                                iad1tya.echo.music.playback.NetworkStreamQuality.Network.MOBILE
+                        } == true
+                }
+                artistPage?.takeIf {
+                    ArtistPageCache.keptIsEnough(at, System.currentTimeMillis(), ArtistCompletedData.CHECK_EVERY_MS, saverOnMobile)
+                }
+            }
+
             var attempt = 0
             var loaded = false
             while (!loaded && attempt < 3 && isActive) {
-            YouTube.artist(effectiveArtistId)
+            (kept?.let { Result.success(it) } ?: YouTube.artist(effectiveArtistId))
                 .onSuccess { page ->
                     val filteredSections = page.sections
                         .map { section ->
@@ -1452,7 +1473,7 @@ class ArtistViewModel @Inject constructor(
                     loaded = true
                     loadFallbackBio(filteredPage)
                     loadSpotify(filteredPage)
-                    launch { ArtistPageCache.save(context, artistId, filteredPage) }
+                    if (kept == null) launch { ArtistPageCache.save(context, artistId, filteredPage) }
                     val popularExpansion = launch(Dispatchers.IO) {
                         expandPopularSongsSection(
                             page = filteredPage,
@@ -1549,7 +1570,7 @@ class ArtistViewModel @Inject constructor(
                             )
                             artistPage = updated
                             pageCache[artistId] = updated
-                            launch { ArtistPageCache.save(context, artistId, updated) }
+                            launch { ArtistPageCache.save(context, artistId, updated, savedAtMs = keptAt.takeIf { kept != null }) }
                         }
                     }
                     loadArtistExtras(filteredPage, guestShelf)
