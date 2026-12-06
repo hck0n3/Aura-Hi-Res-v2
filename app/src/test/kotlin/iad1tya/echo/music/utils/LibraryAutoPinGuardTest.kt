@@ -91,7 +91,10 @@ class LibraryAutoPinGuardTest {
         assertTrue(refresh.indexOf("LibraryPinsStore.autoPinOnce(applicationContext, libraryPin(name))") > refresh.indexOf("database.withTransaction {"))
         val kick = w.substringAfter("suspend fun enqueueIfStale(context: Context) {")
         assertTrue(kick.indexOf("if (existing?.bookmarkedAt != null) LibraryPinsStore.autoPinOnce(") > kick.indexOf("[WeeklyDiscoveryKey] == false) return"))
-        assertTrue(w.substringAfter("suspend fun showInLibrary(").contains("if (shown) LibraryPinsStore.autoPinOnce(context, libraryPin(existing.name))"))
+        val show = w.substringAfter("suspend fun showInLibrary(").substringBefore("suspend fun enqueueIfStale(")
+        val reBookmark = show.indexOf("database.withTransaction { update(existing.copy(bookmarkedAt = bookmarkedAt)) }")
+        assertTrue("on: back in the Library first, then pinned", reBookmark >= 0 && show.indexOf("if (shown) LibraryPinsStore.autoPinOnce(context, libraryPin(existing.name))") > reBookmark)
+        assertTrue("no early return skips the pin of a list already in the Library", !show.contains("if (bookmarkedAt == existing.bookmarkedAt) return"))
 
         val ai = main("reco/AutoRecoPlaylistWorker.kt")
         assertTrue(ai.contains("if (prefs[AiRecommendedPlaylistKey] != true) return@withContext Result.success()"))

@@ -352,10 +352,9 @@ class WeeklyDiscoveryWorker(
                 .fromApplication(context.applicationContext, WeeklyDiscoveryEntryPoint::class.java)
                 .database()
             val existing = database.getPlaylistById(PLAYLIST_ID)?.playlist ?: return
-            if (shown) LibraryPinsStore.autoPinOnce(context, libraryPin(existing.name))
             val bookmarkedAt = if (shown) existing.bookmarkedAt ?: LocalDateTime.now() else null
-            if (bookmarkedAt == existing.bookmarkedAt) return
-            database.withTransaction { update(existing.copy(bookmarkedAt = bookmarkedAt)) }
+            if (bookmarkedAt != existing.bookmarkedAt) database.withTransaction { update(existing.copy(bookmarkedAt = bookmarkedAt)) }
+            if (shown) LibraryPinsStore.autoPinOnce(context, libraryPin(existing.name))
         }
 
         /** Cold-start kick when the setting is on and the list is from an earlier week (Doze can delay the periodic run). */
