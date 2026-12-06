@@ -11,10 +11,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.R
 import iad1tya.echo.music.db.entities.EnhancedShuffleContextEntity
+import iad1tya.echo.music.ui.tv.opensTvWindow
+import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
+import iad1tya.echo.music.ui.utils.tvFocusable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -63,53 +67,60 @@ fun rememberShuffleMemoryPrompt(
     val currentOnShuffle by rememberUpdatedState(onShuffle)
 
     if (showDialog) {
+        val tvOrCar = rememberIsTvOrCar()
+        val continueButton: @Composable () -> Unit = {
+            TextButton(
+                onClick = {
+                    ActionLog.tap(ActionId.SHUFMEM_CONTINUE)
+                    showDialog = false
+                    currentOnShuffle(false)
+                },
+                modifier = Modifier.tvFocusable(tvOrCar, scaleFocused = 1f),
+            ) {
+                Text(stringResource(R.string.shuffle_memory_continue))
+            }
+        }
+        val resetButton: @Composable () -> Unit = {
+            TextButton(
+                onClick = {
+                    ActionLog.tap(ActionId.SHUFMEM_RESET)
+                    showDialog = false
+                    val id = currentContextId
+                    if (id == null) {
+                        currentOnShuffle(true)
+                    } else {
+                        coroutineScope.launch {
+                            // AWAIT the wipe: starting the queue first would let the old memory
+                            // re-order (and re-dim) the very lap the user asked to restart.
+                            withContext(Dispatchers.IO) {
+                                database.clearEnhancedContext(id)
+                                // A manual restart is a NEW LAP, so it moves the cycle counter like a finished one does: without
+                                // that the other devices (same epoch) still hold the old played-set and their next report merges
+                                // it straight back ("26 de 29" right after starting from zero). The higher epoch is what makes
+                                // them wipe theirs too (DeviceSyncEngine.applyShuffle / ShuffleMerge).
+                                val now = System.currentTimeMillis()
+                                database.insertEnhancedContextIgnore(EnhancedShuffleContextEntity(contextId = id, updatedAt = now))
+                                database.incrementEnhancedCycle(id, now)
+                            }
+                            currentOnShuffle(true)
+                        }
+                    }
+                },
+                modifier = Modifier.tvFocusable(tvOrCar, scaleFocused = 1f),
+            ) {
+                Text(stringResource(R.string.shuffle_memory_reset))
+            }
+        }
+        // T18: a TV window lands the remote on its first button, so on the TV «Continuar» goes first: a quick OK never wipes the lap.
+        val tvWindow = opensTvWindow()
         iad1tya.echo.music.ui.component.AuraAlertDialog(
             onDismissRequest = { showDialog = false },
             title = { Text(stringResource(R.string.shuffle_memory_title)) },
             text = {
                 Text(stringResource(R.string.shuffle_memory_message, playedCount, totalCount))
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        ActionLog.tap(ActionId.SHUFMEM_CONTINUE)
-                        showDialog = false
-                        currentOnShuffle(false)
-                    },
-                ) {
-                    Text(stringResource(R.string.shuffle_memory_continue))
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        ActionLog.tap(ActionId.SHUFMEM_RESET)
-                        showDialog = false
-                        val id = currentContextId
-                        if (id == null) {
-                            currentOnShuffle(true)
-                        } else {
-                            coroutineScope.launch {
-                                // AWAIT the wipe: starting the queue first would let the old memory
-                                // re-order (and re-dim) the very lap the user asked to restart.
-                                withContext(Dispatchers.IO) {
-                                    database.clearEnhancedContext(id)
-                                    // A manual restart is a NEW LAP, so it moves the cycle counter like a finished one does: without
-                                    // that the other devices (same epoch) still hold the old played-set and their next report merges
-                                    // it straight back ("26 de 29" right after starting from zero). The higher epoch is what makes
-                                    // them wipe theirs too (DeviceSyncEngine.applyShuffle / ShuffleMerge).
-                                    val now = System.currentTimeMillis()
-                                    database.insertEnhancedContextIgnore(EnhancedShuffleContextEntity(contextId = id, updatedAt = now))
-                                    database.incrementEnhancedCycle(id, now)
-                                }
-                                currentOnShuffle(true)
-                            }
-                        }
-                    },
-                ) {
-                    Text(stringResource(R.string.shuffle_memory_reset))
-                }
-            },
+            confirmButton = if (tvWindow) resetButton else continueButton,
+            dismissButton = if (tvWindow) continueButton else resetButton,
         )
     }
 

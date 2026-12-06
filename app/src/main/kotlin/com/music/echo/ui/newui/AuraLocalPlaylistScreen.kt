@@ -114,6 +114,10 @@ import iad1tya.echo.music.playback.PlayerConnection
 import iad1tya.echo.music.playback.ShuffleContexts
 import iad1tya.echo.music.playback.SmartMix
 import iad1tya.echo.music.playback.SmartMixWeave
+import iad1tya.echo.music.ui.component.Material3MenuGroup
+import iad1tya.echo.music.ui.component.Material3MenuItemData
+import iad1tya.echo.music.ui.tv.TvMenuPanel
+import iad1tya.echo.music.ui.utils.rememberIsTvShell
 import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.models.toMediaMetadata
 import iad1tya.echo.music.ui.component.DefaultDialog
@@ -1527,7 +1531,30 @@ private fun AuraLocalPlaylistHeader(
                     // The TV remote's focus comes back here from the long-press menu, so the wait shows here too.
                     busy = smartMixBuilding,
                 )
-                AuraGlassMenu(expanded = smartMixMenu, onDismissRequest = { smartMixMenu = false }) {
+                if (rememberIsTvShell()) {
+                    // T18 (owner 2026-12-06): on the TV, the TV menu panel with the same choice, not the phone's glass dropdown.
+                    TvMenuPanel(
+                        visible = smartMixMenu,
+                        onDismiss = { smartMixMenu = false },
+                        content = {
+                            Material3MenuGroup(
+                                listOf(
+                                    Material3MenuItemData(
+                                        title = { Text(stringResource(R.string.smart_mix), maxLines = 1, overflow = AuraDefaultOverflow) },
+                                        description = {
+                                            Text(stringResource(R.string.smart_mix_desc), maxLines = 2, overflow = AuraDefaultOverflow)
+                                        },
+                                        onClick = {
+                                            ActionLog.tap(ActionId.LPL_SMART_MIX)
+                                            smartMixMenu = false
+                                            onSmartMixClick()
+                                        },
+                                    ),
+                                ),
+                            )
+                        },
+                    )
+                } else AuraGlassMenu(expanded = smartMixMenu, onDismissRequest = { smartMixMenu = false }) {
                     DropdownMenuItem(
                         text = {
                             Column {

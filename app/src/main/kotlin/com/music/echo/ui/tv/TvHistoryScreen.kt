@@ -18,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import iad1tya.echo.music.ui.utils.tvFocusable
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.platform.LocalContext
@@ -301,10 +302,16 @@ internal fun TvRecognitionHistoryScreen(navController: NavController) {
             icon = { Icon(painter = painterResource(R.drawable.delete), contentDescription = null) },
             title = { Text(stringResource(R.string.delete)) },
             buttons = {
-                TextButton(onClick = { ActionLog.tap(ActionId.RECHIST_DELETE_CANCEL); itemToDelete = null }) {
+                // T18: the remote's ring on the TV window's buttons, as the shared dialogs' (ActionPromptDialog).
+                val tvOrCar = iad1tya.echo.music.ui.utils.rememberIsTvOrCar()
+                TextButton(
+                    onClick = { ActionLog.tap(ActionId.RECHIST_DELETE_CANCEL); itemToDelete = null },
+                    modifier = Modifier.tvFocusable(tvOrCar, scaleFocused = 1f),
+                ) {
                     Text(stringResource(R.string.cancel))
                 }
                 TextButton(
+                    modifier = Modifier.tvFocusable(tvOrCar, scaleFocused = 1f),
                     onClick = {
                         ActionLog.tap(ActionId.RECHIST_DELETE_CONFIRM)
                         scope.launch(Dispatchers.IO) { database.query { deleteRecognitionHistoryById(item.id) } }

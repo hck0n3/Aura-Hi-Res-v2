@@ -216,6 +216,11 @@ internal fun tvScreenScale(): Float {
 /** True inside [TvScaled]: a nested one never scales twice. */
 private val LocalTvScaled = staticCompositionLocalOf { false }
 
+/** T18: inside a TV page or the TV shell's chrome (the player) — never Settings, never a phone. */
+@Composable
+@ReadOnlyComposable
+internal fun insideTvScreen(): Boolean = LocalTvScaled.current
+
 /**
  * Lays [content] out on the 960×540 dp design screen: the density grows by [tvScreenScale] (text too, through the same
  * factor), so every size of this package is Spotify's proportion of the screen. Wraps each TV screen and the TV shell's chrome.

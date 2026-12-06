@@ -2,6 +2,7 @@
 
 package iad1tya.echo.music.ui.component
 
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -57,6 +58,10 @@ import iad1tya.echo.music.ui.newui.AuraShapes
 import iad1tya.echo.music.ui.newui.AuraType
 import iad1tya.echo.music.ui.newui.LocalOverlayHazeState
 import iad1tya.echo.music.ui.newui.rememberAuraPanelSkin
+import iad1tya.echo.music.ui.tv.LocalTvMenuSkin
+import iad1tya.echo.music.ui.tv.TvWindowSkin
+import iad1tya.echo.music.ui.tv.needsTvWindowSkin
+import iad1tya.echo.music.ui.utils.tvInitialFocus
 import iad1tya.echo.music.ui.utils.rememberIsTvOrCar
 import iad1tya.echo.music.ui.utils.tvFocusable
 
@@ -97,6 +102,24 @@ fun DefaultDialog(
     bottomPanel: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    // T18: opened from a TV page or the TV player, the window a TV menu opens (the flat grey card, no glass, ui/tv/TvMenuHost.kt).
+    if (needsTvWindowSkin()) {
+        TvWindowSkin {
+            DefaultDialog(
+                onDismiss = onDismiss,
+                modifier = modifier,
+                icon = icon,
+                title = title,
+                buttons = buttons,
+                horizontalAlignment = horizontalAlignment,
+                dismissOnOutsideTap = dismissOnOutsideTap,
+                forceWindow = forceWindow,
+                bottomPanel = bottomPanel,
+                content = content,
+            )
+        }
+        return
+    }
     val skin = rememberAuraPanelSkin()
     val premium = skin.darkGround
     val iconTint = if (premium) AuraPalette.Teal
@@ -202,7 +225,10 @@ private fun DialogBody(
             val bodyPadding = if (premium && iad1tya.echo.music.ui.newui.rememberAuraWideWindows()) 28.dp else 24.dp
             Column(
                 horizontalAlignment = horizontalAlignment,
-                modifier = modifier.padding(bodyPadding)
+                modifier = modifier
+                    // T18: a TV window lands the remote on its first control when it opens, as the TV menu does.
+                    .then(if (LocalTvMenuSkin.current) Modifier.tvInitialFocus().focusGroup() else Modifier)
+                    .padding(bodyPadding)
             ) {
                 if (icon != null) {
                     CompositionLocalProvider(LocalContentColor provides iconTint) {
@@ -310,6 +336,11 @@ fun ListDialog(
     modifier: Modifier = Modifier,
     content: LazyListScope.() -> Unit,
 ) {
+    // T18: as [DefaultDialog].
+    if (needsTvWindowSkin()) {
+        TvWindowSkin { ListDialog(onDismiss = onDismiss, modifier = modifier, content = content) }
+        return
+    }
     val skin = rememberAuraPanelSkin()
     val premium = skin.darkGround
     val baseScheme = MaterialTheme.colorScheme
@@ -370,6 +401,8 @@ fun ListDialog(
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = modifier
+                        // T18: as [DialogBody].
+                        .then(if (LocalTvMenuSkin.current) Modifier.tvInitialFocus().focusGroup() else Modifier)
                         .padding(vertical = 24.dp)
                         .imePadding(),
                 ) {

@@ -31,6 +31,8 @@ import iad1tya.echo.music.ui.newui.auraFloatingScrimColor
 import iad1tya.echo.music.ui.newui.rememberAuraPanelSkin
 import iad1tya.echo.music.ui.tv.LocalTvMenuSkin
 import iad1tya.echo.music.ui.tv.TvColors
+import iad1tya.echo.music.ui.tv.TvWindowSkin
+import iad1tya.echo.music.ui.tv.needsTvWindowSkin
 
 // ──────────────────────────────────────────────────────────────────────────────────────────────────
 // ONE FLOATING STYLE EVERYWHERE (owner 2026-09-13: "abro algunas ventanas y son sólidas feas"). Screens
@@ -57,6 +59,28 @@ fun AuraAlertDialog(
     tonalElevation: Dp = AlertDialogDefaults.TonalElevation,
     properties: DialogProperties = DialogProperties(),
 ) {
+    // T18: opened from a TV page or the TV player, the window a TV menu opens (ui/tv/TvMenuHost.kt).
+    if (needsTvWindowSkin()) {
+        TvWindowSkin {
+            AuraAlertDialog(
+                onDismissRequest = onDismissRequest,
+                confirmButton = confirmButton,
+                modifier = modifier,
+                dismissButton = dismissButton,
+                icon = icon,
+                title = title,
+                text = text,
+                shape = shape,
+                containerColor = containerColor,
+                iconContentColor = iconContentColor,
+                titleContentColor = titleContentColor,
+                textContentColor = textContentColor,
+                tonalElevation = tonalElevation,
+                properties = properties,
+            )
+        }
+        return
+    }
     val skin = rememberAuraPanelSkin()
     if (!skin.darkGround) {
         androidx.compose.material3.AlertDialog(
@@ -124,6 +148,28 @@ fun AuraModalBottomSheet(
     properties: ModalBottomSheetProperties = ModalBottomSheetProperties(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    // T18: as [AuraAlertDialog].
+    if (needsTvWindowSkin()) {
+        TvWindowSkin {
+            AuraModalBottomSheet(
+                onDismissRequest = onDismissRequest,
+                modifier = modifier,
+                sheetState = sheetState,
+                sheetMaxWidth = sheetMaxWidth,
+                sheetGesturesEnabled = sheetGesturesEnabled,
+                shape = shape,
+                containerColor = containerColor,
+                contentColor = contentColor,
+                tonalElevation = tonalElevation,
+                scrimColor = scrimColor,
+                dragHandle = dragHandle,
+                contentWindowInsets = contentWindowInsets,
+                properties = properties,
+                content = content,
+            )
+        }
+        return
+    }
     val skin = rememberAuraPanelSkin()
     val premium = skin.darkGround
     // T10: opened from a TV menu, the TV menu's flat grey (ui/tv/TvMenuHost.kt): no frost, no line.

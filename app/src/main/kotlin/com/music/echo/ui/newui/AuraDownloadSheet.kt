@@ -145,6 +145,13 @@ fun AuraDownloadSheet(
     /** True while the live video of the playing song is on screen: an offline download of it waits for that to end. */
     deferOfflineWhileLiveVideo: Boolean = false,
 ) {
+    // T18: opened from a TV page (an artist's songs), the sheet a TV menu opens (no glass, the flat grey of ui/tv/TvMenuHost.kt).
+    if (iad1tya.echo.music.ui.tv.needsTvWindowSkin()) {
+        iad1tya.echo.music.ui.tv.TvWindowSkin {
+            AuraDownloadSheet(songs, title, offlineState, onDismiss, onDone, deferOfflineWhileLiveVideo)
+        }
+        return
+    }
     val context = LocalContext.current
     val database = LocalDatabase.current
     val downloadUtil = iad1tya.echo.music.LocalDownloadUtil.current

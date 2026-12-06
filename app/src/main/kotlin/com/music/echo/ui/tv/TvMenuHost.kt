@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -147,6 +148,30 @@ internal fun TvMenuPanel(
             }
         }
     }
+}
+
+/**
+ * T18 (owner 2026-12-06: «los menús flotantes y ventanas flotantes en el TV siempre tienen que tener el mismo estilo de Spotify»):
+ * true when a window opens from a TV page or the TV player rather than from a TV menu. The shared windows then draw themselves
+ * inside [TvWindowSkin], as the ones opened from a TV menu do. False on a phone, in Settings and inside a TV menu.
+ */
+@Composable
+@ReadOnlyComposable
+internal fun needsTvWindowSkin(): Boolean = !LocalTvMenuSkin.current && insideTvScreen()
+
+/** True when a window opened here is a TV one (from a TV page, the TV player or a TV menu): it lands the remote on its first control. */
+@Composable
+@ReadOnlyComposable
+internal fun opensTvWindow(): Boolean = LocalTvMenuSkin.current || insideTvScreen()
+
+/** What [TvMenuPanel] gives the windows opened from it: the TV menu's skin and no glass source (a window, never in-window glass). */
+@Composable
+internal fun TvWindowSkin(content: @Composable () -> Unit) {
+    CompositionLocalProvider(
+        LocalTvMenuSkin provides true,
+        LocalOverlayHazeState provides null,
+        content = content,
+    )
 }
 
 /** A row of a TV menu: its focus, for the white plate and dark ink. Null outside a TV menu (the row keeps the phone's ring). */
