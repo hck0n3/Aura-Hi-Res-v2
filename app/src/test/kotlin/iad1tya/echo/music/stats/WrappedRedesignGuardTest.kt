@@ -72,6 +72,37 @@ class WrappedRedesignGuardTest {
     }
 
     @Test
+    fun `a period under way is weighed against the same stretch of the one before, never a whole one`() {
+        val now = LocalDateTime.of(2026, 12, 10, 15, 0)
+        val december = WrappedBuilder.parse("2026-12")!!
+        assertEquals(
+            "December 1-10 against November 1-10",
+            ListeningStats.Range(LocalDateTime.of(2026, 11, 1, 0, 0), LocalDateTime.of(2026, 11, 10, 15, 0)),
+            WrappedBuilder.previousRange(december, now),
+        )
+        assertEquals(
+            "a year under way: up to the same day of the year before",
+            ListeningStats.Range(LocalDateTime.of(2025, 1, 1, 0, 0), LocalDateTime.of(2025, 12, 10, 15, 0)),
+            WrappedBuilder.previousRange(WrappedBuilder.parse("2026")!!, now),
+        )
+        assertEquals("a month that is over: the whole month before", ListeningStats.month(YearMonth.of(2026, 10)), WrappedBuilder.previousRange(WrappedBuilder.parse("2026-11")!!, now))
+        assertEquals("a year that is over: the whole year before", ListeningStats.year(2024), WrappedBuilder.previousRange(WrappedBuilder.parse("2025")!!, now))
+        assertEquals(
+            "March 31 against the last day of February",
+            LocalDateTime.of(2026, 2, 28, 9, 0),
+            WrappedBuilder.previousRange(WrappedBuilder.parse("2026-03")!!, LocalDateTime.of(2026, 3, 31, 9, 0)).endExclusive,
+        )
+        // The same 30 minutes every day: 300 by December 10, 900 in the whole of November. The same pace is no change.
+        val daily = (1..30).map { Play("s1", LocalDateTime.of(2026, 11, it, 12, 0), 30 * min) } +
+            (1..10).map { Play("s1", LocalDateTime.of(2026, 12, it, 12, 0), 30 * min) }
+        val current = ListeningStats.summarize(december.range, daily, songs(6)).minutes
+        val before = ListeningStats.summarize(WrappedBuilder.previousRange(december, now), daily, songs(6)).minutes
+        assertEquals(300L, current)
+        assertEquals(300L, before)
+        assertEquals("not «66 % less than in November»", 0, WrappedBuilder.changePercent(current, before))
+    }
+
+    @Test
     fun `the bars are a month each for a year and a day each for a month`() {
         val summary = ListeningStats.summarize(year, plays(40, 4) + Play("s1", LocalDateTime.of(2026, 7, 4, 10, 0), 30 * min), songs(6))
         val months = WrappedBuilder.timeline(WrappedBuilder.parse("2026")!!, summary)
@@ -102,6 +133,17 @@ class WrappedRedesignGuardTest {
         val tiny = all + Play("cloud", LocalDateTime.of(2026, 3, 2, 15, 0), min / 2)
         val crumbs = ListeningStats.summarize(year, tiny, songs(6), sourceOf = { if (it == "cloud") ListeningStats.SOURCE_CLOUD else ListeningStats.SOURCE_ONLINE })
         assertNull("half a minute in 160 is less than one percent", WrappedBuilder.sound(crumbs))
+
+        // 70 % online, 29.6 % on the phone, 0.4 % from the cloud: the card shows two sources, never «Tu nube: 0 %».
+        assertEquals(
+            "under one percent left out; the rest adds up to 100",
+            listOf(ListeningStats.SOURCE_ONLINE to 70, ListeningStats.SOURCE_PHONE to 30),
+            WrappedBuilder.soundShares(Card.Sound(phoneMs = 296L, cloudMs = 4L, onlineMs = 700L)),
+        )
+        val thirds = WrappedBuilder.soundShares(Card.Sound(1L, 1L, 1L))
+        assertEquals("the ring closes", 100, thirds.sumOf { it.second })
+        assertTrue(thirds.all { it.second >= 33 })
+        assertEquals(listOf(ListeningStats.SOURCE_ONLINE to 83, ListeningStats.SOURCE_PHONE to 17), WrappedBuilder.soundShares(card))
     }
 
     @Test
@@ -172,9 +214,21 @@ class WrappedRedesignGuardTest {
     }
 
     @Test
+    fun `the albums keep their time, the sources their shares, and a short window the collage and the month on screen`() {
+        val stories = code(main("ui/newui/AuraWrappedStories.kt"))
+        assertTrue("albums 2 to 5 with their time, as in 2.0.70-beta1", stories.contains("time = StatsFormat.hoursMinutes(entry.playTimeMs),"))
+        assertTrue("the time after the name, never cut by it", stories.contains("modifier = Modifier.weight(1f, fill = false),\n        )\n        Text(time,"))
+        assertTrue("the ring and its legend from the shares", stories.contains("WrappedBuilder.soundShares(card).map { (source, percent) ->"))
+        assertTrue("the room a card has inside its padding", stories.contains("room = (viewport - 48.dp).coerceAtLeast(0.dp),"))
+        assertTrue("the collage never taller than that room", stories.contains("val cap = min(340.dp, room)") && stories.contains(".widthIn(max = cap)"))
+        assertTrue("its year shrinks with it", stories.contains("style = label.copy(fontSize = label.fontSize * shrink, lineHeight = label.lineHeight * shrink),"))
+        assertTrue("a month's calendar neither", stories.contains("Box(Modifier.widthIn(max = if (period.month == null) 460.dp else min(460.dp, room))) {"))
+    }
+
+    @Test
     fun `the new numbers come from the phone - the period before is read once, and only shown with enough music`() {
         val vm = code(main("viewmodels/WrappedViewModel.kt"))
-        assertTrue(vm.contains("val range = p.previous().range"))
+        assertTrue("the same stretch while the period runs", vm.contains("val range = WrappedBuilder.previousRange(p, LocalDateTime.now())"))
         assertTrue(vm.contains("database.statsPlayCountInRange(range.startStored, range.endStored)"))
         assertTrue(vm.contains("database.statsPlayTimeInRange(range.startStored, range.endStored) / 60_000L"))
         assertTrue("only when that period had its own summary", vm.contains("minutes.takeIf { WrappedBuilder.hasEnough(plays, it) }"))

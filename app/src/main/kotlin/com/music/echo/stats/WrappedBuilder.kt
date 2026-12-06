@@ -43,8 +43,9 @@ object WrappedBuilder {
         data class FirstSong(val song: ListeningStats.Entry, val at: LocalDateTime) : Card
 
         /**
-         * [previousMinutes]: the period before's minutes, only when that period had enough music ([hasEnough]); [since]: the
-         * day the phone's history begins, when it begins inside this period after its first day.
+         * [previousMinutes]: the period before's minutes (only up to the same point while this one runs, [previousRange]), only
+         * when that stretch had enough music ([hasEnough]); [since]: the day the phone's history begins, when it begins inside
+         * this period after its first day.
          */
         data class Minutes(
             val minutes: Long,
@@ -194,10 +195,41 @@ object WrappedBuilder {
         return Card.Sound(t[ListeningStats.SOURCE_PHONE], t[ListeningStats.SOURCE_CLOUD], t[ListeningStats.SOURCE_ONLINE])
     }
 
+    /**
+     * The [Card.Sound] sources as (source, whole percent), the biggest first: only those with 1 % or more of the time (the
+     * rule of [sound]), never one at 0 %, rounded so that they add up to 100 and the ring closes.
+     */
+    fun soundShares(card: Card.Sound): List<Pair<Int, Int>> {
+        val times = listOf(
+            ListeningStats.SOURCE_PHONE to card.phoneMs,
+            ListeningStats.SOURCE_CLOUD to card.cloudMs,
+            ListeningStats.SOURCE_ONLINE to card.onlineMs,
+        )
+        val total = times.sumOf { it.second }
+        if (total <= 0L) return emptyList()
+        val shown = times.filter { it.second * 100 >= total }.sortedByDescending { it.second }
+        val kept = shown.sumOf { it.second }
+        val floors = shown.map { (it.second * 100 / kept).toInt() }
+        // The points the rounding down lost go to the largest remainders.
+        val extra = shown.indices.sortedByDescending { shown[it].second * 100 % kept }.take(100 - floors.sum()).toSet()
+        return shown.mapIndexed { i, (source, _) -> source to floors[i] + if (i in extra) 1 else 0 }
+    }
+
     /** How much [now] grew (+) or shrank (−) against [before], in whole percents; null without a period before. */
     fun changePercent(now: Long, before: Long?): Int? {
         if (before == null || before <= 0L) return null
         return ((now - before) * 100 / before).toInt()
+    }
+
+    /**
+     * What [changePercent] weighs the minutes against: the whole period before once [period] is over; while [period] still
+     * runs at [now], the period before only up to the same point (December 1–10 against November 1–10), so a month or a
+     * year under way is never set against a whole one.
+     */
+    fun previousRange(period: Period, now: LocalDateTime): ListeningStats.Range {
+        val before = period.previous().range
+        if (now !in period.range) return before
+        return ListeningStats.Range(before.start, if (period.month != null) now.minusMonths(1) else now.minusYears(1))
     }
 
     /** The bars of the minutes card: the listening time of each month of a year, or of each day of a month. */

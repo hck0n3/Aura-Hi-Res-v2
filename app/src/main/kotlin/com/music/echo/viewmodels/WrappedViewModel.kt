@@ -221,11 +221,12 @@ constructor(
     }
 
     /**
-     * The minutes of the period before (last year, last month), for «+12 % que en …», only when that period had enough music
-     * to have a summary of its own ([WrappedBuilder.hasEnough]); null otherwise or on a failure (the card then says nothing).
+     * The minutes of the period before (last year, last month; only up to the same point while [p] still runs,
+     * [WrappedBuilder.previousRange]), for «+12 % que en …», only when that stretch had enough music to have a summary of its
+     * own ([WrappedBuilder.hasEnough]); null otherwise or on a failure (the card then says nothing).
      */
     private suspend fun previousMinutes(p: WrappedBuilder.Period): Long? {
-        val range = p.previous().range
+        val range = WrappedBuilder.previousRange(p, LocalDateTime.now())
         return try {
             val plays = database.statsPlayCountInRange(range.startStored, range.endStored)
             val minutes = database.statsPlayTimeInRange(range.startStored, range.endStored) / 60_000L

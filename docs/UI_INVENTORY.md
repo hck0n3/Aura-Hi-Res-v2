@@ -6023,21 +6023,21 @@ misma portada grande repetida.
 
 | Historia | Qué cambia |
 |---|---|
-| Inicio («Tu año en Aura AAAA») | Un collage 3×3 (o 2×2) de las portadas de tus canciones más escuchadas con el año encima; con menos de 4 portadas, las caras de tus artistas como antes. |
+| Inicio («Tu año en Aura AAAA») | Un collage 3×3 (o 2×2) de las portadas de tus canciones más escuchadas con el año encima; con menos de 4 portadas, las caras de tus artistas como antes. En una ventana baja (móvil girado) el collage y el año se ven enteros, más pequeños. |
 | **Nueva:** «Así empezó tu año» / «Así empezó tu mes» | La primera canción que escuchaste en el periodo: su portada, la hora en grande, la fecha y «canción · artista»; suena esa canción. Solo si hay una primera escucha. |
-| Tus minutos | La cifra que sube; «Desde el …» cuando tu historial empieza dentro del periodo; una píldora «Un N % más / menos que en …» o «Lo mismo que en …» (el año o mes anterior, solo si tuvo música suficiente); cuatro cifras (reproducciones, días con música, canciones, artistas) en lugar de la frase de detalle (la imagen compartida conserva la frase); barras por mes («Tu mes con más música: …») o por día. |
+| Tus minutos | La cifra que sube; «Desde el …» cuando tu historial empieza dentro del periodo; una píldora «Un N % más / menos que en …» o «Lo mismo que en …» (el año o mes anterior; mientras el periodo sigue en curso, solo hasta el mismo día; solo si tuvo música suficiente); cuatro cifras (reproducciones, días con música, canciones, artistas) en lugar de la frase de detalle (la imagen compartida conserva la frase); barras por mes («Tu mes con más música: …») o por día. |
 | Tu día de la semana | Barras de los 7 días, en el orden de la semana de tu idioma, con tu día resaltado. |
 | Tu hora | Un reloj de 24 horas con tu hora resaltada (luna de noche, nota de día). |
 | Tus artistas | Podio 2-1-3 con sus fotos y escalones según su tiempo; el 4 y el 5 en filas debajo. |
 | Cuota del nº 1 | Un anillo con el porcentaje alrededor de su foto. |
 | Tus canciones | Cuenta atrás del 5 al 1: portada, barra según su tiempo, «N veces» y el tiempo. En pantalla ancha, la portada del nº 1 grande al lado. |
 | La más repetida | Igual (portada grande y textos). |
-| Tus álbumes | Collage: el nº 1 grande y del 2 al 5 con su número; nombre del nº 1 y la lista del 2 al 5. |
+| Tus álbumes | Collage: el nº 1 grande y del 2 al 5 con su número; nombre del nº 1 y la lista del 2 al 5, cada uno con su tiempo. |
 | Tus géneros | Una barra repartida por géneros y las filas con su mosaico de portadas (en pantalla ancha, también el del nº 1 en grande). |
 | Artistas que descubriste | Una rejilla de hasta 6 caras con sus nombres (el más escuchado con aro); con uno solo, su foto como antes. El detalle ya no repite la cifra: «El que más pusiste: …». |
 | Tu día top | Una hoja de calendario con el día y hasta 3 portadas de lo que sonó ese día. |
-| Tu racha más larga | Un calendario del año (o del mes) con la racha marcada y tu día top con estrella. |
-| **Nueva:** «De dónde salió tu música» | Un anillo y su leyenda: tu móvil / tu nube / en línea, en porcentaje. Solo si escuchaste de al menos dos orígenes (cada uno con un 1 % o más). Va antes de la personalidad. |
+| Tu racha más larga | Un calendario del año (o del mes) con la racha marcada y tu día top con estrella; el del mes se ve entero también en una ventana baja. |
+| **Nueva:** «De dónde salió tu música» | Un anillo y su leyenda: tu móvil / tu nube / en línea, en porcentaje. Solo si escuchaste de al menos dos orígenes (cada uno con un 1 % o más); un origen por debajo del 1 % no sale, y los que salen suman 100 %. Va antes de la personalidad. |
 | Tu personalidad musical | Un emblema con su icono y hasta 3 números que la decidieron («El N % de tu música, de noche…»), en lugar de la fila de caras. |
 | Resumen final | Un póster: portadas, tus artistas y tus canciones, los minutos, el género y la personalidad; «Compartir como imagen» y su nota siguen igual. |
 | Pantalla ancha (TV, tableta, plegable abierto en horizontal, móvil girado) | Las historias llegan a 960 dp: el dibujo a la izquierda y las palabras a la derecha. En vertical, una columna de hasta 560 dp como antes. La TV lo recibe con su ajuste a la sala (anexo anterior). |

@@ -501,6 +501,8 @@ internal fun AuraWrappedStories(
                                     settled = settled,
                                     reducedMotion = reducedMotion,
                                     artSize = min(storyWidth * 0.5f, artCap),
+                                    // The height a card has inside its padding (24 dp above and below).
+                                    room = (viewport - 48.dp).coerceAtLeast(0.dp),
                                     twoColumns = twoColumns,
                                     accent = ink,
                                 )
@@ -881,6 +883,7 @@ private fun AuraWrappedStoryCard(
     settled: Boolean,
     reducedMotion: Boolean,
     artSize: Dp,
+    room: Dp,
     twoColumns: Boolean,
     accent: Color,
 ) {
@@ -909,7 +912,7 @@ private fun AuraWrappedStoryCard(
                 if (songs.size >= 4) {
                     AuraWrappedSplit(
                         twoColumns,
-                        visual = { AuraWrappedCollage(songs, period, settled, reducedMotion) },
+                        visual = { AuraWrappedCollage(songs, period, room, settled, reducedMotion) },
                         words = {
                             AuraWrappedIn(1, settled, reducedMotion) { AuraWrappedStoryHeadline(auraWrappedPeriodTitle(period), align) }
                             AuraWrappedIn(2, settled, reducedMotion) { AuraWrappedStoryDetail(stringResource(R.string.wrapped_intro_hint), align) }
@@ -1147,7 +1150,13 @@ private fun AuraWrappedStoryCard(
                         }
                         entries.drop(1).forEachIndexed { i, entry ->
                             AuraWrappedIn(7 + i, settled, reducedMotion) {
-                                AuraWrappedRankLine(rank = i + 2, text = entry.name, detail = entry.subtitle?.takeIf { it.isNotBlank() }, accent = accent)
+                                AuraWrappedRankLine(
+                                    rank = i + 2,
+                                    text = entry.name,
+                                    detail = entry.subtitle?.takeIf { it.isNotBlank() },
+                                    time = StatsFormat.hoursMinutes(entry.playTimeMs),
+                                    accent = accent,
+                                )
                             }
                         }
                     },
@@ -1287,7 +1296,8 @@ private fun AuraWrappedStoryCard(
                     },
                     visual = {
                         AuraWrappedIn(3, settled, reducedMotion) {
-                            Box(Modifier.widthIn(max = 460.dp)) {
+                            // A month's grid is almost as tall as wide: never wider than the card's room is tall.
+                            Box(Modifier.widthIn(max = if (period.month == null) 460.dp else min(460.dp, room))) {
                                 AuraWrappedCalendar(
                                     year = period.year,
                                     month = period.month,
@@ -1423,20 +1433,28 @@ private fun AuraWrappedSplit(
     }
 }
 
-/** The opening: the period's top covers as a 3×3 (or 2×2) collage, each falling into place, with the year written over it. */
+/**
+ * The opening: the period's top covers as a 3×3 (or 2×2) collage, each falling into place, with the year written over it.
+ * Never taller than the card's [room], the year shrinking with it: a short window (a phone on its side) keeps all of it on
+ * screen.
+ */
 @Composable
 private fun AuraWrappedCollage(
     songs: List<ListeningStats.Entry>,
     period: WrappedBuilder.Period,
+    room: Dp,
     settled: Boolean,
     reducedMotion: Boolean,
 ) {
     val n = if (songs.size >= 9) 3 else 2
     val gap = 6.dp
+    val cap = min(340.dp, room)
+    val label = if (period.month == null) AuraWrappedHuge.copy(fontSize = 84.sp, lineHeight = 88.sp) else AuraWrappedBig
+    val shrink = cap / 340.dp
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth(0.9f)
-            .widthIn(max = 340.dp)
+            .widthIn(max = cap)
             .aspectRatio(1f)
             .clip(AuraShapes.Card),
     ) {
@@ -1460,7 +1478,7 @@ private fun AuraWrappedCollage(
         )
         Text(
             text = auraWrappedPeriodLabel(period),
-            style = if (period.month == null) AuraWrappedHuge.copy(fontSize = 84.sp, lineHeight = 88.sp) else AuraWrappedBig,
+            style = label.copy(fontSize = label.fontSize * shrink, lineHeight = label.lineHeight * shrink),
             color = AuraPalette.OnGround,
             textAlign = TextAlign.Center,
             modifier = Modifier
@@ -1677,9 +1695,9 @@ private fun AuraWrappedRankBadge(rank: Int, modifier: Modifier) {
     )
 }
 
-/** «2  Name · detail» on one line. */
+/** «2  Name · detail» on one line, and its [time] after it, never cut by a long name. */
 @Composable
-private fun AuraWrappedRankLine(rank: Int, text: String, detail: String?, accent: Color) {
+private fun AuraWrappedRankLine(rank: Int, text: String, detail: String?, time: String, accent: Color) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("$rank", style = AuraType.CalloutTitle, color = accent, maxLines = 1, overflow = AuraDefaultOverflow)
         Text(
@@ -1688,7 +1706,9 @@ private fun AuraWrappedRankLine(rank: Int, text: String, detail: String?, accent
             color = AuraPalette.OnGround,
             maxLines = 1,
             overflow = AuraDefaultOverflow,
+            modifier = Modifier.weight(1f, fill = false),
         )
+        Text(time, style = AuraType.RowSubtitle, color = AuraPalette.OnGroundMuted, maxLines = 1)
     }
 }
 
@@ -1789,17 +1809,15 @@ private fun AuraWrappedLegend(text: String, color: Color) {
     }
 }
 
-/** The sources of a «where your music came from» card with time, the biggest first: the name to write and its percent. */
-private fun auraWrappedSoundParts(card: WrappedBuilder.Card.Sound): List<Pair<Int, Int>> {
-    val total = (card.phoneMs + card.cloudMs + card.onlineMs).coerceAtLeast(1L)
-    return listOf(
-        R.string.wrapped_sound_phone to card.phoneMs,
-        R.string.wrapped_sound_cloud to card.cloudMs,
-        R.string.wrapped_sound_online to card.onlineMs,
-    ).filter { it.second > 0L }
-        .sortedByDescending { it.second }
-        .map { it.first to (it.second * 100 / total).toInt() }
-}
+/** The sources of a «where your music came from» card ([WrappedBuilder.soundShares]): the name to write and its percent. */
+private fun auraWrappedSoundParts(card: WrappedBuilder.Card.Sound): List<Pair<Int, Int>> =
+    WrappedBuilder.soundShares(card).map { (source, percent) ->
+        when (source) {
+            ListeningStats.SOURCE_PHONE -> R.string.wrapped_sound_phone
+            ListeningStats.SOURCE_CLOUD -> R.string.wrapped_sound_cloud
+            else -> R.string.wrapped_sound_online
+        } to percent
+    }
 
 /** One fixed colour per source, so the ring and its legend match on every card. */
 @Composable
