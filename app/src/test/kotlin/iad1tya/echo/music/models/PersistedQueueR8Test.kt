@@ -20,6 +20,7 @@ class PersistedQueueR8Test {
         listOf(
             "-keep class iad1tya.echo.music.models.PersistQueue",
             "-keep class iad1tya.echo.music.models.PersistPlayerState",
+            "-keep class iad1tya.echo.music.models.PersistOfflineSwap",
             "-keep class iad1tya.echo.music.models.MediaMetadata {",
             "-keep class iad1tya.echo.music.models.MediaMetadata\$*",
             "-keep class iad1tya.echo.music.models.QueueData",
@@ -32,7 +33,7 @@ class PersistedQueueR8Test {
     @Test
     fun persistedClassesStayInTheKeptPackage() {
         // If MediaMetadata or the persisted queue classes move, the keep rules above silently stop applying.
-        listOf(PersistQueue::class, PersistPlayerState::class, MediaMetadata::class).forEach {
+        listOf(PersistQueue::class, PersistPlayerState::class, PersistOfflineSwap::class, MediaMetadata::class).forEach {
             assertTrue(it.java.name.startsWith("iad1tya.echo.music.models."))
         }
     }
@@ -47,6 +48,7 @@ class PersistedQueueR8Test {
     fun everyClassInTheSavedQueueDeclaresItsOwnSerialVersionUid() {
         val classes = listOf<Class<*>>(
             PersistQueue::class.java,
+            PersistOfflineSwap::class.java,
             QueueType::class.java,
             QueueType.LIST::class.java,
             QueueType.YOUTUBE::class.java,

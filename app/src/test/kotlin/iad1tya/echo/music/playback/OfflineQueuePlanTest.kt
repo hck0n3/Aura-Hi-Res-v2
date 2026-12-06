@@ -123,8 +123,9 @@ class OfflineQueuePlanTest {
         original: List<String>,
         shuffle: Boolean = false,
         repeatAll: Boolean = false,
+        playOrder: List<Int>? = null,
     ): Pair<List<String>, OfflineQueuePlan.Restore> {
-        val plan = OfflineQueuePlan.restorePlan(entries, current, heard, original, shuffle, repeatAll)
+        val plan = OfflineQueuePlan.restorePlan(entries, current, heard, original, shuffle, repeatAll, playOrder)
         val after = replay(entries, plan.ops, original)
         assertEquals("the plan's own picture matches what the player ends with", after, plan.entries.map { it.id })
         return after to plan
@@ -249,6 +250,98 @@ class OfflineQueuePlanTest {
         )
         assertEquals(listOf("A", "k1", "f1", "n1", "n2"), after)
         assertEquals(3, plan.restored)
+    }
+
+    // ---- owner 2026-12-06: «que cuando venga el internet vuelva a la anterior como estaba» ------------------------------
+
+    private val U = OfflineQueuePlan.Role.USER
+
+    /** His edits while offline: matched by song id, in order; what he queued is his, what he took out does not come back. */
+    @Test
+    fun `the live queue is read against the switch by song id`() {
+        val entries = q("h0" to P, "A" to P, "k1" to K, "f1" to F, "k2" to K, "f2" to F)
+        // «Reproducir a continuación» X, «Añadir a la cola» Y, k2 and f2 taken out, k1 dragged after f1.
+        val matched = OfflineQueuePlan.reconcile(entries, listOf("h0", "A", "X", "f1", "k1", "Y"))
+        assertEquals(listOf("h0", "A", "X", "f1", "k1", "Y"), matched.entries.map { it.id })
+        assertEquals(listOf(P, P, U, F, K, U), matched.entries.map { it.role })
+        assertEquals("a fill song taken out is just gone", listOf("k2"), matched.removed)
+        // The same song twice: each entry is used once, in order.
+        val twice = OfflineQueuePlan.reconcile(q("A" to P, "s" to K, "s" to F), listOf("A", "s", "s", "s"))
+        assertEquals(listOf(P, K, F, U), twice.entries.map { it.role })
+    }
+
+    @Test
+    fun `what he put next stays next and the originals follow it`() {
+        val (after, _) = restore(
+            q("h0" to P, "A" to P, "X" to U, "k1" to K, "f1" to F),
+            current = 1,
+            heard = emptySet(),
+            original = listOf("n1", "k1", "n2"),
+        )
+        assertEquals(listOf("h0", "A", "X", "n1", "k1", "n2"), after)
+    }
+
+    @Test
+    fun `what he added at the end stays at the end`() {
+        val (after, _) = restore(
+            q("A" to P, "k1" to K, "f1" to F, "f2" to F, "Y" to U),
+            current = 0,
+            heard = emptySet(),
+            original = listOf("n1", "k1"),
+        )
+        assertEquals(listOf("A", "n1", "k1", "Y"), after)
+    }
+
+    @Test
+    fun `an original he queued again is his and never comes twice`() {
+        val (after, plan) = restore(
+            q("A" to P, "n1" to U, "k1" to K, "f1" to F),
+            current = 0,
+            heard = emptySet(),
+            original = listOf("n1", "k1", "n2"),
+        )
+        assertEquals(listOf("A", "n1", "k1", "n2"), after)
+        assertTrue("his song is never moved", plan.ops.none { it is OfflineQueuePlan.Op.Move })
+    }
+
+    /** The caller passes what he took out with what was heard: it does not come back. */
+    @Test
+    fun `an original he took out does not come back`() {
+        val (after, _) = restore(q("A" to P, "f1" to F), current = 0, heard = setOf("k1"), original = listOf("n1", "k1", "n2"))
+        assertEquals(listOf("A", "n1", "n2"), after)
+    }
+
+    /** Rows 705 (b) / 717 (b): with shuffle the order it had comes back, never a new draw. */
+    @Test
+    fun `with shuffle the order it had comes back`() {
+        // Index order: A(current) k1 f1 f2 X(his, right after A in play order). Play order: f1 (heard), A, X, f2, k1.
+        val entries = q("A" to P, "k1" to K, "f1" to F, "f2" to F, "X" to U)
+        val (after, plan) = restore(
+            entries,
+            current = 0,
+            heard = setOf("f1"),
+            original = listOf("n1", "k1", "n2", "old"),
+            shuffle = true,
+            playOrder = listOf(2, 0, 4, 3, 1),
+        )
+        assertEquals(listOf("A", "k1", "f1", "X", "n1", "n2", "old"), after)
+        val order = plan.order!!.map { after[it] }
+        assertEquals(listOf("f1", "A", "X", "n1", "k1", "n2", "old"), order)
+        // Without the live play order (or with a broken one) the order is left to the shuffle, as before.
+        assertNull(OfflineQueuePlan.restorePlan(entries, 0, setOf("f1"), listOf("n1"), true, false).order)
+        assertNull(OfflineQueuePlan.restorePlan(entries, 0, setOf("f1"), listOf("n1"), true, false, listOf(0, 0, 1, 2, 3)).order)
+        assertNull("linear play needs no order", OfflineQueuePlan.restorePlan(entries, 0, emptySet(), listOf("n1"), false, false, listOf(0, 1, 2, 3, 4)).order)
+    }
+
+    @Test
+    fun `the saved roles read back exactly, and a damaged file restores nothing`() {
+        val entries = q("a" to P, "b" to K, "c" to F, "d" to U)
+        val roles = OfflineQueuePlan.encodeRoles(entries)
+        assertEquals("PKFU", roles)
+        val back = OfflineQueuePlan.decodeEntries(entries.map { it.id }, roles)!!
+        assertEquals(entries.map { it.id to it.role }, back.map { it.id to it.role })
+        assertNull(OfflineQueuePlan.decodeEntries(listOf("a"), "PK"))
+        assertNull(OfflineQueuePlan.decodeEntries(listOf("a"), "Z"))
     }
 
     /** C4: the probe is the next original song that needs the network and was not heard. */

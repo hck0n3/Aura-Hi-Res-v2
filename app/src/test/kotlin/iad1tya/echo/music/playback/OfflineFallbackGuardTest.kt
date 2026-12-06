@@ -496,6 +496,79 @@ class OfflineFallbackGuardTest {
         assertTrue(aura.contains("contentDescription = stringResource(R.string.home_offline_continue),"))
     }
 
+    /**
+     * Row 953 (owner 2026-12-06: «la cola se reemplace por lo que está disponible sin conexión, pero que cuando venga el internet
+     * vuelva a la anterior como estaba»). The way back keeps the shuffle order it had, survives a process or service death
+     * (saved next to the queue, taken back parked), keeps the user's own edits (matched by song id, never a new queue), and with
+     * the manual switch on waits parked for it to go off. Rows 705/717 limits (a) and (b).
+     */
+    @Test
+    fun `row 953 - the queue comes back as it was`() {
+        fun body(signature: String): String {
+            val at = service.indexOf(signature)
+            assertTrue("$signature not found", at >= 0)
+            return service.substring(at).substringBefore("\n    }\n")
+        }
+        // Edits: matched by song id; only another generation (a new queue), a mirror, a room or Cast is left alone.
+        assertFalse("the strict check that dropped the originals on any edit is gone", service.contains("offlineQueueSwapIntact"))
+        val reconcile = body("private fun reconcileOfflineQueueSwap(swap: OfflineQueueSwap): Boolean {")
+        assertTrue(reconcile.contains("if (swap.generation != queueGeneration || !offlineQueueEditable()) return false"))
+        assertTrue(reconcile.contains("OfflineQueuePlan.reconcile(swap.entries, live)"))
+        assertTrue(reconcile.contains("swap.removed.addAll(matched.removed)"))
+        for (site in listOf(
+            "private fun restoreQueueAfterOffline(): Boolean {",
+            "private fun parkOfflineQueue(probe: Boolean = true): Boolean {",
+            "private fun startOfflineQueueSwap(notify: Boolean): Boolean {",
+        )) {
+            assertTrue(site, body(site).contains("reconcileOfflineQueueSwap("))
+        }
+        assertTrue(service.contains("val swapNow = offlineQueueSwap?.takeIf { reconcileOfflineQueueSwap(it) }"))
+        // Shuffle: the order it had, never a new draw, and not re-drawn at the next boundary.
+        val restore = body("private fun restoreQueueAfterOffline(): Boolean {")
+        assertTrue(restore.contains("heard = if (swap.removed.isEmpty()) swap.heard else swap.heard + swap.removed,"))
+        assertTrue(restore.contains("playOrder = if (shuffle) fullPlayOrder() else null,"))
+        assertTrue(restore.contains("if (order != null && order.size == player.mediaItemCount) setShuffleOrderAsItWas(order)"))
+        val asItWas = body("private fun setShuffleOrderAsItWas(order: IntArray) {")
+        assertTrue(asItWas.contains("applyingShuffleOrder = true"))
+        assertTrue(asItWas.contains("shuffleOrderStale = false"))
+        // Manual switch on when the network returns: kept parked, never probed, back when it goes off.
+        val finished = body("private fun finishOfflineQueue(networkProven: Boolean) {")
+        assertTrue(finished.contains("val restored = if (dataStore.get(OfflineModeKey, false)) {\n            parkOfflineQueue(probe = false)"))
+        assertTrue(body("private fun leaveParkedOfflineQueue(how: String) {")
+            .contains("if (offlineQueueSwap?.parked != true || dataStore.get(OfflineModeKey, false)) return"))
+        assertTrue(body("private fun probeNetworkForParkedQueue(swap: OfflineQueueSwap) {").contains("if (dataStore.get(OfflineModeKey, false)) return"))
+        assertTrue(service.contains(".drop(1)\n                .collect { manual -> if (!manual) onManualOfflineSwitchedOff() }"))
+        val manualOff = body("private fun onManualOfflineSwitchedOff() {")
+        assertTrue(manualOff.contains("NetworkState.validated.value -> leaveParkedOfflineQueue(\"manual_off\")"))
+        assertTrue(manualOff.contains("hasLiveInternetConnection() -> probeNetworkForParkedQueue(swap)"))
+        // Saved with the queue (the same save, so the pair belongs together), deleted with it, heard kept by the 10 s checkpoint.
+        val save = body("private fun saveQueueToDisk(synchronous: Boolean = false) {")
+        assertTrue(save.contains("val persistSwap = if (keepSavedSwap) null else offlineSwapSnapshot()"))
+        assertTrue(save.indexOf("if (!keepSavedSwap) writeOfflineSwapFile(persistSwap)") >
+            save.indexOf("writePersistedFileAtomically(PERSISTENT_QUEUE_FILE, persistQueue)"))
+        assertTrue(service.contains("runCatching { savePlaybackPositionToDisk() }\n                        if (offlineSwapPersistDirty) saveOfflineSwapToDisk()"))
+        assertTrue(body("private fun dropOfflineQueueSwap() {").contains("if (offlineQueueSwap != null) queueDirty = true"))
+        assertTrue(body("private fun clearPersistedQueueFiles() {").contains("PERSISTENT_OFFLINE_SWAP_FILE"))
+        // Read on IO at the restore, taken back parked once the queue landed and the saved index applied; nothing else
+        // switches or tops up that queue meanwhile.
+        assertTrue(service.contains("scope.launch(Dispatchers.IO) { read.complete(runCatching { readSavedOfflineSwap() }.getOrNull()) }"))
+        val seeded = body("internal fun seedAfterInitialLoad(generation: Int) {")
+        assertTrue(seeded.indexOf("adoptSavedOfflineSwap(generation)") in 1 until seeded.indexOf("startOfflineQueueSwap(notify = false)"))
+        val adopt = body("private fun adoptSavedOfflineSwap(generation: Int) {")
+        assertTrue(adopt.contains("playerStateRestoreDone.first { it }"))
+        assertTrue(adopt.contains("val waits = PlaybackOfflineSession.isActive || dataStore.get(OfflineModeKey, false)"))
+        assertTrue(adopt.contains("if (parkOfflineQueue(probe = !waits && !validated && hasLiveInternetConnection()) && !waits && validated) {"))
+        assertTrue(adopt.contains("leaveParkedOfflineQueue(\"restart\")"))
+        assertFalse("rule 7: no timer, no loop", adopt.contains("delay(") || adopt.contains("while"))
+        assertTrue(body("private fun startOfflineQueueSwap(notify: Boolean): Boolean {").contains("offlineSwapAdoptionPending()) return false"))
+        assertTrue(body("internal fun extendOfflineQueue(resume: Boolean, force: Boolean = false): Boolean {").contains("offlineSwapAdoptionPending()) return false"))
+        val read = body("private fun readSavedOfflineSwap(): SavedOfflineSwap? {")
+        assertTrue("a damaged file restores nothing", read.contains("requireNotNull(OfflineQueuePlan.decodeEntries(saved.entryIds, saved.entryRoles))"))
+        // R8 (rows 345/444): the class keeps its name and its own serialVersionUID.
+        assertTrue(File(root, "app/proguard-rules.pro").readText().contains("-keep class iad1tya.echo.music.models.PersistOfflineSwap { *; }"))
+        assertTrue(main("models/PersistOfflineSwap.kt").contains("private const val serialVersionUID: Long = 1L"))
+    }
+
     /** (d) + (e) */
     @Test
     fun `a new item gets its own stale retry and an unblocked network is a network change`() {
