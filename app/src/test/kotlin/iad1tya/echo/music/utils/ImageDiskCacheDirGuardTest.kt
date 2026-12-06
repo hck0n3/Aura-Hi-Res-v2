@@ -9,7 +9,7 @@ import org.junit.Test
 /**
  * Registry row ROWND2 (owner 2026-12-06, data saving): the covers' disk cache lives in filesDir/coil, because Android
  * empties cacheDir when storage runs low and every cover was then downloaded again. The old cacheDir/coil is moved
- * once, never on the main thread at startup; the recognizer widget and the lyrics card share the app's loader.
+ * once, never on the main thread at startup; the recognizer widget, the lyrics card and the shared lyrics image use the app's loader.
  */
 class ImageDiskCacheDirGuardTest {
     private val root: File by lazy {
@@ -61,13 +61,19 @@ class ImageDiskCacheDirGuardTest {
     }
 
     @Test
-    fun `the recognizer widget and the lyrics card use the app's shared loader`() {
+    fun `the recognizer widget, the lyrics card and the shared lyrics image use the app's shared loader`() {
         val recognizer = src("app/src/main/kotlin/com/music/echo/widget/MusicRecognizerWidgetService.kt")
         assertTrue(recognizer.contains("private val imageLoader\n        get() = applicationContext.imageLoader"))
         assertFalse(recognizer.contains("ImageLoader.Builder("))
         val card = src("app/src/main/kotlin/com/music/echo/ui/component/LyricsImageCard.kt")
         assertTrue(card.contains("val loader = context.imageLoader"))
         assertFalse(card.contains("ImageLoader(context)"))
+        // the shared image itself (Lyrics.kt createLyricsImage) reuses the cover the preview already loaded
+        val share = src("app/src/main/kotlin/com/music/echo/utils/ComposeToImage.kt")
+        assertTrue(share.contains("val imageLoader = context.imageLoader"))
+        assertFalse(share.contains("ImageLoader(context)"))
+        assertTrue("the shared loader may hand out a hardware bitmap otherwise", share.contains(".allowHardware(false)"))
+        assertFalse("the cover belongs to the shared memory cache", share.contains("coverArtBitmap?.recycle()") || share.contains("coverArtBitmap.recycle()"))
         // both run in the main process: nothing in the manifest moves them elsewhere
         val manifest = src("app/src/main/AndroidManifest.xml")
         val service = manifest.substringAfter("android:name=\".widget.MusicRecognizerWidgetService\"").substringBefore("/>")
