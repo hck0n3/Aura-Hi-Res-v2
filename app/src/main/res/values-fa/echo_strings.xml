@@ -836,6 +836,7 @@
     <string name="songs_count">%s آهنگ</string>
     <string name="repeat">تکرار</string>
     <string name="monthly_listeners">ماهانه</string>
+    <string name="artist_monthly_listeners">%1$s شنونده ماهانه</string>
     <string name="unlock_queue">باز کردن قفل صف</string>
     <string name="lock_queue">قفل کردن صف</string>
 <!--    //Members-->

@@ -1074,7 +1074,7 @@ private fun PaneYtArtist(env: PaneEnv, pick: AuraSearchPick, item: ArtistItem, l
         sections.firstOrNull { it.isSongList() }?.items.orEmpty().filterIsInstance<SongItem>().map { it.toPaneTrack() }
     }
     val entry = remember(artist) { auraSearchEntry(artist) }
-    val listeners = page?.monthlyListenerCount?.takeIf { it.isNotBlank() }?.let { "$it ${stringResource(R.string.monthly_listeners)}" }
+    val listeners = iad1tya.echo.music.utils.ArtistMonthlyListeners.pageCount(page)?.let { stringResource(R.string.artist_monthly_listeners, it) }
     val subscribers = page?.subscriberCountText?.takeIf { it.isNotBlank() }?.let { "$it ${stringResource(R.string.subscribers)}" }
     val lines = listOfNotNull(listeners ?: subscribers)
 

@@ -15,6 +15,7 @@ import com.music.innertube.models.filterVideoSongs
 import com.music.innertube.models.filterUnavailable
 import com.music.innertube.models.filterYoutubeShorts
 import com.music.innertube.models.oddElements
+import com.music.innertube.models.audienceText
 import com.music.innertube.models.splitBySeparator
 import com.music.innertube.utils.parseTime
 
@@ -151,6 +152,7 @@ data class SearchSummaryPage(
                                 ?.buttonRenderer
                                 ?.command
                                 ?.watchPlaylistEndpoint ?: return null,
+                        audienceText = renderer.subtitle.runs?.audienceText(),
                     )
                 }
 
@@ -320,6 +322,7 @@ data class SearchSummaryPage(
                                 ?.menuNavigationItemRenderer
                                 ?.navigationEndpoint
                                 ?.watchPlaylistEndpoint ?: return null,
+                        audienceText = renderer.flexColumns.getOrNull(1)?.musicResponsiveListItemFlexColumnRenderer?.text?.runs?.audienceText(),
                     )
                 }
 

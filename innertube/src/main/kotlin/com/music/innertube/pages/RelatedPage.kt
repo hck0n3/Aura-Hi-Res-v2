@@ -10,6 +10,7 @@ import com.music.innertube.models.PlaylistItem
 import com.music.innertube.models.SongItem
 import com.music.innertube.models.YTItem
 import com.music.innertube.models.oddElements
+import com.music.innertube.models.audienceText
 import com.music.innertube.models.splitBySeparator
 
 data class RelatedPage(
@@ -177,6 +178,7 @@ data class RelatedPage(
                                 }?.menuNavigationItemRenderer
                                 ?.navigationEndpoint
                                 ?.watchPlaylistEndpoint ?: return null,
+                        audienceText = renderer.subtitle?.runs?.audienceText(),
                     )
                 }
                 else -> null

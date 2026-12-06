@@ -753,6 +753,7 @@
     <string name="songs_count">%s şarkı</string>
     <string name="repeat">Tekrarla</string>
     <string name="monthly_listeners">Aylık</string>
+    <string name="artist_monthly_listeners">%1$s aylık dinleyici</string>
     <string name="unlock_queue">Kuyruk Kilidini Aç</string>
     <string name="lock_queue">Kuyruk Kilidi</string>
 <!--    //Members-->

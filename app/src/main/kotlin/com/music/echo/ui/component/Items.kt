@@ -969,7 +969,8 @@ fun YouTubeListItem(
             subtitle = when (item) {
                 is SongItem -> joinByBullet(item.artists.joinToString { it.name }, makeTimeString(item.duration?.times(1000L)))
                 is AlbumItem -> joinByBullet(item.artists?.joinToString { it.name }, item.year?.toString())
-                is ArtistItem -> null
+                // Row ROWNE1: an artist's monthly listeners (none: no line).
+                is ArtistItem -> iad1tya.echo.music.utils.rememberArtistMonthlyListeners(item)
                 is PlaylistItem -> joinByBullet(item.author?.name, item.songCountText)
             },
             badges = badges,
@@ -1079,7 +1080,8 @@ fun YouTubeGridItem(
             is SongItem -> joinByBullet(item.artists.joinToString { it.name }, makeTimeString(item.duration?.times(1000L)))
             is AlbumItem -> if (albumSubtitleYearOnly) item.year?.toString()
                             else joinByBullet(item.artists?.joinToString { it.name }, item.year?.toString())
-            is ArtistItem -> null
+            // Row ROWNE1: an artist's monthly listeners (none: no line).
+            is ArtistItem -> iad1tya.echo.music.utils.rememberArtistMonthlyListeners(item)
             is PlaylistItem -> joinByBullet(item.author?.name, item.songCountText)
         }
         if (subtitle != null) {

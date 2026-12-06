@@ -6340,3 +6340,16 @@ Amplía la fila 671: el chip «Ir a la lista» queda igual (fila ROWNE3).
 | Reproductor Aura ▸ cabecera | Con una cola que salió de una lista (tuya o no), la línea bajo la insignia de calidad muestra el **nombre de esa lista** y al tocarla la abre. Antes mostraba primero el **álbum** de la canción: con la cola de una lista, el nombre del álbum ya no sale en esa línea (sigue en «Ver álbum»). Sin lista de origen (radio, búsqueda, mezcla, «Pedir música», una lista borrada, una cola tomada de otro aparato), la línea es la de antes y no se toca. La línea conserva su tamaño de la 2.0.70-beta3 con o sin puerta (sin margen nuevo). Tras cerrar la cola deslizando el reproductor, o con un chip de reproducción automática elegido, la línea vuelve a ser la de antes. |
 | TV ▸ chip de arriba con el reproductor abierto | Sigue cerrando el reproductor y, si la cola salió de una lista, la abre (mismas reglas que el teléfono). «Atrás» del mando cierra el reproductor sin navegar, como antes (`TvNowPlaying.kt`, `BackHandler { state.collapseSoft() }`). |
 | Mini reproductor, Escuchar juntos, control de otro aparato | Sin cambios. |
+
+## Anexo 2026-12-06 (E1): «N oyentes mensuales» bajo el nombre de cada artista — orden del dueño (se quita un texto, por su orden)
+
+Dueño (2026-12-06): «Siempre abajo de los nombres de los artistas quiero saber sus oyentes mensuales»; sin dato en YouTube, «busca
+los de Spotify o los de Apple, y si en ninguno de esos se encuentra, pues allí no pongas nada» (fila ROWNE1).
+
+| Dónde | Qué cambia |
+|---|---|
+| Tarjetas de artista: Inicio (estantes y «Volver a escuchar»), página del artista («A los fans también…» y su «Ver todo»), «Relacionado», Buscar (resultados, mejor resultado, sugerencias, panel ancho), búsqueda del reproductor, pantallas clásicas, tarjetas de artista de la TV | Una línea gris bajo el nombre: «489 M oyentes mensuales» (de YouTube Music; si no tiene, de Spotify). Sin dato: sin línea. Con «Ver oyentes mensuales» apagado: sin línea. |
+| Página del artista ▸ «A los fans también podría gustarles» (fila 974) | **Se quita** el texto de YouTube tal cual («1,2 M de suscriptores»): por orden del dueño, bajo el nombre solo van oyentes mensuales, nunca suscriptores. |
+| Artista ▸ cabecera (móvil), panel «Acerca del artista» del reproductor, panel ancho de Buscar | La pastilla «N Mensuales» pasa a decir «N oyentes mensuales» (y el número ya no pierde la «M» en español). La pastilla «N oyentes mensuales en Spotify» sigue igual. |
+| TV ▸ cabecera del artista y panel «Información» | El número bajo el nombre dice qué es: «N oyentes mensuales» (con «Ver oyentes mensuales» encendido) o «N Suscriptores». |
+| Biblioteca (filas de artistas con su número de canciones) | Sin cambios. |

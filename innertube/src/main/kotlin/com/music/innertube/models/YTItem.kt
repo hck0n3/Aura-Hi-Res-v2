@@ -104,7 +104,7 @@ data class ArtistItem(
     val radioEndpoint: WatchEndpoint?,
     /**
      * The artist card's audience line as YouTube Music wrote it in the client's language («1,2 M de suscriptores»); null when
-     * the answer carried none. Shown under a similar artist of the artist page (owner 2026-12-06).
+     * the answer carried none. Read for the monthly listeners under the artist's name (owner 2026-12-06), never shown as it is.
      */
     val audienceText: String? = null,
 ) : YTItem() {

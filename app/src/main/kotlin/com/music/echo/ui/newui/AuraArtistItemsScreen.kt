@@ -606,8 +606,8 @@ internal fun auraVideoGridSubtitle(item: SongItem): String =
 
 /**
  * A similar artist of the artist page (owner 2026-12-06, row 974): the photo as a big rounded square, not a circle, then the
- * name and the audience line YouTube sent («1,2 M de suscriptores»); the name alone when it sent none. Its carousel on the page
- * and its «Ver todo» grid draw this same card.
+ * name and, row ROWNE1, its monthly listeners («489 M oyentes mensuales», [rememberArtistMonthlyListeners]; never subscribers);
+ * the name alone when there are none. Its carousel on the page and its «Ver todo» grid draw this same card.
  */
 @Composable
 internal fun AuraSimilarArtistCard(
@@ -619,7 +619,7 @@ internal fun AuraSimilarArtistCard(
 ) {
     AuraCoverCard(
         title = item.title,
-        subtitle = item.audienceText,
+        subtitle = iad1tya.echo.music.utils.rememberArtistMonthlyListeners(item),
         thumbnailUrl = item.thumbnail,
         seed = item.id,
         width = width,

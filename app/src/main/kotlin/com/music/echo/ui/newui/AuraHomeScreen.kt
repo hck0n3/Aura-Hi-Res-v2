@@ -989,7 +989,12 @@ fun AuraHomeScreen(
                                                             val visual = auraTypeVisual(item)
                                                             AuraCoverCard(
                                                                 title = auraLocalTitle(item),
-                                                                subtitle = auraLocalSubtitle(item),
+                                                                // Row ROWNE1: under an artist, its monthly listeners (none: no line).
+                                                                subtitle = if (item is Artist) {
+                                                                    iad1tya.echo.music.utils.rememberArtistMonthlyListeners(item.id, item.artist.name, null)
+                                                                } else {
+                                                                    auraLocalSubtitle(item)
+                                                                },
                                                                 explicit = (item as? Song)?.song?.explicit == true ||
                                                                     (item as? Album)?.album?.explicit == true,
                                                                 thumbnailUrl = auraLocalThumbnail(item),
@@ -2430,7 +2435,8 @@ internal fun AuraTypedYtCoverCard(
         .let { byId -> if (artistShelf == null) byId else auraArtistShelfCover(item, artistShelf)?.copy(badgeTopStart = true) }
     AuraCoverCard(
         title = item.title,
-        subtitle = auraYtSubtitle(item),
+        // Row ROWNE1: under an artist, its monthly listeners (none: no line).
+        subtitle = if (item is ArtistItem) iad1tya.echo.music.utils.rememberArtistMonthlyListeners(item) else auraYtSubtitle(item),
         explicit = item.explicit,
         thumbnailUrl = item.thumbnail,
         seed = item.id,

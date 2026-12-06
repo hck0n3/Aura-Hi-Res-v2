@@ -111,6 +111,8 @@ internal data class TvTile(
     val icon: ImageVector? = null,
     /** A list YouTube Music or Aura made: its generated cover (registry 961); [artworkUrl] stays the real artwork. */
     val generated: AuraGeneratedCover? = null,
+    /** Row ROWNE1: a YouTube Music artist, whose monthly listeners [TvCard] writes under the name (none: no line). */
+    val artist: com.music.innertube.models.ArtistItem? = null,
 )
 
 /**
@@ -193,9 +195,11 @@ internal fun TvCard(
             overflow = TextOverflow.Ellipsis,
             textAlign = if (tile.round) TextAlign.Center else TextAlign.Start,
         )
-        if (!tile.subtitle.isNullOrBlank()) {
+        // Row ROWNE1: an artist's line is always laid out, so the row does not jump when its count arrives.
+        val subtitle = tile.artist?.let { iad1tya.echo.music.utils.rememberArtistMonthlyListeners(it).orEmpty() } ?: tile.subtitle
+        if (tile.artist != null || !subtitle.isNullOrBlank()) {
             Text(
-                text = tile.subtitle,
+                text = subtitle.orEmpty(),
                 style = TvType.CardSubtitle,
                 color = TvColors.OnGroundMuted,
                 maxLines = 1,

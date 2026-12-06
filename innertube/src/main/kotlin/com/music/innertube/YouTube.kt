@@ -463,7 +463,9 @@ object YouTube {
                 ?: response.header?.musicImmersiveHeaderRenderer?.subscriptionButton?.subscribeButtonRenderer
                     ?.shortSubscriberCountText.extractCountText(),
             monthlyListenerCount = response.header?.musicImmersiveHeaderRenderer?.monthlyListenerCount.extractCountText(),
-            descriptionRuns = descriptionRuns
+            descriptionRuns = descriptionRuns,
+            monthlyListenerText = response.header?.musicImmersiveHeaderRenderer?.monthlyListenerCount?.runs
+                ?.joinToString(separator = "") { it.text }?.trim()?.takeIf { it.isNotEmpty() },
         )
     }
 

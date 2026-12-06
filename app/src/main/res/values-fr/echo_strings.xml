@@ -765,6 +765,7 @@ est irréversible.
     <string name="songs_count">%s titres</string>
     <string name="repeat">Répéter</string>
     <string name="monthly_listeners">Mensuel</string>
+    <string name="artist_monthly_listeners">%1$s auditeurs mensuels</string>
     <string name="unlock_queue">Débloquer la file d\'attente</string>
     <string name="lock_queue">Verrouiller la file d\'attente</string>
 <!--    //Members-->

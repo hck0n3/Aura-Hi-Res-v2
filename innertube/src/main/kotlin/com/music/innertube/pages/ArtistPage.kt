@@ -36,6 +36,8 @@ data class ArtistPage(
     val subscriberCountText: String?,
     val monthlyListenerCount: String? = null,
     val descriptionRuns: List<Run>? = null,
+    /** The header's monthly audience as YouTube Music wrote it («489 M usuarios mensuales»); null when it sent none. */
+    val monthlyListenerText: String? = null,
 ) {
     companion object {
         fun fromSectionListRendererContent(content: SectionListRenderer.Content): ArtistSection? {

@@ -521,7 +521,8 @@ internal fun auraSearchYtSubtitle(item: YTItem): String? {
             item.year?.toString(),
         ).joinToString(" · ").takeIf { it.isNotBlank() }
 
-        is ArtistItem -> null
+        // Row ROWNE1: «Artista · 489 M oyentes mensuales»; «Artista» alone when there are none.
+        is ArtistItem -> iad1tya.echo.music.utils.rememberArtistMonthlyListeners(item)
 
         is PlaylistItem -> listOfNotNull(
             item.author?.name,

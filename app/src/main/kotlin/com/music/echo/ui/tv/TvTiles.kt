@@ -94,7 +94,7 @@ internal fun YTItem.toTvTile(kinds: TvKinds): TvTile = when (this) {
         description = songCountText,
         generated = auraGeneratedCoverFor(this),
     )
-    is ArtistItem -> TvTile(key = id, title = title, subtitle = null, artworkUrl = thumbnail, round = true)
+    is ArtistItem -> TvTile(key = id, title = title, subtitle = null, artworkUrl = thumbnail, round = true, artist = this)
 }
 
 internal fun LocalItem.toTvTile(kinds: TvKinds): TvTile = when (this) {

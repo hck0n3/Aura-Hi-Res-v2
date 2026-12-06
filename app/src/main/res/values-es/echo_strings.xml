@@ -947,6 +947,7 @@
     <string name="songs_count">%s canciones</string>
     <string name="repeat">Repetir</string>
     <string name="monthly_listeners">Mensuales</string>
+    <string name="artist_monthly_listeners">%1$s oyentes mensuales</string>
     <string name="unlock_queue">Desbloquear cola</string>
     <string name="lock_queue">Bloquear cola</string>
     <string name="song_info">Información de la canción</string>

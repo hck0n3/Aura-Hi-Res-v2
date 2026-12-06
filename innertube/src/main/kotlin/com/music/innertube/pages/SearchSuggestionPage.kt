@@ -9,6 +9,7 @@ import com.music.innertube.models.SongItem
 import com.music.innertube.models.YTItem
 import com.music.innertube.models.clean
 import com.music.innertube.models.oddElements
+import com.music.innertube.models.audienceText
 import com.music.innertube.models.splitBySeparator
 
 object SearchSuggestionPage {
@@ -104,6 +105,7 @@ object SearchSuggestionPage {
                             ?.menuNavigationItemRenderer
                             ?.navigationEndpoint
                             ?.watchPlaylistEndpoint,
+                    audienceText = renderer.flexColumns.getOrNull(1)?.musicResponsiveListItemFlexColumnRenderer?.text?.runs?.audienceText(),
                 )
             }
             renderer.isAlbum -> {

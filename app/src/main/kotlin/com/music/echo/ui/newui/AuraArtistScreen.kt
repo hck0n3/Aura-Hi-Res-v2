@@ -505,12 +505,12 @@ fun AuraArtistScreen(
                                     }
                             }
                             if (showMonthlyListeners) {
-                                artistPage?.monthlyListenerCount
-                                    ?.takeIf { it.isNotBlank() }
+                                // Row ROWNE1: «489 M oyentes mensuales», the cards' own wording.
+                                iad1tya.echo.music.utils.ArtistMonthlyListeners.pageCount(artistPage)
                                     ?.let { monthly ->
                                         AuraArtistStatChip(
                                             icon = AuraIcons.Equalizer,
-                                            text = "$monthly ${stringResource(R.string.monthly_listeners)}",
+                                            text = stringResource(R.string.artist_monthly_listeners, monthly),
                                         )
                                     }
                                 // Owner-approved «Oyentes mensuales»: Spotify's, from the artist's Spotify page; nothing when unknown.
