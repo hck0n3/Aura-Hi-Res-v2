@@ -936,7 +936,7 @@ constructor(
             limit = limit,
             id = { it.id },
             excludedIds = excluded,
-            isOwned = { it.song.liked },
+            isOwned = { it.song.liked || it.song.inLibrary != null },
             isDisliked = { iad1tya.echo.music.dislike.DislikeMatch.isDisliked(disliked, it) },
             isUnavailable = unavailable,
             isHidden = { hideVideos && it.song.isVideo },
@@ -953,7 +953,7 @@ constructor(
                 limit = limit - picked.size,
                 id = { it.id },
                 excludedIds = taken + picked.map { it.mediaId },
-                isOwned = { item -> database.getSongByIdBlocking(item.id)?.song?.liked == true },
+                isOwned = { item -> database.getSongByIdBlocking(item.id)?.song?.let { it.liked || it.inLibrary != null } == true },
                 isDisliked = { item ->
                     iad1tya.echo.music.dislike.DislikeMatch.isDisliked(disliked, item.id, item.artists.map { it.id }, item.album?.id)
                 },
