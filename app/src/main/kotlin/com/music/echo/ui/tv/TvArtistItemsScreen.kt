@@ -288,6 +288,7 @@ internal fun TvArtistItemsScreen(
                         saved = false,
                         active = song.id == mediaMetadata?.id,
                         enabled = !missing,
+                        video = song.isVideoSong,
                         modifier = Modifier.tvRemembered(memory, song.id),
                         onClick = {
                             ActionLog.tap(ActionId.TV_COL_SONG)

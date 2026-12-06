@@ -261,6 +261,8 @@ internal fun TvTrackRow(
     modifier: Modifier = Modifier,
     /** False: a track of a list that is not in the catalogue keeps its place, dimmed and inert (the Aura row's rule). */
     enabled: Boolean = true,
+    /** A video: its 16:9 thumbnail as tall as a song's cover, as the phone's list rows (row ROWL2B). */
+    video: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -285,7 +287,11 @@ internal fun TvTrackRow(
             .heightIn(min = TvTrackRowHeight)
             .padding(horizontal = 10.dp, vertical = 10.dp),
     ) {
-        AuraCover(thumbnailUrl = thumbnailUrl, size = TvTrackThumbSize, seed = seed, shape = RoundedCornerShape(4.dp), decodeTo = 160)
+        if (video) {
+            AuraCover(thumbnailUrl = thumbnailUrl, size = TvTrackVideoThumbWidth, seed = seed, shape = RoundedCornerShape(4.dp), decodeTo = 160, ratio = 16f / 9f)
+        } else {
+            AuraCover(thumbnailUrl = thumbnailUrl, size = TvTrackThumbSize, seed = seed, shape = RoundedCornerShape(4.dp), decodeTo = 160)
+        }
         Spacer(Modifier.width(18.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -700,6 +706,7 @@ internal fun TvOnlinePlaylistScreen(
                     seed = song.id,
                     saved = false,
                     active = song.id == mediaMetadata?.id,
+                    video = song.isVideoSong,
                     modifier = Modifier.tvRemembered(memory, rowKey),
                     onClick = {
                         ActionLog.tap(ActionId.TV_COL_SONG)
@@ -866,6 +873,7 @@ internal fun TvLocalPlaylistScreen(
                     seed = song.song.id,
                     saved = song.song.song.liked,
                     active = song.song.id == mediaMetadata?.id,
+                    video = song.song.song.isVideo,
                     modifier = Modifier.tvRemembered(memory, rowKey),
                     onClick = {
                         ActionLog.tap(ActionId.TV_COL_SONG)
@@ -996,6 +1004,8 @@ private fun TvSongListPage(
                     seed = song.id,
                     saved = song.song.liked,
                     active = song.id == mediaMetadata?.id,
+                    // An exported video is an MP4, whatever the song it came from (the phone's rule, row ROWL2B).
+                    video = videos || song.song.isVideo,
                     modifier = Modifier.tvRemembered(memory, song.id),
                     onClick = {
                         ActionLog.tap(ActionId.TV_COL_SONG)

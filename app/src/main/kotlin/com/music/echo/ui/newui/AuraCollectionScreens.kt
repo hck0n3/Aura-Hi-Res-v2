@@ -189,7 +189,7 @@ internal fun AuraSongCollectionScaffold(
     onEmptyAction: (() -> Unit)? = null,
     /** Use [R.plurals.n_video] in the header count (exported videos). */
     useVideoCount: Boolean = false,
-    /** 16:9 header cover + full-width [AuraPosterCard] rows (exported videos). */
+    /** 16:9 header cover; rows open in video mode, long press = the menu (exported videos). */
     videoPosterLayout: Boolean = false,
 ) {
     val menuState = LocalMenuState.current
@@ -256,6 +256,7 @@ internal fun AuraSongCollectionScaffold(
     val showGenreColumn = remember(trackGenres, filteredSongs) {
         trackGenres.anyKnown(filteredSongs) { song -> song.artists.map { it.name } }
     }
+    val artworkSlot = rememberAuraAppleArtworkSlot(remember(filteredSongs, videoPosterLayout) { videoPosterLayout || filteredSongs.any { it.song.isVideo } })
 
     val listState = rememberLazyListState()
     // Row 876: in two columns the header has a list of its own (the hero's parallax follows it there).
@@ -392,6 +393,8 @@ internal fun AuraSongCollectionScaffold(
                 }
                 val dimmed = (song.id in shufflePlayedSet || song.song.totalPlayTime > 0L) &&
                     song.id != mediaMetadata?.id
+                // Row ROWL2B: every exported video is an MP4, whatever the song it came from.
+                val videoRow = videoPosterLayout || song.song.isVideo
                 val playFromFiltered = {
                         when {
                             inSelectMode -> onCheckedChange(!selected)
@@ -414,36 +417,6 @@ internal fun AuraSongCollectionScaffold(
                         }
                 }
 
-                if (videoPosterLayout) {
-                    val videoLabel = auraTypeLabel(AuraContentKind.Video)
-                    AuraPosterCard(
-                        title = song.song.title,
-                        subtitle = song.artists.joinToString { it.name }.takeIf { it.isNotBlank() },
-                        thumbnailUrl = song.song.thumbnailUrl,
-                        seed = song.id,
-                        ratio = 16f / 9f,
-                        shape = AuraShapes.Artwork,
-                        isActive = song.id == mediaMetadata?.id,
-                        isPlaying = song.id == mediaMetadata?.id && isPlaying,
-                        typeIcon = AuraIcons.Video,
-                        typeLabel = videoLabel,
-                        contentDescription = song.song.title,
-                        onClick = { ActionLog.tap(ActionId.COLL_VIDEO); playFromFiltered() },
-                        onLongClick = {
-                            ActionLog.tap(ActionId.COLL_VIDEO_MENU)
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            if (inSelectMode) {
-                                onCheckedChange(!selected)
-                            } else {
-                                onSongMenu(song)
-                            }
-                        },
-                        modifier = Modifier
-                            .animateItem()
-                            .padding(horizontal = AuraSpacing.Gutter, vertical = 6.dp)
-                            .tvFocusable(isTvOrCar, AuraShapes.Highlight, scaleFocused = 1f),
-                    )
-                } else {
                     // Row 506: the like / add-to-a-list swipe of the albums and artists' songs, also here (Me gusta, Descargadas,
                     // Mi top, En caché…): these are the lists the Biblioteca pins, and they had no such gesture.
                     var showSwipeAddToPlaylist by rememberSaveable(song.id) { mutableStateOf(false) }
@@ -455,7 +428,8 @@ internal fun AuraSongCollectionScaffold(
                     )
                     AuraLibrarySwipeActionsBox(
                         modifier = Modifier.animateItem(),
-                        enabled = !inSelectMode,
+                        // Row ROWL2B: «Vídeos exportados» keeps only its own actions (its menu shares or exports), as on its posters.
+                        enabled = !inSelectMode && !videoPosterLayout,
                         liked = song.song.liked,
                         onToggleLike = {
                             val toggled = song.song.toggleLike()
@@ -468,7 +442,7 @@ internal fun AuraSongCollectionScaffold(
                     ) {
                     AuraAppleListRowFrame(
                         showDivider = index < filteredSongs.lastIndex,
-                        dividerInset = AuraAppleCoverDividerInset,
+                        dividerInset = auraAppleDividerInset(videoRow, artworkSlot),
                     ) {
                     AuraSongRow(
                         title = song.song.title,
@@ -484,9 +458,12 @@ internal fun AuraSongCollectionScaffold(
                         downloadId = song.id.takeIf { showDownloadTick },
                         // Row 348: swipe → «Reproducir a continuación» / «Añadir a la cola» (setting «Deslizar
                         // canción»), as in the classic lists and Aura's Biblioteca > Canciones.
-                        swipeMediaItem = song.toMediaItem().takeIf { !inSelectMode },
+                        swipeMediaItem = song.toMediaItem().takeIf { !inSelectMode && !videoPosterLayout },
                         format = song.format,
                         playedInShuffle = dimmed,
+                        artworkSize = auraAppleArtworkWidth(videoRow),
+                        artworkRatio = auraAppleArtworkRatio(videoRow),
+                        artworkSlotWidth = artworkSlot,
                         selected = selected.takeIf { inSelectMode },
                         onSelectedChange = if (inSelectMode) onCheckedChange else null,
                         durationLabel = auraAppleDurationLabel(song.song.duration.takeIf { it > 0 }),
@@ -494,7 +471,9 @@ internal fun AuraSongCollectionScaffold(
                         appleLayout = true,
                         genre = trackGenres.of(song.artists.map { it.name }),
                         showGenreColumn = showGenreColumn,
-                        onClick = {
+                        onClick = click@{
+                            // Row ROWL2B: «Vídeos exportados» keeps its posters' tap (the list shown, in video mode).
+                            if (videoPosterLayout) { ActionLog.tap(ActionId.COLL_VIDEO); playFromFiltered(); return@click }
                             ActionLog.tap(ActionId.COLL_SONG)
                             when {
                                 inSelectMode -> onCheckedChange(!selected)
@@ -509,7 +488,13 @@ internal fun AuraSongCollectionScaffold(
                                 )
                             }
                         },
-                        onLongClick = {
+                        onLongClick = longClick@{
+                            if (videoPosterLayout) {
+                                ActionLog.tap(ActionId.COLL_VIDEO_MENU)
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                if (inSelectMode) onCheckedChange(!selected) else onSongMenu(song)
+                                return@longClick
+                            }
                             ActionLog.tap(ActionId.COLL_SONG_SELECT)
                             if (!inSelectMode) {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -528,7 +513,6 @@ internal fun AuraSongCollectionScaffold(
                     )
                     }
                     }
-                }
             }
 
             item(key = "aura_coll_tail", contentType = "aura_coll_tail") { Spacer(Modifier.height(50.dp)) }

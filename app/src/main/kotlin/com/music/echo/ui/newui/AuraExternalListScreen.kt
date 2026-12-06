@@ -152,6 +152,7 @@ internal fun AuraExternalListScreen(
     val showGenreColumn = remember(trackGenres, shownRows) {
         trackGenres.anyKnown(shownRows) { song -> song.artists.map { it.name } }
     }
+    val artworkSlot = rememberAuraAppleArtworkSlot(remember(shownRows) { shownRows.any { it.isVideoSong } })
 
     // Fila 360: this screen wears ITS cover's colours (the one its opener gave, else its first song's) while it is shown.
     val screenCover = viewModel.listCover ?: songs.firstOrNull()?.thumbnail?.takeIf { it.isNotBlank() }
@@ -290,7 +291,7 @@ internal fun AuraExternalListScreen(
                         if (ArtistListResolver.isMissingRow(song)) {
                             AuraAppleListRowFrame(
                                 showDivider = index < shownRows.lastIndex,
-                                dividerInset = AuraAppleCoverDividerInset,
+                                dividerInset = auraAppleDividerInset(false, artworkSlot),
                             ) {
                                 AuraSongRow(
                                     title = song.title,
@@ -298,6 +299,7 @@ internal fun AuraExternalListScreen(
                                         .filter { it.isNotBlank() }
                                         .joinToString(" · "),
                                     seed = song.id,
+                                    artworkSlotWidth = artworkSlot,
                                     dimContent = true,
                                     durationLabel = auraAppleDurationLabel(song.duration),
                                     showQualityBadge = false,
@@ -342,13 +344,16 @@ internal fun AuraExternalListScreen(
                         ) {
                             AuraAppleListRowFrame(
                                 showDivider = index < shownRows.lastIndex,
-                                dividerInset = AuraAppleCoverDividerInset,
+                                dividerInset = auraAppleDividerInset(song.isVideoSong, artworkSlot),
                             ) {
                                 AuraSongRow(
                                     title = song.title,
                                     subtitle = song.artists.joinToString { it.name },
                                     thumbnailUrl = song.thumbnail,
                                     seed = song.id,
+                                    artworkSize = auraAppleArtworkWidth(song.isVideoSong),
+                                    artworkRatio = auraAppleArtworkRatio(song.isVideoSong),
+                                    artworkSlotWidth = artworkSlot,
                                     isActive = mediaMetadata?.id == song.id,
                                     isPlaying = isPlaying,
                                     liked = likedSong?.song?.liked == true,

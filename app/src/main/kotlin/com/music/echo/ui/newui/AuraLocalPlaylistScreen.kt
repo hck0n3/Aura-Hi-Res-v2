@@ -649,6 +649,7 @@ fun AuraLocalPlaylistScreen(
     val showGenreColumn = remember(trackGenres, rows) {
         trackGenres.anyKnown(rows) { row -> row.song.artists.map { it.name } }
     }
+    val artworkSlot = rememberAuraAppleArtworkSlot(remember(rows) { rows.any { it.song.song.isVideo } })
 
     // Row 876 (plan, phase 1 item 4): a pane wide enough for two columns keeps the phone header (cover with its ✎, title,
     // buttons, «Acerca de») in a left column that stays in view; the sort bar, the songs (drag-reorder, swipe, selection)
@@ -944,8 +945,9 @@ fun AuraLocalPlaylistScreen(
                             downloadId = song.song.id,
                             format = song.song.format,
                             playedInShuffle = dimmed,
-                            artworkSize = 50.dp,
-                            artworkRatio = 1f,
+                            artworkSize = auraAppleArtworkWidth(song.song.song.isVideo),
+                            artworkRatio = auraAppleArtworkRatio(song.song.song.isVideo),
+                            artworkSlotWidth = artworkSlot,
                             artworkShape = AuraShapes.Artwork,
                             typeChip = null,
                             leading = dragHandle,
@@ -1010,7 +1012,7 @@ fun AuraLocalPlaylistScreen(
                     AuraAppleListRowFrame(
                         // A «Mejorar» suggestion right after this row counts as a following row too.
                         showDivider = index < rows.lastIndex || (index == segment.end - 1 && segment.suggestion != null),
-                        dividerInset = AuraAppleCoverDividerInset,
+                        dividerInset = auraAppleDividerInset(song.song.song.isVideo, artworkSlot),
                         modifier = Modifier.animateItem(),
                     ) {
                         if (!editable) {
@@ -1820,7 +1822,7 @@ private fun AuraEnhanceSuggestionRow(
 ) {
     AuraAppleListRowFrame(
         showDivider = showDivider,
-        dividerInset = AuraAppleCoverDividerInset,
+        dividerInset = auraAppleDividerInset(song.song.isVideo, null),
         modifier = modifier.background(AuraPalette.Teal.copy(alpha = 0.08f)),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1832,8 +1834,8 @@ private fun AuraEnhanceSuggestionRow(
                 isActive = isActive,
                 isPlaying = isPlaying,
                 explicit = song.song.explicit,
-                artworkSize = 50.dp,
-                artworkRatio = 1f,
+                artworkSize = auraAppleArtworkWidth(song.song.isVideo),
+                artworkRatio = auraAppleArtworkRatio(song.song.isVideo),
                 artworkShape = AuraShapes.Artwork,
                 typeChip = stringResource(R.string.playlist_enhance_suggested),
                 showQualityBadge = false,

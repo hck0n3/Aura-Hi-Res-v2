@@ -219,6 +219,7 @@ fun AuraOnlinePlaylistScreen(
     val videoPlaylist = remember(songs) {
         songs.isNotEmpty() && songs.count { it.isVideoSong } * 2 >= songs.size
     }
+    val artworkSlot = rememberAuraAppleArtworkSlot(remember(songs) { songs.any { it.isVideoSong } })
     // Wide pane only: genre column. The genre is the ARTIST's (on-device GenreCache), never guessed.
     val trackGenres = rememberAuraTrackGenres(
         remember(songs) { songs.mapNotNull { it.artists.firstOrNull()?.name } },
@@ -388,69 +389,6 @@ fun AuraOnlinePlaylistScreen(
                 ) { filteredIndex, entry ->
                     val index = entry.first
                     val songItem = entry.second
-                    if (videoPlaylist) {
-                        val selected = songItem.id in selection
-                        val onCheckedChange: (Boolean) -> Unit = { checked ->
-                            if (checked) selection.add(songItem.id) else selection.remove(songItem.id)
-                        }
-                        val isActive = mediaMetadata?.id == songItem.id
-                        val blocked = hideExplicit && songItem.explicit
-                        val videoLabel = auraTypeLabel(AuraContentKind.Video)
-                        val playFromFiltered = {
-                            when {
-                                inSelectMode -> onCheckedChange(!selected)
-                                isActive -> {
-                                    playerConnection.togglePlayPause()
-                                    playerConnection.enterVideoModeIfNeeded(forceFromUserTap = true)
-                                }
-                                else -> {
-                                    playerConnection.playQueue(
-                                        YouTubePlaylistQueue(
-                                            playlistId = currentPlaylist.id,
-                                            playlistTitle = currentPlaylist.title,
-                                            initialSongs = songs,
-                                            initialContinuation = viewModel.continuation,
-                                            startIndex = index,
-                                        ),
-                                    )
-                                    playerConnection.enterVideoModeIfNeeded(forceFromUserTap = true)
-                                }
-                            }
-                        }
-                        AuraPosterCard(
-                            title = songItem.title,
-                            subtitle = songItem.artists.joinToString { it.name }.takeIf { it.isNotBlank() },
-                            thumbnailUrl = songItem.thumbnail,
-                            seed = songItem.id,
-                            ratio = 16f / 9f,
-                            shape = AuraShapes.Artwork,
-                            isActive = isActive,
-                            isPlaying = isActive && isPlaying,
-                            typeIcon = AuraIcons.Video,
-                            typeLabel = videoLabel,
-                            contentDescription = songItem.title,
-                            onClick = if (blocked) null else playFromFiltered,
-                            onLongClick = if (blocked) null else {
-                                {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    if (inSelectMode) onCheckedChange(!selected)
-                                    else {
-                                        menuState.show {
-                                            YouTubeSongMenu(
-                                                songItem,
-                                                navController,
-                                                menuState::dismiss,
-                                            )
-                                        }
-                                    }
-                                }
-                            },
-                            modifier = Modifier
-                                .animateItem()
-                                .padding(horizontal = AuraSpacing.Gutter, vertical = 6.dp)
-                                .tvFocusable(isTvOrCar, AuraShapes.Highlight, scaleFocused = 1f),
-                        )
-                    } else {
                     val selected = songItem.id in selection
                     val onCheckedChange: (Boolean) -> Unit = { checked ->
                         if (checked) selection.add(songItem.id) else selection.remove(songItem.id)
@@ -496,7 +434,7 @@ fun AuraOnlinePlaylistScreen(
                     ) {
                     AuraAppleListRowFrame(
                         showDivider = filteredIndex < filteredSongs.lastIndex,
-                        dividerInset = AuraAppleCoverDividerInset,
+                        dividerInset = auraAppleDividerInset(songItem.isVideoSong, artworkSlot),
                     ) {
                     AuraSongRow(
                         title = songItem.title,
@@ -514,8 +452,9 @@ fun AuraOnlinePlaylistScreen(
                         dimContent = blocked,
                         // Row 348 (C2 audit §9.12): swipe → play next / add to queue, as in the classic list.
                         swipeMediaItem = songItem.toMediaItem().takeIf { !inSelectMode && !blocked },
-                        artworkSize = 50.dp,
-                        artworkRatio = 1f,
+                        artworkSize = auraAppleArtworkWidth(songItem.isVideoSong),
+                        artworkRatio = auraAppleArtworkRatio(songItem.isVideoSong),
+                        artworkSlotWidth = artworkSlot,
                         artworkShape = AuraShapes.Artwork,
                         typeChip = null,
                         selected = selected.takeIf { inSelectMode },
@@ -541,6 +480,8 @@ fun AuraOnlinePlaylistScreen(
                                         ),
                                     )
                                 }
+                                // Row ROWL2B: a list of videos still opens a tapped row in video mode, as its poster cards did.
+                                if (videoPlaylist && !inSelectMode) playerConnection.enterVideoModeIfNeeded(forceFromUserTap = true)
                             }
                         },
                         onLongClick = if (blocked) null else {
@@ -569,7 +510,6 @@ fun AuraOnlinePlaylistScreen(
                             scaleFocused = 1f,
                         ),
                     )
-                    }
                     }
                     }
                 }

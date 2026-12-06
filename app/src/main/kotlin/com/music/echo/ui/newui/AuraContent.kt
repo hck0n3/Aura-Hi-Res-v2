@@ -1102,6 +1102,8 @@ fun AuraSongRow(
     artworkShape: Shape = AuraShapes.Artwork,
     artworkRatio: Float = 1f,
     artworkSize: Dp = 50.dp,
+    /** Width reserved for the artwork, the cover at its start (row ROWL2B: a list's wide columns line up); null = the cover's own. */
+    artworkSlotWidth: Dp? = null,
     /** Small type chip on the cover (Vídeo / EP / Playlist…); null = none. */
     typeChip: String? = null,
     leading: (@Composable () -> Unit)? = null,
@@ -1166,6 +1168,7 @@ fun AuraSongRow(
                 AuraCover(
                     thumbnailUrl = thumbnailUrl,
                     size = artworkSize,
+                    modifier = artworkSlotWidth?.let { Modifier.padding(end = maxOf(it - artworkSize, 0.dp)) } ?: Modifier,
                     seed = seed ?: title,
                     shape = artworkShape,
                     ratio = artworkRatio,
@@ -1387,6 +1390,26 @@ fun AuraSongPages(
  * content stacked downward (no side pager). Used by álbum / EP / single / playlist.
  */
 internal val AuraAppleCoverDividerInset = 50.dp + AuraSpacing.RowInner
+
+/**
+ * Row ROWL2B (owner 2026-12-05: the videos of a list, alone or mixed with songs, «como los muestra Apple Music»): a video's row
+ * shows its 16:9 thumbnail as tall as a song's 50 dp cover (the symmetry rule of [auraTypeVisual]), never a full-width poster
+ * nor a square crop of YouTube's 4:3 frame (it leaves the frame's black bands at the top and the bottom).
+ */
+internal val AuraAppleVideoArtworkWidth: Dp = 50.dp * (16f / 9f)
+
+internal fun auraAppleArtworkWidth(isVideo: Boolean): Dp = if (isVideo) AuraAppleVideoArtworkWidth else 50.dp
+
+internal fun auraAppleArtworkRatio(isVideo: Boolean): Float = if (isVideo) 16f / 9f else 1f
+
+/** The hairline starts where the row's text does: after its artwork, or after the [slot] every row of the list reserves. */
+internal fun auraAppleDividerInset(isVideo: Boolean, slot: Dp?): Dp = (slot ?: auraAppleArtworkWidth(isVideo)) + AuraSpacing.RowInner
+
+/** In the wide columns of a list with a video, every row keeps a video's width for its artwork, so the columns line up. */
+@Composable
+internal fun rememberAuraAppleArtworkSlot(listHasVideo: Boolean): Dp? =
+    if (rememberAuraTrackColumns() && listHasVideo) AuraAppleVideoArtworkWidth else null
+
 internal val AuraAppleTrackNumberWidth = 32.dp
 internal val AuraAppleAlbumDividerInset = AuraAppleTrackNumberWidth + AuraSpacing.RowInner
 
