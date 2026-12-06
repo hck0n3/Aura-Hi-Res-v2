@@ -5573,3 +5573,15 @@ pasar». Es un **efecto invisible añadido**: ningún botón, texto ni ajuste ca
 | Modo TV en un televisor (cualquier pantalla: Inicio, Buscar, Tu biblioteca, álbum, artista, Ajustes, el reproductor abierto o cerrado) | *(efecto invisible)* Mientras suena música o vídeo y Aura está en pantalla, el salvapantallas y el reposo del televisor no saltan (`ui/tv/TvNowPlaying.kt` `TvPlayerHost`). En pausa, al terminar la cola o con Aura en segundo plano, vuelve el apagado normal del televisor. |
 | Tableta o móvil con «Tipo de aparato» = TV | Sin cambios: la pantalla solo se mantiene encendida con un vídeo sonando, como antes. |
 | Ajustes ▸ Reproductor ▸ «Mantener la pantalla encendida cuando el reproductor está expandido» y la letra | Sin cambios: siguen haciendo lo mismo en todos los aparatos. |
+
+## Anexo 2026-12-05: en la TV, los artistas salen primero en los resultados de búsqueda — orden del dueño (no se quitó ni se ocultó nada)
+
+Dueño (2026-12-05): «Modo TV: cuando busco algo, los artistas los quiero de primero en los resultados». Es un **cambio de
+orden**: los mismos estantes, las mismas tarjetas y los mismos destinos; solo cambia cuál va arriba (fila 934).
+
+| Pantalla | Qué cambia |
+|---|---|
+| TV ▸ Buscar ▸ resultados ▸ chip «Todo» | Los estantes que empiezan por un artista (el de Artistas y, si YouTube lo trae así, el «Resultado principal» de un artista) van primero; el resto conserva el orden de YouTube y los podcasts siguen al final. |
+| TV ▸ Buscar ▸ resultados ▸ cualquier otro chip (Canciones, Artistas, Álbumes, listas, Vídeos, Podcasts) | Sin cambios: cada chip es una rejilla de un solo tipo. |
+| TV ▸ Buscar mientras se escribe (sugerencias, «Mejor resultado») y los chips de filtro | Sin cambios. |
+| Móvil, tableta y plegable | Sin cambios: ya ponían los artistas primero. |

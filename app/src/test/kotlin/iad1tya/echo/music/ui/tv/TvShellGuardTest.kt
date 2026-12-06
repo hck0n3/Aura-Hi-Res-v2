@@ -1,5 +1,10 @@
 package iad1tya.echo.music.ui.tv
 
+import com.music.innertube.models.AlbumItem
+import com.music.innertube.models.Artist
+import com.music.innertube.models.ArtistItem
+import com.music.innertube.models.SongItem
+import com.music.innertube.pages.SearchSummary
 import iad1tya.echo.music.license.LicenseLogic
 import iad1tya.echo.music.ui.screens.Screens
 import java.io.File
@@ -346,6 +351,25 @@ class TvShellGuardTest {
         assertFalse(search.contains("items(section.items, key = { it.id })"))
         // The same key as the Aura results (docs/CRASH_REPORTS.md, crash 4).
         assertTrue(main("ui/newui/AuraSearchResultScreen.kt").contains("key = { index, item -> \"\${summary.title}/\${item.id}/\$index\" },"))
+    }
+
+    @Test
+    fun `the TV search results put the artists first and keep the rest in YouTube's order`() {
+        // Row 934: «Todo» on the TV drew YouTube's raw order, with the Artists shelf near the end.
+        val song = SearchSummary("Canciones", listOf(SongItem(id = "s", title = "S", artists = listOf(Artist("A", "a")), thumbnail = "t")))
+        val video = SearchSummary("Vídeos", listOf(SongItem(id = "v", title = "V", artists = emptyList(), thumbnail = "t")))
+        val album = SearchSummary("Álbumes", listOf(AlbumItem(browseId = "b", playlistId = "p", title = "B", artists = null, thumbnail = "t")))
+        val artists = SearchSummary(
+            "Artistas",
+            listOf(ArtistItem(id = "a", title = "A", thumbnail = "t", shuffleEndpoint = null, radioEndpoint = null)),
+        )
+        val empty = SearchSummary("Vacío", emptyList())
+        assertEquals(
+            listOf("Artistas", "Canciones", "Vídeos", "Álbumes", "Vacío"),
+            tvArtistsFirst(listOf(song, video, album, artists, empty)).map { it.title },
+        )
+        assertEquals(emptyList<SearchSummary>(), tvArtistsFirst(emptyList()))
+        assertTrue(main("ui/tv/TvSearchScreens.kt").contains("tvArtistsFirst(summary?.summaries.orEmpty()).forEachIndexed { index, section ->"))
     }
 
     @Test
