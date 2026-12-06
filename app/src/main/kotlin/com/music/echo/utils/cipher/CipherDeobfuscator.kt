@@ -61,6 +61,7 @@ object CipherDeobfuscator {
         }
 
     private val rendererRecoveryPolicy = RendererRecoveryPolicy()
+    private val unusableCipher = UnusableCipherPolicy()
     private var cipherWebView: CipherWebView? = null
     private var currentPlayerHash: String? = null
 
@@ -159,6 +160,7 @@ object CipherDeobfuscator {
     }
 
     private suspend fun deobfuscateStreamUrlViaCipherWebView(signatureCipher: String, videoId: String): String? = deobfuscateMutex.withLock {
+        if (skipProvenUnusableCipher()) return@withLock null
         try {
             deobfuscateInternal(signatureCipher, videoId, isRetry = false)
                 ?.also {
@@ -173,6 +175,12 @@ object CipherDeobfuscator {
             onRendererGone(e, "deobfuscate")
             null
         } catch (e: Exception) {
+            // Row 991: a WebView that loaded and solves neither sig nor n for this player is not helped by fresh JS
+            // (same hash, same file); the skip window takes over instead.
+            if (unusableCipher.skipAgeMs(currentPlayerHash, builtConfigEpoch, SystemClock.elapsedRealtime()) != null) {
+                Timber.tag(TAG).w("Cipher deobfuscation failed: WebView unusable for player hash %s, no fresh-JS retry", currentPlayerHash)
+                return@withLock null
+            }
             Timber.tag(TAG).e(e, "Cipher deobfuscation failed, retrying with fresh JS: ${e.message}")
             try {
                 PlayerJsFetcher.invalidateCache()
@@ -443,8 +451,28 @@ object CipherDeobfuscator {
             // WebView is dead weight, treat it as a real cipher failure so the circuit breaker
             // can engage and callers fall through to non-cipher clients quickly.
             Timber.tag(TAG).e("CipherWebView usable for neither sig nor n-transform")
+            unusableCipher.record(hash, builtEpoch, SystemClock.elapsedRealtime())
+        } else {
+            unusableCipher.clear()
         }
         return webView
+    }
+
+    /**
+     * Row 991: while the WebView is proven unusable for the cached player hash and the current config epoch (at
+     * most 10 min), a song goes straight to the next client instead of paying the ~7 s rebuild. A fix published
+     * meanwhile moves the epoch and ends the skip here (forceRefresh fetches at most once per 5 min).
+     */
+    private suspend fun skipProvenUnusableCipher(): Boolean {
+        if (!unusableCipher.hasEntry) return false
+        val hash = PlayerJsFetcher.cachedPlayerHash()
+        if (unusableCipher.skipAgeMs(hash, RemotePlayerConfig.configEpoch, SystemClock.elapsedRealtime()) == null || hash == null) return false
+        RemotePlayerConfig.forceRefresh(appContext, hash)
+        val ageMs = unusableCipher.skipAgeMs(hash, RemotePlayerConfig.configEpoch, SystemClock.elapsedRealtime()) ?: return false
+        if (unusableCipher.shouldLog(SystemClock.elapsedRealtime())) {
+            Timber.tag(TAG).i("CIPHER_SKIP hash=%s ageS=%d", hash, ageMs / 1000)
+        }
+        return true
     }
 
     private suspend fun closeWebView() {
