@@ -112,7 +112,10 @@ internal fun AuraExternalListScreen(
     }
 
     val page = itemsPage
-    val rows = remember(page) { page?.items.orEmpty().filterIsInstance<SongItem>().distinctBy { it.id } }
+    val rows = remember(page) {
+        page?.items.orEmpty().filterIsInstance<SongItem>().distinctBy { it.id }
+            .let { auraExternalListVideosFirst(viewModel.listKind, it) }
+    }
     // What every action works on: a track still looked for ([ArtistListResolver.isMissingRow]) is not a song.
     val songs = remember(rows) { rows.filterNot { ArtistListResolver.isMissingRow(it) } }
 
@@ -446,6 +449,15 @@ internal fun AuraExternalListScreen(
         )
     }
 }
+
+/**
+ * Row ROWN4B (owner 2026-12-06): a playlist of another platform that mixes videos and songs lists — and plays — its videos
+ * first. An album ([ArtistLists.Kind.APPLE_RELEASE], [ArtistLists.Kind.SPOTIFY_RELEASE]) keeps its track order. Shared by the
+ * Aura page and the TV one.
+ */
+internal fun <T> auraExternalListVideosFirst(kind: ArtistLists.Kind?, items: List<T>): List<T> =
+    if (kind == ArtistLists.Kind.APPLE_RELEASE || kind == ArtistLists.Kind.SPOTIFY_RELEASE) items
+    else iad1tya.echo.music.utils.VideosFirst.order(items) { it is SongItem && it.isVideoSong }
 
 /** The rows «Buscar» leaves of a list of another platform: title or artist matching [query] (all rows with none). Shared with ui/tv. */
 internal fun auraExternalListRows(rows: List<SongItem>, query: String): List<SongItem> =

@@ -67,6 +67,7 @@ import iad1tya.echo.music.ui.newui.auraArtistOpenThisIs
 import iad1tya.echo.music.ui.newui.auraArtistSectionPlaySong
 import iad1tya.echo.music.ui.newui.auraExternalListRows
 import iad1tya.echo.music.ui.newui.auraExternalListShuffle
+import iad1tya.echo.music.ui.newui.auraExternalListVideosFirst
 import iad1tya.echo.music.ui.newui.navigateOnce
 import iad1tya.echo.music.ui.newui.rememberAuraSongItemsDownloadState
 import iad1tya.echo.music.ui.newui.toAuraDownloadItem
@@ -127,6 +128,8 @@ internal fun TvArtistItemsScreen(
         onDispose { viewModel.setListShown(false) }
     }
     val pageItems = itemsPage?.items.orEmpty().distinctBy { it.id }
+        // Row ROWN4B: a playlist of another platform lists (and plays) its videos first, as its Aura page.
+        .let { if (viewModel.isSongPlaylist) auraExternalListVideosFirst(viewModel.listKind, it) else it }
     val playableCount = pageItems.count { !(it is SongItem && ArtistListResolver.isMissingRow(it)) }
     val asSongList = viewModel.isSongPlaylist || (pageItems.firstOrNull() is SongItem &&
         pageItems.filterIsInstance<SongItem>().none { it.isVideoSong })

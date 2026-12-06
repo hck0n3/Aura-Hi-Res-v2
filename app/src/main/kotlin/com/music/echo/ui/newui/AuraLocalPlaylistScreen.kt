@@ -566,7 +566,10 @@ fun AuraLocalPlaylistScreen(
     ) { from, to ->
         val safeFrom = songIndexOfKey(from.key)
         val safeTo = songIndexOfKey(to.key)
-        if (safeFrom >= 0 && safeTo >= 0) {
+        // Row ROWN4B: videos are shown first, so a row stays inside its own group (a video among the videos, a song among the songs).
+        if (safeFrom >= 0 && safeTo >= 0 &&
+            mutableSongs[safeFrom].song.song.isVideo == mutableSongs[safeTo].song.song.isVideo
+        ) {
             val currentDragInfo = dragInfo
             dragInfo = if (currentDragInfo == null) safeFrom to safeTo else currentDragInfo.first to safeTo
             mutableSongs.move(safeFrom, safeTo)
@@ -577,7 +580,14 @@ fun AuraLocalPlaylistScreen(
     // synced playlist the YouTube mirror driven by the successor's setVideoId.
     LaunchedEffect(reorderableState.isAnyItemDragging) {
         if (!reorderableState.isAnyItemDragging) {
-            dragInfo?.let { (from, to) ->
+            dragInfo?.let { (shownFrom, shownTo) ->
+                // Row ROWN4B: the rows show the videos first; the move is committed in the list's stored order.
+                val from = iad1tya.echo.music.utils.VideosFirst.storedIndex(songs, shownFrom) { it.map.position }
+                val to = iad1tya.echo.music.utils.VideosFirst.storedIndex(songs, shownTo) { it.map.position }
+                if (from < 0 || to < 0) {
+                    dragInfo = null
+                    return@let
+                }
                 database.transaction {
                     move(viewModel.playlistId, from, to)
                     playlist?.playlist?.let { update(it.copy(lastUpdateTime = LocalDateTime.now())) }
