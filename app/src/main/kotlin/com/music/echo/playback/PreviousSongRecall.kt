@@ -1,7 +1,7 @@
 package iad1tya.echo.music.playback
 
 /**
- * Registry row ROWNPA (owner 2026-12-06: «en cualquier lado de donde yo esté reproduciendo me permita volver a la canción
+ * Registry row 988 (owner 2026-12-06: «en cualquier lado de donde yo esté reproduciendo me permita volver a la canción
  * anterior», and he chose «Las dos cosas»). When the queue has nothing before the current song — a new queue started from Buscar,
  * Inicio, a radio, a mix… — «Anterior» goes back to the song that was playing before it. The 3 s rule stays: past it, the first
  * tap restarts the song. Pure: [MusicService.seekToSongBeforeQueue] reads the player and makes the move.

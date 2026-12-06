@@ -6309,7 +6309,7 @@ adáptalas tú». El fondo animado ya existía desde la 2.0.70-beta2 (fila 940, 
 ## Anexo 2026-12-06 (NPA): «Anterior» vuelve a la canción que sonaba antes de una cola nueva — orden del dueño (no se quitó ni se ocultó nada)
 
 Dueño (2026-12-06): «en cualquier lado de donde yo esté reproduciendo me permita volver a la canción anterior» («Las dos cosas»).
-Ningún botón, texto ni ajuste nuevo (fila ROWNPA).
+Ningún botón, texto ni ajuste nuevo (fila 988).
 
 | Dónde | Qué cambia |
 |---|---|

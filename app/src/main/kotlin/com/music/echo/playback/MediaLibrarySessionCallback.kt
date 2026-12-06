@@ -140,7 +140,7 @@ constructor(
                 return SessionResult.RESULT_ERROR_PERMISSION_DENIED
             }
         }
-        // Row ROWNPA: on the first song of a new queue, «Anterior» from outside goes back to the song from before it, like the app's
+        // Row 988: on the first song of a new queue, «Anterior» from outside goes back to the song from before it, like the app's
         // own buttons. Done here, so media3 must not also run its own seek (same refusal as the remote branch above).
         if (transport == ExternalTransportPolicy.Kind.PREVIOUS && this::service.isInitialized &&
             service.seekToSongBeforeQueue(restartsPastThreshold = playerCommand == androidx.media3.common.Player.COMMAND_SEEK_TO_PREVIOUS)

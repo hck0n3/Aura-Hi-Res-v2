@@ -378,7 +378,7 @@ class MainActivity : ComponentActivity() {
             when (intent?.getStringExtra(PIP_CONTROL)) {
                 "playpause" -> if (pc.player.isPlaying) pc.player.pause() else pc.player.play()
                 "next" -> pc.player.seekToNext()
-                "prev" -> if (!pc.service.seekToSongBeforeQueue(restartsPastThreshold = true)) pc.player.seekToPrevious() // Row ROWNPA
+                "prev" -> if (!pc.service.seekToSongBeforeQueue(restartsPastThreshold = true)) pc.player.seekToPrevious() // Row 988
             }
         }
     }

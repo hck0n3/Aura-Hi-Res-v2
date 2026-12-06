@@ -626,7 +626,7 @@ class DeviceSyncEngine(private val service: MusicService) : DeviceSyncHub.Contro
                 val p = service.player
                 if (p.hasNextMediaItem()) p.seekToNext() else armPendingNext(p)
             }
-            "prev" -> onMain { if (!service.seekToSongBeforeQueue(restartsPastThreshold = true)) service.player.seekToPrevious() } // Row ROWNPA
+            "prev" -> onMain { if (!service.seekToSongBeforeQueue(restartsPastThreshold = true)) service.player.seekToPrevious() } // Row 988
             "seek" -> args.long("positionMs")?.let { p -> onMain { service.player.seekTo(p) } }
             // Owner 2026-10-31: «toqué el no me gusta en mi cel mientras sonaba en la tablet… la tablet registró el no me gusta pero no
             // hizo lo que hace». The song is judged where it PLAYS: this device does the whole thing (remember it, drop it from the

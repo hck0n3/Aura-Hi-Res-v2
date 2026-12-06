@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Registry row ROWNPA (owner 2026-12-06: «en cualquier lado de donde yo esté reproduciendo me permita volver a la canción
+ * Registry row 988 (owner 2026-12-06: «en cualquier lado de donde yo esté reproduciendo me permita volver a la canción
  * anterior», «Las dos cosas»): on the first song of a new queue «Anterior» goes back to the song that was playing before it;
  * past 3 s the first tap still restarts the song. The rule, and every «Anterior» going through the one door.
  */
@@ -89,7 +89,7 @@ class PreviousSongRecallTest {
         assertTrue(door.contains("PreviousSongRecall.pick("))
         assertTrue("the inserted song is what plays, shuffle or not", door.contains("player.seekToDefaultPosition(0)"))
         val play = service.substringAfter("fun playQueue(").substringBefore("currentQueue = queue")
-        assertTrue(play.contains("captureQueueForResumeOffer(queue, isRestore)\n        // Row ROWNPA"))
+        assertTrue(play.contains("captureQueueForResumeOffer(queue, isRestore)\n        // Row 988"))
         assertTrue("not on a restore or another device's mirror", play.contains("if (!isRestore) rememberSongBeforeQueue() else songBeforeQueueAnchorId = null"))
         val history = service.substringAfter("private fun loadSongsBeforeFromHistory() {").substringBefore("fun seekToSongBeforeQueue(")
         assertTrue("off the Main thread", history.contains("withContext(Dispatchers.IO)"))
@@ -107,7 +107,7 @@ class PreviousSongRecallTest {
         assertTrue(transition.contains("if (songBeforeQueueAnchorId != null && mediaItem?.mediaId != songBeforeQueueAnchorId) dropSongBeforeQueue()"))
         val remember = service.substringAfter("private fun rememberSongBeforeQueue() {").substringBefore("private fun dropSongBeforeQueue()")
         assertTrue("a new queue is not anchored until it lands", remember.contains("songBeforeQueueAnchorId = null"))
-        val drop = service.substringAfter("private fun dropSongBeforeQueue() {").substringBefore("/** Row ROWNPA: once per process")
+        val drop = service.substringAfter("private fun dropSongBeforeQueue() {").substringBefore("/** Row 988: once per process")
         assertTrue("the history fallback goes too, and never comes back", drop.contains("songsBeforeFromHistory = emptyList()") && drop.contains("songBeforeQueueSettled = true"))
         // Review 3: the list/radio boundary follows the duplicate removals and the insert at 0.
         val door = service.substringAfter("fun seekToSongBeforeQueue(restartsPastThreshold: Boolean): Boolean {").substringBefore("val currentMediaMetadata")

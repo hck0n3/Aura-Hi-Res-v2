@@ -729,7 +729,7 @@ class PlayerConnection(
     }
 
     /**
-     * Row ROWNPA: the «previous song» of the mini player, the swipes and the ambient screen (no 3 s restart, as before), through the
+     * Row 988: the «previous song» of the mini player, the swipes and the ambient screen (no 3 s restart, as before), through the
      * same door as [seekToPrevious] for the song from before a new queue; otherwise exactly `player.seekToPreviousMediaItem()`.
      */
     fun seekToPreviousMediaItem() {

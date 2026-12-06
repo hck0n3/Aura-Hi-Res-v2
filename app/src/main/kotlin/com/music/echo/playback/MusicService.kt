@@ -650,25 +650,25 @@ class MusicService :
     }
 
     /**
-     * Row ROWNPA: the song that was playing when a NEW queue replaced the one it belonged to ([playQueue]), kept whole so
+     * Row 988: the song that was playing when a NEW queue replaced the one it belonged to ([playQueue]), kept whole so
      * «Anterior» on the first song of the new queue can go back to it ([seekToSongBeforeQueue]). One song, in memory only.
      */
     private var songBeforeQueue: MediaItem? = null
 
-    /** Row ROWNPA: after a process start and until the first new queue, the last songs of the listening history (newest first). */
+    /** Row 988: after a process start and until the first new queue, the last songs of the listening history (newest first). */
     private var songsBeforeFromHistory: List<MediaItem> = emptyList()
 
-    /** Row ROWNPA: a new queue was captured or the song was used, so the history read below never brings one back. */
+    /** Row 988: a new queue was captured or the song was used, so the history read below never brings one back. */
     private var songBeforeQueueSettled = false
 
     /**
-     * Row ROWNPA: the song the new queue started on. The song from before is only offered while this is still current: the first
+     * Row 988: the song the new queue started on. The song from before is only offered while this is still current: the first
      * song change drops it ([onMediaItemTransition]) — a shuffle re-apply also leaves nothing «before» mid-queue. Null until the
      * new queue has landed.
      */
     private var songBeforeQueueAnchorId: String? = null
 
-    /** Row ROWNPA: a new queue replaces the current one ([playQueue], [adoptDirectQueue]): the song playing now is the one to go back to. */
+    /** Row 988: a new queue replaces the current one ([playQueue], [adoptDirectQueue]): the song playing now is the one to go back to. */
     private fun rememberSongBeforeQueue() {
         songBeforeQueueAnchorId = null
         player.currentMediaItem?.let {
@@ -678,7 +678,7 @@ class MusicService :
         }
     }
 
-    /** Row ROWNPA: nothing to go back to any more (the queue moved on, the song was used, or another device's mirror landed). */
+    /** Row 988: nothing to go back to any more (the queue moved on, the song was used, or another device's mirror landed). */
     private fun dropSongBeforeQueue() {
         songBeforeQueue = null
         songsBeforeFromHistory = emptyList()
@@ -686,7 +686,7 @@ class MusicService :
         songBeforeQueueAnchorId = null
     }
 
-    /** Row ROWNPA: once per process, off the Main thread — the fallback when no new queue was started since the app opened. */
+    /** Row 988: once per process, off the Main thread — the fallback when no new queue was started since the app opened. */
     private fun loadSongsBeforeFromHistory() {
         scope.launch {
             val items = withContext(Dispatchers.IO) {
@@ -700,7 +700,7 @@ class MusicService :
     }
 
     /**
-     * Row ROWNPA — the one door of every «Anterior» (the app's buttons and swipes, the notification, headset, car, widget, the
+     * Row 988 — the one door of every «Anterior» (the app's buttons and swipes, the notification, headset, car, widget, the
      * picture-in-picture window and another device controlling this one). When the queue has nothing before the current song
      * ([PreviousSongRecall.pick]), the song from before the queue is put first and becomes current, so «Siguiente» comes back
      * to the song he left. True = done; false = the caller does what it always did. Never in remote mode (another device's
@@ -5763,7 +5763,7 @@ class MusicService :
         // jump snapshots it here so the user can be offered a way back; every other transition (including
         // the boot restore, whose outgoing queue is EmptyQueue with a null context) is a no-op.
         captureQueueForResumeOffer(queue, isRestore)
-        // Row ROWNPA: same instant — the song playing now is where «Anterior» goes back to from the first song of the new queue.
+        // Row 988: same instant — the song playing now is where «Anterior» goes back to from the first song of the new queue.
         if (!isRestore) rememberSongBeforeQueue() else songBeforeQueueAnchorId = null
 
         // The shuffle memoization caches describe the queue that is being replaced right here: from this
@@ -6108,7 +6108,7 @@ class MusicService :
                 }
             }
 
-            // Row ROWNPA: the queue has landed — the song it starts on (another device's mirror offers nothing to go back to).
+            // Row 988: the queue has landed — the song it starts on (another device's mirror offers nothing to go back to).
             if (isRestore && !prepareRestore) dropSongBeforeQueue() else songBeforeQueueAnchorId = player.currentMediaItem?.mediaId
 
             // NO-REPEAT: seed the session-wide dedupe with the ENTIRE initial queue so the infinite radio's
@@ -7846,7 +7846,7 @@ class MusicService :
         // served after this list» memory (all read by this id) must not follow it. adoptExternalQueue sets the same value.
         radioOriginContextId = contextId
         smartMixCoverageJob?.cancel()
-        // Row ROWNPA: called before the new timeline lands (Android Auto, «Escuchar juntos», playNext on an empty player).
+        // Row 988: called before the new timeline lands (Android Auto, «Escuchar juntos», playNext on an empty player).
         rememberSongBeforeQueue()
         songBeforeQueueAnchorId = items.getOrNull(startIndex)?.mediaId
         currentQueue = ListQueue(
@@ -8077,7 +8077,7 @@ class MusicService :
         if (trackChanged && player.playWhenReady) refuseUnlicensedPlayback()
         // A stale offline refusal earns one re-prepare per item: a new item starts with its own.
         if (trackChanged) staleRejectionRetryId = null
-        // Row ROWNPA: the queue moved past the song it started on — «Anterior» no longer goes back to the song from before it.
+        // Row 988: the queue moved past the song it started on — «Anterior» no longer goes back to the song from before it.
         if (songBeforeQueueAnchorId != null && mediaItem?.mediaId != songBeforeQueueAnchorId) dropSongBeforeQueue()
         // Row 854: once another song starts with the «Sin conexión» sign on, it no longer says «esta canción sigue desde lo cargado».
         // The session is read directly too: the error path enters it and skips in the same frame, before the sign's flow runs.
@@ -12916,7 +12916,7 @@ class MusicService :
                 updateWidgetUI(player.isPlaying)
             }
             MusicWidgetReceiver.ACTION_PREVIOUS -> {
-                // Row ROWNPA: never in remote mode or a Listen Together room, so the routing below still decides those.
+                // Row 988: never in remote mode or a Listen Together room, so the routing below still decides those.
                 if (!seekToSongBeforeQueue(restartsPastThreshold = true))
                     if (!routeWidgetTransport(ExternalTransportPolicy.Kind.PREVIOUS)) player.seekToPrevious()
                 updateWidgetUI(player.isPlaying)
