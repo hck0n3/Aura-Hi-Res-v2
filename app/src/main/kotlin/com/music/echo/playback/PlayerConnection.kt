@@ -813,8 +813,7 @@ class PlayerConnection(
                 player.currentTimeline.getWindow(player.currentMediaItemIndex, Timeline.Window())
             canSkipPrevious.value = player.isCommandAvailable(COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) ||
                     !window.isLive ||
-                    player.isCommandAvailable(COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM) ||
-                    service.hasSongBeforeQueue()
+                    player.isCommandAvailable(COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
             canSkipNext.value = window.isLive &&
                     window.isDynamic ||
                     player.isCommandAvailable(COMMAND_SEEK_TO_NEXT_MEDIA_ITEM) ||
