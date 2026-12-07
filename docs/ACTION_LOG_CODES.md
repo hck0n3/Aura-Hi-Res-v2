@@ -429,6 +429,8 @@ los nuevos se añaden. Fuente: `app/src/main/kotlin/com/music/echo/utils/ActionI
 | `UI.LIB.ALBUM` | Abrir un álbum |
 | `UI.LIB.ARTIST` | Abrir un artista |
 | `UI.LIB.PLAYLIST` | Abrir una lista |
+| `UI.LIB.EXTERNAL_LIST` | Abrir una lista de Spotify o Apple Music guardada en Biblioteca |
+| `UI.LIB.EXTERNAL_LIST_REMOVE` | «Quitar de la biblioteca» una lista de Spotify o Apple Music guardada |
 | `UI.LIB.SYNC` | Sincronizar (pestaña Artistas) |
 
 ## Búsqueda
@@ -853,6 +855,7 @@ Lo que se escribe (búsquedas, nombres, enlaces, claves, códigos) nunca entra e
 | `UI.ARTITEMS.LIST_DOWNLOAD` | Lista de otra plataforma: descargar o exportar |
 | `UI.ARTITEMS.LIST_SEARCH` | «Buscar» en la lista de otra plataforma |
 | `UI.ARTITEMS.LIST_MENU` | «Más opciones» de la lista de otra plataforma |
+| `UI.ARTITEMS.LIST_SAVE` | «Guardar» / «Guardada» en la lista de Spotify o Apple Music (acceso en Biblioteca) |
 
 ### Listas Top y En caché
 

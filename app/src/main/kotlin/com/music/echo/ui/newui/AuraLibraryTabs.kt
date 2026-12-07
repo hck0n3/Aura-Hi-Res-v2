@@ -24,6 +24,8 @@ import iad1tya.echo.music.utils.LibraryPinSort
 import iad1tya.echo.music.utils.LibraryPins
 import iad1tya.echo.music.utils.LibraryPinsStore
 import iad1tya.echo.music.utils.rememberLibraryPins
+import iad1tya.echo.music.utils.rememberSavedExternalLists
+import iad1tya.echo.music.ui.screens.artist.ArtistLists
 import iad1tya.echo.music.utils.reportException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -1579,6 +1581,22 @@ fun AuraLibraryPlaylistsTab(
     val pinnedKeys = remember(pins) { pins.mapTo(HashSet()) { it.key } }
     var playlistSearchQuery by rememberSaveable { mutableStateOf("") }
 
+    // Row 1006 (owner 2026-12-07): the Spotify and Apple Music playlists saved from their page, as shortcuts that read the list
+    // again when opened (so none offline), after the library's own lists; the search box filters them too.
+    val savedExternal by rememberSavedExternalLists()
+    var removingExternal by remember { mutableStateOf<iad1tya.echo.music.utils.SavedExternalList?>(null) }
+    removingExternal?.let { AuraRemoveSavedExternalListDialog(it) { removingExternal = null } }
+    val shownExternal = remember(savedExternal, offlineLibrary, playlistSearchQuery) {
+        val q = playlistSearchQuery.trim()
+        fun norm(s: String) =
+            java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
+        when {
+            offlineLibrary -> emptyList()
+            q.isEmpty() -> savedExternal
+            else -> savedExternal.filter { norm(it.title).contains(norm(q)) }
+        }
+    }
+
     // Same diacritic-insensitive match as the classic tab: "cancion" finds "Canción".
     val filteredPlaylists = remember(playlists, playlistSearchQuery) {
         val q = playlistSearchQuery.trim()
@@ -1655,8 +1673,8 @@ fun AuraLibraryPlaylistsTab(
                     AuraCount(
                         pluralStringResource(
                             R.plurals.n_playlist,
-                            filteredPlaylists.size,
-                            filteredPlaylists.size,
+                            filteredPlaylists.size + shownExternal.size,
+                            filteredPlaylists.size + shownExternal.size,
                         ),
                     )
                     AuraViewTypeToggle(viewType) { viewType = it }
@@ -1698,7 +1716,7 @@ fun AuraLibraryPlaylistsTab(
         // blanco, que es indistinguible de "todavía está sincronizando" — justo el caso que el dueño
         // describió al iniciar sesión ("las listas… sin estar esperando que cargue"). Ahora dice cuál
         // de las dos cosas es. `library_playlist_empty` ya existía en strings.xml sin un solo uso.
-        if (filteredPlaylists.isEmpty()) {
+        if (filteredPlaylists.isEmpty() && shownExternal.isEmpty()) {
             item(key = "aura_playlists_empty", contentType = "aura_playlists_empty", span = { GridItemSpan(maxLineSpan) }) {
                 AuraEmpty(
                     text = if (playlistSearchQuery.isNotBlank()) {
@@ -1804,8 +1822,60 @@ fun AuraLibraryPlaylistsTab(
                 },
             )
         }
+
+        items(shownExternal, key = { "aura_saved_external_${it.key}" }) { saved ->
+            val key = ArtistLists.parseKey(saved.key) ?: return@items
+            val open = {
+                ActionLog.tap(ActionId.LIB_EXTERNAL_LIST)
+                auraOpenDiscoveryList(navController, key, saved.title, saved.coverUrl)
+            }
+            AuraLibraryCell(
+                viewType = viewType,
+                bleed = listColumns == 1,
+                title = saved.title,
+                fullTitle = true,
+                subtitle = stringResource(
+                    if (key.kind == ArtistLists.Kind.SPOTIFY_PLAYLIST) R.string.artist_bio_source_spotify else R.string.album_description_source_apple,
+                ),
+                thumbnailUrl = saved.coverUrl,
+                seed = saved.key,
+                width = gridCellSize,
+                modifier = Modifier.animateItem(),
+                onClick = open,
+                // «Quitar de la biblioteca» here too: a list its platform took down never shows its page's «Guardada».
+                onLongClick = {
+                    ActionLog.tap(ActionId.LIB_PLAYLIST_MENU)
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    removingExternal = saved
+                },
+            )
+        }
     }
     }
+}
+
+/** Row 1006: «Quitar de la biblioteca» for a saved Spotify or Apple Music list (phone and TV). */
+@Composable
+internal fun AuraRemoveSavedExternalListDialog(list: iad1tya.echo.music.utils.SavedExternalList, onDismiss: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    iad1tya.echo.music.ui.component.AuraAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { androidx.compose.material3.Text(list.title) },
+        confirmButton = {
+            androidx.compose.material3.TextButton(
+                onClick = {
+                    ActionLog.tap(ActionId.LIB_EXTERNAL_LIST_REMOVE)
+                    iad1tya.echo.music.utils.SavedExternalListsStore.toggle(context, list)
+                    onDismiss()
+                },
+            ) { androidx.compose.material3.Text(stringResource(R.string.remove_from_library)) }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = onDismiss) {
+                androidx.compose.material3.Text(stringResource(android.R.string.cancel))
+            }
+        },
+    )
 }
 
 // ── Sub-filter chips (Me gusta / Biblioteca / Subido / Descargado / Exportado) ─────────────────────

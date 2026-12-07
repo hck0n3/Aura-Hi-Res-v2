@@ -18,6 +18,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -49,6 +50,11 @@ import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
 import iad1tya.echo.music.utils.LibraryPin
 import iad1tya.echo.music.utils.rememberLibraryPins
+import iad1tya.echo.music.utils.SavedExternalList
+import iad1tya.echo.music.utils.rememberSavedExternalLists
+import iad1tya.echo.music.ui.newui.AuraRemoveSavedExternalListDialog
+import iad1tya.echo.music.ui.newui.auraOpenDiscoveryList
+import iad1tya.echo.music.ui.screens.artist.ArtistLists
 import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.viewmodels.LibraryAlbumsViewModel
 import iad1tya.echo.music.viewmodels.LibraryArtistsViewModel
@@ -155,6 +161,14 @@ internal fun TvLibraryScreen(
     // Row 1003: shown again, the artist photos whose request failed may be asked again (after their wait).
     LaunchedEffect(artistsViewModel) { artistsViewModel.onShown() }
     val pins by rememberLibraryPins()
+    // Row 1006: the Spotify and Apple Music lists saved from their page, after the library's lists (read again when opened, so none
+    // offline), as on the phone's Biblioteca ▸ Listas.
+    val savedExternal by rememberSavedExternalLists()
+    val offline = iad1tya.echo.music.utils.rememberOfflineState().offline
+    var removingExternal by remember { mutableStateOf<SavedExternalList?>(null) }
+    removingExternal?.let { AuraRemoveSavedExternalListDialog(it) { removingExternal = null } }
+    val spotifyLabel = stringResource(R.string.artist_bio_source_spotify)
+    val appleLabel = stringResource(R.string.album_description_source_apple)
     val topSize by rememberPreference(TopSize, "50")
     val (showLiked) = rememberPreference(ShowLikedPlaylistKey, true)
     val (showExported) = rememberPreference(ShowExportedPlaylistKey, true)
@@ -270,7 +284,22 @@ internal fun TvLibraryScreen(
                     onLongClick = { ActionLog.tap(ActionId.TV_LIB_ITEM_MENU); actions.menuLocal(item) },
                 )
             }
-            if (doors.isEmpty() && libraryItems.isEmpty()) {
+            val shownExternal = if (!offline && (filter == TvLibraryFilter.ALL || filter == TvLibraryFilter.PLAYLISTS)) savedExternal else emptyList()
+            items(shownExternal, key = { "saved_external_" + it.key }) { saved ->
+                val key = ArtistLists.parseKey(saved.key) ?: return@items
+                TvCard(
+                    tile = TvTile(
+                        key = "saved_external_" + saved.key,
+                        title = saved.title,
+                        subtitle = if (key.kind == ArtistLists.Kind.SPOTIFY_PLAYLIST) spotifyLabel else appleLabel,
+                        artworkUrl = saved.coverUrl,
+                    ),
+                    memory = memory,
+                    onClick = { ActionLog.tap(ActionId.LIB_EXTERNAL_LIST); auraOpenDiscoveryList(navController, key, saved.title, saved.coverUrl) },
+                    onLongClick = { ActionLog.tap(ActionId.TV_LIB_ITEM_MENU); removingExternal = saved },
+                )
+            }
+            if (doors.isEmpty() && libraryItems.isEmpty() && shownExternal.isEmpty()) {
                 item(key = "empty") { TvMessage(stringResource(R.string.tv_library_empty)) }
             }
         }

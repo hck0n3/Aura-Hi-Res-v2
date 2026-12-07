@@ -83,6 +83,10 @@ import iad1tya.echo.music.ui.screens.artist.ArtistSectionBuffer
 import iad1tya.echo.music.ui.utils.rememberIsAppInForeground
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.utils.SavedExternalList
+import iad1tya.echo.music.utils.SavedExternalLists
+import iad1tya.echo.music.utils.SavedExternalListsStore
+import iad1tya.echo.music.utils.rememberSavedExternalLists
 import iad1tya.echo.music.viewmodels.ArtistItemsViewModel
 import iad1tya.echo.music.viewmodels.ExternalListFooter
 import iad1tya.echo.music.viewmodels.ArtistListResolver
@@ -192,6 +196,11 @@ internal fun TvArtistItemsScreen(
         val footerListsTitle = stringResource(R.string.album_you_might_also_like)
         val footerArtistsTitle = stringResource(R.string.featured_artists)
         val kinds = rememberTvKinds()
+        // Row 1006: a Spotify or Apple playlist can be saved to Biblioteca as a shortcut, as on the phone (AuraExternalListScreen.kt).
+        val savedKey = viewModel.listKey?.takeIf { SavedExternalLists.canSave(it) }
+        val savedLists by rememberSavedExternalLists()
+        val savedEntry = savedKey?.let { key -> savedLists.firstOrNull { it.key == key.value } }
+        val context = androidx.compose.ui.platform.LocalContext.current
         TvCollectionLayout(
             coverUrl = covers.firstOrNull(),
             seed = listTitle,
@@ -232,6 +241,22 @@ internal fun TvArtistItemsScreen(
                     onClick = { ActionLog.tap(ActionId.TV_COL_QUEUE); playerConnection.addToQueue(pageSongs.map { it.toMediaItem() }) },
                 )
                 if (external) {
+                    // Only the list's own name and cover: never «Canciones» nor a song's cover (no name yet: no «Guardar»).
+                    if (savedEntry != null || (savedKey != null && title.isNotBlank())) {
+                        TvCircleButton(
+                            icon = if (savedEntry != null) AuraIcons.HeartFilled else AuraIcons.Heart,
+                            contentDescription = stringResource(if (savedEntry != null) R.string.saved else R.string.save),
+                            onClick = {
+                                ActionLog.tap(ActionId.ARTITEMS_LIST_SAVE)
+                                savedKey?.let { key ->
+                                    SavedExternalListsStore.toggle(
+                                        context,
+                                        savedEntry ?: SavedExternalList(key.value, title, viewModel.listCover, System.currentTimeMillis()),
+                                    )
+                                }
+                            },
+                        )
+                    }
                     TvCircleButton(
                         icon = AuraIcons.Shuffle,
                         contentDescription = stringResource(R.string.shuffle),

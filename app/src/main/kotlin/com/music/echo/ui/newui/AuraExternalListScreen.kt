@@ -74,7 +74,11 @@ import iad1tya.echo.music.ui.utils.tvFocusRestorer
 import iad1tya.echo.music.ui.utils.tvFocusable
 import iad1tya.echo.music.utils.ActionId
 import iad1tya.echo.music.utils.ActionLog
+import iad1tya.echo.music.utils.SavedExternalList
+import iad1tya.echo.music.utils.SavedExternalLists
+import iad1tya.echo.music.utils.SavedExternalListsStore
 import iad1tya.echo.music.utils.makeTimeString
+import iad1tya.echo.music.utils.rememberSavedExternalLists
 import iad1tya.echo.music.utils.rememberLeanMode
 import iad1tya.echo.music.viewmodels.ArtistItemsViewModel
 import iad1tya.echo.music.viewmodels.ArtistListResolver
@@ -97,6 +101,7 @@ internal fun AuraExternalListScreen(
     val playerConnection = LocalPlayerConnection.current ?: return
     val database = LocalDatabase.current
     val syncUtils = LocalSyncUtils.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     val isTvOrCar = rememberIsTvOrCar()
 
     val isPlaying by playerConnection.isEffectivelyPlaying.collectAsState()
@@ -171,6 +176,10 @@ internal fun AuraExternalListScreen(
     val heroListState = if (headerWidth != null) headerListState else lazyListState
 
     val shownTitle = title.ifBlank { stringResource(R.string.songs) }
+    // Row 1006 (owner 2026-12-07): a Spotify or Apple playlist can be saved to Biblioteca ▸ Listas as a shortcut that reads it again.
+    val savedKey = viewModel.listKey?.takeIf { SavedExternalLists.canSave(it) }
+    val savedLists by rememberSavedExternalLists()
+    val savedEntry = savedKey?.let { key -> savedLists.firstOrNull { it.key == key.value } }
     val origin = when (viewModel.listKind) {
         ArtistLists.Kind.SPOTIFY_PLAYLIST, ArtistLists.Kind.SPOTIFY_RELEASE -> stringResource(R.string.artist_bio_source_spotify)
         ArtistLists.Kind.APPLE_PLAYLIST, ArtistLists.Kind.APPLE_RELEASE -> stringResource(R.string.album_description_source_apple)
@@ -268,6 +277,20 @@ internal fun AuraExternalListScreen(
                                     },
                                     onShuffle = { auraExternalListShuffle(playerConnection, title, songs, viewModel.sourceRoute) },
                                     onSearch = { isSearching = true },
+                                    saved = when {
+                                        savedEntry != null -> true
+                                        savedKey != null && title.isNotBlank() -> false
+                                        else -> null
+                                    },
+                                    onToggleSave = {
+                                        savedKey?.let { key ->
+                                            // Only the list's own name and cover: never «Canciones» nor a song's cover (no name: no «Guardar»).
+                                            SavedExternalListsStore.toggle(
+                                                context,
+                                                savedEntry ?: SavedExternalList(key.value, title, viewModel.listCover, System.currentTimeMillis()),
+                                            )
+                                        }
+                                    },
                                     onMenu = {
                                         menuState.show {
                                             YouTubeSelectionSongMenu(
@@ -555,6 +578,9 @@ private fun AuraExternalListHeader(
     onSearch: () -> Unit,
     onMenu: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Row 1006: whether the list is saved in Biblioteca; null = it cannot be (an album of another platform): no «Guardar». */
+    saved: Boolean? = null,
+    onToggleSave: () -> Unit = {},
 ) {
     val isTvOrCar = rememberIsTvOrCar()
     var showDownloadSheet by remember { mutableStateOf(false) }
@@ -673,7 +699,7 @@ private fun AuraExternalListHeader(
 
         Spacer(Modifier.height(12.dp))
 
-        // Descargar · Buscar · Más. No «Guardar» nor «Compartir»: a list of another platform has no library row nor link of its own.
+        // Guardar · Descargar · Buscar · Más. «Guardar» (row 1006) keeps a shortcut in Biblioteca; no «Compartir»: no link of its own.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -681,6 +707,15 @@ private fun AuraExternalListHeader(
             horizontalArrangement = rowArrangement,
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (saved != null) {
+                AuraHeaderCircleButton(
+                    icon = if (saved) AuraIcons.HeartFilled else AuraIcons.Heart,
+                    contentDescription = stringResource(if (saved) R.string.saved else R.string.save),
+                    onClick = { ActionLog.tap(ActionId.ARTITEMS_LIST_SAVE); onToggleSave() },
+                    accent = false,
+                    modifier = Modifier.tvFocusable(isTvOrCar, scaleFocused = 1f),
+                )
+            }
             AuraHeaderCircleButton(
                 icon = if (downloadState == Download.STATE_COMPLETED) AuraIcons.Downloaded else AuraIcons.Download,
                 contentDescription = stringResource(R.string.download_or_export_title),

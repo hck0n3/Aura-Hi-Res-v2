@@ -57,7 +57,7 @@ class LibraryDetailColumnsGuardTest {
         assertEquals("las cuatro pestañas cuentan columnas", 4, Regex("""val listColumns = rememberAuraLibraryListColumns\(\)""").findAll(tabs).count())
         assertEquals(4, Regex("""columns = auraLibraryColumns\(viewType, gridCellSize, listColumns\),""").findAll(tabs).count())
         assertFalse("ninguna pestaña se queda en una columna fija", tabs.contains("columns = auraLibraryColumns(viewType, gridCellSize),"))
-        assertEquals("las filas de álbum, artista y lista no invaden la columna vecina", 3, Regex("""bleed = listColumns == 1,""").findAll(tabs).count())
+        assertEquals("las filas de álbum, artista, lista y lista guardada de Spotify/Apple (fila 1006) no invaden la columna vecina", 4, Regex("""bleed = listColumns == 1,""").findAll(tabs).count())
         // The view-type switch, the sort control and the shuffle chip are full-line items, whatever the column count.
         assertTrue(tabs.contains("AuraViewTypeToggle(viewType) { viewType = it }"))
         assertTrue(tabs.contains("item(key = \"aura_songs_sort\", contentType = \"aura_songs_sort\", span = { GridItemSpan(maxLineSpan) })"))
