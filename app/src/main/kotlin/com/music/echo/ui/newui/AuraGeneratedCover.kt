@@ -76,6 +76,14 @@ data class AuraGeneratedCover(
 internal fun auraYtListOrigin(id: String?): AuraCoverOrigin? =
     if (id != null && id.removePrefix("VL").startsWith("RD")) AuraCoverOrigin.YouTubeMusic else null
 
+/**
+ * Row 1005 (owner 2026-12-07): a community list, made by another YouTube user ([key] without `VL`: `PL…`, never a podcast `MPSP…` nor
+ * an album `OLAK5uy_…`) and not editable, with YouTube's artwork. A cover uploaded by hand stays bare: Aura cannot tell the creator's
+ * from the user's own ✎ (row 1002). Pure, for test.
+ */
+internal fun auraCommunityListFramed(key: String, isEditable: Boolean, thumbnail: String?): Boolean =
+    !isEditable && key.startsWith("PL") && auraFrameArtFromYoutube(thumbnail)
+
 /** A list known only by its id (a YouTube list, or one of Aura's pinned by its library id), with no library row to read. */
 private fun auraListOriginById(id: String, thumbnailUrl: String?): AuraCoverOrigin? =
     auraYtListOrigin(id) ?: auraLocalListOrigin(id, null, thumbnailUrl)
@@ -111,8 +119,9 @@ internal fun auraGeneratedCoverFor(playlist: PlaylistItem, marks: AuraListMarks 
             key !in marks.imported && (
                 auraOwnYtListFramed(playlist.id, playlist.isEditable, playlist.thumbnail) ||
                     (key in marks.framed && auraFrameArtFromYoutube(playlist.thumbnail)) ||
-                    // Row 1005 (owner 2026-12-07): a community list (`PL…`, made by another user) wears the frame everywhere.
-                    (!playlist.isEditable && key.startsWith("PL") && auraFrameArtFromYoutube(playlist.thumbnail, allowUpload = true))
+                    // Row 1005 (owner 2026-12-07): a community list (`PL…`, made by another user) wears the frame everywhere, once
+                    // the library's marks are read (no frame that comes and goes over the user's own ✎ cover on a cold start).
+                    (marks.loaded && auraCommunityListFramed(key, playlist.isEditable, playlist.thumbnail))
                 )
         }
     return origin?.let { auraListCover(it, playlist.title, playlist.id) }
@@ -131,6 +140,11 @@ internal fun auraGeneratedCoverFor(resolved: AuraResolvedPin): AuraGeneratedCove
     resolved.playlist != null -> auraGeneratedCoverFor(resolved.playlist.playlist)
     resolved.pin.kind == LibraryPinKind.PLAYLIST ->
         auraListOriginById(resolved.pin.id, resolved.pin.thumbnailUrl)?.let { auraListCover(it, resolved.title, resolved.pin.id) }
+            // Row 1005: a community list pinned from its menu without saving it.
+            ?: auraFramedCover(resolved.title, resolved.pin.id).takeIf {
+                AuraSavedLists.marks.loaded && resolved.pin.id.removePrefix("VL") !in AuraSavedLists.marks.imported &&
+                    auraCommunityListFramed(resolved.pin.id.removePrefix("VL"), isEditable = false, resolved.pin.thumbnailUrl)
+            }
     else -> null
 }
 
@@ -197,11 +211,13 @@ internal data class AuraListMarks(
     val framed: Set<String> = emptySet(),
     val custom: Set<String> = emptySet(),
     val imported: Set<String> = emptySet(),
+    /** False until [AuraSavedListsSync] has read the library once (row 1005). */
+    val loaded: Boolean = true,
 )
 
 /** Snapshot state: a screen that reads [marks] is drawn again when it changes. */
 internal object AuraSavedLists {
-    var marks: AuraListMarks by mutableStateOf(AuraListMarks())
+    var marks: AuraListMarks by mutableStateOf(AuraListMarks(loaded = false))
 }
 
 /**
@@ -219,7 +235,7 @@ internal fun AuraSavedListsSync() {
                 framed = rows.filter { auraGeneratedCoverFor(it, importedIds) != null }
                     .mapNotNullTo(HashSet()) { it.browseId?.removePrefix("VL") },
                 custom = rows.filter { row ->
-                    row.thumbnailUrl?.let { it.contains("content://") || (row.isEditable && it.contains("studio_square_thumbnail")) } == true
+                    row.thumbnailUrl?.let { it.contains("content://") || it.contains("studio_square_thumbnail") } == true
                 }.mapNotNullTo(HashSet()) { it.browseId?.removePrefix("VL") },
                 imported = importedIds,
             )

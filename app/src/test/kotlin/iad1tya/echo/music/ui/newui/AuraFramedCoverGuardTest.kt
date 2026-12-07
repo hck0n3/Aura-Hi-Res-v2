@@ -62,13 +62,12 @@ class AuraFramedCoverGuardTest {
 
     @Test
     fun `everything else keeps its own cover or row 961's`() {
+        AuraSavedLists.marks = AuraListMarks()
         // Row 1002: someone else's list saved in the library wears the frame too; Aura's lists and a saved YouTube Music mix
         // keep their origin (drawn as the frame as well, AuraGeneratedArt).
         assertEquals(AuraCoverOrigin.Frame, auraGeneratedCoverFor(list("LPabcdefgh", browseId = "PLtheirs", editable = false))?.origin)
-        // Row 1005: a saved community list whose creator uploaded a cover wears the frame with it inside.
-        assertEquals(AuraCoverOrigin.Frame, auraGeneratedCoverFor(
-            list("LPabcdefgh", browseId = "PLtheirs", editable = false, thumb = "https://yt3.ggpht.com/studio_square_thumbnail/x"),
-        )?.origin)
+        // Row 1005: a cover uploaded by hand stays bare, whoever uploaded it (Aura cannot tell the creator's from the user's ✎).
+        assertNull(auraGeneratedCoverFor(list("LPabcdefgh", browseId = "PLtheirs", editable = false, thumb = "https://yt3.ggpht.com/studio_square_thumbnail/x")))
         assertEquals(AuraCoverOrigin.Aura, auraGeneratedCoverFor(list(PlaylistEntity.generateAuraPlaylistId()))?.origin)
         assertEquals(AuraCoverOrigin.Aura, auraGeneratedCoverFor(list("AURA_WEEKLY", editable = false))?.origin)
         assertEquals(AuraCoverOrigin.YouTubeMusic, auraGeneratedCoverFor(list("LPabcdefgh", browseId = "RDCLAK5uy_x"))?.origin)
@@ -100,6 +99,7 @@ class AuraFramedCoverGuardTest {
 
     @Test
     fun `on an artist's page, Aparece en and the artist's playlists wear the frame`() {
+        AuraSavedLists.marks = AuraListMarks()
         val mix = ytList("RDCLAK5uy_editorial")
         val own = ytList("PLartist")
         val included = ArtistLists.tile(ArtistLists.spotifyKey("37i9dQZF1DZ06evO4tYhX2")!!, "Se incluye", "Spotify", "https://i.scdn.co/image/x")

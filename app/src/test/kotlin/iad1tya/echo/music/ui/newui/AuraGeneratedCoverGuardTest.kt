@@ -111,6 +111,7 @@ class AuraGeneratedCoverGuardTest {
 
     @Test
     fun `a list known only by its id - Inicio's pins - wears it too`() {
+        AuraSavedLists.marks = AuraListMarks()
         // Inicio's pins are PlaylistItems; one pinned from the library menu carries the LOCAL id (HomeViewModel.speedDialItems).
         assertEquals(AuraCoverOrigin.YouTubeMusic, auraGeneratedCoverFor(ytList("RDCLAK5uy_editorial"))?.origin)
         assertEquals(AuraCoverOrigin.Aura, auraGeneratedCoverFor(ytList("AURA_WEEKLY"))?.origin)
@@ -131,7 +132,15 @@ class AuraGeneratedCoverGuardTest {
     fun `Biblioteca's pins wear it in both views, saved or not`() {
         val rdPin = AuraResolvedPin(LibraryPin(LibraryPinKind.PLAYLIST, "RDCLAK5uy_editorial", "Mix"), null, null, null)
         assertEquals(AuraCoverOrigin.YouTubeMusic, auraGeneratedCoverFor(rdPin)?.origin)
-        assertNull(auraGeneratedCoverFor(AuraResolvedPin(LibraryPin(LibraryPinKind.PLAYLIST, "PLabc", "x"), null, null, null)))
+        // Row 1005: a community list pinned without saving it, once the library's marks are read.
+        val communityPin = AuraResolvedPin(LibraryPin(LibraryPinKind.PLAYLIST, "PLabc", "x"), null, null, null)
+        AuraSavedLists.marks = AuraListMarks(loaded = false)
+        assertNull(auraGeneratedCoverFor(communityPin))
+        AuraSavedLists.marks = AuraListMarks()
+        assertEquals(AuraCoverOrigin.Frame, auraGeneratedCoverFor(communityPin)?.origin)
+        AuraSavedLists.marks = AuraListMarks(imported = setOf("PLabc"))
+        assertNull("an imported copy", auraGeneratedCoverFor(communityPin))
+        AuraSavedLists.marks = AuraListMarks()
         assertNull(auraGeneratedCoverFor(AuraResolvedPin(LibraryPin(LibraryPinKind.ALBUM, "RDalbum", "x"), null, null, null)))
         val tabs = main("ui/newui/AuraLibraryTabs.kt")
         val listRow = tabs.substringAfter("val pinListRow:").substringBefore("// Row 875")

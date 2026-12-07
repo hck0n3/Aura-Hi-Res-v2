@@ -57,8 +57,11 @@ class AuraFramedEverywhereGuardTest {
         val saved = AuraListMarks(framed = setOf("PLtheirs"))
         assertEquals(AuraCoverOrigin.Frame, auraGeneratedCoverFor(ytList("PLtheirs", author = "Alguien"), saved)?.origin)
         assertEquals(AuraCoverOrigin.Frame, auraGeneratedCoverFor(ytList("VLPLtheirs"), saved)?.origin)
-        // The cover its creator uploaded goes inside the frame (row 1005); never a Spotify/Apple artwork.
-        assertEquals(AuraCoverOrigin.Frame, auraGeneratedCoverFor(ytList("PLtheirs", thumbnail = "https://yt3.ggpht.com/studio_square_thumbnail/x"), saved)?.origin)
+        // Never over a cover uploaded by hand (row 1005: the creator's or the user's, Aura cannot tell), nor a Spotify/Apple artwork.
+        assertNull(auraGeneratedCoverFor(ytList("PLtheirs", thumbnail = "https://yt3.ggpht.com/studio_square_thumbnail/x"), saved))
+        assertNull(auraGeneratedCoverFor(ytList("PLtheirs", thumbnail = "https://yt3.ggpht.com/studio_square_thumbnail/x"), none))
+        // Row 1005: no community frame before the library's marks are read (it would come and go over the user's ✎ cover).
+        assertNull(auraGeneratedCoverFor(ytList("PLtheirs", author = "Alguien"), AuraListMarks(loaded = false)))
         assertNull(auraGeneratedCoverFor(ytList("PLmine", editable = true, thumbnail = "https://yt3.ggpht.com/studio_square_thumbnail/x"), none))
         assertNull(auraGeneratedCoverFor(ytList("PLtheirs", thumbnail = "https://i.scdn.co/image/x"), saved))
         assertFalse(auraYtMusicAuthor(null))
@@ -145,7 +148,7 @@ class AuraFramedEverywhereGuardTest {
     fun `the saved lists are known on every screen from one light query, worked off the main thread`() {
         val generated = main("ui/newui/AuraGeneratedCover.kt")
         assertTrue(generated.contains("internal fun auraGeneratedCoverFor(playlist: PlaylistItem, marks: AuraListMarks = AuraSavedLists.marks)"))
-        assertTrue("snapshot state, so a screen redraws when it changes", generated.contains("var marks: AuraListMarks by mutableStateOf(AuraListMarks())"))
+        assertTrue("snapshot state, so a screen redraws when it changes", generated.contains("var marks: AuraListMarks by mutableStateOf(AuraListMarks(loaded = false))"))
         val sync = generated.substringAfter("internal fun AuraSavedListsSync()").substringBefore("\n}\n")
         assertTrue(sync.contains("combine(database.savedOnlinePlaylists(), imported)"))
         assertTrue(sync.contains(".flowOn(Dispatchers.Default)") && sync.contains(".distinctUntilChanged()"))

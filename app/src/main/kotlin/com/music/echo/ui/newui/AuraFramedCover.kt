@@ -82,7 +82,7 @@ internal fun auraFramedCover(title: String, listId: String) = auraListCover(Aura
  */
 internal fun auraOwnListFramed(id: String, isEditable: Boolean, browseId: String?, thumbnailUrl: String?): Boolean =
     (isEditable || browseId != null) && LibrarySyncCore.isOwnPlaylistId(id) && !PlaylistEntity.isAuraPlaylistId(id) &&
-        auraFrameArtFromYoutube(thumbnailUrl, allowUpload = !isEditable)
+        auraFrameArtFromYoutube(thumbnailUrl)
 
 /**
  * YouTube's channel names on the lists it publishes itself, as HomeViewModel reads them (not UI text); checked against the
@@ -98,10 +98,9 @@ internal fun auraOwnYtListFramed(id: String, isEditable: Boolean, thumbnail: Str
  * No cover of its own (its first songs' covers are drawn) or YouTube's artwork; never one the user uploaded
  * (`studio_square_thumbnail`, row 961's marker), a local crop (`content://`) nor a Spotify/Apple artwork. Pure, for test.
  */
-internal fun auraFrameArtFromYoutube(url: String?, allowUpload: Boolean = false): Boolean {
+internal fun auraFrameArtFromYoutube(url: String?): Boolean {
     if (url.isNullOrBlank()) return true
-    // Row 1005: the cover another user uploaded to their list goes inside the frame; only the user's own upload stays bare.
-    if (url.contains("studio_square_thumbnail")) return allowUpload
+    if (url.contains("studio_square_thumbnail")) return false
     val host = runCatching { URI(url).host }.getOrNull()?.lowercase() ?: return false
     return host.endsWith("ytimg.com") || host.endsWith("googleusercontent.com") || host.endsWith("ggpht.com")
 }
