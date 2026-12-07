@@ -63,35 +63,36 @@ Conserva tus datos y tu sesión.
 - 36. **«This Is…» ya no sale vacía** y se encuentran más canciones.
 - 37. **Botones que esperan:** Reproducir, Aleatorio y Descargar usan la lista entera cuando termina de buscar.
 - 38. **Al final de la lista:** listas parecidas y artistas destacados.
+- 39. **Guárdalas en tu biblioteca:** con el corazón, las listas de Spotify y Apple Music quedan en Biblioteca ▸ Listas y se actualizan solas al abrirlas.
 
 ## Artistas
 
-- 39. **Oyentes mensuales:** debajo del nombre de cada artista, de YouTube o de Spotify.
-- 40. **Sin repetidos ni discos ajenos** en la página del artista.
-- 41. **«Ver todo»:** vídeos en dos columnas, y álbumes, EP, sencillos y listas con portada cuadrada.
-- 42. **«A los fans también podría gustarles»:** carrusel de fotos grandes y redondas.
-- 43. **«Tu biblioteca» del artista:** solo las canciones a las que diste «Me gusta».
-- 44. **Artistas sin canal con foto,** también en «Artistas destacados».
+- 40. **Oyentes mensuales:** debajo del nombre de cada artista, de YouTube o de Spotify.
+- 41. **Sin repetidos ni discos ajenos** en la página del artista.
+- 42. **«Ver todo»:** vídeos en dos columnas, y álbumes, EP, sencillos y listas con portada cuadrada.
+- 43. **«A los fans también podría gustarles»:** carrusel de fotos grandes y redondas.
+- 44. **«Tu biblioteca» del artista:** solo las canciones a las que diste «Me gusta».
+- 45. **Artistas sin canal con foto,** también en «Artistas destacados».
 
 ## Tu año en Aura
 
-- 45. **Historias con música:** en cada una suena tu número uno, avanzan solas y toman los colores de su portada.
-- 46. **Cada historia distinta:** gráficos, podio, reloj, calendario, comparación con el periodo anterior y un póster final.
-- 47. **Historias nuevas:** tu día y tu hora, tu número uno, tu canción más repetida, tu primera canción y de dónde salió tu música.
-- 48. **Una lista por género** con tus canciones más escuchadas.
+- 46. **Historias con música:** en cada una suena tu número uno, avanzan solas y toman los colores de su portada.
+- 47. **Cada historia distinta:** gráficos, podio, reloj, calendario, comparación con el periodo anterior y un póster final.
+- 48. **Historias nuevas:** tu día y tu hora, tu número uno, tu canción más repetida, tu primera canción y de dónde salió tu música.
+- 49. **Una lista por género** con tus canciones más escuchadas.
 
 ## Modo TV
 
-- 49. **Sin cierres y sin apagarse:** arreglado el cierre al cargar, y la pantalla sigue encendida mientras suena música.
-- 50. **Todo con el estilo de la TV:** listas, artistas, «Ver todo», Pedir música, «Tu año en Aura», Historial, Estadísticas y Cuenta, con menús manejables con el mando.
-- 51. **Fondos con color** de la portada, y portada animada en el reproductor.
-- 52. **Tus listas como en Spotify:** también Me gusta, Mi top y Descargado, con su página y el botón «Gestionar».
-- 53. **Buscar:** artistas primero y búsquedas recientes con portada.
-- 54. **Letra que se lee bien** y vídeos en 1080p que cargan antes.
-- 55. **Activarlo a voluntad:** Ajustes ▸ Apariencia ▸ «Tipo de aparato» ▸ «TV».
+- 50. **Sin cierres y sin apagarse:** arreglado el cierre al cargar, y la pantalla sigue encendida mientras suena música.
+- 51. **Todo con el estilo de la TV:** listas, artistas, «Ver todo», Pedir música, «Tu año en Aura», Historial, Estadísticas y Cuenta, con menús manejables con el mando.
+- 52. **Fondos con color** de la portada, y portada animada en el reproductor.
+- 53. **Tus listas como en Spotify:** también Me gusta, Mi top y Descargado, con su página y el botón «Gestionar».
+- 54. **Buscar:** artistas primero y búsquedas recientes con portada.
+- 55. **Letra que se lee bien** y vídeos en 1080p que cargan antes.
+- 56. **Activarlo a voluntad:** Ajustes ▸ Apariencia ▸ «Tipo de aparato» ▸ «TV».
 
 ## Arreglos
 
-- 56. **Enlaces de YouTube y Spotify** que cerraban la app ya se abren.
-- 57. **Biblioteca:** el orden «Artista» ordena de verdad, con acentos, y el buscador encuentra tus álbumes y artistas.
-- 58. **Más ligera** en teléfonos modestos y con poca memoria.
+- 57. **Enlaces de YouTube y Spotify** que cerraban la app ya se abren.
+- 58. **Biblioteca:** el orden «Artista» ordena de verdad, con acentos, y el buscador encuentra tus álbumes y artistas.
+- 59. **Más ligera** en teléfonos modestos y con poca memoria.
