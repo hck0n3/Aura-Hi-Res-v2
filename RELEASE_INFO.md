@@ -52,7 +52,7 @@ Conserva tus datos y tu sesión.
 
 ## Tus listas
 
-- 31. **Marcos en todas tus listas:** las tuyas, las de YouTube Music, las que crea Aura, las guardadas de otras personas y las de «Aparece en» (también las de Spotify), incluso dentro de la lista.
+- 31. **Marcos en todas las listas:** las tuyas, las de YouTube Music, las que crea Aura, las de la comunidad y las de «Aparece en» (también las de Spotify), incluso dentro de la lista.
 - 32. **Canciones sugeridas:** con el estilo de Aura y correctas desde que abres la lista.
 - 33. **Vídeos como en Apple Music:** en las listas con vídeos, estos salen arriba, cada uno con su miniatura.
 - 34. **Explícito delante:** la «E» sale al principio del título.
